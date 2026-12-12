@@ -227,7 +227,10 @@ fn rebuilt(source: &str) -> String {
 
 #[test]
 fn an_empty_file_rebuilds_as_the_template() {
-    assert_eq!(rebuilt("return {}"), template_for(&unix(Some("/d"), None)));
+    assert_eq!(
+        rebuilt("return {}"),
+        template_for(&unix(Some("/d"), None)).unwrap()
+    );
 }
 
 #[test]
@@ -300,7 +303,7 @@ fn a_rebuilt_custom_dir_is_uncommented() {
 
 #[test]
 fn the_template_loads_as_the_defaults() {
-    let template = template_for(&unix(Some("/d"), None));
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
     assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
     assert!(!outdated_in(&template, "test").unwrap());
 }
@@ -390,11 +393,11 @@ fn the_template_names_the_default_custom_folder() {
     // joined as the code joins it, so Windows gets its own separators
     let dir = abs("/d").join("synth").join("custom");
     let dir = dir.display().to_string();
-    let written = template_for(&unix(Some("/d"), None));
+    let written = template_for(&unix(Some("/d"), None)).unwrap();
     assert!(written.contains(&format!("-- custom_dir = [[{dir}]]")));
     assert!(!written.contains(DEFAULT_CUSTOM_DIR));
 
-    let written = template_for(&unix(None, None));
+    let written = template_for(&unix(None, None)).unwrap();
     assert!(!written.contains("-- custom_dir ="));
 }
 
@@ -592,27 +595,138 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
     );
 }
 
-/// `lua/config.lua` as the options list writes it.
-fn generated() -> String {
-    let lua = lua().unwrap();
-    write::write(&lua, std::collections::BTreeMap::new(), "test").unwrap()
+fn definitions() -> String {
+    write::meta(&lua().unwrap()).unwrap()
 }
 
 #[test]
-fn the_shipped_config_matches_the_options() {
-    assert!(
-        generated() == TEMPLATE,
-        "lua/config.lua differs from lua/config/options.lua; run mise run config:generate"
+fn the_definitions_name_each_class_once_after_its_fields() {
+    let meta = definitions();
+    assert!(meta.starts_with("---@meta\n"), "{meta}");
+    assert_eq!(meta.matches("---@class synth.ConfigBudget\n").count(), 1);
+    let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
+    assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
+    at("---@field queue? integer buffer size: input -> audio\n");
+    at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
+    at("---@field tui? synth.ConfigTui\n");
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
+}
+
+/// An empty folder for one test, under the system's temporary directory.
+fn scratch(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("synth-config-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn the_definitions_install_to_the_data_dir() {
+    let dir = scratch("install");
+    let dirs = unix(Some(dir.to_str().unwrap()), None);
+    let folder = install_definitions_in(&dirs).unwrap().unwrap();
+    assert_eq!(folder, dir.join("synth").join("meta"));
+    let installed = std::fs::read_to_string(folder.join("config.lua")).unwrap();
+    assert_eq!(installed, definitions());
+    assert_eq!(install_definitions_in(&unix(None, None)).unwrap(), None);
+    assert_eq!(
+        windows(Some("/a"), None)
+            .data()
+            .map(|dir| under(dir, &META)),
+        Some(abs("/a/synth/meta"))
+    );
+    assert_eq!(
+        unix(None, Some("/h")).data().map(|dir| under(dir, &META)),
+        Some(abs("/h/.local/share/synth/meta"))
     );
 }
 
+/// `.luarc.json` holding `source`, or none, against the folder `/d/meta`.
+fn luarc_of(test: &str, source: Option<&str>) -> Luarc {
+    let path = scratch(test).join(".luarc.json");
+    if let Some(source) = source {
+        std::fs::write(&path, source).unwrap();
+    }
+    luarc(&path, &abs("/d/meta")).unwrap()
+}
+
+fn settings(source: &str) -> serde_json::Value {
+    serde_json::from_str(source).unwrap()
+}
+
 #[test]
-#[ignore = "writes lua/config.lua; run by mise run config:generate"]
-fn generate() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("lua")
-        .join("config.lua");
-    std::fs::write(&path, generated()).unwrap();
+fn a_missing_luarc_gets_the_runtime_and_the_folder() {
+    let Luarc::Missing(source) = luarc_of("luarc-missing", None) else {
+        panic!("not missing");
+    };
+    let json = settings(&source);
+    assert_eq!(json["runtime.version"], "LuaJIT");
+    assert_eq!(json["runtime.path"], settings(r#"["?.lua", "?/init.lua"]"#));
+    let folder = abs("/d/meta").display().to_string();
+    assert_eq!(json["workspace.library"], serde_json::json!([folder]));
+}
+
+#[test]
+fn a_luarc_without_the_folder_gains_only_that_entry() {
+    let folder = abs("/d/meta").display().to_string();
+    for (source, library) in [
+        (
+            r#"{"runtime.version": "Lua 5.4", "workspace.library": ["/x"]}"#,
+            "/workspace.library",
+        ),
+        (r#"{"runtime.version": "Lua 5.4"}"#, "/workspace.library"),
+        (
+            r#"{"runtime.version": "Lua 5.4", "workspace": {"library": ["/x"], "a": 1}}"#,
+            "/workspace/library",
+        ),
+    ] {
+        let Luarc::Lacks(added) = luarc_of("luarc-lacks", Some(source)) else {
+            panic!("{source}: not lacking");
+        };
+        let (mut before, after) = (settings(source), settings(&added));
+        match before.pointer_mut(library) {
+            Some(serde_json::Value::Array(entries)) => entries.push(folder.clone().into()),
+            _ => before[&library[1..]] = serde_json::json!([folder]),
+        }
+        assert_eq!(after, before, "{source}");
+    }
+}
+
+#[test]
+fn a_luarc_naming_the_folder_is_left() {
+    let folder = serde_json::Value::String(abs("/d/meta/").display().to_string());
+    for source in [
+        format!(r#"{{"workspace.library": [{folder}]}}"#),
+        format!(r#"{{"workspace": {{"library": ["/x", {folder}]}}}}"#),
+    ] {
+        assert_eq!(
+            luarc_of("luarc-loads", Some(&source)),
+            Luarc::Loads,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_luarc_that_is_not_settings_is_an_error() {
+    let path = scratch("luarc-bad").join(".luarc.json");
+    for source in ["{", "[]", r#"{"workspace.library": "/x"}"#] {
+        std::fs::write(&path, source).unwrap();
+        let error = luarc(&path, &abs("/d/meta")).unwrap_err();
+        assert!(
+            matches!(error, Error::Json { .. } | Error::Luarc { .. }),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn the_library_line_is_json() {
+    let line = library_line(&abs("/d/meta"));
+    let json = settings(&format!("{{{line}}}"));
+    let folder = abs("/d/meta").display().to_string();
+    assert_eq!(json["workspace.library"], serde_json::json!([folder]));
 }
 
 #[test]
