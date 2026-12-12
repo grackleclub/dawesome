@@ -270,7 +270,7 @@ fn a_rebuilt_file_writes_values_in_place() {
     );
     assert!(!rebuilt.contains("-- mine"), "{rebuilt}");
     assert!(
-        rebuilt.contains("\tqueue = 512, -- buffer size"),
+        rebuilt.contains("\tqueue = 512, -- events queued"),
         "{rebuilt}"
     );
     assert!(
@@ -623,7 +623,7 @@ fn the_definitions_name_each_class_once_after_its_fields() {
     assert_eq!(meta.matches("---@class synth.ConfigBudget\n").count(), 1);
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
     assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
-    at("---@field queue? integer buffer size: input -> audio\n");
+    at("---@field queue? integer events queued from input.* for the audio thread\n");
     at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
     let template = template_for(&unix(Some("/d"), None)).unwrap();

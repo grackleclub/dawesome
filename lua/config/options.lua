@@ -4,7 +4,7 @@
 return {
 	{ "version", "0.21.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
-	{ "queue", 256, "integer", "buffer size: input -> audio" },
+	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{ "custom_dir", "", "string", "custom folder" },
 	{
 		"input",
@@ -12,7 +12,7 @@ return {
 			{
 				"audio",
 				{
-					{ "channel", 0, "integer", "the channel its meter reads, from 1 (0: the loudest of all)" },
+					{ "channel", 0, "integer", "input channel the meter shows, from 1; 0: show loudest" },
 				},
 				class = "synth.ConfigInputAudio",
 				comment = "the output device's own input",
