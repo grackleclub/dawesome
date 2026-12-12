@@ -12,7 +12,7 @@ return {
 			{
 				"audio",
 				{
-					{ "channel", 0, "integer", "input channel the meter shows, from 1; 0: show loudest" },
+					{ "channel", 0, "integer", "input meter channel (1-indexed, 0: loudest)" },
 				},
 				class = "synth.ConfigInputAudio",
 				comment = "the output device's own input",
