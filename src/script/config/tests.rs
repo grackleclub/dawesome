@@ -108,7 +108,11 @@ fn a_missing_file_reads_as_none() {
 
 #[test]
 fn a_config_runs_in_the_sandbox() {
-    let config = resolve(Some(("return { queue = os and 32 or 64 }", "test"))).unwrap();
+    let config = resolve(Some((
+        "return { queue = rawget(_G, 'os') and 32 or 64 }",
+        "test",
+    )))
+    .unwrap();
     assert_eq!(config.queue, 64);
 }
 
@@ -150,7 +154,7 @@ fn an_empty_file_is_the_defaults() {
 
 /// The built-in `version`.
 fn built_in() -> semver::Version {
-    let lua = mlua::Lua::new();
+    let lua = lua().unwrap();
     version(&super::built_in(&lua).unwrap(), "test")
         .unwrap()
         .expect("the options list names a version")
@@ -159,7 +163,7 @@ fn built_in() -> semver::Version {
 #[test]
 fn versions_parse_and_order_as_semver() {
     let parsed = |text: &str| {
-        let lua = mlua::Lua::new();
+        let lua = lua().unwrap();
         let table = lua.create_table().unwrap();
         table.set(field::VERSION, text).unwrap();
         version(&table, "test").ok().flatten()
@@ -303,7 +307,7 @@ fn the_template_loads_as_the_defaults() {
 
 #[test]
 fn a_value_with_no_option_is_not_written() {
-    let lua = mlua::Lua::new();
+    let lua = lua().unwrap();
     let set = write::values(&lua, &lua.create_table().unwrap(), "test").unwrap();
     assert!(set.is_empty());
     let unknown = lua.load("return { tui = { pol = 16 } }").eval().unwrap();
@@ -590,13 +594,13 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 
 /// `lua/config.lua` as the options list writes it.
 fn generated() -> String {
-    let lua = mlua::Lua::new();
+    let lua = lua().unwrap();
     write::write(&lua, std::collections::BTreeMap::new(), "test").unwrap()
 }
 
 /// `lua/meta/config.lua` as the options list writes it.
 fn generated_meta() -> String {
-    write::meta(&mlua::Lua::new()).unwrap()
+    write::meta(&lua().unwrap()).unwrap()
 }
 
 #[test]
@@ -746,4 +750,10 @@ fn the_library_line_is_json() {
     let json = settings(&format!("{{{line}}}"));
     let folder = abs("/d/meta").display().to_string();
     assert_eq!(json["workspace.library"], serde_json::json!([folder]));
+}
+
+#[test]
+fn a_config_sees_synth_as_a_global() {
+    let source = "return { queue = synth.scene and 32 or 64 }";
+    assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
 }

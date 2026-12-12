@@ -135,7 +135,7 @@ pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
 }
 
 fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
-    let lua = mlua::Lua::new();
+    let lua = lua()?;
     let mut set = write::values(&lua, &table(&lua, source, name)?, name)?;
     set.remove(field::VERSION);
     let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
@@ -189,7 +189,7 @@ pub fn outdated() -> Result<bool, Error> {
 }
 
 fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
-    let lua = mlua::Lua::new();
+    let lua = lua()?;
     let built_in = version(&built_in(&lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
         what: write::OPTIONS_NAME.to_string(),
         field: field::VERSION,
@@ -249,15 +249,24 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 }
 
 /// The defaults, with `user` (source and name) laid over them. Both run in
-/// one bare Lua state: `config.lua` needs none of the `synth` modules.
+/// one Lua state.
 /// The built-in file's settings alone, for tests elsewhere in the crate.
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in config.lua loads")
 }
 
-fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
+/// A Lua state to run config files in.
+fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
+    // config.lua sees `synth` as every file does, from the built-ins alone:
+    // the custom folder is one of the settings it is read for
+    super::lua_register(&lua, None, None)?;
+    Ok(lua)
+}
+
+fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
+    let lua = lua()?;
     let base = built_in(&lua)?;
     if let Some((source, name)) = user {
         let over = table(&lua, source, name)?;

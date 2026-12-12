@@ -2,7 +2,7 @@
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, class = ..., comment = ... }.
 return {
-	{ "version", "0.18.0", "string", "the release that last changed this file" },
+	{ "version", "0.20.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "buffer size: input -> audio" },
 	{ "custom_dir", "", "string", "custom folder" },

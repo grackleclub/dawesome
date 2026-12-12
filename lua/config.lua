@@ -2,7 +2,7 @@
 -- Uncomment a line to change it; a commented line shows the default.
 ---@type synth.Config
 return {
-	version = "0.18.0", -- the release that last changed this file
+	version = "0.20.0", -- the release that last changed this file
 	-- buffer_frames = 0, -- audio callback frames (0: system default)
 	-- queue = 256, -- buffer size: input -> audio
 	-- custom_dir = [[{default}]], -- custom folder
