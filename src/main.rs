@@ -270,7 +270,7 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Install { no_modify_path } => {
             install::report(&install::install()?, !no_modify_path)?;
         }
-        Commands::Uninstall => println!("removed {}", install::uninstall()?.display()),
+        Commands::Uninstall => install::uninstall()?,
         Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
             update::Outcome::Current(version) => println!("synth {version} is current"),
             update::Outcome::Installed { from, to, path } => {

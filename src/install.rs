@@ -86,8 +86,7 @@ struct Fix {
     /// the target as the user reads it
     name: String,
     target: Target,
-    /// the profile's line, or on Windows the PowerShell that adds the
-    /// folder unless the user PATH has it
+    /// the profile's line, or on Windows the user PATH entry
     line: String,
     /// what the user runs to do it themselves
     command: String,
@@ -102,12 +101,7 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
         return Fix {
             name: "your user PATH".to_owned(),
             target: Target::UserPath,
-            line: format!(
-                "$p = [Environment]::GetEnvironmentVariable('Path','User'); \
-                 if (($p -split ';') -notcontains '{dir}') {{ \
-                 [Environment]::SetEnvironmentVariable('Path', \
-                 (@($p, '{dir}') | Where-Object {{ $_ }}) -join ';', 'User') }}"
-            ),
+            line: dir.to_string(),
             command: format!(
                 "[Environment]::SetEnvironmentVariable('Path', \
                  [Environment]::GetEnvironmentVariable('Path','User') + ';{dir}', 'User')"
@@ -165,17 +159,52 @@ fn add(fix: &Fix) -> anyhow::Result<()> {
     match &fix.target {
         Target::Profile(path) => append(path, &fix.line),
         Target::UserPath => {
-            let status = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-NonInteractive", "-Command", &fix.line])
-                .status()
-                .context("run powershell")?;
-            if !status.success() {
-                bail!("powershell exited with {status}");
-            }
-            Ok(())
+            let dir = &fix.line;
+            powershell(&format!(
+                "$p = [Environment]::GetEnvironmentVariable('Path','User'); \
+                 if (($p -split ';') -notcontains '{dir}') {{ \
+                 [Environment]::SetEnvironmentVariable('Path', \
+                 (@($p, '{dir}') | Where-Object {{ $_ }}) -join ';', 'User') }}"
+            ))
+            .map(drop)
         }
         Target::Unknown => bail!("no profile to add to"),
     }
+}
+
+/// Takes the install folder off PATH where `fix` put it, and says
+/// whether it was there.
+fn remove(fix: &Fix) -> anyhow::Result<bool> {
+    match &fix.target {
+        Target::Profile(path) => remove_line(path, &fix.line),
+        Target::UserPath => {
+            let dir = &fix.line;
+            let out = powershell(&format!(
+                "$p = @([Environment]::GetEnvironmentVariable('Path','User') -split ';'); \
+                 if ($p -contains '{dir}') {{ \
+                 [Environment]::SetEnvironmentVariable('Path', \
+                 (@($p | Where-Object {{ $_ -ne '{dir}' }}) -join ';'), 'User'); 'removed' }}"
+            ))?;
+            Ok(out.trim() == "removed")
+        }
+        Target::Unknown => Ok(false),
+    }
+}
+
+/// Runs `script` in Windows PowerShell and returns what it printed.
+fn powershell(script: &str) -> anyhow::Result<String> {
+    let out = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script])
+        .output()
+        .context("run powershell")?;
+    if !out.status.success() {
+        bail!(
+            "powershell exited with {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Appends `line` to `path` unless a line of it already matches.
@@ -191,17 +220,53 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
-    let sep = if text.is_empty() || text.ends_with('\n') {
-        ""
-    } else {
-        "\n"
+    // a profile without a final newline keeps none, so `remove_line`
+    // can restore it byte for byte
+    let added = match text.is_empty() || text.ends_with('\n') {
+        true => format!("{line}\n"),
+        false => format!("\n{line}"),
     };
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
         .with_context(|| format!("open {}", path.display()))?;
-    writeln!(file, "{sep}{line}").with_context(|| format!("write {}", path.display()))
+    file.write_all(added.as_bytes())
+        .with_context(|| format!("write {}", path.display()))
+}
+
+/// Removes what `append` added for `line` from `path`, leaving every
+/// other byte, and says whether it was there.
+fn remove_line(path: &Path, line: &str) -> anyhow::Result<bool> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
+    };
+    let whole = format!("{line}\n");
+    let kept = if let Some(at) = line_start(&text, &whole) {
+        format!("{}{}", &text[..at], &text[at + whole.len()..])
+    } else if text == line {
+        String::new()
+    } else if let Some(rest) = text.strip_suffix(&format!("\n{line}")) {
+        rest.to_owned()
+    } else {
+        return Ok(false);
+    };
+    fs::write(path, kept).with_context(|| format!("write {}", path.display()))?;
+    Ok(true)
+}
+
+/// Where `whole`, a line with its newline, first starts a line of `text`.
+fn line_start(text: &str, whole: &str) -> Option<usize> {
+    let mut at = 0;
+    for part in text.split_inclusive('\n') {
+        if part == whole {
+            return Some(at);
+        }
+        at += part.len();
+    }
+    None
 }
 
 /// Says where synth went; when `fix` is given, puts that on PATH unless
@@ -249,11 +314,6 @@ pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<()> {
     };
     let dir = to.parent().unwrap_or(to);
     let on_path = on_path(dir);
-    let absolute = |var| {
-        env::var_os(var)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    };
     let home = absolute(HOME);
     let config = absolute(XDG_CONFIG_HOME);
     let shell = shell(env::var_os(SHELL).as_deref(), cfg!(windows));
@@ -327,13 +387,71 @@ pub fn install() -> anyhow::Result<Installed> {
     Ok(Installed::Copied(to))
 }
 
-/// Removes the running binary, wherever it was installed.
+/// Every place `install` may have put `dir` on PATH, whatever the
+/// shell is now.
+fn fixes(dir: &Path, windows: bool, home: Option<&Path>, config: Option<&Path>) -> Vec<Fix> {
+    if windows {
+        return vec![fix(dir, Shell::Windows, false, home, config)];
+    }
+    [
+        (Shell::Zsh, false),
+        (Shell::Bash, false),
+        (Shell::Bash, true),
+        (Shell::Fish, false),
+    ]
+    .into_iter()
+    .map(|(shell, macos)| fix(dir, shell, macos, home, config))
+    .collect()
+}
+
+/// Takes `dir` off PATH wherever `install` put it; one line per removal.
+fn unpath(location: &str, fixes: &[Fix], output: &mut impl Write) -> anyhow::Result<()> {
+    for fix in fixes {
+        if remove(fix).with_context(|| format!("remove {location} from {}", fix.name))? {
+            writeln!(output, "removed {location} from $PATH in {}", fix.name)?;
+        }
+    }
+    Ok(())
+}
+
+/// Removes the running binary, wherever it was installed, and what
+/// `install` added to PATH for its folder.
 /// synth keeps no other files yet; when it does, they go here too.
-pub fn uninstall() -> anyhow::Result<PathBuf> {
+pub fn uninstall() -> anyhow::Result<()> {
     let exe = exe()?;
+    // PATH holds the folder as install spelled it, before symlinks resolve
+    let dir = bin_dir(
+        env::var_os(XDG_BIN_HOME),
+        env::var_os(HOME),
+        env::var_os(USERPROFILE),
+        cfg!(windows),
+    )
+    .filter(|dir| fs::canonicalize(dir.join(FILE)).is_ok_and(|to| to == exe))
+    .unwrap_or_else(|| exe.parent().unwrap_or(&exe).to_path_buf());
     remove_running(&exe).with_context(|| format!("remove {}", exe.display()))?;
     remove_old(&exe);
-    Ok(exe)
+    let mut output = std::io::stdout().lock();
+    writeln!(output, "removed {}", exe.display())?;
+    let dir = dir.as_path();
+    let home = absolute(HOME);
+    let fixes = fixes(
+        dir,
+        cfg!(windows),
+        home.as_deref(),
+        absolute(XDG_CONFIG_HOME).as_deref(),
+    );
+    unpath(
+        &location(dir, home.as_deref(), cfg!(windows)),
+        &fixes,
+        &mut output,
+    )
+}
+
+/// An environment variable's path, when it is absolute.
+fn absolute(var: &str) -> Option<PathBuf> {
+    env::var_os(var)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
 }
 
 /// Unix deletes a running binary; the process keeps its inode until exit.
