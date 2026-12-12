@@ -2,9 +2,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// Settings for the machine synth runs on, from `config.lua`, as opposed to
-/// a scene, which a song carries from one machine to another. Every field is
-/// set: the embedded `lua/config/options.lua` supplies whatever a user's
-/// file leaves out.
+/// a scene, which a song carries from one machine to another. Every field is set:
+/// the embedded `lua/config/options.lua` supplies whatever a user file omits.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Config {
