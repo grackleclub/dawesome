@@ -55,7 +55,11 @@ enum Commands {
         sync: bool,
     },
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
-    Install,
+    Install {
+        /// leave PATH alone; print how to add it
+        #[arg(long)]
+        no_modify_path: bool,
+    },
     /// Remove this binary
     Uninstall,
     /// Install the latest build of a release channel from GitHub
@@ -269,24 +273,10 @@ fn run() -> anyhow::Result<ExitCode> {
         }
         Commands::Config { yes } => return edit_config(yes),
         Commands::Custom { path, sync } => custom(path, sync)?,
-        Commands::Install => match install::install()? {
-            install::Installed::Already(to) => println!("synth is installed at {}", to.display()),
-            install::Installed::Copied { to, on_path } => {
-                println!("installed synth {} to {}", release::VERSION, to.display());
-                if !on_path {
-                    let dir = to.parent().unwrap_or(&to).display();
-                    if cfg!(windows) {
-                        eprintln!(
-                            "{dir} is not on PATH; add it under Settings, \
-                             Environment Variables, then open a new terminal"
-                        );
-                    } else {
-                        eprintln!("{dir} is not on PATH; add it, e.g. export PATH=\"{dir}:$PATH\"");
-                    }
-                }
-            }
-        },
-        Commands::Uninstall => println!("removed {}", install::uninstall()?.display()),
+        Commands::Install { no_modify_path } => {
+            install::report(&install::install()?, !no_modify_path)?;
+        }
+        Commands::Uninstall => install::uninstall()?,
         Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
             update::Outcome::Current(version) => println!("synth {version} is current"),
             update::Outcome::Installed { from, to, path } => {
