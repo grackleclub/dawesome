@@ -47,7 +47,7 @@ fn install_then_uninstall() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    let zshrc = home.join(".zshrc");
+    let zshrc = home.join(".zshenv");
     let before = "alias l=ls\n";
     std::fs::create_dir_all(&home).unwrap();
     std::fs::write(&zshrc, before).unwrap();
@@ -63,7 +63,7 @@ fn install_then_uninstall() {
     if cfg!(windows) {
         assert!(first.contains("To fix, run:"), "{first}");
     } else {
-        assert!(first.contains("to $PATH in ~/.zshrc"), "{first}");
+        assert!(first.contains("to $PATH in ~/.zshenv"), "{first}");
         let profile = std::fs::read_to_string(&zshrc).unwrap();
         assert!(profile.starts_with(before) && profile.len() > before.len());
     }
@@ -74,7 +74,7 @@ fn install_then_uninstall() {
     let removed = run(&installed, &["uninstall"]);
     assert!(removed.starts_with("removed"), "{removed}");
     assert_eq!(
-        removed.contains("$PATH in ~/.zshrc"),
+        removed.contains("$PATH in ~/.zshenv"),
         !cfg!(windows),
         "{removed}"
     );

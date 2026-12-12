@@ -94,30 +94,35 @@ struct Fix {
 
 /// How to put `dir` on PATH for `shell`. Profiles are under `home`, and
 /// fish's under `config`, `$XDG_CONFIG_HOME`, when that is absolute.
-/// macOS terminals open login shells, which read `.bash_profile`.
+/// macOS terminals open login shells, which read `.bash_profile`; every
+/// zsh reads `.zshenv`, scripts included. The sh line skips a `dir`
+/// already on PATH, so nested shells do not repeat it.
 fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Option<&Path>) -> Fix {
-    let dir = dir.display();
+    let dir = dir.display().to_string();
     if shell == Shell::Windows {
+        let quoted = ps_quote(&dir);
         return Fix {
             name: "your user PATH".to_owned(),
             target: Target::UserPath,
-            line: dir.to_string(),
             command: format!(
                 "[Environment]::SetEnvironmentVariable('Path', \
-                 [Environment]::GetEnvironmentVariable('Path','User') + ';{dir}', 'User')"
+                 [Environment]::GetEnvironmentVariable('Path','User') + ';{quoted}', 'User')"
             ),
+            line: dir,
         };
     }
-    let export = format!(r#"export PATH="{dir}:$PATH""#);
+    let quoted = sh_double(&dir);
+    let guard =
+        format!(r#"case ":$PATH:" in *":{quoted}:"*) ;; *) export PATH="{quoted}:$PATH" ;; esac"#);
     let (profile, line, command): (&[&str], _, _) = match shell {
-        Shell::Zsh => (&[".zshrc"], export, None),
-        Shell::Bash if macos => (&[".bash_profile"], export, None),
-        Shell::Bash => (&[".bashrc"], export, None),
+        Shell::Zsh => (&[".zshenv"], guard, None),
+        Shell::Bash if macos => (&[".bash_profile"], guard, None),
+        Shell::Bash => (&[".bashrc"], guard, None),
         Shell::Fish => {
-            let add = format!("fish_add_path {dir}");
+            let add = format!("fish_add_path {}", fish_quote(&dir));
             (&["fish", "config.fish"], add.clone(), Some(add))
         }
-        Shell::Windows | Shell::Other => (&[".profile"], export, None),
+        Shell::Windows | Shell::Other => (&[".profile"], guard, None),
     };
     let base = match (shell, config.filter(|c| c.is_absolute())) {
         (Shell::Fish, Some(config)) => Some(config.to_path_buf()),
@@ -129,7 +134,9 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
         Some(path) => location(path, home, false),
         None => format!("~/{}", profile.join("/")),
     };
-    let command = command.unwrap_or_else(|| format!("echo '{line}' >> {name}"));
+    // printf, not echo, which some shells let rewrite backslashes
+    let command =
+        command.unwrap_or_else(|| format!("printf '%s\\n' {} >> {name}", sh_single(&line)));
     let target = match shell {
         Shell::Other => Target::Unknown,
         _ => path.map_or(Target::Unknown, Target::Profile),
@@ -140,6 +147,38 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
         line,
         command,
     }
+}
+
+/// `text` for inside sh double quotes, where only these stay special.
+fn sh_double(text: &str) -> String {
+    text.chars().fold(String::new(), |mut out, c| {
+        if matches!(c, '\\' | '"' | '$' | '`') {
+            out.push('\\');
+        }
+        out.push(c);
+        out
+    })
+}
+
+/// `text` as one sh word, single-quoted.
+fn sh_single(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
+}
+
+/// `text` as one fish word: bare when plain, else single-quoted.
+fn fish_quote(text: &str) -> String {
+    if text
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || "/._-+,@%:~".contains(c))
+    {
+        return text.to_owned();
+    }
+    format!("'{}'", text.replace('\\', r"\\").replace('\'', r"\'"))
+}
+
+/// `text` inside PowerShell single quotes.
+fn ps_quote(text: &str) -> String {
+    text.replace('\'', "''")
 }
 
 /// `dir` as the user would type it: under `home`, with `~` on Unix.
@@ -159,7 +198,7 @@ fn add(fix: &Fix) -> anyhow::Result<()> {
     match &fix.target {
         Target::Profile(path) => append(path, &fix.line),
         Target::UserPath => {
-            let dir = &fix.line;
+            let dir = ps_quote(&fix.line);
             powershell(&format!(
                 "$p = [Environment]::GetEnvironmentVariable('Path','User'); \
                  if (($p -split ';') -notcontains '{dir}') {{ \
@@ -190,6 +229,7 @@ fn restore(fix: &Fix, dir: &str) -> Restore {
         Target::Profile(path) => path,
         Target::Unknown => return Restore::Kept("no shell profile synth can edit".to_owned()),
         Target::UserPath => {
+            let dir = ps_quote(dir);
             return match powershell(&format!(
                 "$p = @([Environment]::GetEnvironmentVariable('Path','User') -split ';'); \
                  if ($p -ccontains '{dir}') {{ \

@@ -100,18 +100,19 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 fn fix_suits_each_shell() {
     let (dir, home) = (Path::new("/h/.local/bin"), Some(Path::new("/h")));
-    let export = r#"export PATH="/h/.local/bin:$PATH""#;
+    let guard =
+        r#"case ":$PATH:" in *":/h/.local/bin:"*) ;; *) export PATH="/h/.local/bin:$PATH" ;; esac"#;
     let profile = |shell, macos| fix(dir, shell, macos, home, None);
     for (shell, macos, name) in [
-        (Shell::Zsh, false, "~/.zshrc"),
+        (Shell::Zsh, false, "~/.zshenv"),
         (Shell::Bash, false, "~/.bashrc"),
         (Shell::Bash, true, "~/.bash_profile"),
     ] {
         let want = Fix {
             name: name.to_owned(),
             target: Target::Profile(PathBuf::from(name.replace('~', "/h"))),
-            line: export.to_owned(),
-            command: format!("echo '{export}' >> {name}"),
+            line: guard.to_owned(),
+            command: format!("printf '%s\\n' '{guard}' >> {name}"),
         };
         assert_eq!(profile(shell, macos), want, "{shell:?} macos={macos}");
     }
@@ -147,7 +148,7 @@ fn an_unknown_shell_is_not_edited() {
     assert_eq!(fix.target, Target::Unknown);
     assert_eq!(
         fix.command,
-        r#"echo 'export PATH="/h/.local/bin:$PATH"' >> ~/.profile"#
+        r#"printf '%s\n' 'case ":$PATH:" in *":/h/.local/bin:"*) ;; *) export PATH="/h/.local/bin:$PATH" ;; esac' >> ~/.profile"#
     );
 }
 
@@ -157,7 +158,7 @@ fn fix_without_home_cannot_add() {
     assert_eq!(fix.target, Target::Unknown);
     assert_eq!(
         fix.command,
-        r#"echo 'export PATH="/x/bin:$PATH"' >> ~/.zshrc"#
+        r#"printf '%s\n' 'case ":$PATH:" in *":/x/bin:"*) ;; *) export PATH="/x/bin:$PATH" ;; esac' >> ~/.zshenv"#
     );
 }
 
@@ -182,7 +183,7 @@ fn append_adds_a_line_once() {
     append(&profile, "fish_add_path /b").unwrap();
     assert_eq!(fs::read_to_string(&profile).unwrap(), "fish_add_path /b\n");
 
-    let rc = home.join(".zshrc");
+    let rc = home.join(".zshenv");
     fs::write(&rc, "alias l=ls").unwrap();
     append(&rc, "export X=1").unwrap();
     assert_eq!(fs::read_to_string(&rc).unwrap(), "alias l=ls\nexport X=1");
@@ -190,23 +191,21 @@ fn append_adds_a_line_once() {
 }
 
 /// What `tell` prints for a `shell` user whose fake home is `home`,
-/// and the `.zshrc` it leaves.
+/// and the `.zshenv` it leaves.
 fn told(home: &Path, shell: Shell, on_path: bool, modify: bool) -> (String, String) {
     let dir = home.join(".local/bin");
     let fix = fix(&dir, shell, false, Some(home), None);
     let mut output = Vec::new();
     let off = (!on_path).then_some(&fix);
     tell("~/.local/bin", on_path, off, modify, &mut output).unwrap();
-    let profile = fs::read_to_string(home.join(".zshrc")).unwrap_or_default();
+    let profile = fs::read_to_string(home.join(".zshenv")).unwrap_or_default();
     (String::from_utf8(output).unwrap(), profile)
 }
 
-/// The line `.zshrc` gets for the bin folder under `home`.
+/// The line `.zshenv` gets for the bin folder under `home`.
 fn export(home: &Path) -> String {
-    format!(
-        r#"export PATH="{}:$PATH""#,
-        home.join(".local/bin").display()
-    )
+    let dir = sh_double(&home.join(".local/bin").display().to_string());
+    format!(r#"case ":$PATH:" in *":{dir}:"*) ;; *) export PATH="{dir}:$PATH" ;; esac"#)
 }
 
 #[test]
@@ -228,7 +227,7 @@ fn tell_adds_to_the_profile_once() {
     assert_eq!(
         output,
         "synth installed to ~/.local/bin\n\
-         added ~/.local/bin to $PATH in ~/.zshrc; open a new terminal to use it\n\
+         added ~/.local/bin to $PATH in ~/.zshenv; open a new terminal to use it\n\
          To launch into play, run:\n  ~/.local/bin/synth tui\n"
     );
     assert_eq!(profile, format!("{}\n", export(&home)));
@@ -247,7 +246,7 @@ fn tell_without_modify_says_how() {
         format!(
             "synth installed to ~/.local/bin\n\
              ~/.local/bin not in $PATH. To fix, run:\n  \
-             echo '{}' >> ~/.zshrc\n\
+             printf '%s\\n' '{}' >> ~/.zshenv\n\
              To launch into play, run:\n  ~/.local/bin/synth tui\n",
             export(&home)
         )
@@ -262,7 +261,7 @@ fn tell_for_an_unknown_shell_says_how() {
     let (output, _) = told(&home, Shell::Other, false, true);
     assert!(
         output.contains(&format!(
-            "~/.local/bin not in $PATH. To fix, run:\n  echo '{}' >> ~/.profile\n",
+            "~/.local/bin not in $PATH. To fix, run:\n  printf '%s\\n' '{}' >> ~/.profile\n",
             export(&home)
         )),
         "{output}"
@@ -302,7 +301,7 @@ fn zsh(home: &Path) -> Fix {
 fn install_then_restore_leaves_the_profile_as_it_was() {
     let home = scratch("restore");
     let fix = zsh(&home);
-    let rc = home.join(".zshrc");
+    let rc = home.join(".zshenv");
     for before in ["alias l=ls\n", "alias l=ls", ""] {
         fs::write(&rc, before).unwrap();
         tell("~/.local/bin", false, Some(&fix), true, &mut Vec::new()).unwrap();
@@ -321,7 +320,7 @@ fn restore_without_the_line_changes_nothing() {
     let dir = home.join(".local/bin").display().to_string();
     assert_eq!(restore(&fix, &dir), Restore::Absent, "no profile");
 
-    let rc = home.join(".zshrc");
+    let rc = home.join(".zshenv");
     fs::write(&rc, "alias l=ls\n").unwrap();
     assert_eq!(restore(&fix, &dir), Restore::Absent, "never added");
 
@@ -346,10 +345,110 @@ fn restore_warns_when_it_cannot_try() {
         "unknown shell"
     );
 
-    fs::create_dir_all(home.join(".zshrc")).unwrap();
+    fs::create_dir_all(home.join(".zshenv")).unwrap();
     let Restore::Kept(reason) = restore(&zsh(&home), &shown) else {
         panic!("a profile that cannot be read");
     };
-    assert!(reason.starts_with("cannot read ~/.zshrc"), "{reason}");
+    assert!(reason.starts_with("cannot read ~/.zshenv"), "{reason}");
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_folder_with_special_characters_is_quoted() {
+    let dir = Path::new(r#"/h/a b/"c"/$x/it's"#);
+    let sh = fix(dir, Shell::Bash, false, Some(Path::new("/h")), None);
+    assert_eq!(
+        sh.line,
+        r#"case ":$PATH:" in *":/h/a b/\"c\"/\$x/it's:"*) ;; *) export PATH="/h/a b/\"c\"/\$x/it's:$PATH" ;; esac"#
+    );
+    assert!(sh.command.contains(r#"/it'\''s:"#), "{}", sh.command);
+    let fish = fix(dir, Shell::Fish, false, Some(Path::new("/h")), None);
+    assert_eq!(fish.line, r#"fish_add_path '/h/a b/"c"/$x/it\'s'"#);
+    let windows = fix(Path::new(r"C:\it's"), Shell::Windows, false, None, None);
+    assert!(
+        windows.command.contains(r"';C:\it''s'"),
+        "{}",
+        windows.command
+    );
+}
+
+/// The sh-family line, run by each shell installed here, puts the folder
+/// in front of PATH once, and leaves a PATH that has it alone.
+#[cfg(unix)]
+#[test]
+fn the_guard_line_runs_in_each_shell() {
+    use std::process::Command;
+    let dir = r#"/h/a b/"c"/$x/it's"#;
+    let line = fix(
+        Path::new(dir),
+        Shell::Bash,
+        false,
+        Some(Path::new("/h")),
+        None,
+    )
+    .line;
+    let mut ran = 0;
+    for shell in ["sh", "dash", "bash", "zsh"] {
+        let Ok(found) = Command::new(shell).args(["-c", "exit 0"]).status() else {
+            continue;
+        };
+        assert!(found.success(), "{shell}");
+        ran += 1;
+        for (path, want) in [
+            ("/usr/bin:/bin".to_owned(), format!("{dir}:/usr/bin:/bin")),
+            (
+                format!("/usr/bin:{dir}:/bin"),
+                format!("/usr/bin:{dir}:/bin"),
+            ),
+        ] {
+            // -f keeps zsh from reading the real ~/.zshenv
+            let flags: &[&str] = if shell == "zsh" {
+                &["-f", "-c"]
+            } else {
+                &["-c"]
+            };
+            let out = Command::new(shell)
+                .args(flags)
+                .arg(format!("{line}\nprintf %s \"$PATH\""))
+                .env_clear()
+                .env("PATH", &path)
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{shell}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&out.stdout),
+                want,
+                "{shell} with {path}"
+            );
+        }
+    }
+    assert!(ran > 0, "no sh-family shell to run the line");
+}
+
+/// The printed command, run by sh, appends exactly the line install would.
+#[cfg(unix)]
+#[test]
+fn the_printed_command_appends_the_line() {
+    let home = scratch("printed");
+    let dir = home.join(r#"a b/"c"/$x/it's"#);
+    let fix = fix(&dir, Shell::Zsh, false, Some(&home), None);
+    let out = std::process::Command::new("sh")
+        .args(["-c", &fix.command])
+        .env_clear()
+        .env("HOME", &home)
+        .env("PATH", "/usr/bin:/bin")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let written = fs::read_to_string(home.join(".zshenv")).unwrap();
+    assert_eq!(written, format!("{}\n", fix.line));
     let _ = fs::remove_dir_all(&home);
 }
