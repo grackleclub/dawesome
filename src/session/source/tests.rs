@@ -7,7 +7,7 @@ fn stereo(frames: &[(f32, f32)]) -> Stream {
         tx.push(left).unwrap();
         tx.push(right).unwrap();
     }
-    Stream::new("output", 48_000.0, tee)
+    Stream::new("output.audio", 48_000.0, tee)
 }
 
 fn read(sources: &mut Sources) -> Vec<f32> {
@@ -88,9 +88,9 @@ fn a_selection_naming_no_stream_is_ignored() {
 #[test]
 fn the_name_says_the_stream_and_the_pick() {
     let mut sources = Sources::new(vec![stereo(&[])], MIX);
-    assert_eq!(sources.to_string(), "output mix");
+    assert_eq!(sources.to_string(), "output.audio mix");
     sources.select(MIX.next(&[2]));
-    assert_eq!(sources.to_string(), "output ch 1");
+    assert_eq!(sources.to_string(), "output.audio ch 1");
 }
 
 #[test]
@@ -113,28 +113,31 @@ fn a_new_selection_forgets_the_old_samples() {
 
 #[test]
 fn a_missing_stream_reads_nothing_and_says_so() {
-    let capture = Selection {
+    let input = Selection {
         stream: 1,
         pick: Pick::Mix,
     };
-    let streams = vec![stereo(&[(1.0, 1.0)]), Stream::missing("capture", 48_000.0)];
-    let mut sources = Sources::new(streams, capture);
+    let streams = vec![
+        stereo(&[(1.0, 1.0)]),
+        Stream::missing("input.audio", 48_000.0),
+    ];
+    let mut sources = Sources::new(streams, input);
     assert!(read(&mut sources).is_empty());
-    assert_eq!(sources.to_string(), "capture (none)");
-    assert!(sources.is_open("output"));
-    assert!(!sources.is_open("capture"));
+    assert_eq!(sources.to_string(), "input.audio (none)");
+    assert!(sources.is_open("output.audio"));
+    assert!(!sources.is_open("input.audio"));
 }
 
 #[test]
 fn next_passes_over_a_missing_stream_at_its_mix() {
     let channels = [1, 0];
-    let capture = MIX.next(&channels);
+    let input = MIX.next(&channels);
     assert_eq!(
-        capture,
+        input,
         Selection {
             stream: 1,
             pick: Pick::Mix
         }
     );
-    assert_eq!(capture.next(&channels), MIX);
+    assert_eq!(input.next(&channels), MIX);
 }

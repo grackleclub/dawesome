@@ -9,7 +9,10 @@ mod fx;
 mod render;
 mod timing;
 
-pub use device::{capture, open, stream, Capture, Channel, Error, Output, Snapshot, Stats, Stream};
+pub use device::{
+    open, stream, stream_input_audio, Channel, Error, InputAudio, OutputAudio, Snapshot, Stats,
+    Stream,
+};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
 pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};

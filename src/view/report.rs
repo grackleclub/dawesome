@@ -75,8 +75,8 @@ pub fn config(path: Option<&std::path::Path>, config: &Config) {
                 },
             ),
             (
-                "capture meter",
-                match config.capture.channel {
+                "input.audio meter",
+                match config.input.audio.channel {
                     0 => "loudest channel".to_string(),
                     n => format!("channel {n}"),
                 },
@@ -301,9 +301,9 @@ pub fn stats(snap: &Snapshot) -> String {
         output_tee_dropped: _,
         timing_dropped: _,
         input_errors: _,
-        capture_tee_dropped: _,
+        input_audio_tee_dropped: _,
         peak,
-        capture_peak: _,
+        input_audio_peak: _,
         budget_us,
         buffer_frames,
         output_us,

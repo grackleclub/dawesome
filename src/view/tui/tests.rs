@@ -117,7 +117,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
     };
     assert_eq!(
         span("tee dropped").content,
-        "tee dropped 3 (last: output tee dropped 3 frames)  "
+        "tee dropped 3 (last: output.audio tee dropped 3 frames)  "
     );
     assert_eq!(span("tee dropped").style, Style::new().fg(Color::Yellow));
     assert_eq!(span("input errors").content, "input errors 0  ");
@@ -153,25 +153,25 @@ fn a_key_no_binding_names_is_dropped() {
 #[test]
 fn a_level_meter_names_a_stream_that_is_not_open() {
     let meter = Meter::new(Duration::ZERO, Duration::from_millis(1));
-    assert_eq!(level_label("capture", None, -60.0), "capture none");
+    assert_eq!(level_label("input.audio", None, -60.0), "input.audio none");
     assert_eq!(
-        level_label("capture", Some(&meter), -60.0),
-        "capture    -∞ dB  hold    -∞ dB"
+        level_label("input.audio", Some(&meter), -60.0),
+        "input.audio    -∞ dB  hold    -∞ dB"
     );
 }
 
 #[test]
-fn capture_tee_drops_count_with_the_outputs() {
+fn input_audio_tee_drops_count_with_the_outputs() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot {
         output_tee_dropped: 1,
-        capture_tee_dropped: 2,
+        input_audio_tee_dropped: 2,
         ..Snapshot::default()
     };
-    let tee = Fault::CaptureTeeDropped { frames: 2 };
+    let tee = Fault::InputAudioTeeDropped { frames: 2 };
     let line = status(&snap, Some(tee), None, 60, &config).to_string();
     assert!(
-        line.contains("tee dropped 3 (last: capture tee dropped 2 frames)"),
+        line.contains("tee dropped 3 (last: input.audio tee dropped 2 frames)"),
         "{line}"
     );
 }

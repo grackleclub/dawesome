@@ -9,7 +9,9 @@ use std::time::Duration;
 use super::Error;
 
 use super::field;
-use crate::spec::{Budget, CaptureConfig, Config, LogConfig, StreamName, TuiConfig};
+use crate::spec::{
+    Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
+};
 
 /// `config.lua` under the config directory.
 const FILE: [&str; 2] = ["synth", "config.lua"];
@@ -324,8 +326,11 @@ fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error
 
 fn check(table: &mlua::Table) -> Result<(), Error> {
     super::schema::CONFIG.check(table, None)?;
-    if let Some(capture) = table.get::<Option<mlua::Table>>(field::CAPTURE)? {
-        super::schema::CONFIG_CAPTURE.check(&capture, None)?;
+    if let Some(input) = table.get::<Option<mlua::Table>>(field::INPUT)? {
+        super::schema::CONFIG_INPUT.check(&input, None)?;
+        if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
+            super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
+        }
     }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
@@ -450,7 +455,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
     // a frame rate is better higher, so its danger comes below its warn
     let fps: mlua::Table = tui.get(field::METER_FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
-    let capture: mlua::Table = table.get(field::CAPTURE)?;
+    let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -475,8 +480,10 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
                 .unwrap_or_default(),
             &Dirs::current(),
         )?,
-        capture: CaptureConfig {
-            channel: capture.get(field::CHANNEL)?,
+        input: InputConfig {
+            audio: InputAudioConfig {
+                channel: input_audio.get(field::CHANNEL)?,
+            },
         },
         tui: TuiConfig {
             poll: ms(field::POLL)?,

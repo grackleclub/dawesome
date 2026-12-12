@@ -35,14 +35,14 @@ pub struct Stats {
     output_tee_dropped: AtomicU64,
     /// timing records the callback could not push because their ring was full
     timing_dropped: AtomicU64,
-    /// captured frames the capture callback could not push to the capture
-    /// tee because its ring was full
-    capture_tee_dropped: AtomicU64,
+    /// input.audio frames its callback could not push to its tee because
+    /// the ring was full
+    input_audio_tee_dropped: AtomicU64,
     /// reads of input that failed, each of which ends the session
     input_errors: AtomicU64,
     peak_bits: AtomicU32,
-    /// the capture meter's channel, written by the capture callback
-    capture_peak_bits: AtomicU32,
+    /// the input.audio meter's channel, written by its callback
+    input_audio_peak_bits: AtomicU32,
     /// the most recent callback's deadline, so it describes a callback that
     /// actually ran
     budget_us: AtomicU32,
@@ -62,8 +62,8 @@ impl Stats {
             .fetch_max(peak.abs().to_bits(), Ordering::Relaxed);
     }
 
-    fn record_capture_peak(&self, peak: f32) {
-        self.capture_peak_bits
+    fn record_input_audio_peak(&self, peak: f32) {
+        self.input_audio_peak_bits
             .fetch_max(peak.abs().to_bits(), Ordering::Relaxed);
     }
 
@@ -108,9 +108,9 @@ impl Stats {
             output_tee_dropped: self.output_tee_dropped.load(Ordering::Relaxed),
             timing_dropped: self.timing_dropped.load(Ordering::Relaxed),
             input_errors: self.input_errors.load(Ordering::Relaxed),
-            capture_tee_dropped: self.capture_tee_dropped.load(Ordering::Relaxed),
+            input_audio_tee_dropped: self.input_audio_tee_dropped.load(Ordering::Relaxed),
             peak: self.take_peak(),
-            capture_peak: f32::from_bits(self.capture_peak_bits.swap(0, Ordering::Relaxed)),
+            input_audio_peak: f32::from_bits(self.input_audio_peak_bits.swap(0, Ordering::Relaxed)),
             budget_us: self.budget_us(),
             buffer_frames: self.buffer_frames.load(Ordering::Relaxed),
             output_us: self.output_us.load(Ordering::Relaxed),
@@ -134,11 +134,11 @@ pub struct Snapshot {
     pub output_tee_dropped: u64,
     pub timing_dropped: u64,
     pub input_errors: u64,
-    pub capture_tee_dropped: u64,
+    pub input_audio_tee_dropped: u64,
     pub peak: f32,
-    /// the loudest sample of the capture meter's channel, 0.0 with no
-    /// capture
-    pub capture_peak: f32,
+    /// the loudest sample of the input.audio meter's channel, 0.0 with
+    /// no input.audio
+    pub input_audio_peak: f32,
     pub budget_us: u32,
     /// frames the most recent callback was handed; 0 before the first
     pub buffer_frames: u32,
@@ -188,26 +188,26 @@ pub enum Error {
 }
 
 /// A negotiated output device, ready to build a stream on.
-pub struct Output {
+pub struct OutputAudio {
     pub(crate) device: cpal::Device,
     pub(crate) config: cpal::SupportedStreamConfig,
     pub(crate) buffer: cpal::BufferSize,
     pub sample_rate: u32,
     pub channels: usize,
     /// the same device's input, when it has one synth can read
-    pub capture: Option<Capture>,
+    pub input_audio: Option<InputAudio>,
 }
 
 /// The input side of the output's device. Only the same device: it shares
 /// the output's clock, so the two cannot drift apart.
-pub struct Capture {
+pub struct InputAudio {
     pub(crate) config: cpal::SupportedStreamConfig,
     pub(crate) buffer: cpal::BufferSize,
     pub sample_rate: u32,
     pub channels: usize,
 }
 
-impl Output {
+impl OutputAudio {
     /// The frames per callback asked for; `None` left it to the platform.
     pub fn requested(&self) -> Option<u32> {
         match self.buffer {
@@ -220,7 +220,7 @@ impl Output {
 /// Open the default output device, asking for `buffer_frames` per callback
 /// if given. Separated from playback so every view and command negotiates
 /// the device the same way.
-pub fn open(buffer_frames: Option<u32>) -> Result<Output, Error> {
+pub fn open(buffer_frames: Option<u32>) -> Result<OutputAudio, Error> {
     let device = cpal::default_host()
         .default_output_device()
         .ok_or(Error::NoDevice)?;
@@ -243,39 +243,39 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Output, Error> {
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
     debug!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
-    let capture = capture_config(&device, buffer_frames);
+    let input_audio = input_audio_config(&device, buffer_frames);
 
-    Ok(Output {
+    Ok(OutputAudio {
         device,
         config,
         buffer,
         sample_rate,
         channels,
-        capture,
+        input_audio,
     })
 }
 
 /// The device's default input, if it has one in a format synth reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
-fn capture_config(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Capture> {
+fn input_audio_config(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<InputAudio> {
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            debug!(%error, "no capture");
+            debug!(%error, "no input.audio");
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        debug!(?format, channels = config.channels(), "capture unread");
+        debug!(?format, channels = config.channels(), "input.audio unread");
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    debug!(sample_rate, channels, ?format, ?buffer, "capture");
-    Some(Capture {
+    debug!(sample_rate, channels, ?format, ?buffer, "input.audio");
+    Some(InputAudio {
         config,
         buffer,
         sample_rate,
@@ -311,7 +311,7 @@ fn buffer_size(
 /// Build and start a stream that drives `player`, reporting into `stats`
 /// and `faults`, and into `recorder` when one is given.
 pub fn stream(
-    output: &Output,
+    output: &OutputAudio,
     player: Player,
     stats: Arc<Stats>,
     recorder: Option<Recorder>,
@@ -436,7 +436,7 @@ fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
 }
 
 fn build<T>(
-    output: &Output,
+    output: &OutputAudio,
     mut player: Player,
     stats: Arc<Stats>,
     mut recorder: Option<Recorder>,
@@ -495,38 +495,38 @@ where
     Ok(stream)
 }
 
-/// Build and start the capture stream on `output`'s device, pushing every
+/// Build and start the input.audio stream on `output`'s device, pushing every
 /// frame to `tee` and the peak of `channel` to `stats`. `None` when the
 /// device has no input, or when its stream cannot start, which is counted
 /// and pushed as a fault: the output plays on either way.
-pub fn capture(
-    output: &Output,
+pub fn stream_input_audio(
+    output: &OutputAudio,
     tee: rtrb::Producer<f32>,
     channel: Channel,
     stats: Arc<Stats>,
     faults: &mut Faults,
 ) -> Option<cpal::Stream> {
-    let capture = output.capture.as_ref()?;
+    let input = output.input_audio.as_ref()?;
     // one ring each, as for the output
     let rings = (faults.ring(), faults.ring());
     let device = &output.device;
     let shared = Arc::clone(&stats);
-    let built = match capture.config.sample_format() {
-        SampleFormat::I16 => build_capture::<i16>(device, capture, tee, channel, shared, rings),
-        SampleFormat::I32 => build_capture::<i32>(device, capture, tee, channel, shared, rings),
-        _ => build_capture::<f32>(device, capture, tee, channel, shared, rings),
+    let built = match input.config.sample_format() {
+        SampleFormat::I16 => build_input_audio::<i16>(device, input, tee, channel, shared, rings),
+        SampleFormat::I32 => build_input_audio::<i32>(device, input, tee, channel, shared, rings),
+        _ => build_input_audio::<f32>(device, input, tee, channel, shared, rings),
     };
     match built {
         Ok(stream) => Some(stream),
         Err(error) => {
-            debug!(%error, "capture stream");
-            stream_error(&stats, &mut faults.ring(), &error, Fault::CaptureStream);
+            debug!(%error, "input.audio stream");
+            stream_error(&stats, &mut faults.ring(), &error, Fault::InputAudio);
             None
         }
     }
 }
 
-/// Which samples of each captured frame the capture meter reads.
+/// Which samples of each input.audio frame its meter reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     /// the loudest of every channel
@@ -535,12 +535,12 @@ pub enum Channel {
     One(usize),
 }
 
-/// What one capture callback took.
+/// What one input.audio callback took.
 #[derive(Debug, Default, PartialEq)]
 struct Taken {
     /// largest finite magnitude on the meter's channel
     peak: f32,
-    /// frames the capture tee had no room for
+    /// frames the input.audio tee had no room for
     dropped: u64,
 }
 
@@ -569,23 +569,23 @@ where
     }
 }
 
-/// Count one capture callback's `taken` into `stats`, and push a fault when
+/// Count one input.audio callback's `taken` into `stats`, and push a fault when
 /// its tee was full.
-fn account_capture(stats: &Stats, faults: &mut Reporter, taken: &Taken) {
-    stats.record_capture_peak(taken.peak);
+fn account_input_audio(stats: &Stats, faults: &mut Reporter, taken: &Taken) {
+    stats.record_input_audio_peak(taken.peak);
     if taken.dropped > 0 {
         stats
-            .capture_tee_dropped
+            .input_audio_tee_dropped
             .fetch_add(taken.dropped, Ordering::Relaxed);
-        faults.push(Fault::CaptureTeeDropped {
+        faults.push(Fault::InputAudioTeeDropped {
             frames: taken.dropped,
         });
     }
 }
 
-fn build_capture<T>(
+fn build_input_audio<T>(
     device: &cpal::Device,
-    capture: &Capture,
+    input: &InputAudio,
     mut tee: rtrb::Producer<f32>,
     channel: Channel,
     stats: Arc<Stats>,
@@ -595,27 +595,20 @@ where
     T: SizedSample + 'static,
     f32: FromSample<T>,
 {
-    let channels = capture.channels;
+    let channels = input.channels;
     let error_stats = Arc::clone(&stats);
     let config = cpal::StreamConfig {
-        buffer_size: capture.buffer,
-        ..capture.config.config()
+        buffer_size: input.buffer,
+        ..input.config.config()
     };
     let stream = device.build_input_stream(
         config,
         move |data: &[T], _: &cpal::InputCallbackInfo| {
             let taken = take(data, channels, channel, &mut tee);
-            account_capture(&stats, &mut faults, &taken);
+            account_input_audio(&stats, &mut faults, &taken);
         },
         // as the output's: counted and kept as a kind, never printed
-        move |error| {
-            stream_error(
-                &error_stats,
-                &mut error_faults,
-                &error,
-                Fault::CaptureStream,
-            )
-        },
+        move |error| stream_error(&error_stats, &mut error_faults, &error, Fault::InputAudio),
         None,
     )?;
     stream.play()?;

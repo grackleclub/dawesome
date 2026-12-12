@@ -128,8 +128,8 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.latency_window, Duration::from_secs(5));
     assert_eq!(config.tui.latency_records, 1024);
     assert_eq!(config.tui.faults, 64);
-    assert_eq!(config.capture.channel, 0);
-    assert_eq!(config.tui.source_stream, StreamName::Output);
+    assert_eq!(config.input.audio.channel, 0);
+    assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
     assert_eq!(config.tui.source_channel, 0);
     assert_eq!(config.tui.source_tee, Duration::from_millis(100));
     assert_eq!(config.tui.scope_history, Duration::from_millis(250));
@@ -509,15 +509,15 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "config.lua tui source: `stream` is \"mic\"; must be one of output, capture",
+            "config.lua tui source: `stream` is \"mic\"; must be one of output.audio, input.audio",
         ),
         (
-            "return { capture = { channel = 65 } }",
-            "config.lua capture: `channel` is 65; must be 0 to 64",
+            "return { input = { audio = { channel = 65 } } }",
+            "config.lua input.audio: `channel` is 65; must be 0 to 64",
         ),
         (
-            "return { capture = 1 }",
-            "`capture` must be a table",
+            "return { input = { audio = 1 } }",
+            "`audio` must be a table",
         ),
         (
             "return { tui = { source = { channel = -1 } } }",
@@ -605,12 +605,14 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 }
 
 #[test]
-fn the_capture_is_a_source_and_its_meter_takes_a_channel() {
+fn input_audio_is_a_source_and_its_meter_takes_a_channel() {
     let config =
-        user("return { capture = { channel = 2 }, tui = { source = { stream = 'capture' } } }")
+        user(
+        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = 'input.audio' } } }",
+    )
             .unwrap();
-    assert_eq!(config.capture.channel, 2);
-    assert_eq!(config.tui.source_stream, StreamName::Capture);
+    assert_eq!(config.input.audio.channel, 2);
+    assert_eq!(config.tui.source_stream, StreamName::InputAudio);
 }
 
 fn definitions() -> String {

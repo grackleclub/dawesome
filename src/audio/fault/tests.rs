@@ -15,15 +15,15 @@ fn each_fault_reads_as_text() {
         (Fault::Dropped, "event dropped, queue full"),
         (
             Fault::TeeDropped { frames: 3 },
-            "output tee dropped 3 frames",
+            "output.audio tee dropped 3 frames",
         ),
         (
-            Fault::CaptureStream(StreamKind::DeviceGone),
-            "capture stream: device gone",
+            Fault::InputAudio(StreamKind::DeviceGone),
+            "input.audio: device gone",
         ),
         (
-            Fault::CaptureTeeDropped { frames: 2 },
-            "capture tee dropped 2 frames",
+            Fault::InputAudioTeeDropped { frames: 2 },
+            "input.audio tee dropped 2 frames",
         ),
         (
             Fault::Input(io::ErrorKind::UnexpectedEof),

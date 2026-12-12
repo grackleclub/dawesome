@@ -282,8 +282,8 @@ pub struct Session {
     sources: Sources,
     /// Kept only so the stream plays until the session drops.
     _stream: audio::Stream,
-    /// The same, for the capture stream when there is one.
-    _capture: Option<audio::Stream>,
+    /// The same, for the input.audio stream when there is one.
+    _input_audio: Option<audio::Stream>,
 }
 
 impl Session {
@@ -307,7 +307,7 @@ impl Session {
         let tee_frames =
             |rate: f32| ((rate * config.tui.source_tee.as_secs_f32()).ceil() as usize).max(1);
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
-        let meter = meter_channel(config, output.capture.as_ref().map(|c| c.channels))?;
+        let meter = meter_channel(config, output.input_audio.as_ref().map(|c| c.channels))?;
         let player = Player::new(
             Feed::Live {
                 instruments: scene.timeline.instruments,
@@ -330,22 +330,23 @@ impl Session {
             &mut faults,
         )?;
 
-        let mut capture = None;
-        let captured = match &output.capture {
+        let mut input_audio = None;
+        let heard = match &output.input_audio {
             Some(device) => {
                 let rate = device.sample_rate as f32;
                 let (tx, tee) = audio::tee(tee_frames(rate), device.channels);
-                capture = audio::capture(&output, tx, meter, Arc::clone(&stats), &mut faults);
-                match capture {
-                    Some(_) => Stream::new(StreamName::Capture.name(), rate, tee),
-                    None => Stream::missing(StreamName::Capture.name(), sample_rate),
+                input_audio =
+                    audio::stream_input_audio(&output, tx, meter, Arc::clone(&stats), &mut faults);
+                match input_audio {
+                    Some(_) => Stream::new(StreamName::InputAudio.name(), rate, tee),
+                    None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
                 }
             }
-            None => Stream::missing(StreamName::Capture.name(), sample_rate),
+            None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
         };
         let streams = vec![
-            Stream::new(StreamName::Output.name(), sample_rate, output_tee),
-            captured,
+            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
+            heard,
         ];
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
@@ -374,7 +375,7 @@ impl Session {
             faults,
             sources: Sources::new(streams, selection),
             _stream: stream,
-            _capture: capture,
+            _input_audio: input_audio,
         })
     }
 
@@ -425,15 +426,15 @@ fn selection(config: &Config, streams: &[Stream]) -> anyhow::Result<Selection> {
     Ok(Selection { stream, pick })
 }
 
-/// The channel `config.lua` gives the capture meter, which must be one of
-/// the capture's `channels`. With no capture there is nothing to check, and
+/// The channel `config.lua` gives the input.audio meter, which must be one
+/// of its `channels`. With no input.audio there is nothing to check, and
 /// the meter says so.
 fn meter_channel(config: &Config, channels: Option<usize>) -> anyhow::Result<Channel> {
-    match (config.capture.channel, channels) {
+    match (config.input.audio.channel, channels) {
         (0, _) | (_, None) => Ok(Channel::All),
         (n, Some(channels)) if n <= channels => Ok(Channel::One(n - 1)),
         (n, Some(channels)) => {
-            anyhow::bail!("config.lua capture: channel {n}, but the capture has {channels}")
+            anyhow::bail!("config.lua input.audio: channel {n}, but input.audio has {channels}")
         }
     }
 }

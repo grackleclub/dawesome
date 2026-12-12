@@ -18,13 +18,13 @@ pub enum Fault {
     Overrun { used_us: u32, budget_us: u32 },
     /// a live event found its ring full and was not played
     Dropped,
-    /// output frames found the output tee full
+    /// output.audio frames found its tee full
     TeeDropped { frames: u64 },
-    /// the driver reported an error on the capture stream, or could not
-    /// open it, which leaves the session without one
-    CaptureStream(StreamKind),
-    /// captured frames found the capture tee full
-    CaptureTeeDropped { frames: u64 },
+    /// the driver reported an error on the input.audio stream, or could
+    /// not open it, which leaves the session without one
+    InputAudio(StreamKind),
+    /// input.audio frames found its tee full
+    InputAudioTeeDropped { frames: u64 },
     /// reading input failed, which ends the session
     Input(io::ErrorKind),
 }
@@ -51,9 +51,11 @@ impl fmt::Display for Fault {
                 write!(f, "overrun {used_us} of {budget_us} µs")
             }
             Self::Dropped => f.write_str("event dropped, queue full"),
-            Self::TeeDropped { frames } => write!(f, "output tee dropped {frames} frames"),
-            Self::CaptureStream(kind) => write!(f, "capture stream: {kind}"),
-            Self::CaptureTeeDropped { frames } => write!(f, "capture tee dropped {frames} frames"),
+            Self::TeeDropped { frames } => write!(f, "output.audio tee dropped {frames} frames"),
+            Self::InputAudio(kind) => write!(f, "input.audio: {kind}"),
+            Self::InputAudioTeeDropped { frames } => {
+                write!(f, "input.audio tee dropped {frames} frames")
+            }
             Self::Input(kind) => write!(f, "reading input: {kind}"),
         }
     }

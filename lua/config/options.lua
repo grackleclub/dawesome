@@ -7,12 +7,19 @@ return {
 	{ "queue", 256, "integer", "buffer size: input -> audio" },
 	{ "custom_dir", "", "string", "custom folder" },
 	{
-		"capture",
+		"input",
 		{
-			{ "channel", 0, "integer", "the channel the capture meter reads, from 1 (0: the loudest of all)" },
+			{
+				"audio",
+				{
+					{ "channel", 0, "integer", "the channel its meter reads, from 1 (0: the loudest of all)" },
+				},
+				class = "synth.ConfigInputAudio",
+				comment = "the output device's own input",
+			},
 		},
-		class = "synth.ConfigCapture",
-		comment = "the output device's own input",
+		class = "synth.ConfigInput",
+		comment = "what synth reads",
 	},
 	{
 		"tui",
@@ -90,7 +97,12 @@ return {
 			{
 				"source",
 				{
-					{ "stream", "output", "string", 'the stream the scope reads at start: "output" or "capture"' },
+					{
+						"stream",
+						"output.audio",
+						"string",
+						'the stream the scope reads at start: "output.audio" or "input.audio"',
+					},
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},

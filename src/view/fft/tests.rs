@@ -81,7 +81,7 @@ fn a_frame_never_allocates_after_setup() {
         stream: 0,
         pick: Pick::Mix,
     };
-    let mut sources = Sources::new(vec![Stream::new("output", 48_000.0, tee)], selection);
+    let mut sources = Sources::new(vec![Stream::new("output.audio", 48_000.0, tee)], selection);
     sources.keep(256);
     let mut transform = Transform::new(256);
     let mut frame = |tx: &mut rtrb::Producer<f32>, sources: &mut Sources| {

@@ -14,16 +14,23 @@ pub struct Config {
     /// Where `require` looks after the scene's own folder. `None` when there
     /// is no home directory to put the default in.
     pub custom_dir: Option<PathBuf>,
-    pub capture: CaptureConfig,
+    pub input: InputConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
 }
 
-/// What synth reads of the output device's capture.
+/// What synth reads: `input.*` in `config.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct CaptureConfig {
-    /// The channel the capture meter reads, from 1; 0 is the loudest of all.
+pub struct InputConfig {
+    pub audio: InputAudioConfig,
+}
+
+/// What synth reads of the output device's own input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct InputAudioConfig {
+    /// The channel the input.audio meter reads, from 1; 0 is the loudest of all.
     pub channel: usize,
 }
 
@@ -90,18 +97,18 @@ pub struct TuiConfig {
 #[non_exhaustive]
 pub enum StreamName {
     /// what the device plays, after the clamp
-    Output,
-    /// what the output device's capture hears
-    Capture,
+    OutputAudio,
+    /// what the output device's own input hears
+    InputAudio,
 }
 
 impl StreamName {
-    pub const ALL: [Self; 2] = [Self::Output, Self::Capture];
+    pub const ALL: [Self; 2] = [Self::OutputAudio, Self::InputAudio];
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Output => "output",
-            Self::Capture => "capture",
+            Self::OutputAudio => "output.audio",
+            Self::InputAudio => "input.audio",
         }
     }
 }
