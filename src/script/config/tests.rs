@@ -227,7 +227,10 @@ fn rebuilt(source: &str) -> String {
 
 #[test]
 fn an_empty_file_rebuilds_as_the_template() {
-    assert_eq!(rebuilt("return {}"), template_for(&unix(Some("/d"), None)));
+    assert_eq!(
+        rebuilt("return {}"),
+        template_for(&unix(Some("/d"), None)).unwrap()
+    );
 }
 
 #[test]
@@ -300,7 +303,7 @@ fn a_rebuilt_custom_dir_is_uncommented() {
 
 #[test]
 fn the_template_loads_as_the_defaults() {
-    let template = template_for(&unix(Some("/d"), None));
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
     assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
     assert!(!outdated_in(&template, "test").unwrap());
 }
@@ -390,11 +393,11 @@ fn the_template_names_the_default_custom_folder() {
     // joined as the code joins it, so Windows gets its own separators
     let dir = abs("/d").join("synth").join("custom");
     let dir = dir.display().to_string();
-    let written = template_for(&unix(Some("/d"), None));
+    let written = template_for(&unix(Some("/d"), None)).unwrap();
     assert!(written.contains(&format!("-- custom_dir = [[{dir}]]")));
     assert!(!written.contains(DEFAULT_CUSTOM_DIR));
 
-    let written = template_for(&unix(None, None));
+    let written = template_for(&unix(None, None)).unwrap();
     assert!(!written.contains("-- custom_dir ="));
 }
 
@@ -592,40 +595,13 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
     );
 }
 
-/// `lua/config.lua` as the options list writes it.
-fn generated() -> String {
-    let lua = lua().unwrap();
-    write::write(&lua, std::collections::BTreeMap::new(), "test").unwrap()
-}
-
-/// `lua/meta/config.lua` as the options list writes it.
-fn generated_meta() -> String {
+fn definitions() -> String {
     write::meta(&lua().unwrap()).unwrap()
 }
 
 #[test]
-fn the_shipped_config_matches_the_options() {
-    assert!(
-        generated() == TEMPLATE,
-        "lua/config.lua differs from lua/config/options.lua; run mise run config:generate"
-    );
-    assert!(
-        generated_meta() == DEFINITIONS,
-        "lua/meta/config.lua differs from lua/config/options.lua; run mise run config:generate"
-    );
-}
-
-#[test]
-#[ignore = "writes lua/config.lua and lua/meta/config.lua; run by mise run config:generate"]
-fn generate() {
-    let lua = Path::new(env!("CARGO_MANIFEST_DIR")).join("lua");
-    std::fs::write(lua.join("config.lua"), generated()).unwrap();
-    std::fs::write(lua.join("meta").join("config.lua"), generated_meta()).unwrap();
-}
-
-#[test]
 fn the_definitions_name_each_class_once_after_its_fields() {
-    let meta = generated_meta();
+    let meta = definitions();
     assert!(meta.starts_with("---@meta\n"), "{meta}");
     assert_eq!(meta.matches("---@class synth.ConfigBudget\n").count(), 1);
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
@@ -633,7 +609,8 @@ fn the_definitions_name_each_class_once_after_its_fields() {
     at("---@field queue? integer buffer size: input -> audio\n");
     at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
-    assert!(TEMPLATE.contains("---@type synth.Config"));
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
 }
 
 /// An empty folder for one test, under the system's temporary directory.
@@ -651,7 +628,7 @@ fn the_definitions_install_to_the_data_dir() {
     let folder = install_definitions_in(&dirs).unwrap().unwrap();
     assert_eq!(folder, dir.join("synth").join("meta"));
     let installed = std::fs::read_to_string(folder.join("config.lua")).unwrap();
-    assert_eq!(installed, DEFINITIONS);
+    assert_eq!(installed, definitions());
     assert_eq!(install_definitions_in(&unix(None, None)).unwrap(), None);
     assert_eq!(
         windows(Some("/a"), None)

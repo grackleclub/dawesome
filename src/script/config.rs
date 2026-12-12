@@ -1,5 +1,6 @@
 //! `config.lua`: settings for the machine, read once at startup.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -107,24 +108,19 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
     parts.iter().fold(dir, |dir, part| dir.join(part))
 }
 
-/// What `synth config` writes when there is no file yet: every option
-/// commented out at its default. Generated from the options list, as
-/// `mise run config:generate` writes it.
-const TEMPLATE: &str = include_str!("../../lua/config.lua");
-/// The LuaLS definition file for `config.lua`. Generated from the options
-/// list, as `mise run config:generate` writes it.
-const DEFINITIONS: &str = include_str!("../../lua/meta/config.lua");
-/// Stands in for the default custom folder in [`TEMPLATE`]'s comment.
+/// Stands in for the default custom folder in the template's comment.
 const DEFAULT_CUSTOM_DIR: &str = "{default}";
 
-/// `TEMPLATE` as `synth config` writes it, with the default custom
-/// folder filled in, so the file shows a real path in the form to copy.
-pub fn template() -> String {
+/// What `synth config` writes when there is no file yet: every option
+/// commented out at its default, with the default custom folder filled
+/// in, so the file shows a real path in the form to copy.
+pub fn template() -> Result<String, Error> {
     template_for(&Dirs::current())
 }
 
-fn template_for(dirs: &Dirs) -> String {
-    fill(TEMPLATE, dirs)
+fn template_for(dirs: &Dirs) -> Result<String, Error> {
+    let written = write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)?;
+    Ok(fill(&written, dirs))
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
@@ -235,7 +231,8 @@ fn install_definitions_in(dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
     };
     std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
     let path = folder.join(META_FILE);
-    std::fs::write(&path, DEFINITIONS).map_err(|error| Error::io("writing", &path, error))?;
+    let definitions = write::meta(&lua()?)?;
+    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
     Ok(Some(folder))
 }
 

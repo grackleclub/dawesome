@@ -15,7 +15,6 @@ pub(super) const OPTIONS_NAME: &str = "config/options.lua (built in)";
 const CLASS: &str = "synth.Config";
 
 /// The definition file's first lines. It is installed over on every run.
-#[cfg(test)]
 const META_HEADER: [&str; 2] = [
     "---@meta",
     "-- The fields of config.lua, for the language server. synth rewrites this file.",
@@ -144,9 +143,7 @@ pub(super) fn write(
 }
 
 /// The LuaLS definition file: a `---@class` per table of options, each
-/// option a `---@field` with its comment. Only `mise run config:generate`
-/// writes it; synth installs the checked-in copy.
-#[cfg(test)]
+/// option a `---@field` with its comment.
 pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
     let mut classes = Vec::new();
     class(&options(lua)?, CLASS, &mut classes)?;
@@ -167,7 +164,6 @@ pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
 
 /// Appends `name`'s class to `classes` after the classes its fields name.
 /// A class several tables share is written once.
-#[cfg(test)]
 fn class(
     options: &mlua::Table,
     name: &str,

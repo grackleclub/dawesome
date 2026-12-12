@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-#MISE description="lua/config.lua changed since VERSION_BASE (default origin/main) names Cargo.toml's version"
+#MISE description="lua/config/options.lua changed since VERSION_BASE (default origin/main) names Cargo.toml's version"
 #
 # A user's config.lua older than the built-in one is out of date, so a
-# change to the built-in must carry the release it ships in.
+# change to the built-in options must carry the release it ships in.
 
 base=${VERSION_BASE:-origin/main}
-file=lua/config.lua
+file=lua/config/options.lua
 
 fail() {
   echo "::error file=$file,title=lint:config::$*"
@@ -22,7 +22,7 @@ fi
 if ! cargo=$(yq -p toml -oy -r '.package.version' Cargo.toml); then
   fail "cannot read the version from Cargo.toml"
 fi
-config=$(grep -oE '^\s*version = "[^"]*"' "$file" | grep -oE '"[^"]*"' | tr -d '"')
+config=$(grep -oE '^\s*\{ "version", "[^"]*"' "$file" | grep -oE '"[^"]*"$' | tr -d '"')
 if [ "$config" != "$cargo" ]; then
   fail "$file changed since $base, so its version must be Cargo.toml's $cargo, not '${config:-none}'"
 fi
