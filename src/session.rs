@@ -14,12 +14,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::audio::{
-    self, Channel, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats,
-};
+use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::input::audio::Channel;
 use crate::input::keyboard::{Gating, Keyboard, Kind, Outcome, Stroke, PITCHES};
 use crate::script;
 use crate::spec::{Config, Event, Key, StreamName};
+use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
 pub(crate) use source::{Pick, Selection, Sources, Stream};
@@ -199,7 +199,7 @@ impl Input {
     /// its kind to the view.
     pub(crate) fn read_failed(&mut self, kind: std::io::ErrorKind) {
         self.stats.record_input_error();
-        self.faults.push(Fault::Input(kind));
+        self.faults.push(Fault::InputKeyboard(kind));
     }
 
     fn run(&mut self, cmd: Cmd) {
@@ -290,7 +290,7 @@ impl Session {
     /// Open the device, load the scene at `path` (or the default without
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> anyhow::Result<Self> {
-        let output = audio::open(config.buffer_frames)?;
+        let output = output::audio::open(config.buffer_frames)?;
         let scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom_dir.as_deref())?,
             None => script::load_default(output.sample_rate, config.custom_dir.as_deref())?,
@@ -307,7 +307,7 @@ impl Session {
         let tee_frames =
             |rate: f32| ((rate * config.tui.source_tee.as_secs_f32()).ceil() as usize).max(1);
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
-        let meter = meter_channel(config, output.input_audio.as_ref().map(|c| c.channels))?;
+        let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
         let player = Player::new(
             Feed::Live {
                 instruments: scene.timeline.instruments,
@@ -322,7 +322,7 @@ impl Session {
         let (stamps, recorder, records) = audio::timing(config.queue, config.tui.latency_records);
         let stats = Arc::new(Stats::default());
         let mut faults = Faults::new(config.tui.faults);
-        let stream = audio::stream(
+        let stream = output::audio::stream(
             &output,
             player,
             Arc::clone(&stats),
@@ -331,12 +331,12 @@ impl Session {
         )?;
 
         let mut input_audio = None;
-        let heard = match &output.input_audio {
+        let heard = match &output.input {
             Some(device) => {
                 let rate = device.sample_rate as f32;
                 let (tx, tee) = audio::tee(tee_frames(rate), device.channels);
                 input_audio =
-                    audio::stream_input_audio(&output, tx, meter, Arc::clone(&stats), &mut faults);
+                    input::audio::stream(&output, tx, meter, Arc::clone(&stats), &mut faults);
                 match input_audio {
                     Some(_) => Stream::new(StreamName::InputAudio.name(), rate, tee),
                     None => Stream::missing(StreamName::InputAudio.name(), sample_rate),

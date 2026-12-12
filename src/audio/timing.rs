@@ -46,7 +46,7 @@ pub struct Recorder {
 
 /// Rings for `stamps` stamps, which should match the event ring, and
 /// `records` records. Returns the stamp producer, the recorder for
-/// [`super::stream`], and the record consumer.
+/// [`crate::output::audio::stream`], and the record consumer.
 pub fn timing(
     stamps: usize,
     records: usize,

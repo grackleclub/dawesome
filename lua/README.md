@@ -21,6 +21,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`default.lua`](./default.lua) | what plays when no file is given |
 | [`example.lua`](./example.lua) | test validator and example |
 | [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; from which `synth config` builds LuaLS defs and file |
+| [`config/migrations.lua`](./config/migrations.lua) | options and values renamed, by release; `synth config` carries an older file through them when it rebuilds |
 | [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
 
 ## terms

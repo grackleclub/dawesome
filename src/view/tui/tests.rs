@@ -89,10 +89,10 @@ fn the_latest_fault_shows_beside_its_count() {
         errors: 1,
         ..Snapshot::default()
     };
-    let underrun = Fault::Stream(crate::audio::StreamKind::Underrun);
+    let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
     let line = status(&snap, Some(underrun), None, 60, &config).to_string();
     assert!(
-        line.starts_with("errors 1 (last: underrun)  overruns 0  "),
+        line.starts_with("errors 1 (last: output.audio: underrun)  overruns 0  "),
         "{line}"
     );
     let line = status(&snap, None, None, 60, &config).to_string();
@@ -106,7 +106,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
         output_tee_dropped: 3,
         ..Snapshot::default()
     };
-    let tee = Fault::TeeDropped { frames: 3 };
+    let tee = Fault::OutputAudioTeeDropped { frames: 3 };
     let line = status(&snap, Some(tee), None, 60, &config);
     let span = |name: &str| {
         line.spans

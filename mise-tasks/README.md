@@ -4,7 +4,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 
 | task | checks |
 | --- | --- |
-| [`test:separation`](./test/separation) | `mlua` only in `script`, `cpal` only in `audio/device.rs`, and `spec` names neither |
+| [`test:separation`](./test/separation) | `mlua` only in `script`, `cpal` only in `audio/device.rs` and `audio/device/`, and `spec` names neither |
 | [`test:core`](./test/core) | `src/audio/fx/` uses `core` alone: no `std`, no std-only float methods |
 | [`lint:lua`](./lint/lua) | lua-language-server on `lua/` and `tests/lua/`, under LuaJIT and Lua 5.4 |
 | [`lint:lsp`](./lint/lsp) | in a custom folder from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |

@@ -12,21 +12,21 @@ use tracing::warn;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Fault {
-    /// the driver reported an error on the stream
-    Stream(StreamKind),
-    /// a callback ran past its deadline
+    /// the driver reported an error on the output.audio stream
+    OutputAudio(StreamKind),
+    /// an output.audio callback ran past its deadline
     Overrun { used_us: u32, budget_us: u32 },
     /// a live event found its ring full and was not played
     Dropped,
     /// output.audio frames found its tee full
-    TeeDropped { frames: u64 },
+    OutputAudioTeeDropped { frames: u64 },
     /// the driver reported an error on the input.audio stream, or could
     /// not open it, which leaves the session without one
     InputAudio(StreamKind),
     /// input.audio frames found its tee full
     InputAudioTeeDropped { frames: u64 },
-    /// reading input failed, which ends the session
-    Input(io::ErrorKind),
+    /// reading input.keyboard failed, which ends the session
+    InputKeyboard(io::ErrorKind),
 }
 
 /// What kind of stream error the driver reported.
@@ -46,17 +46,19 @@ pub enum StreamKind {
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            Self::Stream(kind) => write!(f, "{kind}"),
+            Self::OutputAudio(kind) => write!(f, "output.audio: {kind}"),
             Self::Overrun { used_us, budget_us } => {
                 write!(f, "overrun {used_us} of {budget_us} µs")
             }
             Self::Dropped => f.write_str("event dropped, queue full"),
-            Self::TeeDropped { frames } => write!(f, "output.audio tee dropped {frames} frames"),
+            Self::OutputAudioTeeDropped { frames } => {
+                write!(f, "output.audio tee dropped {frames} frames")
+            }
             Self::InputAudio(kind) => write!(f, "input.audio: {kind}"),
             Self::InputAudioTeeDropped { frames } => {
                 write!(f, "input.audio tee dropped {frames} frames")
             }
-            Self::Input(kind) => write!(f, "reading input: {kind}"),
+            Self::InputKeyboard(kind) => write!(f, "input.keyboard: {kind}"),
         }
     }
 }

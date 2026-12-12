@@ -126,19 +126,23 @@ fn template_for(dirs: &Dirs) -> Result<String, Error> {
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, and the template's `version`. Fails rather
-/// than return a file that would load differently.
+/// in place of the default, carried through every rename since its
+/// `version`, and the template's `version`. Fails rather than return a
+/// file that would load differently from the renamed values.
 pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     rebuild_for(source, name, &Dirs::current())
 }
 
 fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     let lua = lua()?;
-    let mut set = write::values(&lua, &table(&lua, source, name)?, name)?;
+    let user = table(&lua, source, name)?;
+    let since = version(&user, name)?;
+    migrate::apply(&lua, &migrate::list(&lua)?, &user, since.as_ref())?;
+    let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
     let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
-    let loaded = |source: &str| resolve(Some((source, name)));
-    if outdated_in(&rebuilt, name)? || loaded(&rebuilt)? != loaded(source)? {
+    let loaded = resolve(Some((&rebuilt, name)))?;
+    if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
         return Err(Error::ConfigRebuild {
             name: name.to_string(),
         });
@@ -266,12 +270,18 @@ fn lua() -> Result<mlua::Lua, Error> {
 
 fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     let lua = lua()?;
-    let base = built_in(&lua)?;
-    if let Some((source, name)) = user {
-        let over = table(&lua, source, name)?;
-        version(&over, name)?;
-        overlay(&base, &over)?;
-    }
+    let Some((source, name)) = user else {
+        return settings(&built_in(&lua)?);
+    };
+    let over = table(&lua, source, name)?;
+    version(&over, name)?;
+    overlaid(&lua, &over)
+}
+
+/// The defaults with `over`, a checked user table, laid over them.
+fn overlaid(lua: &mlua::Lua, over: &mlua::Table) -> Result<Config, Error> {
+    let base = built_in(lua)?;
+    overlay(&base, over)?;
     settings(&base)
 }
 
@@ -519,6 +529,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod luarc;
+mod migrate;
 #[cfg(test)]
 mod tests;
 mod write;

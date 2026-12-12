@@ -754,3 +754,95 @@ fn a_config_sees_synth_as_a_global() {
     let source = "return { queue = synth.scene and 32 or 64 }";
     assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
 }
+
+#[test]
+fn an_unknown_stream_names_the_streams() {
+    let error = user("return { tui = { source = { stream = 'output' } } }").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "config.lua tui source: `stream` is \"output\"; must be one of output.audio, input.audio"
+    );
+}
+
+#[test]
+fn an_old_output_stream_rebuilds_as_output_audio_and_loads() {
+    let old = "return { tui = { source = { stream = 'output', channel = 1 } } }";
+    let rebuilt = rebuilt(old);
+    assert!(rebuilt.contains("stream = \"output.audio\""), "{rebuilt}");
+    let config = resolve(Some((&rebuilt, "test"))).unwrap();
+    assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
+    assert_eq!(config.tui.source_channel, 1);
+}
+
+/// `source`'s table after `list`'s changes since `since`, as Lua sees it,
+/// read back through `get`, a chunk given the table as `...`.
+fn migrated(list: &str, source: &str, since: Option<&str>, get: &str) -> String {
+    let lua = lua().unwrap();
+    let list: mlua::Table = lua.load(list).eval().unwrap();
+    let table: mlua::Table = lua.load(source).eval().unwrap();
+    let since = since.map(|since| semver::Version::parse(since).unwrap());
+    migrate::apply(&lua, &list, &table, since.as_ref()).unwrap();
+    lua.load(get).call::<String>(table).unwrap()
+}
+
+const STREAM: &str = "local t = ... return tostring(t.tui.source.stream)";
+
+/// `source`'s stream after the built-in changes since `since`.
+fn built_in_migrated(source: &str, since: Option<&semver::Version>) -> String {
+    let lua = lua().unwrap();
+    let list = migrate::list(&lua).unwrap();
+    let table: mlua::Table = lua.load(source).eval().unwrap();
+    migrate::apply(&lua, &list, &table, since).unwrap();
+    lua.load(STREAM).call::<String>(table).unwrap()
+}
+
+#[test]
+fn a_current_file_is_untouched() {
+    let source = "return { tui = { source = { stream = 'output' } } }";
+    assert_eq!(built_in_migrated(source, Some(&built_in())), "output");
+}
+
+const STACKED: &str = r#"return {
+    { "0.21.0", { { rename = "tui.source.stream", from = "output", to = "output.audio" } } },
+    { "0.22.0", {
+        { rename = "tui.source.stream", from = "output.audio", to = "out" },
+        { move = "tui.source.stream", to = "tui.scope.stream" },
+    } },
+}"#;
+
+const MOVED: &str = "local t = ... return tostring(t.tui.source.stream) .. ' ' .. tostring(t.tui.scope and t.tui.scope.stream)";
+
+#[test]
+fn later_entries_stack_on_earlier_ones() {
+    let old = "return { tui = { source = { stream = 'output' } } }";
+    assert_eq!(migrated(STACKED, old, None, MOVED), "nil out");
+    let mid = "return { tui = { source = { stream = 'output.audio' } } }";
+    assert_eq!(migrated(STACKED, mid, Some("0.21.0"), MOVED), "nil out");
+    assert_eq!(
+        migrated(STACKED, mid, Some("0.22.0"), MOVED),
+        "output.audio nil"
+    );
+}
+
+#[test]
+fn a_rename_leaves_other_values_and_missing_options_alone() {
+    let other = "return { tui = { source = { stream = 'input.audio' } } }";
+    assert_eq!(built_in_migrated(other, None), "input.audio");
+    let get = "local t = ... return tostring(t.tui)";
+    assert_eq!(migrated(STACKED, "return {}", None, get), "nil");
+}
+
+#[test]
+fn the_built_in_changes_are_in_order_and_released_by_the_options() {
+    let lua = lua().unwrap();
+    let list = migrate::list(&lua).unwrap();
+    let mut last: Option<semver::Version> = None;
+    for release in list.sequence_values::<mlua::Table>() {
+        let text: String = release.unwrap().get(1).unwrap();
+        let version = semver::Version::parse(&text).unwrap();
+        assert!(last.as_ref().is_none_or(|last| *last < version), "{text}");
+        assert!(version <= built_in(), "{text}");
+        last = Some(version);
+    }
+    assert!(last.is_some());
+}

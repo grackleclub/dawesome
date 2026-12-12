@@ -212,6 +212,13 @@ pub enum Error {
     #[error("{name}: rebuilt from the template, it would not load the same")]
     ConfigRebuild { name: String },
 
+    /// An entry in the built-in list of config changes that cannot apply.
+    #[error("config/migrations.lua {release}: {reason}")]
+    Migration {
+        release: String,
+        reason: &'static str,
+    },
+
     /// Two settings each in bounds, but in the wrong order.
     #[error(
         "{what}: `{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`"
