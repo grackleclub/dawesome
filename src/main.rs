@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{CommandFactory, Parser, Subcommand};
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -36,8 +36,13 @@ enum Commands {
     Play { path: PathBuf },
     /// Play live from the keyboard; without a path, the default scene
     Tui { path: Option<PathBuf> },
-    /// Open config.lua in $VISUAL or $EDITOR, creating it if needed
-    Config,
+    /// Open config.lua in $VISUAL or $EDITOR, creating it if needed, and
+    /// offering to add newer options to an out-of-date one
+    Config {
+        /// add newer options without asking
+        #[arg(long)]
+        yes: bool,
+    },
     /// Open your custom folder in $VISUAL or $EDITOR, creating it and
     /// copying in the built-in modules if needed
     Custom {
@@ -259,9 +264,10 @@ fn run() -> anyhow::Result<ExitCode> {
             synth::terminal::require()?;
             let config = script::config()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
-            view::tui::run(&mut session, &config.tui)?;
+            let notice = script::config_outdated()?.then_some(view::report::OUTDATED);
+            view::tui::run(&mut session, &config.tui, notice)?;
         }
-        Commands::Config => return edit_config(),
+        Commands::Config { yes } => return edit_config(yes),
         Commands::Custom { path, sync } => custom(path, sync)?,
         Commands::Install => match install::install()? {
             install::Installed::Already(to) => println!("synth is installed at {}", to.display()),
@@ -310,16 +316,32 @@ fn gating() -> Gating {
 }
 
 /// Opens `config.lua` in the user's editor, writing the template first if
-/// there is no file, then checks what was saved.
-fn edit_config() -> anyhow::Result<ExitCode> {
+/// there is no file, then checks what was saved. An out-of-date file is
+/// rebuilt from the template first if the user agrees, or `yes` is set; a
+/// file that does not load is opened as it is, and its error reported.
+/// Every run installs the LuaLS definition file and points `.luarc.json`
+/// at it.
+fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
     let path = script::config_path()
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
     if !path.exists() {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
         }
-        std::fs::write(&path, script::config_template())
+        std::fs::write(&path, script::config_template()?)
             .with_context(|| format!("write {}", path.display()))?;
+    } else if script::config_outdated().is_ok_and(|outdated| outdated) {
+        println!("{}", view::report::OUTDATED);
+        if yes || ask_rebuild()? {
+            let source = std::fs::read_to_string(&path)
+                .with_context(|| format!("read {}", path.display()))?;
+            let rebuilt = script::config_rebuild(&source, &path.display().to_string())?;
+            std::fs::write(&path, rebuilt).with_context(|| format!("write {}", path.display()))?;
+            println!("added newer options to {}", path.display());
+        }
+    }
+    if let Some(folder) = script::install_definitions()? {
+        load_definitions(&path, &folder, yes)?;
     }
 
     open_in_editor(&path)?;
@@ -335,6 +357,71 @@ fn edit_config() -> anyhow::Result<ExitCode> {
             Ok(ExitCode::FAILURE)
         }
     }
+}
+
+/// Whether to rebuild an out-of-date config.lua. No one at a terminal
+/// to answer is no.
+fn ask_rebuild() -> anyhow::Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        println!("not a terminal, so config.lua is left as it is; pass --yes to rebuild it");
+        return Ok(false);
+    }
+    Ok(view::prompt::confirm(
+        view::prompt::REBUILD,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+    )?)
+}
+
+/// Writes `.luarc.json` beside `config` so the language server loads the
+/// definition file in `folder`, or adds `folder` to one there if the user
+/// agrees, or `yes` is set. Otherwise it prints the line to add.
+fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
+    let path = config.with_file_name(".luarc.json");
+    let write = |source: String| {
+        std::fs::write(&path, source).with_context(|| format!("write {}", path.display()))
+    };
+    let by_hand = || {
+        println!(
+            "to load synth's definitions, add to {}:\n  {}",
+            path.display(),
+            script::library_line(folder)
+        );
+    };
+    match script::luarc(&path, folder) {
+        Ok(script::Luarc::Loads) => {}
+        Ok(script::Luarc::Missing(source)) => {
+            write(source)?;
+            println!("wrote {}", path.display());
+        }
+        Ok(script::Luarc::Lacks(source)) => {
+            if yes || ask_luarc(folder)? {
+                write(source)?;
+                println!("added {} to {}", folder.display(), path.display());
+            } else {
+                by_hand();
+            }
+        }
+        // the file is the user's to fix; config.lua still opens
+        Err(error) => {
+            eprintln!("error: {:#}", anyhow::Error::new(error));
+            by_hand();
+        }
+    }
+    Ok(())
+}
+
+/// Whether to add the definitions folder to `.luarc.json`. No one at a
+/// terminal to answer is no.
+fn ask_luarc(folder: &Path) -> anyhow::Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        return Ok(false);
+    }
+    Ok(view::prompt::confirm(
+        &view::prompt::luarc(folder),
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+    )?)
 }
 
 /// Prints the custom folder, or creates it with a folder per kind and
@@ -461,6 +548,9 @@ fn editor(visual: Option<String>, editor: Option<String>) -> Vec<String> {
 /// Bakes a scene and reports it; fails when the scene has warnings.
 fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
+    if script::config_outdated()? {
+        eprintln!("{}", view::report::OUTDATED);
+    }
     let scene = script::load(path, rate, config.custom_dir.as_deref())?;
     view::report::scene(path, &scene, rate);
     if scene.clean() {

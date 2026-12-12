@@ -152,6 +152,177 @@ fn an_empty_file_is_the_defaults() {
     assert_eq!(user("return {}").unwrap(), resolve(None).unwrap());
 }
 
+/// The built-in `version`.
+fn built_in() -> semver::Version {
+    let lua = lua().unwrap();
+    version(&super::built_in(&lua).unwrap(), "test")
+        .unwrap()
+        .expect("the options list names a version")
+}
+
+#[test]
+fn versions_parse_and_order_as_semver() {
+    let parsed = |text: &str| {
+        let lua = lua().unwrap();
+        let table = lua.create_table().unwrap();
+        table.set(field::VERSION, text).unwrap();
+        version(&table, "test").ok().flatten()
+    };
+    let v = |text| parsed(text).unwrap_or_else(|| panic!("{text}"));
+    assert!(v("0.17.1") < v("0.18.0-beta.1"));
+    assert!(v("0.18.0-beta.1") < v("0.18.0-beta.2"));
+    assert!(v("0.18.0-beta.2") < v("0.18.0"));
+    assert!(v("0.9.0") < v("0.10.0"));
+    assert_eq!(v("1.2.3-beta.4").to_string(), "1.2.3-beta.4");
+    for bad in [
+        "",
+        "1.2",
+        "1.2.3.4",
+        "01.2.3",
+        "1.2.x",
+        "1.2.3-rc.1",
+        "1.2.3-beta",
+        "1.2.3+beef3d0",
+        "v1.2.3",
+    ] {
+        assert_eq!(parsed(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_file_without_a_version_is_out_of_date() {
+    assert!(outdated_in("return {}", "test").unwrap());
+}
+
+#[test]
+fn a_file_older_than_the_built_in_is_out_of_date() {
+    assert!(outdated_in("return { version = '0.0.1' }", "test").unwrap());
+}
+
+#[test]
+fn a_file_as_new_or_newer_is_current() {
+    let current = format!("return {{ version = '{}' }}", built_in());
+    assert!(!outdated_in(&current, "test").unwrap());
+    assert!(!outdated_in("return { version = '999.0.0' }", "test").unwrap());
+}
+
+#[test]
+fn a_bad_version_is_named() {
+    let error = user("return { version = '1.2' }").unwrap_err();
+    assert!(
+        matches!(&error, Error::ConfigVersion { name, version } if name == "test" && version == "1.2"),
+        "{error}"
+    );
+    let error = user("return { version = 1 }").unwrap_err();
+    assert!(
+        format!("{error:#}").contains("`version` must be a string"),
+        "{error:#}"
+    );
+}
+
+fn rebuilt(source: &str) -> String {
+    rebuild_for(source, "test", &unix(Some("/d"), None))
+        .unwrap_or_else(|e| panic!("{source}: {e:#}"))
+}
+
+#[test]
+fn an_empty_file_rebuilds_as_the_template() {
+    assert_eq!(
+        rebuilt("return {}"),
+        template_for(&unix(Some("/d"), None)).unwrap()
+    );
+}
+
+#[test]
+fn a_rebuilt_file_loads_as_the_user_file_did() {
+    let dir = abs("/c/custom").display().to_string();
+    let custom_dir = format!("return {{ custom_dir = {dir:?} }}");
+    for source in [
+        "return { queue = 512 }",
+        "return { version = '0.0.1', buffer_frames = 128 }",
+        "return { tui = { meter_floor = -90, poll = 8.5 } }",
+        "return { tui = { meter_latency = { render = { warn = 6 }, ceil = 50 } } }",
+        "return { tui = { meter_fps = { danger = 12 } } }",
+        "return { tui = { source = { channel = 2 }, spectrum = { size = 8192 } } }",
+        "return { log = { trim_size_kb = 0 } }",
+        // needs all 17 digits to read back the same
+        "return { tui = { scope = { cycles = 1 / 3 } } }",
+        "return { custom_dir = '~/a\\nb\\t\\\\c' }",
+        "return { custom_dir = '' }",
+        custom_dir.as_str(),
+        "local floor = -48 return { tui = { meter_floor = floor, spectrum = { floor = floor * 2 } } }",
+    ] {
+        let rebuilt = rebuilt(source);
+        assert!(!outdated_in(&rebuilt, "test").unwrap(), "{rebuilt}");
+        assert_eq!(
+            user(&rebuilt).unwrap(),
+            user(source).unwrap(),
+            "{source}\n{rebuilt}"
+        );
+    }
+}
+
+#[test]
+fn a_rebuilt_file_writes_values_in_place() {
+    let rebuilt = rebuilt(
+        "-- mine\nreturn { queue = 512, tui = { meter_latency = { render = { warn = 6 } } } }",
+    );
+    assert!(!rebuilt.contains("-- mine"), "{rebuilt}");
+    assert!(
+        rebuilt.contains("\tqueue = 512, -- buffer size"),
+        "{rebuilt}"
+    );
+    assert!(
+        rebuilt.contains(
+            "\t\t\trender = { -- ms, pushed until the callback applied it\n\
+             \t\t\t\twarn = 6, -- where a reading turns yellow\n\
+             \t\t\t\t-- danger = 10, -- where it turns red\n\
+             \t\t\t},"
+        ),
+        "{rebuilt}"
+    );
+    assert!(
+        rebuilt.contains("\t-- buffer_frames = 0, -- audio callback frames"),
+        "{rebuilt}"
+    );
+    assert!(
+        rebuilt.contains(&format!("\tversion = \"{}\",", built_in())),
+        "{rebuilt}"
+    );
+}
+
+#[test]
+fn a_rebuilt_custom_dir_is_uncommented() {
+    let rebuilt = rebuilt("return { custom_dir = '~/my \"custom\"' }");
+    assert!(
+        rebuilt.contains("\tcustom_dir = \"~/my \\\"custom\\\"\", -- custom folder"),
+        "{rebuilt}"
+    );
+    assert!(!rebuilt.contains("-- custom_dir ="), "{rebuilt}");
+}
+
+#[test]
+fn the_template_loads_as_the_defaults() {
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
+    assert!(!outdated_in(&template, "test").unwrap());
+}
+
+#[test]
+fn a_value_with_no_option_is_not_written() {
+    let lua = lua().unwrap();
+    let set = write::values(&lua, &lua.create_table().unwrap(), "test").unwrap();
+    assert!(set.is_empty());
+    let unknown = lua.load("return { tui = { pol = 16 } }").eval().unwrap();
+    let set = write::values(&lua, &unknown, "test").unwrap();
+    assert!(write::write(&lua, set, "test").is_err());
+}
+
+#[test]
+fn a_file_that_does_not_load_is_not_rebuilt() {
+    assert!(rebuild_for("return { queue = 8 }", "test", &unix(Some("/d"), None)).is_err());
+}
+
 #[test]
 fn a_file_changes_only_what_it_sets() {
     let config = user("return { queue = 512, tui = { meter_floor = -90 } }").unwrap();
@@ -222,11 +393,11 @@ fn the_template_names_the_default_custom_folder() {
     // joined as the code joins it, so Windows gets its own separators
     let dir = abs("/d").join("synth").join("custom");
     let dir = dir.display().to_string();
-    let written = template_for(&unix(Some("/d"), None));
+    let written = template_for(&unix(Some("/d"), None)).unwrap();
     assert!(written.contains(&format!("-- custom_dir = [[{dir}]]")));
     assert!(!written.contains(DEFAULT_CUSTOM_DIR));
 
-    let written = template_for(&unix(None, None));
+    let written = template_for(&unix(None, None)).unwrap();
     assert!(!written.contains("-- custom_dir ="));
 }
 
@@ -422,6 +593,140 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
         matches!(&error, Error::ReturnNotATable { what, got: "integer" } if what == "test"),
         "{error}"
     );
+}
+
+fn definitions() -> String {
+    write::meta(&lua().unwrap()).unwrap()
+}
+
+#[test]
+fn the_definitions_name_each_class_once_after_its_fields() {
+    let meta = definitions();
+    assert!(meta.starts_with("---@meta\n"), "{meta}");
+    assert_eq!(meta.matches("---@class synth.ConfigBudget\n").count(), 1);
+    let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
+    assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
+    at("---@field queue? integer buffer size: input -> audio\n");
+    at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
+    at("---@field tui? synth.ConfigTui\n");
+    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
+}
+
+/// An empty folder for one test, under the system's temporary directory.
+fn scratch(test: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("synth-config-{test}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn the_definitions_install_to_the_data_dir() {
+    let dir = scratch("install");
+    let dirs = unix(Some(dir.to_str().unwrap()), None);
+    let folder = install_definitions_in(&dirs).unwrap().unwrap();
+    assert_eq!(folder, dir.join("synth").join("meta"));
+    let installed = std::fs::read_to_string(folder.join("config.lua")).unwrap();
+    assert_eq!(installed, definitions());
+    assert_eq!(install_definitions_in(&unix(None, None)).unwrap(), None);
+    assert_eq!(
+        windows(Some("/a"), None)
+            .data()
+            .map(|dir| under(dir, &META)),
+        Some(abs("/a/synth/meta"))
+    );
+    assert_eq!(
+        unix(None, Some("/h")).data().map(|dir| under(dir, &META)),
+        Some(abs("/h/.local/share/synth/meta"))
+    );
+}
+
+/// `.luarc.json` holding `source`, or none, against the folder `/d/meta`.
+fn luarc_of(test: &str, source: Option<&str>) -> Luarc {
+    let path = scratch(test).join(".luarc.json");
+    if let Some(source) = source {
+        std::fs::write(&path, source).unwrap();
+    }
+    luarc(&path, &abs("/d/meta")).unwrap()
+}
+
+fn settings(source: &str) -> serde_json::Value {
+    serde_json::from_str(source).unwrap()
+}
+
+#[test]
+fn a_missing_luarc_gets_the_runtime_and_the_folder() {
+    let Luarc::Missing(source) = luarc_of("luarc-missing", None) else {
+        panic!("not missing");
+    };
+    let json = settings(&source);
+    assert_eq!(json["runtime.version"], "LuaJIT");
+    assert_eq!(json["runtime.path"], settings(r#"["?.lua", "?/init.lua"]"#));
+    let folder = abs("/d/meta").display().to_string();
+    assert_eq!(json["workspace.library"], serde_json::json!([folder]));
+}
+
+#[test]
+fn a_luarc_without_the_folder_gains_only_that_entry() {
+    let folder = abs("/d/meta").display().to_string();
+    for (source, library) in [
+        (
+            r#"{"runtime.version": "Lua 5.4", "workspace.library": ["/x"]}"#,
+            "/workspace.library",
+        ),
+        (r#"{"runtime.version": "Lua 5.4"}"#, "/workspace.library"),
+        (
+            r#"{"runtime.version": "Lua 5.4", "workspace": {"library": ["/x"], "a": 1}}"#,
+            "/workspace/library",
+        ),
+    ] {
+        let Luarc::Lacks(added) = luarc_of("luarc-lacks", Some(source)) else {
+            panic!("{source}: not lacking");
+        };
+        let (mut before, after) = (settings(source), settings(&added));
+        match before.pointer_mut(library) {
+            Some(serde_json::Value::Array(entries)) => entries.push(folder.clone().into()),
+            _ => before[&library[1..]] = serde_json::json!([folder]),
+        }
+        assert_eq!(after, before, "{source}");
+    }
+}
+
+#[test]
+fn a_luarc_naming_the_folder_is_left() {
+    let folder = serde_json::Value::String(abs("/d/meta/").display().to_string());
+    for source in [
+        format!(r#"{{"workspace.library": [{folder}]}}"#),
+        format!(r#"{{"workspace": {{"library": ["/x", {folder}]}}}}"#),
+    ] {
+        assert_eq!(
+            luarc_of("luarc-loads", Some(&source)),
+            Luarc::Loads,
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_luarc_that_is_not_settings_is_an_error() {
+    let path = scratch("luarc-bad").join(".luarc.json");
+    for source in ["{", "[]", r#"{"workspace.library": "/x"}"#] {
+        std::fs::write(&path, source).unwrap();
+        let error = luarc(&path, &abs("/d/meta")).unwrap_err();
+        assert!(
+            matches!(error, Error::Json { .. } | Error::Luarc { .. }),
+            "{source}: {error}"
+        );
+    }
+}
+
+#[test]
+fn the_library_line_is_json() {
+    let line = library_line(&abs("/d/meta"));
+    let json = settings(&format!("{{{line}}}"));
+    let folder = abs("/d/meta").display().to_string();
+    assert_eq!(json["workspace.library"], serde_json::json!([folder]));
 }
 
 #[test]
