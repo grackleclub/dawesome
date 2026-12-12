@@ -509,7 +509,7 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "config.lua tui source: `stream` is \"mic\"; must be one of output.audio, input.audio",
+            "config.lua tui source: `stream` is \"mic\"; must be one of input.audio, output.audio",
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
@@ -770,7 +770,7 @@ fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua tui source: `stream` is \"output\"; must be one of output.audio, input.audio"
+        "config.lua tui source: `stream` is \"output\"; must be one of input.audio, output.audio"
     );
 }
 
@@ -791,7 +791,7 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     assert_eq!(
         chain(error),
         "test is out of date; `synth config` rebuilds it: config.lua tui source: \
-         `stream` is \"nope\"; must be one of output.audio, input.audio"
+         `stream` is \"nope\"; must be one of input.audio, output.audio"
     );
     let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
     assert!(!chain(error).contains("out of date"));

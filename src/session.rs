@@ -345,8 +345,8 @@ impl Session {
             None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
         };
         let streams = vec![
-            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
             heard,
+            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
         ];
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;

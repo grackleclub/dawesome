@@ -608,10 +608,10 @@ fn draw(frame: &mut Frame, view: &View) {
     let stats_inner = stats_block.inner(stats_area);
     frame.render_widget(stats_block, stats_area);
 
-    // latency, then graph, then output.audio, then input.audio, then cpu, then status at the very
-    // bottom: region order is what stacks them, not the order the widgets
-    // are rendered in
-    let [latency_area, clip_area, peak_area, heard_area, load_area, status_area] =
+    // latency, then graph, then input.audio, then output.audio, then cpu,
+    // then status at the very bottom: region order is what stacks them, not
+    // the order the widgets are rendered in
+    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
             Constraint::Length(SPARK_ROWS),
@@ -685,8 +685,8 @@ fn draw(frame: &mut Frame, view: &View) {
             at(-0.6),
         )
     };
-    frame.render_widget(level("output.audio", Some(peak)), peak_area);
     frame.render_widget(level("input.audio", heard), heard_area);
+    frame.render_widget(level("output.audio", Some(peak)), peak_area);
 
     // drawn after the spark, so these land on top of it. the left end is
     // the oldest history, which is the cheapest part of the row to cover:

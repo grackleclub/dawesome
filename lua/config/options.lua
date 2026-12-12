@@ -101,7 +101,7 @@ return {
 						"stream",
 						"output.audio",
 						"string",
-						'the stream the scope reads at start: "output.audio" or "input.audio"',
+						'the stream the scope reads at start: "input.audio" or "output.audio"',
 					},
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },

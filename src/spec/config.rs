@@ -103,7 +103,7 @@ pub enum StreamName {
 }
 
 impl StreamName {
-    pub const ALL: [Self; 2] = [Self::OutputAudio, Self::InputAudio];
+    pub const ALL: [Self; 2] = [Self::InputAudio, Self::OutputAudio];
 
     pub fn name(self) -> &'static str {
         match self {
