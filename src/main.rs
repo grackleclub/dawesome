@@ -51,9 +51,9 @@ enum Commands {
     },
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
-        /// add that folder to PATH, through your shell's profile, without asking
+        /// leave PATH and your shell's profile alone; print how to add it
         #[arg(long)]
-        yes: bool,
+        no_modify_path: bool,
     },
     /// Remove this binary
     Uninstall,
@@ -267,7 +267,9 @@ fn run() -> anyhow::Result<ExitCode> {
         }
         Commands::Config => return edit_config(),
         Commands::Custom { path, sync } => custom(path, sync)?,
-        Commands::Install { yes } => install::report(&install::install()?, yes)?,
+        Commands::Install { no_modify_path } => {
+            install::report(&install::install()?, !no_modify_path)?;
+        }
         Commands::Uninstall => println!("removed {}", install::uninstall()?.display()),
         Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
             update::Outcome::Current(version) => println!("synth {version} is current"),

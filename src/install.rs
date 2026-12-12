@@ -4,7 +4,7 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::io::{BufRead, IsTerminal, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context};
@@ -45,7 +45,8 @@ enum Shell {
     Fish,
     /// PowerShell, which `install.ps1` runs in.
     Windows,
-    /// Any other Unix shell, assumed to read `~/.profile`.
+    /// Any other Unix shell, whose profile synth does not edit; the
+    /// command it prints names `~/.profile`.
     Other,
 }
 
@@ -67,14 +68,15 @@ fn shell(var: Option<&OsStr>, windows: bool) -> Shell {
     }
 }
 
-/// Where a yes puts the install folder on PATH.
+/// Where `install` puts its folder on PATH.
 #[derive(Debug, PartialEq)]
 enum Target {
     /// a shell profile, which gets one line
     Profile(PathBuf),
     /// the Windows user PATH, which PowerShell sets
     UserPath,
-    /// no home to find a profile in, so the user adds it
+    /// no profile synth can edit, for an unknown shell or no home, so
+    /// the user adds it
     Unknown,
 }
 
@@ -134,7 +136,10 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
         None => format!("~/{}", profile.join("/")),
     };
     let command = command.unwrap_or_else(|| format!("echo '{line}' >> {name}"));
-    let target = path.map_or(Target::Unknown, Target::Profile);
+    let target = match shell {
+        Shell::Other => Target::Unknown,
+        _ => path.map_or(Target::Unknown, Target::Profile),
+    };
     Fix {
         name,
         target,
@@ -152,26 +157,6 @@ fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
             format!("~/{}", parts.join("/"))
         }
         _ => dir.display().to_string(),
-    }
-}
-
-/// How the PATH question gets its answer.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Consent {
-    /// `--yes`
-    Given,
-    /// a terminal is there to answer
-    Ask,
-    /// no one to answer
-    Absent,
-}
-
-/// `yes` answers the PATH question, with or without a terminal.
-fn consent(yes: bool, terminal: bool) -> Consent {
-    match (yes, terminal) {
-        (true, _) => Consent::Given,
-        (false, true) => Consent::Ask,
-        (false, false) => Consent::Absent,
     }
 }
 
@@ -219,31 +204,26 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
     writeln!(file, "{sep}{line}").with_context(|| format!("write {}", path.display()))
 }
 
-/// Says where synth went; when `fix` is given, offers to put that on
-/// PATH, or says how to; then says how to start playing, by full path
-/// unless `on_path`, since a profile change reaches only new shells.
+/// Says where synth went; when `fix` is given, puts that on PATH unless
+/// `modify` is off or no profile can be edited, else says how to; then
+/// says how to start playing, by full path unless `on_path`, since a
+/// profile change reaches only new shells.
 fn tell(
     location: &str,
     on_path: bool,
     fix: Option<&Fix>,
-    consent: Consent,
-    input: &mut impl BufRead,
+    modify: bool,
     output: &mut impl Write,
 ) -> anyhow::Result<()> {
     writeln!(output, "{BIN} installed to {location}")?;
     if let Some(fix) = fix {
-        let question = format!("{location} not in $PATH. Add it to {}?", fix.name);
-        let yes = match (consent, &fix.target) {
-            (_, Target::Unknown) | (Consent::Absent, _) => false,
-            (Consent::Given, _) => {
-                writeln!(output, "{question} [Y/n] y")?;
-                true
-            }
-            (Consent::Ask, _) => crate::view::prompt::confirm(&question, input, output)?,
-        };
-        if yes {
+        if modify && fix.target != Target::Unknown {
             add(fix).with_context(|| format!("add {location} to {}", fix.name))?;
-            writeln!(output, "added; open a new terminal to use it")?;
+            writeln!(
+                output,
+                "added {location} to $PATH in {}; open a new terminal to use it",
+                fix.name
+            )?;
         } else {
             writeln!(
                 output,
@@ -260,9 +240,9 @@ fn tell(
     Ok(())
 }
 
-/// Tells the user what `install` did, from this process's environment.
-/// `yes` adds the folder to PATH without asking.
-pub fn report(installed: &Installed, yes: bool) -> anyhow::Result<()> {
+/// Tells the user what `install` did, from this process's environment,
+/// adding the folder to PATH unless `modify` is off.
+pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<()> {
     let (to, copied) = match installed {
         Installed::Already(to) => (to, false),
         Installed::Copied(to) => (to, true),
@@ -286,13 +266,11 @@ pub fn report(installed: &Installed, yes: bool) -> anyhow::Result<()> {
             config.as_deref(),
         )
     });
-    let consent = consent(yes, std::io::stdin().is_terminal());
     tell(
         &location(dir, home.as_deref(), cfg!(windows)),
         on_path,
         fix.as_ref(),
-        consent,
-        &mut std::io::stdin().lock(),
+        modify,
         &mut std::io::stdout().lock(),
     )
 }

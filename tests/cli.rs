@@ -15,8 +15,8 @@ fn version() {
 }
 
 /// `install` copies the running binary to `XDG_BIN_HOME`,
-/// and the installed copy's `uninstall` removes it. A fake home and no
-/// terminal keep it from offering to edit a real profile.
+/// and the installed copy's `uninstall` removes it. A fake home and
+/// `--no-modify-path` keep it off real profiles and the Windows user PATH.
 #[test]
 fn install_then_uninstall() {
     let root = std::env::temp_dir().join(format!("synth-cli-test-{}", std::process::id()));
@@ -28,36 +28,35 @@ fn install_then_uninstall() {
     let exe = src.join(&file);
     std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
 
-    let run = |exe: &std::path::Path, arg: &str| {
+    let run = |exe: &std::path::Path, args: &[&str]| {
         let out = Command::new(exe)
-            .arg(arg)
+            .args(args)
             .env("XDG_BIN_HOME", &bin)
             .env("HOME", &home)
             .env("USERPROFILE", &home)
             .env("XDG_CONFIG_HOME", home.join(".config"))
             .env("SHELL", "/bin/zsh")
-            .stdin(std::process::Stdio::null())
             .output()
             .expect("run synth");
         assert!(
             out.status.success(),
-            "{arg}: {}",
+            "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
     let installed = bin.join(&file);
-    let first = run(&exe, "install");
+    let first = run(&exe, &["install", "--no-modify-path"]);
     assert!(first.starts_with("synth installed to"), "{first}");
-    assert!(first.contains("To fix, run:"), "no terminal: {first}");
+    assert!(first.contains("To fix, run:"), "{first}");
     assert!(installed.exists());
     assert!(!home.exists(), "no profile written");
-    let again = run(&installed, "install");
+    let again = run(&installed, &["install", "--no-modify-path"]);
     assert!(again.starts_with("synth installed to"));
     assert!(!again.contains("not in $PATH"), "{again}");
     assert!(again.contains("/synth tui"), "full path off PATH: {again}");
-    assert!(run(&installed, "uninstall").starts_with("removed"));
+    assert!(run(&installed, &["uninstall"]).starts_with("removed"));
     assert!(!installed.exists());
     assert!(exe.exists(), "uninstall removes only the binary it runs as");
 

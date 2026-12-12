@@ -106,7 +106,6 @@ fn fix_suits_each_shell() {
         (Shell::Zsh, false, "~/.zshrc"),
         (Shell::Bash, false, "~/.bashrc"),
         (Shell::Bash, true, "~/.bash_profile"),
-        (Shell::Other, false, "~/.profile"),
     ] {
         let want = Fix {
             name: name.to_owned(),
@@ -134,6 +133,22 @@ fn fish_honors_xdg_config_home() {
     assert_eq!(at(Some(&config)), xdg);
     let home = Target::Profile(abs("/h/.config/fish/config.fish"));
     assert_eq!(at(Some(Path::new("x"))), home, "relative is ignored");
+}
+
+#[test]
+fn an_unknown_shell_is_not_edited() {
+    let fix = fix(
+        Path::new("/h/.local/bin"),
+        Shell::Other,
+        false,
+        Some(Path::new("/h")),
+        None,
+    );
+    assert_eq!(fix.target, Target::Unknown);
+    assert_eq!(
+        fix.command,
+        r#"echo 'export PATH="/h/.local/bin:$PATH"' >> ~/.profile"#
+    );
 }
 
 #[test]
@@ -178,30 +193,30 @@ fn append_adds_a_line_once() {
     let _ = fs::remove_dir_all(&home);
 }
 
-/// What `tell` prints for a Zsh user whose fake home is `home`, with
-/// `answers` typed, and the profile it leaves.
-fn told(home: &Path, on_path: bool, consent: Consent, answers: &str) -> (String, String) {
+/// What `tell` prints for a `shell` user whose fake home is `home`,
+/// and the `.zshrc` it leaves.
+fn told(home: &Path, shell: Shell, on_path: bool, modify: bool) -> (String, String) {
     let dir = home.join(".local/bin");
-    let fix = fix(&dir, Shell::Zsh, false, Some(home), None);
+    let fix = fix(&dir, shell, false, Some(home), None);
     let mut output = Vec::new();
     let off = (!on_path).then_some(&fix);
-    tell(
-        "~/.local/bin",
-        on_path,
-        off,
-        consent,
-        &mut answers.as_bytes(),
-        &mut output,
-    )
-    .unwrap();
+    tell("~/.local/bin", on_path, off, modify, &mut output).unwrap();
     let profile = fs::read_to_string(home.join(".zshrc")).unwrap_or_default();
     (String::from_utf8(output).unwrap(), profile)
+}
+
+/// The line `.zshrc` gets for the bin folder under `home`.
+fn export(home: &Path) -> String {
+    format!(
+        r#"export PATH="{}:$PATH""#,
+        home.join(".local/bin").display()
+    )
 }
 
 #[test]
 fn tell_on_path_says_where_and_how_to_play() {
     let home = scratch("tell-on-path");
-    let (output, profile) = told(&home, true, Consent::Ask, "");
+    let (output, profile) = told(&home, Shell::Zsh, true, true);
     assert_eq!(
         output,
         "synth installed to ~/.local/bin\nTo launch into play, run:\n  synth tui\n"
@@ -211,70 +226,51 @@ fn tell_on_path_says_where_and_how_to_play() {
 }
 
 #[test]
-fn tell_adds_to_the_profile_on_enter() {
-    let home = scratch("tell-enter");
-    let (output, profile) = told(&home, false, Consent::Ask, "\n");
+fn tell_adds_to_the_profile_once() {
+    let home = scratch("tell-add");
+    let (output, profile) = told(&home, Shell::Zsh, false, true);
     assert_eq!(
         output,
         "synth installed to ~/.local/bin\n\
-         ~/.local/bin not in $PATH. Add it to ~/.zshrc? [Y/n] \
-         added; open a new terminal to use it\n\
+         added ~/.local/bin to $PATH in ~/.zshrc; open a new terminal to use it\n\
          To launch into play, run:\n  ~/.local/bin/synth tui\n"
     );
-    let line = format!(
-        r#"export PATH="{}:$PATH""#,
-        home.join(".local/bin").display()
-    );
-    assert_eq!(profile, format!("{line}\n"));
+    assert_eq!(profile, format!("{}\n", export(&home)));
 
-    told(&home, false, Consent::Given, "");
-    let profile = fs::read_to_string(home.join(".zshrc")).unwrap();
-    assert_eq!(profile, format!("{line}\n"), "never added twice");
+    let (_, profile) = told(&home, Shell::Zsh, false, true);
+    assert_eq!(profile, format!("{}\n", export(&home)), "never added twice");
     let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
-fn yes_answers_with_or_without_a_terminal() {
-    assert_eq!(consent(true, true), Consent::Given);
-    assert_eq!(consent(true, false), Consent::Given);
-    assert_eq!(consent(false, true), Consent::Ask);
-    assert_eq!(consent(false, false), Consent::Absent);
-}
-
-#[test]
-fn tell_with_yes_adds_without_reading_input() {
-    let home = scratch("tell-yes");
-    let (output, profile) = told(&home, false, Consent::Given, "n\n");
+fn tell_without_modify_says_how() {
+    let home = scratch("tell-no-modify");
+    let (output, profile) = told(&home, Shell::Zsh, false, false);
     assert_eq!(
         output,
-        "synth installed to ~/.local/bin\n\
-         ~/.local/bin not in $PATH. Add it to ~/.zshrc? [Y/n] y\n\
-         added; open a new terminal to use it\n\
-         To launch into play, run:\n  ~/.local/bin/synth tui\n"
+        format!(
+            "synth installed to ~/.local/bin\n\
+             ~/.local/bin not in $PATH. To fix, run:\n  \
+             echo '{}' >> ~/.zshrc\n\
+             To launch into play, run:\n  ~/.local/bin/synth tui\n",
+            export(&home)
+        )
     );
-    let line = format!(
-        r#"export PATH="{}:$PATH""#,
-        home.join(".local/bin").display()
-    );
-    assert_eq!(profile, format!("{line}\n"), "the typed n is never read");
+    assert_eq!(profile, "");
     let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
-fn tell_on_no_or_no_terminal_says_how() {
-    let home = scratch("tell-no");
-    for (consent, answers) in [(Consent::Ask, "n\n"), (Consent::Absent, "")] {
-        let (output, profile) = told(&home, false, consent, answers);
-        let rc = home.join(".local/bin").display().to_string();
-        assert!(
-            output.ends_with(&format!(
-                "~/.local/bin not in $PATH. To fix, run:\n  \
-                 echo 'export PATH=\"{rc}:$PATH\"' >> ~/.zshrc\n\
-                 To launch into play, run:\n  ~/.local/bin/synth tui\n"
-            )),
-            "{consent:?}: {output}"
-        );
-        assert_eq!(profile, "", "{consent:?}");
-    }
+fn tell_for_an_unknown_shell_says_how() {
+    let home = scratch("tell-unknown");
+    let (output, _) = told(&home, Shell::Other, false, true);
+    assert!(
+        output.contains(&format!(
+            "~/.local/bin not in $PATH. To fix, run:\n  echo '{}' >> ~/.profile\n",
+            export(&home)
+        )),
+        "{output}"
+    );
+    assert!(!home.join(".profile").exists());
     let _ = fs::remove_dir_all(&home);
 }
