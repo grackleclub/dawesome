@@ -20,7 +20,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`sequence.lua`](./sequence.lua) | sequencer blocks composed with chains |
 | [`default.lua`](./default.lua) | what plays when no file is given |
 | [`example.lua`](./example.lua) | test validator and example |
-| [`config/options.lua`](./config/options.lua) | `config.lua` options, in order; `synth config` builds the file and its LuaLS definitions from them |
+| [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; from which `synth config` builds LuaLS defs and file |
 | [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
 
 ## terms
