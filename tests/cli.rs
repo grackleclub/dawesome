@@ -15,9 +15,8 @@ fn version() {
 }
 
 /// `install` copies the running binary to `XDG_BIN_HOME` and adds it to
-/// PATH, and the installed copy's `uninstall` removes both. A fake home
-/// keeps it off real profiles; Windows has no such stand-in for the user
-/// PATH, so there install skips it.
+/// PATH, and the installed copy's `uninstall` removes both. The user
+/// PATH has no fake, so Windows skips it.
 #[test]
 fn install_then_uninstall() {
     let root = std::env::temp_dir().join(format!("synth-cli-test-{}", std::process::id()));

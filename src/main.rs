@@ -51,7 +51,7 @@ enum Commands {
     },
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
-        /// leave PATH and your shell's profile alone; print how to add it
+        /// leave PATH alone; print how to add it
         #[arg(long)]
         no_modify_path: bool,
     },

@@ -45,13 +45,11 @@ enum Shell {
     Fish,
     /// PowerShell, which `install.ps1` runs in.
     Windows,
-    /// Any other Unix shell, whose profile synth does not edit; the
-    /// command it prints names `~/.profile`.
+    /// Any other Unix shell; synth does not edit its profile.
     Other,
 }
 
-/// The user's shell, from the last component of `$SHELL`.
-/// Windows is always PowerShell.
+/// The user's shell, from `$SHELL`; on Windows, PowerShell.
 fn shell(var: Option<&OsStr>, windows: bool) -> Shell {
     if windows {
         return Shell::Windows;
@@ -71,32 +69,29 @@ fn shell(var: Option<&OsStr>, windows: bool) -> Shell {
 /// Where `install` puts its folder on PATH.
 #[derive(Debug, PartialEq)]
 enum Target {
-    /// a shell profile, which gets one line
+    /// a shell profile
     Profile(PathBuf),
-    /// the Windows user PATH, which PowerShell sets
+    /// the Windows user PATH
     UserPath,
-    /// no profile synth can edit, for an unknown shell or no home, so
-    /// the user adds it
+    /// nothing synth can edit
     Unknown,
 }
 
 /// How to put the install folder on PATH for good.
 #[derive(Debug, PartialEq)]
 struct Fix {
-    /// the target as the user reads it
+    /// the target, for messages
     name: String,
     target: Target,
     /// the profile's line, or on Windows the user PATH entry
     line: String,
-    /// what the user runs to do it themselves
+    /// for the user to run instead
     command: String,
 }
 
-/// How to put `dir` on PATH for `shell`. Profiles are under `home`, and
-/// fish's under `config`, `$XDG_CONFIG_HOME`, when that is absolute.
-/// macOS terminals open login shells, which read `.bash_profile`; every
-/// zsh reads `.zshenv`, scripts included. The sh line skips a `dir`
-/// already on PATH, so nested shells do not repeat it.
+/// How to put `dir` on PATH for `shell`.
+/// macOS terminals open login shells, which read `.bash_profile`;
+/// every zsh reads `.zshenv`, scripts included.
 fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Option<&Path>) -> Fix {
     let dir = dir.display().to_string();
     if shell == Shell::Windows {
@@ -134,7 +129,7 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
         Some(path) => location(path, home, false),
         None => format!("~/{}", profile.join("/")),
     };
-    // printf, not echo, which some shells let rewrite backslashes
+    // some shells' echo rewrites backslashes
     let command =
         command.unwrap_or_else(|| format!("printf '%s\\n' {} >> {name}", sh_single(&line)));
     let target = match shell {
@@ -149,7 +144,7 @@ fn fix(dir: &Path, shell: Shell, macos: bool, home: Option<&Path>, config: Optio
     }
 }
 
-/// `text` for inside sh double quotes, where only these stay special.
+/// `text` for inside sh double quotes.
 fn sh_double(text: &str) -> String {
     text.chars().fold(String::new(), |mut out, c| {
         if matches!(c, '\\' | '"' | '$' | '`') {
@@ -165,7 +160,7 @@ fn sh_single(text: &str) -> String {
     format!("'{}'", text.replace('\'', r"'\''"))
 }
 
-/// `text` as one fish word: bare when plain, else single-quoted.
+/// `text` as one fish word.
 fn fish_quote(text: &str) -> String {
     if text
         .chars()
@@ -181,7 +176,7 @@ fn ps_quote(text: &str) -> String {
     text.replace('\'', "''")
 }
 
-/// `dir` as the user would type it: under `home`, with `~` on Unix.
+/// `dir` as the user would type it, with `~` on Unix.
 fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
     match home.filter(|_| !windows).map(|home| dir.strip_prefix(home)) {
         Some(Ok(rest)) if rest.as_os_str().is_empty() => "~".to_owned(),
@@ -214,16 +209,14 @@ fn add(fix: &Fix) -> anyhow::Result<()> {
 /// What `uninstall` did to PATH.
 #[derive(Debug, PartialEq)]
 enum Restore {
-    /// took off exactly what install would add
     Removed,
     /// install never added it
     Absent,
-    /// left PATH alone, for this reason
+    /// left alone, for this reason
     Kept(String),
 }
 
-/// Takes off PATH exactly what install would add for `fix`, which puts
-/// `dir` there, and leaves it alone under any other condition.
+/// Removes exactly what install would add now; anything else stays.
 fn restore(fix: &Fix, dir: &str) -> Restore {
     let path = match &fix.target {
         Target::Profile(path) => path,
@@ -260,7 +253,7 @@ fn restore(fix: &Fix, dir: &str) -> Restore {
     }
 }
 
-/// Runs `script` in Windows PowerShell and returns what it printed.
+/// Runs `script` in Windows PowerShell; returns its output.
 fn powershell(script: &str) -> anyhow::Result<String> {
     let out = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
@@ -276,7 +269,7 @@ fn powershell(script: &str) -> anyhow::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Appends `line` to `path` unless a line of it already matches.
+/// Appends `line` to `path` unless it is already there.
 fn append(path: &Path, line: &str) -> anyhow::Result<()> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
@@ -289,8 +282,7 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
     }
-    // a profile without a final newline keeps none, so `remove_line`
-    // can restore it byte for byte
+    // no final newline stays none, so `without` can undo it exactly
     let added = match text.is_empty() || text.ends_with('\n') {
         true => format!("{line}\n"),
         false => format!("\n{line}"),
@@ -304,8 +296,7 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// `text` without what `append` added for `line`, every other byte
-/// kept, or `None` when it has no such line.
+/// `text` without what `append` added for `line`, if it is there.
 fn without(text: &str, line: &str) -> Option<String> {
     let whole = format!("{line}\n");
     let mut at = 0;
@@ -321,10 +312,8 @@ fn without(text: &str, line: &str) -> Option<String> {
     text.strip_suffix(&format!("\n{line}")).map(str::to_owned)
 }
 
-/// Says where synth went; when `fix` is given, puts that on PATH unless
-/// `modify` is off or no profile can be edited, else says how to; then
-/// says how to start playing, by full path unless `on_path`, since a
-/// profile change reaches only new shells.
+/// Prints what `install` did. The launch hint is a full path until
+/// `on_path`, since a profile change reaches only new shells.
 fn tell(
     location: &str,
     on_path: bool,
@@ -357,8 +346,7 @@ fn tell(
     Ok(())
 }
 
-/// Tells the user what `install` did, from this process's environment,
-/// adding the folder to PATH unless `modify` is off.
+/// Adds the install folder to PATH if `modify`, and says what happened.
 pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<()> {
     let (to, copied) = match installed {
         Installed::Already(to) => (to, false),
@@ -376,7 +364,7 @@ pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<()> {
     )
 }
 
-/// How install puts `dir` on PATH for this process's shell and home.
+/// How install puts `dir` on PATH, from this process's environment.
 fn fix_now(dir: &Path) -> Fix {
     fix(
         dir,
@@ -445,8 +433,8 @@ pub fn install() -> anyhow::Result<Installed> {
     Ok(Installed::Copied(to))
 }
 
-/// Removes the running binary, wherever it was installed, then makes
-/// one attempt to take off PATH what install would add now.
+/// Removes the running binary, then tries once to undo install's PATH
+/// change.
 /// synth keeps no other files yet; when it does, they go here too.
 pub fn uninstall() -> anyhow::Result<()> {
     let exe = exe()?;

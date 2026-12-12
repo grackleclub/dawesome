@@ -190,8 +190,7 @@ fn append_adds_a_line_once() {
     let _ = fs::remove_dir_all(&home);
 }
 
-/// What `tell` prints for a `shell` user whose fake home is `home`,
-/// and the `.zshenv` it leaves.
+/// `tell`'s output in a fake `home`, and the `.zshenv` it leaves.
 fn told(home: &Path, shell: Shell, on_path: bool, modify: bool) -> (String, String) {
     let dir = home.join(".local/bin");
     let fix = fix(&dir, shell, false, Some(home), None);
@@ -202,7 +201,7 @@ fn told(home: &Path, shell: Shell, on_path: bool, modify: bool) -> (String, Stri
     (String::from_utf8(output).unwrap(), profile)
 }
 
-/// The line `.zshenv` gets for the bin folder under `home`.
+/// The `.zshenv` line for the bin folder under `home`.
 fn export(home: &Path) -> String {
     let dir = sh_double(&home.join(".local/bin").display().to_string());
     format!(r#"case ":$PATH:" in *":{dir}:"*) ;; *) export PATH="{dir}:$PATH" ;; esac"#)
@@ -372,8 +371,7 @@ fn a_folder_with_special_characters_is_quoted() {
     );
 }
 
-/// The sh-family line, run by each shell installed here, puts the folder
-/// in front of PATH once, and leaves a PATH that has it alone.
+/// The guard line adds the folder once, in each sh-family shell found.
 #[cfg(unix)]
 #[test]
 fn the_guard_line_runs_in_each_shell() {
@@ -429,7 +427,7 @@ fn the_guard_line_runs_in_each_shell() {
     assert!(ran > 0, "no sh-family shell to run the line");
 }
 
-/// The printed command, run by sh, appends exactly the line install would.
+/// The printed command appends exactly the line install would.
 #[cfg(unix)]
 #[test]
 fn the_printed_command_appends_the_line() {
