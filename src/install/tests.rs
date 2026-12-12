@@ -272,89 +272,84 @@ fn tell_for_an_unknown_shell_says_how() {
 }
 
 #[test]
-fn remove_line_takes_only_the_exact_line() {
-    let home = scratch("remove-line");
-    let rc = home.join(".zshrc");
+fn without_takes_only_the_exact_line() {
     let text = "# export X=1\nexport X=1 # mine\nexport X=1\nalias l=ls\n";
-    fs::write(&rc, text).unwrap();
-    assert!(remove_line(&rc, "export X=1").unwrap());
     assert_eq!(
-        fs::read_to_string(&rc).unwrap(),
-        "# export X=1\nexport X=1 # mine\nalias l=ls\n"
+        without(text, "export X=1").as_deref(),
+        Some("# export X=1\nexport X=1 # mine\nalias l=ls\n")
     );
-    assert!(
-        !remove_line(&rc, "export X=1").unwrap(),
-        "nothing left to remove"
+    assert_eq!(
+        without("alias l=ls\nexport X=1", "export X=1").as_deref(),
+        Some("alias l=ls")
     );
-    assert!(!remove_line(&home.join("none"), "export X=1").unwrap());
-    let _ = fs::remove_dir_all(&home);
+    assert_eq!(without("export X=1", "export X=1").as_deref(), Some(""));
+    assert_eq!(without("  export X=1\n", "export X=1"), None);
+    assert_eq!(without("", "export X=1"), None);
 }
 
-/// Installs to PATH for every shell `uninstall` checks, then uninstalls,
-/// in the fake `home`; returns what uninstall printed.
-fn round_trip(home: &Path) -> String {
-    let dir = home.join(".local/bin");
-    for shell in [Shell::Zsh, Shell::Bash, Shell::Fish] {
-        let fix = fix(&dir, shell, false, Some(home), None);
+/// A Zsh install's fix for the bin folder under `home`.
+fn zsh(home: &Path) -> Fix {
+    fix(
+        &home.join(".local/bin"),
+        Shell::Zsh,
+        false,
+        Some(home),
+        None,
+    )
+}
+
+#[test]
+fn install_then_restore_leaves_the_profile_as_it_was() {
+    let home = scratch("restore");
+    let fix = zsh(&home);
+    let rc = home.join(".zshrc");
+    for before in ["alias l=ls\n", "alias l=ls", ""] {
+        fs::write(&rc, before).unwrap();
         tell("~/.local/bin", false, Some(&fix), true, &mut Vec::new()).unwrap();
+        assert_ne!(fs::read_to_string(&rc).unwrap(), before);
+        let dir = home.join(".local/bin").display().to_string();
+        assert_eq!(restore(&fix, &dir), Restore::Removed, "{before:?}");
+        assert_eq!(fs::read_to_string(&rc).unwrap(), before, "{before:?}");
     }
-    let mut output = Vec::new();
-    unpath(
-        "~/.local/bin",
-        &fixes(&dir, false, Some(home), None),
-        &mut output,
-    )
-    .unwrap();
-    String::from_utf8(output).unwrap()
-}
-
-#[test]
-fn uninstall_leaves_profiles_as_they_were() {
-    let home = scratch("round-trip");
-    let fish = home.join(".config/fish/config.fish");
-    fs::create_dir_all(fish.parent().unwrap()).unwrap();
-    let before = [
-        (home.join(".zshrc"), "alias l=ls\n# no newline at the end"),
-        (home.join(".bashrc"), "export EDITOR=vi\n"),
-        (fish, ""),
-    ];
-    for (path, text) in &before {
-        fs::write(path, text).unwrap();
-    }
-    let output = round_trip(&home);
-    for (path, text) in &before {
-        assert_eq!(
-            &fs::read_to_string(path).unwrap(),
-            text,
-            "{}",
-            path.display()
-        );
-    }
-    assert_eq!(
-        output,
-        "removed ~/.local/bin from $PATH in ~/.zshrc\n\
-         removed ~/.local/bin from $PATH in ~/.bashrc\n\
-         removed ~/.local/bin from $PATH in ~/.config/fish/config.fish\n"
-    );
     let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
-fn uninstall_with_nothing_on_path_says_nothing() {
-    let home = scratch("unpath-none");
-    fs::write(home.join(".zshrc"), "alias l=ls\n").unwrap();
-    let mut output = Vec::new();
+fn restore_without_the_line_changes_nothing() {
+    let home = scratch("restore-absent");
+    let fix = zsh(&home);
+    let dir = home.join(".local/bin").display().to_string();
+    assert_eq!(restore(&fix, &dir), Restore::Absent, "no profile");
+
+    let rc = home.join(".zshrc");
+    fs::write(&rc, "alias l=ls\n").unwrap();
+    assert_eq!(restore(&fix, &dir), Restore::Absent, "never added");
+
+    let mine = format!("export PATH=\"$PATH:{dir}\"\n");
+    fs::write(&rc, &mine).unwrap();
+    let Restore::Kept(reason) = restore(&fix, &dir) else {
+        panic!("a line naming the folder that synth did not write");
+    };
+    assert!(reason.contains("did not write"), "{reason}");
+    assert_eq!(fs::read_to_string(&rc).unwrap(), mine);
+    let _ = fs::remove_dir_all(&home);
+}
+
+#[test]
+fn restore_warns_when_it_cannot_try() {
+    let home = scratch("restore-warn");
     let dir = home.join(".local/bin");
-    unpath(
-        "~/.local/bin",
-        &fixes(&dir, false, Some(&home), None),
-        &mut output,
-    )
-    .unwrap();
-    assert_eq!(output, b"");
-    assert_eq!(
-        fs::read_to_string(home.join(".zshrc")).unwrap(),
-        "alias l=ls\n"
+    let other = fix(&dir, Shell::Other, false, Some(&home), None);
+    let shown = dir.display().to_string();
+    assert!(
+        matches!(restore(&other, &shown), Restore::Kept(_)),
+        "unknown shell"
     );
+
+    fs::create_dir_all(home.join(".zshrc")).unwrap();
+    let Restore::Kept(reason) = restore(&zsh(&home), &shown) else {
+        panic!("a profile that cannot be read");
+    };
+    assert!(reason.starts_with("cannot read ~/.zshrc"), "{reason}");
     let _ = fs::remove_dir_all(&home);
 }

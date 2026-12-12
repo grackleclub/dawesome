@@ -172,22 +172,51 @@ fn add(fix: &Fix) -> anyhow::Result<()> {
     }
 }
 
-/// Takes the install folder off PATH where `fix` put it, and says
-/// whether it was there.
-fn remove(fix: &Fix) -> anyhow::Result<bool> {
-    match &fix.target {
-        Target::Profile(path) => remove_line(path, &fix.line),
+/// What `uninstall` did to PATH.
+#[derive(Debug, PartialEq)]
+enum Restore {
+    /// took off exactly what install would add
+    Removed,
+    /// install never added it
+    Absent,
+    /// left PATH alone, for this reason
+    Kept(String),
+}
+
+/// Takes off PATH exactly what install would add for `fix`, which puts
+/// `dir` there, and leaves it alone under any other condition.
+fn restore(fix: &Fix, dir: &str) -> Restore {
+    let path = match &fix.target {
+        Target::Profile(path) => path,
+        Target::Unknown => return Restore::Kept("no shell profile synth can edit".to_owned()),
         Target::UserPath => {
-            let dir = &fix.line;
-            let out = powershell(&format!(
+            return match powershell(&format!(
                 "$p = @([Environment]::GetEnvironmentVariable('Path','User') -split ';'); \
-                 if ($p -contains '{dir}') {{ \
+                 if ($p -ccontains '{dir}') {{ \
                  [Environment]::SetEnvironmentVariable('Path', \
-                 (@($p | Where-Object {{ $_ -ne '{dir}' }}) -join ';'), 'User'); 'removed' }}"
-            ))?;
-            Ok(out.trim() == "removed")
+                 (@($p | Where-Object {{ $_ -cne '{dir}' }}) -join ';'), 'User'); 'removed' }}"
+            )) {
+                Ok(out) if out.trim() == "removed" => Restore::Removed,
+                Ok(_) => Restore::Absent,
+                Err(e) => Restore::Kept(format!("{e:#}")),
+            };
         }
-        Target::Unknown => Ok(false),
+    };
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Restore::Absent,
+        Err(e) => return Restore::Kept(format!("cannot read {}: {e}", fix.name)),
+    };
+    match without(&text, &fix.line) {
+        Some(kept) => match fs::write(path, kept) {
+            Ok(()) => Restore::Removed,
+            Err(e) => Restore::Kept(format!("cannot write {}: {e}", fix.name)),
+        },
+        None if text.contains(dir) => Restore::Kept(format!(
+            "{} names {dir} only in lines synth did not write",
+            fix.name
+        )),
+        None => Restore::Absent,
     }
 }
 
@@ -235,38 +264,21 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
         .with_context(|| format!("write {}", path.display()))
 }
 
-/// Removes what `append` added for `line` from `path`, leaving every
-/// other byte, and says whether it was there.
-fn remove_line(path: &Path, line: &str) -> anyhow::Result<bool> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
-    };
+/// `text` without what `append` added for `line`, every other byte
+/// kept, or `None` when it has no such line.
+fn without(text: &str, line: &str) -> Option<String> {
     let whole = format!("{line}\n");
-    let kept = if let Some(at) = line_start(&text, &whole) {
-        format!("{}{}", &text[..at], &text[at + whole.len()..])
-    } else if text == line {
-        String::new()
-    } else if let Some(rest) = text.strip_suffix(&format!("\n{line}")) {
-        rest.to_owned()
-    } else {
-        return Ok(false);
-    };
-    fs::write(path, kept).with_context(|| format!("write {}", path.display()))?;
-    Ok(true)
-}
-
-/// Where `whole`, a line with its newline, first starts a line of `text`.
-fn line_start(text: &str, whole: &str) -> Option<usize> {
     let mut at = 0;
     for part in text.split_inclusive('\n') {
         if part == whole {
-            return Some(at);
+            return Some(format!("{}{}", &text[..at], &text[at + part.len()..]));
         }
         at += part.len();
     }
-    None
+    if text == line {
+        return Some(String::new());
+    }
+    text.strip_suffix(&format!("\n{line}")).map(str::to_owned)
 }
 
 /// Says where synth went; when `fix` is given, puts that on PATH unless
@@ -314,24 +326,24 @@ pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<()> {
     };
     let dir = to.parent().unwrap_or(to);
     let on_path = on_path(dir);
-    let home = absolute(HOME);
-    let config = absolute(XDG_CONFIG_HOME);
-    let shell = shell(env::var_os(SHELL).as_deref(), cfg!(windows));
-    let fix = (copied && !on_path).then(|| {
-        fix(
-            dir,
-            shell,
-            cfg!(target_os = "macos"),
-            home.as_deref(),
-            config.as_deref(),
-        )
-    });
+    let fix = (copied && !on_path).then(|| fix_now(dir));
     tell(
-        &location(dir, home.as_deref(), cfg!(windows)),
+        &location(dir, absolute(HOME).as_deref(), cfg!(windows)),
         on_path,
         fix.as_ref(),
         modify,
         &mut std::io::stdout().lock(),
+    )
+}
+
+/// How install puts `dir` on PATH for this process's shell and home.
+fn fix_now(dir: &Path) -> Fix {
+    fix(
+        dir,
+        shell(env::var_os(SHELL).as_deref(), cfg!(windows)),
+        cfg!(target_os = "macos"),
+        absolute(HOME).as_deref(),
+        absolute(XDG_CONFIG_HOME).as_deref(),
     )
 }
 
@@ -366,9 +378,8 @@ fn bin_dir(
     })
 }
 
-/// Copies the running binary into the user's bin directory.
-pub fn install() -> anyhow::Result<Installed> {
-    let exe = exe()?;
+/// The user's bin directory, from this process's environment.
+fn bin_dir_now() -> anyhow::Result<PathBuf> {
     let Some(dir) = bin_dir(
         env::var_os(XDG_BIN_HOME),
         env::var_os(HOME),
@@ -377,6 +388,13 @@ pub fn install() -> anyhow::Result<Installed> {
     ) else {
         bail!("none of {XDG_BIN_HOME}, {HOME} or {USERPROFILE} is an absolute path");
     };
+    Ok(dir)
+}
+
+/// Copies the running binary into the user's bin directory.
+pub fn install() -> anyhow::Result<Installed> {
+    let exe = exe()?;
+    let dir = bin_dir_now()?;
     let to = dir.join(FILE);
     if fs::canonicalize(&to).is_ok_and(|installed| installed == exe) {
         return Ok(Installed::Already(to));
@@ -387,64 +405,32 @@ pub fn install() -> anyhow::Result<Installed> {
     Ok(Installed::Copied(to))
 }
 
-/// Every place `install` may have put `dir` on PATH, whatever the
-/// shell is now.
-fn fixes(dir: &Path, windows: bool, home: Option<&Path>, config: Option<&Path>) -> Vec<Fix> {
-    if windows {
-        return vec![fix(dir, Shell::Windows, false, home, config)];
-    }
-    [
-        (Shell::Zsh, false),
-        (Shell::Bash, false),
-        (Shell::Bash, true),
-        (Shell::Fish, false),
-    ]
-    .into_iter()
-    .map(|(shell, macos)| fix(dir, shell, macos, home, config))
-    .collect()
-}
-
-/// Takes `dir` off PATH wherever `install` put it; one line per removal.
-fn unpath(location: &str, fixes: &[Fix], output: &mut impl Write) -> anyhow::Result<()> {
-    for fix in fixes {
-        if remove(fix).with_context(|| format!("remove {location} from {}", fix.name))? {
-            writeln!(output, "removed {location} from $PATH in {}", fix.name)?;
-        }
-    }
-    Ok(())
-}
-
-/// Removes the running binary, wherever it was installed, and what
-/// `install` added to PATH for its folder.
+/// Removes the running binary, wherever it was installed, then makes
+/// one attempt to take off PATH what install would add now.
 /// synth keeps no other files yet; when it does, they go here too.
 pub fn uninstall() -> anyhow::Result<()> {
     let exe = exe()?;
-    // PATH holds the folder as install spelled it, before symlinks resolve
-    let dir = bin_dir(
-        env::var_os(XDG_BIN_HOME),
-        env::var_os(HOME),
-        env::var_os(USERPROFILE),
-        cfg!(windows),
-    )
-    .filter(|dir| fs::canonicalize(dir.join(FILE)).is_ok_and(|to| to == exe))
-    .unwrap_or_else(|| exe.parent().unwrap_or(&exe).to_path_buf());
     remove_running(&exe).with_context(|| format!("remove {}", exe.display()))?;
     remove_old(&exe);
-    let mut output = std::io::stdout().lock();
-    writeln!(output, "removed {}", exe.display())?;
-    let dir = dir.as_path();
-    let home = absolute(HOME);
-    let fixes = fixes(
-        dir,
-        cfg!(windows),
-        home.as_deref(),
-        absolute(XDG_CONFIG_HOME).as_deref(),
-    );
-    unpath(
-        &location(dir, home.as_deref(), cfg!(windows)),
-        &fixes,
-        &mut output,
-    )
+    println!("removed {}", exe.display());
+    let dir = match bin_dir_now() {
+        Ok(dir) => dir,
+        Err(e) => {
+            eprintln!("path not restored: {e:#}");
+            return Ok(());
+        }
+    };
+    let fix = fix_now(&dir);
+    match restore(&fix, &dir.display().to_string()) {
+        Restore::Removed => println!(
+            "removed {} from $PATH in {}",
+            location(&dir, absolute(HOME).as_deref(), cfg!(windows)),
+            fix.name
+        ),
+        Restore::Absent => {}
+        Restore::Kept(reason) => eprintln!("path not restored: {reason}"),
+    }
+    Ok(())
 }
 
 /// An environment variable's path, when it is absolute.

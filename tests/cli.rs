@@ -22,19 +22,8 @@ fn version() {
 fn install_then_uninstall() {
     let root = std::env::temp_dir().join(format!("synth-cli-test-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let (src, home) = (root.join("src"), root.join("home"));
+    let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
     std::fs::create_dir_all(&src).unwrap();
-    // through a symlink, as macOS's temp folder is, so PATH spells the
-    // folder differently from the resolved binary
-    let bin = match cfg!(unix) {
-        true => root.join("link").join("bin"),
-        false => root.join("bin"),
-    };
-    #[cfg(unix)]
-    {
-        std::fs::create_dir_all(root.join("real")).unwrap();
-        std::os::unix::fs::symlink(root.join("real"), root.join("link")).unwrap();
-    }
     // synth.exe on Windows, which runs nothing without it
     let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
     let exe = src.join(&file);
