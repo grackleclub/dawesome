@@ -1,5 +1,6 @@
 //! `config.lua`: settings for the machine, read once at startup.
 
+use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -14,6 +15,10 @@ use crate::spec::{Budget, Config, LogConfig, StreamName, TuiConfig};
 const FILE: [&str; 2] = ["synth", "config.lua"];
 /// The custom folder under the data directory.
 const CUSTOM: [&str; 2] = ["synth", "custom"];
+/// The folder for the definition file under the data directory.
+const META: [&str; 2] = ["synth", "meta"];
+/// The definition file's name in [`META`].
+const META_FILE: &str = "config.lua";
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// The live log under the runtime directory.
@@ -103,26 +108,50 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
     parts.iter().fold(dir, |dir, part| dir.join(part))
 }
 
-/// The defaults, and what `synth config` writes when there is no file yet.
-/// A user's file is laid over it, so it need set only what it changes.
-const TEMPLATE: &str = include_str!("../../lua/config.lua");
-const TEMPLATE_NAME: &str = "config.lua (built in)";
-/// Stands in for the default custom folder in [`TEMPLATE`]'s comment.
+/// Stands in for the default custom folder in the template's comment.
 const DEFAULT_CUSTOM_DIR: &str = "{default}";
 
-/// `TEMPLATE` as `synth config` writes it, with the default custom
-/// folder filled in, so the file shows a real path in the form to copy.
-pub fn template() -> String {
+/// What `synth config` writes when there is no file yet: every option
+/// commented out at its default, with the default custom folder filled
+/// in, so the file shows a real path in the form to copy.
+pub fn template() -> Result<String, Error> {
     template_for(&Dirs::current())
 }
 
-/// The line naming the default is dropped when there is no data directory,
-/// or when the path holds `]]` and would end the long string early.
-fn template_for(dirs: &Dirs) -> String {
+fn template_for(dirs: &Dirs) -> Result<String, Error> {
+    let written = write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)?;
+    Ok(fill(&written, dirs))
+}
+
+/// `source`, a user's file, rebuilt from the template: each value it sets
+/// in place of the default, and the template's `version`. Fails rather
+/// than return a file that would load differently.
+pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
+    rebuild_for(source, name, &Dirs::current())
+}
+
+fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
+    let lua = lua()?;
+    let mut set = write::values(&lua, &table(&lua, source, name)?, name)?;
+    set.remove(field::VERSION);
+    let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
+    let loaded = |source: &str| resolve(Some((source, name)));
+    if outdated_in(&rebuilt, name)? || loaded(&rebuilt)? != loaded(source)? {
+        return Err(Error::ConfigRebuild {
+            name: name.to_string(),
+        });
+    }
+    Ok(rebuilt)
+}
+
+/// `source` with the default custom folder filled in. The line naming it
+/// is dropped when there is no data directory, or when the path holds `]]`
+/// and would end the long string early.
+fn fill(source: &str, dirs: &Dirs) -> String {
     let dir = custom_dir("", dirs).ok().flatten();
     match dir.map(|dir| dir.display().to_string()) {
-        Some(dir) if !dir.contains("]]") => TEMPLATE.replace(DEFAULT_CUSTOM_DIR, &dir),
-        _ => TEMPLATE
+        Some(dir) if !dir.contains("]]") => source.replace(DEFAULT_CUSTOM_DIR, &dir),
+        _ => source
             .lines()
             .filter(|line| !line.contains(DEFAULT_CUSTOM_DIR))
             .map(|line| format!("{line}\n"))
@@ -141,6 +170,28 @@ pub fn config() -> Result<Config, Error> {
         user.as_ref()
             .map(|(source, name)| (source.as_str(), name.as_str())),
     )
+}
+
+/// Whether the user's `config.lua` names an older `version` than the
+/// built-in one, or none. A missing file is not out of date.
+pub fn outdated() -> Result<bool, Error> {
+    let Some(path) = config_path() else {
+        return Ok(false);
+    };
+    match read(&path)? {
+        Some(source) => outdated_in(&source, &path.display().to_string()),
+        None => Ok(false),
+    }
+}
+
+fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
+    let lua = lua()?;
+    let built_in = version(&built_in(&lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
+        what: write::OPTIONS_NAME.to_string(),
+        field: field::VERSION,
+    })?;
+    let user = version(&table(&lua, source, name)?, name)?;
+    Ok(user.is_none_or(|user| user < built_in))
 }
 
 /// Where `config` looks, whether or not a file is there:
@@ -167,6 +218,24 @@ pub fn socket_path() -> Option<PathBuf> {
     Dirs::current().runtime().map(|dir| under(dir, &SOCKET))
 }
 
+/// Writes the definition file to `$XDG_DATA_HOME/synth/meta/`, else
+/// `~/.local/share/synth/meta/`, or `%APPDATA%\synth\meta\` on Windows,
+/// and returns that folder. `None` when the environment names none.
+pub fn install_definitions() -> Result<Option<PathBuf>, Error> {
+    install_definitions_in(&Dirs::current())
+}
+
+fn install_definitions_in(dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
+    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
+        return Ok(None);
+    };
+    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
+    let path = folder.join(META_FILE);
+    let definitions = write::meta(&lua()?)?;
+    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
+    Ok(Some(folder))
+}
+
 /// The file's source, or `None` when there is no file.
 fn read(path: &Path) -> Result<Option<String>, Error> {
     match std::fs::read_to_string(path) {
@@ -177,20 +246,60 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 }
 
 /// The defaults, with `user` (source and name) laid over them. Both run in
-/// one bare Lua state: `config.lua` needs none of the `synth` modules.
+/// one Lua state.
 /// The built-in file's settings alone, for tests elsewhere in the crate.
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in config.lua loads")
 }
 
-fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
+/// A Lua state to run config files in.
+fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    let base = table(&lua, TEMPLATE, TEMPLATE_NAME)?;
+    // config.lua sees `synth` as every file does, from the built-ins alone:
+    // the custom folder is one of the settings it is read for
+    super::lua_register(&lua, None, None)?;
+    Ok(lua)
+}
+
+fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
+    let lua = lua()?;
+    let base = built_in(&lua)?;
     if let Some((source, name)) = user {
-        overlay(&base, &table(&lua, source, name)?)?;
+        let over = table(&lua, source, name)?;
+        version(&over, name)?;
+        overlay(&base, &over)?;
     }
     settings(&base)
+}
+
+/// Every option at its default, checked as a user's file is.
+fn built_in(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
+    let base = write::defaults(lua, &write::options(lua)?)?;
+    check(&base)?;
+    Ok(base)
+}
+
+/// The `version` a checked table names, if any:
+/// MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-beta.N, the forms Cargo.toml's
+/// version takes; semver sorts a release after its betas.
+fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
+    let Some(text) = table.get::<Option<String>>(field::VERSION)? else {
+        return Ok(None);
+    };
+    let beta = |pre: &semver::Prerelease| {
+        pre.is_empty()
+            || pre
+                .strip_prefix("beta.")
+                .is_some_and(|n| n.parse::<u64>().is_ok())
+    };
+    match semver::Version::parse(&text) {
+        Ok(version) if version.build.is_empty() && beta(&version.pre) => Ok(Some(version)),
+        _ => Err(Error::ConfigVersion {
+            name: name.to_string(),
+            version: text,
+        }),
+    }
 }
 
 /// Runs a config file and checks the table it returns. Every field is
@@ -209,7 +318,12 @@ fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error
             got: returned.type_name(),
         });
     };
-    super::schema::CONFIG.check(&table, None)?;
+    check(&table)?;
+    Ok(table)
+}
+
+fn check(table: &mlua::Table) -> Result<(), Error> {
+    super::schema::CONFIG.check(table, None)?;
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
@@ -236,7 +350,7 @@ fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error
             super::schema::CONFIG_SPECTRUM.check(&spectrum, None)?;
         }
     }
-    Ok(table)
+    Ok(())
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
@@ -390,5 +504,9 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod luarc;
 #[cfg(test)]
 mod tests;
+mod write;
+
+pub use luarc::{library_line, luarc, Luarc};
