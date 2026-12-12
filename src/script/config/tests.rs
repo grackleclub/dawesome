@@ -582,11 +582,8 @@ fn a_bad_value_is_named() {
         ("return { tui = { pol = 16 } }", "unknown field `pol`"),
         ("return 256", "must return a table, got integer"),
     ] {
-        let error = user(source).expect_err(source);
-        assert!(
-            format!("{error:#}").contains(expected),
-            "{source}: {error:#}"
-        );
+        let error = chain(user(source).expect_err(source));
+        assert!(error.contains(expected), "{source}: {error}");
     }
 }
 
@@ -755,13 +752,49 @@ fn a_config_sees_synth_as_a_global() {
     assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
 }
 
+/// `source`, of this release, in a file.
+fn current(source: &str) -> String {
+    format!(
+        "return {{ version = '{}', {source} }}",
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+/// `error` with every cause, as the command line prints it.
+fn chain(error: Error) -> String {
+    format!("{:#}", anyhow::Error::new(error))
+}
+
 #[test]
 fn an_unknown_stream_names_the_streams() {
-    let error = user("return { tui = { source = { stream = 'output' } } }").unwrap_err();
+    let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
         "config.lua tui source: `stream` is \"output\"; must be one of output.audio, input.audio"
     );
+}
+
+#[test]
+fn an_old_output_stream_loads_as_output_audio() {
+    let dir = scratch("old-stream");
+    std::fs::create_dir_all(dir.join("synth")).unwrap();
+    let old = "return { tui = { source = { stream = 'output', channel = 1 } } }";
+    std::fs::write(dir.join("synth").join("config.lua"), old).unwrap();
+    let config = config_in(&unix(Some(dir.to_str().unwrap()), None)).unwrap();
+    assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
+    assert_eq!(config.tui.source_channel, 1);
+}
+
+#[test]
+fn an_old_file_that_still_fails_says_it_is_out_of_date() {
+    let error = user("return { tui = { source = { stream = 'nope' } } }").unwrap_err();
+    assert_eq!(
+        chain(error),
+        "test is out of date; `synth config` rebuilds it: config.lua tui source: \
+         `stream` is \"nope\"; must be one of output.audio, input.audio"
+    );
+    let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
+    assert!(!chain(error).contains("out of date"));
 }
 
 #[test]

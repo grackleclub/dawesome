@@ -212,6 +212,14 @@ pub enum Error {
     #[error("{name}: rebuilt from the template, it would not load the same")]
     ConfigRebuild { name: String },
 
+    /// An older file that fails even once migrated.
+    #[error("{name} is out of date; `synth config` rebuilds it")]
+    ConfigOutdated {
+        name: String,
+        #[source]
+        source: Box<Error>,
+    },
+
     /// An entry in the built-in list of config changes that cannot apply.
     #[error("config/migrations.lua {release}: {reason}")]
     Migration {

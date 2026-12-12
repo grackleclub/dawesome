@@ -135,9 +135,9 @@ pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
 
 fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     let lua = lua()?;
-    let user = table(&lua, source, name)?;
-    let since = version(&user, name)?;
-    migrate::apply(&lua, &migrate::list(&lua)?, &user, since.as_ref())?;
+    let user = run(&lua, source, name)?;
+    let since = since(&user, name)?;
+    migrated(&lua, &user, since.as_ref())?;
     let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
     let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
@@ -167,8 +167,15 @@ fn fill(source: &str, dirs: &Dirs) -> String {
 
 /// Reads `config.lua` from the user's config directory over the defaults.
 /// A missing file, or no directory to look in, is the defaults alone.
+/// A file older than the built-in `version` is carried through the
+/// changes since in memory first, so it loads until `synth config`
+/// rebuilds it.
 pub fn config() -> Result<Config, Error> {
-    let user = match config_path() {
+    config_in(&Dirs::current())
+}
+
+fn config_in(dirs: &Dirs) -> Result<Config, Error> {
+    let user = match dirs.config().map(|dir| under(dir, &FILE)) {
         Some(path) => read(&path)?.map(|source| (source, path.display().to_string())),
         None => None,
     };
@@ -192,12 +199,17 @@ pub fn outdated() -> Result<bool, Error> {
 
 fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
     let lua = lua()?;
-    let built_in = version(&built_in(&lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
+    let since = since(&run(&lua, source, name)?, name)?;
+    older(&lua, since.as_ref())
+}
+
+/// Whether a file naming `since` is older than the built-in `version`.
+fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error> {
+    let built_in = version(&built_in(lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
         what: write::OPTIONS_NAME.to_string(),
         field: field::VERSION,
     })?;
-    let user = version(&table(&lua, source, name)?, name)?;
-    Ok(user.is_none_or(|user| user < built_in))
+    Ok(since.is_none_or(|since| *since < built_in))
 }
 
 /// Where `config` looks, whether or not a file is there:
@@ -273,9 +285,27 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     let Some((source, name)) = user else {
         return settings(&built_in(&lua)?);
     };
-    let over = table(&lua, source, name)?;
-    version(&over, name)?;
-    overlaid(&lua, &over)
+    let over = run(&lua, source, name)?;
+    let since = since(&over, name)?;
+    let loaded = migrated(&lua, &over, since.as_ref()).and_then(|()| overlaid(&lua, &over));
+    match loaded {
+        Err(error) if older(&lua, since.as_ref())? => Err(Error::ConfigOutdated {
+            name: name.to_string(),
+            source: Box::new(error),
+        }),
+        loaded => loaded,
+    }
+}
+
+/// Carries a user's run file through the changes since `since`, then
+/// checks it, so an older file loads as its rebuild would.
+fn migrated(
+    lua: &mlua::Lua,
+    table: &mlua::Table,
+    since: Option<&semver::Version>,
+) -> Result<(), Error> {
+    migrate::apply(lua, &migrate::list(lua)?, table, since)?;
+    check(table)
 }
 
 /// The defaults with `over`, a checked user table, laid over them.
@@ -314,10 +344,19 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
     }
 }
 
-/// Runs a config file and checks the table it returns. Every field is
-/// optional here, so a user's file is checked on its own terms and names
-/// its own mistakes.
-fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
+/// The `version` a user's run file names. A version that will not read
+/// fails as the schema names it, when the schema does.
+fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
+    version(table, name).or_else(|error| {
+        check(table)?;
+        Err(error)
+    })
+}
+
+/// Runs a config file for the table it returns, unchecked: an older file
+/// is checked once migrated. Every field is optional, so a user's file is
+/// checked on its own terms and names its own mistakes.
+fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
         .map_err(|source| Error::Run {
@@ -330,7 +369,6 @@ fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error
             got: returned.type_name(),
         });
     };
-    check(&table)?;
     Ok(table)
 }
 
