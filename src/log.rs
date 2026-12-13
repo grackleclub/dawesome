@@ -14,6 +14,10 @@ use std::time::Duration;
 
 use tracing_subscriber::fmt::MakeWriter;
 
+/// The target of notices a command raises for the person running it,
+/// which reach stderr from every command and the log when one is open.
+pub const CLI: &str = "synth::cli";
+
 /// Open `path` to append, first trimming it to its newest `limit` bytes,
 /// cut at a line boundary. A `limit` of 0 never trims.
 pub fn open(path: &Path, limit: u64) -> io::Result<File> {

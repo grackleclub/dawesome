@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Context};
 use flate2::read::GzDecoder;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::install;
@@ -83,10 +83,11 @@ pub enum Channel {
 }
 
 /// What `update` did.
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The installed build is already the channel's.
-    Current(String),
+    Current { version: String },
     /// The binary at `path` was replaced.
     Installed {
         from: String,
@@ -95,6 +96,7 @@ pub enum Outcome {
     },
     /// `--dry-run`: the build was downloaded, verified, and unpacked,
     /// and would replace `path`.
+    #[serde(rename = "verified")]
     Checked { to: String, path: PathBuf },
 }
 
@@ -190,7 +192,7 @@ pub fn run(channel: &Channel, dry_run: bool) -> anyhow::Result<Outcome> {
     };
     let to = release.tag_name.trim_start_matches(TAG_PREFIX).to_string();
     if to == VERSION && !dry_run {
-        return Ok(Outcome::Current(to));
+        return Ok(Outcome::Current { version: to });
     }
 
     let asset = release
@@ -238,10 +240,10 @@ fn token() -> Option<String> {
 fn releases() -> anyhow::Result<Vec<Release>> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
-        eprintln!(
-            "warning: no GitHub token in {} or from `{GH} auth token`; \
-             unauthenticated requests are limited to 60 an hour",
-            TOKEN_VARS.join(" or ")
+        tracing::warn!(
+            target: crate::log::CLI,
+            looked = format!("{} or `{GH} auth token`", TOKEN_VARS.join(" or ")),
+            "no GitHub token; unauthenticated requests are limited to 60 an hour"
         );
     }
     let mut all = Vec::new();
@@ -253,7 +255,10 @@ fn releases() -> anyhow::Result<Vec<Release>> {
         }
         let body = match get(&url, &headers) {
             Err(e) if auth.is_some() && status(&e) == Some(UNAUTHORIZED) => {
-                eprintln!("warning: GitHub rejected the token; retrying unauthenticated");
+                tracing::warn!(
+                    target: crate::log::CLI,
+                    "GitHub rejected the token; retrying unauthenticated"
+                );
                 auth = None;
                 get(&url, &[("Accept", ACCEPT_JSON)])
             }

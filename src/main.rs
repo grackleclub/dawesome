@@ -10,6 +10,8 @@ use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
 use synth::session::Session;
+use synth::view::format::{self, Format};
+use synth::view::report;
 use synth::{audio, install, output, release, script, terminal, update, view};
 
 /// synth | rust+luaJIT terminal synthesizer
@@ -18,6 +20,46 @@ use synth::{audio, install, output, release, script, terminal, update, view};
 struct Args {
     #[command(subcommand)]
     command: Commands,
+    #[command(flatten)]
+    format: FormatArgs,
+}
+
+/// How a command prints its result on stdout; at most one, which
+/// [`FormatArgs::format`] checks: clap does not check a group or a conflict
+/// between a global arg given before the command and one after it.
+#[derive(clap::Args)]
+struct FormatArgs {
+    /// print the result as JSON
+    #[arg(long, global = true)]
+    json: bool,
+    /// print the result as TOML
+    #[arg(long, global = true)]
+    toml: bool,
+    /// print the result for people to read (default)
+    #[arg(long, global = true)]
+    pretty: bool,
+}
+
+impl FormatArgs {
+    /// The one format given, or `Pretty` for none; more than one exits as
+    /// any other usage error does.
+    fn format(&self) -> Format {
+        match (self.json, self.toml, self.pretty) {
+            (false, false, _) => Format::Pretty,
+            (true, false, false) => Format::Json,
+            (false, true, false) => Format::Toml,
+            _ => Args::command()
+                .error(
+                    clap::error::ErrorKind::ArgumentConflict,
+                    "give at most one of --json, --toml, and --pretty",
+                )
+                .exit(),
+        }
+    }
+
+    fn given(&self) -> bool {
+        self.json || self.toml || self.pretty
+    }
 }
 
 #[derive(Subcommand)]
@@ -119,6 +161,8 @@ impl ChannelArgs {
     }
 }
 
+// the one place a failed command is reported
+#[allow(clippy::print_stderr)]
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
@@ -134,14 +178,28 @@ const FAULTS: &str = "synth::audio::fault=warn";
 /// Why a synth has no live log, which the file records whatever RUST_LOG.
 const LIVE: &str = "synth::log=warn";
 
+/// The file's filter: RUST_LOG, else faults alone; faults, the live log's
+/// state, and CLI notices whatever it says.
+fn file_filter() -> anyhow::Result<tracing_subscriber::EnvFilter> {
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(FAULTS));
+    Ok(filter
+        .add_directive(FAULTS.parse().context("fault log directive")?)
+        .add_directive(LIVE.parse().context("live log directive")?)
+        .add_directive(format!("{}=info", synth::log::CLI).parse()?))
+}
+
 // faults are always written by a command that `streams`; RUST_LOG adds
 // whatever else it names, and is the one case where a log that cannot be
 // opened stops synth. without it, other commands leave the log alone, so a
 // `synth check` does not trim the log of a session still playing.
 // `log` reads the file, so it never opens it for writing.
+// CLI notices reach stderr from every command, the TUI's included, since
+// none is raised while it draws.
 fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listening>> {
+    use tracing_subscriber::filter::Targets;
     use tracing_subscriber::fmt::writer::MakeWriterExt;
-    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::layer::{Layer, SubscriberExt};
     use tracing_subscriber::util::SubscriberInitExt;
 
     let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
@@ -149,50 +207,65 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
         command,
         Commands::Play { .. } | Commands::Check { .. } | Commands::Doctor
     );
-    if matches!(command, Commands::Log) {
-        return Ok(None);
-    }
-    let filter = match tracing_subscriber::EnvFilter::try_from_default_env() {
-        Ok(env) => env.add_directive(FAULTS.parse().context("fault log directive")?),
-        Err(_) if !streams && !stderr => return Ok(None),
-        Err(_) => tracing_subscriber::EnvFilter::new(FAULTS),
-    };
-    let filter = filter.add_directive(LIVE.parse().context("live log directive")?);
-    let file = match log_file(streams) {
-        Ok(file) => file,
-        Err(e) if std::env::var_os("RUST_LOG").is_none() => {
-            eprintln!("warning: faults go unlogged: {e:#}");
-            None
-        }
-        Err(e) => return Err(e),
+    let rust_log = std::env::var_os("RUST_LOG").is_some();
+    let logs = !matches!(command, Commands::Log) && (rust_log || streams || stderr);
+    let mut unlogged = None;
+    let file = match logs {
+        true => match log_file(streams) {
+            Ok(file) => file,
+            Err(e) if !rust_log => {
+                unlogged = Some(e);
+                None
+            }
+            Err(e) => return Err(e),
+        },
+        false => None,
     };
     let socket = synth::log::Socket::default();
     let live = match file.is_some() && streams {
         true => live_log(&socket),
         false => Ok(None),
     };
-    let file = file.map(|file| {
-        tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(file.and(socket))
-            .with_span_events(FmtSpan::CLOSE)
-    });
-    let stderr = stderr.then(|| {
-        tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_ansi(std::io::stderr().is_terminal())
-            .with_span_events(FmtSpan::CLOSE)
-    });
+    let file = match file {
+        Some(file) => Some(
+            tracing_subscriber::fmt::layer()
+                .json()
+                .with_writer(file.and(socket))
+                .with_span_events(FmtSpan::CLOSE)
+                .with_filter(file_filter()?),
+        ),
+        None => None,
+    };
+    let stderr = match stderr {
+        true => Some(
+            tracing_subscriber::fmt::layer()
+                .with_writer(std::io::stderr)
+                .with_ansi(std::io::stderr().is_terminal())
+                .with_span_events(FmtSpan::CLOSE)
+                .with_filter(
+                    file_filter()?.add_directive(format!("{}=off", synth::log::CLI).parse()?),
+                ),
+        ),
+        false => None,
+    };
+    let cli = tracing_subscriber::fmt::layer()
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .without_time()
+        .with_target(false)
+        .with_filter(Targets::new().with_target(synth::log::CLI, tracing::Level::INFO));
     tracing_subscriber::registry()
-        .with(filter)
         .with(file)
         .with(stderr)
+        .with(cli)
         .init();
+    if let Some(e) = unlogged {
+        tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "faults go unlogged");
+    }
     match live {
         Ok(listening) => Ok(listening),
         Err(e) => {
-            eprintln!("warning: no live log: {e:#}");
-            tracing::warn!(target: "synth::log", "no live log: {e:#}");
+            tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "no live log");
             Ok(None)
         }
     }
@@ -236,8 +309,10 @@ fn live_log(socket: &synth::log::Socket) -> anyhow::Result<Option<synth::log::Li
     }
 }
 
-/// Prints the log as `synth log` reads it, until stdout closes.
-fn follow_log() -> anyhow::Result<()> {
+/// Prints the log as `synth log` reads it, until stdout closes: JSON as
+/// the file holds it, one event a line, or TOML, one `[[event]]` table
+/// each.
+fn follow_log(format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
     let file = script::log_path()
@@ -248,8 +323,10 @@ fn follow_log() -> anyhow::Result<()> {
     let color = std::io::stdout().is_terminal();
     let width = view::log::width();
     let mut out = std::io::stdout().lock();
-    let followed = synth::log::follow(socket.as_deref(), &file, |event| {
-        writeln!(out, "{}", view::log::line(event, color, width))
+    let followed = synth::log::follow(socket.as_deref(), &file, |event| match format {
+        Format::Pretty => writeln!(out, "{}", view::log::line(event, color, width)),
+        Format::Json => writeln!(out, "{event}"),
+        Format::Toml => write!(out, "{}", view::log::toml(event)),
     });
     match followed {
         // `synth log | head` ends here
@@ -260,21 +337,33 @@ fn follow_log() -> anyhow::Result<()> {
 
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
+    if matches!(args.command, Commands::Tui { .. }) && args.format.given() {
+        anyhow::bail!("tui draws the terminal, so it takes no --json, --toml, or --pretty");
+    }
+    let format = args.format.format();
     let _live_log = tracing_init(&args.command)?;
     match args.command {
         Commands::Doctor => {
-            view::report::environment(gating());
-            println!();
+            let environment = report::Environment::now(gating());
+            for warning in environment.warnings() {
+                tracing::warn!(target: synth::log::CLI, "{warning}");
+            }
             // a config that does not load is reported as the error it is
             let config_path = script::config_path();
             let config = script::config()?;
-            view::report::config(config_path.as_deref(), &config);
-            if let Some(custom) = &config.custom_dir {
-                println!();
-                view::report::builtins(&script::builtins::states(custom));
-            }
+            let builtins = config
+                .custom_dir
+                .as_deref()
+                .map(|custom| report::Builtin::list(&script::builtins::states(custom)))
+                .unwrap_or_default();
+            let doctor = report::Doctor {
+                environment,
+                config: report::ConfigReport::new(config_path.as_deref(), &config),
+                builtins,
+            };
+            format::print(&doctor, format)?;
         }
-        Commands::Check { path, rate } => return lint(&path, rate),
+        Commands::Check { path, rate } => return lint(&path, rate, format),
         Commands::Play { path } => {
             let config = script::config()?;
             let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
@@ -287,30 +376,39 @@ fn run() -> anyhow::Result<ExitCode> {
                 .map(|path| script::scenes::resolve(&path, config.custom_dir.as_deref()))
                 .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
-            let notice = script::config_outdated()?.then_some(view::report::OUTDATED);
+            let notice = script::config_outdated()?.then_some(report::OUTDATED);
             view::tui::run(&mut session, &config.tui, notice)?;
         }
-        Commands::Config { yes } => return edit_config(yes),
-        Commands::Custom { path, sync } => custom(path, sync)?,
+        Commands::Config { yes } => return edit_config(yes, format),
+        Commands::Custom { path, sync } => custom(path, sync, format)?,
         Commands::Install { no_modify_path } => {
-            install::report(&install::install()?, !no_modify_path)?;
+            let installed = install::report(&install::install()?, !no_modify_path)?;
+            format::print(&installed, format)?;
         }
-        Commands::Uninstall { purge, yes } => match purged(purge, yes)? {
-            Some(folders) => install::uninstall(&folders)?,
-            None => println!("nothing removed"),
-        },
-        Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
-            update::Outcome::Current(version) => println!("synth {version} is current"),
-            update::Outcome::Installed { from, to, path } => {
-                println!("synth {from} -> {to}");
-                sync_custom(&path);
+        Commands::Uninstall { purge, yes } => {
+            let removed = match purged(purge, yes)? {
+                Some(folders) => install::uninstall(&folders)?,
+                None => install::UninstallReport::default(),
+            };
+            format::print(&removed, format)?;
+            if !removed.not_removed.is_empty() {
+                anyhow::bail!("{} folders not removed", removed.not_removed.len());
             }
-            update::Outcome::Checked { to, path } => {
-                println!("synth {to} verified; would replace {}", path.display());
+        }
+        Commands::Update { channel, dry_run } => {
+            let outcome = update::run(&channel.channel(), dry_run)?;
+            format::print(&outcome, format)?;
+            if let update::Outcome::Installed { path, .. } = &outcome {
+                sync_custom(path);
             }
-        },
-        Commands::Version => print!("{}", Args::command().render_version()),
-        Commands::Log => follow_log()?,
+        }
+        Commands::Version => {
+            let version = report::Version {
+                version: release::VERSION,
+            };
+            format::print(&version, format)?;
+        }
+        Commands::Log => follow_log(format)?,
     }
     Ok(ExitCode::SUCCESS)
 }
@@ -333,7 +431,7 @@ fn gating() -> Gating {
 /// file that does not load is opened as it is, and its error reported.
 /// Every run installs the LuaLS definition file and points `.luarc.json`
 /// at it.
-fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
+fn edit_config(yes: bool, format: Format) -> anyhow::Result<ExitCode> {
     let path = script::config_path()
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
     // a file from a newer synth is left as it is, not opened or rebuilt
@@ -341,6 +439,7 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
+    let mut rebuilt = false;
     if !path.exists() {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
@@ -348,31 +447,33 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         std::fs::write(&path, script::config_template()?)
             .with_context(|| format!("write {}", path.display()))?;
     } else if outdated {
-        println!("{}", view::report::OUTDATED);
+        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&path)
                 .with_context(|| format!("read {}", path.display()))?;
-            let rebuilt = script::config_rebuild(&source, &path.display().to_string())?;
-            std::fs::write(&path, rebuilt).with_context(|| format!("write {}", path.display()))?;
-            println!("added newer options to {}", path.display());
+            let source = script::config_rebuild(&source, &path.display().to_string())?;
+            std::fs::write(&path, source).with_context(|| format!("write {}", path.display()))?;
+            rebuilt = true;
         }
     }
-    if let Some(folder) = script::install_definitions()? {
-        load_definitions(&path.with_file_name(".luarc.json"), &folder, yes)?;
-    }
+    let luarc = script::install_definitions()?
+        .map(|folder| load_definitions(&path.with_file_name(".luarc.json"), &folder, yes))
+        .transpose()?;
 
     open_in_editor(&path)?;
 
     match script::config() {
         Ok(config) => {
-            view::report::config(Some(&path), &config);
+            let edit = report::ConfigEdit {
+                rebuilt,
+                luarc,
+                config: report::ConfigReport::new(Some(&path), &config),
+            };
+            format::print(&edit, format)?;
             Ok(ExitCode::SUCCESS)
         }
         // saved as written; the next start reports the same error
-        Err(error) => {
-            eprintln!("error: {error:#}");
-            Ok(ExitCode::FAILURE)
-        }
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -380,14 +481,17 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
 /// to answer is no.
 fn ask_rebuild() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
-        println!("not a terminal, so config.lua is left as it is; pass --yes to rebuild it");
+        tracing::warn!(
+            target: synth::log::CLI,
+            "not a terminal, so config.lua is left as it is; pass --yes to rebuild it"
+        );
         return Ok(false);
     }
     Ok(view::prompt::confirm(
         view::prompt::REBUILD,
         false,
         &mut std::io::stdin().lock(),
-        &mut std::io::stdout(),
+        &mut std::io::stderr(),
     )?)
 }
 
@@ -406,13 +510,16 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         return Ok(Some(folders));
     }
     if !std::io::stdin().is_terminal() {
-        println!("not a terminal, so nothing is removed; pass --yes to remove synth's folders");
+        tracing::warn!(
+            target: synth::log::CLI,
+            "not a terminal, so nothing is removed; pass --yes to remove synth's folders"
+        );
         return Ok(None);
     }
     let chosen = view::prompt::uninstall(
         &folders,
         &mut std::io::stdin().lock(),
-        &mut std::io::stdout(),
+        &mut std::io::stderr(),
     )?;
     Ok(match chosen {
         view::prompt::Uninstall::Purge => Some(folders),
@@ -423,39 +530,49 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
 
 /// Writes the `.luarc.json` at `path` so the language server loads the
 /// definition files in `folder`, or adds `folder` to one there if the user
-/// agrees, or `yes` is set. Otherwise it prints the line to add.
-fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
+/// agrees, or `yes` is set. Otherwise the user is given the line to add.
+fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<report::Luarc> {
     let write = |source: String| {
         std::fs::write(path, source).with_context(|| format!("write {}", path.display()))
     };
-    let by_hand = || {
-        println!(
-            "to load synth's definitions, add to {}:\n  {}",
-            path.display(),
-            script::library_line(folder)
-        );
+    let path_buf = path.to_path_buf();
+    let by_hand = || report::Luarc::ByHand {
+        path: path_buf.clone(),
+        line: script::library_line(folder),
     };
-    match script::luarc(path, folder) {
-        Ok(script::Luarc::Loads) => {}
+    Ok(match script::luarc(path, folder) {
+        Ok(script::Luarc::Loads) => report::Luarc::Loads {
+            path: path_buf.clone(),
+        },
         Ok(script::Luarc::Missing(source)) => {
             write(source)?;
-            println!("wrote {}", path.display());
+            report::Luarc::Wrote {
+                path: path_buf.clone(),
+            }
         }
         Ok(script::Luarc::Lacks(source)) => {
             if yes || ask_luarc(folder)? {
                 write(source)?;
-                println!("added {} to {}", folder.display(), path.display());
+                report::Luarc::Added {
+                    path: path_buf.clone(),
+                    folder: folder.to_path_buf(),
+                }
             } else {
-                by_hand();
+                by_hand()
             }
         }
         // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
-            eprintln!("error: {:#}", anyhow::Error::new(error));
-            by_hand();
+            let error = anyhow::Error::new(error);
+            tracing::warn!(
+                target: synth::log::CLI,
+                path = %path.display(),
+                error = format!("{error:#}"),
+                "cannot read .luarc.json"
+            );
+            by_hand()
         }
-    }
-    Ok(())
+    })
 }
 
 /// Whether to add the definitions folder to `.luarc.json`. No one at a
@@ -468,65 +585,66 @@ fn ask_luarc(folder: &Path) -> anyhow::Result<bool> {
         &view::prompt::luarc(folder),
         false,
         &mut std::io::stdin().lock(),
-        &mut std::io::stdout(),
+        &mut std::io::stderr(),
     )?)
 }
 
 /// Prints the custom folder, or creates it with a folder per kind and
 /// opens it in the user's editor.
-fn custom(print_path: bool, sync: bool) -> anyhow::Result<()> {
+fn custom(print_path: bool, sync: bool, format: Format) -> anyhow::Result<()> {
     let dir = script::config()?.custom_dir.context(
         "no custom folder: set `custom_dir` in config.lua, or HOME, or APPDATA on Windows",
     )?;
     if print_path {
-        println!("{}", dir.display());
-        return Ok(());
+        return format::print(&report::CustomPath { path: dir }, format);
     }
-    for wrote in script::starters::write(&dir)? {
-        println!("wrote {wrote}");
-    }
+    let starters = script::starters::write(&dir)?;
     // without a MIDI system there is no device to capture
-    if let Ok(devices) = synth::input::midi::devices() {
-        for added in script::devices::capture(&dir, &devices)? {
-            println!("added {added}");
-        }
-    }
-    if let Some(folder) = script::install_custom_definitions(&dir)? {
-        load_definitions(&dir.join(".luarc.json"), &folder, false)?;
-    }
-    let wrote = script::builtins::write(&dir)?;
+    let devices = match synth::input::midi::devices() {
+        Ok(devices) => script::devices::capture(&dir, &devices)?,
+        Err(_) => Vec::new(),
+    };
+    let luarc = script::install_custom_definitions(&dir)?
+        .map(|folder| load_definitions(&dir.join(".luarc.json"), &folder, false))
+        .transpose()?;
+    let mut builtins = report::BuiltinCopy::list(&script::builtins::write(&dir)?);
     // a question needs someone at a terminal to answer it; a script or CI
     // run is told which copies are behind and left to decide later
-    let asking = std::io::stdin().is_terminal();
-    view::report::builtins_written(&wrote, asking);
-    if asking {
-        resolve_behind(&dir, &wrote)?;
+    if std::io::stdin().is_terminal() {
+        resolve_behind(&dir, &mut builtins)?;
     }
+    let custom = report::Custom {
+        path: dir,
+        starters,
+        devices,
+        luarc,
+        builtins,
+    };
+    format::print(&custom, format)?;
     if sync {
         return Ok(());
     }
-    open_in_editor(&dir)
+    open_in_editor(&custom.path)
 }
 
 /// Asks about each edited copy whose built-in changed since it was written,
 /// and overwrites or keeps it as answered.
-fn resolve_behind(
-    dir: &std::path::Path,
-    wrote: &[(&str, script::builtins::Wrote)],
-) -> anyhow::Result<()> {
-    use script::builtins::{self, Wrote};
+fn resolve_behind(dir: &Path, copies: &mut [report::BuiltinCopy]) -> anyhow::Result<()> {
+    use report::CopyOutcome;
+    use script::builtins;
     use view::prompt::Choice;
 
     let mut input = std::io::stdin().lock();
-    let mut output = std::io::stdout();
+    let mut output = std::io::stderr();
     // escape codes only for a terminal; crossterm also drops them for
     // NO_COLOR
     let color = output.is_terminal();
-    for (name, outcome) in wrote {
-        if *outcome != Wrote::KeptBehind {
-            continue;
-        }
-        let Some(stale) = builtins::behind(dir, name)? else {
+    for copy in copies
+        .iter_mut()
+        .filter(|copy| copy.outcome == CopyOutcome::Behind)
+    {
+        copy.asked = true;
+        let Some(stale) = builtins::behind(dir, copy.name)? else {
             continue;
         };
         let choice = view::prompt::overwrite(
@@ -537,22 +655,23 @@ fn resolve_behind(
             &mut input,
             &mut output,
         )?;
-        match choice {
+        copy.outcome = match choice {
             Choice::Overwrite => {
                 builtins::overwrite(dir, &stale)?;
-                println!("overwrote {name} with the new default");
+                CopyOutcome::Overwritten
             }
             Choice::Keep => {
                 builtins::keep(dir, &stale)?;
-                println!("kept {name}");
+                CopyOutcome::Kept
             }
-        }
+        };
     }
     Ok(())
 }
 
 /// After an update, runs `custom --sync` from the new binary at `exe`, so built-in
-/// copies follow the new built-ins and edited ones are asked about. Only
+/// copies follow the new built-ins and edited ones are asked about. What it
+/// writes goes to stderr, since stdout holds the update's result. Only
 /// for a custom folder that already has copies; a failure here is
 /// reported, but the update itself has succeeded.
 fn sync_custom(exe: &std::path::Path) {
@@ -566,11 +685,26 @@ fn sync_custom(exe: &std::path::Path) {
     // deleted
     let ran = std::process::Command::new(exe)
         .args(["custom", "--sync"])
-        .status();
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            if let Some(mut out) = child.stdout.take() {
+                std::io::copy(&mut out, &mut std::io::stderr())?;
+            }
+            child.wait()
+        });
     match ran {
         Ok(status) if status.success() => {}
-        Ok(status) => eprintln!("synth custom --sync exited with {status}; run it again"),
-        Err(error) => eprintln!("could not run synth custom --sync: {error}"),
+        Ok(status) => tracing::warn!(
+            target: synth::log::CLI,
+            %status,
+            "synth custom --sync failed; run it again"
+        ),
+        Err(error) => tracing::warn!(
+            target: synth::log::CLI,
+            %error,
+            "could not run synth custom --sync"
+        ),
     }
 }
 
@@ -603,10 +737,10 @@ fn editor(visual: Option<String>, editor: Option<String>) -> Vec<String> {
 }
 
 /// Bakes a scene and reports it; fails when the scene has warnings.
-fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
+fn lint(path: &std::path::Path, rate: u32, format: Format) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
     if script::config_outdated()? {
-        eprintln!("{}", view::report::OUTDATED);
+        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
     }
     let path = &script::scenes::resolve(path, config.custom_dir.as_deref())?;
     let scene = script::load(
@@ -615,7 +749,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
         config.custom_dir.as_deref(),
         config.instruments_warn,
     )?;
-    view::report::scene(path, &scene, rate);
+    format::print(&report::Check::new(path, &scene, rate), format)?;
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
     } else {
@@ -655,7 +789,9 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let _stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
 
     // stdout carries only data, so these lines never mix into a pipe
-    eprintln!("{notes} events · {seconds:.1}s · {sample_rate} Hz · {channels} ch");
+    view::format::note(&format!(
+        "{notes} events · {seconds:.1}s · {sample_rate} Hz · {channels} ch"
+    ));
     std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
 
     faults.drain();
@@ -679,7 +815,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         load = snap.load,
         "stream",
     );
-    eprintln!("{}", view::report::stats(&snap));
+    view::format::note(&report::stats(&snap));
     Ok(())
 }
 

@@ -110,5 +110,21 @@ fn value(field: &Value) -> String {
     }
 }
 
+/// `event`, a line of the JSON log, as one `[[event]]` table, so every
+/// line `synth log --toml` prints adds to one TOML document. A line that is
+/// not an event, or holds a null TOML has no word for, is left out.
+pub fn toml(event: &str) -> String {
+    #[derive(serde::Serialize)]
+    struct Events<'a> {
+        event: [&'a Value; 1],
+    }
+    let Ok(event @ Value::Object(_)) = serde_json::from_str::<Value>(event) else {
+        return String::new();
+    };
+    toml::to_string(&Events { event: [&event] })
+        .map(|table| table + "\n")
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests;

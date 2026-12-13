@@ -36,7 +36,7 @@ impl Severity {
 }
 
 impl DiagnosticKind {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Shape => "shape",
             Self::Range => "range",

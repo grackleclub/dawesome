@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// `--version` and `version` print one line a script can split on the space.
@@ -134,7 +135,10 @@ fn uninstall_purge() {
         std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
     }
     let kept = run(&["uninstall", "--purge"]);
-    assert!(kept.contains("nothing removed"), "{kept}");
+    assert_eq!(kept, "nothing removed\n");
+    let kept = run(&["uninstall", "--purge", "--json"]);
+    let kept: serde_json::Value = serde_json::from_str(&kept).expect(&kept);
+    assert_eq!(kept["binary"], serde_json::Value::Null);
     assert!(exe.exists(), "no terminal keeps the binary");
     assert!(folders[..3].iter().all(|folder| folder.exists()));
 
@@ -153,4 +157,119 @@ fn uninstall_purge() {
     );
 
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// A command's stdout and stderr, run with `home` as every XDG folder
+/// and `config` as config.lua, never at a terminal.
+fn synth(home: &Path, config: &str, args: &[&str]) -> (bool, String, String) {
+    let dir = home.join("config").join("synth");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("config.lua"), config).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .env("HOME", home)
+        .env("APPDATA", home.join("appdata"))
+        .env("XDG_CONFIG_HOME", home.join("config"))
+        .env("XDG_DATA_HOME", home.join("data"))
+        .env("XDG_STATE_HOME", home.join("state"))
+        .env("XDG_RUNTIME_DIR", home.join("runtime"))
+        .env("VISUAL", "true")
+        .env_remove("RUST_LOG")
+        .output()
+        .expect("run synth");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let home = std::env::temp_dir().join(format!("synth-cli-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    home
+}
+
+/// Each command's `--json` and `--toml` parse, and its pretty output is
+/// what people read; prompts and notices never reach stdout.
+#[test]
+fn every_command_prints_each_format() {
+    let home = scratch("formats");
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("lua")
+        .join("custom");
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    // the repo's custom folder, read and never written, so `check` finds
+    // the starters the lick scene uses
+    let starters = format!(
+        "return {{ version = \"{}\", custom_dir = {:?} }}",
+        synth::release::VERSION,
+        custom.display().to_string()
+    );
+    let commands: [(&str, &[&str]); 4] = [
+        (&current, &["version"]),
+        (&starters, &["check", "lick"]),
+        (&current, &["custom", "--path"]),
+        (&current, &["custom", "--sync"]),
+    ];
+    for (config, args) in commands {
+        let (ok, pretty, _) = synth(&home, config, args);
+        assert!(ok, "{args:?}");
+        assert!(serde_json::from_str::<serde_json::Value>(&pretty).is_err());
+        let json: Vec<_> = [args, &["--json"]].concat();
+        let (ok, out, err) = synth(&home, config, &json);
+        assert!(ok, "{json:?}: {err}");
+        serde_json::from_str::<serde_json::Value>(&out)
+            .unwrap_or_else(|e| panic!("{json:?} {e}: {out}"));
+        let toml: Vec<_> = [&["--toml"], args].concat();
+        let (ok, out, err) = synth(&home, config, &toml);
+        assert!(ok, "{toml:?}: {err}");
+        out.parse::<toml::Table>()
+            .unwrap_or_else(|e| panic!("{toml:?} {e}: {out}"));
+    }
+
+    let (_, out, _) = synth(&home, &starters, &["check", "lick"]);
+    assert!(out.ends_with("  ok\n"), "{out}");
+    assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
+    let (_, out, _) = synth(&home, &current, &["--json", "version"]);
+    let version: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(version["version"], synth::release::VERSION);
+
+    // `config` notices an old file on stderr, and without a terminal to
+    // ask leaves it alone
+    let old = "return { version = \"0.20.0\" }";
+    let (ok, out, err) = synth(&home, old, &["config", "--json"]);
+    assert!(ok, "{err}");
+    assert!(err.contains("config.lua is old"), "{err}");
+    assert!(
+        err.contains("not a terminal, so config.lua is left"),
+        "{err}"
+    );
+    let config: serde_json::Value = serde_json::from_str(&out).expect(&out);
+    assert_eq!(config["rebuilt"], false);
+    let (ok, out, err) = synth(&home, old, &["config", "--yes", "--toml"]);
+    assert!(ok, "{err}");
+    let config: toml::Table = out.parse().expect(&out);
+    assert_eq!(config["rebuilt"].as_bool(), Some(true));
+
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+/// The flags are one choice, before or after the command, and `tui`
+/// takes none, refusing before it touches the terminal.
+#[test]
+fn format_flags() {
+    let home = scratch("flags");
+    let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, _, err) = synth(&home, &config, &["--json", "version", "--toml"]);
+    assert!(!ok);
+    assert!(err.contains("at most one"), "{err}");
+    let (ok, _, err) = synth(&home, &config, &["tui", "--pretty"]);
+    assert!(!ok);
+    assert!(err.contains("tui draws the terminal"), "{err}");
+    let (ok, out, _) = synth(&home, &config, &["--pretty", "version"]);
+    assert!(ok);
+    assert_eq!(out, format!("synth {}\n", synth::release::VERSION));
+    std::fs::remove_dir_all(&home).unwrap();
 }
