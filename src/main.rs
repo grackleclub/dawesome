@@ -673,7 +673,7 @@ fn lint(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<Exit
 
 fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<()> {
     let output = output::audio::open(config.buffer_frames)?;
-    let (sample_rate, channels) = (output.sample_rate, output.channels);
+    let sample_rate = output.sample_rate;
 
     let scene = script::load(
         path,
@@ -702,15 +702,14 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let mut faults = audio::Faults::new(config.tui.faults);
     let _stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
 
-    // stdout carries only data, so these lines never mix into a pipe
-    eprintln!("{notes} events · {seconds:.1}s · {sample_rate} Hz · {channels} ch");
+    // the device event already gave the rate and channels
+    info!(events = notes, seconds, "playing");
     std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
 
     faults.drain();
 
     // structured fields rather than a preformatted string, so the log is
-    // queryable per counter. one snapshot feeds both the log and the print,
-    // because taking a second one would read gauges that just reset.
+    // queryable per counter; stderr shows the same event
     let snap = stats.snapshot();
     info!(
         frames = snap.frames,
@@ -727,7 +726,6 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         load = snap.load,
         "stream",
     );
-    eprintln!("{}", view::report::stats(&snap));
     Ok(())
 }
 

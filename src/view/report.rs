@@ -1,6 +1,5 @@
 //! Printed reports: scene, config, environment.
 
-use crate::audio::Snapshot;
 use crate::input::keyboard::Gating;
 use crate::spec::{Config, Diagnostic, Scene, Severity};
 
@@ -295,38 +294,6 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32, least: Sev
     if scene.clean() {
         println!("  ok");
     }
-}
-
-/// One line of stream telemetry. Returns rather than prints, because the tui
-/// needs raw-mode line endings and `play` does not; both embed this in their
-/// own layout.
-pub fn stats(snap: &Snapshot) -> String {
-    let Snapshot {
-        frames,
-        clipped,
-        non_finite,
-        overruns,
-        errors,
-        dropped,
-        output_tee_dropped: _,
-        timing_dropped: _,
-        input_errors: _,
-        input_audio_tee_dropped: _,
-        peak,
-        input_audio_peak: _,
-        budget_us,
-        buffer_frames,
-        output_us,
-        callback_us_max,
-        load,
-    } = *snap;
-    let pct = load * 100.0;
-    format!(
-        "frames={frames} clipped={clipped} non_finite={non_finite} peak={peak:.3} \
-         callback_max={callback_us_max}us budget={budget_us}us ({pct:.1}%) \
-         buffer={buffer_frames} output={output_us}us \
-         overruns={overruns} errors={errors} dropped={dropped}"
-    )
 }
 
 /// Diagnostics from `least` up to below `warn`; warnings go to stderr,
