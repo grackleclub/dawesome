@@ -69,7 +69,7 @@
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
-| instrument | `synth.instrument` | lua-defined sound: one waveform, one envelope, baked once; each call is a new one, with its own voices |
+| instrument | `synth.instrument` | lua-defined sound: waveform and envelope, baked once |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
 | chord | `instrument:notes` | notes of one instrument started together |
 | step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |

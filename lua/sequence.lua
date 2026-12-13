@@ -25,7 +25,7 @@ local sequence = setmetatable({}, {
 ---@field chain? synth.Step[][] patterns, in play order
 ---@field loop? integer times to play the chain
 
--- What Rust reads: every step as the list of notes it starts.
+-- Read by Rust: the chain flattened into steps, each a list of notes.
 ---@class synth.Sequence
 ---@field division number
 ---@field steps synth.Note[][]
@@ -42,7 +42,7 @@ local function kind(value)
 	return type(meta) == "table" and meta.kind or nil
 end
 
--- what a step holds, as an error names it
+-- a step's value, as an error names it
 local function shown(value)
 	local k = kind(value)
 	if k then

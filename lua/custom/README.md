@@ -18,7 +18,19 @@ Every file synth runs, scenes, `config.lua`, and the files here, sees `synth` as
 
 A file synth plays returns `synth.scene({…})`: the tempo, the sequences it plays (`play`), and the scene's `input`, `tuning`, and `filter`.
 
-An instrument is a value: each `synth.instrument({…})` is a new one, so build it once and keep it in a `local`. The instrument plays the note: a step is `lead:note(60)`, a chord `lead:notes({ 60, 63, 67 })`, `synth.rest`, or a list of these played together. `chain` takes the patterns themselves: `chain = { riff, riff, fill }`. Reports label an instrument by its `name`, else the custom file it came from, else the line that built it.
+Build an instrument once; it plays its notes, here a ii-V-I in C:
+
+```lua
+local custom = synth.instrument({...})
+custom:note(60)
+
+local ii = { custom:notes({ 62, 65, 69, 72 }) } -- Dm7
+local V = { custom:notes({ 55, 59, 62, 65 }) } -- G7
+local I = { custom:notes({ 60, 64, 67, 71 }) } -- Cmaj7
+synth.sequence({ chain = { ii, V, I } })
+```
+
+Reports label an instrument by its `name`, else its custom file, else its line.
 
 An input is a note source: it plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the sources it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
 
