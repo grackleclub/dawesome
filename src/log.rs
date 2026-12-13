@@ -162,8 +162,7 @@ fn pid_path(socket: &Path) -> PathBuf {
 /// the error names that synth's pid. One nobody answers on was left by a
 /// synth that did not exit cleanly, and is replaced.
 #[cfg(unix)]
-pub fn listen(path: &Path, socket: &Socket) -> anyhow::Result<Listening> {
-    use anyhow::Context;
+pub fn listen(path: &Path, socket: &Socket) -> Result<Listening, ListenError> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
 
@@ -172,36 +171,36 @@ pub fn listen(path: &Path, socket: &Socket) -> anyhow::Result<Listening> {
         let holder = std::fs::read_to_string(&pid)
             .ok()
             .and_then(|text| text.trim().parse::<u32>().ok());
-        match holder {
-            Some(holder) => anyhow::bail!("synth {holder} holds {}", path.display()),
-            None => anyhow::bail!("another synth holds {}", path.display()),
-        }
+        return Err(ListenError::Held {
+            holder,
+            socket: path.to_path_buf(),
+        });
     }
     if let Some(dir) = path.parent() {
         std::fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)
             .create(dir)
-            .with_context(|| format!("create {}", dir.display()))?;
+            .map_err(ListenError::io("create", dir))?;
     }
     for stale in [path, &pid] {
         match std::fs::remove_file(stale) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => {
-                return Err(e).with_context(|| format!("remove {}", stale.display()));
+                return Err(ListenError::io("remove", stale)(e));
             }
             _ => {}
         }
     }
-    let listener = UnixListener::bind(path).with_context(|| format!("bind {}", path.display()))?;
+    let listener = UnixListener::bind(path).map_err(ListenError::io("bind", path))?;
     let listening = Listening {
         socket: path.to_path_buf(),
         pid: pid.clone(),
     };
     // the fallback, `$XDG_STATE_HOME/synth`, may be readable by others
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .with_context(|| format!("restrict {}", path.display()))?;
+        .map_err(ListenError::io("restrict", path))?;
     std::fs::write(&pid, format!("{}\n", std::process::id()))
-        .with_context(|| format!("write {}", pid.display()))?;
+        .map_err(ListenError::io("write", &pid))?;
 
     let socket = socket.clone();
     std::thread::Builder::new()
@@ -213,8 +212,55 @@ pub fn listen(path: &Path, socket: &Socket) -> anyhow::Result<Listening> {
                 }
             }
         })
-        .context("start the log socket thread")?;
+        .map_err(|source| ListenError::Thread { source })?;
     Ok(listening)
+}
+
+/// Why the live log socket was not opened.
+#[cfg(unix)]
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum ListenError {
+    /// Another synth answers on the socket; `holder` is its pid when its
+    /// pid file reads as one.
+    #[error("{} holds {}", holder_shown(*holder), socket.display())]
+    Held {
+        holder: Option<u32>,
+        socket: PathBuf,
+    },
+
+    #[error("{action} {}", path.display())]
+    Io {
+        action: &'static str,
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    #[error("start the log socket thread")]
+    Thread {
+        #[source]
+        source: io::Error,
+    },
+}
+
+#[cfg(unix)]
+impl ListenError {
+    fn io<'a>(action: &'static str, path: &'a Path) -> impl FnOnce(io::Error) -> Self + 'a {
+        move |source| Self::Io {
+            action,
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+#[cfg(unix)]
+fn holder_shown(holder: Option<u32>) -> String {
+    match holder {
+        Some(pid) => format!("synth {pid}"),
+        None => "another synth".to_string(),
+    }
 }
 
 /// Each line of the log, live from `socket` while synth runs, otherwise
@@ -291,7 +337,7 @@ fn tail(
 
 #[cfg(all(test, unix))]
 mod socket_tests {
-    use super::{listen, pid_path, Socket};
+    use super::{listen, pid_path, ListenError, Socket};
     use std::io::{BufRead, BufReader, Read, Write};
     use std::os::unix::net::{UnixDatagram, UnixStream};
     use std::time::{Duration, Instant};
@@ -397,7 +443,12 @@ mod socket_tests {
         let Err(error) = listen(&path, &Socket::default()) else {
             panic!("a second listener takes a held socket");
         };
-        let holder = format!("synth {} holds", std::process::id());
+        let pid = std::process::id();
+        assert!(
+            matches!(error, ListenError::Held { holder: Some(held), .. } if held == pid),
+            "{error}"
+        );
+        let holder = format!("synth {pid} holds");
         assert!(error.to_string().contains(&holder), "{error}");
         assert!(path.exists(), "the holder keeps its socket");
         drop(first);
