@@ -16,8 +16,8 @@ const STARTERS: [(&str, &str, &str); 5] = [
     ),
     (
         "effects",
-        "dark.lua",
-        include_str!("../../lua/custom/effects/dark.lua"),
+        "lowpass.lua",
+        include_str!("../../lua/custom/effects/lowpass.lua"),
     ),
     (
         "keyboards",

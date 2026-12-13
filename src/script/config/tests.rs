@@ -1028,7 +1028,7 @@ fn the_custom_definitions_install_beside_configs() {
         "---@type synth.Keyboard\nkeyboards.qwerty",
         "---@type synth.Tuning\ntunings.a440_12tet",
         "local patterns = {}\npatterns.lick",
-        "---@type synth.Filter\neffects.dark",
+        "---@type synth.Filter\neffects.lowpass",
     ];
     for part in expected {
         assert!(installed.contains(part), "{part}\nin\n{installed}");

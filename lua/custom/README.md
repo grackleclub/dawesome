@@ -1,6 +1,6 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/dark.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A starter from an older synth, such as `instruments/example.lua`, stays yours and keeps its name.
+Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A starter from an older synth, such as `instruments/example.lua`, stays yours and keeps its name.
 
 | folder | holds |
 | --- | --- |
