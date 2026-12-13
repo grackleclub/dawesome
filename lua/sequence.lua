@@ -25,7 +25,7 @@ local sequence = setmetatable({}, {
 ---@field chain? synth.Step[][] patterns, in play order
 ---@field loop? integer times to play the chain
 
--- What Rust reads: every step as the list of notes it starts.
+-- What Rust reads: the chain flattened into steps, each a list of notes.
 ---@class synth.Sequence
 ---@field division number
 ---@field steps synth.Note[][]
