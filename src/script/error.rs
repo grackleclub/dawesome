@@ -416,23 +416,18 @@ impl Error {
         self
     }
 
-    /// The error with each place Lua shortened to `...tail` given back as
-    /// `file`, when `file` ends with that tail. Lua shortens a chunk name
-    /// longer than 60 bytes in its messages and tracebacks.
-    pub(super) fn untruncated(mut self, file: &str) -> Self {
+    /// The error with each place named by a chunk name given back as the
+    /// path `path` maps it to.
+    pub(super) fn resolved(mut self, path: impl Fn(&str) -> Option<String>) -> Self {
         let whole = |at: &mut At| {
-            if let Some(tail) = at.file.strip_prefix("...") {
-                if file.ends_with(tail) {
-                    at.file = file.to_string();
-                }
+            if let Some(full) = path(&at.file) {
+                at.file = full;
             }
         };
         self.at.iter_mut().for_each(whole);
         self.made.iter_mut().flatten().for_each(whole);
         if let ErrorKind::Runtime { traceback, .. } = &mut *self.kind {
             traceback.iter_mut().for_each(|frame| whole(&mut frame.at));
-            // shortened apart, a frame can match the line only now
-            traceback.retain(|frame| Some(&frame.at) != self.at.as_ref());
         }
         self
     }
