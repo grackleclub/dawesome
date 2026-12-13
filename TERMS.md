@@ -67,7 +67,7 @@
 | ---  | ---  | ---        |
 | scene | `synth.scene` | what one lua file returns, and its baked result: tempo, the sequences it plays, instruments, timeline, keymap |
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
-| `input.*` | | inputs, e.g. `input.keyboard`, `input.audio` |
+| `input.*` | | inputs, e.g. `input.keyboard`, `input.midi`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
 | instrument | `synth.instrument` | lua-defined sound: waveform and envelope, baked once |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
@@ -75,7 +75,9 @@
 | step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `synth.rest` | a step that starts no note |
-| input | `synth.input.keyboard` | a note source played by hand; sends its notes to every instrument it is connected to |
+| input | `synth.input.keyboard`, `synth.input.midi` | a note source played by hand; sends its notes to every instrument it is connected to |
+| device | `synth.input.midi.device` | a MIDI device a source listens to, matched by the name it reports; `device.auto` is the first that is not a system pass-through |
+| channel | `1` - `16` | the MIDI channel a source takes notes from; omitted takes every channel |
 | connect | `keys:connect(lead)` | routes a source's notes to an instrument; connecting twice layers both |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |

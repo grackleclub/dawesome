@@ -27,6 +27,14 @@ fn stamp(table: &mlua::Table) -> mlua::Result<Option<Stamp>> {
     }))
 }
 
+/// The kind a constructor stamped on `table`, if one did.
+pub(super) fn kind(table: &mlua::Table) -> mlua::Result<Option<String>> {
+    Ok(stamp(table)?.map(|found| found.kind))
+}
+
+/// The kinds a `source` may be: every note source.
+const SOURCES: [&str; 2] = ["keyboard", "midi"];
+
 /// Where a constructor said it made `table`, if one stamped it.
 pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.at))
@@ -71,7 +79,8 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("osc", "position_mod") => Expect::One("lfo"),
         ("filter", "cutoff_mod") => Expect::One("lfo"),
         ("scene", "play") => Expect::ListOf("sequence"),
-        ("scene", "input") => Expect::ListOf("keyboard"),
+        ("scene", "input") => Expect::ListOf("source"),
+        ("midi", "device") => Expect::One("device"),
         ("scene", "filter") => Expect::One("filter"),
         ("note", "instrument") => Expect::One("instrument"),
         _ => return None,
@@ -90,6 +99,7 @@ fn name(path: &str) -> &str {
 fn check(table: &mlua::Table, kind: &'static str, path: &str) -> Result<(), Error> {
     match stamp(table)? {
         Some(found) if found.kind == kind => Ok(()),
+        Some(found) if kind == "source" && SOURCES.contains(&found.kind.as_str()) => Ok(()),
         Some(found) => Err(Error::WrongKind {
             what: name(path).to_string(),
             expected: kind,

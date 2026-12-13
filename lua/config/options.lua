@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.22.0", "string", "the release that last changed this file" },
+	{ "version", "0.23.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
@@ -59,6 +59,14 @@ return {
 						comment = "ms, key read until pushed",
 					},
 					{
+						"midi",
+						{
+							{ "warn", 1, "number", "where a reading turns yellow" },
+							{ "danger", 5, "number", "where it turns red" },
+						},
+						comment = "ms, MIDI message arrived until pushed",
+					},
+					{
 						"render",
 						{
 							{ "warn", 5, "number", "where a reading turns yellow" },
@@ -80,7 +88,7 @@ return {
 							{ "warn", 10, "number", "where a reading turns yellow" },
 							{ "danger", 20, "number", "where it turns red" },
 						},
-						comment = "ms, input + render + output per key",
+						comment = "ms, input or midi + render + output per note",
 					},
 				},
 			},

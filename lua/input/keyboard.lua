@@ -1,6 +1,7 @@
 local construct = require("synth.construct")
+local source = require("synth.input.source")
 
-local defaults, override, methods -- defined below
+local defaults, override -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
@@ -9,12 +10,7 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
 local keyboard = setmetatable({}, {
 	__call = function(_, opts)
-		local made = override(construct("keyboard", site(), opts, defaults))
-		local meta = getmetatable(made)
-		meta.__index = methods
-		-- on the metatable, so no option can set it and `pairs` never sees it
-		meta.connected = {}
-		return made
+		return source(override(construct("keyboard", site(), opts, defaults)))
 	end,
 })
 
@@ -265,24 +261,7 @@ override = function(out)
 	return out
 end
 
--- A note source: plays nothing until connected to an instrument.
----@class synth.Keyboard: synth.KeyboardOpts
-local Keyboard = {}
-
--- Routes this source's notes to `target`. Connecting twice layers both.
----@param target synth.Instrument
-function Keyboard:connect(target)
-	local meta = getmetatable(self)
-	if type(meta) ~= "table" or type(meta.connected) ~= "table" then
-		error("call it on an input with a colon: keys:connect(lead)", 2)
-	end
-	local kind = type(target) == "table" and getmetatable(target)
-	if type(kind) ~= "table" or kind.kind ~= "instrument" then
-		error("connect takes an instrument: keys:connect(lead)", 2)
-	end
-	meta.connected[#meta.connected + 1] = target
-end
-
-methods = Keyboard
+-- A note source played on the computer keyboard.
+---@class synth.Keyboard: synth.KeyboardOpts, synth.Source
 
 return keyboard

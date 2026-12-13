@@ -6,7 +6,7 @@
 | [`script`](./script) | Lua in, `spec` out |
 | [`spec`](./spec) | plain data every module shares; names nothing else in the crate |
 | [`audio`](./audio) | the realtime path: render and device |
-| [`input`](./input) | `input.*`: inputs: keyboard, audio |
+| [`input`](./input) | `input.*`: inputs: keyboard, midi, audio |
 | [`output.rs`](./output.rs) | `output.*`: outputs: [`audio.rs`](./output/audio.rs) |
 | [`session.rs`](./session.rs) | model, msg, and cmd for a live view; wires device, scene, and ring; `source.rs`: the frame sources a view reads, and their newest samples |
 | [`view`](./view) | tui, reports, prompts |

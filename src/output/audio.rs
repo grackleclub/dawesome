@@ -89,13 +89,20 @@ pub fn stream(
     }
 }
 
-/// Told how many events each render pass applied.
-type Applied<'a> = dyn FnMut(u32) + 'a;
+/// Told how many events each render pass applied, by live ring.
+type Applied<'a> = dyn FnMut(&[u32]) + 'a;
+
+/// Hands `applied` the player's counts, then clears them for the next pass.
+fn report(player: &mut Player, applied: &mut Applied) {
+    let counts = player.applied();
+    applied(counts);
+    counts.fill(0);
+}
 
 /// Renders straight into an f32 device buffer in one pass.
 fn direct(out: &mut [f32], channels: usize, player: &mut Player, applied: &mut Applied) -> Tally {
     let tally = fill(out, channels, player);
-    applied(tally.events);
+    report(player, applied);
     tally
 }
 
@@ -115,7 +122,7 @@ where
     for chunk in out.chunks_mut(pass) {
         let rendered = &mut scratch[..chunk.len()];
         let part = fill(rendered, channels, player);
-        applied(part.events);
+        report(player, applied);
         for (sample, &value) in chunk.iter_mut().zip(rendered.iter()) {
             *sample = T::from_sample(value);
         }
@@ -124,7 +131,6 @@ where
         tally.non_finite += part.non_finite;
         tally.peak = tally.peak.max(part.peak);
         tally.output_tee_dropped += part.output_tee_dropped;
-        tally.events += part.events;
     }
     tally
 }

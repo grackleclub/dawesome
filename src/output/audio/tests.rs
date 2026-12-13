@@ -1,6 +1,6 @@
 use super::*;
 use crate::audio::Feed;
-use crate::spec::{Event, Freqs, Instrument, Segment, Timeline};
+use crate::spec::{Event, Freqs, Instrument, Segment};
 
 fn player() -> Player {
     let flat = || Segment {
@@ -23,12 +23,15 @@ fn player() -> Player {
         note: 1,
         velocity: 127,
     };
+    // the second ring, as a MIDI device's, so its count is told apart
+    let (_, keys) = rtrb::RingBuffer::new(1);
+    let (mut midi, midi_rx) = rtrb::RingBuffer::new(1);
+    midi.push(on).unwrap();
     Player::new(
-        Feed::Timeline(Timeline {
+        Feed::Live {
             instruments: vec![instrument],
-            events: vec![(0, on)],
-            total_samples: 4096,
-        }),
+            events: vec![keys, midi_rx],
+        },
         Freqs::unchecked(hz),
         4.0,
     )
@@ -45,13 +48,13 @@ fn convert_matches_fill_across_passes() {
     let mut out = vec![0i16; expected.len()];
     let mut passes = Vec::new();
     let got = convert(&mut out, channels, &mut player(), &mut |events| {
-        passes.push(events);
+        passes.push(events.to_vec());
     });
 
     assert_eq!(got, want);
     let converted: Vec<i16> = expected.iter().map(|&s| i16::from_sample(s)).collect();
     assert_eq!(out, converted);
-    assert_eq!(passes, vec![1, 0, 0]);
+    assert_eq!(passes, vec![vec![0, 1], vec![0, 0], vec![0, 0]]);
 }
 
 fn overrun() -> Tally {

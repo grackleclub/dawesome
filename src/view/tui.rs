@@ -39,8 +39,8 @@ const INPUT_WIDTH: u16 = LABEL_WIDTH + COLUMN_GAP + VALUE_WIDTH + 2;
 const COLUMN_GAP: u16 = 2;
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 4 + SPARK_ROWS;
-/// the header and four stages
-const LATENCY_ROWS: u16 = 5;
+/// the header and five stages
+const LATENCY_ROWS: u16 = 6;
 const STATS_ROWS: u16 = METER_ROWS + LATENCY_ROWS;
 const STAGE_WIDTH: u16 = 7;
 const NUMBER_WIDTH: u16 = 7;
@@ -80,6 +80,12 @@ pub fn run(
         gating,
         glance: model.glance(),
         notice,
+        midi: session
+            .midi
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("  "),
     };
     let Split {
         input,
@@ -211,6 +217,8 @@ struct Still {
     /// before the first key
     glance: Glance,
     notice: Option<&'static str>,
+    /// which MIDI ports play, or why a device does not; empty without MIDI
+    midi: String,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -303,6 +311,7 @@ fn drive(
             requested: timing.requested,
             config,
             notice: still.notice,
+            midi: &still.midi,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());
@@ -420,6 +429,7 @@ struct View<'a> {
     config: &'a TuiConfig,
     /// about the config, beside the key hints
     notice: Option<&'static str>,
+    midi: &'a str,
 }
 
 /// One latency row: a stage, its spread, and its budget.
@@ -438,6 +448,7 @@ fn stages(latency: &Latency, config: &TuiConfig) -> Vec<Stage> {
     };
     vec![
         stage("input", &latency.input, config.input_budget),
+        stage("midi", &latency.midi, config.midi_budget),
         stage("render", &latency.render, config.render_budget),
         stage("output", &latency.output, config.output_budget),
         stage("total", &latency.total, config.total_budget),
@@ -478,14 +489,15 @@ fn counter(fault: Fault) -> &'static str {
 }
 
 /// The one status line: fault counters, the latest fault beside its own,
-/// the buffer, and the view's rate. An unplugged device or a stalled
-/// callback otherwise looks like a quiet synth, so each counter takes
-/// colour once it moves.
+/// the buffer, the view's rate, and the MIDI ports. An unplugged device or
+/// a stalled callback otherwise looks like a quiet synth, so each counter
+/// takes colour once it moves.
 fn status(
     snap: &Snapshot,
     fault: Option<Fault>,
     requested: Option<u32>,
     fps: usize,
+    midi: &str,
     config: &TuiConfig,
 ) -> Line<'static> {
     let count = |name: &str, n: u64, colour: Color| {
@@ -516,6 +528,10 @@ fn status(
         count("input errors", snap.input_errors, Color::Yellow),
         Span::styled(buffer, buffer_style),
         Span::styled(format!("  view {fps} fps"), fps_style(fps, config)),
+        Span::raw(match midi {
+            "" => String::new(),
+            midi => format!("  {midi}"),
+        }),
     ])
 }
 
@@ -540,6 +556,7 @@ fn draw(frame: &mut Frame, view: &View) {
         requested,
         config,
         notice,
+        midi,
     } = *view;
 
     let footer = [
@@ -626,7 +643,10 @@ fn draw(frame: &mut Frame, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    frame.render_widget(status(snap, fault, requested, fps, config), status_area);
+    frame.render_widget(
+        status(snap, fault, requested, fps, midi, config),
+        status_area,
+    );
 
     frame.render_widget(
         Sparkline::default()

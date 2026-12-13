@@ -294,7 +294,7 @@ fn hz() -> [f32; 128] {
 fn live(instruments: Vec<Instrument>, events: rtrb::Consumer<Event>) -> Feed {
     Feed::Live {
         instruments,
-        events,
+        events: vec![events],
     }
 }
 
@@ -1059,4 +1059,32 @@ fn phase_advances_by_frequency_over_sample_rate() {
     let before = note.phase;
     note.next();
     assert!((note.phase - before - note.step).abs() < 1e-6);
+}
+
+#[test]
+fn live_rings_drain_in_order_and_count_apart() {
+    let (mut keys, keys_rx) = rtrb::RingBuffer::<Event>::new(8);
+    let (mut midi, midi_rx) = rtrb::RingBuffer::<Event>::new(8);
+    let feed = Feed::Live {
+        instruments: vec![flat_instrument()],
+        events: vec![keys_rx, midi_rx],
+    };
+    let mut player = Player::new(feed, freqs(), 4.0);
+    let on = Event::NoteOn {
+        instrument: 0,
+        note: 1,
+        velocity: 127,
+    };
+    let off = Event::NoteOff {
+        instrument: 0,
+        note: 1,
+    };
+
+    // MIDI's ring is read after the keyboard's, so its note-off lands last
+    keys.push(on).unwrap();
+    midi.push(on).unwrap();
+    midi.push(off).unwrap();
+    player.apply_due();
+    assert_eq!(player.applied(), [1, 2]);
+    assert_eq!(player.render(), 0.0);
 }

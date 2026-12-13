@@ -2,11 +2,12 @@
 
 Key presses to note events, one for each instrument the scene's keyboard is connected to (`keymap.instruments`). A layout is Lua's, checked into a `Keymap` by [`script/keymap.rs`](../script/keymap.rs); this module reads keys against it, translated by the view from its own library, and hands each `Event` back to the session, which pushes it into the ring the audio callback reads.
 
-Keys are read on their own thread, never between redraws: the TUI lends the session's `Input` (model and ring producer) to an input thread that pushes each `Event` as soon as its key is read, and sends the draw loop a copied `Glance` of what changed. A MIDI callback thread can own an `Input` the same way.
+Keys are read on their own thread, never between redraws: the TUI lends the session's `Input` (model and ring producer) to an input thread that pushes each `Event` as soon as its key is read, and sends the draw loop a copied `Glance` of what changed. Each MIDI device's callback thread owns its own ring the same way, so no input waits on another.
 
 | file | purpose |
 | --- | --- |
 | [`keyboard.rs`](./keyboard.rs) | `input.keyboard`, `Keyboard`: key to `Event`, octave shift, control keys, gating |
+| [`midi.rs`](./midi.rs) | `input.midi`, the only place `midir` appears: device to port, note on and off to `Event` by channel |
 | [`audio.rs`](./audio.rs) | `input.audio`: hardware device input |
 
 ```mermaid
@@ -30,3 +31,19 @@ How a note ends depends on whether the terminal reports key release. `synth doct
 | --- | --- | --- |
 | `Held` | release reported: Windows, or a terminal with the kitty keyboard protocol | on release |
 | `Fixed` | no release reported | after `gate` ms; a press within `autorepeat_threshold` ms of the key's last press is OS autorepeat and ignored, so a held key sounds once, then once more at the OS repeat delay |
+
+## midi
+
+[`lua/input/midi.lua`](../../lua/input/midi.lua) builds a source; a scene lists it in `input` and wires it with `:connect`.
+
+```lua
+local pads = synth.input.midi({ channel = 10 }) -- device defaults to synth.input.midi.device.auto
+pads:connect(drums)
+```
+
+| option | default | meaning |
+| --- | --- | --- |
+| `device` | `synth.input.midi.device.auto` | `auto` opens the first port that is not a system pass-through such as Linux's `Midi Through`; `synth.input.midi.device({ name = "…" })` opens the first port whose name holds that name |
+| `channel` | every channel | 1 to 16 |
+
+Sources on the same device share one open port, with one ring into the audio callback per port. A device not found at start is not an error: the status line says `midi: {device} not found` and the other inputs play on. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.

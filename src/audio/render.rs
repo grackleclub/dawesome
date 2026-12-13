@@ -344,7 +344,9 @@ pub enum Feed {
     Timeline(Timeline),
     Live {
         instruments: Vec<Instrument>,
-        events: rtrb::Consumer<Event>,
+        /// one ring per producer thread: the keyboard's, then one per MIDI
+        /// device
+        events: Vec<rtrb::Consumer<Event>>,
     },
 }
 
@@ -368,7 +370,7 @@ enum Source {
         events: Vec<(u64, Event)>,
         next: usize,
     },
-    Live(rtrb::Consumer<Event>),
+    Live(Vec<rtrb::Consumer<Event>>),
 }
 
 pub struct Player {
@@ -385,6 +387,9 @@ pub struct Player {
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
     output_tee: Option<rtrb::Producer<f32>>,
+    /// events applied from each live ring since [`Player::applied`] was
+    /// last cleared; sized at construction so the callback never allocates
+    applied: Vec<u32>,
 }
 
 /// One LFO moving the shared filter's cutoff from `base`. Never restarted,
@@ -422,6 +427,10 @@ impl Player {
                 events,
             } => (instruments, Source::Live(events), u64::MAX),
         };
+        let rings = match &source {
+            Source::Timeline { .. } => 0,
+            Source::Live(rings) => rings.len(),
+        };
         Self {
             pools: instruments
                 .into_iter()
@@ -435,7 +444,14 @@ impl Player {
             filter: None,
             sweep: None,
             output_tee: None,
+            applied: vec![0; rings],
         }
+    }
+
+    /// Live events applied from each ring, in the order the feed gave
+    /// them, since the caller last cleared them.
+    pub(crate) fn applied(&mut self) -> &mut [u32] {
+        &mut self.applied
     }
 
     /// Push every frame `fill` writes into `output_tee`, all channels
@@ -471,17 +487,23 @@ impl Player {
     // needs &mut self
     fn pull(&mut self) -> Option<Event> {
         let clock = self.clock;
+        let Source::Timeline { events, next } = &mut self.source else {
+            return None;
+        };
+        let (at, event) = events.get(*next)?;
+        if *at <= clock {
+            *next += 1;
+            Some(*event)
+        } else {
+            None
+        }
+    }
+
+    /// The next event waiting in live ring `ring`.
+    fn pull_live(&mut self, ring: usize) -> Option<Event> {
         match &mut self.source {
-            Source::Timeline { events, next } => {
-                let (at, event) = events.get(*next)?;
-                if *at <= clock {
-                    *next += 1;
-                    Some(*event)
-                } else {
-                    None
-                }
-            }
-            Source::Live(consumer) => consumer.pop().ok(),
+            Source::Live(rings) => rings.get_mut(ring)?.pop().ok(),
+            Source::Timeline { .. } => None,
         }
     }
 
@@ -543,15 +565,19 @@ impl Player {
     }
 
     /// Applies every event due now: a timeline's stamped at or before the
-    /// clock, or everything waiting in a live ring. Returns how many.
-    fn apply_due(&mut self) -> u32 {
-        let mut applied = 0;
+    /// clock, or everything waiting in each live ring, one ring after the
+    /// other, counted by ring into `applied`.
+    fn apply_due(&mut self) {
         // several events can land on the same sample, so drain rather than peek
         while let Some(event) = self.pull() {
             self.apply(event);
-            applied += 1;
         }
-        applied
+        for ring in 0..self.applied.len() {
+            while let Some(event) = self.pull_live(ring) {
+                self.apply(event);
+                self.applied[ring] += 1;
+            }
+        }
     }
 
     /// Samples that can be rendered before the next event is due. Live
@@ -613,8 +639,6 @@ pub(crate) struct Tally {
     pub peak: f32,
     /// frames the output tee had no room for
     pub output_tee_dropped: u64,
-    /// events applied
-    pub events: u32,
 }
 
 /// Full scale. A sample beyond this cannot be represented, so `fill`
@@ -649,7 +673,7 @@ fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     let mut tally = Tally::default();
     let mut frames = out.chunks_mut(channels);
     loop {
-        tally.events += player.apply_due();
+        player.apply_due();
         let span = usize::try_from(player.until_event()).unwrap_or(usize::MAX);
         let mut written = 0;
         for frame in frames.by_ref().take(span) {

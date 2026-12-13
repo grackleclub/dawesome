@@ -39,7 +39,7 @@ pub mod bench {
         Player::new(
             Feed::Live {
                 instruments,
-                events,
+                events: vec![events],
             },
             freqs,
             sample_rate,

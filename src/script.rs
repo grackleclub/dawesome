@@ -11,6 +11,7 @@ mod error;
 mod feed;
 mod filter;
 mod keymap;
+mod midi;
 mod sandbox;
 mod schema;
 pub mod starters;
@@ -39,6 +40,8 @@ const LUA_INSTRUMENT: &str = include_str!("../lua/instrument.lua");
 const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
 const LUA_INPUT: &str = include_str!("../lua/input.lua");
 const LUA_KEYBOARD: &str = include_str!("../lua/input/keyboard.lua");
+const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
+const LUA_SOURCE: &str = include_str!("../lua/input/source.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
@@ -51,7 +54,7 @@ const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 17] = [
+const MODULES: [(&str, &str); 19] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::SLOPE, LUA_SLOPE),
     (module::WAVE, LUA_WAVE),
@@ -60,7 +63,9 @@ const MODULES: [(&str, &str); 17] = [
     (module::INSTRUMENT, LUA_INSTRUMENT),
     (module::SEQUENCE, LUA_SEQUENCE),
     (module::INPUT, LUA_INPUT),
+    (module::SOURCE, LUA_SOURCE),
     (module::KEYBOARD, LUA_KEYBOARD),
+    (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
     (module::OUTPUT, LUA_OUTPUT),
     (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
@@ -204,7 +209,10 @@ mod module {
     pub(super) const INSTRUMENT: &str = "synth.instrument";
     pub(super) const SEQUENCE: &str = "synth.sequence";
     pub(super) const INPUT: &str = "synth.input";
+    /// What every note source shares; not re-exported.
+    pub(super) const SOURCE: &str = "synth.input.source";
     pub(super) const KEYBOARD: &str = "synth.input.keyboard";
+    pub(super) const MIDI: &str = "synth.input.midi";
     pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
     pub(super) const OUTPUT: &str = "synth.output";
     pub(super) const OUTPUT_AUDIO: &str = "synth.output.audio";
@@ -266,6 +274,9 @@ mod field {
     pub(super) const OCTAVE_LOW: &str = "octave_low";
     pub(super) const OCTAVE_HIGH: &str = "octave_high";
 
+    pub(super) const DEVICE: &str = "device";
+    pub(super) const AUTO: &str = "auto";
+
     pub(super) const TUNING: &str = "tuning";
     pub(super) const EQUAL: &str = "equal";
 
@@ -319,6 +330,7 @@ mod field {
     pub(super) const FLOOR: &str = "floor";
     pub(super) const CEIL: &str = "ceil";
     pub(super) const INPUT: &str = "input";
+    pub(super) const MIDI: &str = "midi";
     pub(super) const RENDER: &str = "render";
     pub(super) const OUTPUT: &str = "output";
     pub(super) const TOTAL: &str = "total";
@@ -481,13 +493,21 @@ fn load_in(
     let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
 
     let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
-    if inputs.len() > 1 {
+    // each input's kind is checked by the structure walk
+    let (keyboards, midis): (Vec<_>, Vec<_>) = inputs
+        .into_iter()
+        .partition(|input| matches!(structure::kind(input), Ok(Some(kind)) if kind == "keyboard"));
+    if keyboards.len() > 1 {
         return Err(Error::Keyboards {
-            count: inputs.len(),
+            count: keyboards.len(),
         }
         .into());
     }
-    let keyboard = inputs.into_iter().next();
+    let keyboard = keyboards.into_iter().next();
+    let mut midi = midis
+        .iter()
+        .map(|source| midi::source(&lua, source))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut keymap = match &keyboard {
         Some(keyboard) => keymap(&lua, keyboard)?,
         // the keyboard's control keys stay bound with no keyboard to play,
@@ -517,23 +537,37 @@ fn load_in(
         played.sequence(&lua, sequence, bpm, sample_rate)?;
     }
     let mut diagnostics = Vec::new();
-    if let Some(keyboard) = &keyboard {
-        let targets = structure::connected(keyboard)?;
+    // bakes what `source` is connected to, once each, and warns when that
+    // is nothing
+    let mut connect = |source: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
+        let targets = structure::connected(source)?;
         if targets.is_empty() {
-            let mut unconnected = Diagnostic::new(
-                DiagnosticKind::Build,
-                "keyboard is connected to nothing, so its keys play no notes; \
-                 route them with keys:connect(instrument)",
-            );
-            unconnected.at = structure::made_at(keyboard)?;
-            diagnostics.push(unconnected);
+            let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
+            warning.at = structure::made_at(source)?;
+            diagnostics.push(warning);
         }
+        let mut instruments = Vec::new();
         for target in targets {
             let index = played.instrument(&lua, target, sample_rate)?;
-            if !keymap.instruments.contains(&index) {
-                keymap.instruments.push(index);
+            if !instruments.contains(&index) {
+                instruments.push(index);
             }
         }
+        Ok(instruments)
+    };
+    if let Some(keyboard) = &keyboard {
+        keymap.instruments = connect(
+            keyboard,
+            "keyboard is connected to nothing, so its keys play no notes; \
+             route them with keys:connect(instrument)",
+        )?;
+    }
+    for (source, table) in midi.iter_mut().zip(&midis) {
+        source.instruments = connect(
+            table,
+            "midi is connected to nothing, so its notes play nothing; \
+             route them with pads:connect(instrument)",
+        )?;
     }
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
@@ -551,6 +585,7 @@ fn load_in(
         },
         freqs,
         keymap,
+        midi,
         bpm: bpm as f32,
         sequences: played.sequences,
         reports,
