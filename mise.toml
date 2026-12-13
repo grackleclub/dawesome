@@ -29,7 +29,7 @@ run = "cargo run --quiet -- log"
 # optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
 
 [tasks.play]
-description = "play the lick starter scene aloud, logging to stderr; --release builds optimized"
+description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
 depends = ["scene:config"]
 # synth always logs faults to ${XDG_STATE_HOME:-$HOME/.local/state}/synth/log.jsonl;
