@@ -1,11 +1,30 @@
 -- Every config.lua option, in the order `synth config` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
--- { key, { ...settings }, class = ..., comment = ... }.
+-- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
+-- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.20.0", "string", "the release that last changed this file" },
+	{ "version", "0.21.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
-	{ "queue", 256, "integer", "buffer size: input -> audio" },
+	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{ "custom_dir", "", "string", "custom folder" },
+	{
+		"input",
+		{
+			{
+				"audio",
+				{
+					{
+						"channel",
+						0,
+						"integer",
+						"which device input channel the input.audio meter shows (1-indexed, 0: loudest)",
+					},
+				},
+				comment = "hardware device input",
+			},
+		},
+		comment = "inputs",
+	},
 	{
 		"tui",
 		{
@@ -31,7 +50,6 @@ return {
 							{ "warn", 1, "number", "where a reading turns yellow" },
 							{ "danger", 5, "number", "where it turns red" },
 						},
-						class = "synth.ConfigBudget",
 						comment = "ms, key read until pushed",
 					},
 					{
@@ -40,7 +58,6 @@ return {
 							{ "warn", 5, "number", "where a reading turns yellow" },
 							{ "danger", 10, "number", "where it turns red" },
 						},
-						class = "synth.ConfigBudget",
 						comment = "ms, pushed until the callback applied it",
 					},
 					{
@@ -49,7 +66,6 @@ return {
 							{ "warn", 10, "number", "where a reading turns yellow" },
 							{ "danger", 20, "number", "where it turns red" },
 						},
-						class = "synth.ConfigBudget",
 						comment = "ms, the driver's playback - callback",
 					},
 					{
@@ -58,11 +74,9 @@ return {
 							{ "warn", 10, "number", "where a reading turns yellow" },
 							{ "danger", 20, "number", "where it turns red" },
 						},
-						class = "synth.ConfigBudget",
 						comment = "ms, input + render + output per key",
 					},
 				},
-				class = "synth.ConfigLatency",
 			},
 			{
 				"meter_fps",
@@ -70,7 +84,6 @@ return {
 					{ "warn", 30, "number", "where a reading turns yellow" },
 					{ "danger", 24, "number", "where it turns red" },
 				},
-				class = "synth.ConfigBudget",
 				comment = "frames per second; the view warns below these",
 			},
 			{
@@ -82,11 +95,10 @@ return {
 			{
 				"source",
 				{
-					{ "stream", "output", "string", 'the stream the scope reads at start: "output"' },
+					{ "stream", synth.output.audio, "synth.input.audio|synth.output.audio", "scope stream at start" },
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
-				class = "synth.ConfigSource",
 			},
 			{
 				"scope",
@@ -94,7 +106,6 @@ return {
 					{ "history", 250, "number", "ms of the source kept to find a trigger in" },
 					{ "cycles", 2, "number", "cycles of the sounding pitch the window spans" },
 				},
-				class = "synth.ConfigScope",
 			},
 			{
 				"spectrum",
@@ -108,10 +119,8 @@ return {
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
 					{ "height", 50, "number", "percent of the scope pane the spectrum takes" },
 				},
-				class = "synth.ConfigSpectrum",
 			},
 		},
-		class = "synth.ConfigTui",
 	},
 	{
 		"log",
@@ -123,6 +132,5 @@ return {
 				"KiB; at start, a larger log.jsonl keeps only its newest lines up to this (0: never trim)",
 			},
 		},
-		class = "synth.ConfigLog",
 	},
 }
