@@ -1,5 +1,5 @@
 //! `synth.log` and `print`: what a scene reports while it builds. Every
-//! level goes to the log; `info` and above are also diagnostics.
+//! call is a log event and a diagnostic.
 
 use mlua::serde::DeserializeOptions;
 use mlua::{Lua, LuaSerdeExt, MultiValue, Table, Value};
@@ -8,15 +8,30 @@ use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
 const TARGET: &str = "synth::scene";
 
-/// The `synth.log` table: one function per severity.
+const SEVERITIES: [Severity; 4] = [
+    Severity::Debug,
+    Severity::Info,
+    Severity::Warn,
+    Severity::Error,
+];
+
+/// Where the level constants sit on `synth.log`.
+const LEVEL: &str = "level";
+
+/// The `synth.log` table: one function per severity, and `level`, a
+/// constant per severity for `config.lua`.
 pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     let table = lua.create_table()?;
-    for severity in [
-        Severity::Debug,
-        Severity::Info,
-        Severity::Warn,
-        Severity::Error,
-    ] {
+    let levels = lua.create_table()?;
+    for severity in SEVERITIES {
+        let meta = lua.create_table()?;
+        meta.set("constant", constant(severity))?;
+        let level = lua.create_table()?;
+        level.set_metatable(Some(meta))?;
+        levels.set(severity.label(), level)?;
+    }
+    table.set(LEVEL, levels)?;
+    for severity in SEVERITIES {
         let log = lua.create_function(move |lua, (message, fields): (String, Option<Table>)| {
             let fields = fields.map(|fields| json(lua, fields)).transpose()?;
             record(lua, severity, message, fields)
@@ -24,6 +39,27 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
         table.set(severity.label(), log)?;
     }
     Ok(table)
+}
+
+/// How `config.lua` names `severity`: `synth.log.level.debug`.
+pub(super) fn constant(severity: Severity) -> String {
+    format!("synth.log.level.{}", severity.label())
+}
+
+/// The severity whose `synth.log.level` constant is `value`, the very
+/// table; `None` for any other value.
+pub(super) fn level(lua: &Lua, value: &Value) -> mlua::Result<Option<Severity>> {
+    let loaded: Table = lua
+        .globals()
+        .get::<Table>(super::field::PACKAGE)?
+        .get(super::field::LOADED)?;
+    let levels: Table = loaded.get::<Table>(super::module::LOG)?.get(LEVEL)?;
+    for severity in SEVERITIES {
+        if levels.get::<Value>(severity.label())? == *value {
+            return Ok(Some(severity));
+        }
+    }
+    Ok(None)
 }
 
 /// `print`: `synth.log.info` of its arguments joined by tabs, as Lua's own
@@ -51,8 +87,7 @@ fn json(lua: &Lua, fields: Table) -> mlua::Result<serde_json::Value> {
     })
 }
 
-/// Info and above as diagnostics, kept per state until [`logged`] takes
-/// them.
+/// Each call as a diagnostic, kept per state until [`logged`] takes them.
 #[derive(Default)]
 struct Logged(Vec<Diagnostic>);
 
@@ -65,9 +100,6 @@ fn record(
     // level 0 is the Rust function, 1 whoever called it
     let at = super::at(lua, 1);
     emit(severity, &message, at.as_deref(), fields.as_ref());
-    if severity < Severity::Info {
-        return Ok(());
-    }
     let mut diagnostic = Diagnostic::new(DiagnosticKind::Log(severity), message);
     diagnostic.at = at;
     if let Some(serde_json::Value::Object(map)) = fields {
@@ -94,8 +126,7 @@ fn emit(severity: Severity, message: &str, at: Option<&str>, fields: Option<&ser
     }
 }
 
-/// Everything logged at info and above in `lua` so far, in call order,
-/// leaving none behind.
+/// Everything logged in `lua` so far, in call order, leaving none behind.
 pub(super) fn logged(lua: &Lua) -> Vec<Diagnostic> {
     lua.remove_app_data::<Logged>()
         .map(|logged| logged.0)

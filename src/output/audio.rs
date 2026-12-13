@@ -6,7 +6,7 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::debug;
+use tracing::info;
 
 use crate::audio::device::{buffer_size, default_device, readable, stream_error};
 use crate::audio::render::{fill, Tally};
@@ -57,7 +57,7 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    debug!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
+    info!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
     let input = input::audio::negotiate(&device, buffer_frames);
 
     Ok(Device {

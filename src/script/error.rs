@@ -251,6 +251,9 @@ pub enum ErrorKind {
     #[error("config.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
+    #[error("config.lua: log.level is {level}; must be one of {expected}")]
+    UnknownLevel { level: String, expected: String },
+
     #[error("{what} is not callable")]
     NotCallable { what: &'static str },
 

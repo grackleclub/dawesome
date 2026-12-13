@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::debug;
+use tracing::info;
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
 use synth::session::Session;
+use synth::spec::Severity;
 use synth::view::format::{self, Format};
 use synth::view::report;
 use synth::{audio, install, output, release, script, terminal, update, view};
@@ -22,6 +23,25 @@ struct Args {
     command: Commands,
     #[command(flatten)]
     format: FormatArgs,
+    /// also show debug: in reports and on stderr
+    #[arg(short, long, global = true)]
+    verbose: bool,
+    /// the least severe event the log records: debug, info, warn, or error;
+    /// over RUST_LOG, which is over config.lua's log.level
+    #[arg(long, global = true, value_parser = severity)]
+    log_level: Option<Severity>,
+}
+
+fn severity(text: &str) -> Result<Severity, String> {
+    let all = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ];
+    all.into_iter()
+        .find(|severity| severity.label() == text)
+        .ok_or_else(|| "expected debug, info, warn, or error".to_string())
 }
 
 /// How a command prints its result on stdout; neither is the human format.
@@ -123,7 +143,7 @@ enum Commands {
     },
     /// Print the version, as --version does
     Version,
-    /// Follow the log in colour: live while synth runs, else from log.jsonl
+    /// Follow the log in colour: live while synth runs, else from log.jsonl and the files it rotated to
     Log,
 }
 
@@ -182,98 +202,82 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
     }
 }
 
-// never to stdout to avoid collisions with the TUI
-const FAULTS: &str = "synth::audio::fault=warn";
-/// What a scene logs, every level, kept in the file only unless RUST_LOG
-/// says otherwise.
-const SCENE: &str = "synth::scene=debug";
-/// Why a synth has no live log, which the file records whatever RUST_LOG.
-const LIVE: &str = "synth::log=warn";
-
-/// A layer's filter: RUST_LOG, else `defaults`; faults, the live log's
-/// state, and CLI notices whatever it says. One per layer: an EnvFilter is
-/// not Clone.
-fn filter(defaults: &str) -> anyhow::Result<tracing_subscriber::EnvFilter> {
-    let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(defaults));
-    Ok(filter
-        .add_directive(FAULTS.parse().context("fault log directive")?)
-        .add_directive(LIVE.parse().context("live log directive")?)
-        .add_directive(format!("{}=info", synth::log::CLI).parse()?))
-}
-
-// faults are always written by a command that `streams`; RUST_LOG adds
-// whatever else it names, and is the one case where a log that cannot be
-// opened stops synth. without it, other commands leave the log alone, so a
-// `synth check` does not trim the log of a session still playing.
-// `log` reads the file, so it never opens it for writing.
-// CLI notices reach stderr from every command, the TUI's included, since
-// none is raised while it draws.
-fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listening>> {
+// The log records every source at one level; what reaches stderr is
+// shown, info and above, or debug with -v. `log` reads the file, so it
+// never opens it for writing; the TUI draws over stderr, so it shows
+// nothing there but CLI notices, none of which is raised while it draws.
+fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     use tracing_subscriber::filter::Targets;
     use tracing_subscriber::fmt::writer::MakeWriterExt;
-    use tracing_subscriber::layer::{Layer, SubscriberExt};
+    use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::{EnvFilter, Layer};
 
+    let command = &args.command;
+    fn cli<S>() -> impl Layer<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_ansi(std::io::stderr().is_terminal())
+            .without_time()
+            .with_target(false)
+            .with_filter(Targets::new().with_target(synth::log::CLI, tracing::Level::INFO))
+    }
+    if matches!(command, Commands::Log) {
+        tracing_subscriber::registry().with(cli()).init();
+        return Ok(None);
+    }
     let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
-    let stderr = matches!(
-        command,
-        Commands::Play { .. } | Commands::Check { .. } | Commands::Doctor
-    );
-    let rust_log = std::env::var_os("RUST_LOG").is_some();
-    let logs = !matches!(command, Commands::Log) && (rust_log || streams || stderr);
-    let mut unlogged = None;
-    let file = match logs {
-        true => match log_file(streams) {
-            Ok(file) => file,
-            Err(e) if !rust_log => {
-                unlogged = Some(e);
-                None
-            }
-            Err(e) => return Err(e),
-        },
-        false => None,
+    let config = script::config().ok().map(|config| config.log);
+    let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
+        (Some(level), _) => EnvFilter::new(level.label()),
+        (None, Ok(env)) => env,
+        // a config.lua that does not load records everything; the command
+        // reports that error itself
+        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).label()),
+    };
+    let shown = match args.verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    // `check` shows a scene's own logging in its report; CLI notices have
+    // their own layer
+    let shown = match command {
+        Commands::Check { .. } => format!("{},synth::scene=off", shown.label()),
+        _ => shown.label().to_string(),
+    };
+    let shown = format!("{shown},{}=off", synth::log::CLI);
+    let (file, unlogged) = match log_file(config) {
+        Ok(file) => (Some(file), None),
+        Err(e) => (None, Some(e)),
     };
     let socket = synth::log::Socket::default();
     let live = match file.is_some() && streams {
         true => live_log(&socket),
         false => Ok(None),
     };
-    let file = match file {
-        Some(file) => Some(
-            tracing_subscriber::fmt::layer()
-                .json()
-                .with_writer(file.and(socket))
-                .with_span_events(FmtSpan::CLOSE)
-                .with_filter(filter(&format!("{FAULTS},{SCENE}"))?),
-        ),
-        None => None,
-    };
-    let stderr = match stderr {
-        true => Some(
-            tracing_subscriber::fmt::layer()
-                .with_writer(std::io::stderr)
-                .with_ansi(std::io::stderr().is_terminal())
-                .with_span_events(FmtSpan::CLOSE)
-                .with_filter(
-                    filter(FAULTS)?.add_directive(format!("{}=off", synth::log::CLI).parse()?),
-                ),
-        ),
-        false => None,
-    };
-    let cli = tracing_subscriber::fmt::layer()
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .without_time()
-        .with_target(false)
-        .with_filter(Targets::new().with_target(synth::log::CLI, tracing::Level::INFO));
+    let file = file.map(|file| {
+        tracing_subscriber::fmt::layer()
+            .json()
+            .with_writer(file.and(socket))
+            .with_span_events(FmtSpan::CLOSE)
+            .with_filter(recorded)
+    });
+    let stderr = (!matches!(command, Commands::Tui { .. })).then(|| {
+        tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_ansi(std::io::stderr().is_terminal())
+            .with_filter(EnvFilter::new(shown))
+    });
     tracing_subscriber::registry()
         .with(file)
         .with(stderr)
-        .with(cli)
+        .with(cli())
         .init();
     if let Some(e) = unlogged {
-        tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "faults go unlogged");
+        tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "nothing is logged");
     }
     match live {
         Ok(listening) => Ok(listening),
@@ -285,24 +289,28 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
 }
 
 /// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
-/// or `%APPDATA%\synth\log.jsonl` on Windows, trimmed and opened to
-/// append; `None` for a command that does not `stream` unless RUST_LOG
-/// asks for a log.
-fn log_file(streams: bool) -> anyhow::Result<Option<std::fs::File>> {
-    if !streams && std::env::var_os("RUST_LOG").is_none() {
-        return Ok(None);
-    }
+/// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
+/// `config` keeps it, and opened to append.
+fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
     let path = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    // a config.lua that does not load leaves the log untrimmed; the command
-    // reports that error itself
-    let trim_kb = script::config().map_or(0, |config| config.log.trim_size_kb);
-    synth::log::open(&path, trim_kb * 1024)
-        .map(Some)
-        .with_context(|| format!("open {}", path.display()))
+    // a config.lua that does not load leaves the log as it is
+    let keep = match config {
+        Some(config) => synth::log::Keep {
+            size: config.size_kb * 1024,
+            age: Duration::from_secs(config.age_hours * 3600),
+            strict: config.strict,
+        },
+        None => synth::log::Keep {
+            size: u64::MAX,
+            age: Duration::MAX,
+            strict: false,
+        },
+    };
+    synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
 /// Starts the live log at `$XDG_RUNTIME_DIR/synth/log.sock`, or says why
@@ -354,7 +362,7 @@ fn run() -> anyhow::Result<ExitCode> {
         anyhow::bail!("tui draws the terminal, so it takes no --json or --toml");
     }
     let format = args.format.format();
-    let _live_log = tracing_init(&args.command)?;
+    let _live_log = tracing_init(&args)?;
     match args.command {
         Commands::Doctor => {
             let environment = report::Environment::now(gating());
@@ -376,7 +384,7 @@ fn run() -> anyhow::Result<ExitCode> {
             };
             format::print(&doctor, format)?;
         }
-        Commands::Check { path, rate } => return lint(&path, rate, format),
+        Commands::Check { path, rate } => return lint(&path, rate, args.verbose, format),
         Commands::Play { path } => {
             let config = script::config()?;
             let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
@@ -755,7 +763,12 @@ fn editor(visual: Option<String>, editor: Option<String>) -> Vec<String> {
 }
 
 /// Bakes a scene and reports it; fails when the scene has warnings.
-fn lint(path: &std::path::Path, rate: u32, format: Format) -> anyhow::Result<ExitCode> {
+fn lint(
+    path: &std::path::Path,
+    rate: u32,
+    verbose: bool,
+    format: Format,
+) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
     if script::config_outdated()? {
         tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
@@ -767,7 +780,11 @@ fn lint(path: &std::path::Path, rate: u32, format: Format) -> anyhow::Result<Exi
         config.custom_dir.as_deref(),
         config.instruments_warn,
     )?;
-    format::print(&report::Check::new(path, &scene, rate), format)?;
+    let least = match verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    format::print(&report::Check::new(path, &scene, rate, least), format)?;
     let warnings = view::snippet::warnings(&scene);
     if !warnings.is_empty() {
         view::format::note(warnings.trim_end_matches('\n'));
@@ -781,7 +798,7 @@ fn lint(path: &std::path::Path, rate: u32, format: Format) -> anyhow::Result<Exi
 
 fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<()> {
     let output = output::audio::open(config.buffer_frames)?;
-    let (sample_rate, channels) = (output.sample_rate, output.channels);
+    let sample_rate = output.sample_rate;
 
     let scene = script::load(
         path,
@@ -810,19 +827,16 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let mut faults = audio::Faults::new(config.tui.faults);
     let _stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
 
-    // stdout carries only data, so these lines never mix into a pipe
-    view::format::note(&format!(
-        "{notes} events · {seconds:.1}s · {sample_rate} Hz · {channels} ch"
-    ));
+    // the device event already gave the rate and channels
+    info!(events = notes, seconds, "playing");
     std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
 
     faults.drain();
 
     // structured fields rather than a preformatted string, so the log is
-    // queryable per counter. one snapshot feeds both the log and the print,
-    // because taking a second one would read gauges that just reset.
+    // queryable per counter; stderr shows the same event
     let snap = stats.snapshot();
-    debug!(
+    info!(
         frames = snap.frames,
         clipped = snap.clipped,
         non_finite = snap.non_finite,
@@ -837,7 +851,6 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         load = snap.load,
         "stream",
     );
-    view::format::note(&report::stats(&snap));
     Ok(())
 }
 

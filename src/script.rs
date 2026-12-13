@@ -327,7 +327,9 @@ mod field {
     pub(super) const AUDIO: &str = "audio";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";
-    pub(super) const TRIM_SIZE_KB: &str = "trim_size_kb";
+    pub(super) const LEVEL: &str = "level";
+    pub(super) const AGE: &str = "age";
+    pub(super) const STRICT: &str = "strict";
     pub(super) const POLL: &str = "poll";
     pub(super) const METER_HOLD: &str = "meter_hold";
     pub(super) const METER_FALL: &str = "meter_fall";

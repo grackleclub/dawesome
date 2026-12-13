@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::audio::Snapshot;
 use crate::input::keyboard::Gating;
 use crate::spec::{Config, Diagnostic, Scene, Severity};
 
@@ -183,8 +182,14 @@ pub struct Limits {
 
 #[derive(Serialize)]
 pub struct LogReport {
-    /// 0 never trims
-    pub trim_size_kb: u64,
+    /// the least severe event recorded
+    pub level: Severity,
+    /// hours of rotated files kept
+    pub age_hours: u64,
+    /// KiB of log kept
+    pub size_kb: u64,
+    /// true: a rotated file goes once past either bound; false: both
+    pub strict: bool,
 }
 
 fn ms(duration: Duration) -> f64 {
@@ -229,7 +234,10 @@ impl ConfigReport {
                 faults: tui.faults,
             },
             log: LogReport {
-                trim_size_kb: config.log.trim_size_kb,
+                level: config.log.level,
+                age_hours: config.log.age_hours,
+                size_kb: config.log.size_kb,
+                strict: config.log.strict,
             },
         }
     }
@@ -293,12 +301,15 @@ impl Pretty for ConfigReport {
                     ),
                 ),
                 ("faults", tui.faults.to_string()),
+                ("log level", self.log.level.label().to_string()),
                 (
-                    "log trim",
-                    match self.log.trim_size_kb {
-                        0 => "never".to_string(),
-                        kb => format!("to {kb} KiB at start"),
-                    },
+                    "log pruned",
+                    format!(
+                        "past {} h {} {} KiB",
+                        self.log.age_hours,
+                        if self.log.strict { "or" } else { "and" },
+                        self.log.size_kb,
+                    ),
                 ),
             ],
             false,
@@ -538,6 +549,9 @@ pub struct Check {
     pub structure: Vec<NodeReport>,
     /// nothing at `warn` or above
     pub ok: bool,
+    /// the least severe diagnostic the human format shows
+    #[serde(skip)]
+    pub least: Severity,
 }
 
 #[derive(Serialize)]
@@ -628,7 +642,7 @@ fn diagnostics(list: &[Diagnostic]) -> Vec<DiagnosticReport> {
 }
 
 impl Check {
-    pub fn new(path: &Path, scene: &Scene, rate: u32) -> Self {
+    pub fn new(path: &Path, scene: &Scene, rate: u32, least: Severity) -> Self {
         Self {
             path: path.to_path_buf(),
             rate,
@@ -689,6 +703,7 @@ impl Check {
                 })
                 .collect(),
             ok: scene.clean(),
+            least,
         }
     }
 }
@@ -774,7 +789,7 @@ impl Pretty for Check {
                 color,
             );
 
-            for diagnostic in quiet(&report.diagnostics) {
+            for diagnostic in quiet(&report.diagnostics, self.least) {
                 let _ = writeln!(
                     out,
                     "  {}  {name}: {diagnostic}",
@@ -796,7 +811,7 @@ impl Pretty for Check {
                 rows.push(("gain", format!("{gain:+.1} dB")));
             }
             out += &table::pairs("filter  (summed output)", &rows, true, color);
-            for diagnostic in quiet(&report.diagnostics) {
+            for diagnostic in quiet(&report.diagnostics, self.least) {
                 let _ = writeln!(
                     out,
                     "  {}  filter: {diagnostic}",
@@ -806,7 +821,7 @@ impl Pretty for Check {
             out.push('\n');
         }
 
-        let scene_wide: Vec<_> = quiet(&self.diagnostics).collect();
+        let scene_wide: Vec<_> = quiet(&self.diagnostics, self.least).collect();
         for diagnostic in &scene_wide {
             let _ = writeln!(out, "  {}  {diagnostic}", diagnostic.severity.label());
         }
@@ -890,42 +905,15 @@ impl Pretty for crate::update::Outcome {
     }
 }
 
-/// Diagnostics below `warn`; warnings go to stderr, drawn by
-/// [`super::snippet`], and every one is in the data.
-fn quiet(diagnostics: &[DiagnosticReport]) -> impl Iterator<Item = &DiagnosticReport> {
-    diagnostics.iter().filter(|d| d.severity < Severity::Warn)
-}
-
-/// One line of stream telemetry. Returns rather than prints, because the tui
-/// needs raw-mode line endings and `play` does not; both embed this in their
-/// own layout.
-pub fn stats(snap: &Snapshot) -> String {
-    let Snapshot {
-        frames,
-        clipped,
-        non_finite,
-        overruns,
-        errors,
-        dropped,
-        output_tee_dropped: _,
-        timing_dropped: _,
-        input_errors: _,
-        input_audio_tee_dropped: _,
-        peak,
-        input_audio_peak: _,
-        budget_us,
-        buffer_frames,
-        output_us,
-        callback_us_max,
-        load,
-    } = *snap;
-    let pct = load * 100.0;
-    format!(
-        "frames={frames} clipped={clipped} non_finite={non_finite} peak={peak:.3} \
-         callback_max={callback_us_max}us budget={budget_us}us ({pct:.1}%) \
-         buffer={buffer_frames} output={output_us}us \
-         overruns={overruns} errors={errors} dropped={dropped}"
-    )
+/// Diagnostics from `least` up to below `warn`; warnings go to stderr,
+/// drawn by [`super::snippet`], and every one is in the data.
+fn quiet(
+    diagnostics: &[DiagnosticReport],
+    least: Severity,
+) -> impl Iterator<Item = &DiagnosticReport> {
+    diagnostics
+        .iter()
+        .filter(move |d| (least..Severity::Warn).contains(&d.severity))
 }
 
 #[cfg(test)]

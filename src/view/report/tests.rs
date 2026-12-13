@@ -156,7 +156,8 @@ fn config_names_follow_config_lua() {
     assert!(pretty.contains("no XDG_CONFIG_HOME or HOME (defaults)"));
     assert_eq!(json["tui"]["meter_latency"]["input"]["warn"], 1.0);
     assert_eq!(json["file"], serde_json::Value::Null);
-    assert!(toml["log"]["trim_size_kb"].as_integer().is_some());
+    assert!(toml["log"]["size_kb"].as_integer().is_some());
+    assert!(toml["log"]["level"].as_str().is_some());
 }
 
 #[test]

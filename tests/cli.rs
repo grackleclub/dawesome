@@ -8,6 +8,11 @@ fn version() {
     for arg in ["--version", "version"] {
         let out = Command::new(env!("CARGO_BIN_EXE_synth"))
             .arg(arg)
+            // every command records to the log
+            .env(
+                "XDG_STATE_HOME",
+                std::env::temp_dir().join("synth-cli-version"),
+            )
             .output()
             .expect("run synth");
         assert!(out.status.success(), "{arg}");
@@ -36,6 +41,7 @@ fn install_then_uninstall() {
             .env("HOME", &home)
             .env("USERPROFILE", &home)
             .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
             .env("SHELL", "/bin/zsh")
             .output()
             .expect("run synth");
@@ -241,7 +247,7 @@ fn every_command_prints_each_format() {
     let old = "return { version = \"0.20.0\" }";
     let (ok, out, err) = synth(&home, old, &["config", "--json"]);
     assert!(ok, "{err}");
-    assert!(err.contains("config.lua is old"), "{err}");
+    assert_eq!(err.matches("config.lua is old").count(), 1, "{err}");
     assert!(
         err.contains("not a terminal, so config.lua is left"),
         "{err}"
@@ -271,6 +277,17 @@ fn format_flags() {
     let (ok, _, err) = synth(&home, &config, &["--pretty", "version"]);
     assert!(!ok, "--pretty is not a flag");
     assert!(err.contains("--pretty"), "{err}");
+    // the log flags sit beside them
+    let (ok, out, err) = synth(&home, &config, &["-v", "version", "--json"]);
+    assert!(ok, "{err}");
+    serde_json::from_str::<serde_json::Value>(&out).expect(&out);
+    let (ok, out, err) = synth(
+        &home,
+        &config,
+        &["--toml", "--log-level", "warn", "version"],
+    );
+    assert!(ok, "{err}");
+    out.parse::<toml::Table>().expect(&out);
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -295,4 +312,60 @@ fn check_warnings_are_data() {
     assert_eq!(check["diagnostics"][0]["message"], "cutoff");
     assert_eq!(check["diagnostics"][0]["fields"]["hz"], 800);
     std::fs::remove_dir_all(&home).unwrap();
+}
+
+/// `synth check` on the verbose case scene, with a fake home; its stdout,
+/// and the log it recorded.
+fn checked(home: &std::path::Path, args: &[&str]) -> (String, String) {
+    let state = home.join(".local/state");
+    let _ = std::fs::remove_dir_all(&state);
+    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(args)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env("XDG_STATE_HOME", &state)
+        .env_remove("RUST_LOG")
+        .output()
+        .expect("run synth");
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let log = std::fs::read_to_string(state.join("synth/log.jsonl")).unwrap_or_default();
+    (String::from_utf8_lossy(&out.stdout).into_owned(), log)
+}
+
+const VERBOSE: &str = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
+
+/// `check` shows info, and debug only with `-v`, given before or after
+/// the command; neither fails it.
+#[test]
+fn check_shows_debug_only_when_verbose() {
+    let home = std::env::temp_dir().join(format!("synth-cli-verbose-{}", std::process::id()));
+    let (quiet, _) = checked(&home, &["check", VERBOSE]);
+    assert!(quiet.contains("info  cutoff hz=800"), "{quiet}");
+    assert!(!quiet.contains("table"), "{quiet}");
+    for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
+        let (verbose, _) = checked(&home, &args);
+        assert!(verbose.contains("info  cutoff hz=800"), "{verbose}");
+        assert!(verbose.contains("debug  table size=2048"), "{verbose}");
+    }
+}
+
+/// The log records every level on every command, `check` included, unless
+/// `--log-level` says otherwise.
+#[test]
+fn check_records_every_level_unless_told_otherwise() {
+    let home = std::env::temp_dir().join(format!("synth-cli-record-{}", std::process::id()));
+    let (_, log) = checked(&home, &["check", VERBOSE]);
+    assert!(
+        log.contains(r#""level":"DEBUG""#) && log.contains(r#""message":"table""#),
+        "{log}"
+    );
+    assert!(log.contains(r#""message":"cutoff""#), "{log}");
+    let (_, log) = checked(&home, &["--log-level", "info", "check", VERBOSE]);
+    assert!(!log.contains(r#""message":"table""#), "{log}");
+    assert!(log.contains(r#""message":"cutoff""#), "{log}");
 }

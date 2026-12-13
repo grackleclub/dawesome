@@ -57,7 +57,7 @@ keystep:connect(bass)
 
 ## synth.log
 
-A scene reports while it builds with `synth.log.debug`, `.info`, `.warn`, or `.error`: a message, then optional fields. Every level goes to the log (`synth log`); `info` and above also show in `synth check` at their line, and `warn` and `error` fail it. The scene still loads. `print` is `info`.
+A scene reports while it builds with `synth.log.debug`, `.info`, `.warn`, or `.error`: a message, then optional fields. `info` is what a user would expect to see, and `debug` the inner workings. Every level goes to the log (`synth log`) and shows in `synth check` at its line, `debug` only with `-v`; `warn` and `error` fail the check. The scene still loads. `print` is `info`.
 
 ```lua
 synth.log.info("cutoff", { hz = 800 })

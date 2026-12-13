@@ -23,6 +23,7 @@ enum Ty {
     /// one of a fixed set of constants on `synth`, which the loader matches
     /// by identity and names when it does not
     Constant,
+    Boolean,
 }
 
 impl Ty {
@@ -36,6 +37,7 @@ impl Ty {
             Self::Osc => "a synth.osc({…})",
             Self::Lfo => "a synth.lfo({…})",
             Self::Constant => "a constant on synth",
+            Self::Boolean => "true or false",
         }
     }
 }
@@ -166,13 +168,12 @@ pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
 pub(super) const CONFIG_LOG: Schema = Schema {
     what: "config.lua log",
     fields: &[
-        // KiB; 0 never trims, and a trim reads the kept part into memory
-        // once at start, so the ceiling is 1 GiB
-        optional(
-            field::TRIM_SIZE_KB,
-            Ty::Integer,
-            Bound::Between(0.0, 1_048_576.0),
-        ),
+        optional(field::LEVEL, Ty::Constant, Bound::Any),
+        // a year
+        optional(field::AGE, Ty::Integer, Bound::Between(0.0, 8_760.0)),
+        // KiB; 1 GiB
+        optional(field::SIZE, Ty::Integer, Bound::Between(0.0, 1_048_576.0)),
+        optional(field::STRICT, Ty::Boolean, Bound::Any),
     ],
 };
 
@@ -426,6 +427,7 @@ impl Schema {
                 (mlua::Value::Function(_), Ty::Function)
                 | (mlua::Value::Table(_), Ty::Table)
                 | (mlua::Value::String(_), Ty::Text)
+                | (mlua::Value::Boolean(_), Ty::Boolean)
                 | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo)
                 | (_, Ty::Constant) => None,
                 (_, ty) => {

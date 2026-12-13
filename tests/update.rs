@@ -39,6 +39,7 @@ fn update_replaces_itself() {
             .args(args)
             .env("XDG_CONFIG_HOME", dir.join("config"))
             .env("XDG_DATA_HOME", dir.join("data"))
+            .env("XDG_STATE_HOME", dir.join("state"))
             .output()
             .expect("run synth")
     };

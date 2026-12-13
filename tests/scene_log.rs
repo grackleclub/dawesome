@@ -19,7 +19,7 @@ impl Write for Captured {
 }
 
 /// `print` and each `synth.log` level reach the log as an event with its
-/// line and fields; `info` and above also become diagnostics.
+/// line and fields, and as a diagnostic.
 #[test]
 fn print_and_every_log_level_reach_the_log() {
     let captured = Captured::default();
@@ -81,6 +81,7 @@ fn print_and_every_log_level_reach_the_log() {
         logged,
         [
             format!("info {} custom\tnil\ttrue", at(6)),
+            format!("debug {} table size=2048", at(7)),
             format!("info {} cutoff hz=800", at(8)),
             format!("warn {} bright", at(9)),
             format!(
@@ -89,7 +90,7 @@ fn print_and_every_log_level_reach_the_log() {
             ),
         ]
     );
-    let fields = &scene.logged[3].fields;
+    let fields = &scene.logged[4].fields;
     assert_eq!(
         *fields,
         [
