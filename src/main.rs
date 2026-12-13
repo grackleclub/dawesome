@@ -10,6 +10,7 @@ use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
 use synth::session::Session;
+use synth::spec::Severity;
 use synth::{audio, install, output, release, script, terminal, update, view};
 
 /// synth | rust+luaJIT terminal synthesizer
@@ -18,6 +19,25 @@ use synth::{audio, install, output, release, script, terminal, update, view};
 struct Args {
     #[command(subcommand)]
     command: Commands,
+    /// also show debug: in reports and on stderr
+    #[arg(short, long, global = true)]
+    verbose: bool,
+    /// the least severe event the log records: debug, info, warn, or error;
+    /// over RUST_LOG, which is over config.lua's log.level
+    #[arg(long, global = true, value_parser = severity)]
+    log_level: Option<Severity>,
+}
+
+fn severity(text: &str) -> Result<Severity, String> {
+    let all = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ];
+    all.into_iter()
+        .find(|severity| severity.label() == text)
+        .ok_or_else(|| "expected debug, info, warn, or error".to_string())
 }
 
 #[derive(Subcommand)]
@@ -31,9 +51,6 @@ enum Commands {
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
-        /// also show debug diagnostics
-        #[arg(short, long)]
-        verbose: bool,
     },
     /// Play a scene's sequences through the default output device; a name
     /// with no file is a scene at the custom folder's root
@@ -87,7 +104,7 @@ enum Commands {
     },
     /// Print the version, as --version does
     Version,
-    /// Follow the log in colour: live while synth runs, else from log.jsonl
+    /// Follow the log in colour: live while synth runs, else from log.jsonl and the files it rotated to
     Log,
 }
 
@@ -144,54 +161,44 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
     }
 }
 
-// never to stdout to avoid collisions with the TUI
-const FAULTS: &str = "synth::audio::fault=warn";
-/// What a scene logs, every level, kept in the file only unless RUST_LOG
-/// says otherwise.
-const SCENE: &str = "synth::scene=debug";
-/// Why a synth has no live log, which the file records whatever RUST_LOG.
-const LIVE: &str = "synth::log=warn";
-
-// faults are always written by a command that `streams`; RUST_LOG adds
-// whatever else it names, and is the one case where a log that cannot be
-// opened stops synth. without it, other commands leave the log alone, so a
-// `synth check` does not trim the log of a session still playing.
-// `log` reads the file, so it never opens it for writing.
-fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listening>> {
+// The log records every source at one level; what reaches stderr is
+// shown, info and above, or debug with -v. `log` reads the file, so it
+// never opens it for writing; the TUI draws over stderr, so it shows
+// nothing there.
+fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     use tracing_subscriber::fmt::writer::MakeWriterExt;
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
-    use tracing_subscriber::Layer;
+    use tracing_subscriber::{EnvFilter, Layer};
 
-    let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
-    let stderr = matches!(
-        command,
-        Commands::Play { .. } | Commands::Check { .. } | Commands::Doctor
-    );
+    let command = &args.command;
     if matches!(command, Commands::Log) {
         return Ok(None);
     }
-    let env = std::env::var_os("RUST_LOG").is_some();
-    if !env && !streams && !stderr {
-        return Ok(None);
-    }
-    // one per layer: an EnvFilter is not Clone
-    let filter = |defaults: &str| -> anyhow::Result<tracing_subscriber::EnvFilter> {
-        let filter = match tracing_subscriber::EnvFilter::try_from_default_env() {
-            Ok(env) => env.add_directive(FAULTS.parse().context("fault log directive")?),
-            Err(_) => tracing_subscriber::EnvFilter::new(defaults),
-        };
-        Ok(filter.add_directive(LIVE.parse().context("live log directive")?))
+    let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
+    let config = script::config().ok().map(|config| config.log);
+    let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
+        (Some(level), _) => EnvFilter::new(level.label()),
+        (None, Ok(env)) => env,
+        // a config.lua that does not load records everything; the command
+        // reports that error itself
+        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).label()),
     };
-    let file_filter = filter(&format!("{FAULTS},{SCENE}"))?;
-    let stderr_filter = filter(FAULTS)?;
-    let file = match log_file(streams) {
-        Ok(file) => file,
-        Err(e) if std::env::var_os("RUST_LOG").is_none() => {
-            eprintln!("warning: faults go unlogged: {e:#}");
+    let shown = match args.verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    // `check` shows a scene's own logging in its report
+    let shown = match command {
+        Commands::Check { .. } => format!("{},synth::scene=off", shown.label()),
+        _ => shown.label().to_string(),
+    };
+    let file = match log_file(config) {
+        Ok(file) => Some(file),
+        Err(e) => {
+            eprintln!("warning: nothing is logged: {e:#}");
             None
         }
-        Err(e) => return Err(e),
     };
     let socket = synth::log::Socket::default();
     let live = match file.is_some() && streams {
@@ -203,14 +210,13 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
             .json()
             .with_writer(file.and(socket))
             .with_span_events(FmtSpan::CLOSE)
-            .with_filter(file_filter)
+            .with_filter(recorded)
     });
-    let stderr = stderr.then(|| {
+    let stderr = (!matches!(command, Commands::Tui { .. })).then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .with_span_events(FmtSpan::CLOSE)
-            .with_filter(stderr_filter)
+            .with_filter(EnvFilter::new(shown))
     });
     tracing_subscriber::registry()
         .with(file)
@@ -219,7 +225,10 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
     match live {
         Ok(listening) => Ok(listening),
         Err(e) => {
-            eprintln!("warning: no live log: {e:#}");
+            // the TUI shows nothing of stderr's layer
+            if matches!(command, Commands::Tui { .. }) {
+                eprintln!("warning: no live log: {e:#}");
+            }
             tracing::warn!(target: "synth::log", "no live log: {e:#}");
             Ok(None)
         }
@@ -227,24 +236,28 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
 }
 
 /// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
-/// or `%APPDATA%\synth\log.jsonl` on Windows, trimmed and opened to
-/// append; `None` for a command that does not `stream` unless RUST_LOG
-/// asks for a log.
-fn log_file(streams: bool) -> anyhow::Result<Option<std::fs::File>> {
-    if !streams && std::env::var_os("RUST_LOG").is_none() {
-        return Ok(None);
-    }
+/// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
+/// `config` keeps it, and opened to append.
+fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
     let path = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    // a config.lua that does not load leaves the log untrimmed; the command
-    // reports that error itself
-    let trim_kb = script::config().map_or(0, |config| config.log.trim_size_kb);
-    synth::log::open(&path, trim_kb * 1024)
-        .map(Some)
-        .with_context(|| format!("open {}", path.display()))
+    // a config.lua that does not load leaves the log as it is
+    let keep = match config {
+        Some(config) => synth::log::Keep {
+            size: config.size_kb * 1024,
+            age: Duration::from_secs(config.age_hours * 3600),
+            strict: config.strict,
+        },
+        None => synth::log::Keep {
+            size: u64::MAX,
+            age: Duration::MAX,
+            strict: false,
+        },
+    };
+    synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
 /// Starts the live log at `$XDG_RUNTIME_DIR/synth/log.sock`, or says why
@@ -288,7 +301,7 @@ fn follow_log() -> anyhow::Result<()> {
 
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
-    let _live_log = tracing_init(&args.command)?;
+    let _live_log = tracing_init(&args)?;
     match args.command {
         Commands::Doctor => {
             view::report::environment(gating());
@@ -302,11 +315,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 view::report::builtins(&script::builtins::states(custom));
             }
         }
-        Commands::Check {
-            path,
-            rate,
-            verbose,
-        } => return lint(&path, rate, verbose),
+        Commands::Check { path, rate } => return lint(&path, rate, args.verbose),
         Commands::Play { path } => {
             let config = script::config()?;
             let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
@@ -650,8 +659,8 @@ fn lint(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<Exit
         config.instruments_warn,
     )?;
     let least = match verbose {
-        true => synth::spec::Severity::Debug,
-        false => synth::spec::Severity::Info,
+        true => Severity::Debug,
+        false => Severity::Info,
     };
     view::report::scene(path, &scene, rate, least);
     eprint!("{}", view::snippet::warnings(&scene));

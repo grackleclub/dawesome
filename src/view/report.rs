@@ -101,12 +101,15 @@ pub fn config(path: Option<&std::path::Path>, config: &Config) {
                 format!("warn below {}, red below {}", tui.fps.warn, tui.fps.danger),
             ),
             ("faults", tui.faults.to_string()),
+            ("log level", config.log.level.label().to_string()),
             (
-                "log trim",
-                match config.log.trim_size_kb {
-                    0 => "never".to_string(),
-                    kb => format!("to {kb} KiB at start"),
-                },
+                "log pruned",
+                format!(
+                    "past {} h {} {} KiB",
+                    config.log.age_hours,
+                    if config.log.strict { "or" } else { "and" },
+                    config.log.size_kb,
+                ),
             ),
         ],
         false,

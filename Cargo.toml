@@ -22,7 +22,6 @@ semver = "1.0.28"
 sha2 = "0.10.9"
 signal-hook = "0.3"
 thiserror = "2.0.21"
-tracing = "0.1.44"
 
 [dependencies.clap]
 version = "4.6.6"
@@ -52,6 +51,11 @@ default-features = false
 version = "3.5.2"
 default-features = false
 features = ["rustls"]
+
+# trace is reserved for realtime telemetry, so release builds compile it out
+[dependencies.tracing]
+version = "0.1.44"
+features = ["release_max_level_debug"]
 
 [dependencies.tracing-subscriber]
 version = "0.3.23"

@@ -37,13 +37,20 @@ pub struct InputAudioConfig {
     pub channel: usize,
 }
 
-/// How `log.jsonl` is kept between sessions.
+/// What `log.jsonl` records, and how much of it is kept.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct LogConfig {
-    /// At start, a log larger than this many KiB keeps only its newest
-    /// lines that fit; 0 never trims.
-    pub trim_size_kb: u64,
+    /// the least severe event recorded
+    pub level: super::Severity,
+    /// hours of rotated files kept
+    pub age_hours: u64,
+    /// KiB of log kept, the current file included; the current file
+    /// rotates once it alone reaches this
+    pub size_kb: u64,
+    /// true: a rotated file goes once past either bound; false: only once
+    /// past both
+    pub strict: bool,
 }
 
 /// How the terminal view runs and draws.

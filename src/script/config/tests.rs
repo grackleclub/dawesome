@@ -138,7 +138,10 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.spectrum_size, 4096);
     assert_eq!(config.tui.spectrum_floor_db, -60.0);
     assert_eq!(config.tui.spectrum_height, 50.0);
-    assert_eq!(config.log.trim_size_kb, 1024);
+    assert_eq!(config.log.level, crate::spec::Severity::Debug);
+    assert_eq!(config.log.age_hours, 24);
+    assert_eq!(config.log.size_kb, 1024);
+    assert!(!config.log.strict);
     assert_eq!(config.tui.latency_floor_ms, 0.01);
     assert_eq!(config.tui.latency_ceil_ms, 100.0);
     let budget = |warn, danger| Budget { warn, danger };
@@ -246,6 +249,24 @@ fn an_older_file_still_migrates() {
 }
 
 #[test]
+fn trim_size_kb_moves_to_log_size() {
+    let old = "return { version = '0.25.0', log = { trim_size_kb = 512 } }";
+    assert_eq!(user(old).unwrap().log.size_kb, 512);
+}
+
+#[test]
+fn a_log_level_is_a_constant_known_by_identity() {
+    let config = user(&current("log = { level = synth.log.level.error }")).unwrap();
+    assert_eq!(config.log.level, crate::spec::Severity::Error);
+    let error = user(&current("log = { level = 'debug' }")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "config.lua: log.level is \"debug\"; must be one of synth.log.level.debug, \
+         synth.log.level.info, synth.log.level.warn, synth.log.level.error"
+    );
+}
+
+#[test]
 fn a_bad_version_is_named() {
     let error = user("return { version = '1.2' }").unwrap_err();
     assert!(
@@ -283,7 +304,7 @@ fn a_rebuilt_file_loads_as_the_user_file_did() {
         "return { tui = { meter_latency = { render = { warn = 6 }, ceil = 50 } } }",
         "return { tui = { meter_fps = { danger = 12 } } }",
         "return { tui = { source = { channel = 2 }, spectrum = { size = 8192 } } }",
-        "return { log = { trim_size_kb = 0 } }",
+        "return { log = { level = synth.log.level.warn, size = 0, strict = true } }",
         // needs all 17 digits to read back the same
         "return { tui = { scope = { cycles = 1 / 3 } } }",
         "return { custom_dir = '~/a\\nb\\t\\\\c' }",
@@ -541,8 +562,12 @@ fn a_bad_value_is_named() {
             "config.lua: tui.meter_latency.records is 0; must be 1 to 65536",
         ),
         (
-            "return { log = { trim_size_kb = -1 } }",
-            "config.lua: log.trim_size_kb is -1; must be 0 to 1048576",
+            "return { log = { size = -1 } }",
+            "config.lua: log.size is -1; must be 0 to 1048576",
+        ),
+        (
+            "return { log = { strict = 1 } }",
+            "config.lua: log.strict must be true or false, got 1",
         ),
         (
             "return { tui = { faults = 0 } }",

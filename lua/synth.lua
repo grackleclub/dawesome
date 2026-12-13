@@ -28,6 +28,19 @@ local synth = {
 ---@field info fun(message: string, fields?: table<string, any>)
 ---@field warn fun(message: string, fields?: table<string, any>)
 ---@field error fun(message: string, fields?: table<string, any>)
+---@field level synth.log.levels
+
+-- The recording level constants, for `log.level` in `config.lua`.
+---@class synth.log.levels
+---@field debug synth.log.level.debug
+---@field info synth.log.level.info
+---@field warn synth.log.level.warn
+---@field error synth.log.level.error
+
+---@class synth.log.level.debug
+---@class synth.log.level.info
+---@class synth.log.level.warn
+---@class synth.log.level.error
 
 -- Every file in the custom folder by kind, as `synth.custom.instruments.pluck`.
 -- A name with no file is an error listing the names there are. Each kind's

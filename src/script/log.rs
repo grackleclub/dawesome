@@ -8,15 +8,30 @@ use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
 const TARGET: &str = "synth::scene";
 
-/// The `synth.log` table: one function per severity.
+const SEVERITIES: [Severity; 4] = [
+    Severity::Debug,
+    Severity::Info,
+    Severity::Warn,
+    Severity::Error,
+];
+
+/// Where the level constants sit on `synth.log`.
+const LEVEL: &str = "level";
+
+/// The `synth.log` table: one function per severity, and `level`, a
+/// constant per severity for `config.lua`.
 pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     let table = lua.create_table()?;
-    for severity in [
-        Severity::Debug,
-        Severity::Info,
-        Severity::Warn,
-        Severity::Error,
-    ] {
+    let levels = lua.create_table()?;
+    for severity in SEVERITIES {
+        let meta = lua.create_table()?;
+        meta.set("constant", constant(severity))?;
+        let level = lua.create_table()?;
+        level.set_metatable(Some(meta))?;
+        levels.set(severity.label(), level)?;
+    }
+    table.set(LEVEL, levels)?;
+    for severity in SEVERITIES {
         let log = lua.create_function(move |lua, (message, fields): (String, Option<Table>)| {
             let fields = fields.map(|fields| json(lua, fields)).transpose()?;
             record(lua, severity, message, fields)
@@ -24,6 +39,27 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
         table.set(severity.label(), log)?;
     }
     Ok(table)
+}
+
+/// How `config.lua` names `severity`: `synth.log.level.debug`.
+pub(super) fn constant(severity: Severity) -> String {
+    format!("synth.log.level.{}", severity.label())
+}
+
+/// The severity whose `synth.log.level` constant is `value`, the very
+/// table; `None` for any other value.
+pub(super) fn level(lua: &Lua, value: &Value) -> mlua::Result<Option<Severity>> {
+    let loaded: Table = lua
+        .globals()
+        .get::<Table>(super::field::PACKAGE)?
+        .get(super::field::LOADED)?;
+    let levels: Table = loaded.get::<Table>(super::module::LOG)?.get(LEVEL)?;
+    for severity in SEVERITIES {
+        if levels.get::<Value>(severity.label())? == *value {
+            return Ok(Some(severity));
+        }
+    }
+    Ok(None)
 }
 
 /// `print`: `synth.log.info` of its arguments joined by tabs, as Lua's own

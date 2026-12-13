@@ -568,6 +568,30 @@ fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
     .into())
 }
 
+/// The severity whose `synth.log.level` constant is `value`.
+fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, Error> {
+    if let Some(severity) = super::log::level(lua, value)? {
+        return Ok(severity);
+    }
+    use crate::spec::Severity;
+    let expected = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ]
+    .map(super::log::constant)
+    .join(", ");
+    Err(ErrorKind::UnknownLevel {
+        level: match value {
+            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
+            other => super::schema::shown(other),
+        },
+        expected,
+    }
+    .into())
+}
+
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
     let ms = |key: &str| -> mlua::Result<Duration> {
@@ -638,7 +662,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_height: spectrum.get(field::HEIGHT)?,
         },
         log: LogConfig {
-            trim_size_kb: log.get(field::TRIM_SIZE_KB)?,
+            level: level(lua, &log.get(field::LEVEL)?)?,
+            age_hours: log.get(field::AGE)?,
+            size_kb: log.get(field::SIZE)?,
+            strict: log.get(field::STRICT)?,
         },
     })
 }
