@@ -1,0 +1,44 @@
+name: midi probe
+
+# Throwaway: reports whether the Linux runner can host the ALSA sequencer
+# that a virtual MIDI port test needs. Not for merging.
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kernel and sound devices before
+        run: |
+          echo "kernel: $(uname -r)"
+          ls -la /dev/snd 2>&1
+          lsmod | grep -E '^snd' || echo "no snd modules loaded"
+          find /lib/modules/"$(uname -r)" -name 'snd-seq*' -o -name 'snd-virmidi*' | head
+      - name: Load the sequencer as shipped
+        run: |
+          if ! sudo modprobe snd-seq; then
+            echo "::warning title=midi probe::modprobe snd-seq failed with the shipped modules"
+          fi
+          ls -la /dev/snd 2>&1
+      - name: Load it from linux-modules-extra
+        run: |
+          if ! sudo apt-get install -y "linux-modules-extra-$(uname -r)"; then
+            echo "::warning title=midi probe::no linux-modules-extra for $(uname -r)"
+            exit 0
+          fi
+          if ! sudo modprobe snd-seq; then
+            echo "::warning title=midi probe::modprobe snd-seq failed after linux-modules-extra"
+          fi
+          if ! sudo modprobe snd-virmidi; then
+            echo "::warning title=midi probe::modprobe snd-virmidi failed"
+          fi
+          ls -la /dev/snd 2>&1
+          if [ -e /dev/snd/seq ]; then
+            echo "::notice title=midi probe::/dev/snd/seq present"
+          else
+            echo "::warning title=midi probe::/dev/snd/seq absent"
+          fi
