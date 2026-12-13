@@ -18,23 +18,16 @@ Every file synth runs, scenes, `config.lua`, and the files here, sees `synth` as
 
 A file synth plays returns `synth.scene({…})`: the tempo, the sequences it plays (`play`), and the scene's `input`, `tuning`, and `filter`.
 
-Build an instrument once; it plays its notes:
+Build an instrument once; it plays its notes, here a ii-V-I in C:
 
 ```lua
-custom = synth.instrument({...})
+local custom = synth.instrument({...})
 custom:note(60)
-```
 
-A chord:
-
-```lua
-custom:notes({ 60, 63, 67 })
-```
-
-A chain of patterns:
-
-```lua
-chain = { riff, riff, fill }
+local ii = { custom:notes({ 62, 65, 69, 72 }) } -- Dm7
+local V = { custom:notes({ 55, 59, 62, 65 }) } -- G7
+local I = { custom:notes({ 60, 64, 67, 71 }) } -- Cmaj7
+synth.sequence({ chain = { ii, V, I } })
 ```
 
 Reports label an instrument by its `name`, else its custom file, else its line.

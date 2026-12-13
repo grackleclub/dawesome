@@ -8,7 +8,7 @@ return {
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
 		"instruments_warn",
-		32,
+		1024,
 		"integer",
 		"warn when a scene builds more instruments than this (e.g. built inside a loop)",
 	},

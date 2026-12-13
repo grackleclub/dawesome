@@ -213,8 +213,8 @@ impl Played {
     }
 }
 
-/// What reports call an instrument: its `name`, else the custom file it
-/// came from, else the line that built it.
+/// An instrument's label in reports: its `name`, else its custom file,
+/// else the line that built it.
 fn label(name: Option<String>, at: Option<&str>, custom: Option<&Path>) -> String {
     if let Some(name) = name {
         return name;
