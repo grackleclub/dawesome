@@ -15,7 +15,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`scene.lua`](./scene.lua) | `synth.scene`: a complete scene: tempo, sequences, input, tuning, filter |
 | [`instrument.lua`](./instrument.lua) | `synth.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `synth.input`: keyboard, midi, and audio |
-| [`input/connect.lua`](./input/connect.lua) | `:connect` for every input; internal, not on `synth` |
+| [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
 | [`input/midi.lua`](./input/midi.lua) | `synth.input.midi`: a MIDI device's notes, by `device` and `channel`; `pads:connect(drums)` |
 | [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input |
