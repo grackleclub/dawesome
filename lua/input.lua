@@ -1,6 +1,7 @@
--- Every note source a scene can play from, one module each.
+-- Inputs: keyboard, audio.
 ---@class synth.input
 local input = {
+	audio = require("synth.input.audio"),
 	keyboard = require("synth.input.keyboard"),
 }
 

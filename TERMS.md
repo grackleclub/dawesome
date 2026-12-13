@@ -67,6 +67,8 @@
 | ---  | ---  | ---        |
 | scene | `synth.scene` | what one lua file returns, and its baked result: tempo, the sequences it plays, instruments, timeline, keymap |
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
+| `input.*` | | inputs, e.g. `input.keyboard`, `input.audio` |
+| `output.*` | | outputs, e.g. `output.audio` |
 | instrument | `synth.instrument` | lua-defined sound: one waveform, one envelope, baked once; each call is a new one, with its own voices |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
 | chord | `instrument:notes` | notes of one instrument started together |

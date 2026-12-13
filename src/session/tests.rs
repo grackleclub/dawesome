@@ -242,3 +242,52 @@ fn the_glance_shows_what_a_key_changed() {
     send(&mut model, key('?', false));
     assert!(model.glance().help);
 }
+
+fn config(channel: usize) -> Config {
+    let mut config = crate::script::config_defaults();
+    config.input.audio.channel = channel;
+    config
+}
+
+fn streams() -> Vec<Stream> {
+    let (_, tee) = audio::tee(4, 2);
+    vec![
+        Stream::new("output.audio", 48_000.0, tee),
+        Stream::missing("input.audio", 48_000.0),
+    ]
+}
+
+#[test]
+fn a_missing_input_audio_can_still_be_the_source() {
+    let mut config = config(0);
+    config.tui.source_stream = StreamName::InputAudio;
+    config.tui.source_channel = 2;
+    let selection = selection(&config, &streams()).unwrap();
+    assert_eq!(
+        selection,
+        Selection {
+            stream: 1,
+            pick: Pick::Mix
+        }
+    );
+}
+
+#[test]
+fn the_input_audio_meter_reads_its_channel_or_the_loudest() {
+    assert_eq!(meter_channel(&config(0), Some(2)).unwrap(), Channel::All);
+    assert_eq!(meter_channel(&config(2), Some(2)).unwrap(), Channel::One(1));
+}
+
+#[test]
+fn a_meter_channel_input_audio_lacks_is_named() {
+    let error = meter_channel(&config(3), Some(2)).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "config.lua input.audio: channel 3, but input.audio has 2"
+    );
+}
+
+#[test]
+fn with_no_input_audio_any_meter_channel_plays() {
+    assert_eq!(meter_channel(&config(3), None).unwrap(), Channel::All);
+}

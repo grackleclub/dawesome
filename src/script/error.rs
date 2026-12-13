@@ -212,6 +212,25 @@ pub enum Error {
     #[error("{name}: rebuilt from the template, it would not load the same")]
     ConfigRebuild { name: String },
 
+    /// A file from a newer synth, which this one does not read or rewrite.
+    #[error("config.lua is from synth {file}; this is {running}: run synth update")]
+    ConfigNewer { file: String, running: String },
+
+    /// An older file that fails even once migrated.
+    #[error("{name} is out of date; `synth config` rebuilds it")]
+    ConfigOutdated {
+        name: String,
+        #[source]
+        source: Box<Error>,
+    },
+
+    /// An entry in the built-in list of config changes that cannot apply.
+    #[error("config/migrations.lua {release}: {reason}")]
+    Migration {
+        release: String,
+        reason: &'static str,
+    },
+
     /// Two settings each in bounds, but in the wrong order.
     #[error(
         "{what}: `{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`"
@@ -238,7 +257,7 @@ pub enum Error {
     #[error("config.lua tui spectrum: `size` is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("config.lua tui source: `stream` is {stream:?}; must be one of {expected}")]
+    #[error("config.lua tui source: `stream` is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
     #[error("{what} is not callable")]

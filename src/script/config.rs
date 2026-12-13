@@ -9,7 +9,9 @@ use std::time::Duration;
 use super::Error;
 
 use super::field;
-use crate::spec::{Budget, Config, LogConfig, StreamName, TuiConfig};
+use crate::spec::{
+    Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
+};
 
 /// `config.lua` under the config directory.
 const FILE: [&str; 2] = ["synth", "config.lua"];
@@ -124,19 +126,23 @@ fn template_for(dirs: &Dirs) -> Result<String, Error> {
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, and the template's `version`. Fails rather
-/// than return a file that would load differently.
+/// in place of the default, carried through every rename since its
+/// `version`, and the template's `version`. Fails rather than return a
+/// file that would load differently from the renamed values.
 pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     rebuild_for(source, name, &Dirs::current())
 }
 
 fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     let lua = lua()?;
-    let mut set = write::values(&lua, &table(&lua, source, name)?, name)?;
+    let user = run(&lua, source, name)?;
+    let since = since(&user, name)?;
+    migrated(&lua, &user, since.as_ref())?;
+    let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
     let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
-    let loaded = |source: &str| resolve(Some((source, name)));
-    if outdated_in(&rebuilt, name)? || loaded(&rebuilt)? != loaded(source)? {
+    let loaded = resolve(Some((&rebuilt, name)))?;
+    if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
         return Err(Error::ConfigRebuild {
             name: name.to_string(),
         });
@@ -161,8 +167,15 @@ fn fill(source: &str, dirs: &Dirs) -> String {
 
 /// Reads `config.lua` from the user's config directory over the defaults.
 /// A missing file, or no directory to look in, is the defaults alone.
+/// A file older than the built-in `version` is carried through the
+/// changes since in memory first, so it loads until `synth config`
+/// rebuilds it.
 pub fn config() -> Result<Config, Error> {
-    let user = match config_path() {
+    config_in(&Dirs::current())
+}
+
+fn config_in(dirs: &Dirs) -> Result<Config, Error> {
+    let user = match dirs.config().map(|dir| under(dir, &FILE)) {
         Some(path) => read(&path)?.map(|source| (source, path.display().to_string())),
         None => None,
     };
@@ -186,12 +199,17 @@ pub fn outdated() -> Result<bool, Error> {
 
 fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
     let lua = lua()?;
-    let built_in = version(&built_in(&lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
+    let since = since(&run(&lua, source, name)?, name)?;
+    older(&lua, since.as_ref())
+}
+
+/// Whether a file naming `since` is older than the built-in `version`.
+fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error> {
+    let built_in = version(&built_in(lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
         what: write::OPTIONS_NAME.to_string(),
         field: field::VERSION,
     })?;
-    let user = version(&table(&lua, source, name)?, name)?;
-    Ok(user.is_none_or(|user| user < built_in))
+    Ok(since.is_none_or(|since| *since < built_in))
 }
 
 /// Where `config` looks, whether or not a file is there:
@@ -264,13 +282,37 @@ fn lua() -> Result<mlua::Lua, Error> {
 
 fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     let lua = lua()?;
-    let base = built_in(&lua)?;
-    if let Some((source, name)) = user {
-        let over = table(&lua, source, name)?;
-        version(&over, name)?;
-        overlay(&base, &over)?;
+    let Some((source, name)) = user else {
+        return settings(&lua, &built_in(&lua)?);
+    };
+    let over = run(&lua, source, name)?;
+    let since = since(&over, name)?;
+    let loaded = migrated(&lua, &over, since.as_ref()).and_then(|()| overlaid(&lua, &over));
+    match loaded {
+        Err(error) if older(&lua, since.as_ref())? => Err(Error::ConfigOutdated {
+            name: name.to_string(),
+            source: Box::new(error),
+        }),
+        loaded => loaded,
     }
-    settings(&base)
+}
+
+/// Carries a user's run file through the changes since `since`, then
+/// checks it, so an older file loads as its rebuild would.
+fn migrated(
+    lua: &mlua::Lua,
+    table: &mlua::Table,
+    since: Option<&semver::Version>,
+) -> Result<(), Error> {
+    migrate::apply(lua, &migrate::list(lua)?, table, since)?;
+    check(table)
+}
+
+/// The defaults with `over`, a checked user table, laid over them.
+fn overlaid(lua: &mlua::Lua, over: &mlua::Table) -> Result<Config, Error> {
+    let base = built_in(lua)?;
+    overlay(&base, over)?;
+    settings(lua, &base)
 }
 
 /// Every option at its default, checked as a user's file is.
@@ -302,10 +344,29 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
     }
 }
 
-/// Runs a config file and checks the table it returns. Every field is
-/// optional here, so a user's file is checked on its own terms and names
-/// its own mistakes.
-fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
+/// The `version` a user's run file names. A version that will not read
+/// fails as the schema names it, when the schema does. A file from a newer
+/// synth fails before any field is checked: its fields may mean what this
+/// release cannot know.
+fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
+    let since = version(table, name).or_else(|error| {
+        check(table)?;
+        Err(error)
+    })?;
+    let running = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("Cargo's version");
+    match since {
+        Some(file) if file > running => Err(Error::ConfigNewer {
+            file: file.to_string(),
+            running: running.to_string(),
+        }),
+        since => Ok(since),
+    }
+}
+
+/// Runs a config file for the table it returns, unchecked: an older file
+/// is checked once migrated. Every field is optional, so a user's file is
+/// checked on its own terms and names its own mistakes.
+fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
         .map_err(|source| Error::Run {
@@ -318,12 +379,17 @@ fn table(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error
             got: returned.type_name(),
         });
     };
-    check(&table)?;
     Ok(table)
 }
 
 fn check(table: &mlua::Table) -> Result<(), Error> {
     super::schema::CONFIG.check(table, None)?;
+    if let Some(input) = table.get::<Option<mlua::Table>>(field::INPUT)? {
+        super::schema::CONFIG_INPUT.check(&input, None)?;
+        if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
+            super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
+        }
+    }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
@@ -359,7 +425,9 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
         match (base.get::<mlua::Value>(key.clone())?, value) {
-            (mlua::Value::Table(inner), mlua::Value::Table(value)) => overlay(&inner, &value)?,
+            (mlua::Value::Table(inner), mlua::Value::Table(value)) if write::nested(&inner) => {
+                overlay(&inner, &value)?;
+            }
             (_, value) => base.set(key, value)?,
         }
     }
@@ -427,17 +495,27 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-fn stream(name: &str) -> Result<StreamName, Error> {
-    StreamName::ALL
-        .into_iter()
-        .find(|stream| stream.name() == name)
-        .ok_or_else(|| Error::UnknownStream {
-            stream: name.to_string(),
-            expected: StreamName::ALL.map(StreamName::name).join(", "),
-        })
+/// The stream whose constant on `synth` is `value`, the very table.
+fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
+    let constant = |stream: StreamName| format!("synth.{}", stream.name());
+    for stream in StreamName::ALL {
+        let named: mlua::Value =
+            super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
+                .and_then(mlua::chunk::Chunk::eval)?;
+        if named == *value {
+            return Ok(stream);
+        }
+    }
+    Err(Error::UnknownStream {
+        stream: match value {
+            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
+            other => super::schema::shown(other),
+        },
+        expected: StreamName::ALL.map(constant).join(", "),
+    })
 }
 
-fn settings(table: &mlua::Table) -> Result<Config, Error> {
+fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
     let ms = |key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(tui.get::<f64>(key)? / 1000.0))
@@ -447,6 +525,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
     // a frame rate is better higher, so its danger comes below its warn
     let fps: mlua::Table = tui.get(field::METER_FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
+    let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -472,6 +551,11 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
                 .unwrap_or_default(),
             &Dirs::current(),
         )?,
+        input: InputConfig {
+            audio: InputAudioConfig {
+                channel: input_audio.get(field::CHANNEL)?,
+            },
+        },
         tui: TuiConfig {
             poll: ms(field::POLL)?,
             meter_hold: ms(field::METER_HOLD)?,
@@ -490,7 +574,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
                 danger: fps_danger as f32,
             },
             faults: tui.get(field::FAULTS)?,
-            source_stream: stream(&source.get::<String>(field::STREAM)?)?,
+            source_stream: stream(lua, &source.get(field::STREAM)?)?,
             source_channel: source.get(field::CHANNEL)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
@@ -506,6 +590,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod luarc;
+mod migrate;
 #[cfg(test)]
 mod tests;
 mod write;

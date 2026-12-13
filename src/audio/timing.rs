@@ -46,7 +46,7 @@ pub struct Recorder {
 
 /// Rings for `stamps` stamps, which should match the event ring, and
 /// `records` records. Returns the stamp producer, the recorder for
-/// [`super::stream`], and the record consumer.
+/// [`crate::output::audio::stream`], and the record consumer.
 pub fn timing(
     stamps: usize,
     records: usize,
@@ -64,7 +64,7 @@ impl Recorder {
     /// Pairs `events` stamps with the live events just applied by a
     /// callback that began at `start`, whose output latency is `output`.
     /// Returns the records with no room in the ring.
-    pub(super) fn applied(&mut self, events: u32, start: Instant, output: Duration) -> u64 {
+    pub(crate) fn applied(&mut self, events: u32, start: Instant, output: Duration) -> u64 {
         let mut dropped = 0;
         for _ in 0..events {
             // popped even when its record cannot be pushed, so the next
@@ -86,7 +86,7 @@ impl Recorder {
     }
 
     /// Returns 1 when the ring had no room for it.
-    pub(super) fn output(&mut self, latency: Duration) -> u64 {
+    pub(crate) fn output(&mut self, latency: Duration) -> u64 {
         u64::from(self.records.push(Record::Output(latency)).is_err())
     }
 }

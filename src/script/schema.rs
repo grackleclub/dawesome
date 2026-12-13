@@ -19,6 +19,9 @@ enum Ty {
     Osc,
     /// a `synth.lfo`, whose stamp the structure walk checks
     Lfo,
+    /// one of a fixed set of constants on `synth`, which the loader matches
+    /// by identity and names when it does not
+    Constant,
 }
 
 impl Ty {
@@ -31,6 +34,7 @@ impl Ty {
             Self::Text => "a string",
             Self::Osc => "a synth.osc({…})",
             Self::Lfo => "a synth.lfo({…})",
+            Self::Constant => "a constant on synth",
         }
     }
 }
@@ -138,8 +142,23 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
         // "" is the default folder; anything else is checked when resolved
         optional(field::CUSTOM_DIR, Ty::Text, Bound::Any),
+        optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_INPUT: Schema = Schema {
+    what: "config.lua input",
+    fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
+    what: "config.lua input.audio",
+    fields: &[
+        // 0 is every channel; the device's channel count is checked when
+        // it opens
+        optional(field::CHANNEL, Ty::Integer, Bound::Between(0.0, 64.0)),
     ],
 };
 
@@ -181,7 +200,7 @@ pub(super) const CONFIG_SOURCE: Schema = Schema {
     what: "config.lua tui source",
     fields: &[
         // a name, checked against the streams once read
-        optional(field::STREAM, Ty::Text, Bound::Any),
+        optional(field::STREAM, Ty::Constant, Bound::Any),
         // 0 is the mix; the device's channel count is checked when it opens
         optional(field::CHANNEL, Ty::Integer, Bound::Between(0.0, 64.0)),
         // ms; one ring per stream, allocated when the session opens and
@@ -385,7 +404,8 @@ impl Schema {
                 (mlua::Value::Function(_), Ty::Function)
                 | (mlua::Value::Table(_), Ty::Table)
                 | (mlua::Value::String(_), Ty::Text)
-                | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo) => None,
+                | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo)
+                | (_, Ty::Constant) => None,
                 (_, ty) => {
                     return Err(Error::WrongType {
                         what,
@@ -411,7 +431,7 @@ impl Schema {
 }
 
 /// A value as an error message shows it: numbers as written, others by type.
-fn shown(value: &mlua::Value) -> String {
+pub(super) fn shown(value: &mlua::Value) -> String {
     match value {
         mlua::Value::Integer(n) => n.to_string(),
         mlua::Value::Number(n) => n.to_string(),

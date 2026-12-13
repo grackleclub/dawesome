@@ -14,14 +14,18 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz, equal temperament by default |
 | [`scene.lua`](./scene.lua) | `synth.scene`: what a file returns; tempo, the sequences it plays, input, tuning, filter |
 | [`instrument.lua`](./instrument.lua) | `synth.instrument`, and the notes it plays: `lead:note(60)`, `lead:notes({…})` |
-| [`input.lua`](./input.lua) | `synth.input`: every note source, listed in a scene's `input` |
+| [`input.lua`](./input.lua) | `synth.input`: inputs: keyboard, audio; note sources are listed in a scene's `input` |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
+| [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input |
+| [`output.lua`](./output.lua) | `synth.output`: outputs: audio |
+| [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: hardware device output |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | steps, or patterns in a chain, resolved to the notes each step starts |
 | [`default.lua`](./default.lua) | what plays when no file is given |
 | [`example.lua`](./example.lua) | test validator and example |
 | [`loading.lua`](./loading.lua) | runs a required file so a value it returns is placed in that file |
 | [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; from which `synth config` builds LuaLS defs and file |
+| [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth config` |
 | [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
 
 ## terms
@@ -29,4 +33,5 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | term | type | definition |
 | ---  | ---  | ---        |
 | cycle | `[]f32` | one wavetable waveform, baked `TABLE_SIZE` points long; `waveforms` gives one cycle each |
+| constant | table | a fixed choice: a value on `synth`, never a string: `stream = synth.output.audio` |
 | `repeats` | | what a sequence does: its note events play again; a clip loops instead |

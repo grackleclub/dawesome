@@ -74,6 +74,13 @@ pub fn config(path: Option<&std::path::Path>, config: &Config) {
                     None => "none (no HOME)".to_string(),
                 },
             ),
+            (
+                "input.audio meter",
+                match config.input.audio.channel {
+                    0 => "loudest channel".to_string(),
+                    n => format!("channel {n}"),
+                },
+            ),
             ("tui poll", ms(tui.poll)),
             ("meter hold", ms(tui.meter_hold)),
             ("meter fall", ms(tui.meter_fall)),
@@ -301,7 +308,9 @@ pub fn stats(snap: &Snapshot) -> String {
         output_tee_dropped: _,
         timing_dropped: _,
         input_errors: _,
+        input_audio_tee_dropped: _,
         peak,
+        input_audio_peak: _,
         budget_us,
         buffer_frames,
         output_us,
