@@ -1,0 +1,203 @@
+use super::*;
+
+fn source(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiSource {
+    MidiSource {
+        device,
+        channel,
+        instruments: instruments.to_vec(),
+    }
+}
+
+fn named(name: &str) -> Device {
+    Device::Named(name.to_string())
+}
+
+/// The events `message` makes over `routes`.
+fn events(routes: &Routes, message: &[u8]) -> Vec<Event> {
+    let mut out = Vec::new();
+    routes.events(message, |event| out.push(event));
+    out
+}
+
+/// One source on every channel, connected to instrument 0.
+fn every_channel() -> Routes {
+    Routes(vec![Route {
+        channel: None,
+        instruments: vec![0],
+    }])
+}
+
+#[test]
+fn a_note_on_plays_at_the_controllers_velocity() {
+    assert_eq!(
+        events(&every_channel(), &[0x90, 60, 37]),
+        vec![Event::NoteOn {
+            instrument: 0,
+            note: 60,
+            velocity: 37,
+        }]
+    );
+}
+
+#[test]
+fn a_note_off_ends_the_note() {
+    let off = Event::NoteOff {
+        instrument: 0,
+        note: 60,
+    };
+    assert_eq!(events(&every_channel(), &[0x80, 60, 64]), vec![off]);
+    // velocity 0 is MIDI's note-off spelled as a note-on
+    assert_eq!(events(&every_channel(), &[0x90, 60, 0]), vec![off]);
+}
+
+#[test]
+fn a_channel_takes_only_its_own_notes() {
+    let routes = Routes(vec![
+        Route {
+            channel: Some(10),
+            instruments: vec![1],
+        },
+        Route {
+            channel: Some(1),
+            instruments: vec![0],
+        },
+    ]);
+    let on = |instrument| Event::NoteOn {
+        instrument,
+        note: 36,
+        velocity: 100,
+    };
+    assert_eq!(events(&routes, &[0x99, 36, 100]), vec![on(1)]);
+    assert_eq!(events(&routes, &[0x90, 36, 100]), vec![on(0)]);
+    assert_eq!(events(&routes, &[0x92, 36, 100]), vec![]);
+}
+
+#[test]
+fn each_connected_instrument_plays_the_note() {
+    let routes = Routes(vec![Route {
+        channel: None,
+        instruments: vec![2, 0],
+    }]);
+    let off = |instrument| Event::NoteOff {
+        instrument,
+        note: 60,
+    };
+    assert_eq!(events(&routes, &[0x8F, 60, 0]), vec![off(2), off(0)]);
+}
+
+#[test]
+fn other_messages_play_nothing() {
+    for message in [
+        &[0xFE][..],         // active sensing
+        &[0xF8],             // clock
+        &[0xB0, 123, 0],     // all notes off, not yet handled
+        &[0xE0, 0, 64],      // pitch bend
+        &[0xC0, 5],          // program change
+        &[0x90, 60],         // cut short
+        &[0x90, 0x80, 100],  // a status byte where a note should be
+        &[0x90, 60, 100, 0], // too long
+    ] {
+        assert_eq!(events(&every_channel(), message), vec![], "{message:02X?}");
+    }
+}
+
+#[test]
+fn auto_skips_pass_through_ports() {
+    let names = [
+        "Midi Through:Midi Through Port-0 14:0",
+        "Launchkey Mini:Launchkey Mini MIDI 1 20:0",
+    ];
+    assert_eq!(pick(&names, &Device::Auto), Some(1));
+    assert_eq!(pick(&names[..1], &Device::Auto), None);
+    assert_eq!(pick::<&str>(&[], &Device::Auto), None);
+}
+
+#[test]
+fn a_name_picks_the_first_port_holding_it() {
+    let names = [
+        "Midi Through:Midi Through Port-0 14:0",
+        "Launchkey Mini:Launchkey Mini MIDI 1 20:0",
+        "Launchkey Mini:Launchkey Mini MIDI 2 20:1",
+        "Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 24:0",
+    ];
+    assert_eq!(pick(&names, &named("Arturia KeyStep 32")), Some(3));
+    assert_eq!(pick(&names, &named("Launchkey Mini")), Some(1));
+    assert_eq!(pick(&names, &named("MIDI 2")), Some(2));
+    assert_eq!(pick(&names, &named("Keystep")), None);
+}
+
+fn names() -> Result<Vec<String>, String> {
+    Ok(vec![
+        "Midi Through:Midi Through Port-0 14:0".to_string(),
+        "KeyStep:KeyStep MIDI 1 20:0".to_string(),
+    ])
+}
+
+#[test]
+fn sources_on_one_device_share_one_port() {
+    let plan = Plan::new(
+        names(),
+        &[
+            source(Device::Auto, Some(2), &[0]),
+            source(named("KeyStep"), Some(10), &[1]),
+        ],
+    );
+    assert_eq!(
+        plan.ports,
+        vec![Port {
+            name: "KeyStep:KeyStep MIDI 1 20:0".to_string(),
+            routes: Routes(vec![
+                Route {
+                    channel: Some(2),
+                    instruments: vec![0],
+                },
+                Route {
+                    channel: Some(10),
+                    instruments: vec![1],
+                },
+            ]),
+        }]
+    );
+    assert_eq!(
+        plan.statuses(&[Ok(())]),
+        vec![Status::Open("KeyStep:KeyStep MIDI 1 20:0".to_string())]
+    );
+}
+
+#[test]
+fn auto_finding_no_controller_says_nothing() {
+    let only_through = Ok(vec!["Midi Through:Midi Through Port-0 14:0".to_string()]);
+    let plan = Plan::new(only_through, &[source(Device::Auto, None, &[0])]);
+    assert_eq!(plan.ports, vec![]);
+    assert_eq!(plan.statuses(&[]), vec![]);
+}
+
+#[test]
+fn a_device_not_found_opens_nothing_and_says_so() {
+    let plan = Plan::new(
+        names(),
+        &[
+            source(named("Launchkey"), None, &[0]),
+            source(named("KeyStep"), None, &[0]),
+        ],
+    );
+    assert_eq!(plan.ports.len(), 1);
+    let statuses = plan.statuses(&[Err("busy".to_string())]);
+    assert_eq!(
+        statuses.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        ["midi: Launchkey not found", "midi: busy"]
+    );
+}
+
+#[test]
+fn no_midi_system_opens_nothing() {
+    let plan = Plan::new(
+        Err("no ALSA".to_string()),
+        &[source(Device::Auto, None, &[0])],
+    );
+    assert_eq!(plan.ports, vec![]);
+    assert_eq!(
+        plan.statuses(&[]),
+        vec![Status::Failed("no ALSA".to_string())]
+    );
+}

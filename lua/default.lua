@@ -20,11 +20,14 @@ local keys = synth.input.keyboard({
 })
 keys:connect(tri)
 
+local midi = synth.input.midi() -- first controller found, every channel
+midi:connect(tri)
+
 return synth.scene({
 	tuning = synth.tuning.equal({
 		reference_hz = 440,
 		reference_note = 69,
 		tones = 12,
 	}),
-	input = { keys },
+	input = { keys, midi },
 })

@@ -1,11 +1,9 @@
--- Inputs: keyboard, audio.
+-- Inputs: keyboard, midi, audio.
 ---@class synth.input
 local input = {
 	audio = require("synth.input.audio"),
 	keyboard = require("synth.input.keyboard"),
+	midi = require("synth.input.midi"),
 }
-
--- A scene's `input` entry: a note source, such as the keyboard.
----@alias synth.Source synth.Keyboard
 
 return input

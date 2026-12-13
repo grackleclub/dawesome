@@ -92,6 +92,7 @@ pub fn config(path: Option<&std::path::Path>, config: &Config) {
                 format!("{} to {} ms", tui.latency_floor_ms, tui.latency_ceil_ms),
             ),
             ("latency input", budget(tui.input_budget)),
+            ("latency midi", budget(tui.midi_budget)),
             ("latency render", budget(tui.render_budget)),
             ("latency output", budget(tui.output_budget)),
             ("latency total", budget(tui.total_budget)),

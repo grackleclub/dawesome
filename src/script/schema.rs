@@ -244,6 +244,7 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
         optional(field::FLOOR, Ty::Number, Bound::Above(0.0)),
         optional(field::CEIL, Ty::Number, Bound::Above(0.0)),
         optional(field::INPUT, Ty::Table, Bound::Any),
+        optional(field::MIDI, Ty::Table, Bound::Any),
         optional(field::RENDER, Ty::Table, Bound::Any),
         optional(field::OUTPUT, Ty::Table, Bound::Any),
         optional(field::TOTAL, Ty::Table, Bound::Any),
@@ -288,6 +289,23 @@ pub(super) const KEYBOARD: Schema = Schema {
         field(field::OCTAVE_LOW, Ty::Integer, Bound::Between(0.0, 10.0)),
         field(field::OCTAVE_HIGH, Ty::Integer, Bound::Between(0.0, 10.0)),
     ],
+};
+
+pub(super) const MIDI: Schema = Schema {
+    what: "midi",
+    fields: &[
+        // its kind is checked by the structure walk
+        field(field::DEVICE, Ty::Table, Bound::Any),
+        // MIDI's own 16, as its players number them
+        optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
+    ],
+};
+
+/// A `synth.input.midi.device({ name })`; `device.auto` is known by
+/// identity and never checked here.
+pub(super) const DEVICE: Schema = Schema {
+    what: "device",
+    fields: &[field(field::NAME, Ty::Text, Bound::Any)],
 };
 
 /// The table `synth.sequence` builds, not the one a scene passes it: the

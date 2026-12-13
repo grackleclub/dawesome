@@ -574,6 +574,50 @@ fn connecting_twice_layers_both() {
 }
 
 #[test]
+fn midi_sources_keep_their_device_channel_and_connections() {
+    use crate::spec::{Device, MidiSource};
+    let source = r#"
+        local a, b = synth.instrument({}), synth.instrument({})
+        local keys = synth.input.keyboard({})
+        local lower = synth.input.midi({
+            device = synth.input.midi.device({ name = "KeyStep" }),
+            channel = 2,
+        })
+        local pads = synth.input.midi({ channel = 10 })
+        local all = synth.input.midi()
+        keys:connect(a)
+        lower:connect(b)
+        pads:connect(a)
+        pads:connect(b)
+        all:connect(b)
+        return synth.scene({ input = { lower, keys, pads, all } })
+    "#;
+    let scene = load_source(source, "test", 48000).unwrap();
+    assert_eq!(scene.keymap.instruments, vec![0]);
+    assert_eq!(
+        scene.midi,
+        vec![
+            MidiSource {
+                device: Device::Named("KeyStep".to_string()),
+                channel: Some(2),
+                instruments: vec![1],
+            },
+            MidiSource {
+                device: Device::Auto,
+                channel: Some(10),
+                instruments: vec![0, 1],
+            },
+            MidiSource {
+                device: Device::Auto,
+                channel: None,
+                instruments: vec![1],
+            },
+        ]
+    );
+    assert!(scene.clean());
+}
+
+#[test]
 fn a_scene_with_no_input_plays_no_keys_but_keeps_its_controls() {
     let scene = one_instrument(10, 48000);
     assert!(scene.keymap.notes.is_empty());
@@ -1222,10 +1266,10 @@ fn the_root_reexports_every_module() {
     let lua = mlua::Lua::new();
     lua_register(&lua, None, None).unwrap();
 
-    // the constructors' helper is theirs, not a scene's
+    // the constructors' helpers are theirs, not a scene's
     for (name, _) in MODULES
         .iter()
-        .filter(|(name, _)| *name != module::CONSTRUCT)
+        .filter(|(name, _)| ![module::CONSTRUCT, module::SOURCE].contains(name))
     {
         let Some(short) = name.strip_prefix("synth.") else {
             continue;
@@ -1282,6 +1326,16 @@ fn the_default_scene_loads_clean() {
     let scene = load_default(48000, None, warn()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
+    // plays from any controller plugged in
+    use crate::spec::{Device, MidiSource};
+    assert_eq!(
+        scene.midi,
+        vec![MidiSource {
+            device: Device::Auto,
+            channel: None,
+            instruments: vec![0],
+        }]
+    );
 }
 
 /// Calls a constructor module, which is a table with `__call`, as Lua would.
