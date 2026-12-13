@@ -12,6 +12,6 @@
 
 pub mod audio;
 pub(crate) mod keyboard;
-pub(crate) mod midi;
+pub mod midi;
 
 pub use keyboard::Gating;

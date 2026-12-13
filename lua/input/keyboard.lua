@@ -1,5 +1,5 @@
 local construct = require("synth.construct")
-local source = require("synth.input.source")
+local input = require("synth.input.connect")
 
 local defaults, override -- defined below
 
@@ -10,7 +10,7 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
 local keyboard = setmetatable({}, {
 	__call = function(_, opts)
-		return source(override(construct("keyboard", site(), opts, defaults)))
+		return input(override(construct("keyboard", site(), opts, defaults)))
 	end,
 })
 
@@ -261,7 +261,7 @@ override = function(out)
 	return out
 end
 
--- A note source played on the computer keyboard.
----@class synth.Keyboard: synth.KeyboardOpts, synth.Source
+-- An input played on the computer keyboard.
+---@class synth.Keyboard: synth.KeyboardOpts, synth.Input
 
 return keyboard

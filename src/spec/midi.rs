@@ -1,4 +1,4 @@
-/// Which device a MIDI source listens to.
+/// A MIDI input's device: auto, or one by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Device {
     /// the first device that is not a system pass-through
@@ -17,9 +17,9 @@ impl Device {
     }
 }
 
-/// One `synth.input.midi` source, with connections baked to instrument indices.
+/// One `synth.input.midi` input, with connections baked to instrument indices.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct MidiSource {
+pub(crate) struct MidiInput {
     pub device: Device,
     /// 1 to 16; `None` takes every channel
     pub channel: Option<u8>,

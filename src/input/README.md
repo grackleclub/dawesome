@@ -21,7 +21,7 @@ flowchart LR
 
 ## layouts
 
-[`lua/input/keyboard.lua`](../../lua/input/keyboard.lua) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys, as [`custom/keyboards/example.lua`](../../lua/custom/keyboards/example.lua) shows.
+[`lua/input/keyboard.lua`](../../lua/input/keyboard.lua) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys, as [`custom/keyboards/qwerty.lua`](../../lua/custom/keyboards/qwerty.lua) shows.
 
 ## gating
 
@@ -34,7 +34,7 @@ How a note ends depends on whether the terminal reports key release. `synth doct
 
 ## midi
 
-[`lua/input/midi.lua`](../../lua/input/midi.lua) builds a source; a scene lists it in `input` and wires it with `:connect`.
+[`lua/input/midi.lua`](../../lua/input/midi.lua) builds an input; a scene lists it in `input` and wires it with `:connect`.
 
 ```lua
 local pads = synth.input.midi({ channel = 10 }) -- device defaults to synth.input.midi.device.auto
@@ -43,7 +43,7 @@ pads:connect(drums)
 
 | option | default | meaning |
 | --- | --- | --- |
-| `device` | `synth.input.midi.device.auto` | `auto` opens the first port that is not a system pass-through such as Linux's `Midi Through`; `synth.input.midi.device({ name = "…" })` opens the first port whose name holds that name |
+| `device` | `synth.input.midi.device.auto` | `auto` opens every port of the first device that is not a system pass-through such as Linux's `Midi Through`; `synth.input.midi.device({ name = "…" })` opens every port whose name holds that name |
 | `channel` | every channel | 1 to 16 |
 
-Sources on the same device share one open port, with one ring into the audio callback per port. A device not found at start is not an error: the other inputs play on. A named device that is missing shows `midi: {device} not found` on the status line; `auto` with no controller shows nothing, so the default scene, which lists an `auto` source beside the keyboard, is quiet without one. A found device shows `midi {port}`. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.
+A device opens every port it has, once however many inputs name it, and each port has its own buffer ring into the audio callback. A missing device is not an error: the other inputs play on. A missing named device shows `midi: {device} not found` on the status line; a missing `auto` shows nothing, so the default scene, which lists an `auto` input beside the keyboard, is quiet without a controller. A found device shows `midi {device}`. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.

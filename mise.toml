@@ -29,12 +29,14 @@ run = "cargo run --quiet -- log"
 # optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
 
 [tasks.play]
-description = "play the example scene, logging to stderr; --release builds optimized"
+description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
+depends = ["scene:config"]
 # synth always logs faults to ${XDG_STATE_HOME:-$HOME/.local/state}/synth/log.jsonl;
 # RUST_LOG adds the rest
 env = { RUST_LOG = "synth=debug" }
-run = 'cargo run ${usage_release:+--release} -- play lua/example.lua'
+# the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && XDG_CONFIG_HOME="$PWD/target/scene/config" "target/$profile/synth" play lua/custom/lick.lua'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -68,8 +70,10 @@ wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "lint example.lua; nonzero exit on warnings"
-run = "cargo run -- check lua/example.lua || { echo '::error file=lua/example.lua,title=test:example::synth check found warnings'; exit 1; }"
+description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
+depends = ["scene:config"]
+# the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
+run = "cargo build && XDG_CONFIG_HOME=\"$PWD/target/scene/config\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
 
 
 ### LINT ###

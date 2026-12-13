@@ -1,5 +1,5 @@
 -- An effect of your own. A scene uses it with
---   return synth.scene({ filter = require("effects.example") })
+--   return synth.scene({ filter = synth.custom.effects.lowpass })
 
 return synth.filter.lowpass({
 	cutoff = 1200, -- Hz

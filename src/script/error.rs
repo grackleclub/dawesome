@@ -178,6 +178,17 @@ pub enum Error {
     #[error(transparent)]
     Freqs(#[from] crate::spec::FreqsError),
 
+    #[error(
+        "no file {name}, and no scene {name} in {}; have {}",
+        custom.display(),
+        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
+    )]
+    NoScene {
+        name: String,
+        custom: std::path::PathBuf,
+        have: Vec<String>,
+    },
+
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {
@@ -358,7 +369,7 @@ fn constructor(kind: &str) -> String {
     match kind {
         // filters have one constructor per type
         "filter" => "synth.filter.lowpass({…}) or another synth.filter constructor".to_string(),
-        "source" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
+        "input" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
         "keyboard" | "midi" => format!("synth.input.{kind}({{…}})"),
         "device" => "synth.input.midi.device({ name = … })".to_string(),
         other => format!("synth.{other}({{…}})"),

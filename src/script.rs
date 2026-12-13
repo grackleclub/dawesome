@@ -7,12 +7,15 @@ use tracing::instrument;
 mod bake;
 pub mod builtins;
 mod config;
+mod custom;
+pub mod devices;
 mod error;
 mod feed;
 mod filter;
 mod keymap;
 mod midi;
 mod sandbox;
+pub mod scenes;
 mod schema;
 pub mod starters;
 mod structure;
@@ -21,8 +24,8 @@ use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, config_path, folders, install_definitions, library_line, log_path, luarc,
-    outdated as config_outdated, rebuild as config_rebuild, socket_path,
+    config, config_path, folders, install_custom_definitions, install_definitions, library_line,
+    log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
 pub use error::Error;
@@ -41,7 +44,7 @@ const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
 const LUA_INPUT: &str = include_str!("../lua/input.lua");
 const LUA_KEYBOARD: &str = include_str!("../lua/input/keyboard.lua");
 const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
-const LUA_SOURCE: &str = include_str!("../lua/input/source.lua");
+const LUA_CONNECT: &str = include_str!("../lua/input/connect.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
@@ -63,7 +66,7 @@ const MODULES: [(&str, &str); 19] = [
     (module::INSTRUMENT, LUA_INSTRUMENT),
     (module::SEQUENCE, LUA_SEQUENCE),
     (module::INPUT, LUA_INPUT),
-    (module::SOURCE, LUA_SOURCE),
+    (module::CONNECT, LUA_CONNECT),
     (module::KEYBOARD, LUA_KEYBOARD),
     (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
@@ -80,15 +83,17 @@ const MODULES: [(&str, &str); 19] = [
 /// so nothing resolves from the shell's cwd, the system's Lua folders, or a
 /// native library.
 ///
-/// Every name, `synth.*` included, is looked for in `dir`, then in
-/// `custom`, then among the embedded modules. On disk `a.b` is `a/b.lua`
-/// or `a/b/init.lua`.
+/// Every name, `synth.*` included, is looked for in `dir`; a built-in
+/// name then in `custom`'s edited copies, then among the embedded modules.
+/// On disk `a.b` is `a/b.lua` or `a/b/init.lua`. `custom`'s own files are
+/// `synth.custom`.
 fn lua_register(
     lua: &mlua::Lua,
     dir: Option<std::path::PathBuf>,
     custom: Option<std::path::PathBuf>,
 ) -> Result<(), Error> {
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+    let custom_dir = custom.clone();
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -103,24 +108,15 @@ fn lua_register(
             Some(dir) => find(dir, &relative, &mut tried)?,
             None => None,
         };
-        if let (None, Some(custom)) = (&found, &custom) {
-            found = if embedded.is_some() {
-                // a copy still matching its built-in is skipped, so an
-                // updated built-in is not hidden by a stale copy
-                builtins::edited(custom, &name)
-            } else {
-                find(custom, &relative, &mut tried)?
-            };
+        // the custom folder's own files are `synth.custom` values, so it
+        // is searched only for edited copies of the built-ins; a copy
+        // still matching its built-in is skipped, so an updated built-in
+        // is not hidden by a stale copy
+        if let (None, Some(custom), Some(_)) = (&found, &custom, embedded) {
+            found = builtins::edited(custom, &name);
         }
         if let Some((path, source)) = found {
-            let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
-            let loading: mlua::Table = lua.named_registry_value(LOADING)?;
-            let wrapped: mlua::Function = lua.load(LUA_LOADING).set_name(LOADING).call((
-                loading,
-                chunk.into_function()?,
-                path.display().to_string(),
-            ))?;
-            return Ok(mlua::Value::Function(wrapped));
+            return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
         }
         Ok(match embedded {
             Some((module, src)) => {
@@ -141,7 +137,24 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
+    loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
     Ok(())
+}
+
+/// The file at `path`, holding `source`, as a function that runs it in the
+/// sandbox with its path on the loading stack.
+fn wrapped(
+    lua: &mlua::Lua,
+    path: &std::path::Path,
+    source: String,
+) -> mlua::Result<mlua::Function> {
+    let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
+    let loading: mlua::Table = lua.named_registry_value(LOADING)?;
+    lua.load(LUA_LOADING).set_name(LOADING).call((
+        loading,
+        chunk.into_function()?,
+        path.display().to_string(),
+    ))
 }
 
 /// Where a value was made when no Lua line called its constructor.
@@ -209,8 +222,8 @@ mod module {
     pub(super) const INSTRUMENT: &str = "synth.instrument";
     pub(super) const SEQUENCE: &str = "synth.sequence";
     pub(super) const INPUT: &str = "synth.input";
-    /// What every note source shares; not re-exported.
-    pub(super) const SOURCE: &str = "synth.input.source";
+    /// `:connect`, shared by every input; not re-exported.
+    pub(super) const CONNECT: &str = "synth.input.connect";
     pub(super) const KEYBOARD: &str = "synth.input.keyboard";
     pub(super) const MIDI: &str = "synth.input.midi";
     pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
@@ -224,6 +237,8 @@ mod module {
     pub(super) const ROOT: &str = "synth";
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
+    /// a Rust table, set straight into `package.loaded`
+    pub(super) const CUSTOM: &str = "synth.custom";
 }
 
 mod field {
@@ -287,7 +302,7 @@ mod field {
     // what constructors stamp on the metatable of the table they return
     pub(super) const STAMP_KIND: &str = "kind";
     pub(super) const STAMP_AT: &str = "at";
-    /// the instruments `source:connect` routed a note source to
+    /// the instruments `input:connect` routed an input to
     pub(super) const STAMP_CONNECTED: &str = "connected";
     pub(super) const CUTOFF: &str = "cutoff";
     pub(super) const CUTOFF_MOD: &str = "cutoff_mod";
@@ -297,6 +312,7 @@ mod field {
     // Lua's own, not ours: these can never be renamed, but a typo breaks
     // identically, and `PATH` is also written to
     pub(super) const CALL: &str = "__call";
+    pub(super) const INDEX: &str = "__index";
     pub(super) const PACKAGE: &str = "package";
 
     pub(super) const VERSION: &str = "version";
@@ -343,8 +359,15 @@ mod field {
 }
 
 /// One folder per kind in the custom folder, so
-/// `instruments/bass.lua` is `require("instruments.bass")`.
-pub const KINDS: [&str; 5] = ["instruments", "effects", "keyboards", "tunings", "patterns"];
+/// `instruments/bass.lua` is `synth.custom.instruments.bass`.
+pub const KINDS: [&str; 6] = [
+    "devices",
+    "instruments",
+    "keyboards",
+    "tunings",
+    "patterns",
+    "effects",
+];
 
 /// What plays when no file is given.
 const DEFAULT: &str = include_str!("../lua/default.lua");
@@ -366,9 +389,9 @@ pub(crate) fn load_default(
     )
 }
 
-/// The scene at `path`. `require` looks beside it first, then in `custom`,
-/// the user's custom folder from `config.lua`. A scene playing more than
-/// `instruments_warn` instruments gets a warning.
+/// The scene at `path`. `require` looks beside it, and `synth.custom`
+/// in `custom`, the user's custom folder from `config.lua`. A scene
+/// playing more than `instruments_warn` instruments gets a warning.
 #[instrument]
 pub fn load(
     path: &std::path::Path,
@@ -506,7 +529,7 @@ fn load_in(
     let keyboard = keyboards.into_iter().next();
     let mut midi = midis
         .iter()
-        .map(|source| midi::source(&lua, source))
+        .map(|input| midi::input(&lua, input))
         .collect::<Result<Vec<_>, _>>()?;
     let mut keymap = match &keyboard {
         Some(keyboard) => keymap(&lua, keyboard)?,
@@ -537,13 +560,13 @@ fn load_in(
         played.sequence(&lua, sequence, bpm, sample_rate)?;
     }
     let mut diagnostics = Vec::new();
-    // bakes what `source` is connected to, once each, and warns when that
+    // bakes what `input` is connected to, once each, and warns when that
     // is nothing
-    let mut connect = |source: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
-        let targets = structure::connected(source)?;
+    let mut connect = |input: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
+        let targets = structure::connected(input)?;
         if targets.is_empty() {
             let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
-            warning.at = structure::made_at(source)?;
+            warning.at = structure::made_at(input)?;
             diagnostics.push(warning);
         }
         let mut instruments = Vec::new();
@@ -562,8 +585,8 @@ fn load_in(
              route them with keys:connect(instrument)",
         )?;
     }
-    for (source, table) in midi.iter_mut().zip(&midis) {
-        source.instruments = connect(
+    for (input, table) in midi.iter_mut().zip(&midis) {
+        input.instruments = connect(
             table,
             "midi is connected to nothing, so its notes play nothing; \
              route them with pads:connect(instrument)",

@@ -982,3 +982,61 @@ fn folders_are_synth_under_each_directory() {
     );
     assert!(folders_in(&unix(None, None)).is_empty());
 }
+
+#[test]
+fn the_custom_definitions_install_beside_configs() {
+    let dir = scratch("install-custom");
+    let custom = dir.join("custom");
+    super::super::starters::write(&custom).unwrap();
+    let devices = custom.join("devices");
+    std::fs::create_dir_all(devices.join("kit")).unwrap();
+    std::fs::write(devices.join("arturia-keystep-32.lua"), "return {}").unwrap();
+    std::fs::write(devices.join("kit").join("init.lua"), "return {}").unwrap();
+    // not a name a scene can reach
+    std::fs::write(devices.join("a.b.lua"), "return {}").unwrap();
+    let instruments = custom.join("instruments");
+    std::fs::write(instruments.join("broken.lua"), "error('no')").unwrap();
+    std::fs::write(instruments.join("plain.lua"), "return {}").unwrap();
+    std::fs::write(
+        instruments.join("pluck.lua"),
+        "return function() return synth.instrument({}) end",
+    )
+    .unwrap();
+    let dirs = unix(Some(dir.to_str().unwrap()), None);
+    let folder = install_custom_definitions_in(&dirs, &custom)
+        .unwrap()
+        .unwrap();
+    assert_eq!(folder, dir.join("synth").join("meta"));
+    let installed = std::fs::read_to_string(folder.join(META_CUSTOM)).unwrap();
+    assert!(installed.starts_with("---@meta\n"), "{installed}");
+    let expected = [
+        "---@class synth.custom.devices\n\
+         local devices = {}\n\
+         ---@type synth.Device\n\
+         devices[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n\
+         ---@type synth.Device\n\
+         devices.kit = require(\"devices.kit\")\n\n",
+        // a file that fails to load, or returns no constructed value, is
+        // any; a factory is typed by its own signature
+        "---@class synth.custom.instruments\n\
+         local instruments = {}\n\
+         ---@type any\n\
+         instruments.broken = require(\"instruments.broken\")\n\
+         ---@type synth.Instrument\n\
+         instruments.lead = require(\"instruments.lead\")\n\
+         ---@type any\n\
+         instruments.plain = require(\"instruments.plain\")\n\
+         instruments.pluck = require(\"instruments.pluck\")\n\n",
+        "---@type synth.Keyboard\nkeyboards.qwerty",
+        "---@type synth.Tuning\ntunings.a440_12tet",
+        "local patterns = {}\npatterns.lick",
+        "---@type synth.Filter\neffects.lowpass",
+    ];
+    for part in expected {
+        assert!(installed.contains(part), "{part}\nin\n{installed}");
+    }
+    assert_eq!(
+        install_custom_definitions_in(&unix(None, None), &custom).unwrap(),
+        None
+    );
+}

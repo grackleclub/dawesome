@@ -1,12 +1,12 @@
-//! `input.midi`: MIDI messages to note events. Each device the scene's
-//! sources name is opened once through `midir`, whose callback runs on its
-//! own thread and hands each event straight to that device's sink, so MIDI
-//! never waits on the keyboard or the view.
+//! `input.midi`: MIDI messages to note events. Each port of the devices
+//! the scene's inputs name is opened once through `midir`, whose callback
+//! runs on its own thread and hands each event straight to that port's
+//! sink, so MIDI never waits on the keyboard or the view.
 
 use std::fmt;
 use std::time::Instant;
 
-use crate::spec::{Device, Event, MidiSource};
+use crate::spec::{Device, Event, MidiInput};
 
 /// Ports that echo what other clients send rather than a controller.
 const PASS_THROUGH: [&str; 1] = ["Midi Through"];
@@ -14,7 +14,7 @@ const PASS_THROUGH: [&str; 1] = ["Midi Through"];
 const NOTE_OFF: u8 = 0x80;
 const NOTE_ON: u8 = 0x90;
 
-/// One source's filter and connections.
+/// One input's filter and connections.
 #[derive(Clone, Debug, PartialEq)]
 struct Route {
     /// 1 to 16; `None` takes every channel
@@ -22,13 +22,13 @@ struct Route {
     instruments: Vec<usize>,
 }
 
-/// Every source on one device.
+/// Every input on one device.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Routes(Vec<Route>);
 
 impl Routes {
     /// Hands `play` the events `message` makes: one per instrument of each
-    /// source whose channel it is on. Anything but a note on or off makes
+    /// input whose channel it is on. Anything but a note on or off makes
     /// none.
     pub(crate) fn events(&self, message: &[u8], mut play: impl FnMut(Event)) {
         let &[status, note, velocity] = message else {
@@ -64,22 +64,25 @@ impl Routes {
     }
 }
 
-/// Which of `names` `device` opens, by index. ALSA's names carry client
-/// and port numbers, so a named device matches a port name holding it.
-pub(crate) fn pick<S: AsRef<str>>(names: &[S], device: &Device) -> Option<usize> {
-    names
-        .iter()
-        .map(AsRef::as_ref)
-        .position(|name| match device {
-            Device::Auto => !PASS_THROUGH.iter().any(|system| name.contains(system)),
-            Device::Named(part) => name.contains(part.as_str()),
-        })
+/// Which of `names` `device` opens, by index: every port of the device,
+/// since some send notes on a port other than their first. ALSA's names
+/// carry client and port numbers, so a named device matches a port name
+/// holding it.
+pub(crate) fn pick<S: AsRef<str>>(names: &[S], device: &Device) -> Vec<usize> {
+    let first = names.iter().find_map(|name| self::device(name.as_ref()));
+    let wanted = |name: &str| match device {
+        Device::Auto => first.is_some() && self::device(name) == first,
+        Device::Named(part) => name.contains(part.as_str()),
+    };
+    (0..names.len())
+        .filter(|&at| wanted(names[at].as_ref()))
+        .collect()
 }
 
 /// What became of one device the scene names, for the view.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Status {
-    /// playing from the port of this name
+    /// playing from the device of this name
     Open(String),
     /// no port matched the device of this label
     NotFound(String),
@@ -97,80 +100,91 @@ impl fmt::Display for Status {
     }
 }
 
-/// One port to open, with every source whose device picked it.
+/// One port to open, with every input whose device picked it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Port {
     pub(crate) name: String,
     pub(crate) routes: Routes,
 }
 
-/// The ports a scene's sources open, one per port however many sources
-/// pick it, and each device's port.
+/// The ports a scene's inputs open, one per port however many inputs
+/// pick it, and each device's ports.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Plan {
     pub(crate) ports: Vec<Port>,
-    /// each distinct device, with its index in `ports`, or why it has none
-    devices: Vec<(Device, Result<usize, Status>)>,
+    /// each distinct device, with its indexes in `ports`, or why it has none
+    devices: Vec<(Device, Result<Vec<usize>, Status>)>,
 }
 
 impl Plan {
-    /// Sources matched against the port `names` the MIDI system listed, or
+    /// Inputs matched against the port `names` the MIDI system listed, or
     /// the reason it could not list them.
-    pub(crate) fn new(names: Result<Vec<String>, String>, sources: &[MidiSource]) -> Self {
+    pub(crate) fn new(names: Result<Vec<String>, String>, inputs: &[MidiInput]) -> Self {
         let mut plan = Self {
             ports: Vec::new(),
             devices: Vec::new(),
         };
-        for source in sources {
-            let port = match plan
+        for input in inputs {
+            let ports = match plan
                 .devices
                 .iter()
-                .find(|(device, _)| *device == source.device)
+                .find(|(device, _)| *device == input.device)
             {
-                Some((_, port)) => port.clone(),
+                Some((_, ports)) => ports.clone(),
                 None => {
-                    let port = plan.port(&names, &source.device);
-                    plan.devices.push((source.device.clone(), port.clone()));
-                    port
+                    let ports = plan.ports(&names, &input.device);
+                    plan.devices.push((input.device.clone(), ports.clone()));
+                    ports
                 }
             };
-            if let Ok(port) = port {
+            for port in ports.unwrap_or_default() {
                 plan.ports[port].routes.0.push(Route {
-                    channel: source.channel,
-                    instruments: source.instruments.clone(),
+                    channel: input.channel,
+                    instruments: input.instruments.clone(),
                 });
             }
         }
         plan
     }
 
-    fn port(
+    fn ports(
         &mut self,
         names: &Result<Vec<String>, String>,
         device: &Device,
-    ) -> Result<usize, Status> {
+    ) -> Result<Vec<usize>, Status> {
         let names = names.as_ref().map_err(|why| Status::Failed(why.clone()))?;
-        let at = pick(names, device).ok_or_else(|| Status::NotFound(device.label().to_string()))?;
-        let name = &names[at];
-        if let Some(port) = self.ports.iter().position(|port| port.name == *name) {
-            return Ok(port);
+        let picked = pick(names, device);
+        if picked.is_empty() {
+            return Err(Status::NotFound(device.label().to_string()));
+        }
+        Ok(picked.into_iter().map(|at| self.port(&names[at])).collect())
+    }
+
+    /// The index of the port `name` in `ports`, added if new.
+    fn port(&mut self, name: &str) -> usize {
+        if let Some(port) = self.ports.iter().position(|port| port.name == name) {
+            return port;
         }
         self.ports.push(Port {
-            name: name.clone(),
+            name: name.to_string(),
             routes: Routes::default(),
         });
-        Ok(self.ports.len() - 1)
+        self.ports.len() - 1
     }
 
     /// One status per distinct device, given what opening each of `ports`
-    /// came to. `auto` finding no controller says nothing.
+    /// came to. A device plays if any of its ports opened. `auto` finding
+    /// no controller says nothing.
     pub(crate) fn statuses(&self, opened: &[Result<(), String>]) -> Vec<Status> {
         let mut statuses: Vec<Status> = Vec::new();
-        for (device, port) in &self.devices {
-            let status = match port {
-                Ok(port) => match &opened[*port] {
-                    Ok(()) => Status::Open(self.ports[*port].name.clone()),
-                    Err(why) => Status::Failed(why.clone()),
+        for (device, ports) in &self.devices {
+            let status = match ports {
+                Ok(ports) => match ports.iter().find(|&&port| opened[port].is_ok()) {
+                    Some(&port) => {
+                        let name = &self.ports[port].name;
+                        Status::Open(self::device(name).unwrap_or_else(|| name.clone()))
+                    }
+                    None => Status::Failed(opened[ports[0]].clone().err().unwrap_or_default()),
                 },
                 Err(Status::NotFound(_)) if *device == Device::Auto => continue,
                 Err(status) => status.clone(),
@@ -192,6 +206,38 @@ pub(crate) fn names() -> Result<Vec<String>, String> {
         .iter()
         .map(|port| input.port_name(port).unwrap_or_default())
         .collect())
+}
+
+/// The name each connected device reports, once each, in port order:
+/// system pass-throughs are left out.
+pub fn devices() -> Result<Vec<String>, String> {
+    let mut devices: Vec<String> = Vec::new();
+    for name in names()?.iter().filter_map(|port| device(port)) {
+        if !devices.contains(&name) {
+            devices.push(name);
+        }
+    }
+    Ok(devices)
+}
+
+/// The device a port of `name` belongs to, or `None` for a pass-through.
+/// ALSA names a port `client:port client_id:port_id`; the ids change on
+/// every reconnect, so only the client is kept.
+fn device(name: &str) -> Option<String> {
+    if PASS_THROUGH.iter().any(|system| name.contains(system)) {
+        return None;
+    }
+    let alsa = name.rsplit_once(' ').and_then(|(rest, ids)| {
+        let (client, port) = ids.split_once(':')?;
+        let numeric = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit());
+        (numeric(client) && numeric(port)).then_some(rest)
+    });
+    let name = match alsa {
+        Some(rest) => rest.split_once(':').map_or(rest, |(client, _)| client),
+        None => name,
+    };
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// An open port; closed on drop.

@@ -26,15 +26,17 @@ enum Commands {
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
-        /// scene to lint
+        /// scene to lint: a file, or the name of one at the custom folder's root
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
-    /// Play a scene's sequences through the default output device
+    /// Play a scene's sequences through the default output device; a name
+    /// with no file is a scene at the custom folder's root
     Play { path: PathBuf },
-    /// Play live from the keyboard; without a path, the default scene
+    /// Play live from the keyboard; without a path, the default scene; a
+    /// name with no file is a scene at the custom folder's root
     Tui { path: Option<PathBuf> },
     /// Open config.lua in $VISUAL or $EDITOR, creating it if needed, and
     /// offering to add newer options to an out-of-date one
@@ -44,7 +46,8 @@ enum Commands {
         yes: bool,
     },
     /// Open your custom folder in $VISUAL or $EDITOR, creating it and
-    /// copying in the built-in modules if needed
+    /// copying in the built-in modules if needed, and adding a device file
+    /// for each newly connected MIDI device
     Custom {
         /// print the folder's path instead, for editors that cannot open one
         #[arg(long, conflicts_with = "sync")]
@@ -168,12 +171,7 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
         true => live_log(&socket),
         false => Ok(None),
     };
-    let file = file.map(|file| {
-        tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(file.and(socket))
-            .with_span_events(FmtSpan::CLOSE)
-    });
+    let file = file.map(|file| synth::log::layer(file.and(socket)));
     let stderr = stderr.then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
@@ -272,10 +270,17 @@ fn run() -> anyhow::Result<ExitCode> {
             }
         }
         Commands::Check { path, rate } => return lint(&path, rate),
-        Commands::Play { path } => play(&path, &script::config()?)?,
+        Commands::Play { path } => {
+            let config = script::config()?;
+            let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
+            play(&path, &config)?;
+        }
         Commands::Tui { path } => {
             synth::terminal::require()?;
             let config = script::config()?;
+            let path = path
+                .map(|path| script::scenes::resolve(&path, config.custom_dir.as_deref()))
+                .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
             let notice = script::config_outdated()?.then_some(view::report::OUTDATED);
             view::tui::run(&mut session, &config.tui, notice)?;
@@ -348,7 +353,7 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         }
     }
     if let Some(folder) = script::install_definitions()? {
-        load_definitions(&path, &folder, yes)?;
+        load_definitions(&path.with_file_name(".luarc.json"), &folder, yes)?;
     }
 
     open_in_editor(&path)?;
@@ -411,13 +416,12 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
     })
 }
 
-/// Writes `.luarc.json` beside `config` so the language server loads the
-/// definition file in `folder`, or adds `folder` to one there if the user
+/// Writes the `.luarc.json` at `path` so the language server loads the
+/// definition files in `folder`, or adds `folder` to one there if the user
 /// agrees, or `yes` is set. Otherwise it prints the line to add.
-fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
-    let path = config.with_file_name(".luarc.json");
+fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
     let write = |source: String| {
-        std::fs::write(&path, source).with_context(|| format!("write {}", path.display()))
+        std::fs::write(path, source).with_context(|| format!("write {}", path.display()))
     };
     let by_hand = || {
         println!(
@@ -426,7 +430,7 @@ fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<(
             script::library_line(folder)
         );
     };
-    match script::luarc(&path, folder) {
+    match script::luarc(path, folder) {
         Ok(script::Luarc::Loads) => {}
         Ok(script::Luarc::Missing(source)) => {
             write(source)?;
@@ -440,7 +444,7 @@ fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<(
                 by_hand();
             }
         }
-        // the file is the user's to fix; config.lua still opens
+        // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             eprintln!("error: {:#}", anyhow::Error::new(error));
             by_hand();
@@ -475,6 +479,15 @@ fn custom(print_path: bool, sync: bool) -> anyhow::Result<()> {
     }
     for wrote in script::starters::write(&dir)? {
         println!("wrote {wrote}");
+    }
+    // without a MIDI system there is no device to capture
+    if let Ok(devices) = synth::input::midi::devices() {
+        for added in script::devices::capture(&dir, &devices)? {
+            println!("added {added}");
+        }
+    }
+    if let Some(folder) = script::install_custom_definitions(&dir)? {
+        load_definitions(&dir.join(".luarc.json"), &folder, false)?;
     }
     let wrote = script::builtins::write(&dir)?;
     // a question needs someone at a terminal to answer it; a script or CI
@@ -590,6 +603,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
     if script::config_outdated()? {
         eprintln!("{}", view::report::OUTDATED);
     }
+    let path = &script::scenes::resolve(path, config.custom_dir.as_deref())?;
     let scene = script::load(
         path,
         rate,

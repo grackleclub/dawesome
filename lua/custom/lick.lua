@@ -29,16 +29,7 @@ local chop = synth.sequence.list(function(add)
 end)
 
 -- You know the one. A finishing cliché.
-local lick = {
-	tri:note(60, { duration = 0.1 }),
-	tri:note(62, { duration = 0.2 }),
-	tri:note(63),
-	tri:note(65),
-	tri:note(62, { duration = 0.9 }),
-	synth.rest,
-	tri:note(58),
-	tri:note(60, { duration = 1.0 }),
-}
+local lick = synth.custom.patterns.lick(tri)
 
 local lead = synth.sequence({
 	division = 4, -- subdivisions per beat; 4 = 16th notes, 8 = 32nd notes, etc.

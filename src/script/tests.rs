@@ -574,8 +574,8 @@ fn connecting_twice_layers_both() {
 }
 
 #[test]
-fn midi_sources_keep_their_device_channel_and_connections() {
-    use crate::spec::{Device, MidiSource};
+fn midi_inputs_keep_their_device_channel_and_connections() {
+    use crate::spec::{Device, MidiInput};
     let source = r#"
         local a, b = synth.instrument({}), synth.instrument({})
         local keys = synth.input.keyboard({})
@@ -597,17 +597,17 @@ fn midi_sources_keep_their_device_channel_and_connections() {
     assert_eq!(
         scene.midi,
         vec![
-            MidiSource {
+            MidiInput {
                 device: Device::Named("KeyStep".to_string()),
                 channel: Some(2),
                 instruments: vec![1],
             },
-            MidiSource {
+            MidiInput {
                 device: Device::Auto,
                 channel: Some(10),
                 instruments: vec![0, 1],
             },
-            MidiSource {
+            MidiInput {
                 device: Device::Auto,
                 channel: None,
                 instruments: vec![1],
@@ -1063,10 +1063,16 @@ fn a_curve_is_baked_once_whatever_its_length_or_rate() {
 // the only thing worth asserting about a file the author tunes by ear is
 // that it still loads without warnings
 #[test]
-fn the_shipped_example_loads_clean() {
-    let scene = load(Path::new("lua/example.lua"), 48000, None, warn()).unwrap();
+fn the_starter_scene_loads_clean() {
+    let scene = load(
+        Path::new("lua/custom/lick.lua"),
+        48000,
+        Some(Path::new("lua/custom")),
+        warn(),
+    )
+    .unwrap();
 
-    assert!(scene.bpm > 0.0, "example should be a sequence");
+    assert!(scene.bpm > 0.0, "the starter scene should be a sequence");
     assert!(!scene.reports.is_empty());
     assert!(!scene.timeline.events.is_empty());
     for (name, report) in &scene.reports {
@@ -1269,7 +1275,7 @@ fn the_root_reexports_every_module() {
     // the constructors' helpers are theirs, not a scene's
     for (name, _) in MODULES
         .iter()
-        .filter(|(name, _)| ![module::CONSTRUCT, module::SOURCE].contains(name))
+        .filter(|(name, _)| ![module::CONSTRUCT, module::CONNECT].contains(name))
     {
         let Some(short) = name.strip_prefix("synth.") else {
             continue;
@@ -1327,10 +1333,10 @@ fn the_default_scene_loads_clean() {
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
-    use crate::spec::{Device, MidiSource};
+    use crate::spec::{Device, MidiInput};
     assert_eq!(
         scene.midi,
-        vec![MidiSource {
+        vec![MidiInput {
             device: Device::Auto,
             channel: None,
             instruments: vec![0],
@@ -1395,9 +1401,39 @@ fn a_scene_requires_modules_beside_it() {
 }
 
 #[test]
-fn a_scene_requires_from_the_custom_folder_after_its_own() {
+fn a_scene_reads_the_custom_folder_through_synth_custom() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
     load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
+}
+
+#[test]
+fn an_unknown_custom_name_lists_the_names_there_are() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
+    let source = "local lead = synth.custom.instruments.laed\nreturn lead";
+    let error = load_in(source, "song.lua", 48000, None, Some(&custom), warn())
+        .err()
+        .expect("no laed.lua");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("song.lua:1: no instrument 'laed'; have lead"),
+        "{message}"
+    );
+    let error = load_source("return synth.custom.devices.keystep", "song.lua", 48000)
+        .err()
+        .expect("no custom folder");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("no device 'keystep'; have none"),
+        "{message}"
+    );
+    let error = load_source("return synth.custom.instrument", "song.lua", 48000)
+        .err()
+        .expect("no such kind");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("no custom kind 'instrument'; have devices, instruments"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1906,9 +1942,20 @@ fn a_scene_in_the_custom_folder_skips_a_copy_matching_its_base() {
 }
 
 #[test]
-fn a_synth_name_with_no_built_in_loads_from_the_custom_folder() {
+fn require_does_not_reach_the_custom_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    load(&fixture("synth_extra"), 48000, Some(&custom), warn()).unwrap();
+    let error = load(&fixture("no_custom_require"), 48000, Some(&custom), warn())
+        .err()
+        .expect("synth/extra.lua is not a module");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("module 'synth.extra' not found"),
+        "{message}"
+    );
+    assert!(
+        !message.contains(&custom.display().to_string()),
+        "{message}"
+    );
 }
 
 #[test]

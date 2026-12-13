@@ -23,6 +23,8 @@ const CUSTOM: [&str; 2] = ["synth", "custom"];
 const META: [&str; 2] = ["synth", "meta"];
 /// The definition file's name in [`META`].
 const META_FILE: &str = "config.lua";
+/// The custom folder's definition file's name in [`META`].
+const META_CUSTOM: &str = "custom.lua";
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// The live log under the runtime directory.
@@ -270,6 +272,24 @@ fn install_definitions_in(dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
     std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
     let path = folder.join(META_FILE);
     let definitions = write::meta(&lua()?)?;
+    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
+    Ok(Some(folder))
+}
+
+/// Writes the definition file for the custom folder at `custom` beside
+/// [`install_definitions`]' and returns that folder. `None` when the
+/// environment names none.
+pub fn install_custom_definitions(custom: &Path) -> Result<Option<PathBuf>, Error> {
+    install_custom_definitions_in(&Dirs::current(), custom)
+}
+
+fn install_custom_definitions_in(dirs: &Dirs, custom: &Path) -> Result<Option<PathBuf>, Error> {
+    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
+        return Ok(None);
+    };
+    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
+    let path = folder.join(META_CUSTOM);
+    let definitions = super::custom::definitions(custom)?;
     std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
     Ok(Some(folder))
 }

@@ -1,11 +1,11 @@
-//! A `synth.input.midi` source, read into a [`MidiSource`].
+//! A `synth.input.midi` input, read into a [`MidiInput`].
 
 use super::{field, module, schema, structure, Error};
-use crate::spec::{Device, MidiSource};
+use crate::spec::{Device, MidiInput};
 
 /// `table`'s device and channel. Its instruments are left for the caller,
 /// which bakes them.
-pub(super) fn source(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiSource, Error> {
+pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, Error> {
     schema::MIDI.check(table, None)?;
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
     let midi: mlua::Table = require.call(module::MIDI)?;
@@ -30,7 +30,7 @@ pub(super) fn source(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiSource,
     let channel = table
         .get::<Option<f64>>(field::CHANNEL)?
         .map(|channel| channel as u8);
-    Ok(MidiSource {
+    Ok(MidiInput {
         device,
         channel,
         instruments: Vec::new(),
