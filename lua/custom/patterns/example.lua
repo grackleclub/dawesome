@@ -1,6 +1,6 @@
 -- A pattern of your own: a list of steps, here built for any instrument.
 -- A sequence uses it with
---   local riff = require("patterns.example")(lead)
+--   local riff = synth.custom.patterns.example(lead)
 --   synth.sequence({ chain = { riff, riff } })
 -- Each step is one grid slot: a note, a chord, synth.rest, or a list of these.
 ---@param lead synth.Instrument

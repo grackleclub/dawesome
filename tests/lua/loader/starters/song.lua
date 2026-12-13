@@ -1,15 +1,15 @@
 -- every starter `synth custom` writes, in use together
-local lead = require("instruments.example")
-local keys = require("keyboards.example")
+local lead = synth.custom.instruments.example
+local keys = synth.custom.keyboards.example
 keys:connect(lead)
 return synth.scene({
 	bpm = 120,
-	filter = require("effects.example"),
+	filter = synth.custom.effects.example,
 	input = { keys },
-	tuning = require("tunings.example"),
+	tuning = synth.custom.tunings.example,
 	play = {
 		synth.sequence({
-			chain = { require("patterns.example")(lead) },
+			chain = { synth.custom.patterns.example(lead) },
 		}),
 	},
 })

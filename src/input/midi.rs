@@ -193,6 +193,38 @@ pub(crate) fn names() -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// The name each connected device reports, once each, in port order:
+/// system pass-throughs are left out.
+pub fn devices() -> Result<Vec<String>, String> {
+    let mut devices: Vec<String> = Vec::new();
+    for name in names()?.iter().filter_map(|port| device(port)) {
+        if !devices.contains(&name) {
+            devices.push(name);
+        }
+    }
+    Ok(devices)
+}
+
+/// The device a port of `name` belongs to, or `None` for a pass-through.
+/// ALSA names a port `client:port client_id:port_id`; the ids change on
+/// every reconnect, so only the client is kept.
+fn device(name: &str) -> Option<String> {
+    if PASS_THROUGH.iter().any(|system| name.contains(system)) {
+        return None;
+    }
+    let alsa = name.rsplit_once(' ').and_then(|(rest, ids)| {
+        let (client, port) = ids.split_once(':')?;
+        let numeric = |id: &str| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit());
+        (numeric(client) && numeric(port)).then_some(rest)
+    });
+    let name = match alsa {
+        Some(rest) => rest.split_once(':').map_or(rest, |(client, _)| client),
+        None => name,
+    };
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
+}
+
 /// An open port; closed on drop.
 pub(crate) struct Connection {
     _port: midir::MidiInputConnection<()>,

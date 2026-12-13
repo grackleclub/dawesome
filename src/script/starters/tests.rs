@@ -7,9 +7,16 @@ fn custom(test: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn every_kind_has_a_starter() {
-    let kinds: Vec<&str> = STARTERS.iter().map(|(kind, _)| *kind).collect();
-    assert_eq!(kinds, super::super::KINDS);
+fn every_kind_but_devices_has_a_starter() {
+    let mut kinds: Vec<&str> = STARTERS.iter().map(|(kind, _)| *kind).collect();
+    kinds.sort();
+    // device files are captured from what is connected
+    let mut want: Vec<&str> = super::super::KINDS
+        .into_iter()
+        .filter(|kind| *kind != "devices")
+        .collect();
+    want.sort();
+    assert_eq!(kinds, want);
 }
 
 #[test]

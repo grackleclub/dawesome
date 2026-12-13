@@ -1,5 +1,5 @@
 -- A keyboard of your own. A scene uses it with
---   local keys = require("keyboards.example")
+--   local keys = synth.custom.keyboards.example
 --   keys:connect(lead)
 --   return synth.scene({ input = { keys } })
 

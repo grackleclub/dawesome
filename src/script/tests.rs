@@ -1353,9 +1353,39 @@ fn a_scene_requires_modules_beside_it() {
 }
 
 #[test]
-fn a_scene_requires_from_the_custom_folder_after_its_own() {
+fn a_scene_reads_the_custom_folder_through_synth_custom() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
     load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
+}
+
+#[test]
+fn an_unknown_custom_name_lists_the_names_there_are() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
+    let source = "local lead = synth.custom.instruments.laed\nreturn lead";
+    let error = load_in(source, "song.lua", 48000, None, Some(&custom), warn())
+        .err()
+        .expect("no laed.lua");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("song.lua:1: no instrument 'laed'; have lead"),
+        "{message}"
+    );
+    let error = load_source("return synth.custom.devices.keystep", "song.lua", 48000)
+        .err()
+        .expect("no custom folder");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("no device 'keystep'; have none"),
+        "{message}"
+    );
+    let error = load_source("return synth.custom.instrument", "song.lua", 48000)
+        .err()
+        .expect("no such kind");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("no custom kind 'instrument'; have devices, instruments"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1867,9 +1897,20 @@ fn a_scene_in_the_custom_folder_skips_a_copy_matching_its_base() {
 }
 
 #[test]
-fn a_synth_name_with_no_built_in_loads_from_the_custom_folder() {
+fn require_does_not_reach_the_custom_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    load(&fixture("synth_extra"), 48000, Some(&custom), warn()).unwrap();
+    let error = load(&fixture("no_custom_require"), 48000, Some(&custom), warn())
+        .err()
+        .expect("synth/extra.lua is not a module");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("module 'synth.extra' not found"),
+        "{message}"
+    );
+    assert!(
+        !message.contains(&custom.display().to_string()),
+        "{message}"
+    );
 }
 
 #[test]

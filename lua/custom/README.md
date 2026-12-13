@@ -4,6 +4,7 @@ Bootstrap for the custom folder. `synth custom` creates the directory with a sub
 
 | folder | holds |
 | --- | --- |
+| `devices/` | MIDI devices, written by `synth custom` |
 | [`instruments/`](./instruments) | waveform and envelope |
 | [`effects/`](./effects) | filters for the summed output |
 | [`keyboards/`](./keyboards) | layout and control keys |
@@ -34,9 +35,23 @@ Reports label an instrument by its `name`, else its custom file, else its line.
 
 An input is a note source: it plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the sources it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
 
+## synth.custom
+
+Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file.
+
+```lua
+local bass = synth.custom.instruments.bass
+local keystep = synth.input.midi({ device = synth.custom.devices["arturia-keystep-32"] })
+keystep:connect(bass)
+```
+
+## devices
+
+Every `synth custom` run, and `synth custom --sync`, which `synth update` runs, writes `devices/<slug>.lua` for each connected MIDI device that has no file yet, and prints each one it added. The slug is the name the device reports, lowercased, with dashes between words. A file already there is never touched, so rename or edit it freely; an unplugged device's file stays. With no MIDI system, nothing is written. `synth custom --path` writes nothing.
+
 ## require
 
-`a.b` is `a/b.lua` or `a/b/init.lua`, so `require("instruments.bass")` finds `instruments/bass.lua`. Nothing resolves from the shell's working directory or the system's Lua folders.
+`require` finds only files beside the scene, never the files here: `a.b` is `a/b.lua` or `a/b/init.lua` in the scene's folder. Nothing resolves from the shell's working directory or the system's Lua folders.
 
 Every name, `synth` and `synth.*` included, is looked for in the scene's folder first, so a `synth/wave.lua` beside a scene replaces the built-in for that scene.
 
@@ -47,8 +62,7 @@ flowchart TD
     builtin -- yes --> edited{edited copy in synth/?}
     edited -- yes --> copy[the copy]
     edited -- no --> embedded[the built-in]
-    builtin -- no --> custom[the custom folder]
-    custom -- not found --> error[error naming every file tried]
+    builtin -- no --> error[error naming every file tried]
 ```
 
 ## built-in copies

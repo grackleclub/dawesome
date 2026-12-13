@@ -44,7 +44,8 @@ enum Commands {
         yes: bool,
     },
     /// Open your custom folder in $VISUAL or $EDITOR, creating it and
-    /// copying in the built-in modules if needed
+    /// copying in the built-in modules if needed, and adding a device file
+    /// for each newly connected MIDI device
     Custom {
         /// print the folder's path instead, for editors that cannot open one
         #[arg(long, conflicts_with = "sync")]
@@ -475,6 +476,12 @@ fn custom(print_path: bool, sync: bool) -> anyhow::Result<()> {
     }
     for wrote in script::starters::write(&dir)? {
         println!("wrote {wrote}");
+    }
+    // without a MIDI system there is no device to capture
+    if let Ok(devices) = synth::input::midi::devices() {
+        for added in script::devices::capture(&dir, &devices)? {
+            println!("added {added}");
+        }
     }
     let wrote = script::builtins::write(&dir)?;
     // a question needs someone at a terminal to answer it; a script or CI

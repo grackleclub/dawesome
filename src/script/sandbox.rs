@@ -93,7 +93,7 @@ fn assigned(lua: &Lua, (_, name, _): (Value, Value, Value)) -> mlua::Result<()> 
 
 /// `message` prefixed with the `file:line` of the Lua that triggered the
 /// metamethod, as `error(message, 2)` would.
-fn at_caller(lua: &Lua, message: String) -> mlua::Error {
+pub(super) fn at_caller(lua: &Lua, message: String) -> mlua::Error {
     // level 0 is the metamethod, 1 the code reading or writing the name
     let message = match super::at(lua, 1) {
         Some(place) => format!("{place}: {message}"),

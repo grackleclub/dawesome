@@ -193,3 +193,15 @@ fn no_midi_system_opens_nothing() {
         vec![Status::Failed("no ALSA".to_string())]
     );
 }
+
+#[test]
+fn a_device_is_named_without_alsas_port_and_ids() {
+    let device = |name| super::device(name);
+    assert_eq!(
+        device("Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 20:0").as_deref(),
+        Some("Arturia KeyStep 32")
+    );
+    // CoreMIDI and WinMM names carry no ids, so are kept whole
+    assert_eq!(device("KeyStep 32").as_deref(), Some("KeyStep 32"));
+    assert_eq!(device("Midi Through:Midi Through Port-0 14:0"), None);
+}

@@ -7,6 +7,8 @@ use tracing::instrument;
 mod bake;
 pub mod builtins;
 mod config;
+mod custom;
+pub mod devices;
 mod error;
 mod feed;
 mod filter;
@@ -80,15 +82,17 @@ const MODULES: [(&str, &str); 19] = [
 /// so nothing resolves from the shell's cwd, the system's Lua folders, or a
 /// native library.
 ///
-/// Every name, `synth.*` included, is looked for in `dir`, then in
-/// `custom`, then among the embedded modules. On disk `a.b` is `a/b.lua`
-/// or `a/b/init.lua`.
+/// Every name, `synth.*` included, is looked for in `dir`; a built-in
+/// name then in `custom`'s edited copies, then among the embedded modules.
+/// On disk `a.b` is `a/b.lua` or `a/b/init.lua`. `custom`'s own files are
+/// `synth.custom`.
 fn lua_register(
     lua: &mlua::Lua,
     dir: Option<std::path::PathBuf>,
     custom: Option<std::path::PathBuf>,
 ) -> Result<(), Error> {
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+    let custom_dir = custom.clone();
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -103,24 +107,15 @@ fn lua_register(
             Some(dir) => find(dir, &relative, &mut tried)?,
             None => None,
         };
-        if let (None, Some(custom)) = (&found, &custom) {
-            found = if embedded.is_some() {
-                // a copy still matching its built-in is skipped, so an
-                // updated built-in is not hidden by a stale copy
-                builtins::edited(custom, &name)
-            } else {
-                find(custom, &relative, &mut tried)?
-            };
+        // the custom folder's own files are `synth.custom` values, so it
+        // is searched only for edited copies of the built-ins; a copy
+        // still matching its built-in is skipped, so an updated built-in
+        // is not hidden by a stale copy
+        if let (None, Some(custom), Some(_)) = (&found, &custom, embedded) {
+            found = builtins::edited(custom, &name);
         }
         if let Some((path, source)) = found {
-            let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
-            let loading: mlua::Table = lua.named_registry_value(LOADING)?;
-            let wrapped: mlua::Function = lua.load(LUA_LOADING).set_name(LOADING).call((
-                loading,
-                chunk.into_function()?,
-                path.display().to_string(),
-            ))?;
-            return Ok(mlua::Value::Function(wrapped));
+            return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
         }
         Ok(match embedded {
             Some((module, src)) => {
@@ -141,7 +136,24 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
+    loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
     Ok(())
+}
+
+/// The file at `path`, holding `source`, as a function that runs it in the
+/// sandbox with its path on the loading stack.
+fn wrapped(
+    lua: &mlua::Lua,
+    path: &std::path::Path,
+    source: String,
+) -> mlua::Result<mlua::Function> {
+    let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
+    let loading: mlua::Table = lua.named_registry_value(LOADING)?;
+    lua.load(LUA_LOADING).set_name(LOADING).call((
+        loading,
+        chunk.into_function()?,
+        path.display().to_string(),
+    ))
 }
 
 /// Where a value was made when no Lua line called its constructor.
@@ -224,6 +236,8 @@ mod module {
     pub(super) const ROOT: &str = "synth";
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
+    /// a Rust table, set straight into `package.loaded`
+    pub(super) const CUSTOM: &str = "synth.custom";
 }
 
 mod field {
@@ -297,6 +311,7 @@ mod field {
     // Lua's own, not ours: these can never be renamed, but a typo breaks
     // identically, and `PATH` is also written to
     pub(super) const CALL: &str = "__call";
+    pub(super) const INDEX: &str = "__index";
     pub(super) const PACKAGE: &str = "package";
 
     pub(super) const VERSION: &str = "version";
@@ -343,8 +358,15 @@ mod field {
 }
 
 /// One folder per kind in the custom folder, so
-/// `instruments/bass.lua` is `require("instruments.bass")`.
-pub const KINDS: [&str; 5] = ["instruments", "effects", "keyboards", "tunings", "patterns"];
+/// `instruments/bass.lua` is `synth.custom.instruments.bass`.
+pub const KINDS: [&str; 6] = [
+    "devices",
+    "instruments",
+    "keyboards",
+    "tunings",
+    "patterns",
+    "effects",
+];
 
 /// What plays when no file is given.
 const DEFAULT: &str = include_str!("../lua/default.lua");
@@ -366,9 +388,9 @@ pub(crate) fn load_default(
     )
 }
 
-/// The scene at `path`. `require` looks beside it first, then in `custom`,
-/// the user's custom folder from `config.lua`. A scene playing more than
-/// `instruments_warn` instruments gets a warning.
+/// The scene at `path`. `require` looks beside it, and `synth.custom`
+/// in `custom`, the user's custom folder from `config.lua`. A scene
+/// playing more than `instruments_warn` instruments gets a warning.
 #[instrument]
 pub fn load(
     path: &std::path::Path,
