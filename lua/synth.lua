@@ -14,4 +14,8 @@ local synth = {
 	wave = require("synth.wave"),
 }
 
+-- A step that starts no note.
+---@class synth.Rest
+synth.rest = setmetatable({}, { kind = "rest", at = "built in" })
+
 return synth

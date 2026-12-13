@@ -1,5 +1,6 @@
 -- All instrument default settings, to provide a template.
 local tri = synth.instrument({
+	name = "tri", -- shown in reports
 	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
 	envelope = synth.envelope({
 		attack = 20, -- ms
@@ -14,8 +15,8 @@ local tri = synth.instrument({
 })
 
 return synth.scene({
-	-- the keys play the first instrument of the first sequence
-	play = { synth.sequence({ instruments = { tri = tri } }) },
+	-- the keys play the instrument of the first note in `play`
+	play = { synth.sequence({ steps = { tri:note(69) } }) },
 	tuning = synth.tuning.equal({
 		reference_hz = 440,
 		reference_note = 69,

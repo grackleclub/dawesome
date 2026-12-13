@@ -180,16 +180,15 @@ fn flags_zero_release() {
         .any(|d| d.message.contains("release = 0")));
 }
 
-// 48000 Hz at 60 bpm makes one beat exactly 48000 samples
+// 48000 Hz at 60 bpm makes one beat exactly 48000 samples.
+// `steps` may play the instruments `a` and `b`.
 fn seq(steps: &str) -> Scene {
     let source = format!(
         r#"
+        local a, b = synth.instrument({{}}), synth.instrument({{}})
         return synth.scene({{
             bpm = 60,
-            play = {{ synth.sequence({{
-                instruments = {{ a = synth.instrument({{}}), b = synth.instrument({{}}) }},
-                steps = {steps},
-            }}) }},
+            play = {{ synth.sequence({{ steps = {steps} }}) }},
         }})
         "#
     );
@@ -198,7 +197,7 @@ fn seq(steps: &str) -> Scene {
 
 #[test]
 fn steps_land_one_beat_apart() {
-    let scene = seq(r#"{ { note = 69, instrument = "a" }, {}, { note = 69 } }"#);
+    let scene = seq("{ a:note(69), synth.rest, a:note(69) }");
     let ons: Vec<u64> = scene
         .timeline
         .events
@@ -213,7 +212,7 @@ fn steps_land_one_beat_apart() {
 
 #[test]
 fn duration_sets_the_off_position() {
-    let scene = seq(r#"{ { note = 69, instrument = "a", duration = 0.25 } }"#);
+    let scene = seq("{ a:note(69, { duration = 0.25 }) }");
     let offs: Vec<u64> = scene
         .timeline
         .events
@@ -239,15 +238,13 @@ fn offs(scene: &Scene) -> Vec<u64> {
 fn a_long_note_keeps_its_off_under_a_different_pitch() {
     // duration 3 ends at beat 3, past the note on beat 1. A different pitch
     // takes another voice, so the long note still needs its own release.
-    let scene = seq(r#"{ { note = 69, instrument = "a", duration = 3 }, { note = 72 } }"#);
+    let scene = seq("{ a:note(69, { duration = 3 }), a:note(72) }");
     assert_eq!(offs(&scene), vec![48_000 + 24_000, 3 * 48_000]);
 }
 
 #[test]
 fn a_long_note_keeps_its_off_under_another_instrument() {
-    let scene = seq(
-        r#"{ { note = 69, instrument = "a", duration = 3 }, { note = 69, instrument = "b" } }"#,
-    );
+    let scene = seq("{ a:note(69, { duration = 3 }), b:note(69) }");
     assert_eq!(offs(&scene), vec![48_000 + 24_000, 3 * 48_000]);
 }
 
@@ -255,7 +252,7 @@ fn a_long_note_keeps_its_off_under_another_instrument() {
 fn a_long_note_emits_no_off_when_its_pitch_retriggers() {
     // the retrigger takes this note's voice; left unclamped, the Off at
     // beat 3 would release the *second* note instead
-    let scene = seq(r#"{ { note = 69, instrument = "a", duration = 3 }, { note = 69 } }"#);
+    let scene = seq("{ a:note(69, { duration = 3 }), a:note(69) }");
 
     let offs = scene
         .timeline
@@ -275,53 +272,125 @@ fn an_off_landing_on_its_retrigger_is_dropped() {
     // duration 1 ends on the very sample the retrigger starts. The clamp
     // keeps only Offs strictly before it, so the retrigger's own Off is the
     // one that ends the voice
-    let scene = seq(r#"{ { note = 69, instrument = "a", duration = 1 }, { note = 69 } }"#);
+    let scene = seq("{ a:note(69, { duration = 1 }), a:note(69) }");
     assert_eq!(offs(&scene), vec![48_000 + 24_000]);
 }
 
 #[test]
 fn an_off_landing_on_a_different_pitch_is_kept() {
-    let scene = seq(r#"{ { note = 69, instrument = "a", duration = 1 }, { note = 72 } }"#);
+    let scene = seq("{ a:note(69, { duration = 1 }), a:note(72) }");
     assert_eq!(offs(&scene), vec![48_000, 48_000 + 24_000]);
 }
 
-#[test]
-fn a_rest_releases_every_note_on_its_instrument() {
-    let scene =
-        seq(r#"{ { note = 69, instrument = "a", duration = 3 }, { note = 72 }, { off = true } }"#);
-    let events = &scene.timeline.events;
-    let crate::spec::Event::NoteOn { instrument, .. } = events[0].1 else {
-        panic!("first event should be a note-on");
-    };
-    let rests: Vec<_> = events
-        .iter()
-        .filter(|(_, e)| matches!(e, crate::spec::Event::AllNotesOff { .. }))
-        .collect();
-    assert_eq!(
-        rests,
-        vec![&(2 * 48_000, crate::spec::Event::AllNotesOff { instrument })]
-    );
-}
-
-#[test]
-fn instrument_sticks_until_a_step_changes_it() {
-    let scene = seq(
-        r#"{ { note = 69, instrument = "a" }, { note = 71 }, { note = 72, instrument = "b" } }"#,
-    );
-    let used: Vec<usize> = scene
+fn note_ons(scene: &Scene) -> Vec<(u64, usize, u8)> {
+    scene
         .timeline
         .events
         .iter()
-        .filter_map(|(_, e)| match e {
-            crate::spec::Event::NoteOn { instrument, .. } => Some(*instrument),
+        .filter_map(|(at, e)| match e {
+            crate::spec::Event::NoteOn {
+                instrument, note, ..
+            } => Some((*at, *instrument, *note)),
             crate::spec::Event::NoteOff { .. }
             | crate::spec::Event::AllNotesOff { .. }
             | crate::spec::Event::AllSoundOff { .. } => None,
         })
-        .collect();
+        .collect()
+}
 
-    assert_eq!(used[0], used[1], "step 2 inherits step 1's instrument");
-    assert_ne!(used[1], used[2], "step 3 switches");
+#[test]
+fn each_note_plays_on_its_own_instrument() {
+    let scene = seq("{ a:note(69), a:note(71), b:note(72) }");
+    let used: Vec<usize> = note_ons(&scene).iter().map(|on| on.1).collect();
+    assert_eq!(used[0], used[1]);
+    assert_ne!(used[1], used[2]);
+}
+
+#[test]
+fn an_instrument_bakes_once_however_many_notes_it_plays() {
+    let scene = seq("{ a:note(60), a:note(62), a:note(64) }");
+    assert_eq!(scene.timeline.instruments.len(), 1);
+    assert_eq!(scene.reports.len(), 1);
+}
+
+#[test]
+fn two_calls_with_the_same_options_are_two_instruments() {
+    let scene = seq("{ synth.instrument({}):note(60), synth.instrument({}):note(60) }");
+    assert_eq!(scene.timeline.instruments.len(), 2);
+}
+
+#[test]
+fn instruments_are_numbered_in_the_order_the_notes_reach_them() {
+    // the keyboard plays instrument 0, so it is the first note's
+    let scene = seq("{ b:note(60), a:note(62), b:note(64) }");
+    let used: Vec<usize> = note_ons(&scene).iter().map(|on| on.1).collect();
+    assert_eq!(used, vec![0, 1, 0]);
+}
+
+#[test]
+fn a_chord_and_a_list_start_together_on_one_step() {
+    let scene = seq("{ { a:notes({ 60, 64 }), b:note(36) }, synth.rest, a:note(67) }");
+    assert_eq!(
+        note_ons(&scene),
+        vec![(0, 0, 60), (0, 0, 64), (0, 1, 36), (96_000, 0, 67)]
+    );
+    assert_eq!(scene.sequences[0].steps, 3);
+}
+
+#[test]
+fn a_name_labels_the_report() {
+    let scene = seq(r#"{ synth.instrument({ name = "kit" }):note(36) }"#);
+    assert_eq!(scene.reports[0].0, "kit");
+}
+
+#[test]
+fn an_unnamed_instrument_is_labelled_by_its_line() {
+    let scene = seq("{ a:note(60) }");
+    assert_eq!(scene.reports[0].0, "test:2");
+}
+
+#[test]
+fn two_instruments_with_one_name_show_their_lines() {
+    let scene = seq(r#"{
+            synth.instrument({ name = "kit" }):note(36),
+            synth.instrument({ name = "kit" }):note(38),
+        }"#);
+    let labels: Vec<&str> = scene
+        .reports
+        .iter()
+        .map(|(label, _)| label.as_str())
+        .collect();
+    assert_eq!(labels, vec!["kit (test:6)", "kit (test:7)"]);
+}
+
+#[test]
+fn an_instrument_from_the_custom_folder_is_labelled_by_its_file() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
+    let scene = load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
+    assert_eq!(scene.reports[0].0, "lead");
+}
+
+#[test]
+fn a_scene_playing_many_instruments_warns() {
+    let source = r#"
+        local steps = {}
+        for i = 1, 3 do
+            steps[i] = synth.instrument({}):note(60)
+        end
+        return synth.scene({ play = { synth.sequence({ steps = steps }) } })
+    "#;
+    let load = |most| load_in(source, "test", 48000, None, None, most).unwrap();
+    assert!(load(3).clean());
+    let scene = load(2);
+    assert_eq!(scene.diagnostics.len(), 1);
+    assert!(
+        scene.diagnostics[0]
+            .message
+            .contains("plays 3 instruments, more than 2"),
+        "{}",
+        scene.diagnostics[0]
+    );
+    assert!(!scene.clean());
 }
 
 fn with_voices(voice_count: &str) -> anyhow::Result<Scene> {
@@ -330,8 +399,7 @@ fn with_voices(voice_count: &str) -> anyhow::Result<Scene> {
         return synth.scene({{
             bpm = 60,
             play = {{ synth.sequence({{
-                instruments = {{ a = synth.instrument({{ {voice_count} }}) }},
-                steps = {{ {{ note = 69, instrument = "a" }} }},
+                steps = {{ synth.instrument({{ {voice_count} }}):note(69) }},
             }}) }},
         }})
         "#
@@ -353,7 +421,7 @@ fn voice_count_reaches_the_instrument() {
 
 #[test]
 fn a_step_emits_its_midi_note() {
-    let scene = seq(r#"{ { note = 69, instrument = "a" } }"#);
+    let scene = seq("{ a:note(69) }");
     match scene.timeline.events[0].1 {
         crate::spec::Event::NoteOn { note, .. } => assert_eq!(note, 69),
         _ => panic!("expected a note on first"),
@@ -371,21 +439,21 @@ fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
             }}),
         }})
         return synth.scene({{
-            play = {{ synth.sequence({{ instruments = {{ a = a }} }}) }},
+            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
         }})
         "#
     );
     load_source(&source, "test", rate).unwrap()
 }
 
+// `body` may play the instruments `a` and `b`.
 fn arranged(body: &str) -> Scene {
     let source = format!(
         r#"
+        local a, b = synth.instrument({{}}), synth.instrument({{}})
         return synth.scene({{
             bpm = 60,
             play = {{ synth.sequence({{
-                instrument = "a",
-                instruments = {{ a = synth.instrument({{}}), b = synth.instrument({{}}) }},
                 {body}
             }}) }},
         }})
@@ -641,16 +709,14 @@ fn list_builds_from_a_function_body() {
     // the point of seq.list: a loop inline where its result is used
     let scene = arranged(
         r#"
-        patterns = {
-            x = synth.sequence.list(function(add)
-                for _ = 1, 3 do
-                    add({ note = 60 })
-                    add({}, {})
-                end
-            end),
-        },
         chain = synth.sequence.list(function(add)
-            for _ = 1, 2 do add("x") end
+            local x = synth.sequence.list(function(add)
+                for _ = 1, 3 do
+                    add(a:note(60))
+                    add(synth.rest, {})
+                end
+            end)
+            for _ = 1, 2 do add(x) end
         end),
         "#,
     );
@@ -664,11 +730,7 @@ fn list_builds_from_a_function_body() {
 fn a_chain_concatenates_patterns() {
     let scene = arranged(
         r#"
-        patterns = {
-            x = { { note = 60 }, { note = 61 } },
-            y = { { note = 70 } },
-        },
-        chain = { "x", "y", "x" },
+        chain = { { a:note(60), a:note(61) }, { a:note(70) }, { a:note(60), a:note(61) } },
         "#,
     );
     assert_eq!(scene.sequences[0].steps, 5); // 2 + 1 + 2
@@ -678,42 +740,11 @@ fn a_chain_concatenates_patterns() {
 fn loop_repeats_the_whole_chain() {
     let scene = arranged(
         r#"
-        patterns = { x = { { note = 60 }, {} } },
-        chain = { "x" },
+        chain = { { a:note(60), synth.rest } },
         loop = 3,
         "#,
     );
     assert_eq!(scene.sequences[0].steps, 6); // 2 steps × 1 chain entry × 3 loops
-}
-
-#[test]
-fn a_reused_pattern_resolves_to_the_same_instrument_each_time() {
-    // `y` sets instrument "b"; `x` must still get the sequence default both
-    // times it appears, not inherit "b" from the pass before it
-    let scene = arranged(
-        r#"
-        patterns = {
-            x = { { note = 60 } },
-            y = { { note = 70, instrument = "b" } },
-        },
-        chain = { "x", "y", "x" },
-        "#,
-    );
-    let used: Vec<usize> = scene
-        .timeline
-        .events
-        .iter()
-        .filter_map(|(_, e)| match e {
-            crate::spec::Event::NoteOn { instrument, .. } => Some(*instrument),
-            crate::spec::Event::NoteOff { .. }
-            | crate::spec::Event::AllNotesOff { .. }
-            | crate::spec::Event::AllSoundOff { .. } => None,
-        })
-        .collect();
-
-    assert_eq!(used.len(), 3);
-    assert_eq!(used[0], used[2], "both appearances of `x` use the default");
-    assert_ne!(used[0], used[1], "`y` switches away");
 }
 
 // A stage's levels, sample by sample, as render reads them: stretched to
@@ -743,7 +774,7 @@ fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
             }}),
         }})
         return synth.scene({{
-            play = {{ synth.sequence({{ instruments = {{ a = a }} }}) }},
+            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
         }})
         "#
     );
@@ -889,7 +920,7 @@ fn a_curve_is_baked_once_whatever_its_length_or_rate() {
 // that it still loads without warnings
 #[test]
 fn the_shipped_example_loads_clean() {
-    let scene = load(Path::new("lua/example.lua"), 48000, None).unwrap();
+    let scene = load(Path::new("lua/example.lua"), 48000, None, warn()).unwrap();
 
     assert!(scene.bpm > 0.0, "example should be a sequence");
     assert!(!scene.reports.is_empty());
@@ -1129,9 +1160,18 @@ fn structure_records_every_constructed_table_by_path() {
             // the root is a tail call, so it is named by its file
             ("", "scene", "song.lua"),
             ("play[1]", "sequence", "song.lua:5"),
-            ("play[1].instruments.tri", "instrument", "song.lua:1"),
-            ("play[1].instruments.tri.envelope", "envelope", "song.lua:3"),
-            ("play[1].instruments.tri.oscillator", "osc", "song.lua:2"),
+            // once, at the first note that plays it; notes are not recorded
+            ("play[1].steps[1][1].instrument", "instrument", "song.lua:1"),
+            (
+                "play[1].steps[1][1].instrument.envelope",
+                "envelope",
+                "song.lua:3"
+            ),
+            (
+                "play[1].steps[1][1].instrument.oscillator",
+                "osc",
+                "song.lua:2"
+            ),
         ]
     );
 }
@@ -1139,7 +1179,7 @@ fn structure_records_every_constructed_table_by_path() {
 #[test]
 fn the_default_scene_loads_clean() {
     // what `synth tui` plays with no file; nothing else exercises it
-    let scene = load_default(48000, None).unwrap();
+    let scene = load_default(48000, None, warn()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
 }
@@ -1167,7 +1207,7 @@ fn every_lua_default_passes_rust_validation() {
     let keyboard = construct(&lua, "synth.input.keyboard", empty());
     super::schema::KEYBOARD.check(&keyboard, None).unwrap();
 
-    // a sequence needs one step to resolve, which takes every step default
+    // a sequence needs one note to resolve, which takes every note default
     let opts: mlua::Table = lua
         .load(case("every_lua_default_passes_rust_validation"))
         .eval()
@@ -1176,8 +1216,15 @@ fn every_lua_default_passes_rust_validation() {
     super::schema::SEQUENCE.check(&sequence, None).unwrap();
     let steps: mlua::Table = sequence.get("steps").unwrap();
     for step in steps.sequence_values::<mlua::Table>() {
-        super::schema::STEP.check(&step.unwrap(), None).unwrap();
+        for note in step.unwrap().sequence_values::<mlua::Table>() {
+            super::schema::NOTE.check(&note.unwrap(), None).unwrap();
+        }
     }
+}
+
+/// The built-in many-instruments threshold.
+fn warn() -> usize {
+    config_defaults().instruments_warn
 }
 
 /// A scene in `tests/lua/loader/{case}/`, the folder its modules sit in.
@@ -1190,24 +1237,24 @@ fn fixture(case: &str) -> std::path::PathBuf {
 
 #[test]
 fn a_scene_requires_modules_beside_it() {
-    load(&fixture("beside"), 48000, None).unwrap();
+    load(&fixture("beside"), 48000, None, warn()).unwrap();
 }
 
 #[test]
 fn a_scene_requires_from_the_custom_folder_after_its_own() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    load(&fixture("from_custom"), 48000, Some(&custom)).unwrap();
+    load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
 }
 
 #[test]
 fn a_file_beside_the_scene_replaces_a_built_in() {
-    load(&fixture("shadow"), 48000, None).unwrap();
+    load(&fixture("shadow"), 48000, None, warn()).unwrap();
 }
 
 #[test]
 fn a_missing_module_lists_only_the_scene_folder() {
     let song = fixture("missing");
-    let error = load(&song, 48000, None).err().expect("nowhere.lua");
+    let error = load(&song, 48000, None, warn()).err().expect("nowhere.lua");
     let message = format!("{error:#}");
     let looked = song.with_file_name("nowhere.lua");
     assert!(
@@ -1447,9 +1494,9 @@ fn an_edited_built_in_copy_loads_in_place_of_the_built_in() {
     .unwrap();
 
     let scene = case("an_edited_built_in_copy_loads_in_place_of_the_built_in");
-    load_in(&scene, "test", 48000, None, Some(&custom)).unwrap();
+    load_in(&scene, "test", 48000, None, Some(&custom), warn()).unwrap();
     // without the custom folder, the built-in loads and has no mark
-    assert!(load_in(&scene, "test", 48000, None, None).is_err());
+    assert!(load_in(&scene, "test", 48000, None, None, warn()).is_err());
 }
 
 #[test]
@@ -1457,7 +1504,7 @@ fn every_starter_loads_in_one_scene() {
     let custom = std::env::temp_dir().join(format!("synth-starters-load-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&custom);
     starters::write(&custom).unwrap();
-    let scene = load(&fixture("starters"), 48000, Some(&custom)).unwrap();
+    let scene = load(&fixture("starters"), 48000, Some(&custom), warn()).unwrap();
     assert!(scene.clean(), "{:?}", scene.reports);
 }
 
@@ -1486,7 +1533,7 @@ fn an_osc_table_bakes_one_frame_per_wave_each_rising_from_zero() {
 #[test]
 fn a_missing_scene_file_is_matched_by_variant() {
     let path = std::env::temp_dir().join("synth-no-such-scene.lua");
-    let error = load(&path, 48000, None).err().expect("no file");
+    let error = load(&path, 48000, None, warn()).err().expect("no file");
     assert!(
         matches!(
             error.downcast_ref::<Error>(),
@@ -1576,7 +1623,7 @@ fn osc_fills_position_mod_depth_on_a_copy() {
 #[test]
 fn the_sweep_scene_loads_clean() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("lua/sweep.lua");
-    let scene = load(&path, 48000, None).unwrap();
+    let scene = load(&path, 48000, None, warn()).unwrap();
     assert!(scene.clean(), "{:?}", scene.reports[0].1.diagnostics);
 }
 
@@ -1660,7 +1707,7 @@ fn load_rejects_a_binary_chunk() {
 
 #[test]
 fn a_module_from_disk_runs_in_the_sandbox() {
-    load(&fixture("sandboxed"), 48000, None).unwrap();
+    load(&fixture("sandboxed"), 48000, None, warn()).unwrap();
 }
 
 /// A custom folder whose `synth/wave.lua` is marked but still matches its
@@ -1687,6 +1734,7 @@ fn a_copy_matching_its_base_does_not_replace_the_built_in() {
         48000,
         None,
         Some(&custom),
+        warn(),
     )
     .unwrap();
 }
@@ -1700,6 +1748,7 @@ fn a_scene_in_the_custom_folder_skips_a_copy_matching_its_base() {
         48000,
         Some(&custom),
         Some(&custom),
+        warn(),
     )
     .unwrap();
 }
@@ -1707,7 +1756,7 @@ fn a_scene_in_the_custom_folder_skips_a_copy_matching_its_base() {
 #[test]
 fn a_synth_name_with_no_built_in_loads_from_the_custom_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    load(&fixture("synth_extra"), 48000, Some(&custom)).unwrap();
+    load(&fixture("synth_extra"), 48000, Some(&custom), warn()).unwrap();
 }
 
 #[test]
@@ -1753,7 +1802,7 @@ fn a_traceback_of_only_internal_frames_is_dropped() {
 
 #[test]
 fn a_required_module_is_named_by_its_path() {
-    let error = load(&fixture("bad_module"), 48000, None)
+    let error = load(&fixture("bad_module"), 48000, None, warn())
         .err()
         .expect("inner");
     let message = format!("{error:#}");

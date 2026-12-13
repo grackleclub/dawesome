@@ -2,7 +2,7 @@
 return synth.scene({
 	play = {
 		synth.sequence({
-			instruments = { a = synth.instrument({ envelope = synth.envelop({ sustain = 0.5 }) }) },
+			steps = { synth.instrument({ envelope = synth.envelop({ sustain = 0.5 }) }):note(60) },
 		}),
 	},
 })

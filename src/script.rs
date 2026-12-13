@@ -45,6 +45,7 @@ const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
 const LUA_ROOT: &str = include_str!("../lua/synth.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
+const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
 /// Every embedded module, by the name `require` finds it under.
 const MODULES: [(&str, &str); 14] = [
@@ -102,7 +103,13 @@ fn lua_register(
         }
         if let Some((path, source)) = found {
             let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
-            return Ok(mlua::Value::Function(chunk.into_function()?));
+            let loading: mlua::Table = lua.named_registry_value(LOADING)?;
+            let wrapped: mlua::Function = lua.load(LUA_LOADING).set_name(LOADING).call((
+                loading,
+                chunk.into_function()?,
+                path.display().to_string(),
+            ))?;
+            return Ok(mlua::Value::Function(wrapped));
         }
         Ok(match embedded {
             Some((module, src)) => {
@@ -111,6 +118,7 @@ fn lua_register(
             None => mlua::Value::String(lua.create_string(tried)?),
         })
     })?;
+    lua.set_named_registry_value(LOADING, lua.create_table()?)?;
     // LuaJIT is Lua 5.1, where the searchers are `package.loaders`
     package.set(field::LOADERS, lua.create_sequence_from([searcher])?)?;
     // unused once the searchers are replaced; cleared so nothing reads them
@@ -128,11 +136,27 @@ fn lua_register(
 /// Where a value was made when no Lua line called its constructor.
 const BUILT_IN: &str = "built in";
 
+/// The registry stack of files `require` is running, innermost last, and
+/// the name of the chunk that keeps it.
+const LOADING: &str = "synth.loading";
+
 /// `file:line` of the code that called a constructor. Level 0 is this
 /// function, 1 the constructor, 2 whoever called the constructor.
 fn site(lua: &mlua::Lua) -> String {
     // called from Rust, as the default keyboard is
-    at(lua, 2).unwrap_or_else(|| BUILT_IN.to_string())
+    let at = at(lua, 2).unwrap_or_else(|| BUILT_IN.to_string());
+    // a module ending in `return synth.instrument({…})` tail-calls it, which
+    // leaves the wrapper that runs the module as the caller
+    if at.starts_with(&format!("{LOADING}:")) {
+        let loading: mlua::Table = match lua.named_registry_value(LOADING) {
+            Ok(loading) => loading,
+            Err(_) => return at,
+        };
+        if let Ok(Some(path)) = loading.raw_get::<Option<String>>(loading.raw_len()) {
+            return path;
+        }
+    }
+    at
 }
 
 /// `file:line` of the function `level` calls up the stack, or `None` when
@@ -213,14 +237,12 @@ mod field {
     pub(super) const BPM: &str = "bpm";
     pub(super) const PLAY: &str = "play";
     pub(super) const DIVISION: &str = "division";
-    pub(super) const INSTRUMENTS: &str = "instruments";
     pub(super) const STEPS: &str = "steps";
-    pub(super) const PATTERNS: &str = "patterns";
     pub(super) const CHAIN: &str = "chain";
     pub(super) const LOOP: &str = "loop";
 
+    pub(super) const NAME: &str = "name";
     pub(super) const NOTE: &str = "note";
-    pub(super) const OFF: &str = "off";
     pub(super) const INSTRUMENT: &str = "instrument";
     pub(super) const DURATION: &str = "duration";
     pub(super) const VELOCITY: &str = "velocity";
@@ -259,6 +281,7 @@ mod field {
     pub(super) const VERSION: &str = "version";
     pub(super) const BUFFER_FRAMES: &str = "buffer_frames";
     pub(super) const QUEUE: &str = "queue";
+    pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
     pub(super) const CUSTOM_DIR: &str = "custom_dir";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";
@@ -303,23 +326,32 @@ pub const KINDS: [&str; 5] = ["instruments", "effects", "keyboards", "tunings", 
 /// What plays when no file is given.
 const DEFAULT: &str = include_str!("../lua/default.lua");
 
-/// The default scene. `custom` is the user's custom folder, searched by
-/// `require`, as for [`load`].
+/// The default scene. `custom` and `instruments_warn` are as for [`load`].
 #[instrument]
 pub(crate) fn load_default(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
+    instruments_warn: usize,
 ) -> anyhow::Result<Scene> {
-    load_in(DEFAULT, "(default)", sample_rate, None, custom)
+    load_in(
+        DEFAULT,
+        "(default)",
+        sample_rate,
+        None,
+        custom,
+        instruments_warn,
+    )
 }
 
 /// The scene at `path`. `require` looks beside it first, then in `custom`,
-/// the user's custom folder from `config.lua`.
+/// the user's custom folder from `config.lua`. A scene playing more than
+/// `instruments_warn` instruments gets a warning.
 #[instrument]
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
+    instruments_warn: usize,
 ) -> anyhow::Result<Scene> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
@@ -329,6 +361,7 @@ pub fn load(
         sample_rate,
         path.parent(),
         custom,
+        instruments_warn,
     )
 }
 
@@ -336,7 +369,8 @@ pub fn load(
 /// fixture files on disk.
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> anyhow::Result<Scene> {
-    load_in(source, name, sample_rate, None, None)
+    let warn = config_defaults().instruments_warn;
+    load_in(source, name, sample_rate, None, None, warn)
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -386,6 +420,7 @@ fn load_in(
     sample_rate: u32,
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
+    instruments_warn: usize,
 ) -> anyhow::Result<Scene> {
     let lua = mlua::Lua::new();
     // a scene in the custom folder itself finds built-in copies only
@@ -466,11 +501,13 @@ fn load_in(
     // checked positive by schema::SCENE
     let bpm: f64 = table.get(field::BPM)?;
     let play: Vec<mlua::Table> = table.get::<Option<_>>(field::PLAY)?.unwrap_or_default();
-    let mut played = Played::default();
+    let mut played = Played::new(custom);
     for sequence in &play {
         played.sequence(&lua, sequence, bpm, sample_rate)?;
     }
     let total_samples = played.total_samples(sample_rate);
+    let reports = played.reports();
+    let diagnostics = played.diagnostics(instruments_warn);
 
     let (filter, filter_report) = filter
         .map(|spec| spec.bake(sample_rate))
@@ -486,11 +523,12 @@ fn load_in(
         keymap,
         bpm: bpm as f32,
         sequences: played.sequences,
-        reports: played.reports,
+        reports,
         filter,
         filter_report,
         tuning_diagnostics,
         printed: sandbox::printed(&lua),
+        diagnostics,
         structure,
     };
     if let Some(report) = &mut scene.filter_report {

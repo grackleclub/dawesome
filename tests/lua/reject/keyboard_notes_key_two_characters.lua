@@ -6,5 +6,5 @@ return synth.scene({
 			layout = { notes = { ab = 60 }, octave_up = {}, octave_down = {}, help = {} },
 		}),
 	},
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

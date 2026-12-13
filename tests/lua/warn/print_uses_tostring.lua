@@ -6,5 +6,5 @@ local custom = setmetatable({}, {
 })
 print(custom, nil, true)
 return synth.scene({
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

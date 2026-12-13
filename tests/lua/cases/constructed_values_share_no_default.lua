@@ -10,5 +10,5 @@ bass.envelope.attack = 999
 assert(synth.instrument({}).envelope.attack ~= 999, "envelope shared")
 assert(getmetatable(bass.envelope).kind == "envelope", "stamp lost")
 return synth.scene({
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

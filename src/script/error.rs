@@ -169,12 +169,6 @@ pub enum Error {
     #[error(transparent)]
     Freqs(#[from] crate::spec::FreqsError),
 
-    #[error("step {step} has a note but no instrument is in effect")]
-    NoInstrument { step: usize },
-
-    #[error("step {step} names instrument `{name}`, which is not defined")]
-    UndefinedInstrument { step: usize, name: String },
-
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {
@@ -317,6 +311,7 @@ fn trim(text: &str) -> String {
 /// embedded module.
 fn internal(frame: &str) -> bool {
     frame.starts_with("[C]")
+        || frame.starts_with(&format!("[string \"{}\"]", super::LOADING))
         || super::MODULES
             .iter()
             .any(|(module, _)| frame.starts_with(&format!("[string \"{module}\"]")))

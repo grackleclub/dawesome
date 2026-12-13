@@ -2,5 +2,5 @@
 local bright = synth.instrument({})
 return synth.scene({
 	---@diagnostic disable-next-line: undefined-global
-	play = { synth.sequence({ instruments = { bright = brigth } }) },
+	play = { synth.sequence({ steps = { brigth:note(60) } }) },
 })

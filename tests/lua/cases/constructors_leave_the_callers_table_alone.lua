@@ -3,8 +3,9 @@ local opts = { attack = 5 }
 local first = synth.envelope(opts)
 assert(opts.release == nil, "defaults leaked into the caller's table")
 assert(first ~= opts, "returned the caller's table")
+local a = synth.instrument({
+	envelope = first,
+})
 return synth.scene({
-	play = { synth.sequence({ instruments = { a = synth.instrument({
-		envelope = first,
-	}) } }) },
+	play = { synth.sequence({ steps = { a:note(60) } }) },
 })

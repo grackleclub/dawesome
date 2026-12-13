@@ -18,6 +18,8 @@ Every file synth runs, scenes, `config.lua`, and the files here, sees `synth` as
 
 A file synth plays returns `synth.scene({…})`: the tempo, the sequences it plays (`play`), and the scene's `input`, `tuning`, and `filter`.
 
+An instrument is a value: each `synth.instrument({…})` is a new one, so build it once and keep it in a `local`. The instrument plays the note: a step is `lead:note(60)`, a chord `lead:notes({ 60, 63, 67 })`, `synth.rest`, or a list of these played together. `chain` takes the patterns themselves: `chain = { riff, riff, fill }`. Reports label an instrument by its `name`, else the custom file it came from, else the line that built it.
+
 ## require
 
 `a.b` is `a/b.lua` or `a/b/init.lua`, so `require("instruments.bass")` finds `instruments/bass.lua`. Nothing resolves from the shell's working directory or the system's Lua folders.

@@ -4,7 +4,7 @@
 //! that called it, on the table's metatable so `pairs()` never sees them.
 //! The walk reads those stamps from the root down: it checks that each field
 //! holds the kind it should, rejects cycles, and records every stamped table
-//! by its path.
+//! by the first path it is found at.
 
 use super::{field, Error};
 use crate::spec::Node;
@@ -35,8 +35,6 @@ pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
 /// What a field must hold, decided by the kind of the table holding it.
 enum Expect {
     One(&'static str),
-    /// a table of named values, each of this kind
-    MapOf(&'static str),
     /// a list of values, each of this kind
     ListOf(&'static str),
     /// a plain table whose named fields each hold their own kind
@@ -52,12 +50,12 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("scene", "play") => Expect::ListOf("sequence"),
         ("scene", "input") => Expect::Fields(&[("keyboard", "keyboard")]),
         ("scene", "filter") => Expect::One("filter"),
-        ("sequence", "instruments") => Expect::MapOf("instrument"),
+        ("note", "instrument") => Expect::One("instrument"),
         _ => return None,
     })
 }
 
-/// `play[1].instruments.tri.envelope`, or `the scene` for the root.
+/// `play[1].steps[1][1].instrument.envelope`, or `the scene` for the root.
 fn name(path: &str) -> &str {
     if path.is_empty() {
         "the scene"
@@ -102,7 +100,8 @@ pub(super) fn walk(root: &mlua::Table, source: &str) -> Result<Vec<Node>, Error>
         None => return Err(Error::RootPlainTable),
     }
     let mut nodes = Vec::new();
-    visit(root, String::new(), &mut Vec::new(), &mut nodes)?;
+    let mut seen = std::collections::HashSet::new();
+    visit(root, String::new(), &mut Vec::new(), &mut seen, &mut nodes)?;
     // `return synth.scene({...})` is a tail call, which drops the file's
     // own frame before the constructor runs, so the root names its file
     if let Some(root) = nodes.iter_mut().find(|node| node.path.is_empty()) {
@@ -118,6 +117,7 @@ fn visit(
     table: &mlua::Table,
     path: String,
     ancestors: &mut Vec<*const std::ffi::c_void>,
+    seen: &mut std::collections::HashSet<*const std::ffi::c_void>,
     nodes: &mut Vec<Node>,
 ) -> Result<(), Error> {
     // only ancestors count: a table shared by two fields is fine, one that
@@ -128,9 +128,14 @@ fn visit(
             what: name(&path).to_string(),
         });
     }
+    // an instrument plays many notes, and is checked and recorded once
+    if !seen.insert(here) {
+        return Ok(());
+    }
 
     let found = stamp(table)?;
-    if let Some(found) = &found {
+    // a row per note would bury the values a reload matches
+    if let Some(found) = found.as_ref().filter(|found| found.kind != "note") {
         nodes.push(Node {
             path: path.clone(),
             kind: found.kind.clone(),
@@ -157,25 +162,6 @@ fn visit(
         if let (Some(parent), mlua::Value::String(key)) = (&found, &key) {
             match expected(&parent.kind, &key.to_str()?) {
                 Some(Expect::One(kind)) => check(&child, kind, &child_path)?,
-                Some(Expect::MapOf(kind)) => {
-                    for entry in child.pairs::<mlua::Value, mlua::Value>() {
-                        let (name, value) = entry?;
-                        let entry_path = match name {
-                            mlua::Value::String(name) => format!("{child_path}.{}", name.to_str()?),
-                            other => format!("{child_path}[{other:?}]"),
-                        };
-                        match value {
-                            mlua::Value::Table(entry) => check(&entry, kind, &entry_path)?,
-                            other => {
-                                return Err(Error::NotATable {
-                                    what: entry_path,
-                                    expected: kind,
-                                    got: other.type_name(),
-                                })
-                            }
-                        }
-                    }
-                }
                 Some(Expect::ListOf(kind)) => {
                     for (i, value) in child.sequence_values::<mlua::Value>().enumerate() {
                         let entry_path = format!("{child_path}[{}]", i + 1);
@@ -212,7 +198,7 @@ fn visit(
             }
         }
 
-        visit(&child, child_path, ancestors, nodes)?;
+        visit(&child, child_path, ancestors, seen, nodes)?;
     }
     ancestors.pop();
     Ok(())

@@ -7,9 +7,7 @@ return synth.scene({
 	filter = synth.filter.lowpass({ cutoff = 5 }),
 	play = {
 		synth.sequence({
-			instruments = { soft = synth.instrument({ oscillator = synth.osc({ waveforms = { quiet } }) }) },
-			instrument = "soft",
-			steps = { { note = 60 } },
+			steps = { synth.instrument({ oscillator = synth.osc({ waveforms = { quiet } }) }):note(60) },
 		}),
 	},
 })

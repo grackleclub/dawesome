@@ -4,8 +4,9 @@ local osc = synth.osc({
 	position_mod = lfo,
 })
 assert(lfo.depth == nil, "osc wrote depth onto the scene's own lfo")
+local a = synth.instrument({
+	oscillator = osc,
+})
 return synth.scene({
-	play = { synth.sequence({ instruments = { a = synth.instrument({
-		oscillator = osc,
-	}) } }) },
+	play = { synth.sequence({ steps = { a:note(60) } }) },
 })

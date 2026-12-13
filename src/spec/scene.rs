@@ -10,6 +10,8 @@ pub struct Scene {
     pub bpm: f32,
     /// one per sequence in `play`, in order; empty for a scene played by hand
     pub sequences: Vec<Sequence>,
+    /// one per instrument, by its label, in the order the notes reach them;
+    /// the keyboard plays the first
     pub reports: Vec<(String, Report)>,
     /// runs on the summed output of every voice
     pub filter: Option<Filter>,
@@ -19,6 +21,8 @@ pub struct Scene {
     pub tuning_diagnostics: Vec<Diagnostic>,
     /// what the scene passed to `print`, in call order
     pub printed: Vec<Diagnostic>,
+    /// warnings about the scene as a whole, such as too many instruments
+    pub diagnostics: Vec<Diagnostic>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
 }
@@ -29,7 +33,6 @@ pub struct Sequence {
     pub(crate) division: f32,
     pub step_ms: f32,
     pub(crate) steps: usize,
-    pub(crate) patterns: usize,
     pub(crate) chain: usize,
     pub(crate) loops: usize,
 }
@@ -39,7 +42,8 @@ pub struct Sequence {
 /// a table sits in memory.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Node {
-    /// where it sits, for example `instruments.tri.envelope`; empty for the root
+    /// where it sits, for example `play[1].steps[1][1].instrument.envelope`;
+    /// empty for the root
     pub(crate) path: String,
     /// which constructor built it: `instrument`, `envelope`, ...
     pub(crate) kind: String,
@@ -64,6 +68,7 @@ impl Scene {
             .chain(reports)
             .chain(filter)
             .chain(&self.printed)
+            .chain(&self.diagnostics)
             .all(|diagnostic| diagnostic.severity() < Severity::Warn)
     }
 }

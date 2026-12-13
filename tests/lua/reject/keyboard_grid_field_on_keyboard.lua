@@ -2,5 +2,5 @@
 -- the keyboard used to take grid fields directly; they belong to the grid
 return synth.scene({
 	input = { keyboard = synth.input.keyboard({ offset = 7 }) },
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

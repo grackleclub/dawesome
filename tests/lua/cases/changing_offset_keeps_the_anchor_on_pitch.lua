@@ -3,16 +3,15 @@ local instrument = synth.instrument
 local wave = synth.wave
 local envelope = synth.envelope
 local keyboard = synth.input.keyboard
+local a = instrument({
+	oscillator = synth.osc({ waveforms = { wave.triangle } }),
+	envelope = envelope({}),
+})
 return synth.scene({
 	input = { keyboard = keyboard({ layout = keyboard.grid({ offset = 7 }) }) },
 	play = {
 		synth.sequence({
-			instruments = {
-				a = instrument({
-					oscillator = synth.osc({ waveforms = { wave.triangle } }),
-					envelope = envelope({}),
-				}),
-			},
+			steps = { a:note(60) },
 		}),
 	},
 })

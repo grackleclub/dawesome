@@ -13,5 +13,6 @@ local swept = synth.instrument({
 })
 
 return synth.scene({
-	play = { synth.sequence({ instruments = { swept = swept } }) },
+	-- the keys play the instrument of the first note in `play`
+	play = { synth.sequence({ steps = { swept:note(57, { duration = 4 }) } }) },
 })

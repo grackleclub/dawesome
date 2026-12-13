@@ -14,6 +14,8 @@ pub struct Config {
     /// Where `require` looks after the scene's own folder. `None` when there
     /// is no home directory to put the default in.
     pub custom_dir: Option<PathBuf>,
+    /// A scene playing more instruments than this gets a warning.
+    pub instruments_warn: usize,
     pub tui: TuiConfig,
     pub log: LogConfig,
 }

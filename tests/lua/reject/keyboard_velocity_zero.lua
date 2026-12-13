@@ -2,5 +2,5 @@
 -- expect-variant: Error::OutOfRange { field: "velocity", value: 0.0, .. }
 return synth.scene({
 	input = { keyboard = synth.input.keyboard({ velocity = 0 }) },
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })
