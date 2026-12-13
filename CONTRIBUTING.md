@@ -21,7 +21,7 @@ mise run doctor
 ### play
 ```sh
 mise tui        # live from the keyboard
-mise run play   # the lick starter scene, aloud
+mise play       # default sequence sound
 ```
 
 ### test
