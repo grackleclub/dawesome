@@ -2,7 +2,39 @@ use crate::spec::{Instrument, Key};
 
 use super::bake::{inspect, rising_zero};
 use super::*;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+/// A folder under the system temp dir, removed on drop so a panicking test
+/// cleans up too.
+pub(crate) struct TempDir(PathBuf);
+
+impl TempDir {
+    pub(crate) fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("synth-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        Self(dir)
+    }
+}
+
+impl std::ops::Deref for TempDir {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for TempDir {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 
 fn wave_from(f: impl Fn(f32) -> f32, points: usize) -> Vec<f32> {
     (0..points)
@@ -1605,8 +1637,7 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
 
 #[test]
 fn an_edited_built_in_copy_loads_in_place_of_the_built_in() {
-    let custom = std::env::temp_dir().join(format!("synth-edited-load-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&custom);
+    let custom = TempDir::new("edited-load");
     builtins::write(&custom).unwrap();
     let wave = custom.join("synth/wave.lua");
     let source = std::fs::read_to_string(&wave).unwrap();
@@ -1624,8 +1655,7 @@ fn an_edited_built_in_copy_loads_in_place_of_the_built_in() {
 
 #[test]
 fn every_starter_loads_in_one_scene() {
-    let custom = std::env::temp_dir().join(format!("synth-starters-load-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&custom);
+    let custom = TempDir::new("starters-load");
     starters::write(&custom).unwrap();
     let scene = load(&fixture("starters"), 48000, Some(&custom), warn()).unwrap();
     assert!(scene.clean(), "{:?}", scene.reports);
@@ -1835,10 +1865,9 @@ fn a_module_from_disk_runs_in_the_sandbox() {
 
 /// A custom folder whose `synth/wave.lua` is marked but still matches its
 /// recorded base, as an untouched copy from an older built-in does.
-fn custom_with_a_stale_copy(case: &str) -> std::path::PathBuf {
+fn custom_with_a_stale_copy(case: &str) -> TempDir {
     use sha2::{Digest, Sha256};
-    let custom = std::env::temp_dir().join(format!("synth-{case}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&custom);
+    let custom = TempDir::new(case);
     builtins::write(&custom).unwrap();
     let dir = custom.join("synth");
     let copy = "return { stale = true }\n";
