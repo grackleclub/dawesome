@@ -26,7 +26,7 @@ jobs:
           ls -la /dev/snd 2>&1 || echo "no /dev/snd"
       - name: Load it from linux-modules-extra
         run: |
-          if ! sudo apt-get install -y "linux-modules-extra-$(uname -r)"; then
+          if ! { sudo apt-get update -q && sudo apt-get install -y "linux-modules-extra-$(uname -r)"; }; then
             echo "::warning title=midi probe::no linux-modules-extra for $(uname -r)"
             exit 0
           fi
