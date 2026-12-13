@@ -107,23 +107,24 @@ fn auto_skips_pass_through_ports() {
         "Midi Through:Midi Through Port-0 14:0",
         "Launchkey Mini:Launchkey Mini MIDI 1 20:0",
     ];
-    assert_eq!(pick(&names, &Device::Auto), Some(1));
-    assert_eq!(pick(&names[..1], &Device::Auto), None);
-    assert_eq!(pick::<&str>(&[], &Device::Auto), None);
+    assert_eq!(pick(&names, &Device::Auto), [1]);
+    assert!(pick(&names[..1], &Device::Auto).is_empty());
+    assert!(pick::<&str>(&[], &Device::Auto).is_empty());
 }
 
 #[test]
-fn a_name_picks_the_first_port_holding_it() {
+fn a_name_picks_every_port_holding_it() {
     let names = [
         "Midi Through:Midi Through Port-0 14:0",
         "Launchkey Mini:Launchkey Mini MIDI 1 20:0",
         "Launchkey Mini:Launchkey Mini MIDI 2 20:1",
         "Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 24:0",
     ];
-    assert_eq!(pick(&names, &named("Arturia KeyStep 32")), Some(3));
-    assert_eq!(pick(&names, &named("Launchkey Mini")), Some(1));
-    assert_eq!(pick(&names, &named("MIDI 2")), Some(2));
-    assert_eq!(pick(&names, &named("Keystep")), None);
+    assert_eq!(pick(&names, &named("Arturia KeyStep 32")), [3]);
+    assert_eq!(pick(&names, &named("Launchkey Mini")), [1, 2]);
+    assert_eq!(pick(&names, &named("MIDI 2")), [2]);
+    assert!(pick(&names, &named("Keystep")).is_empty());
+    assert_eq!(pick(&names, &Device::Auto), [1, 2]);
 }
 
 fn names() -> Result<Vec<String>, String> {
@@ -160,7 +161,7 @@ fn inputs_on_one_device_share_one_port() {
     );
     assert_eq!(
         plan.statuses(&[Ok(())]),
-        vec![Status::Open("KeyStep:KeyStep MIDI 1 20:0".to_string())]
+        vec![Status::Open("KeyStep".to_string())]
     );
 }
 
@@ -212,4 +213,41 @@ fn a_device_is_named_without_alsas_port_and_ids() {
     // CoreMIDI and WinMM names carry no ids, so are kept whole
     assert_eq!(device("KeyStep 32").as_deref(), Some("KeyStep 32"));
     assert_eq!(device("Midi Through:Midi Through Port-0 14:0"), None);
+}
+
+/// A Korg minilogue: its notes arrive on the second port only.
+fn minilogue() -> Result<Vec<String>, String> {
+    Ok(vec![
+        "Midi Through:Midi Through Port-0 14:0".to_string(),
+        "minilogue:minilogue _ MIDI OUT 20:0".to_string(),
+        "minilogue:minilogue _ SOUND 20:1".to_string(),
+    ])
+}
+
+#[test]
+fn a_device_opens_every_port_it_has() {
+    for device in [Device::Auto, named("minilogue")] {
+        let plan = Plan::new(minilogue(), &[input(device.clone(), None, &[0])]);
+        let ports: Vec<&str> = plan.ports.iter().map(|port| port.name.as_str()).collect();
+        assert_eq!(
+            ports,
+            [
+                "minilogue:minilogue _ MIDI OUT 20:0",
+                "minilogue:minilogue _ SOUND 20:1"
+            ],
+            "{device:?}"
+        );
+        assert_eq!(
+            events(&plan.ports[1].routes, &[0x90, 60, 100]),
+            vec![Event::NoteOn {
+                instrument: 0,
+                note: 60,
+                velocity: 100,
+            }]
+        );
+        assert_eq!(
+            plan.statuses(&[Ok(()), Ok(())]),
+            vec![Status::Open("minilogue".to_string())]
+        );
+    }
 }
