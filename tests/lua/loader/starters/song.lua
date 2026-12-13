@@ -6,7 +6,7 @@ return synth.scene({
 	bpm = 120,
 	filter = synth.custom.effects.dark,
 	input = { keys },
-	tuning = synth.custom.tunings.example,
+	tuning = synth.custom.tunings.a440_12tet,
 	play = {
 		synth.sequence({
 			chain = { synth.custom.patterns.lick(lead) },

@@ -358,7 +358,7 @@ fn constructor(kind: &str) -> String {
     match kind {
         // filters have one constructor per type
         "filter" => "synth.filter.lowpass({…}) or another synth.filter constructor".to_string(),
-        "source" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
+        "input" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
         "keyboard" | "midi" => format!("synth.input.{kind}({{…}})"),
         "device" => "synth.input.midi.device({ name = … })".to_string(),
         other => format!("synth.{other}({{…}})"),

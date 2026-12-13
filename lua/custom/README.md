@@ -1,6 +1,6 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/dark.lua`, `keyboards/qwerty.lua`, and `tunings/example.lua`. A starter from an older synth, such as `instruments/example.lua`, stays yours and keeps its name.
+Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/dark.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A starter from an older synth, such as `instruments/example.lua`, stays yours and keeps its name.
 
 | folder | holds |
 | --- | --- |
@@ -33,7 +33,7 @@ synth.sequence({ chain = { ii, V, I } })
 
 Reports label an instrument by its `name`, else its custom file, else its line.
 
-An input is a note source: it plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the sources it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
+An input plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the inputs it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
 
 ## synth.custom
 

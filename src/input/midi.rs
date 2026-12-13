@@ -1,12 +1,12 @@
 //! `input.midi`: MIDI messages to note events. Each device the scene's
-//! sources name is opened once through `midir`, whose callback runs on its
+//! inputs name is opened once through `midir`, whose callback runs on its
 //! own thread and hands each event straight to that device's sink, so MIDI
 //! never waits on the keyboard or the view.
 
 use std::fmt;
 use std::time::Instant;
 
-use crate::spec::{Device, Event, MidiSource};
+use crate::spec::{Device, Event, MidiInput};
 
 /// Ports that echo what other clients send rather than a controller.
 const PASS_THROUGH: [&str; 1] = ["Midi Through"];
@@ -14,7 +14,7 @@ const PASS_THROUGH: [&str; 1] = ["Midi Through"];
 const NOTE_OFF: u8 = 0x80;
 const NOTE_ON: u8 = 0x90;
 
-/// One source's filter and connections.
+/// One input's filter and connections.
 #[derive(Clone, Debug, PartialEq)]
 struct Route {
     /// 1 to 16; `None` takes every channel
@@ -22,13 +22,13 @@ struct Route {
     instruments: Vec<usize>,
 }
 
-/// Every source on one device.
+/// Every input on one device.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Routes(Vec<Route>);
 
 impl Routes {
     /// Hands `play` the events `message` makes: one per instrument of each
-    /// source whose channel it is on. Anything but a note on or off makes
+    /// input whose channel it is on. Anything but a note on or off makes
     /// none.
     pub(crate) fn events(&self, message: &[u8], mut play: impl FnMut(Event)) {
         let &[status, note, velocity] = message else {
@@ -97,14 +97,14 @@ impl fmt::Display for Status {
     }
 }
 
-/// One port to open, with every source whose device picked it.
+/// One port to open, with every input whose device picked it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Port {
     pub(crate) name: String,
     pub(crate) routes: Routes,
 }
 
-/// The ports a scene's sources open, one per port however many sources
+/// The ports a scene's inputs open, one per port however many inputs
 /// pick it, and each device's port.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Plan {
@@ -114,30 +114,30 @@ pub(crate) struct Plan {
 }
 
 impl Plan {
-    /// Sources matched against the port `names` the MIDI system listed, or
+    /// Inputs matched against the port `names` the MIDI system listed, or
     /// the reason it could not list them.
-    pub(crate) fn new(names: Result<Vec<String>, String>, sources: &[MidiSource]) -> Self {
+    pub(crate) fn new(names: Result<Vec<String>, String>, inputs: &[MidiInput]) -> Self {
         let mut plan = Self {
             ports: Vec::new(),
             devices: Vec::new(),
         };
-        for source in sources {
+        for input in inputs {
             let port = match plan
                 .devices
                 .iter()
-                .find(|(device, _)| *device == source.device)
+                .find(|(device, _)| *device == input.device)
             {
                 Some((_, port)) => port.clone(),
                 None => {
-                    let port = plan.port(&names, &source.device);
-                    plan.devices.push((source.device.clone(), port.clone()));
+                    let port = plan.port(&names, &input.device);
+                    plan.devices.push((input.device.clone(), port.clone()));
                     port
                 }
             };
             if let Ok(port) = port {
                 plan.ports[port].routes.0.push(Route {
-                    channel: source.channel,
-                    instruments: source.instruments.clone(),
+                    channel: input.channel,
+                    instruments: input.instruments.clone(),
                 });
             }
         }

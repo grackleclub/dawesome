@@ -1,5 +1,5 @@
 local construct = require("synth.construct")
-local source = require("synth.input.source")
+local input = require("synth.input.source")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
@@ -8,9 +8,9 @@ local site = require("synth.site")
 ---@field device? synth.Device default `synth.input.midi.device.auto`
 ---@field channel? integer 1 to 16; omitted takes every channel
 
--- A note source played from a MIDI device. Several sources on one device
+-- An input played from a MIDI device. Several inputs on one device
 -- share its one open connection.
----@class synth.Midi: synth.MidiOpts, synth.Source
+---@class synth.Midi: synth.MidiOpts, synth.Input
 
 -- A MIDI device, matched by the name it reports.
 ---@class synth.Device
@@ -39,7 +39,7 @@ local midi = setmetatable({ device = device }, {
 		if made.device == nil then
 			made.device = device.auto
 		end
-		return source(made)
+		return input(made)
 	end,
 })
 

@@ -1,7 +1,7 @@
 use super::*;
 
-fn source(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiSource {
-    MidiSource {
+fn input(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiInput {
+    MidiInput {
         device,
         channel,
         instruments: instruments.to_vec(),
@@ -19,7 +19,7 @@ fn events(routes: &Routes, message: &[u8]) -> Vec<Event> {
     out
 }
 
-/// One source on every channel, connected to instrument 0.
+/// One input on every channel, connected to instrument 0.
 fn every_channel() -> Routes {
     Routes(vec![Route {
         channel: None,
@@ -134,12 +134,12 @@ fn names() -> Result<Vec<String>, String> {
 }
 
 #[test]
-fn sources_on_one_device_share_one_port() {
+fn inputs_on_one_device_share_one_port() {
     let plan = Plan::new(
         names(),
         &[
-            source(Device::Auto, Some(2), &[0]),
-            source(named("KeyStep"), Some(10), &[1]),
+            input(Device::Auto, Some(2), &[0]),
+            input(named("KeyStep"), Some(10), &[1]),
         ],
     );
     assert_eq!(
@@ -167,7 +167,7 @@ fn sources_on_one_device_share_one_port() {
 #[test]
 fn auto_finding_no_controller_says_nothing() {
     let only_through = Ok(vec!["Midi Through:Midi Through Port-0 14:0".to_string()]);
-    let plan = Plan::new(only_through, &[source(Device::Auto, None, &[0])]);
+    let plan = Plan::new(only_through, &[input(Device::Auto, None, &[0])]);
     assert_eq!(plan.ports, vec![]);
     assert_eq!(plan.statuses(&[]), vec![]);
 }
@@ -177,8 +177,8 @@ fn a_device_not_found_opens_nothing_and_says_so() {
     let plan = Plan::new(
         names(),
         &[
-            source(named("Launchkey"), None, &[0]),
-            source(named("KeyStep"), None, &[0]),
+            input(named("Launchkey"), None, &[0]),
+            input(named("KeyStep"), None, &[0]),
         ],
     );
     assert_eq!(plan.ports.len(), 1);
@@ -193,7 +193,7 @@ fn a_device_not_found_opens_nothing_and_says_so() {
 fn no_midi_system_opens_nothing() {
     let plan = Plan::new(
         Err("no ALSA".to_string()),
-        &[source(Device::Auto, None, &[0])],
+        &[input(Device::Auto, None, &[0])],
     );
     assert_eq!(plan.ports, vec![]);
     assert_eq!(

@@ -75,10 +75,10 @@
 | step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `synth.rest` | a step that starts no note |
-| input | `synth.input.keyboard`, `synth.input.midi` | a note source played by hand; sends its notes to every instrument it is connected to |
-| device | `synth.input.midi.device` | a MIDI device a source listens to, matched by the name it reports; `device.auto` is the first that is not a system pass-through |
-| channel | `1` - `16` | the MIDI channel a source takes notes from; omitted takes every channel |
-| connect | `keys:connect(lead)` | routes a source's notes to an instrument; connecting twice layers both |
+| input | `synth.input.*` | reads keys or a device and plays the instruments it is :connect-ed to |
+| device | `synth.input.midi.device` | a MIDI device an input listens to, matched by the name it reports; `device.auto` is the first that is not a system pass-through |
+| channel | `1` - `16` | the MIDI channel an input takes notes from; omitted takes every channel |
+| connect | `keys:connect(lead)` | routes an input's notes to an instrument; connecting twice layers both |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |
 | gate | | held signal; note sounds while high |

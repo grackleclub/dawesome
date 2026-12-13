@@ -542,8 +542,8 @@ fn connecting_twice_layers_both() {
 }
 
 #[test]
-fn midi_sources_keep_their_device_channel_and_connections() {
-    use crate::spec::{Device, MidiSource};
+fn midi_inputs_keep_their_device_channel_and_connections() {
+    use crate::spec::{Device, MidiInput};
     let source = r#"
         local a, b = synth.instrument({}), synth.instrument({})
         local keys = synth.input.keyboard({})
@@ -565,17 +565,17 @@ fn midi_sources_keep_their_device_channel_and_connections() {
     assert_eq!(
         scene.midi,
         vec![
-            MidiSource {
+            MidiInput {
                 device: Device::Named("KeyStep".to_string()),
                 channel: Some(2),
                 instruments: vec![1],
             },
-            MidiSource {
+            MidiInput {
                 device: Device::Auto,
                 channel: Some(10),
                 instruments: vec![0, 1],
             },
-            MidiSource {
+            MidiInput {
                 device: Device::Auto,
                 channel: None,
                 instruments: vec![1],
@@ -1295,10 +1295,10 @@ fn the_default_scene_loads_clean() {
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
-    use crate::spec::{Device, MidiSource};
+    use crate::spec::{Device, MidiInput};
     assert_eq!(
         scene.midi,
-        vec![MidiSource {
+        vec![MidiInput {
             device: Device::Auto,
             channel: None,
             instruments: vec![0],

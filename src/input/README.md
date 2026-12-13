@@ -34,7 +34,7 @@ How a note ends depends on whether the terminal reports key release. `synth doct
 
 ## midi
 
-[`lua/input/midi.lua`](../../lua/input/midi.lua) builds a source; a scene lists it in `input` and wires it with `:connect`.
+[`lua/input/midi.lua`](../../lua/input/midi.lua) builds an input; a scene lists it in `input` and wires it with `:connect`.
 
 ```lua
 local pads = synth.input.midi({ channel = 10 }) -- device defaults to synth.input.midi.device.auto
@@ -46,4 +46,4 @@ pads:connect(drums)
 | `device` | `synth.input.midi.device.auto` | `auto` opens the first port that is not a system pass-through such as Linux's `Midi Through`; `synth.input.midi.device({ name = "…" })` opens the first port whose name holds that name |
 | `channel` | every channel | 1 to 16 |
 
-Sources on the same device share one open port, with one ring into the audio callback per port. A device not found at start is not an error: the other inputs play on. A named device that is missing shows `midi: {device} not found` on the status line; `auto` with no controller shows nothing, so the default scene, which lists an `auto` source beside the keyboard, is quiet without one. A found device shows `midi {port}`. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.
+Inputs on the same device share one open port, with one ring into the audio callback per port. A device not found at start is not an error: the other inputs play on. A named device that is missing shows `midi: {device} not found` on the status line; `auto` with no controller shows nothing, so the default scene, which lists an `auto` input beside the keyboard, is quiet without one. A found device shows `midi {port}`. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.

@@ -36,7 +36,7 @@ fn a_folder_with_a_scene_of_its_own_gets_none() {
     assert!(!wrote.contains(&"instruments/lead.lua".to_string()));
     assert!(!dir.join("instruments").join("lead.lua").exists());
     // a deleted starter stays deleted while the folder has other scenes
-    fs::remove_file(dir.join("tunings").join("example.lua")).unwrap();
+    fs::remove_file(dir.join("tunings").join("a440_12tet.lua")).unwrap();
     fs::write(dir.join("tunings").join("just.lua"), "return {}").unwrap();
     assert!(write(&dir).unwrap().is_empty());
 }

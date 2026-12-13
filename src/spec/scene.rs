@@ -1,4 +1,4 @@
-use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiSource, Severity, Timeline};
+use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity, Timeline};
 
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
@@ -6,8 +6,8 @@ pub struct Scene {
     /// hz for every midi note, baked from Lua so temperament stays there
     pub freqs: Freqs,
     pub(crate) keymap: Keymap,
-    /// the scene's `synth.input.midi` sources, in `input` order
-    pub(crate) midi: Vec<MidiSource>,
+    /// the scene's `synth.input.midi` inputs, in `input` order
+    pub(crate) midi: Vec<MidiInput>,
     /// the one tempo every sequence follows
     pub bpm: f32,
     /// one per sequence in `play`, in order; empty for a scene played by hand

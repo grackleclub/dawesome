@@ -1026,7 +1026,7 @@ fn the_custom_definitions_install_beside_configs() {
          instruments.plain = require(\"instruments.plain\")\n\
          instruments.pluck = require(\"instruments.pluck\")\n\n",
         "---@type synth.Keyboard\nkeyboards.qwerty",
-        "---@type synth.Tuning\ntunings.example",
+        "---@type synth.Tuning\ntunings.a440_12tet",
         "local patterns = {}\npatterns.lick",
         "---@type synth.Filter\neffects.dark",
     ];

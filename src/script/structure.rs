@@ -32,15 +32,15 @@ pub(super) fn kind(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.kind))
 }
 
-/// The kinds a `source` may be: every note source.
-const SOURCES: [&str; 2] = ["keyboard", "midi"];
+/// The kinds an `input` may be: every input played by hand.
+const INPUTS: [&str; 2] = ["keyboard", "midi"];
 
 /// Where a constructor said it made `table`, if one stamped it.
 pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.at))
 }
 
-/// The instruments `source:connect` routed this table's notes to, in order.
+/// The instruments `input:connect` routed this table's notes to, in order.
 /// Kept on the metatable, so `pairs` never sees it.
 pub(super) fn connected(table: &mlua::Table) -> Result<Vec<mlua::Table>, Error> {
     let Some(meta) = table.metatable() else {
@@ -79,7 +79,7 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("osc", "position_mod") => Expect::One("lfo"),
         ("filter", "cutoff_mod") => Expect::One("lfo"),
         ("scene", "play") => Expect::ListOf("sequence"),
-        ("scene", "input") => Expect::ListOf("source"),
+        ("scene", "input") => Expect::ListOf("input"),
         ("midi", "device") => Expect::One("device"),
         ("scene", "filter") => Expect::One("filter"),
         ("note", "instrument") => Expect::One("instrument"),
@@ -99,7 +99,7 @@ fn name(path: &str) -> &str {
 fn check(table: &mlua::Table, kind: &'static str, path: &str) -> Result<(), Error> {
     match stamp(table)? {
         Some(found) if found.kind == kind => Ok(()),
-        Some(found) if kind == "source" && SOURCES.contains(&found.kind.as_str()) => Ok(()),
+        Some(found) if kind == "input" && INPUTS.contains(&found.kind.as_str()) => Ok(()),
         Some(found) => Err(Error::WrongKind {
             what: name(path).to_string(),
             expected: kind,

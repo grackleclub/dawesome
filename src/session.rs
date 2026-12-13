@@ -281,7 +281,7 @@ pub struct Session {
     faults: Faults,
     /// The frames a view can read, off the audio thread.
     sources: Sources,
-    /// One per device the scene's MIDI sources name: open, or why not.
+    /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
@@ -315,7 +315,7 @@ impl Session {
         // 128 f32 copied once at startup.
         let freqs = scene.freqs.clone();
 
-        // a scene with no MIDI source never touches the MIDI system
+        // a scene with no MIDI input never touches the MIDI system
         let plan = input::midi::Plan::new(
             match scene.midi.is_empty() {
                 true => Ok(Vec::new()),

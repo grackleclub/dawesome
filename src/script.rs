@@ -221,7 +221,7 @@ mod module {
     pub(super) const INSTRUMENT: &str = "synth.instrument";
     pub(super) const SEQUENCE: &str = "synth.sequence";
     pub(super) const INPUT: &str = "synth.input";
-    /// What every note source shares; not re-exported.
+    /// What every input shares; not re-exported.
     pub(super) const SOURCE: &str = "synth.input.source";
     pub(super) const KEYBOARD: &str = "synth.input.keyboard";
     pub(super) const MIDI: &str = "synth.input.midi";
@@ -301,7 +301,7 @@ mod field {
     // what constructors stamp on the metatable of the table they return
     pub(super) const STAMP_KIND: &str = "kind";
     pub(super) const STAMP_AT: &str = "at";
-    /// the instruments `source:connect` routed a note source to
+    /// the instruments `input:connect` routed an input to
     pub(super) const STAMP_CONNECTED: &str = "connected";
     pub(super) const CUTOFF: &str = "cutoff";
     pub(super) const CUTOFF_MOD: &str = "cutoff_mod";
@@ -528,7 +528,7 @@ fn load_in(
     let keyboard = keyboards.into_iter().next();
     let mut midi = midis
         .iter()
-        .map(|source| midi::source(&lua, source))
+        .map(|input| midi::input(&lua, input))
         .collect::<Result<Vec<_>, _>>()?;
     let mut keymap = match &keyboard {
         Some(keyboard) => keymap(&lua, keyboard)?,
@@ -559,13 +559,13 @@ fn load_in(
         played.sequence(&lua, sequence, bpm, sample_rate)?;
     }
     let mut diagnostics = Vec::new();
-    // bakes what `source` is connected to, once each, and warns when that
+    // bakes what `input` is connected to, once each, and warns when that
     // is nothing
-    let mut connect = |source: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
-        let targets = structure::connected(source)?;
+    let mut connect = |input: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
+        let targets = structure::connected(input)?;
         if targets.is_empty() {
             let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
-            warning.at = structure::made_at(source)?;
+            warning.at = structure::made_at(input)?;
             diagnostics.push(warning);
         }
         let mut instruments = Vec::new();
@@ -584,8 +584,8 @@ fn load_in(
              route them with keys:connect(instrument)",
         )?;
     }
-    for (source, table) in midi.iter_mut().zip(&midis) {
-        source.instruments = connect(
+    for (input, table) in midi.iter_mut().zip(&midis) {
+        input.instruments = connect(
             table,
             "midi is connected to nothing, so its notes play nothing; \
              route them with pads:connect(instrument)",

@@ -26,8 +26,8 @@ const STARTERS: [(&str, &str, &str); 5] = [
     ),
     (
         "tunings",
-        "example.lua",
-        include_str!("../../lua/custom/tunings/example.lua"),
+        "a440_12tet.lua",
+        include_str!("../../lua/custom/tunings/a440_12tet.lua"),
     ),
     (
         "patterns",
