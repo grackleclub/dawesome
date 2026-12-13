@@ -68,7 +68,7 @@ flowchart LR
     render --> output
 ```
 
-details: [`lua`](./lua), [`script`](./src/script), [`spec`](./src/spec), [`input`](./src/input), [`session`](./src/session.rs), [`audio`](./src/audio), [`view`](./src/view), or [`src`](./src)
+details: [`lua`](./lua), [`script`](./src/script), [`spec`](./src/spec), [`input`](./src/input), [`output`](./src/output.rs), [`session`](./src/session.rs), [`audio`](./src/audio), [`view`](./src/view), or [`src`](./src)
 
 ## contributing
 - see [`CONTRIBUTING.md`](CONTRIBUTING.md)

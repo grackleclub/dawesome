@@ -7,7 +7,7 @@ Keys are read on their own thread, never between redraws: the TUI lends the sess
 | file | purpose |
 | --- | --- |
 | [`keyboard.rs`](./keyboard.rs) | `input.keyboard`, `Keyboard`: key to `Event`, octave shift, control keys, gating |
-| [`audio`](../audio/device/input.rs) | `input.audio`: the output device's own input, kept with the rest of `cpal` in `audio`'s device and reached here as `input::audio` |
+| [`audio.rs`](./audio.rs) | `input.audio`: hardware device input |
 
 ```mermaid
 flowchart LR

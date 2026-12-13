@@ -1,5 +1,5 @@
-use super::super::super::render::Feed;
 use super::*;
+use crate::audio::Feed;
 use crate::spec::{Event, Freqs, Instrument, Segment, Timeline};
 
 fn player() -> Player {

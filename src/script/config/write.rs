@@ -183,23 +183,21 @@ pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
     Ok(out)
 }
 
-/// Appends `name`'s class to `classes` after the classes its fields name.
-/// A class several tables share is written once.
+/// Appends `name`'s class to `classes` after the classes its fields name,
+/// each named for its path: `tui.source` in `synth.Config` is
+/// `synth.ConfigTuiSource`.
 fn class(
     options: &mlua::Table,
     name: &str,
     classes: &mut Vec<(String, Vec<String>)>,
 ) -> mlua::Result<()> {
-    if classes.iter().any(|(written, _)| written == name) {
-        return Ok(());
-    }
     let mut fields = Vec::new();
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
         let (kind, comment) = match inner(&option)? {
             Some(inner) => {
-                let kind: String = option.get("class")?;
+                let kind = format!("{name}{}", pascal(&key));
                 class(&inner, &kind, classes)?;
                 (kind, option.get::<Option<String>>("comment")?)
             }
@@ -210,6 +208,19 @@ fn class(
     }
     classes.push((name.to_string(), fields));
     Ok(())
+}
+
+/// `meter_latency` as `MeterLatency`.
+fn pascal(key: &str) -> String {
+    key.split('_')
+        .map(|word| {
+            let mut chars = word.chars();
+            chars
+                .next()
+                .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 fn block(

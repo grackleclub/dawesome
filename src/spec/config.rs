@@ -26,7 +26,7 @@ pub struct InputConfig {
     pub audio: InputAudioConfig,
 }
 
-/// What synth reads of the output device's own input.
+/// What synth reads of hardware device input.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputAudioConfig {
@@ -98,7 +98,7 @@ pub struct TuiConfig {
 pub enum StreamName {
     /// what the device plays, after the clamp
     OutputAudio,
-    /// what the output device's own input hears
+    /// what hardware device input hears
     InputAudio,
 }
 

@@ -600,7 +600,7 @@ impl Player {
 /// What one callback produced. Accumulated in locals so the atomics are
 /// touched once per callback instead of once per sample.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Tally {
+pub(crate) struct Tally {
     pub frames: u32,
     /// samples beyond full scale, each written clamped to it
     pub clipped: u64,
@@ -637,7 +637,7 @@ const CLIP: f32 = 1.0;
 /// sample. The spans between render without looking at it.
 ///
 /// Once the buffer is written, the player's output tee gets a copy of it.
-pub(super) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
+pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     let mut tally = render(out, channels, player);
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped = push(output_tee, out.iter().copied(), channels);
@@ -665,7 +665,7 @@ fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
 /// Copies whole frames of `samples` into `tee`, as many as it has room
 /// for, and returns how many frames it had no room for. Writing only whole
 /// frames keeps the reader's channels aligned whatever the ring's size.
-pub(super) fn push(
+pub(crate) fn push(
     tee: &mut rtrb::Producer<f32>,
     samples: impl ExactSizeIterator<Item = f32>,
     channels: usize,

@@ -1,6 +1,6 @@
-//! `input.audio`: the output device's own input, teed as a frame source
+//! `input.audio`: hardware device input, teed as a frame source
 //! and metered. Only the same device: it shares the output's clock, so
-//! the two cannot drift apart. Reached as `crate::input::audio`.
+//! the two cannot drift apart.
 
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
@@ -8,9 +8,10 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tracing::debug;
 
-use super::super::fault::{Fault, Faults, Reporter};
-use super::super::render::push;
-use super::{buffer_size, output, readable, stream_error, Stats};
+use crate::audio::device::{buffer_size, readable, stream_error};
+use crate::audio::render::push;
+use crate::audio::{Fault, Faults, Reporter, Stats};
+use crate::output;
 
 /// The input side of the output's device.
 pub struct Device {
@@ -32,7 +33,7 @@ pub enum Channel {
 /// `device`'s default input, if it has one in a format synth reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
-pub(super) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Device> {
+pub(crate) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Device> {
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
@@ -62,7 +63,7 @@ pub(super) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Op
 /// the device has no input, or when its stream cannot start, which is
 /// counted and pushed as a fault: the output plays on either way.
 pub fn stream(
-    output: &output::Device,
+    output: &output::audio::Device,
     tee: rtrb::Producer<f32>,
     channel: Channel,
     stats: Arc<Stats>,

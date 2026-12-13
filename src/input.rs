@@ -5,10 +5,9 @@
 //! and hands each `Event` back to the session, which pushes it into the
 //! ring the audio callback reads.
 //!
-//! [`audio`] is the output device's own input; its cpal code lives in
-//! `audio`'s device, beside the output's.
+//! [`audio`] is hardware device input.
 
-pub use crate::audio::device::input as audio;
+pub mod audio;
 pub(crate) mod keyboard;
 
 pub use keyboard::Gating;

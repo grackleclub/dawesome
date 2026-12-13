@@ -1,17 +1,17 @@
 //! `output.audio`: the default output device and the stream the player
-//! renders into. Reached as `crate::output::audio`.
+//! renders into.
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 use tracing::debug;
 
-use super::super::fault::{Fault, Faults, Reporter};
-use super::super::render::{fill, Player, Tally};
-use super::super::timing::Recorder;
-use super::{buffer_size, input, readable, stream_error, Error, Stats};
+use crate::audio::device::{buffer_size, default_device, readable, stream_error};
+use crate::audio::render::{fill, Tally};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reporter, Stats};
+use crate::input;
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -21,7 +21,7 @@ pub struct Device {
     pub sample_rate: u32,
     pub channels: usize,
     /// the same device's input, when it has one synth can read
-    pub input: Option<input::Device>,
+    pub input: Option<input::audio::Device>,
 }
 
 impl Device {
@@ -38,9 +38,7 @@ impl Device {
 /// if given. Separated from playback so every view and command negotiates
 /// the device the same way.
 pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
-    let device = cpal::default_host()
-        .default_output_device()
-        .ok_or(Error::NoDevice)?;
+    let device = default_device()?;
     let config = device
         .default_output_config()
         .map_err(|source| Error::Config { source })?;
@@ -60,7 +58,7 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
     debug!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
-    let input = input::negotiate(&device, buffer_frames);
+    let input = input::audio::negotiate(&device, buffer_frames);
 
     Ok(Device {
         device,

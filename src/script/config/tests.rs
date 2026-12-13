@@ -617,15 +617,18 @@ fn definitions() -> String {
 }
 
 #[test]
-fn the_definitions_name_each_class_once_after_its_fields() {
+fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     let meta = definitions();
     assert!(meta.starts_with("---@meta\n"), "{meta}");
-    assert_eq!(meta.matches("---@class synth.ConfigBudget\n").count(), 1);
+    assert!(!meta.contains("class = "), "{meta}");
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
     assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
+    assert!(at("---@class synth.ConfigTuiSource\n") < at("---@class synth.ConfigTui\n"));
+    at("---@class synth.ConfigInputAudio\n");
+    at("---@field render? synth.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
     at("---@field queue? integer events queued from input.* for the audio thread\n");
     at("---@field stream? synth.input.audio|synth.output.audio scope stream at start\n");
-    at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
+    at("---@field meter_fps? synth.ConfigTuiMeterFps frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
     let template = template_for(&unix(Some("/d"), None)).unwrap();
     assert!(template.contains("\n---@type synth.Config\nreturn {\n"));

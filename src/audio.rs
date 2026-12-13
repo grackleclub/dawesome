@@ -9,8 +9,8 @@
 pub(crate) mod device;
 mod fault;
 mod fx;
-mod render;
-mod timing;
+pub(crate) mod render;
+pub(crate) mod timing;
 
 pub use device::{Error, Snapshot, Stats, Stream};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};

@@ -1,7 +1,7 @@
-//! The only place `cpal` appears, here and in its two children:
-//! [`output`], the device and the stream the player renders into, and
-//! [`input`], the same device's input. What both share is here: the
-//! counters, the error for why the output failed, and the buffer request.
+//! What `output.audio` and `input.audio` share: opening the device, the
+//! counters, the error for why the output failed, the formats synth reads,
+//! and the buffer request. Their streams are
+//! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use super::fault::{Fault, Reporter, StreamKind};
 
 /// A running stream; audio stops when it drops. Named here so holders
-/// need not import cpal, which stays in this module.
+/// need not import cpal.
 pub use cpal::Stream;
 
 // written by the audio thread, except `dropped`, and read anywhere.
@@ -18,55 +18,55 @@ pub use cpal::Stream;
 #[derive(Default)]
 pub struct Stats {
     /// frames, not samples: one frame is one sample per channel
-    frames: AtomicU64,
-    clipped: AtomicU64,
+    pub(crate) frames: AtomicU64,
+    pub(crate) clipped: AtomicU64,
     /// NaN or infinite samples, each written as silence
-    non_finite: AtomicU64,
+    pub(crate) non_finite: AtomicU64,
     /// callbacks that ran past their deadline, which is the count that
     /// corresponds to something audible
-    overruns: AtomicU64,
+    pub(crate) overruns: AtomicU64,
     /// errors the driver reported; each kind goes to a fault ring as well
-    errors: AtomicU64,
+    pub(crate) errors: AtomicU64,
     /// events the UI thread could not push because the ring was full
-    dropped: AtomicU64,
+    pub(crate) dropped: AtomicU64,
     /// output frames the callback could not push to the output tee because
     /// its ring was full
-    output_tee_dropped: AtomicU64,
+    pub(crate) output_tee_dropped: AtomicU64,
     /// timing records the callback could not push because their ring was full
-    timing_dropped: AtomicU64,
+    pub(crate) timing_dropped: AtomicU64,
     /// input.audio frames its callback could not push to its tee because
     /// the ring was full
-    input_audio_tee_dropped: AtomicU64,
+    pub(crate) input_audio_tee_dropped: AtomicU64,
     /// reads of input that failed, each of which ends the session
-    input_errors: AtomicU64,
-    peak_bits: AtomicU32,
+    pub(crate) input_errors: AtomicU64,
+    pub(crate) peak_bits: AtomicU32,
     /// the input.audio meter's channel, written by its callback
-    input_audio_peak_bits: AtomicU32,
+    pub(crate) input_audio_peak_bits: AtomicU32,
     /// the most recent callback's deadline, so it describes a callback that
     /// actually ran
-    budget_us: AtomicU32,
+    pub(crate) budget_us: AtomicU32,
     /// the most recent callback's frames, which the driver may vary
-    buffer_frames: AtomicU32,
+    pub(crate) buffer_frames: AtomicU32,
     /// the most recent callback's `playback - callback`
-    output_us: AtomicU32,
-    callback_us_max: AtomicU32,
-    load_bits: AtomicU32,
+    pub(crate) output_us: AtomicU32,
+    pub(crate) callback_us_max: AtomicU32,
+    pub(crate) load_bits: AtomicU32,
 }
 
 impl Stats {
     // for non-negative floats the IEEE-754 bit pattern orders the same as
     // the value, so fetch_max on the bits is a correct max on the float
-    fn record_peak(&self, peak: f32) {
+    pub(crate) fn record_peak(&self, peak: f32) {
         self.peak_bits
             .fetch_max(peak.abs().to_bits(), Ordering::Relaxed);
     }
 
-    fn record_input_audio_peak(&self, peak: f32) {
+    pub(crate) fn record_input_audio_peak(&self, peak: f32) {
         self.input_audio_peak_bits
             .fetch_max(peak.abs().to_bits(), Ordering::Relaxed);
     }
 
-    fn record_load(&self, load: f32) {
+    pub(crate) fn record_load(&self, load: f32) {
         self.load_bits.fetch_max(load.to_bits(), Ordering::Relaxed);
     }
 
@@ -186,7 +186,15 @@ pub enum Error {
     },
 }
 
-fn readable(format: SampleFormat) -> bool {
+/// The default output device, which `input.audio` reads too.
+pub(crate) fn default_device() -> Result<cpal::Device, Error> {
+    use cpal::traits::HostTrait;
+    cpal::default_host()
+        .default_output_device()
+        .ok_or(Error::NoDevice)
+}
+
+pub(crate) fn readable(format: SampleFormat) -> bool {
     matches!(
         format,
         SampleFormat::F32 | SampleFormat::I16 | SampleFormat::I32
@@ -196,7 +204,7 @@ fn readable(format: SampleFormat) -> bool {
 /// The buffer to ask for. A size outside the range the device reports is
 /// named here, rather than failing later inside the driver. A device that
 /// reports no range gets the request as written.
-fn buffer_size(
+pub(crate) fn buffer_size(
     frames: Option<u32>,
     supported: &cpal::SupportedBufferSize,
 ) -> Result<cpal::BufferSize, Error> {
@@ -213,7 +221,7 @@ fn buffer_size(
 
 /// Count a stream error and push its kind, as `fault` wraps it; the
 /// driver's message stays behind, since reading it means formatting.
-fn stream_error(
+pub(crate) fn stream_error(
     stats: &Stats,
     faults: &mut Reporter,
     error: &cpal::Error,
@@ -236,9 +244,6 @@ fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
         _ => StreamKind::Other,
     }
 }
-
-pub mod input;
-pub mod output;
 
 #[cfg(test)]
 mod tests;

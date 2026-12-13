@@ -3,9 +3,7 @@
 | file | purpose |
 | --- | --- |
 | [`render.rs`](./render.rs) | `Player`: what the callback runs; never allocates, locks, or blocks |
-| [`device.rs`](./device.rs) | the only place `cpal` appears, with its children; the counters both streams share, and `Error` for why the output failed |
-| [`device/output.rs`](./device/output.rs) | `output.audio`, reached as `crate::output::audio`: opens the device and streams the player into it |
-| [`device/input.rs`](./device/input.rs) | `input.audio`, reached as `crate::input::audio`: the same device's input, teed and metered when it has one |
+| [`device.rs`](./device.rs) | what [`output.audio`](../output/audio.rs) and [`input.audio`](../input/audio.rs) share: opening the device, the counters, formats, and `Error` for why the output failed |
 | [`timing.rs`](./timing.rs) | stamps beside live events, paired in the callback into stage timing records for the UI |
 | [`fx`](./fx) | per-sample processors, `core` only |
 
