@@ -1,15 +1,14 @@
 -- expect: `depth` is 2; must be 0 to 1
+local a = synth.instrument({
+	oscillator = synth.osc({
+		waveforms = { synth.wave.sine, synth.wave.saw },
+		position_mod = synth.lfo({ depth = 2 }),
+	}),
+})
 return synth.scene({
 	play = {
 		synth.sequence({
-			instruments = {
-				a = synth.instrument({
-					oscillator = synth.osc({
-						waveforms = { synth.wave.sine, synth.wave.saw },
-						position_mod = synth.lfo({ depth = 2 }),
-					}),
-				}),
-			},
+			steps = { a:note(60) },
 		}),
 	},
 })

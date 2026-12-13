@@ -4,5 +4,5 @@ return synth.scene({
 	tuning = function()
 		return "a"
 	end,
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

@@ -1,52 +1,54 @@
 -- Example song file for showcasing composition
 -- and validating build output aurally.
+
+-- define the synthesizer; each call builds a new instrument, so keep it in a local
+local tri = synth.instrument({
+	name = "tri", -- shown in reports
+	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
+	envelope = synth.envelope({
+		attack = 100, -- ms
+		decay = 150,
+		sustain = 0.7,
+		release = 50,
+	}),
+})
+
+-- a plain helper: short notes for the chop
+local function short(n)
+	return tri:note(n, { duration = 0.4 })
+end
+
+-- one step is one grid slot; duration is slots to sound, so >1 holds over
+-- "chop" is an arbitrary variable name with musical significance,
+-- allowing phrases to be composed by placing them in a chain.
+local chop = synth.sequence.list(function(add)
+	for _ = 1, 2 do
+		add(short(60), synth.rest)
+		add(short(60), synth.rest)
+	end
+end)
+
+-- You know the one. A finishing cliché.
+local lick = {
+	tri:note(60, { duration = 0.1 }),
+	tri:note(62, { duration = 0.2 }),
+	tri:note(63),
+	tri:note(65),
+	tri:note(62, { duration = 0.9 }),
+	synth.rest,
+	tri:note(58),
+	tri:note(60, { duration = 1.0 }),
+}
+
 local lead = synth.sequence({
 	division = 4, -- subdivisions per beat; 4 = 16th notes, 8 = 32nd notes, etc.
-	instrument = "tri", -- default for every pattern; stickiness resets per pattern
 
-	-- define the synthesizer
-	instruments = {
-		tri = synth.instrument({
-			oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
-			envelope = synth.envelope({
-				attack = 100, -- ms
-				decay = 150,
-				sustain = 0.7,
-				release = 50,
-			}),
-		}),
-	},
-
-	-- one step is one grid slot; duration is slots to sound, so >1 holds over
-	patterns = {
-		-- "chop" is an arbitrary variable name with musical significance,
-		-- allowing phrases to be composed by naming them in a chain.
-		chop = synth.sequence.list(function(add)
-			for _ = 1, 2 do
-				add({ note = 60, duration = 0.4 }, {})
-				add({ note = 60, duration = 0.4 }, {})
-			end
-		end),
-
-		-- You know the one. A finishing cliché.
-		lick = {
-			{ note = 60, duration = 0.1 },
-			{ note = 62, duration = 0.2 },
-			{ note = 63 },
-			{ note = 65 },
-			{ note = 62, duration = 0.9 },
-			{},
-			{ note = 58 },
-			{ note = 60, duration = 1.0 },
-		},
-	},
-
-	-- another arbitrary variable name holding a composition of phrases.
+	-- patterns in play order
 	chain = synth.sequence.list(function(add)
 		for _ = 1, 1 do
-			add("chop")
+			add(chop)
 		end
-		add("lick")
+		add(lick)
 	end),
 })
 

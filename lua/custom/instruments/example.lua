@@ -1,6 +1,6 @@
 -- An instrument of your own. A scene uses it with
---   local lead = synth.sequence({ instruments = { lead = require("instruments.example") } })
---   return synth.scene({ play = { lead } })
+--   local lead = require("instruments.example")
+--   return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
 -- Copy this file to start another; the name is what require takes.
 
 -- a waveform is any function from phase (0 to 1) to a sample (-1 to 1);
@@ -19,4 +19,5 @@ return synth.instrument({
 		-- attack_curve = synth.slope.exponential(2),
 	}),
 	-- voice_count = 4, -- notes at once; 1 is mono
+	-- name = "lead", -- shown in reports; the file name is shown otherwise
 })

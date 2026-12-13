@@ -6,7 +6,5 @@ assert(lead.voice_count == 5, "instruments/lead.lua from the custom folder")
 assert(voice.from == "song", "the song's own voice.lua comes first")
 
 return synth.scene({
-	play = { synth.sequence({ instruments = { a = synth.instrument({
-		voice_count = lead.voice_count,
-	}) } }) },
+	play = { synth.sequence({ steps = { lead:note(60) } }) },
 })

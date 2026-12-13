@@ -2,5 +2,5 @@
 -- q plays a note on qwerty
 return synth.scene({
 	input = { keyboard = synth.input.keyboard({ quit = { "q" } }) },
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

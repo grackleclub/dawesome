@@ -5,7 +5,7 @@ use synth::script;
 
 #[test]
 fn example_scene_bakes_clean() {
-    let scene = script::load(Path::new("lua/example.lua"), 48000, None).unwrap();
+    let scene = script::load(Path::new("lua/example.lua"), 48000, None, usize::MAX).unwrap();
 
     // deliberately no exact tempo or envelope numbers: the example is tuned
     // by ear, so only its structural health is worth pinning here
@@ -21,7 +21,7 @@ fn example_scene_bakes_clean() {
 fn a_file_that_returns_the_wrong_type_is_rejected() {
     // .err() rather than .unwrap_err(): the latter needs Scene: Debug so it
     // can print the Ok value, and Scene holds thousands of floats
-    let error = script::load(Path::new("Cargo.toml"), 48000, None)
+    let error = script::load(Path::new("Cargo.toml"), 48000, None, usize::MAX)
         .err()
         .expect("Cargo.toml is not valid Lua");
     // Cargo.toml is not Lua, so this fails at parse rather than at the type check

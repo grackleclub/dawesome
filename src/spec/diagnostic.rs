@@ -13,6 +13,9 @@ pub enum DiagnosticKind {
     Unused,
     /// what a scene passed to `print`
     Print,
+    /// a scene built in a way that is likely a mistake, such as a new
+    /// instrument per note
+    Build,
 }
 
 /// How serious a diagnostic is. Only [`DiagnosticKind::severity`] decides.
@@ -39,12 +42,13 @@ impl DiagnosticKind {
             Self::Range => "range",
             Self::Unused => "unused",
             Self::Print => "print",
+            Self::Build => "build",
         }
     }
 
     pub fn severity(self) -> Severity {
         match self {
-            Self::Shape | Self::Range | Self::Unused => Severity::Warn,
+            Self::Shape | Self::Range | Self::Unused | Self::Build => Severity::Warn,
             Self::Print => Severity::Info,
         }
     }

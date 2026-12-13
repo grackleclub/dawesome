@@ -69,8 +69,12 @@
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
-| instrument | | lua-defined sound: one waveform, one envelope, baked |
-| note | | one sounding instance of an instrument at a pitch |
+| instrument | `synth.instrument` | lua-defined sound: waveform and envelope, baked once |
+| note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
+| chord | `instrument:notes` | notes of one instrument started together |
+| step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |
+| pattern | | a list of steps; `chain` plays patterns in order |
+| rest | `synth.rest` | a step that starts no note |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |
 | gate | | held signal; note sounds while high |

@@ -5,7 +5,6 @@ return synth.scene({
 	bpm = 60,
 	filter = filter.highpass({ cutoff = 200 }),
 	play = { sequence({
-		instruments = { a = instrument({}) },
-		steps = { { note = 69, instrument = "a" } },
+		steps = { instrument({}):note(69) },
 	}) },
 })

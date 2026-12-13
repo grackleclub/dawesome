@@ -4,5 +4,5 @@ return synth.scene({
 		cutoff = 800,
 		cutoff_mod = synth.lfo({ rate = 1, depth_hz = 200, depth_octaves = 1 }),
 	}),
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

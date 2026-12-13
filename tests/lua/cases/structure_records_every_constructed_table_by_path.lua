@@ -3,8 +3,6 @@ local tri = synth.instrument({
 	envelope = synth.envelope({}),
 })
 local lead = synth.sequence({
-	instruments = { tri = tri },
-	instrument = "tri",
-	steps = { { note = 60 } },
+	steps = { tri:note(60), tri:note(62) },
 })
 return synth.scene({ play = { lead } })

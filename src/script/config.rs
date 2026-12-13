@@ -563,6 +563,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             .get::<Option<u32>>(field::BUFFER_FRAMES)?
             .filter(|&frames| frames > 0),
         queue: table.get(field::QUEUE)?,
+        instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
         // absent is the default; "" says the same thing explicitly
         custom_dir: custom_dir(
             &table

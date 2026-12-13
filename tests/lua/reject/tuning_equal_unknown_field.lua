@@ -2,5 +2,5 @@
 -- A4 is the old name for reference_hz
 return synth.scene({
 	tuning = synth.tuning.equal({ A4 = 440 }),
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

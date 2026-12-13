@@ -15,7 +15,6 @@ enum Ty {
     Function,
     Table,
     Text,
-    Flag,
     /// a `synth.osc`, whose stamp the structure walk checks
     Osc,
     /// a `synth.lfo`, whose stamp the structure walk checks
@@ -33,7 +32,6 @@ impl Ty {
             Self::Function => "a function",
             Self::Table => "a table",
             Self::Text => "a string",
-            Self::Flag => "true or false",
             Self::Osc => "a synth.osc({…})",
             Self::Lfo => "a synth.lfo({…})",
             Self::Constant => "a constant on synth",
@@ -120,6 +118,8 @@ pub(super) const ENVELOPE: Schema = Schema {
 pub(super) const INSTRUMENT: Schema = Schema {
     what: "instrument",
     fields: &[
+        // a label for reports only
+        optional(field::NAME, Ty::Text, Bound::Any),
         field(field::OSCILLATOR, Ty::Osc, Bound::Any),
         field(field::ENVELOPE, Ty::Table, Bound::Any),
         // a pool of zero voices could never sound
@@ -138,6 +138,8 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::BUFFER_FRAMES, Ty::Integer, Bound::AtLeast(0.0)),
         // fewer slots than a chord's worth of events would drop keys
         optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
+        // 0 would warn on every scene that plays a note
+        optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
         // "" is the default folder; anything else is checked when resolved
         optional(field::CUSTOM_DIR, Ty::Text, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
@@ -300,9 +302,7 @@ pub(super) const SEQUENCE: Schema = Schema {
     what: "sequence",
     fields: &[
         field(field::DIVISION, Ty::Number, Bound::Above(0.0)),
-        field(field::INSTRUMENTS, Ty::Table, Bound::Any),
         field(field::STEPS, Ty::Table, Bound::Any),
-        field(field::PATTERNS, Ty::Integer, Bound::AtLeast(0.0)),
         field(field::CHAIN, Ty::Integer, Bound::AtLeast(0.0)),
         field(field::LOOP, Ty::Integer, Bound::AtLeast(1.0)),
     ],
@@ -354,13 +354,13 @@ pub(super) const OSC: Schema = Schema {
     ],
 };
 
-/// One step as `synth.sequence` resolves it.
-pub(super) const STEP: Schema = Schema {
-    what: "step",
+/// One note, as `instrument:note` builds it. Its instrument's kind is
+/// checked by the structure walk.
+pub(super) const NOTE: Schema = Schema {
+    what: "note",
     fields: &[
-        optional(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
-        optional(field::OFF, Ty::Flag, Bound::Any),
-        optional(field::INSTRUMENT, Ty::Text, Bound::Any),
+        field(field::INSTRUMENT, Ty::Table, Bound::Any),
+        field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
         field(field::DURATION, Ty::Number, Bound::Above(0.0)),
         field(field::VELOCITY, Ty::Integer, Bound::Between(1.0, 127.0)),
     ],
@@ -410,7 +410,6 @@ impl Schema {
                 (mlua::Value::Function(_), Ty::Function)
                 | (mlua::Value::Table(_), Ty::Table)
                 | (mlua::Value::String(_), Ty::Text)
-                | (mlua::Value::Boolean(_), Ty::Flag)
                 | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo)
                 | (_, Ty::Constant) => None,
                 (_, ty) => {

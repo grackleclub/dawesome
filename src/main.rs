@@ -590,7 +590,12 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
     if script::config_outdated()? {
         eprintln!("{}", view::report::OUTDATED);
     }
-    let scene = script::load(path, rate, config.custom_dir.as_deref())?;
+    let scene = script::load(
+        path,
+        rate,
+        config.custom_dir.as_deref(),
+        config.instruments_warn,
+    )?;
     view::report::scene(path, &scene, rate);
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
@@ -603,7 +608,12 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let output = output::audio::open(config.buffer_frames)?;
     let (sample_rate, channels) = (output.sample_rate, output.channels);
 
-    let scene = script::load(path, sample_rate, config.custom_dir.as_deref())?;
+    let scene = script::load(
+        path,
+        sample_rate,
+        config.custom_dir.as_deref(),
+        config.instruments_warn,
+    )?;
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \

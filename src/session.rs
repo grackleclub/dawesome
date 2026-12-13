@@ -292,8 +292,17 @@ impl Session {
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> anyhow::Result<Self> {
         let output = output::audio::open(config.buffer_frames)?;
         let scene = match path {
-            Some(path) => script::load(path, output.sample_rate, config.custom_dir.as_deref())?,
-            None => script::load_default(output.sample_rate, config.custom_dir.as_deref())?,
+            Some(path) => script::load(
+                path,
+                output.sample_rate,
+                config.custom_dir.as_deref(),
+                config.instruments_warn,
+            )?,
+            None => script::load_default(
+                output.sample_rate,
+                config.custom_dir.as_deref(),
+                config.instruments_warn,
+            )?,
         };
 
         // the view reads the same baked table the player does,

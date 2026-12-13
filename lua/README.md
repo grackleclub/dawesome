@@ -13,16 +13,17 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`envelope.lua`](./envelope.lua) | envelope generator |
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz, equal temperament by default |
 | [`scene.lua`](./scene.lua) | `synth.scene`: what a file returns; tempo, the sequences it plays, input, tuning, filter |
-| [`instrument.lua`](./instrument.lua) | default instrument |
+| [`instrument.lua`](./instrument.lua) | `synth.instrument`, and the notes it plays: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `synth.input`: inputs: keyboard, audio |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI |
 | [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input |
 | [`output.lua`](./output.lua) | `synth.output`: outputs: audio |
 | [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: hardware device output |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
-| [`sequence.lua`](./sequence.lua) | sequencer blocks composed with chains |
+| [`sequence.lua`](./sequence.lua) | steps, or patterns in a chain, resolved to the notes each step starts |
 | [`default.lua`](./default.lua) | what plays when no file is given |
 | [`example.lua`](./example.lua) | test validator and example |
+| [`loading.lua`](./loading.lua) | records which custom file is loading, so its instrument is labelled by file name |
 | [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; from which `synth config` builds LuaLS defs and file |
 | [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth config` |
 | [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |

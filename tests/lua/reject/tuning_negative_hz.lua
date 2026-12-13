@@ -7,5 +7,5 @@ return synth.scene({
 		end
 		return 440
 	end,
-	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
+	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
 })

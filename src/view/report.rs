@@ -181,8 +181,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             ("division", format!("{:.0}", sequence.division)),
             ("step", format!("{:.1} ms", sequence.step_ms)),
         ];
-        if sequence.patterns > 0 {
-            rows.push(("patterns", table::commas(sequence.patterns)));
+        if sequence.chain > 0 {
             rows.push((
                 "chain",
                 format!("{} × {}", table::commas(sequence.chain), sequence.loops),
@@ -258,10 +257,18 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
         println!();
     }
 
-    for diagnostic in scene.tuning_diagnostics.iter().chain(&scene.printed) {
+    let scene_wide = scene
+        .tuning_diagnostics
+        .iter()
+        .chain(&scene.diagnostics)
+        .chain(&scene.printed);
+    for diagnostic in scene_wide {
         println!("  {}  {diagnostic}", diagnostic.severity().label());
     }
-    if !(scene.tuning_diagnostics.is_empty() && scene.printed.is_empty()) {
+    if !(scene.tuning_diagnostics.is_empty()
+        && scene.diagnostics.is_empty()
+        && scene.printed.is_empty())
+    {
         println!();
     }
 

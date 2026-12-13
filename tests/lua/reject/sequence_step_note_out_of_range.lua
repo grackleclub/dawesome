@@ -1,11 +1,10 @@
--- expect: step 2: `note` is 200; must be 0 to 127
--- expect-variant: Error::OutOfRange { what: "step 2", field: "note", value: 200.0, .. }
+-- expect: note made at {file}:7: `note` is 200; must be 0 to 127
+-- expect-variant: Error::OutOfRange { field: "note", value: 200.0, .. }
+local a = synth.instrument({})
 return synth.scene({
 	play = {
 		synth.sequence({
-			instruments = { a = synth.instrument({}) },
-			instrument = "a",
-			steps = { { note = 60 }, { note = 200 } },
+			steps = { a:note(60), a:note(200) },
 		}),
 	},
 })
