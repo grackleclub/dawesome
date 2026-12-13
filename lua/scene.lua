@@ -17,7 +17,7 @@ local scene = setmetatable({}, {
 ---@class synth.Scene
 ---@field bpm? number the one tempo every sequence follows
 ---@field play? synth.Sequence[] started together on their first step
----@field input? synth.Input
+---@field input? synth.Source[] played by hand, each through its connections
 ---@field tuning? synth.Tuning
 ---@field filter? synth.Filter runs on the summed output
 

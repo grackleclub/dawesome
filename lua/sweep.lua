@@ -12,7 +12,7 @@ local swept = synth.instrument({
 	envelope = synth.envelope({ attack = 20, release = 400 }),
 })
 
-return synth.scene({
-	-- the keys play the instrument of the first note in `play`
-	play = { synth.sequence({ steps = { swept:note(57, { duration = 4 }) } }) },
-})
+local keys = synth.input.keyboard()
+keys:connect(swept)
+
+return synth.scene({ input = { keys } })

@@ -67,6 +67,9 @@ pub enum Error {
     #[error("a file must return synth.scene({{…}}), got a plain table")]
     RootPlainTable,
 
+    #[error("{what} is a list, so `{key}` names nothing; write {what} = {{ a, b }}")]
+    NotAList { what: String, key: String },
+
     #[error("{what} contains itself; a scene cannot hold a cycle")]
     Cycle { what: String },
 
@@ -80,6 +83,9 @@ pub enum Error {
 
     #[error("{what}: unknown key '{key}'")]
     UnknownKey { what: String, key: String },
+
+    #[error("input lists {count} keyboards; a scene plays from one")]
+    Keyboards { count: usize },
 
     #[error("keyboard.stop must name at least one key to silence with")]
     NoStopKey,

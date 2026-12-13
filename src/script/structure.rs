@@ -32,13 +32,36 @@ pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.at))
 }
 
+/// What `source:connect` routed this table's notes to, in order. Kept on the
+/// metatable, so `pairs` never sees it.
+pub(super) fn connected(table: &mlua::Table) -> Result<Vec<mlua::Table>, Error> {
+    let Some(meta) = table.metatable() else {
+        return Ok(Vec::new());
+    };
+    let Some(list) = meta.get::<Option<mlua::Table>>(field::STAMP_CONNECTED)? else {
+        return Ok(Vec::new());
+    };
+    let mut targets = Vec::new();
+    for (i, value) in list.sequence_values::<mlua::Value>().enumerate() {
+        match value? {
+            mlua::Value::Table(target) => targets.push(target),
+            other => {
+                return Err(Error::NotATable {
+                    what: format!("{}[{}]", field::STAMP_CONNECTED, i + 1),
+                    expected: "instrument",
+                    got: other.type_name(),
+                })
+            }
+        }
+    }
+    Ok(targets)
+}
+
 /// What a field must hold, decided by the kind of the table holding it.
 enum Expect {
     One(&'static str),
     /// a list of values, each of this kind
     ListOf(&'static str),
-    /// a plain table whose named fields each hold their own kind
-    Fields(&'static [(&'static str, &'static str)]),
 }
 
 fn expected(parent: &str, key: &str) -> Option<Expect> {
@@ -48,7 +71,7 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("osc", "position_mod") => Expect::One("lfo"),
         ("filter", "cutoff_mod") => Expect::One("lfo"),
         ("scene", "play") => Expect::ListOf("sequence"),
-        ("scene", "input") => Expect::Fields(&[("keyboard", "keyboard")]),
+        ("scene", "input") => Expect::ListOf("keyboard"),
         ("scene", "filter") => Expect::One("filter"),
         ("note", "instrument") => Expect::One("instrument"),
         _ => return None,
@@ -163,26 +186,27 @@ fn visit(
             match expected(&parent.kind, &key.to_str()?) {
                 Some(Expect::One(kind)) => check(&child, kind, &child_path)?,
                 Some(Expect::ListOf(kind)) => {
+                    // nothing reads a name in a list, so it would vanish
+                    for pair in child.pairs::<mlua::Value, mlua::Value>() {
+                        let index = match pair?.0 {
+                            mlua::Value::Integer(index) => index,
+                            other => {
+                                return Err(Error::NotAList {
+                                    what: child_path,
+                                    key: other.to_string()?,
+                                })
+                            }
+                        };
+                        if index < 1 || index as usize > child.raw_len() {
+                            return Err(Error::NotAList {
+                                what: child_path,
+                                key: index.to_string(),
+                            });
+                        }
+                    }
                     for (i, value) in child.sequence_values::<mlua::Value>().enumerate() {
                         let entry_path = format!("{child_path}[{}]", i + 1);
                         match value? {
-                            mlua::Value::Table(entry) => check(&entry, kind, &entry_path)?,
-                            other => {
-                                return Err(Error::NotATable {
-                                    what: entry_path,
-                                    expected: kind,
-                                    got: other.type_name(),
-                                })
-                            }
-                        }
-                    }
-                }
-                Some(Expect::Fields(fields)) => {
-                    for (name, kind) in fields {
-                        let entry: mlua::Value = child.raw_get(*name)?;
-                        let entry_path = format!("{child_path}.{name}");
-                        match entry {
-                            mlua::Value::Nil => {}
                             mlua::Value::Table(entry) => check(&entry, kind, &entry_path)?,
                             other => {
                                 return Err(Error::NotATable {
@@ -199,6 +223,11 @@ fn visit(
         }
 
         visit(&child, child_path, ancestors, seen, nodes)?;
+    }
+    for (i, target) in connected(table)?.into_iter().enumerate() {
+        let target_path = format!("{path}.{}[{}]", field::STAMP_CONNECTED, i + 1);
+        check(&target, "instrument", &target_path)?;
+        visit(&target, target_path, ancestors, seen, nodes)?;
     }
     ancestors.pop();
     Ok(())

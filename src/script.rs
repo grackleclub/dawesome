@@ -223,7 +223,6 @@ mod field {
     pub(super) const DEPTH_HZ: &str = "depth_hz";
     pub(super) const DEPTH_OCTAVES: &str = "depth_octaves";
     pub(super) const ENVELOPE: &str = "envelope";
-    pub(super) const KEYBOARD: &str = "keyboard";
     pub(super) const VOICE_COUNT: &str = "voice_count";
 
     pub(super) const ATTACK: &str = "attack";
@@ -268,6 +267,8 @@ mod field {
     // what constructors stamp on the metatable of the table they return
     pub(super) const STAMP_KIND: &str = "kind";
     pub(super) const STAMP_AT: &str = "at";
+    /// what `source:connect` routed a note source to
+    pub(super) const STAMP_CONNECTED: &str = "connected";
     pub(super) const CUTOFF: &str = "cutoff";
     pub(super) const CUTOFF_MOD: &str = "cutoff_mod";
     pub(super) const RESONANCE: &str = "resonance";
@@ -469,19 +470,18 @@ fn load_in(
 
     let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
 
-    // a scene may ship its own layout; otherwise the embedded default
-    let input: Option<mlua::Table> = table.get(field::INPUT)?;
-    if let Some(input) = &input {
-        schema::INPUT.check(input, Some(field::INPUT))?;
+    let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
+    if inputs.len() > 1 {
+        return Err(Error::Keyboards {
+            count: inputs.len(),
+        }
+        .into());
     }
-    let keyboard: Option<mlua::Table> = match &input {
-        Some(input) => input.get(field::KEYBOARD)?,
-        None => None,
-    };
-    let layout: mlua::Table = match keyboard {
-        Some(table) => table,
-        // the module is itself the constructor, so the default layout is
-        // keyboard() rather than the module table
+    let keyboard = inputs.into_iter().next();
+    let mut keymap = match &keyboard {
+        Some(keyboard) => keymap(&lua, keyboard)?,
+        // the keyboard's control keys stay bound with no keyboard to play,
+        // or a scene without one could not be stopped or quit
         None => {
             let keyboard: mlua::Table = require.call(module::KEYBOARD)?;
             // a callable table: __call receives the module itself first
@@ -491,10 +491,11 @@ fn load_in(
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
-            call.call((keyboard, mlua::Value::Nil))?
+            let mut keymap = keymap(&lua, &call.call((keyboard, mlua::Value::Nil))?)?;
+            keymap.notes.clear();
+            keymap
         }
     };
-    let keymap = keymap(&lua, &layout)?;
 
     let filter: Option<filter::FilterSpec> = table.get(field::FILTER)?;
 
@@ -505,9 +506,28 @@ fn load_in(
     for sequence in &play {
         played.sequence(&lua, sequence, bpm, sample_rate)?;
     }
+    let mut diagnostics = Vec::new();
+    if let Some(keyboard) = &keyboard {
+        let targets = structure::connected(keyboard)?;
+        if targets.is_empty() {
+            let mut unconnected = Diagnostic::new(
+                DiagnosticKind::Build,
+                "keyboard is connected to nothing, so its keys play no notes; \
+                 route them with keys:connect(instrument)",
+            );
+            unconnected.at = structure::made_at(keyboard)?;
+            diagnostics.push(unconnected);
+        }
+        for target in targets {
+            let index = played.instrument(&lua, target, sample_rate)?;
+            if !keymap.instruments.contains(&index) {
+                keymap.instruments.push(index);
+            }
+        }
+    }
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
-    let diagnostics = played.diagnostics(instruments_warn);
+    diagnostics.extend(played.diagnostics(instruments_warn));
 
     let (filter, filter_report) = filter
         .map(|spec| spec.bake(sample_rate))

@@ -4,6 +4,7 @@ use super::*;
 
 const REPEAT: Duration = Duration::from_millis(750);
 const DOUBLETAP: Duration = Duration::from_millis(400);
+const INSTRUMENT: usize = 0;
 
 fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
     let keymap = Keymap {
@@ -23,6 +24,7 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         octave: 0,
         octave_low: 4,
         octave_high: 4,
+        instruments: vec![INSTRUMENT],
     };
     (Keyboard::new(keymap, gating), Vec::new())
 }
@@ -147,6 +149,50 @@ fn panic_releases_everything_once() {
     );
     assert!(keyboard.held.is_empty());
     assert_eq!(keyboard.sounding(), None);
+}
+
+#[test]
+fn every_connected_instrument_plays_each_key() {
+    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::ZERO);
+    keyboard.keymap.instruments = vec![0, 2];
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    release(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Backspace);
+    assert_eq!(
+        drain(&mut out),
+        vec![
+            Event::NoteOn {
+                instrument: 0,
+                note: 60,
+                velocity: 100
+            },
+            Event::NoteOn {
+                instrument: 2,
+                note: 60,
+                velocity: 100
+            },
+            Event::NoteOff {
+                instrument: 0,
+                note: 60
+            },
+            Event::NoteOff {
+                instrument: 2,
+                note: 60
+            },
+            Event::AllNotesOff { instrument: 0 },
+            Event::AllNotesOff { instrument: 2 },
+        ]
+    );
+}
+
+#[test]
+fn a_keyboard_connected_to_nothing_plays_nothing() {
+    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::ZERO);
+    keyboard.keymap.instruments.clear();
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    release(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Backspace);
+    assert!(drain(&mut out).is_empty());
 }
 
 const NOTES_OFF: Event = Event::AllNotesOff {

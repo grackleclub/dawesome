@@ -8,7 +8,7 @@ local a = instrument({
 	envelope = envelope({}),
 })
 return synth.scene({
-	input = { keyboard = keyboard({ layout = keyboard.grid({ offset = 7 }) }) },
+	input = { keyboard({ layout = keyboard.grid({ offset = 7 }) }) },
 	play = {
 		synth.sequence({
 			steps = { a:note(60) },

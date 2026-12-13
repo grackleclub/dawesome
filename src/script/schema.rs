@@ -241,12 +241,6 @@ pub(super) const CONFIG_BUDGET: Schema = Schema {
     ],
 };
 
-/// A scene's `input`: the devices it plays from.
-pub(super) const INPUT: Schema = Schema {
-    what: "input",
-    fields: &[optional(field::KEYBOARD, Ty::Table, Bound::Any)],
-};
-
 pub(super) const KEYBOARD: Schema = Schema {
     what: "keyboard",
     fields: &[

@@ -2,7 +2,7 @@
 -- expect-variant: Error::NoteRange { key: "a", value: 128.0 }
 return synth.scene({
 	input = {
-		keyboard = synth.input.keyboard({
+		synth.input.keyboard({
 			layout = { notes = { a = 128 }, octave_up = {}, octave_down = {}, help = {} },
 		}),
 	},

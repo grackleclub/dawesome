@@ -1,11 +1,11 @@
--- Every device a scene can play from, one module each.
+-- Every note source a scene can play from, one module each.
 ---@class synth.input
 local input = {
 	keyboard = require("synth.input.keyboard"),
 }
 
--- A scene's `input` field: one entry per device it plays from.
----@class synth.Input
----@field keyboard? synth.Keyboard
+-- What a scene's `input` lists: a value that makes notes and sends them to
+-- the instruments it is connected to.
+---@alias synth.Source synth.Keyboard
 
 return input

@@ -14,18 +14,17 @@ local tri = synth.instrument({
 	voice_count = 4,
 })
 
+local keys = synth.input.keyboard({
+	layout = synth.input.keyboard.qwerty, -- see also: input/keyboard.lua
+	gate = 400, -- ms; note length when key release is unreported
+})
+keys:connect(tri)
+
 return synth.scene({
-	-- the keys play the instrument of the first note in `play`
-	play = { synth.sequence({ steps = { tri:note(69) } }) },
 	tuning = synth.tuning.equal({
 		reference_hz = 440,
 		reference_note = 69,
 		tones = 12,
 	}),
-	input = {
-		keyboard = synth.input.keyboard({
-			layout = synth.input.keyboard.qwerty, -- see also: input/keyboard.lua
-			gate = 400, -- ms; note length when key release is unreported
-		}),
-	},
+	input = { keys },
 })

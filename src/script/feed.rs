@@ -101,7 +101,7 @@ impl Played {
 
     /// The index of the instrument `table`, baking it the first time it is
     /// reached.
-    fn instrument(
+    pub(super) fn instrument(
         &mut self,
         lua: &mlua::Lua,
         table: mlua::Table,

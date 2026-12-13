@@ -14,8 +14,8 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz, equal temperament by default |
 | [`scene.lua`](./scene.lua) | `synth.scene`: what a file returns; tempo, the sequences it plays, input, tuning, filter |
 | [`instrument.lua`](./instrument.lua) | `synth.instrument`, and the notes it plays: `lead:note(60)`, `lead:notes({…})` |
-| [`input.lua`](./input.lua) | `synth.input`: every input device, under a scene's `input` field |
-| [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI |
+| [`input.lua`](./input.lua) | `synth.input`: every note source, listed in a scene's `input` |
+| [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | steps, or patterns in a chain, resolved to the notes each step starts |
 | [`default.lua`](./default.lua) | what plays when no file is given |
