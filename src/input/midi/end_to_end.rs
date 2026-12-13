@@ -1,8 +1,9 @@
 //! A scene's MIDI input played through a virtual port the test makes.
-//! Where none can be made the test passes with a CI warning, so a runner
-//! without a MIDI system still runs everything else.
+//! Ignored by `cargo test`, since not every system can make one;
+//! `mise run test:midi` runs them where it can.
 
-use std::sync::{mpsc, Once};
+use std::path::Path;
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::*;
@@ -34,9 +35,6 @@ fn unique(label: &str) -> String {
 #[cfg(unix)]
 fn create(name: &str) -> Result<midir::MidiOutputConnection, String> {
     use midir::os::unix::VirtualOutput;
-    if cfg!(target_os = "linux") && !std::path::Path::new("/dev/snd/seq").exists() {
-        return Err("no /dev/snd/seq".to_string());
-    }
     let output = midir::MidiOutput::new(name).map_err(|e| e.to_string())?;
     output.create_virtual(name).map_err(|e| e.to_string())
 }
@@ -46,24 +44,14 @@ fn create(_: &str) -> Result<midir::MidiOutputConnection, String> {
     Err("no virtual ports on this platform".to_string())
 }
 
-/// A virtual port named `port_name`, once the MIDI system lists it, or
-/// `None` after warning that none can be made.
-fn virtual_port(port_name: &str) -> Option<Virtual> {
-    let out = match create(port_name) {
-        Ok(out) => out,
-        Err(why) => {
-            static WARNED: Once = Once::new();
-            WARNED.call_once(|| {
-                println!("::warning title=midi::virtual MIDI unavailable: {why}");
-            });
-            return None;
-        }
-    };
+/// A virtual port named `port_name`, once the MIDI system lists it.
+fn virtual_port(port_name: &str) -> Virtual {
+    let out = create(port_name).unwrap_or_else(|why| panic!("virtual MIDI port: {why}"));
     let start = Instant::now();
     loop {
         let listed = names().expect("list MIDI ports");
         if let Some(name) = listed.into_iter().find(|name| name.contains(port_name)) {
-            return Some(Virtual { name, out });
+            return Virtual { name, out };
         }
         assert!(start.elapsed() < WAIT, "{port_name} never listed");
         std::thread::sleep(Duration::from_millis(10));
@@ -84,16 +72,15 @@ fn play(plan: Plan) -> (Vec<Connection>, mpsc::Receiver<Event>) {
     (connections, rx)
 }
 
-fn scene_midi(input: &str) -> Vec<MidiInput> {
-    let source = format!(
-        "
-        local lead = synth.instrument({{}})
-        local played = synth.input.midi({input})
-        played:connect(lead)
-        return synth.scene({{ input = {{ played }} }})
-        "
-    );
-    load_source(&source, "test", 48000).unwrap().midi
+/// The MIDI inputs of `tests/lua/midi/{name}.lua`, with `{port}` as `port`.
+fn scene_midi(name: &str, port: &str) -> Vec<MidiInput> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/midi")
+        .join(format!("{name}.lua"));
+    let source = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+        .replace("{port}", port);
+    load_source(&source, name, 48000).unwrap().midi
 }
 
 fn next(events: &mpsc::Receiver<Event>) -> Event {
@@ -116,15 +103,10 @@ fn off(note: u8) -> Event {
 }
 
 #[test]
+#[ignore = "makes a virtual MIDI port; mise run test:midi"]
 fn a_named_device_plays_note_on_and_off() {
-    let Some(mut port) = virtual_port(&unique("named")) else {
-        return;
-    };
-    let midi = scene_midi(&format!(
-        "{{ device = synth.input.midi.device({{ name = {:?} }}) }}",
-        port.name
-    ));
-    let plan = Plan::new(names(), &midi);
+    let mut port = virtual_port(&unique("named"));
+    let plan = Plan::new(names(), &scene_midi("named", &port.name));
     assert_eq!(plan.statuses(&[Ok(())]), [Status::Open(port.name.clone())]);
     let (_connections, events) = play(plan);
 
@@ -139,15 +121,10 @@ fn a_named_device_plays_note_on_and_off() {
 }
 
 #[test]
+#[ignore = "makes a virtual MIDI port; mise run test:midi"]
 fn a_channel_filtered_input_takes_only_its_channel() {
-    let Some(mut port) = virtual_port(&unique("channel")) else {
-        return;
-    };
-    let midi = scene_midi(&format!(
-        "{{ device = synth.input.midi.device({{ name = {:?} }}), channel = 2 }}",
-        port.name
-    ));
-    let (_connections, events) = play(Plan::new(names(), &midi));
+    let mut port = virtual_port(&unique("channel"));
+    let (_connections, events) = play(Plan::new(names(), &scene_midi("channel", &port.name)));
 
     port.send(&[0x90, 60, 100]);
     port.send(&[0x91, 62, 100]);
@@ -157,14 +134,11 @@ fn a_channel_filtered_input_takes_only_its_channel() {
 }
 
 #[test]
+#[ignore = "makes a virtual MIDI port; mise run test:midi"]
 fn auto_skips_a_pass_through_for_the_virtual_port() {
     // stands in for Linux's `Midi Through` where the system has none
-    let Some(_through) = virtual_port(&unique("Midi Through")) else {
-        return;
-    };
-    let Some(mut port) = virtual_port(&unique("auto")) else {
-        return;
-    };
+    let _through = virtual_port(&unique("Midi Through"));
+    let mut port = virtual_port(&unique("auto"));
     // other controllers and test runs' ports would be picked first
     let names: Vec<String> = names()
         .unwrap()
@@ -176,7 +150,7 @@ fn auto_skips_a_pass_through_for_the_virtual_port() {
         "no pass-through listed before {}: {names:?}",
         port.name
     );
-    let plan = Plan::new(Ok(names), &scene_midi(""));
+    let plan = Plan::new(Ok(names), &scene_midi("auto", ""));
     assert_eq!(plan.statuses(&[Ok(())]), [Status::Open(port.name.clone())]);
     let (_connections, events) = play(plan);
 

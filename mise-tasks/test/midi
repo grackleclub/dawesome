@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#MISE description="MIDI input end to end through a virtual port; warns and passes where none can be made"
+
+# Linux needs the ALSA sequencer, which GitHub's Linux runners lack;
+# Windows has no virtual ports.
+
+unavailable() {
+  if [ "${CI:-}" = true ]; then
+    echo "::warning title=test:midi::virtual MIDI unavailable: $*"
+  else
+    echo "test:midi: skipped, virtual MIDI unavailable: $*"
+  fi
+  exit 0
+}
+
+case $(uname -s) in
+Linux)
+  if [ ! -e /dev/snd/seq ]; then
+    unavailable "no /dev/snd/seq"
+  fi
+  ;;
+Darwin) ;;
+*) unavailable "no virtual ports on $(uname -s)" ;;
+esac
+
+if ! cargo test --lib input::midi::end_to_end -- --ignored; then
+  echo "::error title=test:midi::MIDI end to end tests failed"
+  exit 1
+fi

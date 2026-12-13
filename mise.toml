@@ -54,7 +54,7 @@ depends = ["test:*"]
 description = "every test:* task, network included"
 
 [tasks."test:local"]
-depends = ["test:rust", "test:separation", "test:core", "test:example"]
+depends = ["test:rust", "test:separation", "test:core", "test:example", "test:midi"]
 description = "tests that need no network"
 
 [tasks."test:rust"]
