@@ -16,8 +16,25 @@ pub struct Config {
     pub custom_dir: Option<PathBuf>,
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
+    pub input: InputConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
+}
+
+/// Inputs: `input.*` in `config.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct InputConfig {
+    pub audio: InputAudioConfig,
+}
+
+/// Hardware device input: `input.audio` in `config.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct InputAudioConfig {
+    /// Which device input channel the input.audio meter shows (1-indexed,
+    /// 0: loudest).
+    pub channel: usize,
 }
 
 /// How `log.jsonl` is kept between sessions.
@@ -83,15 +100,18 @@ pub struct TuiConfig {
 #[non_exhaustive]
 pub enum StreamName {
     /// what the device plays, after the clamp
-    Output,
+    OutputAudio,
+    /// what hardware device input hears
+    InputAudio,
 }
 
 impl StreamName {
-    pub const ALL: [Self; 1] = [Self::Output];
+    pub const ALL: [Self; 2] = [Self::InputAudio, Self::OutputAudio];
 
     pub fn name(self) -> &'static str {
         match self {
-            Self::Output => "output",
+            Self::OutputAudio => "output.audio",
+            Self::InputAudio => "input.audio",
         }
     }
 }

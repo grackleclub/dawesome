@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs and audio/device/, crossterm stays in view/ and terminal.rs, spec/ depends on none of them, view widgets use only core, alloc, ratatui, and crate::approx"
+#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, spec/ depends on none of them, view widgets use only core, alloc, ratatui, and crate::approx"
 
 fail() {
     echo "::error title=test:separation::$*"
@@ -9,7 +9,7 @@ fail() {
 failed=0
 
 # allowed paths are extended regexes, anchored at the start
-for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/audio/device(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)'; do
+for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output/audio)(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)'; do
     name=${rule%%:*}
     allowed=${rule#*:}
     # grep exits 1 when nothing matches, which passes; 2 is an error
