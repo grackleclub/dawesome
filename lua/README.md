@@ -12,8 +12,8 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`osc.lua`](./osc.lua) | the oscillator: one waveform, or several blended by position |
 | [`envelope.lua`](./envelope.lua) | envelope generator |
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz, equal temperament by default |
-| [`scene.lua`](./scene.lua) | `synth.scene`: a scene file's return value: tempo, sequences, input, tuning, filter |
-| [`instrument.lua`](./instrument.lua) | `synth.instrument` and its notes: `lead:note(60)`, `lead:notes({…})` |
+| [`scene.lua`](./scene.lua) | `synth.scene`: a complete scene: tempo, sequences, input, tuning, filter |
+| [`instrument.lua`](./instrument.lua) | `synth.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `synth.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | `:connect` for every input; internal, not on `synth` |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
