@@ -163,15 +163,16 @@ impl Plan {
     }
 
     /// One status per distinct device, given what opening each of `ports`
-    /// came to.
+    /// came to. `auto` finding no controller says nothing.
     pub(crate) fn statuses(&self, opened: &[Result<(), String>]) -> Vec<Status> {
         let mut statuses: Vec<Status> = Vec::new();
-        for (_, port) in &self.devices {
+        for (device, port) in &self.devices {
             let status = match port {
                 Ok(port) => match &opened[*port] {
                     Ok(()) => Status::Open(self.ports[*port].name.clone()),
                     Err(why) => Status::Failed(why.clone()),
                 },
+                Err(Status::NotFound(_)) if *device == Device::Auto => continue,
                 Err(status) => status.clone(),
             };
             // two devices on one port show it once

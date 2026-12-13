@@ -238,8 +238,8 @@ fn the_quit_prompt_draws() {
 fn the_status_line_says_which_midi_ports_play() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot::default();
-    let line = status(&snap, None, None, 60, "midi: auto not found", &config).to_string();
-    assert!(line.ends_with(" fps  midi: auto not found"), "{line}");
+    let line = status(&snap, None, None, 60, "midi: KeyStep not found", &config).to_string();
+    assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
     let line = status(&snap, None, None, 60, "", &config).to_string();
     assert!(line.ends_with(" fps"), "{line}");
 }
