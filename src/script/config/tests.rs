@@ -949,3 +949,33 @@ fn the_built_in_changes_are_in_order_and_released_by_the_options() {
     }
     assert!(last.is_some());
 }
+
+#[test]
+fn folders_are_synth_under_each_directory() {
+    let dirs = Dirs {
+        xdg_config: Some(var("/c")),
+        xdg_data: Some(var("/d")),
+        xdg_state: Some(var("/s")),
+        xdg_runtime: Some(var("/r")),
+        ..unix(None, Some("/h"))
+    };
+    assert_eq!(
+        folders_in(&dirs),
+        ["/c/synth", "/d/synth", "/s/synth", "/r/synth"].map(abs)
+    );
+    assert_eq!(
+        folders_in(&unix(None, Some("/h"))),
+        [
+            "/h/.config/synth",
+            "/h/.local/share/synth",
+            "/h/.local/state/synth"
+        ]
+        .map(abs),
+        "the runtime folder falls back to the state one, named once"
+    );
+    assert_eq!(
+        folders_in(&windows(Some("/appdata"), None)),
+        [abs("/appdata/synth")]
+    );
+    assert!(folders_in(&unix(None, None)).is_empty());
+}

@@ -60,8 +60,17 @@ enum Commands {
         #[arg(long)]
         no_modify_path: bool,
     },
-    /// Remove this binary
-    Uninstall,
+    /// Remove this binary and its PATH line
+    Uninstall {
+        /// also remove synth's config, data, state, and runtime folders:
+        /// config.lua, .luarc.json, the custom folder, the log, and the live log.
+        /// Asks first; declined, it asks whether to remove the binary alone
+        #[arg(long)]
+        purge: bool,
+        /// remove the folders without asking
+        #[arg(long, requires = "purge")]
+        yes: bool,
+    },
     /// Install the latest build of a release channel from GitHub
     Update {
         #[command(flatten)]
@@ -276,7 +285,10 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Install { no_modify_path } => {
             install::report(&install::install()?, !no_modify_path)?;
         }
-        Commands::Uninstall => install::uninstall()?,
+        Commands::Uninstall { purge, yes } => match purged(purge, yes)? {
+            Some(folders) => install::uninstall(&folders)?,
+            None => println!("nothing removed"),
+        },
         Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
             update::Outcome::Current(version) => println!("synth {version} is current"),
             update::Outcome::Installed { from, to, path } => {
@@ -363,9 +375,40 @@ fn ask_rebuild() -> anyhow::Result<bool> {
     }
     Ok(view::prompt::confirm(
         view::prompt::REBUILD,
+        false,
         &mut std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?)
+}
+
+/// The folders `uninstall` removes with the binary: with `purge`, each of
+/// synth's folders that exists, once the user agrees, or `yes` is set.
+/// `None` removes nothing, as when no one at a terminal can answer.
+fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
+    if !purge {
+        return Ok(Some(Vec::new()));
+    }
+    let folders: Vec<PathBuf> = script::folders()
+        .into_iter()
+        .filter(|folder| folder.symlink_metadata().is_ok())
+        .collect();
+    if folders.is_empty() || yes {
+        return Ok(Some(folders));
+    }
+    if !std::io::stdin().is_terminal() {
+        println!("not a terminal, so nothing is removed; pass --yes to remove synth's folders");
+        return Ok(None);
+    }
+    let chosen = view::prompt::uninstall(
+        &folders,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+    )?;
+    Ok(match chosen {
+        view::prompt::Uninstall::Purge => Some(folders),
+        view::prompt::Uninstall::Binary => Some(Vec::new()),
+        view::prompt::Uninstall::Nothing => None,
+    })
 }
 
 /// Writes `.luarc.json` beside `config` so the language server loads the
@@ -414,6 +457,7 @@ fn ask_luarc(folder: &Path) -> anyhow::Result<bool> {
     }
     Ok(view::prompt::confirm(
         &view::prompt::luarc(folder),
+        false,
         &mut std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?)

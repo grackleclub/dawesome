@@ -83,3 +83,69 @@ fn install_then_uninstall() {
 
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// `uninstall --purge` removes nothing when no one can answer, and the
+/// binary and each folder with `--yes`. Every folder is under a fake HOME.
+#[test]
+fn uninstall_purge() {
+    let root = std::env::temp_dir().join(format!("synth-cli-purge-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (bin, home) = (root.join("bin"), root.join("home"));
+    let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
+    let exe = bin.join(&file);
+    let base = |name: &str| home.join(name);
+    let folders: Vec<_> = ["config", "data", "state", "runtime"]
+        .iter()
+        .map(|name| base(name).join("synth"))
+        .collect();
+
+    let run = |args: &[&str]| {
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
+        let out = Command::new(&exe)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .env("XDG_BIN_HOME", &bin)
+            .env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .env("APPDATA", base("appdata"))
+            .env("XDG_CONFIG_HOME", base("config"))
+            .env("XDG_DATA_HOME", base("data"))
+            .env("XDG_STATE_HOME", base("state"))
+            .env("XDG_RUNTIME_DIR", base("runtime"))
+            .env("SHELL", "/bin/zsh")
+            .output()
+            .expect("run synth");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+
+    for folder in &folders[..3] {
+        std::fs::create_dir_all(folder.join("custom")).unwrap();
+        std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
+    }
+    let kept = run(&["uninstall", "--purge"]);
+    assert!(kept.contains("nothing removed"), "{kept}");
+    assert!(exe.exists(), "no terminal keeps the binary");
+    assert!(folders[..3].iter().all(|folder| folder.exists()));
+
+    let purged = run(&["uninstall", "--purge", "--yes"]);
+    assert!(!exe.exists());
+    for folder in &folders[..3] {
+        assert!(!folder.exists());
+        assert!(
+            purged.contains(&format!("removed {}\n", folder.display())),
+            "{purged}"
+        );
+    }
+    assert!(
+        !purged.contains(&folders[3].display().to_string()),
+        "missing is silent: {purged}"
+    );
+
+    std::fs::remove_dir_all(&root).unwrap();
+}

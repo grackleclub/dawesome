@@ -434,18 +434,23 @@ pub fn install() -> anyhow::Result<Installed> {
 }
 
 /// Removes the running binary, then tries once to undo install's PATH
-/// change.
-/// synth keeps no other files yet; when it does, they go here too.
-pub fn uninstall() -> anyhow::Result<()> {
+/// change, then removes each of `purge`.
+pub fn uninstall(purge: &[PathBuf]) -> anyhow::Result<()> {
     let exe = exe()?;
     remove_running(&exe).with_context(|| format!("remove {}", exe.display()))?;
     remove_old(&exe);
     println!("removed {}", exe.display());
+    unpath();
+    remove_folders(purge, &mut std::io::stdout().lock())
+}
+
+/// Undoes install's PATH change, or says why not.
+fn unpath() {
     let dir = match bin_dir_now() {
         Ok(dir) => dir,
         Err(e) => {
             eprintln!("path not restored: {e:#}");
-            return Ok(());
+            return;
         }
     };
     let fix = fix_now(&dir);
@@ -457,6 +462,25 @@ pub fn uninstall() -> anyhow::Result<()> {
         ),
         Restore::Absent => {}
         Restore::Kept(reason) => eprintln!("path not restored: {reason}"),
+    }
+}
+
+/// Removes each folder and everything in it, naming each one removed.
+/// A missing one is skipped; one that fails does not stop the rest.
+fn remove_folders(folders: &[PathBuf], output: &mut impl Write) -> anyhow::Result<()> {
+    let mut failed = 0;
+    for folder in folders {
+        match fs::remove_dir_all(folder) {
+            Ok(()) => writeln!(output, "removed {}", folder.display())?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                eprintln!("not removed: {}: {e}", folder.display());
+                failed += 1;
+            }
+        }
+    }
+    if failed > 0 {
+        bail!("{failed} folders not removed");
     }
     Ok(())
 }

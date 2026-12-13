@@ -13,6 +13,8 @@ use crate::spec::{
     Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
 };
 
+/// synth's folder under each base directory.
+const DIR: &str = "synth";
 /// `config.lua` under the config directory.
 const FILE: [&str; 2] = ["synth", "config.lua"];
 /// The custom folder under the data directory.
@@ -234,6 +236,24 @@ pub fn log_path() -> Option<PathBuf> {
 /// `None` when the environment names none, and always on Windows.
 pub fn socket_path() -> Option<PathBuf> {
     Dirs::current().runtime().map(|dir| under(dir, &SOCKET))
+}
+
+/// Every folder synth writes, each named once: `synth` under the config,
+/// data, state, and runtime directories, as the paths above resolve them.
+/// On Windows all of them are `%APPDATA%\synth`.
+pub fn folders() -> Vec<PathBuf> {
+    folders_in(&Dirs::current())
+}
+
+fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
+    let bases = [dirs.config(), dirs.data(), dirs.state(), dirs.runtime()];
+    let mut folders: Vec<PathBuf> = Vec::new();
+    for folder in bases.into_iter().flatten().map(|dir| under(dir, &[DIR])) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    folders
 }
 
 /// Writes the definition file to `$XDG_DATA_HOME/synth/meta/`, else
