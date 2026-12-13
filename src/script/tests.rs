@@ -2016,7 +2016,35 @@ fn a_scene_error_names_its_file_without_internal_frames() {
     );
     assert!(!message.contains("[string"), "{message}");
     assert!(!message.contains("[C]"), "{message}");
-    assert!(message.contains("e.lua:2: in main chunk"), "{message}");
+    // its only frame is the line it names, so no traceback is kept
+    assert!(!message.contains("stack traceback"), "{message}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { message, traceback }
+            if message == "no tuning for this key" && traceback.is_empty()),
+        "{message}"
+    );
+    let at = error.at().expect("placed");
+    assert_eq!((at.file.as_str(), at.line), ("e.lua", Some(2)));
+}
+
+#[test]
+fn a_runtime_error_keeps_frames_in_other_lines() {
+    let error = load_source(
+        &case("a_runtime_error_keeps_frames_in_other_lines"),
+        "f.lua",
+        48000,
+    )
+    .err()
+    .expect("error()");
+    let ErrorKind::Runtime { traceback, .. } = error.kind() else {
+        panic!("{error}");
+    };
+    let frames: Vec<_> = traceback
+        .iter()
+        .map(|frame| (frame.at.line, frame.function.as_str()))
+        .collect();
+    assert_eq!(frames, [(Some(2), "in local 'fail'")], "{error}");
+    assert_eq!(error.at().and_then(|at| at.line), Some(4));
 }
 
 #[test]
@@ -2029,12 +2057,11 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
     .err()
     .expect("offest");
     let message = format!("{error:#}");
-    let frames: Vec<&str> = message
-        .lines()
-        .skip_while(|line| !line.starts_with("stack traceback:"))
-        .skip(1)
-        .collect();
-    assert_eq!(frames, ["\tg.lua:2: in main chunk"], "{message}");
+    assert!(!message.contains("stack traceback"), "{message}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { traceback, .. } if traceback.is_empty()),
+        "{message}"
+    );
 }
 
 #[test]

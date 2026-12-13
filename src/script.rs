@@ -28,7 +28,7 @@ pub use config::{
     log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
-pub use error::{path_text, At, Error, ErrorKind, PathSegment};
+pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
 use feed::Played;
 use keymap::keymap;
 
@@ -461,6 +461,18 @@ fn module_path(name: &str) -> Option<std::path::PathBuf> {
 }
 
 fn load_in(
+    source: &str,
+    name: &str,
+    sample_rate: u32,
+    dir: Option<&std::path::Path>,
+    custom: Option<&std::path::Path>,
+    instruments_warn: usize,
+) -> Result<Scene, Error> {
+    scene(source, name, sample_rate, dir, custom, instruments_warn)
+        .map_err(|error| error.untruncated(name))
+}
+
+fn scene(
     source: &str,
     name: &str,
     sample_rate: u32,
