@@ -24,9 +24,9 @@ struct Args {
     format: FormatArgs,
 }
 
-/// How a command prints its result on stdout; at most one, which
-/// [`FormatArgs::format`] checks: clap does not check a group or a conflict
-/// between a global arg given before the command and one after it.
+/// How a command prints its result on stdout; neither is the human format.
+/// [`FormatArgs::format`] rejects both: clap does not check a group or a
+/// conflict between a global arg given before the command and one after it.
 #[derive(clap::Args)]
 struct FormatArgs {
     /// print the result as JSON
@@ -35,30 +35,27 @@ struct FormatArgs {
     /// print the result as TOML
     #[arg(long, global = true)]
     toml: bool,
-    /// print the result for people to read (default)
-    #[arg(long, global = true)]
-    pretty: bool,
 }
 
 impl FormatArgs {
-    /// The one format given, or `Pretty` for none; more than one exits as
-    /// any other usage error does.
+    /// The format given, or `Pretty` for none; both exit as any other
+    /// usage error does.
     fn format(&self) -> Format {
-        match (self.json, self.toml, self.pretty) {
-            (false, false, _) => Format::Pretty,
-            (true, false, false) => Format::Json,
-            (false, true, false) => Format::Toml,
-            _ => Args::command()
+        match (self.json, self.toml) {
+            (false, false) => Format::Pretty,
+            (true, false) => Format::Json,
+            (false, true) => Format::Toml,
+            (true, true) => Args::command()
                 .error(
                     clap::error::ErrorKind::ArgumentConflict,
-                    "give at most one of --json, --toml, and --pretty",
+                    "give --json or --toml, not both",
                 )
                 .exit(),
         }
     }
 
     fn given(&self) -> bool {
-        self.json || self.toml || self.pretty
+        self.json || self.toml
     }
 }
 
@@ -347,7 +344,7 @@ fn follow_log(format: Format) -> anyhow::Result<()> {
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
     if matches!(args.command, Commands::Tui { .. }) && args.format.given() {
-        anyhow::bail!("tui draws the terminal, so it takes no --json, --toml, or --pretty");
+        anyhow::bail!("tui draws the terminal, so it takes no --json or --toml");
     }
     let format = args.format.format();
     let _live_log = tracing_init(&args.command)?;

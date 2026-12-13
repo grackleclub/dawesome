@@ -256,21 +256,21 @@ fn every_command_prints_each_format() {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// The flags are one choice, before or after the command, and `tui`
-/// takes none, refusing before it touches the terminal.
+/// `--json` and `--toml` exclude each other, before or after the command;
+/// `tui` takes neither, refusing before it touches the terminal.
 #[test]
 fn format_flags() {
     let home = scratch("flags");
     let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
     let (ok, _, err) = synth(&home, &config, &["--json", "version", "--toml"]);
     assert!(!ok);
-    assert!(err.contains("at most one"), "{err}");
-    let (ok, _, err) = synth(&home, &config, &["tui", "--pretty"]);
+    assert!(err.contains("not both"), "{err}");
+    let (ok, _, err) = synth(&home, &config, &["tui", "--toml"]);
     assert!(!ok);
     assert!(err.contains("tui draws the terminal"), "{err}");
-    let (ok, out, _) = synth(&home, &config, &["--pretty", "version"]);
-    assert!(ok);
-    assert_eq!(out, format!("synth {}\n", synth::release::VERSION));
+    let (ok, _, err) = synth(&home, &config, &["--pretty", "version"]);
+    assert!(!ok, "--pretty is not a flag");
+    assert!(err.contains("--pretty"), "{err}");
     std::fs::remove_dir_all(&home).unwrap();
 }
 
