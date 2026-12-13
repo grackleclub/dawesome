@@ -155,7 +155,8 @@ pub fn builtins(states: &[(&str, crate::script::builtins::State)]) {
 
 /// Everything `check` reports about a loaded scene. Computes nothing:
 /// every figure here is already a field on [`Scene`] or its reports.
-pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
+/// Diagnostics below `least` are left out; `debug` shows only when asked.
+pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32, least: Severity) {
     let ms = |samples: usize| format!("{:.1} ms", samples as f64 * 1000.0 / sample_rate as f64);
 
     if !scene.sequences.is_empty() {
@@ -234,7 +235,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             ],
         );
 
-        for diagnostic in quiet(&report.diagnostics) {
+        for diagnostic in quiet(&report.diagnostics, least) {
             println!("  {}  {name}: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -252,7 +253,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             rows.push(("gain", format!("{gain:+.1} dB")));
         }
         table::pairs("filter  (summed output)", &rows, true);
-        for diagnostic in quiet(&report.diagnostics) {
+        for diagnostic in quiet(&report.diagnostics, least) {
             println!("  {}  filter: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -263,9 +264,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
         .iter()
         .chain(&scene.diagnostics)
         .chain(&scene.logged);
-    let scene_wide: Vec<_> = scene_wide
-        .filter(|d| d.severity() < Severity::Warn)
-        .collect();
+    let scene_wide: Vec<_> = scene_wide.filter(|d| shown(d, least)).collect();
     for diagnostic in &scene_wide {
         println!("  {}  {diagnostic}", diagnostic.severity().label());
     }
@@ -327,8 +326,12 @@ pub fn stats(snap: &Snapshot) -> String {
     )
 }
 
-/// Diagnostics below `warn`; warnings go to stderr, drawn by
-/// [`super::snippet`].
-fn quiet(diagnostics: &[Diagnostic]) -> impl Iterator<Item = &Diagnostic> {
-    diagnostics.iter().filter(|d| d.severity() < Severity::Warn)
+/// Diagnostics from `least` up to below `warn`; warnings go to stderr,
+/// drawn by [`super::snippet`].
+fn quiet(diagnostics: &[Diagnostic], least: Severity) -> impl Iterator<Item = &Diagnostic> {
+    diagnostics.iter().filter(move |d| shown(d, least))
+}
+
+fn shown(diagnostic: &Diagnostic, least: Severity) -> bool {
+    (least..Severity::Warn).contains(&diagnostic.severity())
 }

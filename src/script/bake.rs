@@ -245,7 +245,7 @@ pub(super) fn expect_only(table: &mlua::Table, what: &str, allowed: &[&str]) -> 
     Ok(())
 }
 
-#[instrument(skip(spec))]
+#[instrument(level = "debug", skip(spec))]
 pub(super) fn bake_instrument(
     spec: InstrumentSpec,
     sample_rate: u32,

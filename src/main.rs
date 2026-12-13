@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::debug;
+use tracing::info;
 use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
@@ -31,6 +31,9 @@ enum Commands {
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
+        /// also show debug diagnostics
+        #[arg(short, long)]
+        verbose: bool,
     },
     /// Play a scene's sequences through the default output device; a name
     /// with no file is a scene at the custom folder's root
@@ -299,7 +302,11 @@ fn run() -> anyhow::Result<ExitCode> {
                 view::report::builtins(&script::builtins::states(custom));
             }
         }
-        Commands::Check { path, rate } => return lint(&path, rate),
+        Commands::Check {
+            path,
+            rate,
+            verbose,
+        } => return lint(&path, rate, verbose),
         Commands::Play { path } => {
             let config = script::config()?;
             let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
@@ -630,7 +637,7 @@ fn editor(visual: Option<String>, editor: Option<String>) -> Vec<String> {
 }
 
 /// Bakes a scene and reports it; fails when the scene has warnings.
-fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
+fn lint(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
     if script::config_outdated()? {
         eprintln!("{}", view::report::OUTDATED);
@@ -642,7 +649,11 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
         config.custom_dir.as_deref(),
         config.instruments_warn,
     )?;
-    view::report::scene(path, &scene, rate);
+    let least = match verbose {
+        true => synth::spec::Severity::Debug,
+        false => synth::spec::Severity::Info,
+    };
+    view::report::scene(path, &scene, rate, least);
     eprint!("{}", view::snippet::warnings(&scene));
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
@@ -692,7 +703,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     // queryable per counter. one snapshot feeds both the log and the print,
     // because taking a second one would read gauges that just reset.
     let snap = stats.snapshot();
-    debug!(
+    info!(
         frames = snap.frames,
         clipped = snap.clipped,
         non_finite = snap.non_finite,

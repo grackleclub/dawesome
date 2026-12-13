@@ -19,9 +19,10 @@ local synth = {
 }
 
 -- What a scene reports while it builds, with optional fields:
--- `synth.log.info("cutoff", { hz = 800 })`. Every level goes to the log;
--- `info` and above also show in `synth check`, which `warn` and `error`
--- fail. `print` is `info`.
+-- `synth.log.info("cutoff", { hz = 800 })`. `info` is what a user would
+-- expect to see; `debug` the inner workings, shown by `synth check -v`.
+-- Every level goes to the log; `warn` and `error` fail `synth check`.
+-- `print` is `info`.
 ---@class synth.log
 ---@field debug fun(message: string, fields?: table<string, any>)
 ---@field info fun(message: string, fields?: table<string, any>)

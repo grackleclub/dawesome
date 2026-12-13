@@ -154,3 +154,35 @@ fn uninstall_purge() {
 
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+/// `check` shows info, and debug only with `-v`; neither fails it.
+#[test]
+fn check_shows_debug_only_when_verbose() {
+    let home = std::env::temp_dir().join(format!("synth-cli-verbose-{}", std::process::id()));
+    let scene = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
+    let check = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+            .arg("check")
+            .args(args)
+            .arg(scene)
+            .env("HOME", &home)
+            .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_DATA_HOME", home.join(".local/share"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
+            .env_remove("RUST_LOG")
+            .output()
+            .expect("run synth");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    };
+    let quiet = check(&[]);
+    assert!(quiet.contains("info  cutoff hz=800"), "{quiet}");
+    assert!(!quiet.contains("table"), "{quiet}");
+    let verbose = check(&["-v"]);
+    assert!(verbose.contains("info  cutoff hz=800"), "{verbose}");
+    assert!(verbose.contains("debug  table size=2048"), "{verbose}");
+}

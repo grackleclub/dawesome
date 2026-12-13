@@ -21,8 +21,7 @@ pub struct Scene {
     pub filter_report: Option<FilterReport>,
     /// warnings about `freqs`, such as notes tuned above Nyquist
     pub tuning_diagnostics: Vec<Diagnostic>,
-    /// what the scene passed to `print` and `synth.log` at info and above,
-    /// in call order
+    /// what the scene passed to `print` and `synth.log`, in call order
     pub logged: Vec<Diagnostic>,
     /// warnings about the scene as a whole, such as too many instruments
     pub diagnostics: Vec<Diagnostic>,

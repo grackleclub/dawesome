@@ -1,5 +1,5 @@
 //! `synth.log` and `print`: what a scene reports while it builds. Every
-//! level goes to the log; `info` and above are also diagnostics.
+//! call is a log event and a diagnostic.
 
 use mlua::serde::DeserializeOptions;
 use mlua::{Lua, LuaSerdeExt, MultiValue, Table, Value};
@@ -51,8 +51,7 @@ fn json(lua: &Lua, fields: Table) -> mlua::Result<serde_json::Value> {
     })
 }
 
-/// Info and above as diagnostics, kept per state until [`logged`] takes
-/// them.
+/// Each call as a diagnostic, kept per state until [`logged`] takes them.
 #[derive(Default)]
 struct Logged(Vec<Diagnostic>);
 
@@ -65,9 +64,6 @@ fn record(
     // level 0 is the Rust function, 1 whoever called it
     let at = super::at(lua, 1);
     emit(severity, &message, at.as_deref(), fields.as_ref());
-    if severity < Severity::Info {
-        return Ok(());
-    }
     let mut diagnostic = Diagnostic::new(DiagnosticKind::Log(severity), message);
     diagnostic.at = at;
     if let Some(serde_json::Value::Object(map)) = fields {
@@ -94,8 +90,7 @@ fn emit(severity: Severity, message: &str, at: Option<&str>, fields: Option<&ser
     }
 }
 
-/// Everything logged at info and above in `lua` so far, in call order,
-/// leaving none behind.
+/// Everything logged in `lua` so far, in call order, leaving none behind.
 pub(super) fn logged(lua: &Lua) -> Vec<Diagnostic> {
     lua.remove_app_data::<Logged>()
         .map(|logged| logged.0)
