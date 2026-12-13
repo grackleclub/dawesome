@@ -13,7 +13,6 @@ use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Context};
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -173,20 +172,17 @@ fn pick<'a>(releases: &'a [Release], channel: &Channel) -> Option<&'a Release> {
 /// Installs the channel's build over the running binary,
 /// unless it is the installed one already.
 /// A dry run downloads, verifies, and unpacks it even then, and stops there.
-pub fn run(channel: &Channel, dry_run: bool) -> anyhow::Result<Outcome> {
+pub fn run(channel: &Channel, dry_run: bool) -> Result<Outcome, Error> {
     let Some(target) = TARGET else {
-        bail!("no release is built for this platform");
+        return Err(Error::NoTarget);
     };
     let asset_name = format!("{ASSET_PREFIX}{target}{ASSET_SUFFIX}");
 
     let releases = releases()?;
     let Some(release) = pick(&releases, channel) else {
-        match channel {
-            Channel::Stable => bail!("no stable release"),
-            Channel::Beta => bail!("no beta newer than stable, and no dev build"),
-            Channel::Dev(None) => bail!("no dev build"),
-            Channel::Dev(Some(sha)) => bail!("no dev build of {sha}"),
-        }
+        return Err(Error::NoRelease {
+            channel: channel.clone(),
+        });
     };
     let to = release.tag_name.trim_start_matches(TAG_PREFIX).to_string();
     if to == VERSION && !dry_run {
@@ -197,12 +193,20 @@ pub fn run(channel: &Channel, dry_run: bool) -> anyhow::Result<Outcome> {
         .assets
         .iter()
         .find(|a| a.name == asset_name)
-        .with_context(|| format!("{} has no {asset_name}", release.tag_name))?;
+        .ok_or_else(|| Error::NoAsset {
+            tag: release.tag_name.clone(),
+            asset: asset_name.clone(),
+        })?;
     let exe = install::exe()?;
-    let archive = get(&asset.browser_download_url, &[])
-        .with_context(|| format!("download {}", asset.name))?;
+    let archive = get(&asset.browser_download_url, &[]).map_err(|source| Error::Download {
+        asset: asset.name.clone(),
+        source: Box::new(source),
+    })?;
     verify(asset, &archive)?;
-    let binary = unpack(&archive).with_context(|| format!("unpack {}", asset.name))?;
+    let binary = unpack(&archive).map_err(|source| Error::Unpack {
+        asset: asset.name.clone(),
+        source: Box::new(source),
+    })?;
 
     if dry_run {
         return Ok(Outcome::Checked { to, path: exe });
@@ -235,7 +239,7 @@ fn token() -> Option<String> {
 
 /// Every published release, newest first.
 /// Without a token, or with one GitHub rejects, it warns and asks unauthenticated.
-fn releases() -> anyhow::Result<Vec<Release>> {
+fn releases() -> Result<Vec<Release>, Error> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
         eprintln!(
@@ -259,9 +263,11 @@ fn releases() -> anyhow::Result<Vec<Release>> {
             }
             body => body,
         }
-        .context("list releases")?;
+        .map_err(|source| Error::List {
+            source: Box::new(source),
+        })?;
         let releases: Vec<Release> =
-            serde_json::from_slice(&body).context("read the release list")?;
+            serde_json::from_slice(&body).map_err(|source| Error::ReleaseList { source })?;
         let last = releases.len() < PER_PAGE;
         all.extend(releases.into_iter().filter(|r| !r.draft));
         if last {
@@ -274,16 +280,19 @@ fn releases() -> anyhow::Result<Vec<Release>> {
 }
 
 /// The HTTP status an error from `get` carries, if it is one.
-fn status(e: &anyhow::Error) -> Option<u16> {
-    match e.downcast_ref::<ureq::Error>() {
-        Some(ureq::Error::StatusCode(code)) => Some(*code),
+fn status(e: &Error) -> Option<u16> {
+    match e {
+        Error::Get {
+            source: ureq::Error::StatusCode(code),
+            ..
+        } => Some(*code),
         _ => None,
     }
 }
 
 /// GETs `url` with `headers` over HTTPS only, redirects included,
 /// retrying network errors and 5xx responses.
-fn get(url: &str, headers: &[(&str, &str)]) -> anyhow::Result<Vec<u8>> {
+fn get(url: &str, headers: &[(&str, &str)]) -> Result<Vec<u8>, Error> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .user_agent(USER_AGENT)
@@ -304,14 +313,22 @@ fn get(url: &str, headers: &[(&str, &str)]) -> anyhow::Result<Vec<u8>> {
                     .with_config()
                     .limit(MAX_BYTES)
                     .read_to_vec()
-                    .with_context(|| format!("read {url}"));
+                    .map_err(|source| Error::Read {
+                        url: url.to_string(),
+                        source,
+                    });
             }
             Err(e) if attempt < ATTEMPTS && retryable(&e) => {
                 thread::sleep(wait);
                 wait *= 2;
                 attempt += 1;
             }
-            Err(e) => return Err(e).with_context(|| format!("GET {url}")),
+            Err(source) => {
+                return Err(Error::Get {
+                    url: url.to_string(),
+                    source,
+                })
+            }
         }
     }
 }
@@ -330,25 +347,29 @@ fn retryable(e: &ureq::Error) -> bool {
 }
 
 /// Checks the download against the digest GitHub recorded on upload.
-fn verify(asset: &Asset, bytes: &[u8]) -> anyhow::Result<()> {
+fn verify(asset: &Asset, bytes: &[u8]) -> Result<(), Error> {
     let want = asset
         .digest
         .as_deref()
         .and_then(|d| d.strip_prefix(DIGEST_PREFIX))
-        .with_context(|| format!("{} has no sha256 digest", asset.name))?;
+        .ok_or_else(|| Error::NoDigest {
+            asset: asset.name.clone(),
+        })?;
     let got = format!("{:x}", Sha256::digest(bytes));
-    ensure!(
-        got == want,
-        "{} sha256 is {got}, expected {want}",
-        asset.name
-    );
+    if got != want {
+        return Err(Error::Digest {
+            asset: asset.name.clone(),
+            got,
+            want: want.to_string(),
+        });
+    }
     Ok(())
 }
 
 /// The binary at the root of a release archive.
 /// Release archives hold it as `./synth`, or `./synth.exe` for Windows; only
 /// that entry is read.
-fn unpack(archive: &[u8]) -> anyhow::Result<Vec<u8>> {
+fn unpack(archive: &[u8]) -> Result<Vec<u8>, Error> {
     let mut tar = tar::Archive::new(GzDecoder::new(archive));
     for entry in tar.entries()? {
         let mut entry = entry?;
@@ -362,7 +383,89 @@ fn unpack(archive: &[u8]) -> anyhow::Result<Vec<u8>> {
             return Ok(binary);
         }
     }
-    bail!("no {} in the archive", install::FILE)
+    Err(Error::NotInArchive)
+}
+
+/// Why an update stopped.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("no release is built for this platform")]
+    NoTarget,
+
+    #[error("{}", no_release(channel))]
+    NoRelease { channel: Channel },
+
+    #[error("{tag} has no {asset}")]
+    NoAsset { tag: String, asset: String },
+
+    #[error("list releases")]
+    List {
+        #[source]
+        source: Box<Error>,
+    },
+
+    #[error("read the release list")]
+    ReleaseList {
+        #[source]
+        source: serde_json::Error,
+    },
+
+    #[error("GET {url}")]
+    Get {
+        url: String,
+        #[source]
+        source: ureq::Error,
+    },
+
+    #[error("read {url}")]
+    Read {
+        url: String,
+        #[source]
+        source: ureq::Error,
+    },
+
+    #[error("download {asset}")]
+    Download {
+        asset: String,
+        #[source]
+        source: Box<Error>,
+    },
+
+    #[error("{asset} has no sha256 digest")]
+    NoDigest { asset: String },
+
+    #[error("{asset} sha256 is {got}, expected {want}")]
+    Digest {
+        asset: String,
+        got: String,
+        want: String,
+    },
+
+    #[error("unpack {asset}")]
+    Unpack {
+        asset: String,
+        #[source]
+        source: Box<Error>,
+    },
+
+    #[error("no {} in the archive", install::FILE)]
+    NotInArchive,
+
+    #[error(transparent)]
+    Archive(#[from] std::io::Error),
+
+    #[error(transparent)]
+    Install(#[from] install::Error),
+}
+
+fn no_release(channel: &Channel) -> String {
+    match channel {
+        Channel::Stable => "no stable release".to_string(),
+        Channel::Beta => "no beta newer than stable, and no dev build".to_string(),
+        Channel::Dev(None) => "no dev build".to_string(),
+        Channel::Dev(Some(sha)) => format!("no dev build of {sha}"),
+    }
 }
 
 #[cfg(test)]

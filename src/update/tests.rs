@@ -76,8 +76,14 @@ fn digest() {
         digest: digest.map(str::to_string),
     };
     assert!(verify(&asset(Some(sum)), b"synth").is_ok());
-    assert!(verify(&asset(Some(sum)), b"synth!").is_err());
-    assert!(verify(&asset(None), b"synth").is_err());
+    assert!(matches!(
+        verify(&asset(Some(sum)), b"synth!"),
+        Err(Error::Digest { .. })
+    ));
+    assert!(matches!(
+        verify(&asset(None), b"synth"),
+        Err(Error::NoDigest { .. })
+    ));
 }
 
 /// A gzipped tar holding each `(path, contents)`, as the release workflow
@@ -110,7 +116,10 @@ fn unpack_reads_the_root_binary() {
         unpack(&archive(&[(install::FILE, b"bare")])).unwrap(),
         b"bare"
     );
-    assert!(unpack(&archive(&[("./LICENSE", b"gpl")])).is_err());
+    assert!(matches!(
+        unpack(&archive(&[("./LICENSE", b"gpl")])),
+        Err(Error::NotInArchive)
+    ));
     assert!(unpack(b"not gzip").is_err());
 }
 
