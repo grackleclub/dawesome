@@ -52,7 +52,7 @@ fn triangle(phase: f32) -> f32 {
     }
 }
 
-/// A linear stage `ms` long; at the 1000 Hz rate `inspect` is given
+/// A linear stage `ms` long; at the 1000 Hz rate inspect is given
 /// below, one sample per ms.
 fn segment(ms: f64) -> crate::spec::Segment {
     crate::spec::Segment {
@@ -533,7 +533,7 @@ pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
 }
 
 /// Loads a scene with instruments `a` and `b`, playing `a` once, whose
-/// keyboard `keys` is wired by `wiring`, a Lua statement.
+/// keyboard keys is wired by `wiring`, a Lua statement.
 fn wired(wiring: &str) -> Scene {
     let source = format!(
         r#"
@@ -781,9 +781,9 @@ fn octave_limits_are_set_separately() {
 #[test]
 fn an_octave_out_of_bounds_is_named() {
     for (field, expected) in [
-        ("octave = 11", "`octave` is 11; must be -10 to 10"),
-        ("octave_low = -1", "`octave_low` is -1; must be 0 to 10"),
-        ("octave_high = 1.5", "`octave_high` must be a whole number"),
+        ("octave = 11", "octave is 11; must be -10 to 10"),
+        ("octave_low = -1", "octave_low is -1; must be 0 to 10"),
+        ("octave_high = 1.5", "octave_high must be a whole number"),
         ("octave_range = 4", "unknown field `octave_range`"),
     ] {
         let error = with_keyboard(&format!("synth.input.keyboard({{ {field} }})"))
@@ -901,7 +901,7 @@ fn levels(stage: &crate::spec::Segment, rate: f64, from: f32, to: f32) -> Vec<f3
 }
 
 // The slopes are Lua, so they are exercised through a real bake. Rate
-// 1000 makes milliseconds map 1:1 to samples, so `ms` is the step count.
+// 1000 makes milliseconds map 1:1 to samples, so ms is the step count.
 // attack rises 0 -> 1, release falls sustain -> 0.
 fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
     let source = format!(
@@ -1752,13 +1752,7 @@ fn an_instrument_error_holds_its_label_and_line() {
         .err()
         .expect("loads");
     assert!(
-        matches!(
-            error.kind(),
-            ErrorKind::OutOfRange {
-                field: "sustain",
-                ..
-            }
-        ),
+        matches!(error.kind(), ErrorKind::OutOfRange { .. }),
         "{error}"
     );
     assert_eq!(
@@ -1766,6 +1760,7 @@ fn an_instrument_error_holds_its_label_and_line() {
         [
             PathSegment::Instrument("pad".to_string()),
             PathSegment::Field("envelope".to_string()),
+            PathSegment::Field("sustain".to_string()),
         ]
     );
     let at = error.at().expect("placed");

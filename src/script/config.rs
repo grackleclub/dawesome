@@ -211,10 +211,9 @@ fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
 /// Whether a file naming `since` is older than the built-in `version`.
 fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error> {
     let built_in = version(&built_in(lua)?, write::OPTIONS_NAME)?.ok_or_else(|| {
-        Error::from(ErrorKind::MissingField {
-            field: field::VERSION,
-        })
-        .within(PathSegment::Field(write::OPTIONS_NAME.to_string()))
+        Error::from(ErrorKind::MissingField)
+            .under(PathSegment::Field(field::VERSION.to_string()))
+            .made_at(Some(write::OPTIONS_NAME))
     })?;
     Ok(since.is_none_or(|since| *since < built_in))
 }
@@ -512,13 +511,13 @@ fn ordered(
 ) -> Result<(f64, f64), Error> {
     let (low_value, high_value): (f64, f64) = (table.get(low)?, table.get(high)?);
     if low_value >= high_value {
-        return Err(Error::from(ErrorKind::ConfigOrder {
+        let order = ErrorKind::ConfigOrder {
             low,
             low_value,
             high,
             high_value,
-        })
-        .within(PathSegment::Field(what.to_string())));
+        };
+        return Err(Error::named(order, what, None));
     }
     Ok((low_value, high_value))
 }

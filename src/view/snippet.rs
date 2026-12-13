@@ -6,19 +6,44 @@ use std::io::IsTerminal;
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme, LabeledSpan, NamedSource};
 
-use crate::script::{self, At};
+use crate::script::{self, At, PathSegment};
 use crate::spec::{self, DiagnosticKind, Scene, Severity};
 
-/// `error` drawn for stderr.
+/// `error` drawn for stderr, with a label on each value in its path a
+/// constructor made, outermost first.
 pub fn error(error: &script::Error) -> String {
+    error_drawn(error, color())
+}
+
+fn error_drawn(error: &script::Error, color: bool) -> String {
+    let mut places: Vec<(String, At)> = error
+        .places()
+        .map(|(path, at)| {
+            let name = match path.last() {
+                Some(PathSegment::Instrument(label)) => format!("`{label}`"),
+                _ => script::path_text(path),
+            };
+            (format!("{name} made here"), at.clone())
+        })
+        .collect();
+    if let Some(at) = error.at() {
+        if !places.iter().any(|(_, place)| place == at) {
+            places.push(("made here".to_string(), at.clone()));
+        }
+    }
+    let message = Message {
+        placed: error.to_string(),
+        unplaced: error.unplaced(),
+    };
+    let primary = error.at().map(|at| at.file.as_str());
     let shown = Shown::new(
-        error,
-        error.to_string(),
+        Some(error),
+        message,
         miette::Severity::Error,
-        error.at(),
-        MADE,
+        &places,
+        primary,
     );
-    draw(&shown, color())
+    draw(&shown, color)
 }
 
 /// Every diagnostic in `scene` at `warn` or above, drawn for stderr.
@@ -50,27 +75,36 @@ pub fn warnings(scene: &Scene) -> String {
 
 /// `diagnostic`, led by what it is `about`, such as an instrument's label.
 fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -> String {
-    let message = match about {
+    let unplaced = match about {
         Some(about) => format!("{about}: {}", diagnostic.text()),
         None => diagnostic.text(),
+    };
+    let message = Message {
+        placed: match &diagnostic.at {
+            Some(at) => format!("{at}: {unplaced}"),
+            None => unplaced.clone(),
+        },
+        unplaced,
     };
     let severity = match diagnostic.severity() {
         Severity::Debug | Severity::Info => miette::Severity::Advice,
         Severity::Warn => miette::Severity::Warning,
         Severity::Error => miette::Severity::Error,
     };
-    let at = diagnostic.at.as_deref().map(At::parse);
     let label = match diagnostic.kind {
         DiagnosticKind::Log(_) => "logged here",
-        _ => MADE,
+        _ => "made here",
     };
-    let mut shown = Shown::new(diagnostic, message, severity, at.as_ref(), label);
+    let places: Vec<_> = diagnostic
+        .at
+        .as_deref()
+        .map(|at| (label.to_string(), At::parse(at)))
+        .into_iter()
+        .collect();
+    let mut shown = Shown::new(Some(diagnostic), message, severity, &places, None);
     shown.code = Some(diagnostic.kind.label());
     draw(&shown, color)
 }
-
-/// What the line an error or warning names did.
-const MADE: &str = "made here";
 
 /// Escape codes only for a terminal, and never under `NO_COLOR`.
 fn color() -> bool {
@@ -88,45 +122,96 @@ fn draw(shown: &Shown<'_>, color: bool) -> String {
     out
 }
 
-/// A diagnostic with the line it names attached, which the library leaves
-/// out so it reads no file it was not asked to.
+/// A message with its place, for when no snippet shows the place, and
+/// without it.
+struct Message {
+    placed: String,
+    unplaced: String,
+}
+
+/// A diagnostic with the lines it names attached, which the library leaves
+/// out so it reads no file it was not asked to. Lines in a file other than
+/// the error's own are drawn as related diagnostics, one per file.
 struct Shown<'a> {
-    inner: &'a dyn Diagnostic,
+    inner: Option<&'a dyn Diagnostic>,
     message: String,
     code: Option<&'static str>,
     severity: miette::Severity,
     source: Option<NamedSource<String>>,
-    label: Option<LabeledSpan>,
+    labels: Vec<LabeledSpan>,
+    related: Vec<Shown<'a>>,
 }
 
 impl<'a> Shown<'a> {
+    /// `places` are labelled in order; `primary` is the file whose lines
+    /// go under the message itself, else the first file named.
     fn new(
-        inner: &'a dyn Diagnostic,
-        message: String,
+        inner: Option<&'a dyn Diagnostic>,
+        message: Message,
         severity: miette::Severity,
-        at: Option<&At>,
-        label: &'static str,
+        places: &[(String, At)],
+        primary: Option<&str>,
     ) -> Self {
+        let mut files: Vec<&str> = Vec::new();
+        for (_, at) in places {
+            if !files.contains(&at.file.as_str()) {
+                files.push(&at.file);
+            }
+        }
+        if let Some(index) = primary.and_then(|file| files.iter().position(|f| *f == file)) {
+            let file = files.remove(index);
+            files.insert(0, file);
+        }
         let mut shown = Self {
             inner,
-            message,
+            message: message.placed,
             code: None,
             severity,
             source: None,
-            label: None,
+            labels: Vec::new(),
+            related: Vec::new(),
         };
-        let Some((at, line)) = at.and_then(|at| Some((at, at.line?))) else {
-            return shown;
-        };
-        let Ok(text) = std::fs::read_to_string(&at.file) else {
-            return shown;
-        };
-        if let Some((start, len)) = span(&text, line) {
-            shown.label = Some(LabeledSpan::at(start..start + len, label));
-            shown.source = Some(NamedSource::new(&at.file, text));
+        for (n, file) in files.into_iter().enumerate() {
+            let Some((source, labels)) = snippet(file, places) else {
+                continue;
+            };
+            if n == 0 {
+                shown.source = Some(source);
+                shown.labels = labels;
+                // the snippet's header names the file and line
+                shown.message.clone_from(&message.unplaced);
+            } else {
+                shown.related.push(Self {
+                    inner: None,
+                    message: file.to_string(),
+                    code: None,
+                    severity: miette::Severity::Advice,
+                    source: Some(source),
+                    labels,
+                    related: Vec::new(),
+                });
+            }
         }
         shown
     }
+}
+
+/// `file`, and a label on each of its lines `places` names, when it can be
+/// read and holds at least one of them.
+fn snippet(file: &str, places: &[(String, At)]) -> Option<(NamedSource<String>, Vec<LabeledSpan>)> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let labels: Vec<_> = places
+        .iter()
+        .filter(|(_, at)| at.file == file)
+        .filter_map(|(label, at)| {
+            let (start, len) = span(&text, at.line?)?;
+            Some(LabeledSpan::at(start..start + len, label.clone()))
+        })
+        .collect();
+    if labels.is_empty() {
+        return None;
+    }
+    Some((NamedSource::new(file, text), labels))
 }
 
 /// Where line `line` (from 1) of `text` starts, and its length without its
@@ -157,7 +242,7 @@ impl fmt::Display for Shown<'_> {
 
 impl std::error::Error for Shown<'_> {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.inner.source()
+        self.inner?.source()
     }
 }
 
@@ -165,7 +250,7 @@ impl Diagnostic for Shown<'_> {
     fn code<'b>(&'b self) -> Option<Box<dyn fmt::Display + 'b>> {
         match self.code {
             Some(code) => Some(Box::new(code)),
-            None => self.inner.code(),
+            None => self.inner?.code(),
         }
     }
 
@@ -174,7 +259,7 @@ impl Diagnostic for Shown<'_> {
     }
 
     fn help<'b>(&'b self) -> Option<Box<dyn fmt::Display + 'b>> {
-        self.inner.help()
+        self.inner?.help()
     }
 
     fn source_code(&self) -> Option<&dyn miette::SourceCode> {
@@ -184,8 +269,19 @@ impl Diagnostic for Shown<'_> {
     }
 
     fn labels(&self) -> Option<Box<dyn Iterator<Item = LabeledSpan> + '_>> {
-        let label = self.label.clone()?;
-        Some(Box::new(std::iter::once(label)))
+        if self.labels.is_empty() {
+            return None;
+        }
+        Some(Box::new(self.labels.iter().cloned()))
+    }
+
+    fn related(&self) -> Option<Box<dyn Iterator<Item = &dyn Diagnostic> + '_>> {
+        if self.related.is_empty() {
+            return None;
+        }
+        Some(Box::new(
+            self.related.iter().map(|shown| shown as &dyn Diagnostic),
+        ))
     }
 }
 

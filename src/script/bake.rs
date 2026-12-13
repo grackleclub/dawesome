@@ -71,7 +71,7 @@ impl mlua::FromLua for FrequencyLfoSpec {
         let depth = |problem| {
             mlua::Error::external(
                 Error::from(ErrorKind::FrequencyDepth { problem })
-                    .within(PathSegment::Field("lfo".to_string()))
+                    .within_made(PathSegment::Field("lfo".to_string()), at.as_deref())
                     .made_at(at.as_deref()),
             )
         };

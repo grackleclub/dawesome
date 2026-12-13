@@ -19,9 +19,10 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
         let name: String = device.get(field::NAME)?;
         // an empty name is held by every device's, so it would pick any
         if name.trim().is_empty() {
+            let at = structure::made_at(&device)?;
             return Err(Error::from(ErrorKind::DeviceName)
-                .within(PathSegment::Field("device".to_string()))
-                .made_at(structure::made_at(&device)?.as_deref()));
+                .within_made(PathSegment::Field("device".to_string()), at.as_deref())
+                .made_at(at.as_deref()));
         }
         Device::Named(name)
     };

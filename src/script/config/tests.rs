@@ -254,7 +254,7 @@ fn a_bad_version_is_named() {
     );
     let error = user("return { version = 1 }").unwrap_err();
     assert!(
-        format!("{error:#}").contains("`version` must be a string"),
+        format!("{error:#}").contains("version must be a string"),
         "{error:#}"
     );
 }
@@ -504,117 +504,117 @@ fn a_relative_custom_folder_is_named() {
 #[test]
 fn a_bad_value_is_named() {
     for (source, expected) in [
-        ("return { buffer_frames = -1 }", "`buffer_frames` is -1"),
+        ("return { buffer_frames = -1 }", "buffer_frames is -1"),
         (
             "return { buffer_frames = 2.5 }",
-            "`buffer_frames` must be a whole number",
+            "buffer_frames must be a whole number",
         ),
         (
             "return { buffer_frames = '256' }",
-            "`buffer_frames` must be a whole number",
+            "buffer_frames must be a whole number",
         ),
         (
             "return { bufer_frames = 256 }",
             "unknown field `bufer_frames`",
         ),
-        ("return { queue = 8 }", "`queue` is 8; must be at least 16"),
-        ("return { custom_dir = 5 }", "`custom_dir` must be a string"),
-        ("return { tui = 16 }", "`tui` must be a table"),
+        ("return { queue = 8 }", "queue is 8; must be at least 16"),
+        ("return { custom_dir = 5 }", "custom_dir must be a string"),
+        ("return { tui = 16 }", "tui must be a table"),
         (
             "return { tui = { poll = 0 } }",
-            "config.lua tui: `poll` is 0; must be 1 to 1000",
+            "config.lua: tui.poll is 0; must be 1 to 1000",
         ),
         (
             "return { tui = { meter_fall = 0 } }",
-            "`meter_fall` is 0; must be above 0",
+            "meter_fall is 0; must be above 0",
         ),
         (
             "return { tui = { meter_floor = 0 } }",
-            "`meter_floor` is 0; must be below 0",
+            "meter_floor is 0; must be below 0",
         ),
         (
             "return { tui = { meter_latency = { window = 0 } } }",
-            "config.lua tui meter_latency: `window` is 0; must be above 0",
+            "config.lua: tui.meter_latency.window is 0; must be above 0",
         ),
         (
             "return { tui = { meter_latency = { records = 0 } } }",
-            "config.lua tui meter_latency: `records` is 0; must be 1 to 65536",
+            "config.lua: tui.meter_latency.records is 0; must be 1 to 65536",
         ),
         (
             "return { log = { trim_size_kb = -1 } }",
-            "config.lua log: `trim_size_kb` is -1; must be 0 to 1048576",
+            "config.lua: log.trim_size_kb is -1; must be 0 to 1048576",
         ),
         (
             "return { tui = { faults = 0 } }",
-            "config.lua tui: `faults` is 0; must be 1 to 65536",
+            "config.lua: tui.faults is 0; must be 1 to 65536",
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "config.lua tui source: `stream` is \"mic\"; must be one of synth.input.audio, synth.output.audio",
+            "config.lua: tui.source.stream is \"mic\"; must be one of synth.input.audio, synth.output.audio",
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
-            "config.lua input.audio: `channel` is 65; must be 0 to 64",
+            "config.lua: input.audio.channel is 65; must be 0 to 64",
         ),
         (
             "return { input = { audio = 1 } }",
-            "`audio` must be a table",
+            "audio must be a table",
         ),
         (
             "return { tui = { source = { channel = -1 } } }",
-            "config.lua tui source: `channel` is -1; must be 0 to 64",
+            "config.lua: tui.source.channel is -1; must be 0 to 64",
         ),
         (
             "return { tui = { source = { tee = 0 } } }",
-            "config.lua tui source: `tee` is 0; must be 1 to 10000",
+            "config.lua: tui.source.tee is 0; must be 1 to 10000",
         ),
         (
             "return { tui = { scope = { cycles = 0 } } }",
-            "config.lua tui scope: `cycles` is 0; must be 0.25 to 64",
+            "config.lua: tui.scope.cycles is 0; must be 0.25 to 64",
         ),
         (
             "return { tui = { scope = { history = 0 } } }",
-            "config.lua tui scope: `history` is 0; must be 1 to 10000",
+            "config.lua: tui.scope.history is 0; must be 1 to 10000",
         ),
         (
             "return { tui = { spectrum = { size = 128 } } }",
-            "config.lua tui spectrum: `size` is 128; must be 256 to 32768",
+            "config.lua: tui.spectrum.size is 128; must be 256 to 32768",
         ),
         (
             "return { tui = { spectrum = { size = 3000 } } }",
-            "config.lua tui spectrum: `size` is 3000; must be a power of two",
+            "config.lua: tui.spectrum.size is 3000; must be a power of two",
         ),
         (
             "return { tui = { spectrum = { floor = 0 } } }",
-            "config.lua tui spectrum: `floor` is 0; must be below 0",
+            "config.lua: tui.spectrum.floor is 0; must be below 0",
         ),
         (
             "return { tui = { spectrum = { height = 100 } } }",
-            "config.lua tui spectrum: `height` is 100; must be 1 to 99",
+            "config.lua: tui.spectrum.height is 100; must be 1 to 99",
         ),
         (
             "return { tui = { meter_latency = { records = 1.5 } } }",
-            "`records` must be a whole number",
+            "records must be a whole number",
         ),
         (
             "return { tui = { meter_latency = { floor = 0 } } }",
-            "`floor` is 0; must be above 0",
+            "floor is 0; must be above 0",
         ),
         (
             "return { tui = { meter_latency = { floor = 100 } } }",
-            "config.lua tui meter_latency: `floor` is 100, `ceil` is 100; `floor` must be below `ceil`",
+            "config.lua: tui.meter_latency: `floor` is 100, `ceil` is 100; `floor` must be below `ceil`",
         ),
         (
             "return { tui = { meter_latency = { render = { warn = 10 } } } }",
-            "config.lua tui meter_latency render: `warn` is 10, `danger` is 10; `warn` must be below `danger`",
+            "config.lua: tui.meter_latency.render: `warn` is 10, `danger` is 10; `warn` must be below `danger`",
         ),
         (
             "return { tui = { meter_latency = { input = { wran = 1 } } } }",
-            "config.lua tui meter_latency input: unknown field `wran`",
+            "config.lua: tui.meter_latency.input: unknown field `wran`",
         ),
         (
             "return { tui = { meter_fps = { danger = 30 } } }",
-            "config.lua tui meter_fps: `danger` is 30, `warn` is 30; `danger` must be below `warn`",
+            "config.lua: tui.meter_fps: `danger` is 30, `warn` is 30; `danger` must be below `warn`",
         ),
         (
             "return { tui = { meter_latency = { windw = 1 } } }",
@@ -820,7 +820,7 @@ fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua tui source: `stream` is \"output\"; must be one of synth.input.audio, synth.output.audio"
+        "config.lua: tui.source.stream is \"output\"; must be one of synth.input.audio, synth.output.audio"
     );
 }
 
@@ -840,8 +840,8 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     let error = user("return { tui = { source = { stream = 'nope' } } }").unwrap_err();
     assert_eq!(
         chain(error),
-        "test is out of date; `synth config` rebuilds it: config.lua tui source: \
-         `stream` is \"nope\"; must be one of synth.input.audio, synth.output.audio"
+        "test is out of date; `synth config` rebuilds it: config.lua: \
+         tui.source.stream is \"nope\"; must be one of synth.input.audio, synth.output.audio"
     );
     let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
     assert!(!chain(error).contains("out of date"));
@@ -902,7 +902,7 @@ fn a_constant_is_known_by_identity_not_by_shape() {
     let error = user(&current("tui = { source = { stream = {} } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua tui source: `stream` is a table; must be one of synth.input.audio, synth.output.audio"
+        "config.lua: tui.source.stream is a table; must be one of synth.input.audio, synth.output.audio"
     );
     let config = user(&current(
         "tui = { source = { stream = synth.input.audio } }",

@@ -29,7 +29,7 @@ pub use config::{
     log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
-pub use error::{At, Error, ErrorKind, PathSegment};
+pub use error::{path_text, At, Error, ErrorKind, PathSegment};
 use feed::Played;
 use keymap::keymap;
 
