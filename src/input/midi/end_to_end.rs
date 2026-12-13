@@ -83,6 +83,11 @@ fn scene_midi(name: &str, port: &str) -> Vec<MidiInput> {
     load_source(&source, name, 48000).unwrap().midi
 }
 
+/// The status of a plan playing from `port`'s device.
+fn opened(port: &Virtual) -> Status {
+    Status::Open(device(&port.name).expect("not a pass-through"))
+}
+
 fn next(events: &mpsc::Receiver<Event>) -> Event {
     events.recv_timeout(WAIT).expect("an event")
 }
@@ -107,7 +112,7 @@ fn off(note: u8) -> Event {
 fn a_named_device_plays_note_on_and_off() {
     let mut port = virtual_port(&unique("named"));
     let plan = Plan::new(names(), &scene_midi("named", &port.name));
-    assert_eq!(plan.statuses(&[Ok(())]), [Status::Open(port.name.clone())]);
+    assert_eq!(plan.statuses(&[Ok(())]), [opened(&port)]);
     let (_connections, events) = play(plan);
 
     port.send(&[0x90, 60, 37]);
@@ -118,6 +123,22 @@ fn a_named_device_plays_note_on_and_off() {
     assert_eq!(next(&events), off(60));
     assert_eq!(next(&events), on(62, 101));
     assert_eq!(next(&events), off(62));
+}
+
+#[test]
+#[ignore = "makes a virtual MIDI port; mise run test:midi"]
+fn a_named_device_plays_from_every_port_holding_its_name() {
+    let name = unique("ports");
+    let _first = virtual_port(&format!("{name} 1"));
+    let mut second = virtual_port(&format!("{name} 2"));
+    let plan = Plan::new(names(), &scene_midi("named", &name));
+    assert_eq!(plan.ports.len(), 2, "{:?}", plan.ports);
+    let opened: Vec<_> = (0..2).map(|_| Ok(())).collect();
+    assert_eq!(plan.statuses(&opened).len(), 1);
+    let (_connections, events) = play(plan);
+
+    second.send(&[0x90, 60, 80]);
+    assert_eq!(next(&events), on(60, 80));
 }
 
 #[test]
@@ -151,7 +172,7 @@ fn auto_skips_a_pass_through_for_the_virtual_port() {
         port.name
     );
     let plan = Plan::new(Ok(names), &scene_midi("auto", ""));
-    assert_eq!(plan.statuses(&[Ok(())]), [Status::Open(port.name.clone())]);
+    assert_eq!(plan.statuses(&[Ok(())]), [opened(&port)]);
     let (_connections, events) = play(plan);
 
     port.send(&[0x90, 64, 90]);
