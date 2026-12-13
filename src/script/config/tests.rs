@@ -509,7 +509,7 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "config.lua tui source: `stream` is \"mic\"; must be one of input.audio, output.audio",
+            "config.lua tui source: `stream` is \"mic\"; must be one of synth.input.audio, synth.output.audio",
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
@@ -605,7 +605,7 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 fn input_audio_is_a_source_and_its_meter_takes_a_channel() {
     let config =
         user(
-        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = 'input.audio' } } }",
+        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = synth.input.audio } } }",
     )
             .unwrap();
     assert_eq!(config.input.audio.channel, 2);
@@ -624,6 +624,7 @@ fn the_definitions_name_each_class_once_after_its_fields() {
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
     assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
     at("---@field queue? integer events queued from input.* for the audio thread\n");
+    at("---@field stream? synth.input.audio|synth.output.audio scope stream at start\n");
     at("---@field meter_fps? synth.ConfigBudget frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
     let template = template_for(&unix(Some("/d"), None)).unwrap();
@@ -770,7 +771,7 @@ fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua tui source: `stream` is \"output\"; must be one of input.audio, output.audio"
+        "config.lua tui source: `stream` is \"output\"; must be one of synth.input.audio, synth.output.audio"
     );
 }
 
@@ -791,7 +792,7 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     assert_eq!(
         chain(error),
         "test is out of date; `synth config` rebuilds it: config.lua tui source: \
-         `stream` is \"nope\"; must be one of input.audio, output.audio"
+         `stream` is \"nope\"; must be one of synth.input.audio, synth.output.audio"
     );
     let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
     assert!(!chain(error).contains("out of date"));
@@ -801,7 +802,10 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
 fn an_old_output_stream_rebuilds_as_output_audio_and_loads() {
     let old = "return { tui = { source = { stream = 'output', channel = 1 } } }";
     let rebuilt = rebuilt(old);
-    assert!(rebuilt.contains("stream = \"output.audio\""), "{rebuilt}");
+    assert!(
+        rebuilt.contains("\tstream = synth.output.audio, -- "),
+        "{rebuilt}"
+    );
     let config = resolve(Some((&rebuilt, "test"))).unwrap();
     assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
     assert_eq!(config.tui.source_channel, 1);
@@ -818,7 +822,11 @@ fn migrated(list: &str, source: &str, since: Option<&str>, get: &str) -> String 
     lua.load(get).call::<String>(table).unwrap()
 }
 
-const STREAM: &str = "local t = ... return tostring(t.tui.source.stream)";
+/// The stream as text: a constant by its path.
+const STREAM: &str = r#"local t = ...
+local s = t.tui.source.stream
+local meta = type(s) == "table" and getmetatable(s)
+return meta and meta.constant or tostring(s)"#;
 
 /// `source`'s stream after the built-in changes since `since`.
 fn built_in_migrated(source: &str, since: Option<&semver::Version>) -> String {
@@ -827,6 +835,31 @@ fn built_in_migrated(source: &str, since: Option<&semver::Version>) -> String {
     let table: mlua::Table = lua.load(source).eval().unwrap();
     migrate::apply(&lua, &list, &table, since).unwrap();
     lua.load(STREAM).call::<String>(table).unwrap()
+}
+
+#[test]
+fn the_old_stream_strings_become_constants() {
+    for (old, constant) in [
+        ("output", "synth.output.audio"),
+        ("capture", "synth.input.audio"),
+    ] {
+        let source = format!("return {{ tui = {{ source = {{ stream = '{old}' }} }} }}");
+        assert_eq!(built_in_migrated(&source, None), constant);
+    }
+}
+
+#[test]
+fn a_constant_is_known_by_identity_not_by_shape() {
+    let error = user(&current("tui = { source = { stream = {} } }")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "config.lua tui source: `stream` is a table; must be one of synth.input.audio, synth.output.audio"
+    );
+    let config = user(&current(
+        "tui = { source = { stream = synth.input.audio } }",
+    ))
+    .unwrap();
+    assert_eq!(config.tui.source_stream, StreamName::InputAudio);
 }
 
 #[test]
@@ -859,8 +892,8 @@ fn later_entries_stack_on_earlier_ones() {
 
 #[test]
 fn a_rename_leaves_other_values_and_missing_options_alone() {
-    let other = "return { tui = { source = { stream = 'input.audio' } } }";
-    assert_eq!(built_in_migrated(other, None), "input.audio");
+    let other = "return { tui = { source = { stream = 'mic' } } }";
+    assert_eq!(built_in_migrated(other, None), "mic");
     let get = "local t = ... return tostring(t.tui)";
     assert_eq!(migrated(STACKED, "return {}", None, get), "nil");
 }

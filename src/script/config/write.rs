@@ -25,11 +25,16 @@ const HEADER: [&str; 2] = [
     "-- Uncomment a line to change it; a commented line shows the default.",
 ];
 
-/// A string or number as Lua source: `%q` for a string, and for a number
-/// the fewest digits that read back to it. The schema has already
-/// rejected anything else, and any number that is not finite.
+/// A string, number, or constant as Lua source: `%q` for a string, for a
+/// number the fewest digits that read back to it, and a constant by the
+/// path its metatable records. The schema has already rejected anything
+/// else, and any number that is not finite.
 const LITERAL: &str = r#"
 local value = ...
+local meta = type(value) == "table" and getmetatable(value)
+if meta and type(meta.constant) == "string" then
+	return meta.constant
+end
 if type(value) == "string" then
 	return string.format("%q", value)
 end
@@ -60,15 +65,29 @@ pub(super) fn options(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
         })
 }
 
+/// Whether `table` holds options, or a user's settings for them, rather
+/// than being one value: a constant on `synth` carries a metatable.
+pub(super) fn nested(table: &mlua::Table) -> bool {
+    table.metatable().is_none()
+}
+
+/// The table of options an option holds, if it holds them.
+fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
+    Ok(match option.get::<mlua::Value>(2)? {
+        mlua::Value::Table(inner) if nested(&inner) => Some(inner),
+        _ => None,
+    })
+}
+
 /// Each option set to its default, nested as `config.lua` nests them.
 pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<mlua::Table> {
     let table = lua.create_table()?;
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
-        match option.get::<mlua::Value>(2)? {
-            mlua::Value::Table(inner) => table.set(key, defaults(lua, &inner)?)?,
-            default => table.set(key, default)?,
+        match inner(&option)? {
+            Some(inner) => table.set(key, defaults(lua, &inner)?)?,
+            None => table.set(key, option.get::<mlua::Value>(2)?)?,
         }
     }
     Ok(table)
@@ -107,7 +126,9 @@ fn collect(
             continue;
         };
         let value = match value {
-            mlua::Value::Table(inner) => Set::Table(collect(literal, &inner, name)?),
+            mlua::Value::Table(inner) if nested(&inner) => {
+                Set::Table(collect(literal, &inner, name)?)
+            }
             other => Set::Literal(written(literal, other, name)?),
         };
         set.insert(key.to_string(), value);
@@ -176,8 +197,8 @@ fn class(
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
-        let (kind, comment) = match option.get::<mlua::Value>(2)? {
-            mlua::Value::Table(inner) => {
+        let (kind, comment) = match inner(&option)? {
+            Some(inner) => {
                 let kind: String = option.get("class")?;
                 class(&inner, &kind, classes)?;
                 (kind, option.get::<Option<String>>("comment")?)
@@ -203,8 +224,8 @@ fn block(
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
-        let line = match (option.get::<mlua::Value>(2)?, set.remove(&key)) {
-            (mlua::Value::Table(inner), set) => {
+        let line = match (inner(&option)?, set.remove(&key)) {
+            (Some(inner), set) => {
                 let set = match set {
                     Some(Set::Table(set)) => set,
                     None => BTreeMap::new(),
@@ -221,14 +242,14 @@ fn block(
             }
             (_, Some(Set::Table(_))) => return Err(refused(name)),
             (_, Some(Set::Literal(value))) => format!("{key} = {value},"),
-            (default, None) if depth == 1 && key == field::VERSION => {
-                format!("{key} = {},", written(literal, default, name)?)
+            (None, None) if depth == 1 && key == field::VERSION => {
+                format!("{key} = {},", written(literal, option.get(2)?, name)?)
             }
             // the default folder is "", so the file shows the path it means
             (_, None) if depth == 1 && key == field::CUSTOM_DIR => {
                 format!("-- {key} = [[{DEFAULT_CUSTOM_DIR}]],")
             }
-            (default, None) => format!("-- {key} = {},", written(literal, default, name)?),
+            (_, None) => format!("-- {key} = {},", written(literal, option.get(2)?, name)?),
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));

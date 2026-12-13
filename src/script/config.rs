@@ -283,7 +283,7 @@ fn lua() -> Result<mlua::Lua, Error> {
 fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     let lua = lua()?;
     let Some((source, name)) = user else {
-        return settings(&built_in(&lua)?);
+        return settings(&lua, &built_in(&lua)?);
     };
     let over = run(&lua, source, name)?;
     let since = since(&over, name)?;
@@ -312,7 +312,7 @@ fn migrated(
 fn overlaid(lua: &mlua::Lua, over: &mlua::Table) -> Result<Config, Error> {
     let base = built_in(lua)?;
     overlay(&base, over)?;
-    settings(&base)
+    settings(lua, &base)
 }
 
 /// Every option at its default, checked as a user's file is.
@@ -415,7 +415,9 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
         match (base.get::<mlua::Value>(key.clone())?, value) {
-            (mlua::Value::Table(inner), mlua::Value::Table(value)) => overlay(&inner, &value)?,
+            (mlua::Value::Table(inner), mlua::Value::Table(value)) if write::nested(&inner) => {
+                overlay(&inner, &value)?;
+            }
             (_, value) => base.set(key, value)?,
         }
     }
@@ -483,17 +485,27 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-fn stream(name: &str) -> Result<StreamName, Error> {
-    StreamName::ALL
-        .into_iter()
-        .find(|stream| stream.name() == name)
-        .ok_or_else(|| Error::UnknownStream {
-            stream: name.to_string(),
-            expected: StreamName::ALL.map(StreamName::name).join(", "),
-        })
+/// The stream whose constant on `synth` is `value`, the very table.
+fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
+    let constant = |stream: StreamName| format!("synth.{}", stream.name());
+    for stream in StreamName::ALL {
+        let named: mlua::Value =
+            super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
+                .and_then(mlua::chunk::Chunk::eval)?;
+        if named == *value {
+            return Ok(stream);
+        }
+    }
+    Err(Error::UnknownStream {
+        stream: match value {
+            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
+            other => super::schema::shown(other),
+        },
+        expected: StreamName::ALL.map(constant).join(", "),
+    })
 }
 
-fn settings(table: &mlua::Table) -> Result<Config, Error> {
+fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
     let ms = |key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(tui.get::<f64>(key)? / 1000.0))
@@ -551,7 +563,7 @@ fn settings(table: &mlua::Table) -> Result<Config, Error> {
                 danger: fps_danger as f32,
             },
             faults: tui.get(field::FAULTS)?,
-            source_stream: stream(&source.get::<String>(field::STREAM)?)?,
+            source_stream: stream(lua, &source.get(field::STREAM)?)?,
             source_channel: source.get(field::CHANNEL)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,

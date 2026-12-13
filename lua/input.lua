@@ -1,6 +1,7 @@
 -- Every device a scene can play from, one module each.
 ---@class synth.input
 local input = {
+	audio = require("synth.input.audio"),
 	keyboard = require("synth.input.keyboard"),
 }
 

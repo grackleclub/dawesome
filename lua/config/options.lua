@@ -97,12 +97,7 @@ return {
 			{
 				"source",
 				{
-					{
-						"stream",
-						"output.audio",
-						"string",
-						'the stream the scope reads at start: "input.audio" or "output.audio"',
-					},
+					{ "stream", synth.output.audio, "synth.input.audio|synth.output.audio", "scope stream at start" },
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
