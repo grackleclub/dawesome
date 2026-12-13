@@ -17,7 +17,7 @@ Bootstrap for the custom folder. `synth custom` creates the directory with a sub
 
 Every file synth runs, scenes, `config.lua`, and the files here, sees `synth` as a global, as Neovim's Lua sees `vim`; no file requires it. Every other global is strict: reading a name nothing defined is an error at its line, and assigning one is an error that says to use `local`.
 
-A file synth plays returns `synth.scene({…})`: the tempo, the sequences it plays (`play`), and the scene's `input`, `tuning`, and `filter`.
+A scene file returns `synth.scene({…})`: tempo, sequences (`play`), `input`, `tuning`, and `filter`.
 
 Build an instrument once; it plays its notes, here a ii-V-I in C:
 
@@ -33,11 +33,11 @@ synth.sequence({ chain = { ii, V, I } })
 
 Reports label an instrument by its `name`, else its custom file, else its line.
 
-An input plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the inputs it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
+An input plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and a scene lists its inputs: `input = { keys }`. A scene with no `input` is played only by its sequences.
 
 ## synth.custom
 
-Every file here is a value: `instruments/bass.lua` is `synth.custom.instruments.bass`, run when a scene first reads it. A folder with an `init.lua` counts as a file. An unknown name is an error listing the names there are: `no instrument 'bas'; have bass`.
+Every file here is a value: `instruments/bass.lua` is `synth.custom.instruments.bass`, run when a scene first reads it. A folder with an `init.lua` counts as a file. An unknown name is an error listing the existing names: `no instrument 'bas'; have bass`.
 
 `synth custom` writes editor definitions for these files, so `synth.custom.devices.` completes and a misspelled name is flagged. After adding a file, run it again; until then the editor flags the new name too.
 
@@ -79,7 +79,7 @@ flowchart TD
 
 `synth custom` also writes a copy of each built-in module into `synth/`: `synth.wave` is `synth/wave.lua`, and `synth` is `synth/init.lua`. Edit a copy and it loads in place of the built-in.
 
-`synth/.base.sha256` records the built-in each copy was written from, in `sha256sum`'s format, so `sha256sum -c .base.sha256` in `synth/` lists the copies you edited. A copy still matching its base is not used, so a newer built-in reaches you. `synth doctor` shows where each one stands.
+`synth/.base.sha256` records the built-in each copy was written from, in `sha256sum`'s format, so `sha256sum -c .base.sha256` in `synth/` lists edited copies. A copy still matching its base is not used, so a newer built-in reaches you. `synth doctor` shows where each one stands.
 
 ```mermaid
 stateDiagram-v2
@@ -92,7 +92,7 @@ stateDiagram-v2
     behind --> behind: d, show the diff
 ```
 
-- `synth update` runs `synth custom --sync` once copies exist, which refreshes unedited copies and asks about each copy that is behind.
+- `synth update` runs `synth custom --sync` once copies exist: it refreshes unedited copies and asks about each copy behind its built-in.
 - The question is asked only at a terminal. Elsewhere the copies that are behind are named and kept.
 - Keeping yours records the new built-in as its base, so it is not asked about again until the built-in changes again.
 - A copy with no record in `.base.sha256` counts as edited and is kept.
