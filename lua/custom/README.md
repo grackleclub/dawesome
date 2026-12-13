@@ -37,7 +37,7 @@ An input is a note source: it plays nothing until connected. `keys:connect(lead)
 
 ## synth.custom
 
-Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file. Every `synth custom` run, `--sync` included, rewrites `custom.lua` in synth's definitions folder with a field per file, so the editor completes `synth.custom.devices.`.
+Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file. Every `synth custom` run, `--sync` included, rewrites `custom.lua` in synth's definitions folder with a field per file, typed by what the file returns, so the editor completes `synth.custom.devices.` and marks a misspelled name as an undefined field. A file added since the last `synth custom` run shows as unknown until the next one.
 
 ```lua
 local bass = synth.custom.instruments.bass

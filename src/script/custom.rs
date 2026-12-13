@@ -68,9 +68,16 @@ fn load(lua: &Lua, dir: Option<&Path>, kind: &str, name: &str) -> mlua::Result<V
 }
 
 /// The definition file for the custom folder at `folder`: a field on each
-/// kind's class per file, typed by what the language server reads the file
-/// to return.
+/// kind's class per file and nothing else, so a misspelled name is an
+/// undefined field in the editor.
 pub(super) fn definitions(folder: &Path) -> Result<String, Error> {
+    let lua = Lua::new();
+    super::lua_register(&lua, None, Some(folder.to_path_buf()))?;
+    let loaded: Table = lua
+        .globals()
+        .get::<Table>(field::PACKAGE)?
+        .get(field::LOADED)?;
+    let custom: Table = loaded.get(super::module::CUSTOM)?;
     let mut out = String::from(
         "---@meta\n\
          -- The files in the custom folder, for the language server. \
@@ -80,6 +87,7 @@ pub(super) fn definitions(folder: &Path) -> Result<String, Error> {
         out.push_str(&format!(
             "\n---@class synth.custom.{kind}\nlocal {kind} = {{}}\n"
         ));
+        let files: Table = custom.raw_get(kind)?;
         for name in names(&folder.join(kind))? {
             let identifier =
                 !name.starts_with(|ch: char| ch.is_ascii_digit()) && !name.contains('-');
@@ -87,10 +95,38 @@ pub(super) fn definitions(folder: &Path) -> Result<String, Error> {
                 true => format!(".{name}"),
                 false => format!("[\"{name}\"]"),
             };
+            if let Some(class) = class(kind, || files.get(name.as_str())) {
+                out.push_str(&format!("---@type {class}\n"));
+            }
             out.push_str(&format!("{kind}{field} = require(\"{kind}.{name}\")\n"));
         }
     }
     Ok(out)
+}
+
+/// The type a file of `kind` returning `value` declares. `None` for a
+/// function, whose own signature the language server reads through
+/// `require`.
+fn class(kind: &str, value: impl FnOnce() -> mlua::Result<Value>) -> Option<String> {
+    // a device file is written by synth, and need not run
+    if kind == "devices" {
+        return Some("synth.Device".to_string());
+    }
+    let any = Some("any".to_string());
+    match value() {
+        Ok(Value::Table(table)) => match super::structure::kind(&table) {
+            Ok(Some(stamped)) => {
+                let mut chars = stamped.chars();
+                let first = chars.next()?.to_ascii_uppercase();
+                Some(format!("synth.{first}{}", chars.as_str()))
+            }
+            _ => any,
+        },
+        Ok(Value::Function(_)) if kind == "tunings" => Some("synth.Tuning".to_string()),
+        Ok(Value::Function(_)) => None,
+        // a file that fails to load is reported when a scene reads it
+        _ => any,
+    }
 }
 
 /// The names of the files in `dir`, sorted: each `name.lua`, and each
