@@ -1,6 +1,6 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A starter from an older synth, such as `instruments/example.lua`, stays yours and keeps its name.
+Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`.
 
 | folder | holds |
 | --- | --- |
@@ -37,7 +37,9 @@ An input plays nothing until connected. `keys:connect(lead)` routes the keyboard
 
 ## synth.custom
 
-Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file. Every `synth custom` run, `--sync` included, rewrites `custom.lua` in synth's definitions folder with a field per file, typed by what the file returns, so the editor completes `synth.custom.devices.` and marks a misspelled name as an undefined field. A file added since the last `synth custom` run shows as unknown until the next one.
+Every file here is a value: `instruments/bass.lua` is `synth.custom.instruments.bass`, run when a scene first reads it. A folder with an `init.lua` counts as a file. An unknown name is an error listing the names there are: `no instrument 'bas'; have bass`.
+
+`synth custom` writes editor definitions for these files, so `synth.custom.devices.` completes and a misspelled name is flagged. After adding a file, run it again; until then the editor flags the new name too.
 
 ```lua
 local bass = synth.custom.instruments.bass
@@ -47,7 +49,15 @@ keystep:connect(bass)
 
 ## devices
 
-Every `synth custom` run, and `synth custom --sync`, which `synth update` runs, writes `devices/<slug>.lua` for each connected MIDI device that has no file yet, and prints each one it added. The slug is the name the device reports, lowercased, with dashes between words. A file already there is never touched, so rename or edit it freely; an unplugged device's file stays. With no MIDI system, nothing is written. `synth custom --path` writes nothing.
+`synth custom` adds `devices/<slug>.lua` for each connected MIDI device without a file, and never touches an existing one. The slug is the device's name, lowercased, words joined by dashes.
+
+```sh
+synth custom          # adds devices/arturia-keystep-32.lua, then opens the folder
+synth custom --sync   # adds it without opening the folder; synth update runs this
+synth custom --path   # prints the folder; writes nothing
+```
+
+With no MIDI system, nothing is added.
 
 ## require
 
