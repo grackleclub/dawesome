@@ -293,7 +293,7 @@ fn tail(
 mod socket_tests {
     use super::{listen, pid_path, Socket};
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::os::unix::net::UnixStream;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
     use std::time::{Duration, Instant};
 
     fn line(n: usize) -> String {
@@ -347,6 +347,8 @@ mod socket_tests {
         ours.set_nonblocking(true).unwrap();
         let socket = Socket::default();
         socket.add(ours);
+        // macOS fails a write only once the peer's last copy is closed
+        let _closing = crate::spawn::closing();
         drop(theirs);
         (&socket).write_all(line(0).as_bytes()).unwrap();
         assert_eq!(socket.readers(), 0);
@@ -363,8 +365,9 @@ mod socket_tests {
     fn a_connected_reader_gets_each_line() {
         let dir = temp("listen");
         let path = dir.join("log.sock");
-        // left by a synth that did not exit cleanly
-        drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+        // left by a synth that did not exit cleanly; not a dropped listener,
+        // which a child another test spawns can keep accepting until it execs
+        drop(UnixDatagram::bind(&path).unwrap());
         std::fs::write(pid_path(&path), "1\n").unwrap();
 
         let socket = Socket::default();

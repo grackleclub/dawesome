@@ -1,0 +1,131 @@
+[run]
+time = 2026-12-13T02:16:18Z
+commit = "d215011"
+version = "0.22.0"
+dirty = false
+args = ""
+rustc = "1.98.1"
+ci = true
+
+[machine]
+cpu = "Intel(R) Xeon(R) 6973P-C"
+cores = 4
+os = "Linux"
+arch = "x86_64"
+
+[time.dry.1]
+mean_ns = 6742
+low_ns = 6736
+high_ns = 6749
+frames = 512
+per_frame_ns = 13.2
+
+[time.dry.8]
+mean_ns = 33512
+low_ns = 33443
+high_ns = 33608
+frames = 512
+per_frame_ns = 65.5
+
+[time.dry.32]
+mean_ns = 129479
+low_ns = 127842
+high_ns = 131232
+frames = 512
+per_frame_ns = 252.9
+
+[time.filtered.1]
+mean_ns = 8383
+low_ns = 8374
+high_ns = 8393
+frames = 512
+per_frame_ns = 16.4
+
+[time.filtered.8]
+mean_ns = 35573
+low_ns = 35158
+high_ns = 36113
+frames = 512
+per_frame_ns = 69.5
+
+[time.filtered.32]
+mean_ns = 131597
+low_ns = 130026
+high_ns = 133285
+frames = 512
+per_frame_ns = 257.0
+
+[time.live.1]
+mean_ns = 9337
+low_ns = 9283
+high_ns = 9403
+frames = 512
+per_frame_ns = 18.2
+
+[time.live.8]
+mean_ns = 35997
+low_ns = 35976
+high_ns = 36021
+frames = 512
+per_frame_ns = 70.3
+
+[time.live.32]
+mean_ns = 131490
+low_ns = 130191
+high_ns = 132902
+frames = 512
+per_frame_ns = 256.8
+
+[instructions.dry.1]
+count = 141748
+estimated_cycles = 199047
+frames = 512
+per_frame = 276.9
+
+[instructions.dry.8]
+count = 747679
+estimated_cycles = 1027326
+frames = 512
+per_frame = 1460.3
+
+[instructions.dry.32]
+count = 2824538
+estimated_cycles = 3866235
+frames = 512
+per_frame = 5516.7
+
+[instructions.filtered.1]
+count = 169970
+estimated_cycles = 236031
+frames = 512
+per_frame = 332.0
+
+[instructions.filtered.8]
+count = 775825
+estimated_cycles = 1064119
+frames = 512
+per_frame = 1515.3
+
+[instructions.filtered.32]
+count = 2852593
+estimated_cycles = 3902984
+frames = 512
+per_frame = 5571.5
+
+[instructions.live.1]
+count = 173872
+estimated_cycles = 235940
+frames = 512
+per_frame = 339.6
+
+[instructions.live.8]
+count = 780477
+estimated_cycles = 1065227
+frames = 512
+per_frame = 1524.4
+
+[instructions.live.32]
+count = 2858766
+estimated_cycles = 3905985
+frames = 512
+per_frame = 5583.5
