@@ -1,4 +1,4 @@
-//! What synth writes, by medium, as `output.*` names it.
+//! Outputs: audio.
 //!
 //! [`audio`] is the output device and the stream the player renders into.
 

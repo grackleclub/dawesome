@@ -18,7 +18,7 @@ return {
 				comment = "hardware device input",
 			},
 		},
-		comment = "what synth reads",
+		comment = "inputs",
 	},
 	{
 		"tui",

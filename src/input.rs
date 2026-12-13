@@ -1,4 +1,4 @@
-//! What synth reads, by medium, as `input.*` names it.
+//! Inputs: keyboard, audio.
 //!
 //! `keyboard` turns key presses into note events. A layout is Lua's,
 //! checked into a `Keymap` by `script`; this module reads keys against it

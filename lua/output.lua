@@ -1,4 +1,4 @@
--- Every medium synth writes, one module each.
+-- Outputs: audio.
 ---@class synth.output
 local output = {
 	audio = require("synth.output.audio"),

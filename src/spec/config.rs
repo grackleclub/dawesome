@@ -19,14 +19,14 @@ pub struct Config {
     pub log: LogConfig,
 }
 
-/// What synth reads: `input.*` in `config.lua`.
+/// Inputs: `input.*` in `config.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputConfig {
     pub audio: InputAudioConfig,
 }
 
-/// What synth reads of hardware device input.
+/// Hardware device input: `input.audio` in `config.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputAudioConfig {

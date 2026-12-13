@@ -3,8 +3,8 @@
 //! or block; `device` is the cpal boundary that does all three at setup.
 //! Both play [`crate::spec`] data, which `script` bakes.
 //!
-//! The device's streams are reached by what they carry, direction then
-//! medium: [`crate::output::audio`] and [`crate::input::audio`].
+//! The device's streams: [`crate::output::audio`] and
+//! [`crate::input::audio`].
 
 pub(crate) mod device;
 mod fault;
