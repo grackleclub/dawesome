@@ -55,6 +55,15 @@ local keystep = synth.input.midi({ device = synth.custom.devices["arturia-keyste
 keystep:connect(bass)
 ```
 
+## synth.log
+
+A scene reports while it builds with `synth.log.debug`, `.info`, `.warn`, or `.error`: a message, then optional fields. Every level goes to the log (`synth log`); `info` and above also show in `synth check` at their line, and `warn` and `error` fail it. The scene still loads. `print` is `info`.
+
+```lua
+synth.log.info("cutoff", { hz = 800 })
+synth.log.warn("no tuning for this key", { key = 61 })
+```
+
 ## devices
 
 `synth custom` adds `devices/<slug>.lua` for each connected MIDI device without a file, and never touches an existing one. The slug is the device's name, lowercased, words joined by dashes.

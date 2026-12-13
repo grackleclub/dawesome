@@ -1,5 +1,5 @@
 -- expect: keyboard.layout plays note 60 on '=', which keyboard.layout.octave_up also binds
--- expect-variant: Error::KeyConflict { what: "layout.octave_up", key: '=', note: 60 }
+-- expect-variant: ErrorKind::KeyConflict { what: "layout.octave_up", key: '=', note: 60 }
 return synth.scene({
 	input = {
 		synth.input.keyboard({

@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::Context;
-
 use super::bake::bake_instrument;
 use super::{field, Error};
 use crate::spec::{Diagnostic, DiagnosticKind, Event, Instrument, Report, Sequence};
@@ -106,7 +104,7 @@ impl Played {
         lua: &mlua::Lua,
         table: mlua::Table,
         sample_rate: u32,
-    ) -> anyhow::Result<usize> {
+    ) -> Result<usize, Error> {
         let key = table.to_pointer();
         if let Some(&index) = self.index.get(&key) {
             return Ok(index);
@@ -121,7 +119,7 @@ impl Played {
             .unpack(mlua::Value::Table(table))
             .map_err(Error::from)
             .and_then(|spec| bake_instrument(spec, sample_rate))
-            .with_context(|| format!("instrument `{label}`"))?;
+            .map_err(|error| error.in_instrument(label.clone(), at.as_deref()))?;
         locate(&mut report.diagnostics, at.clone());
         let index = self.instruments.len();
         self.index.insert(key, index);
@@ -138,7 +136,7 @@ impl Played {
         table: &mlua::Table,
         bpm: f64,
         sample_rate: u32,
-    ) -> anyhow::Result<()> {
+    ) -> Result<(), Error> {
         super::schema::SEQUENCE.check(table, None)?;
         let steps: mlua::Table = table.get(field::STEPS)?;
         // checked positive by schema::SEQUENCE

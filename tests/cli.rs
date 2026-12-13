@@ -273,3 +273,25 @@ fn format_flags() {
     assert_eq!(out, format!("synth {}\n", synth::release::VERSION));
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+/// A warning is in `check --json`'s result; pretty draws it on stderr and
+/// leaves it out of stdout.
+#[test]
+fn check_warnings_are_data() {
+    let home = scratch("warnings");
+    let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/warn/log_warn_at_the_callers_line.lua");
+    let scene = scene.to_str().unwrap();
+    let (ok, out, err) = synth(&home, &config, &["check", scene]);
+    assert!(!ok, "a warning fails check");
+    assert!(!out.contains("cutoff"), "{out}");
+    assert!(err.contains("cutoff hz=800"), "{err}");
+    let (ok, out, _) = synth(&home, &config, &["check", scene, "--json"]);
+    assert!(!ok);
+    let check: serde_json::Value = serde_json::from_str(&out).expect(&out);
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["diagnostics"][0]["severity"], "warn");
+    assert_eq!(check["diagnostics"][0]["message"], "cutoff hz=800");
+    std::fs::remove_dir_all(&home).unwrap();
+}

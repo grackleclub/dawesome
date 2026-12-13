@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::Error;
+use super::{Error, ErrorKind};
 
 /// The LuaJIT runtime settings a new file starts from.
 const RUNTIME: &str = include_str!("../../../lua/custom/.luarc.json");
@@ -28,7 +28,7 @@ pub fn luarc(path: &Path, folder: &Path) -> Result<Luarc, Error> {
     match std::fs::read_to_string(path) {
         Ok(source) => Ok(add(&source, folder, &name)?.map_or(Luarc::Loads, Luarc::Lacks)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let source = add(RUNTIME, folder, &name)?.ok_or(Error::Luarc { name })?;
+            let source = add(RUNTIME, folder, &name)?.ok_or(ErrorKind::Luarc { name })?;
             Ok(Luarc::Missing(source))
         }
         Err(error) => Err(Error::io("reading", path, error)),
@@ -45,15 +45,16 @@ pub fn library_line(folder: &Path) -> String {
 /// `None` when it names `folder` already. The nested form,
 /// `"workspace": { "library": [...] }`, is added to where it is used.
 fn add(source: &str, folder: &Path, name: &str) -> Result<Option<String>, Error> {
-    let json = |source| Error::Json {
+    let json = |source| ErrorKind::Json {
         name: name.to_string(),
         source: std::sync::Arc::new(source),
     };
     let mut root: Value = serde_json::from_str(source).map_err(json)?;
     let Value::Object(settings) = &mut root else {
-        return Err(Error::Luarc {
+        return Err(ErrorKind::Luarc {
             name: name.to_string(),
-        });
+        }
+        .into());
     };
     let nested = settings
         .get("workspace")
@@ -66,9 +67,10 @@ fn add(source: &str, folder: &Path, name: &str) -> Result<Option<String>, Error>
             .or_insert_with(|| Value::Array(Vec::new())),
     };
     let Value::Array(entries) = library else {
-        return Err(Error::Luarc {
+        return Err(ErrorKind::Luarc {
             name: name.to_string(),
-        });
+        }
+        .into());
     };
     if entries.iter().any(|entry| {
         entry

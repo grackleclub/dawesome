@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::Error;
+use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
@@ -147,9 +147,10 @@ fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
     let loaded = resolve(Some((&rebuilt, name)))?;
     if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-        return Err(Error::ConfigRebuild {
+        return Err(ErrorKind::ConfigRebuild {
             name: name.to_string(),
-        });
+        }
+        .into());
     }
     Ok(rebuilt)
 }
@@ -209,9 +210,11 @@ fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
 
 /// Whether a file naming `since` is older than the built-in `version`.
 fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error> {
-    let built_in = version(&built_in(lua)?, write::OPTIONS_NAME)?.ok_or(Error::MissingField {
-        what: write::OPTIONS_NAME.to_string(),
-        field: field::VERSION,
+    let built_in = version(&built_in(lua)?, write::OPTIONS_NAME)?.ok_or_else(|| {
+        Error::from(ErrorKind::MissingField {
+            field: field::VERSION,
+        })
+        .within(PathSegment::Field(write::OPTIONS_NAME.to_string()))
     })?;
     Ok(since.is_none_or(|since| *since < built_in))
 }
@@ -329,10 +332,11 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     let since = since(&over, name)?;
     let loaded = migrated(&lua, &over, since.as_ref()).and_then(|()| overlaid(&lua, &over));
     match loaded {
-        Err(error) if older(&lua, since.as_ref())? => Err(Error::ConfigOutdated {
+        Err(error) if older(&lua, since.as_ref())? => Err(ErrorKind::ConfigOutdated {
             name: name.to_string(),
             source: Box::new(error),
-        }),
+        }
+        .into()),
         loaded => loaded,
     }
 }
@@ -377,10 +381,11 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
     };
     match semver::Version::parse(&text) {
         Ok(version) if version.build.is_empty() && beta(&version.pre) => Ok(Some(version)),
-        _ => Err(Error::ConfigVersion {
+        _ => Err(ErrorKind::ConfigVersion {
             name: name.to_string(),
             version: text,
-        }),
+        }
+        .into()),
     }
 }
 
@@ -395,10 +400,11 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
     })?;
     let running = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("Cargo's version");
     match since {
-        Some(file) if file > running => Err(Error::ConfigNewer {
+        Some(file) if file > running => Err(ErrorKind::ConfigNewer {
             file: file.to_string(),
             running: running.to_string(),
-        }),
+        }
+        .into()),
         since => Ok(since),
     }
 }
@@ -409,15 +415,15 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| Error::Run {
+        .map_err(|source| ErrorKind::Run {
             name: name.to_string(),
             source: super::error::trimmed(source),
         })?;
     let mlua::Value::Table(table) = returned else {
-        return Err(Error::ReturnNotATable {
-            what: name.to_string(),
+        return Err(Error::from(ErrorKind::ReturnNotATable {
             got: returned.type_name(),
-        });
+        })
+        .within(PathSegment::Field(name.to_string())));
     };
     Ok(table)
 }
@@ -483,14 +489,15 @@ fn custom_dir(setting: &str, dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
         return Ok(dirs.data().map(|dir| under(dir, &CUSTOM)));
     }
     if let Some(rest) = setting.strip_prefix("~/") {
-        let home = dirs.home().ok_or(Error::CustomDirNoHome)?;
+        let home = dirs.home().ok_or(ErrorKind::CustomDirNoHome)?;
         return Ok(Some(home.join(rest)));
     }
     let path = PathBuf::from(setting);
     if !path.is_absolute() {
-        return Err(Error::CustomDirRelative {
+        return Err(ErrorKind::CustomDirRelative {
             setting: setting.to_string(),
-        });
+        }
+        .into());
     }
     Ok(Some(path))
 }
@@ -505,13 +512,13 @@ fn ordered(
 ) -> Result<(f64, f64), Error> {
     let (low_value, high_value): (f64, f64) = (table.get(low)?, table.get(high)?);
     if low_value >= high_value {
-        return Err(Error::ConfigOrder {
-            what: what.to_string(),
+        return Err(Error::from(ErrorKind::ConfigOrder {
             low,
             low_value,
             high,
             high_value,
-        });
+        })
+        .within(PathSegment::Field(what.to_string())));
     }
     Ok((low_value, high_value))
 }
@@ -552,13 +559,14 @@ fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
             return Ok(stream);
         }
     }
-    Err(Error::UnknownStream {
+    Err(ErrorKind::UnknownStream {
         stream: match value {
             mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
             other => super::schema::shown(other),
         },
         expected: StreamName::ALL.map(constant).join(", "),
-    })
+    }
+    .into())
 }
 
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
@@ -577,7 +585,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
-        return Err(Error::SpectrumSize { size });
+        return Err(ErrorKind::SpectrumSize { size }.into());
     }
     let within = |table: &mlua::Table, key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(table.get::<f64>(key)? / 1000.0))

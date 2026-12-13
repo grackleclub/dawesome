@@ -6,7 +6,8 @@
 //! holds the kind it should, rejects cycles, and records every stamped table
 //! by the first path it is found at.
 
-use super::{field, Error};
+use super::error::{place, PathSegment};
+use super::{field, Error, ErrorKind};
 use crate::spec::Node;
 
 /// What a constructor wrote on a table's metatable.
@@ -54,11 +55,12 @@ pub(super) fn connected(table: &mlua::Table) -> Result<Vec<mlua::Table>, Error> 
         match value? {
             mlua::Value::Table(target) => targets.push(target),
             other => {
-                return Err(Error::NotATable {
-                    what: format!("{}[{}]", field::STAMP_CONNECTED, i + 1),
+                return Err(Error::from(ErrorKind::NotATable {
                     expected: "instrument",
                     got: other.type_name(),
                 })
+                .within(PathSegment::Index(i + 1))
+                .within(PathSegment::Field(field::STAMP_CONNECTED.to_string())))
             }
         }
     }
@@ -87,29 +89,28 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
     })
 }
 
-/// `play[1].steps[1][1].instrument.envelope`, or `the scene` for the root.
-fn name(path: &str) -> &str {
-    if path.is_empty() {
-        "the scene"
-    } else {
-        path
+/// `error` at `path`, such as `play[1].steps[1][1].instrument.envelope`.
+fn at(error: ErrorKind, path: &[PathSegment]) -> Error {
+    let mut error = Error::from(error);
+    for segment in path.iter().rev() {
+        error = error.within(segment.clone());
     }
+    error
 }
 
-fn check(table: &mlua::Table, kind: &'static str, path: &str) -> Result<(), Error> {
+fn check(table: &mlua::Table, kind: &'static str, path: &[PathSegment]) -> Result<(), Error> {
     match stamp(table)? {
         Some(found) if found.kind == kind => Ok(()),
         Some(found) if kind == "input" && INPUTS.contains(&found.kind.as_str()) => Ok(()),
-        Some(found) => Err(Error::WrongKind {
-            what: name(path).to_string(),
-            expected: kind,
-            got: found.kind,
-            at: found.at,
-        }),
-        None => Err(Error::PlainTable {
-            what: name(path).to_string(),
-            expected: kind,
-        }),
+        Some(found) => Err(at(
+            ErrorKind::WrongKind {
+                expected: kind,
+                got: found.kind,
+                at: found.at,
+            },
+            path,
+        )),
+        None => Err(at(ErrorKind::PlainTable { expected: kind }, path)),
     }
 }
 
@@ -125,16 +126,17 @@ pub(super) fn walk(root: &mlua::Table, source: &str) -> Result<Vec<Node>, Error>
                 super::BUILT_IN => source.to_string(),
                 _ => found.at,
             };
-            return Err(Error::RootKind {
+            return Err(ErrorKind::RootKind {
                 got: found.kind,
                 at,
-            });
+            }
+            .into());
         }
-        None => return Err(Error::RootPlainTable),
+        None => return Err(ErrorKind::RootPlainTable.into()),
     }
     let mut nodes = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    visit(root, String::new(), &mut Vec::new(), &mut seen, &mut nodes)?;
+    visit(root, Vec::new(), &mut Vec::new(), &mut seen, &mut nodes)?;
     // `return synth.scene({...})` is a tail call, which drops the file's
     // own frame before the constructor runs, so the root names its file
     if let Some(root) = nodes.iter_mut().find(|node| node.path.is_empty()) {
@@ -148,7 +150,7 @@ pub(super) fn walk(root: &mlua::Table, source: &str) -> Result<Vec<Node>, Error>
 
 fn visit(
     table: &mlua::Table,
-    path: String,
+    path: Vec<PathSegment>,
     ancestors: &mut Vec<*const std::ffi::c_void>,
     seen: &mut std::collections::HashSet<*const std::ffi::c_void>,
     nodes: &mut Vec<Node>,
@@ -157,9 +159,7 @@ fn visit(
     // contains itself is not
     let here = table.to_pointer();
     if ancestors.contains(&here) {
-        return Err(Error::Cycle {
-            what: name(&path).to_string(),
-        });
+        return Err(at(ErrorKind::Cycle, &path));
     }
     // an instrument plays many notes, and is checked and recorded once
     if !seen.insert(here) {
@@ -170,7 +170,7 @@ fn visit(
     // a row per note would bury the values a reload matches
     if let Some(found) = found.as_ref().filter(|found| found.kind != "note") {
         nodes.push(Node {
-            path: path.clone(),
+            path: place(&path),
             kind: found.kind.clone(),
             at: found.at.clone(),
         });
@@ -183,14 +183,16 @@ fn visit(
             continue;
         };
         let segment = match &key {
-            mlua::Value::String(key) => key.to_str()?.to_string(),
-            mlua::Value::Integer(index) => format!("[{index}]"),
+            mlua::Value::String(key) => PathSegment::Field(key.to_str()?.to_string()),
+            // a negative key is no list entry, and is named as Lua shows it
+            mlua::Value::Integer(index) => match usize::try_from(*index) {
+                Ok(index) => PathSegment::Index(index),
+                Err(_) => PathSegment::Field(format!("[{index}]")),
+            },
             _ => continue,
         };
-        let child_path = match (path.is_empty(), segment.starts_with('[')) {
-            (true, _) | (false, true) => format!("{path}{segment}"),
-            (false, false) => format!("{path}.{segment}"),
-        };
+        let mut child_path = path.clone();
+        child_path.push(segment);
 
         if let (Some(parent), mlua::Value::String(key)) = (&found, &key) {
             match expected(&parent.kind, &key.to_str()?) {
@@ -201,29 +203,36 @@ fn visit(
                         let index = match pair?.0 {
                             mlua::Value::Integer(index) => index,
                             other => {
-                                return Err(Error::NotAList {
-                                    what: child_path,
-                                    key: other.to_string()?,
-                                })
+                                return Err(at(
+                                    ErrorKind::NotAList {
+                                        key: other.to_string()?,
+                                    },
+                                    &child_path,
+                                ))
                             }
                         };
                         if index < 1 || index as usize > child.raw_len() {
-                            return Err(Error::NotAList {
-                                what: child_path,
-                                key: index.to_string(),
-                            });
+                            return Err(at(
+                                ErrorKind::NotAList {
+                                    key: index.to_string(),
+                                },
+                                &child_path,
+                            ));
                         }
                     }
                     for (i, value) in child.sequence_values::<mlua::Value>().enumerate() {
-                        let entry_path = format!("{child_path}[{}]", i + 1);
+                        let mut entry_path = child_path.clone();
+                        entry_path.push(PathSegment::Index(i + 1));
                         match value? {
                             mlua::Value::Table(entry) => check(&entry, kind, &entry_path)?,
                             other => {
-                                return Err(Error::NotATable {
-                                    what: entry_path,
-                                    expected: kind,
-                                    got: other.type_name(),
-                                })
+                                return Err(at(
+                                    ErrorKind::NotATable {
+                                        expected: kind,
+                                        got: other.type_name(),
+                                    },
+                                    &entry_path,
+                                ))
                             }
                         }
                     }
@@ -235,7 +244,9 @@ fn visit(
         visit(&child, child_path, ancestors, seen, nodes)?;
     }
     for (i, target) in connected(table)?.into_iter().enumerate() {
-        let target_path = format!("{path}.{}[{}]", field::STAMP_CONNECTED, i + 1);
+        let mut target_path = path.clone();
+        target_path.push(PathSegment::Field(field::STAMP_CONNECTED.to_string()));
+        target_path.push(PathSegment::Index(i + 1));
         check(&target, "instrument", &target_path)?;
         visit(&target, target_path, ancestors, seen, nodes)?;
     }

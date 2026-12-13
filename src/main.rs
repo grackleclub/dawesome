@@ -167,7 +167,12 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("error: {e:#}");
+            // only a scene error as it was returned; context added on the
+            // way out would be dropped
+            match (*e).downcast_ref::<script::Error>() {
+                Some(error) => eprint!("{}", view::snippet::error(error)),
+                None => eprintln!("error: {e:#}"),
+            }
             ExitCode::FAILURE
         }
     }
@@ -175,14 +180,18 @@ fn main() -> ExitCode {
 
 // never to stdout to avoid collisions with the TUI
 const FAULTS: &str = "synth::audio::fault=warn";
+/// What a scene logs, every level, kept in the file only unless RUST_LOG
+/// says otherwise.
+const SCENE: &str = "synth::scene=debug";
 /// Why a synth has no live log, which the file records whatever RUST_LOG.
 const LIVE: &str = "synth::log=warn";
 
-/// The file's filter: RUST_LOG, else faults alone; faults, the live log's
-/// state, and CLI notices whatever it says.
-fn file_filter() -> anyhow::Result<tracing_subscriber::EnvFilter> {
+/// A layer's filter: RUST_LOG, else `defaults`; faults, the live log's
+/// state, and CLI notices whatever it says. One per layer: an EnvFilter is
+/// not Clone.
+fn filter(defaults: &str) -> anyhow::Result<tracing_subscriber::EnvFilter> {
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(FAULTS));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(defaults));
     Ok(filter
         .add_directive(FAULTS.parse().context("fault log directive")?)
         .add_directive(LIVE.parse().context("live log directive")?)
@@ -232,7 +241,7 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
                 .json()
                 .with_writer(file.and(socket))
                 .with_span_events(FmtSpan::CLOSE)
-                .with_filter(file_filter()?),
+                .with_filter(filter(&format!("{FAULTS},{SCENE}"))?),
         ),
         None => None,
     };
@@ -243,7 +252,7 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
                 .with_ansi(std::io::stderr().is_terminal())
                 .with_span_events(FmtSpan::CLOSE)
                 .with_filter(
-                    file_filter()?.add_directive(format!("{}=off", synth::log::CLI).parse()?),
+                    filter(FAULTS)?.add_directive(format!("{}=off", synth::log::CLI).parse()?),
                 ),
         ),
         false => None,
@@ -436,7 +445,9 @@ fn edit_config(yes: bool, format: Format) -> anyhow::Result<ExitCode> {
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
     // a file from a newer synth is left as it is, not opened or rebuilt
     let outdated = match script::config_outdated() {
-        Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
+        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
+            return Err(error.into())
+        }
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
     let mut rebuilt = false;
@@ -750,6 +761,10 @@ fn lint(path: &std::path::Path, rate: u32, format: Format) -> anyhow::Result<Exi
         config.instruments_warn,
     )?;
     format::print(&report::Check::new(path, &scene, rate), format)?;
+    let warnings = view::snippet::warnings(&scene);
+    if !warnings.is_empty() {
+        view::format::note(warnings.trim_end_matches('\n'));
+    }
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
     } else {

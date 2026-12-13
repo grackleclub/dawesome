@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::Error;
+use super::{Error, ErrorKind, PathSegment};
 use crate::spec::{Key, Keymap};
 
 /// The raw keyboard layout as written in Lua. Field names live here, in
@@ -48,7 +48,7 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
     super::schema::KEYBOARD.check(table, None)?;
     let config: KeyboardConfig =
         mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(table.clone())).map_err(
-            |source| Error::Convert {
+            |source| ErrorKind::Convert {
                 what: "keyboard layout",
                 source,
             },
@@ -61,9 +61,14 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
     let bindings = |list: Vec<String>, what: &str| -> Result<Vec<_>, Error> {
         list.into_iter()
             .map(|name| {
-                binding(&name).ok_or_else(|| Error::UnknownKey {
-                    what: format!("keyboard.{what}"),
-                    key: name,
+                binding(&name).ok_or_else(|| {
+                    let error = Error::from(ErrorKind::UnknownKey { key: name });
+                    std::iter::once("keyboard")
+                        .chain(what.split('.'))
+                        .rev()
+                        .fold(error, |error, field| {
+                            error.within(PathSegment::Field(field.to_string()))
+                        })
                 })
             })
             .collect()
@@ -73,14 +78,14 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
     // a live instrument with no way to silence a stuck note is a trap, and
     // quitting is the only other recovery
     if stop.is_empty() {
-        return Err(Error::NoStopKey);
+        return Err(ErrorKind::NoStopKey.into());
     }
 
     let quit = bindings(config.quit, "quit")?;
     let quit_now = bindings(config.quit_now, "quit_now")?;
     // signals aside, a key is the only way out of the TUI
     if quit.is_empty() && quit_now.is_empty() {
-        return Err(Error::NoQuitKey);
+        return Err(ErrorKind::NoQuitKey.into());
     }
 
     // may be empty, like help
@@ -106,11 +111,12 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         for key in keys {
             if let Key::Char(ch) = key {
                 if let Some(&note) = notes.get(ch) {
-                    return Err(Error::KeyConflict {
+                    return Err(ErrorKind::KeyConflict {
                         what,
                         key: *ch,
                         note,
-                    });
+                    }
+                    .into());
                 }
             }
         }
@@ -148,10 +154,10 @@ fn notes(raw: HashMap<String, f64>) -> Result<HashMap<char, u8>, Error> {
     for (key, note) in raw {
         let mut chars = key.chars();
         let (Some(ch), None) = (chars.next(), chars.next()) else {
-            return Err(Error::NoteKey { key });
+            return Err(ErrorKind::NoteKey { key }.into());
         };
         if !(note.fract() == 0.0 && (0.0..=127.0).contains(&note)) {
-            return Err(Error::NoteRange { key, value: note });
+            return Err(ErrorKind::NoteRange { key, value: note }.into());
         }
         notes.insert(ch, note as u8);
     }

@@ -13,6 +13,7 @@ mod error;
 mod feed;
 mod filter;
 mod keymap;
+mod log;
 mod midi;
 mod sandbox;
 pub mod scenes;
@@ -28,7 +29,7 @@ pub use config::{
     log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
-pub use error::Error;
+pub use error::{At, Error, ErrorKind, PathSegment};
 use feed::Played;
 use keymap::keymap;
 
@@ -138,6 +139,7 @@ fn lua_register(
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
     loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
+    loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
 
@@ -239,6 +241,8 @@ mod module {
     pub(super) const SITE: &str = "synth.site";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const CUSTOM: &str = "synth.custom";
+    /// a Rust table, set straight into `package.loaded`
+    pub(super) const LOG: &str = "synth.log";
 }
 
 mod field {
@@ -378,7 +382,7 @@ pub(crate) fn load_default(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     load_in(
         DEFAULT,
         "(default)",
@@ -398,7 +402,7 @@ pub fn load(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
     load_in(
@@ -414,7 +418,7 @@ pub fn load(
 /// Same as [`load`] but from a string, so sequences can be tested without
 /// fixture files on disk.
 #[cfg(test)]
-pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> anyhow::Result<Scene> {
+pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
     let warn = config_defaults().instruments_warn;
     load_in(source, name, sample_rate, None, None, warn)
 }
@@ -467,7 +471,7 @@ fn load_in(
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     // a scene in the custom folder itself finds built-in copies only
     // through the edited check, so the folder is not searched twice
@@ -488,11 +492,10 @@ fn load_in(
     let table = match returned {
         mlua::Value::Table(table) => table,
         other => {
-            return Err(Error::ReturnNotATable {
-                what: "file".to_string(),
+            return Err(Error::from(ErrorKind::ReturnNotATable {
                 got: other.type_name(),
-            }
-            .into())
+            })
+            .within(PathSegment::Field("file".to_string())))
         }
     };
 
@@ -521,7 +524,7 @@ fn load_in(
         .into_iter()
         .partition(|input| matches!(structure::kind(input), Ok(Some(kind)) if kind == "keyboard"));
     if keyboards.len() > 1 {
-        return Err(Error::Keyboards {
+        return Err(ErrorKind::Keyboards {
             count: keyboards.len(),
         }
         .into());
@@ -540,7 +543,7 @@ fn load_in(
             // a callable table: __call receives the module itself first
             let call: mlua::Function = keyboard
                 .metatable()
-                .ok_or(Error::NotCallable {
+                .ok_or(ErrorKind::NotCallable {
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
@@ -562,7 +565,7 @@ fn load_in(
     let mut diagnostics = Vec::new();
     // bakes what `input` is connected to, once each, and warns when that
     // is nothing
-    let mut connect = |input: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
+    let mut connect = |input: &mlua::Table, unconnected: &str| -> Result<Vec<usize>, Error> {
         let targets = structure::connected(input)?;
         if targets.is_empty() {
             let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
@@ -615,7 +618,7 @@ fn load_in(
         filter,
         filter_report,
         tuning_diagnostics,
-        printed: sandbox::printed(&lua),
+        logged: log::logged(&lua),
         diagnostics,
         structure,
     };
@@ -641,14 +644,14 @@ fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnost
     let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
         // an integer, not 69.0, so `math.type` and `tostring` see a note
         let note = x as u8;
-        let hz: f64 = to_hz.call(note).map_err(|source| Error::TuningCall {
+        let hz: f64 = to_hz.call(note).map_err(|source| ErrorKind::TuningCall {
             note,
             source: error::trimmed(source),
         })?;
         // checked after narrowing, so a value too large for f32 is caught
         let narrowed = hz as f32;
         if !(narrowed.is_finite() && narrowed > 0.0) {
-            return Err(Error::TuningHz { note, hz });
+            return Err(ErrorKind::TuningHz { note, hz }.into());
         }
         Ok(hz)
     })?;

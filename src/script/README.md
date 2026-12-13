@@ -6,7 +6,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | --- | --- |
 | [`structure.rs`](./structure.rs) | walks constructor stamps; kinds, cycles, paths |
 | [`schema.rs`](./schema.rs) | what values are valid, declared once |
-| [`error.rs`](./error.rs) | `Error`: why a scene failed, by variant |
+| [`error.rs`](./error.rs) | `Error`: why a scene failed (`kind`) and where (`path`, `at`) |
 | [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `synth` as a global, every other global strict |
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
@@ -16,6 +16,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`builtins.rs`](./builtins.rs) | editable copies of the built-in modules |
 | [`starters.rs`](./starters.rs) | one starter file per custom kind |
 | [`custom.rs`](./custom.rs) | `synth.custom`: the custom folder's files as values |
+| [`log.rs`](./log.rs) | `synth.log` and `print`: log events, and diagnostics at info and above |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid

@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use crate::audio::Snapshot;
 use crate::input::keyboard::Gating;
-use crate::spec::{Config, Diagnostic, Scene};
+use crate::spec::{Config, Diagnostic, Scene, Severity};
 
 use super::format::Pretty;
 use super::table;
@@ -533,7 +533,7 @@ pub struct Check {
     pub sequences: Vec<SequenceReport>,
     pub instruments: Vec<InstrumentReport>,
     pub filter: Option<FilterReport>,
-    /// about the scene as a whole: tuning, then build, then `print`
+    /// about the scene as a whole: tuning, then build, then what it logged
     pub diagnostics: Vec<DiagnosticReport>,
     pub structure: Vec<NodeReport>,
     /// nothing at `warn` or above
@@ -580,7 +580,7 @@ pub struct FilterReport {
 
 #[derive(Serialize)]
 pub struct DiagnosticReport {
-    pub severity: &'static str,
+    pub severity: Severity,
     pub kind: &'static str,
     pub message: String,
     /// `file:line` of the constructor that built the value it is about
@@ -590,7 +590,7 @@ pub struct DiagnosticReport {
 impl From<&Diagnostic> for DiagnosticReport {
     fn from(diagnostic: &Diagnostic) -> Self {
         Self {
-            severity: diagnostic.severity().label(),
+            severity: diagnostic.severity(),
             kind: diagnostic.kind.label(),
             message: diagnostic.message.clone(),
             at: diagnostic.at.clone(),
@@ -669,7 +669,7 @@ impl Check {
                 .tuning_diagnostics
                 .iter()
                 .chain(&scene.diagnostics)
-                .chain(&scene.printed)
+                .chain(&scene.logged)
                 .map(DiagnosticReport::from)
                 .collect(),
             structure: scene
@@ -767,8 +767,12 @@ impl Pretty for Check {
                 color,
             );
 
-            for diagnostic in &report.diagnostics {
-                let _ = writeln!(out, "  {}  {name}: {diagnostic}", diagnostic.severity);
+            for diagnostic in quiet(&report.diagnostics) {
+                let _ = writeln!(
+                    out,
+                    "  {}  {name}: {diagnostic}",
+                    diagnostic.severity.label()
+                );
             }
             out.push('\n');
         }
@@ -785,16 +789,21 @@ impl Pretty for Check {
                 rows.push(("gain", format!("{gain:+.1} dB")));
             }
             out += &table::pairs("filter  (summed output)", &rows, true, color);
-            for diagnostic in &report.diagnostics {
-                let _ = writeln!(out, "  {}  filter: {diagnostic}", diagnostic.severity);
+            for diagnostic in quiet(&report.diagnostics) {
+                let _ = writeln!(
+                    out,
+                    "  {}  filter: {diagnostic}",
+                    diagnostic.severity.label()
+                );
             }
             out.push('\n');
         }
 
-        for diagnostic in &self.diagnostics {
-            let _ = writeln!(out, "  {}  {diagnostic}", diagnostic.severity);
+        let scene_wide: Vec<_> = quiet(&self.diagnostics).collect();
+        for diagnostic in &scene_wide {
+            let _ = writeln!(out, "  {}  {diagnostic}", diagnostic.severity.label());
         }
-        if !self.diagnostics.is_empty() {
+        if !scene_wide.is_empty() {
             out.push('\n');
         }
 
@@ -872,6 +881,12 @@ impl Pretty for crate::update::Outcome {
             }
         }
     }
+}
+
+/// Diagnostics below `warn`; warnings go to stderr, drawn by
+/// [`super::snippet`], and every one is in the data.
+fn quiet(diagnostics: &[DiagnosticReport]) -> impl Iterator<Item = &DiagnosticReport> {
+    diagnostics.iter().filter(|d| d.severity < Severity::Warn)
 }
 
 /// One line of stream telemetry. Returns rather than prints, because the tui
