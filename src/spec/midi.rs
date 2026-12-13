@@ -1,4 +1,4 @@
-/// Which device a MIDI source listens to.
+/// A MIDI source's device: auto, or one by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Device {
     /// the first device that is not a system pass-through

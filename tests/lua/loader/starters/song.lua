@@ -1,15 +1,15 @@
 -- every starter `synth custom` writes, in use together
-local lead = synth.custom.instruments.example
-local keys = synth.custom.keyboards.example
+local lead = synth.custom.instruments.lead
+local keys = synth.custom.keyboards.qwerty
 keys:connect(lead)
 return synth.scene({
 	bpm = 120,
-	filter = synth.custom.effects.example,
+	filter = synth.custom.effects.dark,
 	input = { keys },
 	tuning = synth.custom.tunings.example,
 	play = {
 		synth.sequence({
-			chain = { synth.custom.patterns.example(lead) },
+			chain = { synth.custom.patterns.lick(lead) },
 		}),
 	},
 })

@@ -115,10 +115,10 @@ if not ok then
 end
 
 ok, result = ask("textDocument/completion", 5, 38, function(r)
-	return labels(r).example ~= nil
+	return labels(r).lead ~= nil
 end)
 if not ok then
-	fail("completion after synth.custom.instruments. does not offer example")
+	fail("completion after synth.custom.instruments. does not offer lead")
 end
 
 client:stop(true)

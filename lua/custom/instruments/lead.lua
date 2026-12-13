@@ -1,5 +1,5 @@
 -- An instrument of your own. A scene uses it with
---   local lead = synth.custom.instruments.example
+--   local lead = synth.custom.instruments.lead
 --   return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
 -- Copy this file to start another; its file name is its name.
 

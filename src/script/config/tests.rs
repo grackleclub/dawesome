@@ -1021,14 +1021,14 @@ fn the_custom_definitions_install_beside_configs() {
          ---@type any\n\
          instruments.broken = require(\"instruments.broken\")\n\
          ---@type synth.Instrument\n\
-         instruments.example = require(\"instruments.example\")\n\
+         instruments.lead = require(\"instruments.lead\")\n\
          ---@type any\n\
          instruments.plain = require(\"instruments.plain\")\n\
          instruments.pluck = require(\"instruments.pluck\")\n\n",
-        "---@type synth.Keyboard\nkeyboards.example",
+        "---@type synth.Keyboard\nkeyboards.qwerty",
         "---@type synth.Tuning\ntunings.example",
-        "local patterns = {}\npatterns.example",
-        "---@type synth.Filter\neffects.example",
+        "local patterns = {}\npatterns.lick",
+        "---@type synth.Filter\neffects.dark",
     ];
     for part in expected {
         assert!(installed.contains(part), "{part}\nin\n{installed}");
