@@ -61,4 +61,6 @@ fn an_error_draws_each_file_it_names() {
     assert!(drawn.contains("envelope made here"), "{drawn}");
     assert!(drawn.contains("lead.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("`lead` made here"), "{drawn}");
+    assert!(drawn.contains("`lead` is made in"), "{drawn}");
+    assert!(!drawn.contains("Advice:"), "{drawn}");
 }
