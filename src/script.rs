@@ -23,8 +23,8 @@ use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, config_path, folders, install_definitions, library_line, log_path, luarc,
-    outdated as config_outdated, rebuild as config_rebuild, socket_path,
+    config, config_path, folders, install_custom_definitions, install_definitions, library_line,
+    log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
 pub use error::Error;

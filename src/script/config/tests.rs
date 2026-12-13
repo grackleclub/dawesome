@@ -980,3 +980,43 @@ fn folders_are_synth_under_each_directory() {
     );
     assert!(folders_in(&unix(None, None)).is_empty());
 }
+
+#[test]
+fn the_custom_definitions_install_beside_configs() {
+    let dir = scratch("install-custom");
+    let custom = dir.join("custom");
+    let devices = custom.join("devices");
+    std::fs::create_dir_all(devices.join("kit")).unwrap();
+    std::fs::write(devices.join("arturia-keystep-32.lua"), "return {}").unwrap();
+    std::fs::write(devices.join("nano.lua"), "return {}").unwrap();
+    std::fs::write(devices.join("kit").join("init.lua"), "return {}").unwrap();
+    // not a name a scene can reach
+    std::fs::write(devices.join("a.b.lua"), "return {}").unwrap();
+    let dirs = unix(Some(dir.to_str().unwrap()), None);
+    let folder = install_custom_definitions_in(&dirs, &custom)
+        .unwrap()
+        .unwrap();
+    assert_eq!(folder, dir.join("synth").join("meta"));
+    let installed = std::fs::read_to_string(folder.join(META_CUSTOM)).unwrap();
+    assert!(installed.starts_with("---@meta\n"), "{installed}");
+    assert!(
+        installed.contains(
+            "---@class synth.custom.devices\n\
+             local devices = {}\n\
+             devices[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n\
+             devices.kit = require(\"devices.kit\")\n\
+             devices.nano = require(\"devices.nano\")\n\
+             \n"
+        ),
+        "{installed}"
+    );
+    // a kind with no folder still declares its class
+    assert!(
+        installed.ends_with("---@class synth.custom.effects\nlocal effects = {}\n"),
+        "{installed}"
+    );
+    assert_eq!(
+        install_custom_definitions_in(&unix(None, None), &custom).unwrap(),
+        None
+    );
+}

@@ -18,14 +18,33 @@ local synth = {
 }
 
 -- Every file in the custom folder by kind, as `synth.custom.instruments.pluck`.
--- A name with no file is an error listing the names there are.
+-- A name with no file is an error listing the names there are. `synth custom`
+-- writes each file's own field into synth's definitions folder.
 ---@class synth.custom
----@field devices table<string, synth.Device>
----@field instruments table<string, any>
----@field keyboards table<string, any>
----@field tunings table<string, any>
----@field patterns table<string, any>
----@field effects table<string, any>
+---@field devices synth.custom.devices
+---@field instruments synth.custom.instruments
+---@field keyboards synth.custom.keyboards
+---@field tunings synth.custom.tunings
+---@field patterns synth.custom.patterns
+---@field effects synth.custom.effects
+
+---@class synth.custom.devices
+---@field [string] synth.Device
+
+---@class synth.custom.instruments
+---@field [string] any
+
+---@class synth.custom.keyboards
+---@field [string] any
+
+---@class synth.custom.tunings
+---@field [string] any
+
+---@class synth.custom.patterns
+---@field [string] any
+
+---@class synth.custom.effects
+---@field [string] any
 
 -- A step that starts no note.
 ---@class synth.Rest

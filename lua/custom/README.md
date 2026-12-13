@@ -37,7 +37,7 @@ An input is a note source: it plays nothing until connected. `keys:connect(lead)
 
 ## synth.custom
 
-Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file.
+Every file here is a value under `synth.custom.<kind>.<file>`: `instruments/bass.lua` is `synth.custom.instruments.bass`, run the first time a scene reads it. A name with no file is an error listing the names there are: `no instrument 'bas'; have bass`. A folder holding `init.lua` counts as a file. Every `synth custom` run, `--sync` included, rewrites `custom.lua` in synth's definitions folder with a field per file, so the editor completes `synth.custom.devices.`.
 
 ```lua
 local bass = synth.custom.instruments.bass
@@ -89,4 +89,6 @@ stateDiagram-v2
 
 ## guides
 
-`synth custom` also writes this `README.md`, an `AGENTS.md` for coding agents, a `.luarc.json` that sets up lua-language-server for LuaJIT, and a `globals.lua` that declares `synth` to it, to the folder's root. They follow the same rules as the built-in copies, with their own `.base.sha256` beside them.
+`synth custom` also writes this `README.md`, an `AGENTS.md` for coding agents, and a `globals.lua` that declares `synth` to lua-language-server, to the folder's root. They follow the same rules as the built-in copies, with their own `.base.sha256` beside them.
+
+`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions folder, `$XDG_DATA_HOME/synth/meta` (or `%APPDATA%\synth\meta`). With none, `synth custom` writes it; one that does not load the folder is changed only when you agree, otherwise the line to add is printed, as `synth config` does beside `config.lua`.

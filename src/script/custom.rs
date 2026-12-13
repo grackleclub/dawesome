@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use mlua::{Lua, Table, Value};
 
-use super::{field, sandbox, KINDS};
+use super::{field, sandbox, Error, KINDS};
 
 /// The `synth.custom` table for the custom folder at `folder`; with none,
 /// every kind is empty.
@@ -65,6 +65,32 @@ fn load(lua: &Lua, dir: Option<&Path>, kind: &str, name: &str) -> mlua::Result<V
         ));
     };
     super::wrapped(lua, &path, source)?.call::<Value>(())
+}
+
+/// The definition file for the custom folder at `folder`: a field on each
+/// kind's class per file, typed by what the language server reads the file
+/// to return.
+pub(super) fn definitions(folder: &Path) -> Result<String, Error> {
+    let mut out = String::from(
+        "---@meta\n\
+         -- The files in the custom folder, for the language server. \
+         `synth custom` rewrites this file.\n",
+    );
+    for kind in KINDS {
+        out.push_str(&format!(
+            "\n---@class synth.custom.{kind}\nlocal {kind} = {{}}\n"
+        ));
+        for name in names(&folder.join(kind))? {
+            let identifier =
+                !name.starts_with(|ch: char| ch.is_ascii_digit()) && !name.contains('-');
+            let field = match identifier {
+                true => format!(".{name}"),
+                false => format!("[\"{name}\"]"),
+            };
+            out.push_str(&format!("{kind}{field} = require(\"{kind}.{name}\")\n"));
+        }
+    }
+    Ok(out)
 }
 
 /// The names of the files in `dir`, sorted: each `name.lua`, and each

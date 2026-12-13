@@ -17,6 +17,8 @@ local lines = {
 	"local env = synth.envelope({  })",
 	"local cut = synth.filter.",
 	"local new = synth.",
+	"local dev = synth.custom.devices.",
+	"local inst = synth.custom.instruments.",
 }
 vim.fn.writefile(lines, probe)
 
@@ -102,6 +104,21 @@ ok = ask("textDocument/completion", 3, 18, function(r)
 end)
 if not ok then
 	fail("completion after the global synth. does not offer scene")
+end
+
+-- from the definitions `synth custom` writes for the folder's own files
+ok = ask("textDocument/completion", 4, 33, function(r)
+	return labels(r).keystep ~= nil
+end)
+if not ok then
+	fail("completion after synth.custom.devices. does not offer keystep")
+end
+
+ok, result = ask("textDocument/completion", 5, 38, function(r)
+	return labels(r).example ~= nil
+end)
+if not ok then
+	fail("completion after synth.custom.instruments. does not offer example")
 end
 
 client:stop(true)

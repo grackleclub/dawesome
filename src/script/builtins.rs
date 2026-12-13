@@ -22,10 +22,11 @@ const DIR: &str = "synth";
 const BASES: &str = ".base.sha256";
 
 /// Guides for the custom folder, written to its root.
-const GUIDES: [(&str, &str); 4] = [
+/// `.luarc.json` is not one: `synth custom` writes it as `synth config`
+/// does beside `config.lua`, naming the definitions folder.
+const GUIDES: [(&str, &str); 3] = [
     ("README.md", include_str!("../../lua/custom/README.md")),
     ("AGENTS.md", include_str!("../../lua/custom/AGENTS.md")),
-    (".luarc.json", include_str!("../../lua/custom/.luarc.json")),
     // read only by lua-language-server, which sees no sandbox
     ("globals.lua", include_str!("../../lua/custom/globals.lua")),
 ];

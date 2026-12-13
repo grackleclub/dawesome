@@ -349,7 +349,7 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         }
     }
     if let Some(folder) = script::install_definitions()? {
-        load_definitions(&path, &folder, yes)?;
+        load_definitions(&path.with_file_name(".luarc.json"), &folder, yes)?;
     }
 
     open_in_editor(&path)?;
@@ -412,13 +412,12 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
     })
 }
 
-/// Writes `.luarc.json` beside `config` so the language server loads the
-/// definition file in `folder`, or adds `folder` to one there if the user
+/// Writes the `.luarc.json` at `path` so the language server loads the
+/// definition files in `folder`, or adds `folder` to one there if the user
 /// agrees, or `yes` is set. Otherwise it prints the line to add.
-fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
-    let path = config.with_file_name(".luarc.json");
+fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<()> {
     let write = |source: String| {
-        std::fs::write(&path, source).with_context(|| format!("write {}", path.display()))
+        std::fs::write(path, source).with_context(|| format!("write {}", path.display()))
     };
     let by_hand = || {
         println!(
@@ -427,7 +426,7 @@ fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<(
             script::library_line(folder)
         );
     };
-    match script::luarc(&path, folder) {
+    match script::luarc(path, folder) {
         Ok(script::Luarc::Loads) => {}
         Ok(script::Luarc::Missing(source)) => {
             write(source)?;
@@ -441,7 +440,7 @@ fn load_definitions(config: &Path, folder: &Path, yes: bool) -> anyhow::Result<(
                 by_hand();
             }
         }
-        // the file is the user's to fix; config.lua still opens
+        // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             eprintln!("error: {:#}", anyhow::Error::new(error));
             by_hand();
@@ -482,6 +481,9 @@ fn custom(print_path: bool, sync: bool) -> anyhow::Result<()> {
         for added in script::devices::capture(&dir, &devices)? {
             println!("added {added}");
         }
+    }
+    if let Some(folder) = script::install_custom_definitions(&dir)? {
+        load_definitions(&dir.join(".luarc.json"), &folder, false)?;
     }
     let wrote = script::builtins::write(&dir)?;
     // a question needs someone at a terminal to answer it; a script or CI
