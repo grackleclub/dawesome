@@ -40,7 +40,8 @@ fn install_then_uninstall() {
             .expect("run synth");
         assert!(
             out.status.success(),
-            "{args:?}: {}",
+            "{args:?} {}: {}",
+            out.status,
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
@@ -101,6 +102,9 @@ fn uninstall_purge() {
 
     let run = |args: &[&str]| {
         std::fs::create_dir_all(&bin).unwrap();
+        // a new file each run: macOS kills a binary rewritten in place
+        // after it ran, as its cached code signature no longer matches
+        let _ = std::fs::remove_file(&exe);
         std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
         let out = Command::new(&exe)
             .args(args)
@@ -118,7 +122,8 @@ fn uninstall_purge() {
             .expect("run synth");
         assert!(
             out.status.success(),
-            "{args:?}: {}",
+            "{args:?} {}: {}",
+            out.status,
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
