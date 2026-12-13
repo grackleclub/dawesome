@@ -73,15 +73,15 @@ fn fewer_samples_than_the_size_are_led_by_silence() {
 
 #[test]
 fn a_frame_never_allocates_after_setup() {
-    use crate::audio::output_tee;
+    use crate::audio::tee;
     use crate::session::{Pick, Selection, Sources, Stream};
 
-    let (mut tx, tee) = output_tee(64, 2);
+    let (mut tx, tee) = tee(64, 2);
     let selection = Selection {
         stream: 0,
         pick: Pick::Mix,
     };
-    let mut sources = Sources::new(vec![Stream::new("output", 48_000.0, tee)], selection);
+    let mut sources = Sources::new(vec![Stream::new("output.audio", 48_000.0, tee)], selection);
     sources.keep(256);
     let mut transform = Transform::new(256);
     let mut frame = |tx: &mut rtrb::Producer<f32>, sources: &mut Sources| {

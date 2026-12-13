@@ -15,9 +15,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::input::audio::Channel;
 use crate::input::keyboard::{Gating, Keyboard, Kind, Outcome, Stroke, PITCHES};
 use crate::script;
 use crate::spec::{Config, Event, Key, StreamName};
+use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
 pub(crate) use source::{Pick, Selection, Sources, Stream};
@@ -197,7 +199,7 @@ impl Input {
     /// its kind to the view.
     pub(crate) fn read_failed(&mut self, kind: std::io::ErrorKind) {
         self.stats.record_input_error();
-        self.faults.push(Fault::Input(kind));
+        self.faults.push(Fault::InputKeyboard(kind));
     }
 
     fn run(&mut self, cmd: Cmd) {
@@ -280,13 +282,15 @@ pub struct Session {
     sources: Sources,
     /// Kept only so the stream plays until the session drops.
     _stream: audio::Stream,
+    /// The same, for the input.audio stream when there is one.
+    _input_audio: Option<audio::Stream>,
 }
 
 impl Session {
     /// Open the device, load the scene at `path` (or the default without
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> anyhow::Result<Self> {
-        let output = audio::open(config.buffer_frames)?;
+        let output = output::audio::open(config.buffer_frames)?;
         let scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom_dir.as_deref())?,
             None => script::load_default(output.sample_rate, config.custom_dir.as_deref())?,
@@ -300,8 +304,10 @@ impl Session {
         // the producer stays here; the consumer moves into the audio callback
         let (tx, rx) = rtrb::RingBuffer::<Event>::new(config.queue);
         let sample_rate = output.sample_rate as f32;
-        let tee_frames = (sample_rate * config.tui.source_tee.as_secs_f32()).ceil() as usize;
-        let (tee_tx, output_tee) = audio::output_tee(tee_frames.max(1), output.channels);
+        let tee_frames =
+            |rate: f32| ((rate * config.tui.source_tee.as_secs_f32()).ceil() as usize).max(1);
+        let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
+        let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
         let player = Player::new(
             Feed::Live {
                 instruments: scene.timeline.instruments,
@@ -312,24 +318,38 @@ impl Session {
         )
         .with_filter(scene.filter)
         .with_output_tee(tee_tx);
-        let streams = vec![Stream::new(
-            StreamName::Output.name(),
-            sample_rate,
-            output_tee,
-        )];
-        let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
-        let selection = selection(config, &streams)?;
 
         let (stamps, recorder, records) = audio::timing(config.queue, config.tui.latency_records);
         let stats = Arc::new(Stats::default());
         let mut faults = Faults::new(config.tui.faults);
-        let stream = audio::stream(
+        let stream = output::audio::stream(
             &output,
             player,
             Arc::clone(&stats),
             Some(recorder),
             &mut faults,
         )?;
+
+        let mut input_audio = None;
+        let heard = match &output.input {
+            Some(device) => {
+                let rate = device.sample_rate as f32;
+                let (tx, tee) = audio::tee(tee_frames(rate), device.channels);
+                input_audio =
+                    input::audio::stream(&output, tx, meter, Arc::clone(&stats), &mut faults);
+                match input_audio {
+                    Some(_) => Stream::new(StreamName::InputAudio.name(), rate, tee),
+                    None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
+                }
+            }
+            None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
+        };
+        let streams = vec![
+            heard,
+            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
+        ];
+        let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
+        let selection = selection(config, &streams)?;
 
         Ok(Self {
             input: Input::new(
@@ -355,6 +375,7 @@ impl Session {
             faults,
             sources: Sources::new(streams, selection),
             _stream: stream,
+            _input_audio: input_audio,
         })
     }
 
@@ -386,7 +407,9 @@ pub(crate) struct Split<'a> {
 }
 
 /// The source `config.lua` starts the scope on, which must be one of
-/// `streams`.
+/// `streams`. Any channel of a stream that did not open reads as its mix,
+/// since there are no channels to check it against, and the view says the
+/// stream is missing.
 fn selection(config: &Config, streams: &[Stream]) -> anyhow::Result<Selection> {
     let name = config.tui.source_stream.name();
     let stream = streams
@@ -396,10 +419,24 @@ fn selection(config: &Config, streams: &[Stream]) -> anyhow::Result<Selection> {
     let channels = streams[stream].channels();
     let pick = match config.tui.source_channel {
         0 => Pick::Mix,
+        _ if channels == 0 => Pick::Mix,
         n if n <= channels => Pick::Channel(n - 1),
         n => anyhow::bail!("config.lua tui source: channel {n}, but {name} has {channels}"),
     };
     Ok(Selection { stream, pick })
+}
+
+/// The channel `config.lua` gives the input.audio meter, which must be one
+/// of its `channels`. With no input.audio there is nothing to check, and
+/// the meter says so.
+fn meter_channel(config: &Config, channels: Option<usize>) -> anyhow::Result<Channel> {
+    match (config.input.audio.channel, channels) {
+        (0, _) | (_, None) => Ok(Channel::All),
+        (n, Some(channels)) if n <= channels => Ok(Channel::One(n - 1)),
+        (n, Some(channels)) => {
+            anyhow::bail!("config.lua input.audio: channel {n}, but input.audio has {channels}")
+        }
+    }
 }
 
 #[cfg(test)]

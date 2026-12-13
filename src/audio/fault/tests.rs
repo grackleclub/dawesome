@@ -4,7 +4,10 @@ use std::time::Duration;
 #[test]
 fn each_fault_reads_as_text() {
     let cases = [
-        (Fault::Stream(StreamKind::Underrun), "underrun"),
+        (
+            Fault::OutputAudio(StreamKind::Underrun),
+            "output.audio: underrun",
+        ),
         (
             Fault::Overrun {
                 used_us: 1200,
@@ -14,12 +17,20 @@ fn each_fault_reads_as_text() {
         ),
         (Fault::Dropped, "event dropped, queue full"),
         (
-            Fault::TeeDropped { frames: 3 },
-            "output tee dropped 3 frames",
+            Fault::OutputAudioTeeDropped { frames: 3 },
+            "output.audio tee dropped 3 frames",
         ),
         (
-            Fault::Input(io::ErrorKind::UnexpectedEof),
-            "reading input: unexpected end of file",
+            Fault::InputAudio(StreamKind::DeviceGone),
+            "input.audio: device gone",
+        ),
+        (
+            Fault::InputAudioTeeDropped { frames: 2 },
+            "input.audio tee dropped 2 frames",
+        ),
+        (
+            Fault::InputKeyboard(io::ErrorKind::UnexpectedEof),
+            "input.keyboard: unexpected end of file",
         ),
     ];
     for (fault, text) in cases {
@@ -42,7 +53,7 @@ fn drain_orders_every_ring_by_time() {
     let mut faults = Faults::new(4);
     let mut audio = faults.ring();
     let mut input = faults.ring();
-    let underrun = Fault::Stream(StreamKind::Underrun);
+    let underrun = Fault::OutputAudio(StreamKind::Underrun);
     input.0.push(at(base, 1, Fault::Dropped)).unwrap();
     audio.0.push(at(base, 2, underrun)).unwrap();
     faults.drain();
@@ -59,10 +70,13 @@ fn equal_stamps_keep_drain_order() {
     audio.0.push(at(base, 1, Fault::Dropped)).unwrap();
     input
         .0
-        .push(at(base, 1, Fault::Stream(StreamKind::Underrun)))
+        .push(at(base, 1, Fault::OutputAudio(StreamKind::Underrun)))
         .unwrap();
     faults.drain();
-    assert_eq!(faults.last(), Some(Fault::Stream(StreamKind::Underrun)));
+    assert_eq!(
+        faults.last(),
+        Some(Fault::OutputAudio(StreamKind::Underrun))
+    );
 }
 
 #[test]
@@ -75,7 +89,7 @@ fn a_fault_stamped_earlier_does_not_replace_the_last() {
     faults.drain();
     input
         .0
-        .push(at(base, 1, Fault::Stream(StreamKind::Underrun)))
+        .push(at(base, 1, Fault::OutputAudio(StreamKind::Underrun)))
         .unwrap();
     faults.drain();
     assert_eq!(faults.last(), Some(Fault::Dropped));

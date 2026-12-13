@@ -39,6 +39,9 @@ const LUA_INSTRUMENT: &str = include_str!("../lua/instrument.lua");
 const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
 const LUA_INPUT: &str = include_str!("../lua/input.lua");
 const LUA_KEYBOARD: &str = include_str!("../lua/input/keyboard.lua");
+const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
+const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
+const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
 const LUA_FILTER: &str = include_str!("../lua/filter.lua");
 const LUA_OSC: &str = include_str!("../lua/osc.lua");
 const LUA_SCENE: &str = include_str!("../lua/scene.lua");
@@ -47,7 +50,7 @@ const LUA_ROOT: &str = include_str!("../lua/synth.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 14] = [
+const MODULES: [(&str, &str); 17] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::SLOPE, LUA_SLOPE),
     (module::WAVE, LUA_WAVE),
@@ -57,6 +60,9 @@ const MODULES: [(&str, &str); 14] = [
     (module::SEQUENCE, LUA_SEQUENCE),
     (module::INPUT, LUA_INPUT),
     (module::KEYBOARD, LUA_KEYBOARD),
+    (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
+    (module::OUTPUT, LUA_OUTPUT),
+    (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
     (module::FILTER, LUA_FILTER),
     (module::OSC, LUA_OSC),
     (module::SCENE, LUA_SCENE),
@@ -175,6 +181,9 @@ mod module {
     pub(super) const SEQUENCE: &str = "synth.sequence";
     pub(super) const INPUT: &str = "synth.input";
     pub(super) const KEYBOARD: &str = "synth.input.keyboard";
+    pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
+    pub(super) const OUTPUT: &str = "synth.output";
+    pub(super) const OUTPUT_AUDIO: &str = "synth.output.audio";
     pub(super) const FILTER: &str = "synth.filter";
     pub(super) const OSC: &str = "synth.osc";
     pub(super) const SCENE: &str = "synth.scene";
@@ -260,6 +269,7 @@ mod field {
     pub(super) const BUFFER_FRAMES: &str = "buffer_frames";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const CUSTOM_DIR: &str = "custom_dir";
+    pub(super) const AUDIO: &str = "audio";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";
     pub(super) const TRIM_SIZE_KB: &str = "trim_size_kb";
