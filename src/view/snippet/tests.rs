@@ -29,6 +29,51 @@ fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
     let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
     warning.at = Some("no-such-scene.lua:2".to_string());
     let drawn = diagnostic(&warning, None, false);
-    assert!(drawn.contains("buzzes"), "{drawn}");
+    assert!(drawn.contains("no-such-scene.lua:2: buzzes"), "{drawn}");
     assert!(!drawn.contains("made here"), "{drawn}");
+}
+
+#[test]
+fn a_logged_warning_shows_its_fields_where_it_was_logged() {
+    let dir = std::env::temp_dir().join(format!("synth-snippet-log-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
+    let kind = spec::DiagnosticKind::Log(Severity::Warn);
+    let mut warning = spec::Diagnostic::new(kind, "bright");
+    warning.at = Some(format!("{}:1", file.display()));
+    warning.fields = vec![("hz".to_string(), serde_json::json!(800))];
+    let drawn = diagnostic(&warning, None, false);
+    assert!(drawn.contains("bright hz=800"), "{drawn}");
+    assert!(drawn.contains("logged here"), "{drawn}");
+}
+
+#[test]
+fn an_error_draws_each_file_it_names() {
+    let dir = std::env::temp_dir().join(format!("synth-snippet-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("lead.lua"),
+        // not a tail call, which would drop this file's frame
+        "return function(envelope)\n\tlocal lead = synth.instrument({ name = \"lead\", envelope = envelope })\n\treturn lead\nend\n",
+    )
+    .unwrap();
+    let scene = dir.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local swell = synth.envelope({ sustain = 2 })\n\
+         local lead = require(\"lead\")(swell)\n\
+         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, None, 8).err().expect("loads");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.contains("instrument `lead`: envelope.sustain is 2"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+    assert!(drawn.contains("envelope made here"), "{drawn}");
+    assert!(drawn.contains("lead.lua:2:1]"), "{drawn}");
+    assert!(drawn.contains("`lead` made here"), "{drawn}");
 }

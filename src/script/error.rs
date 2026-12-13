@@ -8,22 +8,17 @@ pub enum ErrorKind {
         expected: Vec<&'static str>,
     },
 
-    #[error("`{field}` is missing")]
-    MissingField { field: &'static str },
+    /// The field is the last segment of the error's path.
+    #[error("is missing")]
+    MissingField,
 
-    #[error("`{field}` must be {expected}, got {got}")]
-    WrongType {
-        field: &'static str,
-        expected: &'static str,
-        got: String,
-    },
+    /// The field is the last segment of the error's path.
+    #[error("must be {expected}, got {got}")]
+    WrongType { expected: &'static str, got: String },
 
-    #[error("`{field}` is {value}; must be {bound}")]
-    OutOfRange {
-        field: &'static str,
-        value: f64,
-        bound: String,
-    },
+    /// The field is the last segment of the error's path.
+    #[error("is {value}; must be {bound}")]
+    OutOfRange { value: f64, bound: String },
 
     #[error("expected {}, got {} made at {at}", article(expected), article(got))]
     WrongKind {
@@ -198,13 +193,11 @@ pub enum ErrorKind {
     #[error("config.lua: `custom_dir` starts with ~/, but there is no home directory")]
     CustomDirNoHome,
 
-    #[error(
-        "config.lua: `custom_dir` is {setting:?}; must be absolute, start with ~/, or be \"\""
-    )]
+    #[error("config.lua: custom_dir is {setting:?}; must be absolute, start with ~/, or be \"\"")]
     CustomDirRelative { setting: String },
 
     #[error(
-        "{name}: `version` is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
+        "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
     )]
     ConfigVersion { name: String, version: String },
 
@@ -252,10 +245,10 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("config.lua tui spectrum: `size` is {size}; must be a power of two")]
+    #[error("config.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("config.lua tui source: `stream` is {stream}; must be one of {expected}")]
+    #[error("config.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
     #[error("{what} is not callable")]
@@ -273,6 +266,8 @@ pub struct Error {
     // boxed so a `Result` carrying it stays small
     kind: Box<ErrorKind>,
     path: Vec<PathSegment>,
+    /// where each segment's value was made, beside `path`
+    made: Vec<Option<At>>,
     at: Option<At>,
 }
 
@@ -338,13 +333,29 @@ impl Error {
         &self.path
     }
 
+    /// Where the value the error is about was made.
     pub fn at(&self) -> Option<&At> {
         self.at.as_ref()
     }
 
+    /// Each segment whose value a constructor made, outermost first, with
+    /// the path up to and including it.
+    pub fn places(&self) -> impl Iterator<Item = (&[PathSegment], &At)> {
+        self.made
+            .iter()
+            .enumerate()
+            .filter_map(|(i, at)| Some((&self.path[..=i], at.as_ref()?)))
+    }
+
     /// The error under `segment`, which holds what it was about.
-    pub(super) fn within(mut self, segment: PathSegment) -> Self {
+    pub(super) fn within(self, segment: PathSegment) -> Self {
+        self.within_made(segment, None)
+    }
+
+    /// The error under `segment`, whose value was made at `at`.
+    pub(super) fn within_made(mut self, segment: PathSegment, at: Option<&str>) -> Self {
         self.path.insert(0, segment);
+        self.made.insert(0, at.map(At::parse));
         self
     }
 
@@ -354,9 +365,38 @@ impl Error {
         if let Some(PathSegment::Field(name)) = self.path.first() {
             if name == "instrument" {
                 self.path.remove(0);
+                self.made.remove(0);
             }
         }
-        self.within(PathSegment::Instrument(label)).made_at(at)
+        self.within_made(PathSegment::Instrument(label), at)
+            .made_at(at)
+    }
+
+    /// `kind` about the value `name` names, as a schema names it: a
+    /// leading `config.lua` is the file, and the rest are fields, so
+    /// `config.lua tui source` is `tui.source` in config.lua. A value a
+    /// constructor `made` is placed there instead.
+    pub(super) fn named(kind: ErrorKind, name: &str, made: Option<&str>) -> Self {
+        let mut words = name.split(' ').peekable();
+        let file = words.next_if_eq(&"config.lua");
+        let mut error = Self::from(kind);
+        error.path = words
+            .flat_map(|word| word.split('.'))
+            .map(|field| PathSegment::Field(field.to_string()))
+            .collect();
+        error.made = vec![None; error.path.len()];
+        if let Some(last) = error.made.last_mut() {
+            *last = made.map(At::parse);
+        }
+        error.at = made.or(file).map(At::parse);
+        error
+    }
+
+    /// The error about `segment`, inside what it was about.
+    pub(super) fn under(mut self, segment: PathSegment) -> Self {
+        self.path.push(segment);
+        self.made.push(None);
+        self
     }
 
     /// The error placed at `at`, unless it is placed already.
@@ -382,6 +422,7 @@ impl From<ErrorKind> for Error {
         Self {
             kind: Box::new(kind),
             path: Vec::new(),
+            made: Vec::new(),
             at: None,
         }
     }
@@ -409,6 +450,27 @@ impl std::error::Error for Error {
 /// the kind's own text.
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.write(f, true)
+    }
+}
+
+/// [`Error::unplaced`].
+struct Unplaced<'a>(&'a Error);
+
+impl std::fmt::Display for Unplaced<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.write(f, false)
+    }
+}
+
+impl Error {
+    /// The message without `at`, for a renderer that shows the place
+    /// itself, as beside a snippet of the line.
+    pub fn unplaced(&self) -> String {
+        Unplaced(self).to_string()
+    }
+
+    fn write(&self, f: &mut std::fmt::Formatter<'_>, placed: bool) -> std::fmt::Result {
         let label = self.path.iter().find_map(|segment| match segment {
             PathSegment::Instrument(label) => Some(label),
             _ => None,
@@ -417,6 +479,7 @@ impl std::fmt::Display for Error {
         let at = self
             .at
             .as_ref()
+            .filter(|_| placed)
             .map(At::to_string)
             .filter(|at| Some(at) != label);
         match (label, at) {
@@ -425,13 +488,17 @@ impl std::fmt::Display for Error {
             (None, Some(at)) => write!(f, "{at}: ")?,
             (None, None) => {}
         }
-        let place = place(&self.path);
+        let place = path_text(&self.path);
         match &*self.kind {
             ErrorKind::NotAList { key } => write!(
                 f,
                 "{place} is a list, so `{key}` names nothing; write {place} = {{ a, b }}"
             ),
-            kind @ (ErrorKind::Cycle | ErrorKind::ReturnNotATable { .. }) => {
+            kind @ (ErrorKind::Cycle
+            | ErrorKind::ReturnNotATable { .. }
+            | ErrorKind::MissingField
+            | ErrorKind::WrongType { .. }
+            | ErrorKind::OutOfRange { .. }) => {
                 let subject = if place.is_empty() {
                     "the scene"
                 } else {
@@ -446,7 +513,7 @@ impl std::fmt::Display for Error {
 }
 
 /// `play[1].steps`: every segment but the instrument, which leads apart.
-pub(super) fn place(path: &[PathSegment]) -> String {
+pub fn path_text(path: &[PathSegment]) -> String {
     let mut shown = String::new();
     for segment in path {
         match segment {

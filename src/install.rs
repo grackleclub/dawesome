@@ -7,7 +7,6 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Context};
 use serde::Serialize;
 
 /// The binary's name, without the platform's executable suffix.
@@ -190,7 +189,7 @@ fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
 }
 
 /// Puts the install folder on PATH as `fix` says.
-fn add(fix: &Fix) -> anyhow::Result<()> {
+fn add(fix: &Fix) -> Result<(), Error> {
     match &fix.target {
         Target::Profile(path) => append(path, &fix.line),
         Target::UserPath => {
@@ -203,7 +202,7 @@ fn add(fix: &Fix) -> anyhow::Result<()> {
             ))
             .map(drop)
         }
-        Target::Unknown => bail!("no profile to add to"),
+        Target::Unknown => Err(Error::NoProfile),
     }
 }
 
@@ -232,7 +231,7 @@ fn restore(fix: &Fix, dir: &str) -> Restore {
             )) {
                 Ok(out) if out.trim() == "removed" => Restore::Removed,
                 Ok(_) => Restore::Absent,
-                Err(e) => Restore::Kept(format!("{e:#}")),
+                Err(e) => Restore::Kept(chain(&e)),
             };
         }
     };
@@ -255,33 +254,32 @@ fn restore(fix: &Fix, dir: &str) -> Restore {
 }
 
 /// Runs `script` in Windows PowerShell; returns its output.
-fn powershell(script: &str) -> anyhow::Result<String> {
+fn powershell(script: &str) -> Result<String, Error> {
     let out = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
         .output()
-        .context("run powershell")?;
+        .map_err(|source| Error::Powershell { source })?;
     if !out.status.success() {
-        bail!(
-            "powershell exited with {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr)
-        );
+        return Err(Error::PowershellFailed {
+            status: out.status,
+            stderr: String::from_utf8_lossy(&out.stderr).into_owned(),
+        });
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// Appends `line` to `path` unless it is already there.
-fn append(path: &Path, line: &str) -> anyhow::Result<()> {
+fn append(path: &Path, line: &str) -> Result<(), Error> {
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e).with_context(|| format!("read {}", path.display())),
+        Err(e) => return Err(Error::io("read", path)(e)),
     };
     if text.lines().any(|l| l.trim() == line) {
         return Ok(());
     }
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(Error::io("create", parent))?;
     }
     // no final newline stays none, so `without` can undo it exactly
     let added = match text.is_empty() || text.ends_with('\n') {
@@ -292,9 +290,9 @@ fn append(path: &Path, line: &str) -> anyhow::Result<()> {
         .create(true)
         .append(true)
         .open(path)
-        .with_context(|| format!("open {}", path.display()))?;
+        .map_err(Error::io("open", path))?;
     file.write_all(added.as_bytes())
-        .with_context(|| format!("write {}", path.display()))
+        .map_err(Error::io("write", path))
 }
 
 /// `text` without what `append` added for `line`, if it is there.
@@ -339,11 +337,15 @@ fn tell(
     on_path: bool,
     fix: Option<&Fix>,
     modify: bool,
-) -> anyhow::Result<InstallReport> {
+) -> Result<InstallReport, Error> {
     let (mut added_to, mut command) = (None, None);
     if let Some(fix) = fix {
         if modify && fix.target != Target::Unknown {
-            add(fix).with_context(|| format!("add {location} to {}", fix.name))?;
+            add(fix).map_err(|source| Error::AddToPath {
+                location: location.to_string(),
+                profile: fix.name.clone(),
+                source: Box::new(source),
+            })?;
             added_to = Some(fix.name.clone());
         } else {
             command = Some(fix.command.clone());
@@ -364,7 +366,7 @@ fn tell(
 }
 
 /// Adds the install folder to PATH if `modify`, and reports what happened.
-pub fn report(installed: &Installed, modify: bool) -> anyhow::Result<InstallReport> {
+pub fn report(installed: &Installed, modify: bool) -> Result<InstallReport, Error> {
     let (to, copied) = match installed {
         Installed::Already(to) => (to, false),
         Installed::Copied(to) => (to, true),
@@ -399,10 +401,10 @@ fn on_path(dir: &Path) -> bool {
 
 /// The running binary, resolved through symlinks,
 /// so a symlink on PATH acts on the file it points to.
-pub(crate) fn exe() -> anyhow::Result<PathBuf> {
+pub(crate) fn exe() -> Result<PathBuf, Error> {
     env::current_exe()
         .and_then(fs::canonicalize)
-        .context("find the running binary")
+        .map_err(|source| Error::Exe { source })
 }
 
 /// `$XDG_BIN_HOME`, else `~/.local/bin`, where `~` is `HOME`, or on
@@ -424,28 +426,28 @@ fn bin_dir(
 }
 
 /// The user's bin directory, from this process's environment.
-fn bin_dir_now() -> anyhow::Result<PathBuf> {
+fn bin_dir_now() -> Result<PathBuf, Error> {
     let Some(dir) = bin_dir(
         env::var_os(XDG_BIN_HOME),
         env::var_os(HOME),
         env::var_os(USERPROFILE),
         cfg!(windows),
     ) else {
-        bail!("none of {XDG_BIN_HOME}, {HOME} or {USERPROFILE} is an absolute path");
+        return Err(Error::NoBinDir);
     };
     Ok(dir)
 }
 
 /// Copies the running binary into the user's bin directory.
-pub fn install() -> anyhow::Result<Installed> {
+pub fn install() -> Result<Installed, Error> {
     let exe = exe()?;
     let dir = bin_dir_now()?;
     let to = dir.join(FILE);
     if fs::canonicalize(&to).is_ok_and(|installed| installed == exe) {
         return Ok(Installed::Already(to));
     }
-    fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
-    let binary = fs::read(&exe).with_context(|| format!("read {}", exe.display()))?;
+    fs::create_dir_all(&dir).map_err(Error::io("create", &dir))?;
+    let binary = fs::read(&exe).map_err(Error::io("read", &exe))?;
     place(&binary, &to)?;
     Ok(Installed::Copied(to))
 }
@@ -473,9 +475,9 @@ pub struct Unpath {
 }
 
 /// Removes this binary, its PATH line, and the folders in `purge`.
-pub fn uninstall(purge: &[PathBuf]) -> anyhow::Result<UninstallReport> {
+pub fn uninstall(purge: &[PathBuf]) -> Result<UninstallReport, Error> {
     let exe = exe()?;
-    remove_running(&exe).with_context(|| format!("remove {}", exe.display()))?;
+    remove_running(&exe).map_err(Error::io("remove", &exe))?;
     remove_old(&exe);
     let unpath = unpath();
     let (folders, not_removed) = remove_folders(purge);
@@ -492,7 +494,7 @@ fn unpath() -> Option<Unpath> {
     let dir = match bin_dir_now() {
         Ok(dir) => dir,
         Err(e) => {
-            tracing::warn!(target: crate::log::CLI, error = format!("{e:#}"), "path not restored");
+            tracing::warn!(target: crate::log::CLI, error = chain(&e), "path not restored");
             return None;
         }
     };
@@ -560,15 +562,15 @@ fn remove_running(exe: &Path) -> std::io::Result<()> {
 /// Writes `binary` beside `to` and renames it over `to`.
 /// A rename within one directory is atomic. On Unix a running binary keeps
 /// its old inode, so a process that replaces itself is unaffected.
-pub(crate) fn place(binary: &[u8], to: &Path) -> anyhow::Result<()> {
+pub(crate) fn place(binary: &[u8], to: &Path) -> Result<(), Error> {
     let staged = to.with_file_name(format!(".{BIN}-{}.tmp", std::process::id()));
-    fs::write(&staged, binary).with_context(|| format!("write {}", staged.display()))?;
+    fs::write(&staged, binary).map_err(Error::io("write", &staged))?;
     let result = executable(&staged)
         .and_then(|()| set_aside(to))
         .and_then(|()| fs::rename(&staged, to));
     if let Err(e) = result {
         let _ = fs::remove_file(&staged);
-        return Err(e).with_context(|| format!("replace {}", to.display()));
+        return Err(Error::io("replace", to)(e));
     }
     Ok(())
 }
@@ -620,6 +622,79 @@ fn remove_old(exe: &Path) {
             }
         }
     }
+}
+
+/// Why install or uninstall stopped.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("find the running binary")]
+    Exe {
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("none of {XDG_BIN_HOME}, {HOME} or {USERPROFILE} is an absolute path")]
+    NoBinDir,
+
+    #[error("{action} {}", path.display())]
+    Io {
+        action: &'static str,
+        path: PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("no profile to add to")]
+    NoProfile,
+
+    #[error("add {location} to {profile}")]
+    AddToPath {
+        location: String,
+        profile: String,
+        #[source]
+        source: Box<Error>,
+    },
+
+    #[error("run powershell")]
+    Powershell {
+        #[source]
+        source: std::io::Error,
+    },
+
+    #[error("powershell exited with {status}: {stderr}")]
+    PowershellFailed {
+        status: std::process::ExitStatus,
+        stderr: String,
+    },
+
+    #[error("{failed} folders not removed")]
+    FoldersNotRemoved { failed: usize },
+
+    /// Printing what install did failed.
+    #[error(transparent)]
+    Output(#[from] std::io::Error),
+}
+
+impl Error {
+    fn io<'a>(action: &'static str, path: &'a Path) -> impl FnOnce(std::io::Error) -> Self + 'a {
+        move |source| Self::Io {
+            action,
+            path: path.to_path_buf(),
+            source,
+        }
+    }
+}
+
+/// `error` and each of its sources, as `a: b: c`.
+pub(crate) fn chain(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut source = error.source();
+    while let Some(cause) = source {
+        text.push_str(&format!(": {cause}"));
+        source = cause.source();
+    }
+    text
 }
 
 #[cfg(test)]

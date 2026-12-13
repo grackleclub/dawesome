@@ -585,6 +585,8 @@ pub struct DiagnosticReport {
     pub message: String,
     /// `file:line` of the constructor that built the value it is about
     pub at: Option<String>,
+    /// what the scene attached, in its order: `synth.log` fields
+    pub fields: serde_json::Map<String, serde_json::Value>,
 }
 
 impl From<&Diagnostic> for DiagnosticReport {
@@ -594,15 +596,20 @@ impl From<&Diagnostic> for DiagnosticReport {
             kind: diagnostic.kind.label(),
             message: diagnostic.message.clone(),
             at: diagnostic.at.clone(),
+            fields: diagnostic.fields.iter().cloned().collect(),
         }
     }
 }
 
 impl std::fmt::Display for DiagnosticReport {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)?;
+        for (key, value) in &self.fields {
+            write!(f, " {key}={value}")?;
+        }
         match &self.at {
-            Some(at) => write!(f, "{}  ({at}, {})", self.message, self.kind),
-            None => write!(f, "{}  ({})", self.message, self.kind),
+            Some(at) => write!(f, "  ({at}, {})", self.kind),
+            None => write!(f, "  ({})", self.kind),
         }
     }
 }

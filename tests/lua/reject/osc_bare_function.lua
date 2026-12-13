@@ -1,4 +1,4 @@
--- expect: `oscillator` must be a synth.osc({…}), got a function
+-- expect: oscillator must be a synth.osc({…}), got a function
 local a = synth.instrument({
 	oscillator = synth.wave.saw,
 })

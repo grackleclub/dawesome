@@ -164,14 +164,21 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(e) => {
-            // only a scene error as it was returned; context added on the
-            // way out would be dropped
-            match (*e).downcast_ref::<script::Error>() {
+            match scene_error(&e) {
                 Some(error) => eprint!("{}", view::snippet::error(error)),
                 None => eprintln!("error: {e:#}"),
             }
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The scene error `e` is, as it was returned: context added on the way
+/// out would be dropped by drawing only the scene error.
+fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
+    match (**e).downcast_ref::<synth::session::Error>() {
+        Some(synth::session::Error::Scene(error)) => Some(error),
+        _ => (**e).downcast_ref::<script::Error>(),
     }
 }
 
@@ -306,7 +313,7 @@ fn live_log(socket: &synth::log::Socket) -> anyhow::Result<Option<synth::log::Li
         let Some(path) = script::socket_path() else {
             anyhow::bail!("no runtime directory: set XDG_RUNTIME_DIR, XDG_STATE_HOME, or HOME");
         };
-        synth::log::listen(&path, socket).map(Some)
+        Ok(Some(synth::log::listen(&path, socket)?))
     }
     #[cfg(not(unix))]
     {
@@ -398,7 +405,10 @@ fn run() -> anyhow::Result<ExitCode> {
             };
             format::print(&removed, format)?;
             if !removed.not_removed.is_empty() {
-                anyhow::bail!("{} folders not removed", removed.not_removed.len());
+                return Err(install::Error::FoldersNotRemoved {
+                    failed: removed.not_removed.len(),
+                }
+                .into());
             }
         }
         Commands::Update { channel, dry_run } => {

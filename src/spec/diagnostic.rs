@@ -79,6 +79,8 @@ pub struct Diagnostic {
     /// `file:line` of the constructor that built the value it is about,
     /// filled in once the scene's structure is known
     pub at: Option<String>,
+    /// what the scene attached, in its order: `synth.log` fields
+    pub fields: Vec<(String, serde_json::Value)>,
 }
 
 impl Diagnostic {
@@ -87,7 +89,17 @@ impl Diagnostic {
             kind,
             message: message.into(),
             at: None,
+            fields: Vec::new(),
         }
+    }
+
+    /// The message, then each field as `key=value`.
+    pub fn text(&self) -> String {
+        let mut text = self.message.clone();
+        for (key, value) in &self.fields {
+            text.push_str(&format!(" {key}={value}"));
+        }
+        text
     }
 
     pub fn severity(&self) -> Severity {
@@ -100,8 +112,8 @@ impl std::error::Error for Diagnostic {}
 impl std::fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.at {
-            Some(at) => write!(f, "{}  ({at}, {})", self.message, self.kind.label()),
-            None => write!(f, "{}  ({})", self.message, self.kind.label()),
+            Some(at) => write!(f, "{}  ({at}, {})", self.text(), self.kind.label()),
+            None => write!(f, "{}  ({})", self.text(), self.kind.label()),
         }
     }
 }

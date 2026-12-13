@@ -68,15 +68,11 @@ fn record(
     if severity < Severity::Info {
         return Ok(());
     }
-    let message = match fields.as_ref().and_then(|fields| fields.as_object()) {
-        Some(map) if !map.is_empty() => {
-            let pairs: Vec<_> = map.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            format!("{message} {}", pairs.join(" "))
-        }
-        _ => message,
-    };
     let mut diagnostic = Diagnostic::new(DiagnosticKind::Log(severity), message);
     diagnostic.at = at;
+    if let Some(serde_json::Value::Object(map)) = fields {
+        diagnostic.fields = map.into_iter().collect();
+    }
     if lua.app_data_ref::<Logged>().is_none() {
         lua.set_app_data(Logged::default());
     }

@@ -292,6 +292,7 @@ fn check_warnings_are_data() {
     let check: serde_json::Value = serde_json::from_str(&out).expect(&out);
     assert_eq!(check["ok"], false);
     assert_eq!(check["diagnostics"][0]["severity"], "warn");
-    assert_eq!(check["diagnostics"][0]["message"], "cutoff hz=800");
+    assert_eq!(check["diagnostics"][0]["message"], "cutoff");
+    assert_eq!(check["diagnostics"][0]["fields"]["hz"], 800);
     std::fs::remove_dir_all(&home).unwrap();
 }
