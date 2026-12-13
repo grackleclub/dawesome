@@ -123,7 +123,12 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("error: {e:#}");
+            // only a scene error as it was returned; context added on the
+            // way out would be dropped
+            match (*e).downcast_ref::<script::Error>() {
+                Some(error) => eprint!("{}", view::snippet::error(error)),
+                None => eprintln!("error: {e:#}"),
+            }
             ExitCode::FAILURE
         }
     }
@@ -338,7 +343,9 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
     // a file from a newer synth is left as it is, not opened or rebuilt
     let outdated = match script::config_outdated() {
-        Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
+        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
+            return Err(error.into())
+        }
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
     if !path.exists() {
@@ -616,6 +623,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
         config.instruments_warn,
     )?;
     view::report::scene(path, &scene, rate);
+    eprint!("{}", view::snippet::warnings(&scene));
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
     } else {

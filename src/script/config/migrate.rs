@@ -2,7 +2,7 @@
 //! loaded or rebuilt. The list is Lua's, in `lua/config/migrations.lua`; this only
 //! applies it.
 
-use super::Error;
+use super::{Error, ErrorKind};
 
 const MIGRATIONS: &str = include_str!("../../../lua/config/migrations.lua");
 pub(super) const MIGRATIONS_NAME: &str = "config/migrations.lua (built in)";
@@ -11,10 +11,11 @@ pub(super) const MIGRATIONS_NAME: &str = "config/migrations.lua (built in)";
 pub(super) fn list(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     super::super::sandbox::chunk(lua, MIGRATIONS, MIGRATIONS_NAME)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| Error::Run {
+        .map_err(|source| ErrorKind::Run {
             name: MIGRATIONS_NAME.to_string(),
             source: super::super::error::trimmed(source),
         })
+        .map_err(Error::from)
 }
 
 /// Apply to `table`, a user's file, every change in `list` from a release
@@ -108,8 +109,9 @@ fn set(
 }
 
 fn refused(release: &str, reason: &'static str) -> Error {
-    Error::Migration {
+    ErrorKind::Migration {
         release: release.to_string(),
         reason,
     }
+    .into()
 }

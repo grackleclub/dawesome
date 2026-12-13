@@ -1,59 +1,46 @@
-/// Why a scene failed to load. Each variant names where in the scene it
-/// failed, so a caller can match on the reason and still print the place.
+/// Why a scene failed to load, without where: [`Error`] holds the place.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
-pub enum Error {
-    #[error("{what}: unknown field `{field}`; expected one of {}", .expected.join(", "))]
+pub enum ErrorKind {
+    #[error("unknown field `{field}`; expected one of {}", .expected.join(", "))]
     UnknownField {
-        what: String,
         field: String,
         expected: Vec<&'static str>,
     },
 
-    #[error("{what}: `{field}` is missing")]
-    MissingField { what: String, field: &'static str },
+    #[error("`{field}` is missing")]
+    MissingField { field: &'static str },
 
-    #[error("{what}: `{field}` must be {expected}, got {got}")]
+    #[error("`{field}` must be {expected}, got {got}")]
     WrongType {
-        what: String,
         field: &'static str,
         expected: &'static str,
         got: String,
     },
 
-    #[error("{what}: `{field}` is {value}; must be {bound}")]
+    #[error("`{field}` is {value}; must be {bound}")]
     OutOfRange {
-        what: String,
         field: &'static str,
         value: f64,
         bound: String,
     },
 
-    #[error(
-        "{what}: expected {}, got {} made at {at}",
-        article(expected),
-        article(got)
-    )]
+    #[error("expected {}, got {} made at {at}", article(expected), article(got))]
     WrongKind {
-        what: String,
         expected: &'static str,
         got: String,
         at: String,
     },
 
     #[error(
-        "{what}: expected {}, got a plain table; build it with {}",
+        "expected {}, got a plain table; build it with {}",
         article(expected),
         constructor(expected)
     )]
-    PlainTable {
-        what: String,
-        expected: &'static str,
-    },
+    PlainTable { expected: &'static str },
 
-    #[error("{what}: expected {}, got a {got}", article(expected))]
+    #[error("expected {}, got a {got}", article(expected))]
     NotATable {
-        what: String,
         expected: &'static str,
         got: &'static str,
     },
@@ -67,11 +54,11 @@ pub enum Error {
     #[error("a file must return synth.scene({{…}}), got a plain table")]
     RootPlainTable,
 
-    #[error("{what} is a list, so `{key}` names nothing; write {what} = {{ a, b }}")]
-    NotAList { what: String, key: String },
+    #[error("is a list, so `{key}` names nothing")]
+    NotAList { key: String },
 
-    #[error("{what} contains itself; a scene cannot hold a cycle")]
-    Cycle { what: String },
+    #[error("contains itself; a scene cannot hold a cycle")]
+    Cycle,
 
     /// Lua's message follows as the source, as context would add it.
     #[error("{what}")]
@@ -81,14 +68,14 @@ pub enum Error {
         source: mlua::Error,
     },
 
-    #[error("{what}: unknown key '{key}'")]
-    UnknownKey { what: String, key: String },
+    #[error("unknown key '{key}'")]
+    UnknownKey { key: String },
 
     #[error("input lists {count} keyboards; a scene plays from one")]
     Keyboards { count: usize },
 
-    #[error("{what}: device name is empty; it must be the name the device reports")]
-    DeviceName { what: String },
+    #[error("device name is empty; it must be the name the device reports")]
+    DeviceName,
 
     #[error("keyboard.stop must name at least one key to silence with")]
     NoStopKey,
@@ -119,8 +106,8 @@ pub enum Error {
     #[error("tuning returned {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
     TuningHz { note: u8, hz: f64 },
 
-    #[error("{what}: {problem}")]
-    FrequencyDepth { what: String, problem: &'static str },
+    #[error("{problem}")]
+    FrequencyDepth { problem: &'static str },
 
     #[error("lfo wave must return a number for every phase")]
     LfoWave {
@@ -198,8 +185,8 @@ pub enum Error {
         source: std::sync::Arc<std::io::Error>,
     },
 
-    #[error("{what} must return a table, got {got}")]
-    ReturnNotATable { what: String, got: &'static str },
+    #[error("must return a table, got {got}")]
+    ReturnNotATable { got: &'static str },
 
     #[error("running {name}")]
     Run {
@@ -246,11 +233,8 @@ pub enum Error {
     },
 
     /// Two settings each in bounds, but in the wrong order.
-    #[error(
-        "{what}: `{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`"
-    )]
+    #[error("`{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`")]
     ConfigOrder {
-        what: String,
         low: &'static str,
         low_value: f64,
         high: &'static str,
@@ -282,14 +266,200 @@ pub enum Error {
     Lua(mlua::Error),
 }
 
+/// Why a scene failed to load, and where: [`Error::kind`] is what a
+/// caller matches on, [`Error::path`] and [`Error::at`] place it.
+#[derive(Debug, Clone, miette::Diagnostic)]
+pub struct Error {
+    // boxed so a `Result` carrying it stays small
+    kind: Box<ErrorKind>,
+    path: Vec<PathSegment>,
+    at: Option<At>,
+}
+
+/// One step from the scene to the value an error is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PathSegment {
+    /// an instrument, by its label in reports
+    Instrument(String),
+    /// a field, or a value named by its kind, such as `envelope`
+    Field(String),
+    /// a list entry, counted from 1 as Lua counts
+    Index(usize),
+}
+
+/// Where a constructor made a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct At {
+    pub file: String,
+    /// none for a module's own return, placed by its file alone
+    pub line: Option<u32>,
+}
+
+impl At {
+    /// `file:line` as a constructor stamps it, or a bare file.
+    pub fn parse(at: &str) -> Self {
+        match at.rsplit_once(':') {
+            Some((file, line)) => match line.parse() {
+                Ok(line) => Self {
+                    file: file.to_string(),
+                    line: Some(line),
+                },
+                Err(_) => Self {
+                    file: at.to_string(),
+                    line: None,
+                },
+            },
+            None => Self {
+                file: at.to_string(),
+                line: None,
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for At {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.line {
+            Some(line) => write!(f, "{}:{line}", self.file),
+            None => write!(f, "{}", self.file),
+        }
+    }
+}
+
 impl Error {
+    pub fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
+
+    /// From the outermost segment in, such as instrument `lead`, then
+    /// field `envelope`.
+    pub fn path(&self) -> &[PathSegment] {
+        &self.path
+    }
+
+    pub fn at(&self) -> Option<&At> {
+        self.at.as_ref()
+    }
+
+    /// The error under `segment`, which holds what it was about.
+    pub(super) fn within(mut self, segment: PathSegment) -> Self {
+        self.path.insert(0, segment);
+        self
+    }
+
+    /// The error inside the instrument `label` made at `at`. The label
+    /// stands for the `instrument` a check names the table by.
+    pub(super) fn in_instrument(mut self, label: String, at: Option<&str>) -> Self {
+        if let Some(PathSegment::Field(name)) = self.path.first() {
+            if name == "instrument" {
+                self.path.remove(0);
+            }
+        }
+        self.within(PathSegment::Instrument(label)).made_at(at)
+    }
+
+    /// The error placed at `at`, unless it is placed already.
+    pub(super) fn made_at(mut self, at: Option<&str>) -> Self {
+        if self.at.is_none() {
+            self.at = at.map(At::parse);
+        }
+        self
+    }
+
     pub(super) fn io(action: &'static str, path: &std::path::Path, source: std::io::Error) -> Self {
-        Self::Io {
+        ErrorKind::Io {
             action,
             path: path.to_path_buf(),
             source: source.into(),
         }
+        .into()
     }
+}
+
+impl From<ErrorKind> for Error {
+    fn from(kind: ErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            path: Vec::new(),
+            at: None,
+        }
+    }
+}
+
+impl From<crate::spec::InstrumentError> for Error {
+    fn from(error: crate::spec::InstrumentError) -> Self {
+        ErrorKind::from(error).into()
+    }
+}
+
+impl From<crate::spec::FreqsError> for Error {
+    fn from(error: crate::spec::FreqsError) -> Self {
+        ErrorKind::from(error).into()
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.kind.source()
+    }
+}
+
+/// `instrument `lead` (lick.lua:4): envelope: …`; the place leads, then
+/// the kind's own text.
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let label = self.path.iter().find_map(|segment| match segment {
+            PathSegment::Instrument(label) => Some(label),
+            _ => None,
+        });
+        // an unnamed instrument is labelled by its line already
+        let at = self
+            .at
+            .as_ref()
+            .map(At::to_string)
+            .filter(|at| Some(at) != label);
+        match (label, at) {
+            (Some(label), Some(at)) => write!(f, "instrument `{label}` ({at}): ")?,
+            (Some(label), None) => write!(f, "instrument `{label}`: ")?,
+            (None, Some(at)) => write!(f, "{at}: ")?,
+            (None, None) => {}
+        }
+        let place = place(&self.path);
+        match &*self.kind {
+            ErrorKind::NotAList { key } => write!(
+                f,
+                "{place} is a list, so `{key}` names nothing; write {place} = {{ a, b }}"
+            ),
+            kind @ (ErrorKind::Cycle | ErrorKind::ReturnNotATable { .. }) => {
+                let subject = if place.is_empty() {
+                    "the scene"
+                } else {
+                    &place
+                };
+                write!(f, "{subject} {kind}")
+            }
+            kind if place.is_empty() => write!(f, "{kind}"),
+            kind => write!(f, "{place}: {kind}"),
+        }
+    }
+}
+
+/// `play[1].steps`: every segment but the instrument, which leads apart.
+pub(super) fn place(path: &[PathSegment]) -> String {
+    let mut shown = String::new();
+    for segment in path {
+        match segment {
+            PathSegment::Instrument(_) => {}
+            PathSegment::Field(name) if shown.is_empty() => shown.push_str(name),
+            PathSegment::Field(name) => {
+                shown.push('.');
+                shown.push_str(name);
+            }
+            PathSegment::Index(index) => shown.push_str(&format!("[{index}]")),
+        }
+    }
+    shown
 }
 
 impl From<mlua::Error> for Error {
@@ -302,7 +472,7 @@ impl From<mlua::Error> for Error {
                 return inner.clone();
             }
         }
-        Error::Lua(trimmed(error))
+        ErrorKind::Lua(trimmed(error)).into()
     }
 }
 

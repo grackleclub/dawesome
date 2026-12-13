@@ -36,7 +36,7 @@ impl Severity {
 }
 
 impl DiagnosticKind {
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Shape => "shape",
             Self::Range => "range",
@@ -55,7 +55,7 @@ impl DiagnosticKind {
 }
 
 /// Something the loader noticed about a scene that does not stop it loading.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, miette::Diagnostic)]
 pub struct Diagnostic {
     pub kind: DiagnosticKind,
     pub message: String,
@@ -77,6 +77,8 @@ impl Diagnostic {
         self.kind.severity()
     }
 }
+
+impl std::error::Error for Diagnostic {}
 
 impl std::fmt::Display for Diagnostic {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

@@ -1,0 +1,34 @@
+use super::*;
+
+#[test]
+fn a_span_covers_one_line_without_its_ending() {
+    let text = "first\r\nsecond\nthird";
+    assert_eq!(span(text, 1), Some((0, 5)));
+    assert_eq!(span(text, 2), Some((7, 6)));
+    assert_eq!(span(text, 3), Some((14, 5)));
+    assert_eq!(span(text, 4), None);
+}
+
+#[test]
+fn a_warning_is_drawn_under_the_line_it_names() {
+    let dir = std::env::temp_dir().join(format!("synth-snippet-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local a = 1\nlocal pad = synth.instrument({})\n").unwrap();
+    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
+    warning.at = Some(format!("{}:2", file.display()));
+    let drawn = diagnostic(&warning, Some("pad"), false);
+    assert!(drawn.contains("pad: buzzes"), "{drawn}");
+    assert!(drawn.contains("scene.lua:2:1]"), "{drawn}");
+    assert!(drawn.contains("2 │ local pad"), "{drawn}");
+    assert!(drawn.contains("made here"), "{drawn}");
+}
+
+#[test]
+fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
+    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
+    warning.at = Some("no-such-scene.lua:2".to_string());
+    let drawn = diagnostic(&warning, None, false);
+    assert!(drawn.contains("buzzes"), "{drawn}");
+    assert!(!drawn.contains("made here"), "{drawn}");
+}

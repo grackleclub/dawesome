@@ -4,7 +4,8 @@ use tracing::{debug_span, instrument};
 
 use crate::spec::{Diagnostic, DiagnosticKind, Instrument, Lfo, Report, Segment, Unit, Wavetable};
 
-use super::{field, schema, structure, Error};
+use super::error::PathSegment;
+use super::{field, schema, structure, Error, ErrorKind};
 
 // points per waveform cycle: enough that every note above 23.4 Hz
 // advances at least one entry per sample, small enough that 8 KB
@@ -66,11 +67,14 @@ pub(super) struct FrequencyLfoSpec {
 impl mlua::FromLua for FrequencyLfoSpec {
     fn from_lua(value: mlua::Value, _: &mlua::Lua) -> mlua::Result<Self> {
         let table = spec_table(value, "lfo")?;
-        let what = match structure::made_at(&table)? {
-            Some(at) => format!("lfo made at {at}"),
-            None => "lfo".to_string(),
+        let at = structure::made_at(&table)?;
+        let depth = |problem| {
+            mlua::Error::external(
+                Error::from(ErrorKind::FrequencyDepth { problem })
+                    .within(PathSegment::Field("lfo".to_string()))
+                    .made_at(at.as_deref()),
+            )
         };
-        let depth = |problem| mlua::Error::external(Error::FrequencyDepth { what, problem });
         if !table.raw_get::<mlua::Value>(field::DEPTH)?.is_nil() {
             return Err(depth(
                 "plain `depth` has no unit on a frequency; use `depth_hz` or `depth_octaves`",
@@ -275,11 +279,12 @@ pub(super) fn bake_instrument(
         let _span = debug_span!("bake_wave", points = TABLE_SIZE, waves = waves.len()).entered();
         for (k, waveform) in waves.iter().enumerate() {
             let (cycle, count) = bake_cycle(waveform, |source| match tabled {
-                true => Error::Wave {
+                true => ErrorKind::Wave {
                     index: k + 1,
                     source,
-                },
-                false => Error::Waveform { source },
+                }
+                .into(),
+                false => ErrorKind::Waveform { source }.into(),
             })?;
             frames.extend(cycle);
             clamped.push(count);
@@ -305,20 +310,22 @@ pub(super) fn bake_instrument(
                 mlua::Value::Integer(n) => n as f64,
                 // `synth.slope.exponential` handed over without its (),
                 // which then returns a curve rather than a point on one
-                mlua::Value::Function(_) => return Err(Error::CurveUncalled { field }),
+                mlua::Value::Function(_) => return Err(ErrorKind::CurveUncalled { field }.into()),
                 other => {
-                    return Err(Error::CurveType {
+                    return Err(ErrorKind::CurveType {
                         field,
                         got: other.type_name(),
-                    })
+                    }
+                    .into())
                 }
             };
             if !along.is_finite() {
-                return Err(Error::CurveNotFinite {
+                return Err(ErrorKind::CurveNotFinite {
                     field,
                     value: along,
                     t,
-                });
+                }
+                .into());
             }
             Ok(along)
         })?;
@@ -404,7 +411,7 @@ fn bake_cycle(
 // The same cycle bake an oscillator gets, rotated to start from rest.
 // Also returns how many points clamped.
 fn bake_lfo(wave: &mlua::Function, rate: f64, depth: f64) -> Result<(Lfo, usize), Error> {
-    let (mut cycle, count) = bake_cycle(wave, |source| Error::LfoWave { source })?;
+    let (mut cycle, count) = bake_cycle(wave, |source| ErrorKind::LfoWave { source }.into())?;
     if let Some(start) = rising_zero(&cycle) {
         cycle.rotate_left(start);
     }
@@ -434,20 +441,22 @@ fn bake_slope(shape: &mlua::Function, index: usize) -> Result<(Vec<f32>, usize),
         let along = match shape.call::<mlua::Value>(t)? {
             mlua::Value::Number(n) => n,
             mlua::Value::Integer(n) => n as f64,
-            mlua::Value::Function(_) => return Err(Error::SlopeUncalled { index }),
+            mlua::Value::Function(_) => return Err(ErrorKind::SlopeUncalled { index }.into()),
             other => {
-                return Err(Error::SlopeType {
+                return Err(ErrorKind::SlopeType {
                     index,
                     got: other.type_name(),
-                })
+                }
+                .into())
             }
         };
         if !along.is_finite() {
-            return Err(Error::SlopeNotFinite {
+            return Err(ErrorKind::SlopeNotFinite {
                 index,
                 value: along,
                 t,
-            });
+            }
+            .into());
         }
         Ok(along)
     })
