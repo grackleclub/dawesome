@@ -71,8 +71,8 @@ unsafe_code = "forbid"
 # modules live in `name.rs` beside a `name/` directory, never `name/mod.rs`
 [lints.clippy]
 mod_module_files = "warn"
-# stdout carries a command's result and stderr what the person must act on;
-# only view/ and the tracing stderr writer print
+# no print!, println!, eprint!, or eprintln! outside the allowed spots
+# (main's error, view::format::note), so stdout holds only a command's result
 print_stdout = "warn"
 print_stderr = "warn"
 

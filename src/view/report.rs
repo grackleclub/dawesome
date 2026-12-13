@@ -97,8 +97,7 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: the environment, the config, and the built-in copies
-/// when there is a custom folder.
+/// `synth doctor`: environment, config, and built-in copies for custom
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,

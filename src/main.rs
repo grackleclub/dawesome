@@ -178,7 +178,7 @@ impl ChannelArgs {
     }
 }
 
-// the one place a failed command is reported
+// single point of reporting for a failed command
 #[allow(clippy::print_stderr)]
 fn main() -> ExitCode {
     match run() {
@@ -242,8 +242,7 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
         true => Severity::Debug,
         false => Severity::Info,
     };
-    // `check` shows a scene's own logging in its report; CLI notices have
-    // their own layer
+    // `check` shows a scene's logging; CLI notices have a separate layer
     let shown = match command {
         Commands::Check { .. } => format!("{},synth::scene=off", shown.label()),
         _ => shown.label().to_string(),
