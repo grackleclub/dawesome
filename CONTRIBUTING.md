@@ -22,6 +22,7 @@ mise run doctor
 ```sh
 mise tui        # live from the keyboard
 mise run play   # the lick starter scene, aloud
+mise run formats  # each command's output as pretty, JSON, and TOML
 ```
 
 ### test
