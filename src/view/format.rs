@@ -41,6 +41,15 @@ pub fn print<T: Serialize + Pretty>(result: &T, format: Format) -> anyhow::Resul
     Ok(())
 }
 
+/// Already rendered text to stdout, for a result printed in parts around
+/// a question.
+pub fn print_text(text: &str) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
+    out.write_all(text.as_bytes())?;
+    out.flush()?;
+    Ok(())
+}
+
 /// A line for the person at the keys, which is never part of a result.
 #[allow(clippy::print_stderr)]
 pub fn note(line: &str) {

@@ -576,7 +576,7 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
             }
         }
         Ok(script::Luarc::Lacks(source)) => {
-            if yes || ask_luarc(folder)? {
+            if yes || ask_luarc()? {
                 write(source)?;
                 report::Luarc::Added {
                     path: path_buf.clone(),
@@ -602,12 +602,12 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
 
 /// Whether to add the definitions folder to `.luarc.json`. No one at a
 /// terminal to answer is no.
-fn ask_luarc(folder: &Path) -> anyhow::Result<bool> {
+fn ask_luarc() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
         return Ok(false);
     }
     Ok(view::prompt::confirm(
-        &view::prompt::luarc(folder),
+        view::prompt::LUARC,
         false,
         &mut std::io::stdin().lock(),
         &mut std::io::stderr(),
@@ -623,29 +623,49 @@ fn custom(print_path: bool, sync: bool, format: Format) -> anyhow::Result<()> {
     if print_path {
         return format::print(&report::CustomPath { path: dir }, format);
     }
-    let starters = script::starters::write(&dir)?;
+    let mut files: Vec<_> = script::starters::write(&dir)?
+        .into_iter()
+        .map(report::FileChange::added)
+        .collect();
     // without a MIDI system there is no device to capture
-    let devices = match synth::input::midi::devices() {
-        Ok(devices) => script::devices::capture(&dir, &devices)?,
-        Err(_) => Vec::new(),
-    };
-    let luarc = script::install_custom_definitions(&dir)?
-        .map(|folder| load_definitions(&dir.join(".luarc.json"), &folder, false))
-        .transpose()?;
-    let mut builtins = report::BuiltinCopy::list(&script::builtins::write(&dir)?);
+    if let Ok(devices) = synth::input::midi::devices() {
+        let added = script::devices::capture(&dir, &devices)?;
+        files.extend(added.into_iter().map(report::FileChange::added));
+    }
+    let mut builtins = report::FileChange::builtins(&script::builtins::write(&dir)?);
     // a question needs someone at a terminal to answer it; a script or CI
     // run is told which copies are behind and left to decide later
     if std::io::stdin().is_terminal() {
         resolve_behind(&dir, &mut builtins)?;
     }
-    let custom = report::Custom {
+    if builtins
+        .iter()
+        .any(|file| file.action == report::FileAction::Behind)
+    {
+        tracing::warn!(
+            target: synth::log::CLI,
+            "an edited copy is behind its built-in; run synth custom in a terminal to choose"
+        );
+    }
+    files.extend(builtins);
+    let mut custom = report::Custom {
+        location: install::tilde(&dir),
         path: dir,
-        starters,
-        devices,
-        luarc,
-        builtins,
+        files,
+        luarc: None,
     };
-    format::print(&custom, format)?;
+    // the list comes first, so the question after it reads on its own
+    if format == Format::Pretty {
+        format::print(&custom, format)?;
+    }
+    custom.luarc = script::install_custom_definitions(&custom.path)?
+        .map(|folder| load_definitions(&custom.path.join(".luarc.json"), &folder, false))
+        .transpose()?;
+    match (format, &custom.luarc) {
+        (Format::Pretty, Some(luarc)) => format::print_text(&luarc.file_line())?,
+        (Format::Pretty, None) => {}
+        _ => format::print(&custom, format)?,
+    }
     if sync {
         return Ok(());
     }
@@ -654,8 +674,8 @@ fn custom(print_path: bool, sync: bool, format: Format) -> anyhow::Result<()> {
 
 /// Asks about each edited copy whose built-in changed since it was written,
 /// and overwrites or keeps it as answered.
-fn resolve_behind(dir: &Path, copies: &mut [report::BuiltinCopy]) -> anyhow::Result<()> {
-    use report::CopyOutcome;
+fn resolve_behind(dir: &Path, files: &mut [report::FileChange]) -> anyhow::Result<()> {
+    use report::FileAction;
     use script::builtins;
     use view::prompt::Choice;
 
@@ -664,12 +684,14 @@ fn resolve_behind(dir: &Path, copies: &mut [report::BuiltinCopy]) -> anyhow::Res
     // escape codes only for a terminal; crossterm also drops them for
     // NO_COLOR
     let color = output.is_terminal();
-    for copy in copies
+    for file in files
         .iter_mut()
-        .filter(|copy| copy.outcome == CopyOutcome::Behind)
+        .filter(|file| file.action == FileAction::Behind)
     {
-        copy.asked = true;
-        let Some(stale) = builtins::behind(dir, copy.name)? else {
+        let Some(name) = file.builtin else {
+            continue;
+        };
+        let Some(stale) = builtins::behind(dir, name)? else {
             continue;
         };
         let choice = view::prompt::overwrite(
@@ -680,14 +702,14 @@ fn resolve_behind(dir: &Path, copies: &mut [report::BuiltinCopy]) -> anyhow::Res
             &mut input,
             &mut output,
         )?;
-        copy.outcome = match choice {
+        file.action = match choice {
             Choice::Overwrite => {
                 builtins::overwrite(dir, &stale)?;
-                CopyOutcome::Overwritten
+                FileAction::Updated
             }
             Choice::Keep => {
                 builtins::keep(dir, &stale)?;
-                CopyOutcome::Kept
+                FileAction::Kept
             }
         };
     }

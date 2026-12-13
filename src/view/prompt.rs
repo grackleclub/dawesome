@@ -64,14 +64,10 @@ pub fn overwrite(
 pub const REBUILD: &str =
     "Prior values will be kept, formatting and comments will be lost. Continue? [y/N]";
 
-/// What `synth config` asks when the `.luarc.json` beside `config.lua`
-/// does not name `folder`, which holds the definition file.
-pub fn luarc(folder: &Path) -> String {
-    format!(
-        ".luarc.json here doesn't load synth's definitions; add {} to it? [y/N]",
-        folder.display()
-    )
-}
+/// What `synth config` and `synth custom` ask when the `.luarc.json`
+/// beside `config.lua` or in the custom folder does not load synth's
+/// definitions.
+pub const LUARC: &str = ".luarc.json doesn't load synth's definitions. Add them? [y/N]";
 
 /// What `synth uninstall --purge` asks, naming each folder it would remove.
 pub fn purge(folders: &[impl AsRef<Path>]) -> String {

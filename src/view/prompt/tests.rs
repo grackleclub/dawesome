@@ -66,14 +66,6 @@ fn confirm_asks_again_then_the_end_of_input_is_no() {
 }
 
 #[test]
-fn luarc_names_the_folder() {
-    assert_eq!(
-        luarc(Path::new("/d/synth/meta")),
-        ".luarc.json here doesn't load synth's definitions; add /d/synth/meta to it? [y/N]"
-    );
-}
-
-#[test]
 fn purge_names_each_folder() {
     let question = purge(&[Path::new("/c/synth"), Path::new("/d/synth")]);
     assert_eq!(

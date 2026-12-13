@@ -422,97 +422,112 @@ fn builtins(list: &[Builtin], color: bool) -> String {
     table::pairs("built-in copies", &rows, false, color)
 }
 
-/// `synth custom`: what it wrote to the custom folder at `path`.
+/// `synth custom`: what it changed in the custom folder at `path`.
 #[derive(Serialize)]
 pub struct Custom {
     pub path: PathBuf,
-    /// starter scenes written
-    pub starters: Vec<String>,
-    /// device files added for newly connected MIDI devices
-    pub devices: Vec<String>,
+    /// each file written or left behind, by its path in the folder
+    pub files: Vec<FileChange>,
     pub luarc: Option<Luarc>,
-    pub builtins: Vec<BuiltinCopy>,
+    /// `path` as the user would type it
+    #[serde(skip)]
+    pub location: String,
 }
 
-/// What `synth custom` did to one built-in copy.
+/// One file in the custom folder and what `synth custom` did to it.
 #[derive(Serialize)]
-pub struct BuiltinCopy {
-    pub name: &'static str,
-    pub outcome: CopyOutcome,
-    /// the user chose this outcome at a prompt
+pub struct FileChange {
+    /// relative to the custom folder, `/`-separated
+    pub path: String,
+    pub action: FileAction,
+    /// the built-in it copies, if any
     #[serde(skip)]
-    pub asked: bool,
+    pub builtin: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum CopyOutcome {
-    /// there was no copy
-    Written,
-    /// an unedited copy was replaced by a newer built-in
-    Refreshed,
-    /// nothing to do
-    Current,
+pub enum FileAction {
+    /// a new file
+    Added,
+    /// a file replaced by a newer built-in
+    Updated,
     /// an edited copy, left alone
     Kept,
-    /// an edited copy, left alone though the built-in has changed since
+    /// an edited copy, left alone though its built-in has changed since
     Behind,
-    /// an edited copy, replaced by the newer built-in when asked
-    Overwritten,
 }
 
-impl BuiltinCopy {
-    pub fn list(wrote: &[(&'static str, crate::script::builtins::Wrote)]) -> Vec<Self> {
-        use crate::script::builtins::Wrote;
+impl FileAction {
+    fn verb(self) -> &'static str {
+        match self {
+            Self::Added => "added",
+            Self::Updated => "updated",
+            Self::Kept => "kept",
+            Self::Behind => "behind",
+        }
+    }
+}
+
+impl FileChange {
+    pub fn added(path: String) -> Self {
+        Self {
+            path,
+            action: FileAction::Added,
+            builtin: None,
+        }
+    }
+
+    /// The copies `synth custom` wrote or kept; one already current is
+    /// left out.
+    pub fn builtins(wrote: &[(&'static str, crate::script::builtins::Wrote)]) -> Vec<Self> {
+        use crate::script::builtins::{relative, Wrote};
         wrote
             .iter()
-            .map(|(name, wrote)| BuiltinCopy {
-                name,
-                outcome: match wrote {
-                    Wrote::Written => CopyOutcome::Written,
-                    Wrote::Refreshed => CopyOutcome::Refreshed,
-                    Wrote::Current => CopyOutcome::Current,
-                    Wrote::Kept => CopyOutcome::Kept,
-                    Wrote::KeptBehind => CopyOutcome::Behind,
-                },
-                asked: false,
+            .filter_map(|(name, wrote)| {
+                let action = match wrote {
+                    Wrote::Written => FileAction::Added,
+                    Wrote::Refreshed => FileAction::Updated,
+                    Wrote::Kept => FileAction::Kept,
+                    Wrote::KeptBehind => FileAction::Behind,
+                    Wrote::Current => return None,
+                };
+                Some(Self {
+                    path: relative(name),
+                    action,
+                    builtin: Some(name),
+                })
             })
             .collect()
     }
 }
 
-impl Pretty for Custom {
-    fn pretty(&self, color: bool) -> String {
-        let mut out = String::new();
-        for wrote in &self.starters {
-            let _ = writeln!(out, "wrote {wrote}");
+/// One file's line under the custom folder's header, verbs aligned.
+fn file_line(verb: &str, path: &str) -> String {
+    format!("  {verb:<7}  {path}\n")
+}
+
+impl Luarc {
+    /// The custom folder's `.luarc.json` as one of its file lines, or the
+    /// line to add by hand.
+    pub fn file_line(&self) -> String {
+        match self {
+            Self::Loads { .. } => String::new(),
+            Self::Wrote { .. } => file_line(FileAction::Added.verb(), ".luarc.json"),
+            Self::Added { .. } => file_line(FileAction::Updated.verb(), ".luarc.json"),
+            by_hand @ Self::ByHand { .. } => by_hand.pretty(false),
         }
-        for added in &self.devices {
-            let _ = writeln!(out, "added {added}");
+    }
+}
+
+impl Pretty for Custom {
+    fn pretty(&self, _color: bool) -> String {
+        let mut out = format!("{}\n", self.location);
+        for file in &self.files {
+            out += &file_line(file.action.verb(), &file.path);
         }
         if let Some(luarc) = &self.luarc {
-            out += &luarc.pretty(color);
-        }
-        for copy in &self.builtins {
-            let name = copy.name;
-            let line = match (copy.outcome, copy.asked) {
-                (CopyOutcome::Written, _) => format!("wrote {name}"),
-                (CopyOutcome::Refreshed, _) => {
-                    format!("refreshed {name} to the current built-in")
-                }
-                (CopyOutcome::Kept, true) => format!("kept {name}"),
-                (CopyOutcome::Kept, false) => format!("kept {name}: edited"),
-                (CopyOutcome::Behind, false) => format!(
-                    "kept {name}: edited, and the built-in has changed since; \
-                     run synth custom in a terminal to choose"
-                ),
-                (CopyOutcome::Overwritten, _) => {
-                    format!("overwrote {name} with the new default")
-                }
-                (CopyOutcome::Current, _) | (CopyOutcome::Behind, true) => continue,
-            };
-            out += &line;
-            out.push('\n');
+            out += &luarc.file_line();
         }
         out
     }

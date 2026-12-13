@@ -176,6 +176,11 @@ fn ps_quote(text: &str) -> String {
     text.replace('\'', "''")
 }
 
+/// `dir` as the user would type it, from this process's HOME.
+pub fn tilde(dir: &Path) -> String {
+    location(dir, absolute(HOME).as_deref(), cfg!(windows))
+}
+
 /// `dir` as the user would type it, with `~` on Unix.
 fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
     match home.filter(|_| !windows).map(|home| dir.strip_prefix(home)) {

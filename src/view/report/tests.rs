@@ -61,48 +61,45 @@ fn update_outcomes() {
 }
 
 #[test]
-fn custom_lists_what_changed() {
-    let copy = |name, outcome, asked| BuiltinCopy {
-        name,
-        outcome,
-        asked,
-    };
+fn custom_lists_each_file_under_the_folder() {
+    use crate::script::builtins::Wrote;
+    let mut files = vec![
+        FileChange::added("lick.lua".into()),
+        FileChange::added("devices/keys.lua".into()),
+    ];
+    files.extend(FileChange::builtins(&[
+        ("synth.input.connect", Wrote::Written),
+        ("synth.input.keyboard", Wrote::Refreshed),
+        ("synth", Wrote::Current),
+        ("synth.lfo", Wrote::Kept),
+        ("README.md", Wrote::KeptBehind),
+    ]));
     let custom = Custom {
-        path: "/c".into(),
-        starters: vec!["lick.lua".into()],
-        devices: vec!["devices/keys.lua".into()],
-        luarc: Some(Luarc::Wrote {
-            path: "/c/.luarc.json".into(),
+        path: "/h/.local/share/synth/custom".into(),
+        location: "~/.local/share/synth/custom".into(),
+        files,
+        luarc: Some(Luarc::Added {
+            path: "/h/.local/share/synth/custom/.luarc.json".into(),
+            folder: "/h/.local/share/synth/meta".into(),
         }),
-        builtins: vec![
-            copy("synth.wave", CopyOutcome::Written, false),
-            copy("synth.osc", CopyOutcome::Refreshed, false),
-            copy("synth", CopyOutcome::Current, false),
-            copy("synth.lfo", CopyOutcome::Kept, false),
-            copy("synth.slope", CopyOutcome::Behind, false),
-            copy("synth.input", CopyOutcome::Behind, true),
-            copy("synth.output", CopyOutcome::Overwritten, true),
-            copy("synth.scene", CopyOutcome::Kept, true),
-        ],
     };
     let (pretty, json, toml) = formats(&custom);
     assert_eq!(
         pretty,
-        "wrote lick.lua\n\
-         added devices/keys.lua\n\
-         wrote /c/.luarc.json\n\
-         wrote synth.wave\n\
-         refreshed synth.osc to the current built-in\n\
-         kept synth.lfo: edited\n\
-         kept synth.slope: edited, and the built-in has changed since; \
-         run synth custom in a terminal to choose\n\
-         overwrote synth.output with the new default\n\
-         kept synth.scene\n"
+        "~/.local/share/synth/custom\n\
+         \x20 added    lick.lua\n\
+         \x20 added    devices/keys.lua\n\
+         \x20 added    synth/input/connect.lua\n\
+         \x20 updated  synth/input/keyboard.lua\n\
+         \x20 kept     synth/lfo.lua\n\
+         \x20 behind   README.md\n\
+         \x20 updated  .luarc.json\n"
     );
-    assert_eq!(json["luarc"]["action"], "wrote");
-    assert_eq!(json["builtins"][4]["outcome"], "behind");
-    assert!(json["builtins"][4].get("asked").is_none());
-    assert_eq!(toml["builtins"].as_array().unwrap().len(), 8);
+    assert_eq!(json["files"][2]["path"], "synth/input/connect.lua");
+    assert_eq!(json["files"][3]["action"], "updated");
+    assert!(json["files"][2].get("builtin").is_none());
+    assert_eq!(json["luarc"]["action"], "added");
+    assert_eq!(toml["files"].as_array().unwrap().len(), 6);
 }
 
 #[test]
