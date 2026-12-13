@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#MISE description="write a config.lua at target/scene/config whose custom folder is this repo's lua/custom"
+#MISE hide=true
+
+# The user's own config is left alone: test:example and play point
+# XDG_CONFIG_HOME here, so the starter scene finds the starters it uses.
+
+fail() {
+  echo "::error title=scene:config::$*"
+  exit 1
+}
+
+dir="$PWD/target/scene/config/synth"
+if ! mkdir -p "$dir"; then
+  fail "cannot make $dir"
+fi
+if ! version=$(yq -p toml -r '.package.version' Cargo.toml); then
+  fail "cannot read the version from Cargo.toml"
+fi
+if ! printf 'return {\n\tversion = "%s",\n\tcustom_dir = "%s",\n}\n' \
+  "$version" "$PWD/lua/custom" >"$dir/config.lua"; then
+  fail "cannot write $dir/config.lua"
+fi

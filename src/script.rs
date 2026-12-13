@@ -15,6 +15,7 @@ mod filter;
 mod keymap;
 mod midi;
 mod sandbox;
+pub mod scenes;
 mod schema;
 pub mod starters;
 mod structure;

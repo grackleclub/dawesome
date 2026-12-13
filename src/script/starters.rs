@@ -36,6 +36,9 @@ const STARTERS: [(&str, &str, &str); 5] = [
     ),
 ];
 
+/// The starter scene, written to the folder's root.
+const SCENE: (&str, &str) = ("lick.lua", include_str!("../../lua/custom/lick.lua"));
+
 fn has_lua(dir: &Path) -> bool {
     fs::read_dir(dir).is_ok_and(|entries| {
         entries
@@ -46,7 +49,8 @@ fn has_lua(dir: &Path) -> bool {
 
 /// Creates each kind folder under `custom` and writes its starter into
 /// those holding no Lua yet, so an older starter such as `example.lua`
-/// stays the user's own. Returns what it wrote, as `kind/file.lua`.
+/// stays the user's own, and the starter scene into a root holding no
+/// scene. Returns what it wrote, as `kind/file.lua` or `file.lua`.
 pub fn write(custom: &Path) -> Result<Vec<String>, Error> {
     let mut wrote = Vec::new();
     for (kind, file, source) in STARTERS {
@@ -58,6 +62,12 @@ pub fn write(custom: &Path) -> Result<Vec<String>, Error> {
         let path = dir.join(file);
         fs::write(&path, source).map_err(|error| Error::io("write", &path, error))?;
         wrote.push(format!("{kind}/{file}"));
+    }
+    let (file, source) = SCENE;
+    if super::scenes::names(custom)?.is_empty() {
+        let path = custom.join(file);
+        fs::write(&path, source).map_err(|error| Error::io("write", &path, error))?;
+        wrote.push(file.to_string());
     }
     Ok(wrote)
 }

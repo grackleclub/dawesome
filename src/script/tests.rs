@@ -1063,10 +1063,16 @@ fn a_curve_is_baked_once_whatever_its_length_or_rate() {
 // the only thing worth asserting about a file the author tunes by ear is
 // that it still loads without warnings
 #[test]
-fn the_shipped_example_loads_clean() {
-    let scene = load(Path::new("lua/example.lua"), 48000, None, warn()).unwrap();
+fn the_starter_scene_loads_clean() {
+    let scene = load(
+        Path::new("lua/custom/lick.lua"),
+        48000,
+        Some(Path::new("lua/custom")),
+        warn(),
+    )
+    .unwrap();
 
-    assert!(scene.bpm > 0.0, "example should be a sequence");
+    assert!(scene.bpm > 0.0, "the starter scene should be a sequence");
     assert!(!scene.reports.is_empty());
     assert!(!scene.timeline.events.is_empty());
     for (name, report) in &scene.reports {

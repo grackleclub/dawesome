@@ -178,6 +178,17 @@ pub enum Error {
     #[error(transparent)]
     Freqs(#[from] crate::spec::FreqsError),
 
+    #[error(
+        "no file {name}, and no scene {name} in {}; have {}",
+        custom.display(),
+        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
+    )]
+    NoScene {
+        name: String,
+        custom: std::path::PathBuf,
+        have: Vec<String>,
+    },
+
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {

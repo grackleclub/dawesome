@@ -1,6 +1,14 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`.
+Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A root with no scene gets the starter scene `lick.lua`.
+
+A scene at the root plays by name:
+
+```sh
+synth play lick    # lick.lua here; a file of that name in the current folder wins
+synth tui lick
+synth check lick
+```
 
 | folder | holds |
 | --- | --- |

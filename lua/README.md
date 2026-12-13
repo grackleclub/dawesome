@@ -24,7 +24,6 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | `synth.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`default.lua`](./default.lua) | the scene played when no file is given |
-| [`example.lua`](./example.lua) | test validator and example |
 | [`loading.lua`](./loading.lua) | the custom file now loading, so its instrument is labelled by file name |
 | [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; `synth config` builds its LuaLS defs and file from them |
 | [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth config` |

@@ -35,7 +35,7 @@ fn colour_adds_escapes_around_the_same_text() {
 
 #[test]
 fn a_span_close_reads_as_its_path_and_times() {
-    const CLOSE: &str = r#"{"timestamp":"2026-11-27T21:34:37.832011Z","level":"DEBUG","fields":{"message":"close","time.busy":"1.54ms","time.idle":"27.9µs"},"target":"synth::script::bake","span":{"points":2048,"name":"bake_wave"},"spans":[{"path":"\"lua/example.lua\"","name":"load"},{"sample_rate":48000,"name":"bake_instrument"}]}"#;
+    const CLOSE: &str = r#"{"timestamp":"2026-11-27T21:34:37.832011Z","level":"DEBUG","fields":{"message":"close","time.busy":"1.54ms","time.idle":"27.9µs"},"target":"synth::script::bake","span":{"points":2048,"name":"bake_wave"},"spans":[{"path":"\"lua/custom/lick.lua\"","name":"load"},{"sample_rate":48000,"name":"bake_instrument"}]}"#;
     assert_eq!(
         line(CLOSE, false, WIDE),
         "21:34:37.832 DEBUG load > bake_instrument > bake_wave busy=1.54ms idle=27.9µs"
