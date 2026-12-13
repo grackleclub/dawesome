@@ -385,6 +385,7 @@ fn the_guard_line_runs_in_each_shell() {
         None,
     )
     .line;
+    let _spawning = crate::spawn::spawning();
     let mut ran = 0;
     for shell in ["sh", "dash", "bash", "zsh"] {
         let Ok(found) = Command::new(shell).args(["-c", "exit 0"]).status() else {
@@ -434,6 +435,7 @@ fn the_printed_command_appends_the_line() {
     let home = scratch("printed");
     let dir = home.join(r#"a b/"c"/$x/it's"#);
     let fix = fix(&dir, Shell::Zsh, false, Some(&home), None);
+    let _spawning = crate::spawn::spawning();
     let out = std::process::Command::new("sh")
         .args(["-c", &fix.command])
         .env_clear()

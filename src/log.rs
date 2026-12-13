@@ -293,7 +293,6 @@ fn tail(
 mod socket_tests {
     use super::{listen, pid_path, Socket};
     use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::Shutdown;
     use std::os::unix::net::{UnixDatagram, UnixStream};
     use std::time::{Duration, Instant};
 
@@ -348,9 +347,9 @@ mod socket_tests {
         ours.set_nonblocking(true).unwrap();
         let socket = Socket::default();
         socket.add(ours);
-        // a child another test spawns holds a copy of `theirs` until it
-        // execs; drop closes only our copy, shutdown the connection
-        theirs.shutdown(Shutdown::Both).unwrap();
+        // macOS fails a write only once the peer's last copy is closed
+        let _closing = crate::spawn::closing();
+        drop(theirs);
         (&socket).write_all(line(0).as_bytes()).unwrap();
         assert_eq!(socket.readers(), 0);
     }
