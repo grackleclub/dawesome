@@ -70,7 +70,7 @@ wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "synth check the lick starter scene, with lua/custom as the custom folder; nonzero exit on warnings"
+description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
 depends = ["scene:config"]
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
 run = "cargo build && XDG_CONFIG_HOME=\"$PWD/target/scene/config\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
