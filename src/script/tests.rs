@@ -1294,6 +1294,16 @@ fn the_default_scene_loads_clean() {
     let scene = load_default(48000, None, warn()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
+    // plays from any controller plugged in
+    use crate::spec::{Device, MidiSource};
+    assert_eq!(
+        scene.midi,
+        vec![MidiSource {
+            device: Device::Auto,
+            channel: None,
+            instruments: vec![0],
+        }]
+    );
 }
 
 /// Calls a constructor module, which is a table with `__call`, as Lua would.

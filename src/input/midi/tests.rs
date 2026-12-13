@@ -165,12 +165,20 @@ fn sources_on_one_device_share_one_port() {
 }
 
 #[test]
+fn auto_finding_no_controller_says_nothing() {
+    let only_through = Ok(vec!["Midi Through:Midi Through Port-0 14:0".to_string()]);
+    let plan = Plan::new(only_through, &[source(Device::Auto, None, &[0])]);
+    assert_eq!(plan.ports, vec![]);
+    assert_eq!(plan.statuses(&[]), vec![]);
+}
+
+#[test]
 fn a_device_not_found_opens_nothing_and_says_so() {
     let plan = Plan::new(
         names(),
         &[
             source(named("Launchkey"), None, &[0]),
-            source(Device::Auto, None, &[0]),
+            source(named("KeyStep"), None, &[0]),
         ],
     );
     assert_eq!(plan.ports.len(), 1);
