@@ -131,6 +131,9 @@ fn main() -> ExitCode {
 
 // never to stdout to avoid collisions with the TUI
 const FAULTS: &str = "synth::audio::fault=warn";
+/// What a scene logs, every level, kept in the file only unless RUST_LOG
+/// says otherwise.
+const SCENE: &str = "synth::scene=debug";
 /// Why a synth has no live log, which the file records whatever RUST_LOG.
 const LIVE: &str = "synth::log=warn";
 
@@ -143,6 +146,7 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
     use tracing_subscriber::fmt::writer::MakeWriterExt;
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::Layer;
 
     let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
     let stderr = matches!(
@@ -152,12 +156,20 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
     if matches!(command, Commands::Log) {
         return Ok(None);
     }
-    let filter = match tracing_subscriber::EnvFilter::try_from_default_env() {
-        Ok(env) => env.add_directive(FAULTS.parse().context("fault log directive")?),
-        Err(_) if !streams && !stderr => return Ok(None),
-        Err(_) => tracing_subscriber::EnvFilter::new(FAULTS),
+    let env = std::env::var_os("RUST_LOG").is_some();
+    if !env && !streams && !stderr {
+        return Ok(None);
+    }
+    // one per layer: an EnvFilter is not Clone
+    let filter = |defaults: &str| -> anyhow::Result<tracing_subscriber::EnvFilter> {
+        let filter = match tracing_subscriber::EnvFilter::try_from_default_env() {
+            Ok(env) => env.add_directive(FAULTS.parse().context("fault log directive")?),
+            Err(_) => tracing_subscriber::EnvFilter::new(defaults),
+        };
+        Ok(filter.add_directive(LIVE.parse().context("live log directive")?))
     };
-    let filter = filter.add_directive(LIVE.parse().context("live log directive")?);
+    let file_filter = filter(&format!("{FAULTS},{SCENE}"))?;
+    let stderr_filter = filter(FAULTS)?;
     let file = match log_file(streams) {
         Ok(file) => file,
         Err(e) if std::env::var_os("RUST_LOG").is_none() => {
@@ -176,15 +188,16 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
             .json()
             .with_writer(file.and(socket))
             .with_span_events(FmtSpan::CLOSE)
+            .with_filter(file_filter)
     });
     let stderr = stderr.then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
             .with_span_events(FmtSpan::CLOSE)
+            .with_filter(stderr_filter)
     });
     tracing_subscriber::registry()
-        .with(filter)
         .with(file)
         .with(stderr)
         .init();

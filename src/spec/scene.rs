@@ -21,8 +21,9 @@ pub struct Scene {
     pub filter_report: Option<FilterReport>,
     /// warnings about `freqs`, such as notes tuned above Nyquist
     pub tuning_diagnostics: Vec<Diagnostic>,
-    /// what the scene passed to `print`, in call order
-    pub printed: Vec<Diagnostic>,
+    /// what the scene passed to `print` and `synth.log` at info and above,
+    /// in call order
+    pub logged: Vec<Diagnostic>,
     /// warnings about the scene as a whole, such as too many instruments
     pub diagnostics: Vec<Diagnostic>,
     /// every table a constructor built, by where it sits in the scene
@@ -69,7 +70,7 @@ impl Scene {
             .iter()
             .chain(reports)
             .chain(filter)
-            .chain(&self.printed)
+            .chain(&self.logged)
             .chain(&self.diagnostics)
             .all(|diagnostic| diagnostic.severity() < Severity::Warn)
     }

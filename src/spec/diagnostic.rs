@@ -11,26 +11,42 @@ pub enum DiagnosticKind {
     Range,
     /// a field set where it has no effect
     Unused,
-    /// what a scene passed to `print`
-    Print,
+    /// what a scene passed to `synth.log` at this severity
+    Log(Severity),
     /// a scene built in a way that is likely a mistake, such as a new
     /// instrument per note
     Build,
 }
 
-/// How serious a diagnostic is. Only [`DiagnosticKind::severity`] decides.
+/// How serious a diagnostic or log event is: one scale for tracing,
+/// diagnostics, and `synth.log`. Only [`DiagnosticKind::severity`] decides
+/// a diagnostic's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum Severity {
+    Debug,
     Info,
     Warn,
+    Error,
 }
 
 impl Severity {
     pub fn label(self) -> &'static str {
         match self {
+            Self::Debug => "debug",
             Self::Info => "info",
             Self::Warn => "warn",
+            Self::Error => "error",
+        }
+    }
+
+    /// The OpenTelemetry `SeverityNumber`: the first of each level's range.
+    pub fn otel(self) -> u8 {
+        match self {
+            Self::Debug => 5,
+            Self::Info => 9,
+            Self::Warn => 13,
+            Self::Error => 17,
         }
     }
 }
@@ -41,7 +57,7 @@ impl DiagnosticKind {
             Self::Shape => "shape",
             Self::Range => "range",
             Self::Unused => "unused",
-            Self::Print => "print",
+            Self::Log(_) => "log",
             Self::Build => "build",
         }
     }
@@ -49,7 +65,7 @@ impl DiagnosticKind {
     pub fn severity(self) -> Severity {
         match self {
             Self::Shape | Self::Range | Self::Unused | Self::Build => Severity::Warn,
-            Self::Print => Severity::Info,
+            Self::Log(severity) => severity,
         }
     }
 }

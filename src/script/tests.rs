@@ -1600,6 +1600,19 @@ fn every_rejected_scene_fails_with_its_expected_error() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
+#[test]
+fn severities_map_to_the_first_otel_number_of_their_range() {
+    use crate::spec::Severity;
+    let numbers = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ]
+    .map(Severity::otel);
+    assert_eq!(numbers, [5, 9, 13, 17]);
+}
+
 /// Every scene in `tests/lua/warn/` loads with exactly the diagnostics its
 /// first lines list, one `-- expect: <kind> <line> <message>` each. `<line>`
 /// is `-` for a diagnostic with no line, and `\t` in a message is a tab.
@@ -1638,7 +1651,7 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
             .iter()
             .chain(reports)
             .chain(filter)
-            .chain(&scene.printed)
+            .chain(&scene.logged)
             .chain(&scene.diagnostics)
             .collect();
         let prefix = format!("{name}:");

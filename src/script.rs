@@ -13,6 +13,7 @@ mod error;
 mod feed;
 mod filter;
 mod keymap;
+mod log;
 mod midi;
 mod sandbox;
 pub mod scenes;
@@ -138,6 +139,7 @@ fn lua_register(
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
     loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
+    loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
 
@@ -239,6 +241,8 @@ mod module {
     pub(super) const SITE: &str = "synth.site";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const CUSTOM: &str = "synth.custom";
+    /// a Rust table, set straight into `package.loaded`
+    pub(super) const LOG: &str = "synth.log";
 }
 
 mod field {
@@ -615,7 +619,7 @@ fn load_in(
         filter,
         filter_report,
         tuning_diagnostics,
-        printed: sandbox::printed(&lua),
+        logged: log::logged(&lua),
         diagnostics,
         structure,
     };

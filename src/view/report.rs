@@ -262,13 +262,13 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
         .tuning_diagnostics
         .iter()
         .chain(&scene.diagnostics)
-        .chain(&scene.printed);
+        .chain(&scene.logged);
     for diagnostic in scene_wide {
         println!("  {}  {diagnostic}", diagnostic.severity().label());
     }
     if !(scene.tuning_diagnostics.is_empty()
         && scene.diagnostics.is_empty()
-        && scene.printed.is_empty())
+        && scene.logged.is_empty())
     {
         println!();
     }

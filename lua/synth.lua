@@ -15,7 +15,18 @@ local synth = {
 	wave = require("synth.wave"),
 	-- built by Rust, which knows where the custom folder is
 	custom = require("synth.custom") --[[@as synth.custom]],
+	log = require("synth.log") --[[@as synth.log]],
 }
+
+-- What a scene reports while it builds, with optional fields:
+-- `synth.log.info("cutoff", { hz = 800 })`. Every level goes to the log;
+-- `info` and above also show in `synth check`, which `warn` and `error`
+-- fail. `print` is `info`.
+---@class synth.log
+---@field debug fun(message: string, fields?: table<string, any>)
+---@field info fun(message: string, fields?: table<string, any>)
+---@field warn fun(message: string, fields?: table<string, any>)
+---@field error fun(message: string, fields?: table<string, any>)
 
 -- Every file in the custom folder by kind, as `synth.custom.instruments.pluck`.
 -- A name with no file is an error listing the names there are. Each kind's

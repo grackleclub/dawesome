@@ -16,6 +16,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`builtins.rs`](./builtins.rs) | editable copies of the built-in modules |
 | [`starters.rs`](./starters.rs) | one starter file per custom kind |
 | [`custom.rs`](./custom.rs) | `synth.custom`: the custom folder's files as values |
+| [`log.rs`](./log.rs) | `synth.log` and `print`: log events, and diagnostics at info and above |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid
