@@ -276,7 +276,7 @@ mod field {
     // what constructors stamp on the metatable of the table they return
     pub(super) const STAMP_KIND: &str = "kind";
     pub(super) const STAMP_AT: &str = "at";
-    /// what `source:connect` routed a note source to
+    /// the instruments `source:connect` routed a note source to
     pub(super) const STAMP_CONNECTED: &str = "connected";
     pub(super) const CUTOFF: &str = "cutoff";
     pub(super) const CUTOFF_MOD: &str = "cutoff_mod";

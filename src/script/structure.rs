@@ -32,8 +32,8 @@ pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.at))
 }
 
-/// What `source:connect` routed this table's notes to, in order. Kept on the
-/// metatable, so `pairs` never sees it.
+/// The instruments `source:connect` routed this table's notes to, in order.
+/// Kept on the metatable, so `pairs` never sees it.
 pub(super) fn connected(table: &mlua::Table) -> Result<Vec<mlua::Table>, Error> {
     let Some(meta) = table.metatable() else {
         return Ok(Vec::new());

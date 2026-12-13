@@ -5,8 +5,7 @@ local input = {
 	keyboard = require("synth.input.keyboard"),
 }
 
--- What a scene's `input` lists: a value that makes notes and sends them to
--- the instruments it is connected to.
+-- A scene's `input` entry: a note source, such as the keyboard.
 ---@alias synth.Source synth.Keyboard
 
 return input
