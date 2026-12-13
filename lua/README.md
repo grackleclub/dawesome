@@ -16,15 +16,15 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`instrument.lua`](./instrument.lua) | default instrument |
 | [`input.lua`](./input.lua) | `synth.input`: every input device, under a scene's `input` field |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI |
-| [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input, a constant `config.lua` chooses by |
+| [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input |
 | [`output.lua`](./output.lua) | `synth.output`: every medium synth writes |
-| [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: what the device plays, a constant `config.lua` chooses by |
+| [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: hardware device output |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | sequencer blocks composed with chains |
 | [`default.lua`](./default.lua) | what plays when no file is given |
 | [`example.lua`](./example.lua) | test validator and example |
 | [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; from which `synth config` builds LuaLS defs and file |
-| [`config/migrations.lua`](./config/migrations.lua) | options and values renamed, by release; an older file is carried through them when loaded, and when `synth config` rebuilds it |
+| [`config/migrations.lua`](./config/migrations.lua) | options and values renamed, by release; applied to an older file when loaded or rebuilt |
 | [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
 
 ## terms
@@ -32,5 +32,5 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | term | type | definition |
 | ---  | ---  | ---        |
 | cycle | `[]f32` | one wavetable waveform, baked `TABLE_SIZE` points long; `waveforms` gives one cycle each |
-| constant | table | one of a fixed set of choices, a value on `synth` known by identity, never a string: `stream = synth.output.audio` |
+| constant | table | a fixed choice: a value on `synth`, never a string: `stream = synth.output.audio` |
 | `repeats` | | what a sequence does: its note events play again; a clip loops instead |

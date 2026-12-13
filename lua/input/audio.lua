@@ -1,5 +1,4 @@
--- `input.audio`: hardware device input. A fixed choice, as
--- `config.lua`'s `tui.source.stream` takes it; synth knows it by identity.
+-- `input.audio`: hardware device input.
 ---@class synth.input.audio
 local audio = setmetatable({}, { constant = "synth.input.audio" })
 
