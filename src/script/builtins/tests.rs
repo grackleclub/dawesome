@@ -1,9 +1,9 @@
 use super::*;
+use crate::script::tests::TempDir;
 
 /// An empty custom folder for one test.
-fn custom(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-builtins-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+fn custom(test: &str) -> TempDir {
+    let dir = TempDir::new(&format!("builtins-{test}"));
     fs::create_dir_all(&dir).unwrap();
     dir
 }

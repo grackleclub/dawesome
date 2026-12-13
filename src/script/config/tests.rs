@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::tests::TempDir;
 
 /// `path`, a Unix-style absolute path, made absolute on the test host:
 /// Windows needs a drive, so `/h` becomes `C:/h` there.
@@ -668,10 +669,9 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
 }
 
-/// An empty folder for one test, under the system's temporary directory.
-fn scratch(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-config-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+/// An empty folder for one test.
+fn scratch(test: &str) -> TempDir {
+    let dir = TempDir::new(&format!("config-{test}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }
@@ -699,7 +699,8 @@ fn the_definitions_install_to_the_data_dir() {
 
 /// `.luarc.json` holding `source`, or none, against the folder `/d/meta`.
 fn luarc_of(test: &str, source: Option<&str>) -> Luarc {
-    let path = scratch(test).join(".luarc.json");
+    let dir = scratch(test);
+    let path = dir.join(".luarc.json");
     if let Some(source) = source {
         std::fs::write(&path, source).unwrap();
     }
@@ -765,7 +766,8 @@ fn a_luarc_naming_the_folder_is_left() {
 
 #[test]
 fn a_luarc_that_is_not_settings_is_an_error() {
-    let path = scratch("luarc-bad").join(".luarc.json");
+    let dir = scratch("luarc-bad");
+    let path = dir.join(".luarc.json");
     for source in ["{", "[]", r#"{"workspace.library": "/x"}"#] {
         std::fs::write(&path, source).unwrap();
         let error = luarc(&path, &abs("/d/meta")).unwrap_err();

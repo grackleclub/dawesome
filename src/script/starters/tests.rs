@@ -1,9 +1,8 @@
 use super::*;
+use crate::script::tests::TempDir;
 
-fn custom(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-starters-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    dir
+fn custom(test: &str) -> TempDir {
+    TempDir::new(&format!("starters-{test}"))
 }
 
 #[test]
