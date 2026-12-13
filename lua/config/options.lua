@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.23.0", "string", "the release that last changed this file" },
+	{ "version", "0.24.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
