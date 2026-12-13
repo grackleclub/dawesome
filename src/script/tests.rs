@@ -1665,7 +1665,7 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
                 format!(
                     "{} {line} {}",
                     format!("{:?}", d.kind).to_lowercase(),
-                    d.message
+                    d.text()
                 )
             })
             .collect();

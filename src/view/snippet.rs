@@ -7,7 +7,7 @@ use std::io::IsTerminal;
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme, LabeledSpan, NamedSource};
 
 use crate::script::{self, At};
-use crate::spec::{self, Scene, Severity};
+use crate::spec::{self, DiagnosticKind, Scene, Severity};
 
 /// `error` drawn for stderr.
 pub fn error(error: &script::Error) -> String {
@@ -16,6 +16,7 @@ pub fn error(error: &script::Error) -> String {
         error.to_string(),
         miette::Severity::Error,
         error.at(),
+        MADE,
     );
     draw(&shown, color())
 }
@@ -50,8 +51,8 @@ pub fn warnings(scene: &Scene) -> String {
 /// `diagnostic`, led by what it is `about`, such as an instrument's label.
 fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -> String {
     let message = match about {
-        Some(about) => format!("{about}: {}", diagnostic.message),
-        None => diagnostic.message.clone(),
+        Some(about) => format!("{about}: {}", diagnostic.text()),
+        None => diagnostic.text(),
     };
     let severity = match diagnostic.severity() {
         Severity::Debug | Severity::Info => miette::Severity::Advice,
@@ -59,10 +60,17 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
         Severity::Error => miette::Severity::Error,
     };
     let at = diagnostic.at.as_deref().map(At::parse);
-    let mut shown = Shown::new(diagnostic, message, severity, at.as_ref());
+    let label = match diagnostic.kind {
+        DiagnosticKind::Log(_) => "logged here",
+        _ => MADE,
+    };
+    let mut shown = Shown::new(diagnostic, message, severity, at.as_ref(), label);
     shown.code = Some(diagnostic.kind.label());
     draw(&shown, color)
 }
+
+/// What the line an error or warning names did.
+const MADE: &str = "made here";
 
 /// Escape codes only for a terminal, and never under `NO_COLOR`.
 fn color() -> bool {
@@ -97,6 +105,7 @@ impl<'a> Shown<'a> {
         message: String,
         severity: miette::Severity,
         at: Option<&At>,
+        label: &'static str,
     ) -> Self {
         let mut shown = Self {
             inner,
@@ -113,7 +122,7 @@ impl<'a> Shown<'a> {
             return shown;
         };
         if let Some((start, len)) = span(&text, line) {
-            shown.label = Some(LabeledSpan::at(start..start + len, "made here"));
+            shown.label = Some(LabeledSpan::at(start..start + len, label));
             shown.source = Some(NamedSource::new(&at.file, text));
         }
         shown

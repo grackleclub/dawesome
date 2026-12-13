@@ -73,7 +73,7 @@ fn print_and_every_log_level_reach_the_log() {
                 "{} {} {}",
                 d.severity().label(),
                 d.at.as_deref().unwrap(),
-                d.message
+                d.text()
             )
         })
         .collect();
@@ -87,6 +87,14 @@ fn print_and_every_log_level_reach_the_log() {
                 r#"error {} no tuning for this key key=61 name="C#""#,
                 at(10)
             ),
+        ]
+    );
+    let fields = &scene.logged[3].fields;
+    assert_eq!(
+        *fields,
+        [
+            ("key".to_string(), serde_json::json!(61)),
+            ("name".to_string(), serde_json::json!("C#")),
         ]
     );
     assert!(!scene.clean());
