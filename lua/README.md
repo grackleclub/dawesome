@@ -36,4 +36,4 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | ---  | ---  | ---        |
 | cycle | `[]f32` | one wavetable waveform, baked `TABLE_SIZE` points long; `waveforms` gives one cycle each |
 | constant | table | a fixed choice: a value on `synth`, never a string: `stream = synth.output.audio` |
-| `repeats` | | what a sequence does: its note events play again; a clip loops instead |
+| `repeats` | | a sequence's note events play again; a clip loops instead |
