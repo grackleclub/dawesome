@@ -43,7 +43,7 @@ fn no_answer_keeps_the_copy() {
 
 fn confirmed(answers: &str) -> (bool, String) {
     let mut output = Vec::new();
-    let yes = confirm(REBUILD, &mut answers.as_bytes(), &mut output).unwrap();
+    let yes = confirm(REBUILD, false, &mut answers.as_bytes(), &mut output).unwrap();
     (yes, String::from_utf8(output).unwrap())
 }
 
@@ -80,4 +80,41 @@ fn purge_names_each_folder() {
         question,
         "  /c/synth\n  /d/synth\nRemove these folders and everything in them? [y/N]"
     );
+}
+
+fn uninstalled(answers: &str) -> (Uninstall, String) {
+    let mut output = Vec::new();
+    let what = uninstall(
+        &[Path::new("/d/synth")],
+        &mut answers.as_bytes(),
+        &mut output,
+    )
+    .unwrap();
+    (what, String::from_utf8(output).unwrap())
+}
+
+#[test]
+fn uninstall_purges_on_yes() {
+    let (what, output) = uninstalled("y\n");
+    assert_eq!(what, Uninstall::Purge);
+    assert!(!output.contains(KEEP_FOLDERS), "{output}");
+}
+
+#[test]
+fn uninstall_declined_then_yes_or_enter_removes_the_binary_alone() {
+    for answers in ["n\ny\n", "n\n\n", "\n\n"] {
+        let (what, output) = uninstalled(answers);
+        assert_eq!(what, Uninstall::Binary, "{answers:?}");
+        assert!(
+            output.contains("Custom files will not be purged.\nContinue to remove binary? [Y/n] "),
+            "{output}"
+        );
+    }
+}
+
+#[test]
+fn uninstall_declined_twice_removes_nothing() {
+    for answers in ["n\nn\n", "n\n"] {
+        assert_eq!(uninstalled(answers).0, Uninstall::Nothing, "{answers:?}");
+    }
 }

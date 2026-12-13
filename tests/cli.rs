@@ -84,8 +84,8 @@ fn install_then_uninstall() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// `uninstall --purge` keeps synth's folders when no one can answer, and
-/// removes each one with `--yes`. Every folder is under a fake HOME.
+/// `uninstall --purge` removes nothing when no one can answer, and the
+/// binary and each folder with `--yes`. Every folder is under a fake HOME.
 #[test]
 fn uninstall_purge() {
     let root = std::env::temp_dir().join(format!("synth-cli-purge-{}", std::process::id()));
@@ -121,7 +121,6 @@ fn uninstall_purge() {
             "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
-        assert!(!exe.exists(), "{args:?} removes the binary");
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
@@ -130,10 +129,12 @@ fn uninstall_purge() {
         std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
     }
     let kept = run(&["uninstall", "--purge"]);
-    assert!(kept.contains("pass --yes"), "{kept}");
+    assert!(kept.contains("nothing removed"), "{kept}");
+    assert!(exe.exists(), "no terminal keeps the binary");
     assert!(folders[..3].iter().all(|folder| folder.exists()));
 
     let purged = run(&["uninstall", "--purge", "--yes"]);
+    assert!(!exe.exists());
     for folder in &folders[..3] {
         assert!(!folder.exists());
         assert!(

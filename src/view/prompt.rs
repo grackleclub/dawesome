@@ -82,10 +82,40 @@ pub fn purge(folders: &[impl AsRef<Path>]) -> String {
     format!("{list}Remove these folders and everything in them? [y/N]")
 }
 
-/// Asks `question` until answered y or n. Enter alone, or the end of
-/// input, is no.
+/// What `synth uninstall --purge` asks once the purge is declined.
+pub const KEEP_FOLDERS: &str = "Custom files will not be purged.\nContinue to remove binary? [Y/n]";
+
+/// What `synth uninstall --purge` removes, by the user's answers.
+#[derive(Debug, PartialEq)]
+pub enum Uninstall {
+    /// the binary, its PATH line, and the folders
+    Purge,
+    /// the binary and its PATH line; every folder stays
+    Binary,
+    Nothing,
+}
+
+/// Asks whether to remove `folders`, and when not, whether to remove the
+/// binary alone.
+pub fn uninstall(
+    folders: &[impl AsRef<Path>],
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> io::Result<Uninstall> {
+    if confirm(&purge(folders), false, input, output)? {
+        return Ok(Uninstall::Purge);
+    }
+    Ok(match confirm(KEEP_FOLDERS, true, input, output)? {
+        true => Uninstall::Binary,
+        false => Uninstall::Nothing,
+    })
+}
+
+/// Asks `question` until answered y or n. Enter alone is `default`; the
+/// end of input is no.
 pub fn confirm(
     question: &str,
+    default: bool,
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> io::Result<bool> {
@@ -98,8 +128,9 @@ pub fn confirm(
             return Ok(false);
         }
         match answer.trim().to_ascii_lowercase().as_str() {
+            "" => return Ok(default),
             "y" | "yes" => return Ok(true),
-            "" | "n" | "no" => return Ok(false),
+            "n" | "no" => return Ok(false),
             _ => writeln!(output, "answer y or n")?,
         }
     }
