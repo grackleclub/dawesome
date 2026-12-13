@@ -2,16 +2,19 @@
 //! `render` is what the callback executes and must never allocate, lock,
 //! or block; `device` is the cpal boundary that does all three at setup.
 //! Both play [`crate::spec`] data, which `script` bakes.
+//!
+//! The device's streams: [`crate::output::audio`] and
+//! [`crate::input::audio`].
 
-mod device;
+pub(crate) mod device;
 mod fault;
 mod fx;
-mod render;
-mod timing;
+pub(crate) mod render;
+pub(crate) mod timing;
 
-pub use device::{open, stream, Error, Output, Snapshot, Stats, Stream};
+pub use device::{Error, Snapshot, Stats, Stream};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
-pub use render::{output_tee, Feed, OutputTee, Player};
+pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};
 
 /// The callback's render step, for `benches/` only: a bench links the

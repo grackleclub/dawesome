@@ -89,10 +89,10 @@ fn the_latest_fault_shows_beside_its_count() {
         errors: 1,
         ..Snapshot::default()
     };
-    let underrun = Fault::Stream(crate::audio::StreamKind::Underrun);
+    let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
     let line = status(&snap, Some(underrun), None, 60, &config).to_string();
     assert!(
-        line.starts_with("errors 1 (last: underrun)  overruns 0  "),
+        line.starts_with("errors 1 (last: output.audio: underrun)  overruns 0  "),
         "{line}"
     );
     let line = status(&snap, None, None, 60, &config).to_string();
@@ -106,7 +106,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
         output_tee_dropped: 3,
         ..Snapshot::default()
     };
-    let tee = Fault::TeeDropped { frames: 3 };
+    let tee = Fault::OutputAudioTeeDropped { frames: 3 };
     let line = status(&snap, Some(tee), None, 60, &config);
     let span = |name: &str| {
         line.spans
@@ -117,7 +117,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
     };
     assert_eq!(
         span("tee dropped").content,
-        "tee dropped 3 (last: output tee dropped 3 frames)  "
+        "tee dropped 3 (last: output.audio tee dropped 3 frames)  "
     );
     assert_eq!(span("tee dropped").style, Style::new().fg(Color::Yellow));
     assert_eq!(span("input errors").content, "input errors 0  ");
@@ -148,6 +148,32 @@ fn ctrl_c_ends_the_read_loop() {
 #[test]
 fn a_key_no_binding_names_is_dropped() {
     assert_eq!(stroke(KeyEvent::from(KeyCode::F(1))), None);
+}
+
+#[test]
+fn a_level_meter_names_a_stream_that_is_not_open() {
+    let meter = Meter::new(Duration::ZERO, Duration::from_millis(1));
+    assert_eq!(level_label("input.audio", None, -60.0), "input.audio none");
+    assert_eq!(
+        level_label("input.audio", Some(&meter), -60.0),
+        "input.audio    -∞ dB  hold    -∞ dB"
+    );
+}
+
+#[test]
+fn input_audio_tee_drops_count_with_the_outputs() {
+    let config = crate::script::config_defaults().tui;
+    let snap = Snapshot {
+        output_tee_dropped: 1,
+        input_audio_tee_dropped: 2,
+        ..Snapshot::default()
+    };
+    let tee = Fault::InputAudioTeeDropped { frames: 2 };
+    let line = status(&snap, Some(tee), None, 60, &config).to_string();
+    assert!(
+        line.contains("tee dropped 3 (last: input.audio tee dropped 2 frames)"),
+        "{line}"
+    );
 }
 
 fn keymap() -> Keymap {

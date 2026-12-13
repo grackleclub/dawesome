@@ -10,7 +10,7 @@ use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
 use synth::session::Session;
-use synth::{audio, install, release, script, terminal, update, view};
+use synth::{audio, install, output, release, script, terminal, update, view};
 
 /// synth | rust+luaJIT terminal synthesizer
 #[derive(Parser)]
@@ -322,13 +322,18 @@ fn gating() -> Gating {
 fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
     let path = script::config_path()
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
+    // a file from a newer synth is left as it is, not opened or rebuilt
+    let outdated = match script::config_outdated() {
+        Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
+        outdated => outdated.is_ok_and(|outdated| outdated),
+    };
     if !path.exists() {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
         }
         std::fs::write(&path, script::config_template()?)
             .with_context(|| format!("write {}", path.display()))?;
-    } else if script::config_outdated().is_ok_and(|outdated| outdated) {
+    } else if outdated {
         println!("{}", view::report::OUTDATED);
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&path)
@@ -589,7 +594,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
 }
 
 fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<()> {
-    let output = audio::open(config.buffer_frames)?;
+    let output = output::audio::open(config.buffer_frames)?;
     let (sample_rate, channels) = (output.sample_rate, output.channels);
 
     let scene = script::load(path, sample_rate, config.custom_dir.as_deref())?;
@@ -612,7 +617,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
 
     let stats = Arc::new(audio::Stats::default());
     let mut faults = audio::Faults::new(config.tui.faults);
-    let _stream = audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
+    let _stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
 
     // stdout carries only data, so these lines never mix into a pipe
     eprintln!("{notes} events · {seconds:.1}s · {sample_rate} Hz · {channels} ch");
