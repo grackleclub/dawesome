@@ -229,8 +229,10 @@ fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
 #[test]
 fn a_file_from_a_newer_synth_is_not_rebuilt() {
     assert!(matches!(
-        rebuild_for(NEWER, "test", &unix(None, None)),
-        Err(Error::ConfigNewer { .. })
+        rebuild_for(NEWER, "test", &unix(None, None))
+            .as_ref()
+            .map_err(Error::kind),
+        Err(ErrorKind::ConfigNewer { .. })
     ));
 }
 
@@ -247,7 +249,7 @@ fn an_older_file_still_migrates() {
 fn a_bad_version_is_named() {
     let error = user("return { version = '1.2' }").unwrap_err();
     assert!(
-        matches!(&error, Error::ConfigVersion { name, version } if name == "test" && version == "1.2"),
+        matches!(error.kind(), ErrorKind::ConfigVersion { name, version } if name == "test" && version == "1.2"),
         "{error}"
     );
     let error = user("return { version = 1 }").unwrap_err();
@@ -489,11 +491,14 @@ fn userprofile_stands_in_for_home_only_on_windows() {
 fn a_relative_custom_folder_is_named() {
     let error = custom_dir("music", &unix(None, Some("/h"))).unwrap_err();
     assert!(
-        matches!(&error, Error::CustomDirRelative { setting } if setting == "music"),
+        matches!(error.kind(), ErrorKind::CustomDirRelative { setting } if setting == "music"),
         "{error}"
     );
     let error = custom_dir("~/music", &unix(None, None)).unwrap_err();
-    assert!(matches!(error, Error::CustomDirNoHome), "{error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::CustomDirNoHome),
+        "{error}"
+    );
 }
 
 #[test]
@@ -627,12 +632,13 @@ fn a_bad_value_is_named() {
 fn a_config_that_does_not_run_is_matched_by_variant() {
     let error = user("return {").unwrap_err();
     assert!(
-        matches!(&error, Error::Run { name, .. } if name == "test"),
+        matches!(error.kind(), ErrorKind::Run { name, .. } if name == "test"),
         "{error}"
     );
     let error = user("return 256").unwrap_err();
     assert!(
-        matches!(&error, Error::ReturnNotATable { what, got: "integer" } if what == "test"),
+        matches!(error.kind(), ErrorKind::ReturnNotATable { got: "integer" })
+            && error.path() == [PathSegment::Field("test".to_string())],
         "{error}"
     );
 }
@@ -773,7 +779,10 @@ fn a_luarc_that_is_not_settings_is_an_error() {
         std::fs::write(&path, source).unwrap();
         let error = luarc(&path, &abs("/d/meta")).unwrap_err();
         assert!(
-            matches!(error, Error::Json { .. } | Error::Luarc { .. }),
+            matches!(
+                error.kind(),
+                ErrorKind::Json { .. } | ErrorKind::Luarc { .. }
+            ),
             "{source}: {error}"
         );
     }

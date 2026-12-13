@@ -6,7 +6,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | --- | --- |
 | [`structure.rs`](./structure.rs) | walks constructor stamps; kinds, cycles, paths |
 | [`schema.rs`](./schema.rs) | what values are valid, declared once |
-| [`error.rs`](./error.rs) | `Error`: why a scene failed, by variant |
+| [`error.rs`](./error.rs) | `Error`: why a scene failed (`kind`) and where (`path`, `at`) |
 | [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `synth` as a global, every other global strict |
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |

@@ -2,7 +2,7 @@
 
 use crate::audio::Snapshot;
 use crate::input::keyboard::Gating;
-use crate::spec::{Config, Scene};
+use crate::spec::{Config, Diagnostic, Scene, Severity};
 
 use super::table;
 
@@ -234,7 +234,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             ],
         );
 
-        for diagnostic in &report.diagnostics {
+        for diagnostic in quiet(&report.diagnostics) {
             println!("  {}  {name}: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -252,7 +252,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             rows.push(("gain", format!("{gain:+.1} dB")));
         }
         table::pairs("filter  (summed output)", &rows, true);
-        for diagnostic in &report.diagnostics {
+        for diagnostic in quiet(&report.diagnostics) {
             println!("  {}  filter: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -263,13 +263,13 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
         .iter()
         .chain(&scene.diagnostics)
         .chain(&scene.logged);
-    for diagnostic in scene_wide {
+    let scene_wide: Vec<_> = scene_wide
+        .filter(|d| d.severity() < Severity::Warn)
+        .collect();
+    for diagnostic in &scene_wide {
         println!("  {}  {diagnostic}", diagnostic.severity().label());
     }
-    if !(scene.tuning_diagnostics.is_empty()
-        && scene.diagnostics.is_empty()
-        && scene.logged.is_empty())
-    {
+    if !scene_wide.is_empty() {
         println!();
     }
 
@@ -325,4 +325,10 @@ pub fn stats(snap: &Snapshot) -> String {
          buffer={buffer_frames} output={output_us}us \
          overruns={overruns} errors={errors} dropped={dropped}"
     )
+}
+
+/// Diagnostics below `warn`; warnings go to stderr, drawn by
+/// [`super::snippet`].
+fn quiet(diagnostics: &[Diagnostic]) -> impl Iterator<Item = &Diagnostic> {
+    diagnostics.iter().filter(|d| d.severity() < Severity::Warn)
 }

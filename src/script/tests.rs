@@ -424,7 +424,7 @@ fn a_scene_playing_many_instruments_warns() {
     assert!(!scene.clean());
 }
 
-fn with_voices(voice_count: &str) -> anyhow::Result<Scene> {
+fn with_voices(voice_count: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{
@@ -521,7 +521,7 @@ fn changing_offset_keeps_the_anchor_on_pitch() {
 }
 
 /// Loads a scene whose keyboard is `keyboard`, a Lua expression.
-pub(crate) fn with_keyboard(keyboard: &str) -> anyhow::Result<Scene> {
+pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{
@@ -1085,7 +1085,7 @@ fn the_starter_scene_loads_clean() {
 }
 
 /// A scene whose tuning is `tuning`, a Lua function expression.
-fn with_tuning(tuning: &str, rate: u32) -> anyhow::Result<Scene> {
+fn with_tuning(tuning: &str, rate: u32) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{ tuning = {tuning} }})
@@ -1151,7 +1151,7 @@ fn a_single_note_above_nyquist_is_named_alone() {
 }
 
 // a scene with `filter = <expr>`, or no filter for ""
-fn with_filter(filter: &str) -> anyhow::Result<Scene> {
+fn with_filter(filter: &str) -> Result<Scene, Error> {
     let field = if filter.is_empty() {
         String::new()
     } else {
@@ -1535,11 +1535,11 @@ fn debug_parts(debug: &str) -> (&str, Vec<&str>) {
     (name, parts)
 }
 
-/// Whether `error` matches `pattern`, `Error::Variant { field: value, .. }`:
+/// Whether `error` matches `pattern`, `ErrorKind::Variant { field: value, .. }`:
 /// each listed field equals that field's Debug text, and without `..` the
 /// listed fields are all of them.
-fn matches_variant(error: &Error, pattern: &str) -> bool {
-    let Some(pattern) = pattern.strip_prefix("Error::") else {
+fn matches_variant(error: &ErrorKind, pattern: &str) -> bool {
+    let Some(pattern) = pattern.strip_prefix("ErrorKind::") else {
         return false;
     };
     let debug = format!("{error:?}");
@@ -1554,8 +1554,8 @@ fn matches_variant(error: &Error, pattern: &str) -> bool {
 
 /// Every scene in `tests/lua/reject/` fails to load with the error on its
 /// first line, `-- expect: …`, where `{file}` stands for the file's name.
-/// A second line, `-- expect-variant: Error::Variant { field: value, .. }`,
-/// also matches the typed error it downcasts to, field by field in Debug
+/// A second line, `-- expect-variant: ErrorKind::Variant { field: value, .. }`,
+/// also matches the error's kind, field by field in Debug
 /// form; see [`matches_variant`]. Each file is loaded under its bare name, so an
 /// expected error never holds a path that differs between machines.
 #[test]
@@ -1583,17 +1583,17 @@ fn every_rejected_scene_fails_with_its_expected_error() {
             }
             Err(error) => error,
         };
-        let message = format!("{error:#}");
+        // sources follow, as the binary prints them
+        let message = format!("{:#}", anyhow::Error::new(error.clone()));
         if !message.contains(&expected) {
             failures.push(format!("{name}: expected `{expected}`\n    got {message}"));
         }
         if let Some(want) = want {
-            match error.downcast_ref::<Error>() {
-                Some(typed) if matches_variant(typed, want) => {}
-                Some(typed) => {
-                    failures.push(format!("{name}: expected {want}\n    got Error::{typed:?}"));
-                }
-                None => failures.push(format!("{name}: expected {want}, got no typed error")),
+            if !matches_variant(error.kind(), want) {
+                let got = error.kind();
+                failures.push(format!(
+                    "{name}: expected {want}\n    got ErrorKind::{got:?}"
+                ));
             }
         }
     }
@@ -1738,10 +1738,62 @@ fn a_missing_scene_file_is_matched_by_variant() {
     let error = load(&path, 48000, None, warn()).err().expect("no file");
     assert!(
         matches!(
-            error.downcast_ref::<Error>(),
-            Some(Error::Io { action: "reading", path: at, .. }) if *at == path
+            error.kind(),
+            ErrorKind::Io { action: "reading", path: at, .. } if *at == path
         ),
         "{error:#}"
+    );
+}
+
+#[test]
+fn an_instrument_error_holds_its_label_and_line() {
+    let name = "an_instrument_error_holds_its_label_and_line";
+    let error = load_source(&case(name), "scene.lua", 48000)
+        .err()
+        .expect("loads");
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::OutOfRange {
+                field: "sustain",
+                ..
+            }
+        ),
+        "{error}"
+    );
+    assert_eq!(
+        error.path(),
+        [
+            PathSegment::Instrument("pad".to_string()),
+            PathSegment::Field("envelope".to_string()),
+        ]
+    );
+    let at = error.at().expect("placed");
+    assert_eq!((at.file.as_str(), at.line), ("scene.lua", Some(1)));
+}
+
+#[test]
+fn a_wrong_kind_holds_its_path() {
+    let name = "a_wrong_kind_holds_its_path";
+    let error = load_source(&case(name), "scene.lua", 48000)
+        .err()
+        .expect("loads");
+    assert!(
+        matches!(error.kind(), ErrorKind::WrongKind { .. }),
+        "{error}"
+    );
+    let field = |name: &str| PathSegment::Field(name.to_string());
+    assert_eq!(
+        error.path(),
+        [
+            field("play"),
+            PathSegment::Index(1),
+            field("steps"),
+            PathSegment::Index(1),
+            PathSegment::Index(1),
+            field("instrument"),
+            field("envelope"),
+        ]
     );
 }
 

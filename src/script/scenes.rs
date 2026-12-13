@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{builtins, Error};
+use super::{builtins, Error, ErrorKind};
 
 /// The scene `path` names: `path` itself when it exists, else, for a bare
 /// name, `NAME.lua` at the root of `custom`.
@@ -23,11 +23,12 @@ pub fn resolve(path: &Path, custom: Option<&Path>) -> Result<PathBuf, Error> {
     if found.is_file() {
         return Ok(found);
     }
-    Err(Error::NoScene {
+    Err(ErrorKind::NoScene {
         name: path.display().to_string(),
         custom: custom.to_path_buf(),
         have: names(custom)?,
-    })
+    }
+    .into())
 }
 
 /// The scenes at the root of `custom`, by name, sorted.
