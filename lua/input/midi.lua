@@ -1,5 +1,5 @@
 local construct = require("synth.construct")
-local input = require("synth.input.source")
+local input = require("synth.input.connect")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")

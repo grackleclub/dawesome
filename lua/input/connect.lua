@@ -1,4 +1,4 @@
--- What every input shares: `:connect`. Not part of `synth`; the input
+-- `:connect`, shared by every input. Not part of `synth`; the input
 -- constructors use it.
 
 -- An input: plays nothing until connected to an instrument.

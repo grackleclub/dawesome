@@ -1,5 +1,5 @@
 local construct = require("synth.construct")
-local input = require("synth.input.source")
+local input = require("synth.input.connect")
 
 local defaults, override -- defined below
 

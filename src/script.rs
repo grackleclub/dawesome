@@ -43,7 +43,7 @@ const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
 const LUA_INPUT: &str = include_str!("../lua/input.lua");
 const LUA_KEYBOARD: &str = include_str!("../lua/input/keyboard.lua");
 const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
-const LUA_SOURCE: &str = include_str!("../lua/input/source.lua");
+const LUA_CONNECT: &str = include_str!("../lua/input/connect.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
@@ -65,7 +65,7 @@ const MODULES: [(&str, &str); 19] = [
     (module::INSTRUMENT, LUA_INSTRUMENT),
     (module::SEQUENCE, LUA_SEQUENCE),
     (module::INPUT, LUA_INPUT),
-    (module::SOURCE, LUA_SOURCE),
+    (module::CONNECT, LUA_CONNECT),
     (module::KEYBOARD, LUA_KEYBOARD),
     (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
@@ -221,8 +221,8 @@ mod module {
     pub(super) const INSTRUMENT: &str = "synth.instrument";
     pub(super) const SEQUENCE: &str = "synth.sequence";
     pub(super) const INPUT: &str = "synth.input";
-    /// What every input shares; not re-exported.
-    pub(super) const SOURCE: &str = "synth.input.source";
+    /// `:connect`, shared by every input; not re-exported.
+    pub(super) const CONNECT: &str = "synth.input.connect";
     pub(super) const KEYBOARD: &str = "synth.input.keyboard";
     pub(super) const MIDI: &str = "synth.input.midi";
     pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
