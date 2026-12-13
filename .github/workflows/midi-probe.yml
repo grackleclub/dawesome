@@ -15,7 +15,7 @@ jobs:
       - name: Kernel and sound devices before
         run: |
           echo "kernel: $(uname -r)"
-          ls -la /dev/snd 2>&1
+          ls -la /dev/snd 2>&1 || echo "no /dev/snd"
           lsmod | grep -E '^snd' || echo "no snd modules loaded"
           find /lib/modules/"$(uname -r)" -name 'snd-seq*' -o -name 'snd-virmidi*' | head
       - name: Load the sequencer as shipped
@@ -23,7 +23,7 @@ jobs:
           if ! sudo modprobe snd-seq; then
             echo "::warning title=midi probe::modprobe snd-seq failed with the shipped modules"
           fi
-          ls -la /dev/snd 2>&1
+          ls -la /dev/snd 2>&1 || echo "no /dev/snd"
       - name: Load it from linux-modules-extra
         run: |
           if ! sudo apt-get install -y "linux-modules-extra-$(uname -r)"; then
@@ -36,7 +36,7 @@ jobs:
           if ! sudo modprobe snd-virmidi; then
             echo "::warning title=midi probe::modprobe snd-virmidi failed"
           fi
-          ls -la /dev/snd 2>&1
+          ls -la /dev/snd 2>&1 || echo "no /dev/snd"
           if [ -e /dev/snd/seq ]; then
             echo "::notice title=midi probe::/dev/snd/seq present"
           else
