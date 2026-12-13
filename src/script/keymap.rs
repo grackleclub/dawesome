@@ -135,6 +135,8 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         octave: config.octave,
         octave_low: config.octave_low,
         octave_high: config.octave_high,
+        // filled from the keyboard's connections once instruments are baked
+        instruments: Vec::new(),
     })
 }
 

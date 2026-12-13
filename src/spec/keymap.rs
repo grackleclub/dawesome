@@ -57,4 +57,6 @@ pub(crate) struct Keymap {
     pub octave_low: i32,
     /// How many octaves the octave keys may move above the start.
     pub octave_high: i32,
+    /// Every instrument the keyboard is connected to; each key plays them all.
+    pub instruments: Vec<usize>,
 }

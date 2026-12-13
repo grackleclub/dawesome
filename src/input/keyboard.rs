@@ -30,9 +30,6 @@ impl Stroke {
     }
 }
 
-/// The keyboard plays the scene's first instrument.
-const INSTRUMENT: usize = 0;
-
 /// Every MIDI pitch, the most notes that can sound at once.
 pub(crate) const PITCHES: usize = 128;
 
@@ -204,11 +201,13 @@ impl Keyboard {
         self.last_key = Some(ch);
         self.held.insert(ch, note);
         self.sounding = Some(note);
-        out.push(Event::NoteOn {
-            instrument: INSTRUMENT,
-            note,
-            velocity: self.keymap.velocity,
-        });
+        for &instrument in &self.keymap.instruments {
+            out.push(Event::NoteOn {
+                instrument,
+                note,
+                velocity: self.keymap.velocity,
+            });
+        }
 
         // a retrigger replaces its pitch's deadline rather than adding one
         if let Gating::Fixed = self.gating {
@@ -260,9 +259,9 @@ impl Keyboard {
         self.sounding = None;
         self.release_at.clear();
         self.pressed_at.clear();
-        out.push(Event::AllNotesOff {
-            instrument: INSTRUMENT,
-        });
+        for &instrument in &self.keymap.instruments {
+            out.push(Event::AllNotesOff { instrument });
+        }
     }
 
     /// A press of `stop`: All Notes Off at once, and All Sound Off as well
@@ -274,9 +273,9 @@ impl Keyboard {
             .stopped_at
             .is_some_and(|last| now - last < self.keymap.doubletap)
         {
-            out.push(Event::AllSoundOff {
-                instrument: INSTRUMENT,
-            });
+            for &instrument in &self.keymap.instruments {
+                out.push(Event::AllSoundOff { instrument });
+            }
         }
         self.stopped_at = Some(now);
     }
@@ -289,10 +288,9 @@ impl Keyboard {
         if self.sounding == Some(note) {
             self.sounding = None;
         }
-        out.push(Event::NoteOff {
-            instrument: INSTRUMENT,
-            note,
-        });
+        for &instrument in &self.keymap.instruments {
+            out.push(Event::NoteOff { instrument, note });
+        }
     }
 }
 

@@ -75,6 +75,8 @@
 | step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `synth.rest` | a step that starts no note |
+| input | `synth.input.keyboard` | a note source played by hand; sends its notes to every instrument it is connected to |
+| connect | `keys:connect(lead)` | routes a source's notes to an instrument; connecting twice layers both |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |
 | gate | | held signal; note sounds while high |

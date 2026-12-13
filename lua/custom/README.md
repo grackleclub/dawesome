@@ -32,6 +32,8 @@ synth.sequence({ chain = { ii, V, I } })
 
 Reports label an instrument by its `name`, else its custom file, else its line.
 
+An input is a note source: it plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and the scene lists the sources it plays from: `input = { keys }`. A scene with no `input` is played only by its sequences.
+
 ## require
 
 `a.b` is `a/b.lua` or `a/b/init.lua`, so `require("instruments.bass")` finds `instruments/bass.lua`. Nothing resolves from the shell's working directory or the system's Lua folders.

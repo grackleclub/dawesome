@@ -1,5 +1,7 @@
 -- A keyboard of your own. A scene uses it with
---   return synth.scene({ input = { keyboard = require("keyboards.example") } })
+--   local keys = require("keyboards.example")
+--   keys:connect(lead)
+--   return synth.scene({ input = { keys } })
 
 return synth.input.keyboard({
 	-- qwerty, qwertz, azerty, dvorak, colemak, or your own { name, notes, ... }

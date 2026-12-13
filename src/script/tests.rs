@@ -321,7 +321,6 @@ fn two_calls_with_the_same_options_are_two_instruments() {
 
 #[test]
 fn instruments_are_numbered_in_the_order_the_notes_reach_them() {
-    // the keyboard plays instrument 0, so it is the first note's
     let scene = seq("{ b:note(60), a:note(62), b:note(64) }");
     let used: Vec<usize> = note_ons(&scene).iter().map(|on| on.1).collect();
     assert_eq!(used, vec![0, 1, 0]);
@@ -464,7 +463,7 @@ fn arranged(body: &str) -> Scene {
 
 #[test]
 fn the_anchor_key_lands_on_its_note() {
-    let scene = one_instrument(10, 48000);
+    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
     let notes = &scene.keymap.notes;
 
     assert_eq!(notes.get(&'a'), Some(&69)); // concert A
@@ -494,11 +493,80 @@ pub(crate) fn with_keyboard(keyboard: &str) -> anyhow::Result<Scene> {
     let source = format!(
         r#"
         return synth.scene({{
-            input = {{ keyboard = {keyboard} }},
+            input = {{ {keyboard} }},
         }})
         "#
     );
     load_source(&source, "test", 48000)
+}
+
+/// Loads a scene with instruments `a` and `b`, playing `a` once, whose
+/// keyboard `keys` is wired by `wiring`, a Lua statement.
+fn wired(wiring: &str) -> Scene {
+    let source = format!(
+        r#"
+        local a, b = synth.instrument({{}}), synth.instrument({{}})
+        local keys = synth.input.keyboard({{}})
+        {wiring}
+        return synth.scene({{
+            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
+            input = {{ keys }},
+        }})
+        "#
+    );
+    load_source(&source, "test", 48000).unwrap()
+}
+
+#[test]
+fn the_keyboard_plays_the_instrument_it_is_connected_to() {
+    let scene = wired("keys:connect(b)");
+    assert_eq!(
+        scene.timeline.instruments.len(),
+        2,
+        "b is baked for the keys"
+    );
+    assert_eq!(scene.keymap.instruments, vec![1]);
+    assert!(scene.clean());
+}
+
+#[test]
+fn connecting_twice_layers_both() {
+    assert_eq!(
+        wired("keys:connect(b) keys:connect(a)").keymap.instruments,
+        vec![1, 0]
+    );
+    assert_eq!(
+        wired("keys:connect(a) keys:connect(a)").keymap.instruments,
+        vec![0]
+    );
+}
+
+#[test]
+fn a_scene_with_no_input_plays_no_keys_but_keeps_its_controls() {
+    let scene = one_instrument(10, 48000);
+    assert!(scene.keymap.notes.is_empty());
+    assert!(scene.keymap.instruments.is_empty());
+    assert!(!scene.keymap.stop.is_empty());
+    assert!(!scene.keymap.quit_now.is_empty());
+}
+
+#[test]
+fn structure_records_an_instrument_only_the_keys_reach() {
+    let scene = wired("keys:connect(b)");
+    let found: Vec<(&str, &str)> = scene
+        .structure
+        .iter()
+        .filter(|node| node.kind == "instrument" || node.kind == "keyboard")
+        .map(|node| (node.path.as_str(), node.kind.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("input[1]", "keyboard"),
+            ("input[1].connected[1]", "instrument"),
+            ("play[1].steps[1][1].instrument", "instrument"),
+        ]
+    );
 }
 
 #[test]
@@ -1449,6 +1517,7 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
             .chain(reports)
             .chain(filter)
             .chain(&scene.printed)
+            .chain(&scene.diagnostics)
             .collect();
         let prefix = format!("{name}:");
         let mut got: Vec<String> = found

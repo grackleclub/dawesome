@@ -5,8 +5,7 @@ local input = {
 	keyboard = require("synth.input.keyboard"),
 }
 
--- A scene's `input` field: one entry per device it plays from.
----@class synth.Input
----@field keyboard? synth.Keyboard
+-- A scene's `input` entry: a note source, such as the keyboard.
+---@alias synth.Source synth.Keyboard
 
 return input

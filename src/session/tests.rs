@@ -23,6 +23,7 @@ pub(crate) fn model() -> Model {
         octave: 0,
         octave_low: 0,
         octave_high: 1,
+        instruments: vec![0],
     };
     Model {
         keyboard: Keyboard::new(keymap, Gating::Held),
