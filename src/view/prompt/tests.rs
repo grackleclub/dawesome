@@ -72,3 +72,12 @@ fn luarc_names_the_folder() {
         ".luarc.json here doesn't load synth's definitions; add /d/synth/meta to it? [y/N]"
     );
 }
+
+#[test]
+fn purge_names_each_folder() {
+    let question = purge(&[Path::new("/c/synth"), Path::new("/d/synth")]);
+    assert_eq!(
+        question,
+        "  /c/synth\n  /d/synth\nRemove these folders and everything in them? [y/N]"
+    );
+}

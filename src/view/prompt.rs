@@ -1,6 +1,7 @@
 //! The question `synth custom` asks about an edited copy of a built-in
 //! that has a newer default, and the one `synth config` asks before
-//! rebuilding an out-of-date file. Reads and writes through any `BufRead` and
+//! rebuilding an out-of-date file, and the one `synth uninstall --purge`
+//! asks before removing synth's folders. Reads and writes through any `BufRead` and
 //! `Write`, so a test can answer it.
 
 use std::io::{self, BufRead, Write};
@@ -70,6 +71,15 @@ pub fn luarc(folder: &Path) -> String {
         ".luarc.json here doesn't load synth's definitions; add {} to it? [y/N]",
         folder.display()
     )
+}
+
+/// What `synth uninstall --purge` asks, naming each folder it would remove.
+pub fn purge(folders: &[impl AsRef<Path>]) -> String {
+    let list: String = folders
+        .iter()
+        .map(|folder| format!("  {}\n", folder.as_ref().display()))
+        .collect();
+    format!("{list}Remove these folders and everything in them? [y/N]")
 }
 
 /// Asks `question` until answered y or n. Enter alone, or the end of

@@ -60,8 +60,16 @@ enum Commands {
         #[arg(long)]
         no_modify_path: bool,
     },
-    /// Remove this binary
-    Uninstall,
+    /// Remove this binary and its PATH line
+    Uninstall {
+        /// also remove synth's config, data, state, and runtime folders:
+        /// config.lua, .luarc.json, the custom folder, the log, and the live log
+        #[arg(long)]
+        purge: bool,
+        /// remove them without asking
+        #[arg(long, requires = "purge")]
+        yes: bool,
+    },
     /// Install the latest build of a release channel from GitHub
     Update {
         #[command(flatten)]
@@ -276,7 +284,7 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Install { no_modify_path } => {
             install::report(&install::install()?, !no_modify_path)?;
         }
-        Commands::Uninstall => install::uninstall()?,
+        Commands::Uninstall { purge, yes } => install::uninstall(&purged(purge, yes)?)?,
         Commands::Update { channel, dry_run } => match update::run(&channel.channel(), dry_run)? {
             update::Outcome::Current(version) => println!("synth {version} is current"),
             update::Outcome::Installed { from, to, path } => {
@@ -358,6 +366,36 @@ fn ask_rebuild() -> anyhow::Result<bool> {
     }
     Ok(view::prompt::confirm(
         view::prompt::REBUILD,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+    )?)
+}
+
+/// The folders `uninstall` removes: with `purge`, each of synth's folders
+/// that exists, once the user agrees, or `yes` is set.
+fn purged(purge: bool, yes: bool) -> anyhow::Result<Vec<PathBuf>> {
+    if !purge {
+        return Ok(Vec::new());
+    }
+    let folders: Vec<PathBuf> = script::folders()
+        .into_iter()
+        .filter(|folder| folder.symlink_metadata().is_ok())
+        .collect();
+    if folders.is_empty() || yes || ask_purge(&folders)? {
+        return Ok(folders);
+    }
+    Ok(Vec::new())
+}
+
+/// Whether to remove `folders`, which hold the user's own files. No one
+/// at a terminal to answer is no.
+fn ask_purge(folders: &[PathBuf]) -> anyhow::Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        println!("not a terminal, so synth's folders are kept; pass --yes to remove them");
+        return Ok(false);
+    }
+    Ok(view::prompt::confirm(
+        &view::prompt::purge(folders),
         &mut std::io::stdin().lock(),
         &mut std::io::stdout(),
     )?)

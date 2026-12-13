@@ -450,3 +450,23 @@ fn the_printed_command_appends_the_line() {
     assert_eq!(written, format!("{}\n", fix.line));
     let _ = fs::remove_dir_all(&home);
 }
+
+#[test]
+fn purge_removes_each_folder_and_skips_a_missing_one() {
+    let root = std::env::temp_dir().join(format!("synth-purge-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    let (config, missing, data) = (root.join("config"), root.join("gone"), root.join("data"));
+    fs::create_dir_all(data.join("custom")).unwrap();
+    fs::create_dir_all(&config).unwrap();
+    fs::write(config.join("config.lua"), "return {}").unwrap();
+    fs::write(data.join("custom").join("mine.lua"), "return {}").unwrap();
+
+    let mut output = Vec::new();
+    remove_folders(&[config.clone(), missing, data.clone()], &mut output).unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        format!("removed {}\nremoved {}\n", config.display(), data.display())
+    );
+    assert!(!config.exists() && !data.exists());
+    fs::remove_dir_all(&root).unwrap();
+}
