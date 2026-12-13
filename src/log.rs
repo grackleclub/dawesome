@@ -14,6 +14,18 @@ use std::time::Duration;
 
 use tracing_subscriber::fmt::MakeWriter;
 
+/// The JSON layer the file and the socket get, writing to `writer`.
+pub fn layer<S, W>(writer: W) -> impl tracing_subscriber::Layer<S>
+where
+    S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+    W: for<'w> MakeWriter<'w> + Send + Sync + 'static,
+{
+    tracing_subscriber::fmt::layer()
+        .json()
+        .with_writer(writer)
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+}
+
 /// Open `path` to append, first trimming it to its newest `limit` bytes,
 /// cut at a line boundary. A `limit` of 0 never trims.
 pub fn open(path: &Path, limit: u64) -> io::Result<File> {
