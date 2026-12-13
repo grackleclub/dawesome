@@ -1,5 +1,21 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
+use std::time::Duration;
+
+/// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
+/// another test thread can hold the copy's write fd until it execs, so a
+/// busy file is retried a few times; any other error fails at once.
+fn output(command: &mut Command) -> Output {
+    for _ in 0..4 {
+        match command.output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            out => return out.expect("run synth"),
+        }
+    }
+    command.output().expect("run synth")
+}
 
 /// `--version` and `version` print one line a script can split on the space.
 #[test]
@@ -35,16 +51,16 @@ fn install_then_uninstall() {
     std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
 
     let run = |exe: &std::path::Path, args: &[&str]| {
-        let out = Command::new(exe)
-            .args(args)
-            .env("XDG_BIN_HOME", &bin)
-            .env("HOME", &home)
-            .env("USERPROFILE", &home)
-            .env("XDG_CONFIG_HOME", home.join(".config"))
-            .env("XDG_STATE_HOME", home.join(".local/state"))
-            .env("SHELL", "/bin/zsh")
-            .output()
-            .expect("run synth");
+        let out = output(
+            Command::new(exe)
+                .args(args)
+                .env("XDG_BIN_HOME", &bin)
+                .env("HOME", &home)
+                .env("USERPROFILE", &home)
+                .env("XDG_CONFIG_HOME", home.join(".config"))
+                .env("XDG_STATE_HOME", home.join(".local/state"))
+                .env("SHELL", "/bin/zsh"),
+        );
         assert!(
             out.status.success(),
             "{args:?} {}: {}",
@@ -113,20 +129,20 @@ fn uninstall_purge() {
         // after it ran, as its cached code signature no longer matches
         let _ = std::fs::remove_file(&exe);
         std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-        let out = Command::new(&exe)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .env("XDG_BIN_HOME", &bin)
-            .env("HOME", &home)
-            .env("USERPROFILE", &home)
-            .env("APPDATA", base("appdata"))
-            .env("XDG_CONFIG_HOME", base("config"))
-            .env("XDG_DATA_HOME", base("data"))
-            .env("XDG_STATE_HOME", base("state"))
-            .env("XDG_RUNTIME_DIR", base("runtime"))
-            .env("SHELL", "/bin/zsh")
-            .output()
-            .expect("run synth");
+        let out = output(
+            Command::new(&exe)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .env("XDG_BIN_HOME", &bin)
+                .env("HOME", &home)
+                .env("USERPROFILE", &home)
+                .env("APPDATA", base("appdata"))
+                .env("XDG_CONFIG_HOME", base("config"))
+                .env("XDG_DATA_HOME", base("data"))
+                .env("XDG_STATE_HOME", base("state"))
+                .env("XDG_RUNTIME_DIR", base("runtime"))
+                .env("SHELL", "/bin/zsh"),
+        );
         assert!(
             out.status.success(),
             "{args:?} {}: {}",
