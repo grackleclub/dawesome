@@ -6,7 +6,7 @@
 //! holds the kind it should, rejects cycles, and records every stamped table
 //! by the first path it is found at.
 
-use super::error::{place, PathSegment};
+use super::error::{path_text, PathSegment};
 use super::{field, Error, ErrorKind};
 use crate::spec::Node;
 
@@ -90,26 +90,40 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
 }
 
 /// `error` at `path`, such as `play[1].steps[1][1].instrument.envelope`.
-fn at(error: ErrorKind, path: &[PathSegment]) -> Error {
+fn at(error: ErrorKind, path: &[(PathSegment, Option<String>)]) -> Error {
     let mut error = Error::from(error);
-    for segment in path.iter().rev() {
-        error = error.within(segment.clone());
+    for (segment, made) in path.iter().rev() {
+        error = error.within_made(segment.clone(), made.as_deref());
     }
     error
 }
 
-fn check(table: &mlua::Table, kind: &'static str, path: &[PathSegment]) -> Result<(), Error> {
+/// Each segment from the root, with where its table was made when a
+/// constructor stamped it.
+type Trail = Vec<(PathSegment, Option<String>)>;
+
+fn segments(path: &Trail) -> Vec<PathSegment> {
+    path.iter().map(|(segment, _)| segment.clone()).collect()
+}
+
+fn check(table: &mlua::Table, kind: &'static str, path: &Trail) -> Result<(), Error> {
     match stamp(table)? {
         Some(found) if found.kind == kind => Ok(()),
         Some(found) if kind == "input" && INPUTS.contains(&found.kind.as_str()) => Ok(()),
-        Some(found) => Err(at(
-            ErrorKind::WrongKind {
-                expected: kind,
-                got: found.kind,
-                at: found.at,
-            },
-            path,
-        )),
+        Some(found) => {
+            let mut path = path.clone();
+            if let Some(last) = path.last_mut() {
+                last.1 = Some(found.at.clone());
+            }
+            Err(at(
+                ErrorKind::WrongKind {
+                    expected: kind,
+                    got: found.kind,
+                    at: found.at,
+                },
+                &path,
+            ))
+        }
         None => Err(at(ErrorKind::PlainTable { expected: kind }, path)),
     }
 }
@@ -150,7 +164,7 @@ pub(super) fn walk(root: &mlua::Table, source: &str) -> Result<Vec<Node>, Error>
 
 fn visit(
     table: &mlua::Table,
-    path: Vec<PathSegment>,
+    mut path: Trail,
     ancestors: &mut Vec<*const std::ffi::c_void>,
     seen: &mut std::collections::HashSet<*const std::ffi::c_void>,
     nodes: &mut Vec<Node>,
@@ -167,10 +181,13 @@ fn visit(
     }
 
     let found = stamp(table)?;
+    if let (Some(last), Some(found)) = (path.last_mut(), &found) {
+        last.1 = Some(found.at.clone());
+    }
     // a row per note would bury the values a reload matches
     if let Some(found) = found.as_ref().filter(|found| found.kind != "note") {
         nodes.push(Node {
-            path: place(&path),
+            path: path_text(&segments(&path)),
             kind: found.kind.clone(),
             at: found.at.clone(),
         });
@@ -192,7 +209,7 @@ fn visit(
             _ => continue,
         };
         let mut child_path = path.clone();
-        child_path.push(segment);
+        child_path.push((segment, None));
 
         if let (Some(parent), mlua::Value::String(key)) = (&found, &key) {
             match expected(&parent.kind, &key.to_str()?) {
@@ -222,7 +239,7 @@ fn visit(
                     }
                     for (i, value) in child.sequence_values::<mlua::Value>().enumerate() {
                         let mut entry_path = child_path.clone();
-                        entry_path.push(PathSegment::Index(i + 1));
+                        entry_path.push((PathSegment::Index(i + 1), None));
                         match value? {
                             mlua::Value::Table(entry) => check(&entry, kind, &entry_path)?,
                             other => {
@@ -245,8 +262,8 @@ fn visit(
     }
     for (i, target) in connected(table)?.into_iter().enumerate() {
         let mut target_path = path.clone();
-        target_path.push(PathSegment::Field(field::STAMP_CONNECTED.to_string()));
-        target_path.push(PathSegment::Index(i + 1));
+        target_path.push((PathSegment::Field(field::STAMP_CONNECTED.to_string()), None));
+        target_path.push((PathSegment::Index(i + 1), None));
         check(&target, "instrument", &target_path)?;
         visit(&target, target_path, ancestors, seen, nodes)?;
     }

@@ -385,10 +385,13 @@ impl Schema {
     /// stamped it. `name` replaces the schema's own name, as `step 3`.
     pub(super) fn check(&self, table: &mlua::Table, name: Option<&str>) -> Result<(), Error> {
         let at = super::structure::made_at(table)?;
-        let failed = |kind: ErrorKind| {
-            Error::from(kind)
-                .within(PathSegment::Field(name.unwrap_or(self.what).to_string()))
-                .made_at(at.as_deref().filter(|_| name.is_none()))
+        let failed = |kind: ErrorKind, field: Option<&str>| {
+            let made = at.as_deref().filter(|_| name.is_none());
+            let error = Error::named(kind, name.unwrap_or(self.what), made);
+            match field {
+                Some(field) => error.under(PathSegment::Field(field.to_string())),
+                None => error,
+            }
         };
 
         for pair in table.pairs::<mlua::Value, mlua::Value>() {
@@ -398,10 +401,13 @@ impl Schema {
                 continue;
             };
             if !self.fields.iter().any(|field| field.name == &*key) {
-                return Err(failed(ErrorKind::UnknownField {
-                    field: key.to_string(),
-                    expected: self.fields.iter().map(|field| field.name).collect(),
-                }));
+                return Err(failed(
+                    ErrorKind::UnknownField {
+                        field: key.to_string(),
+                        expected: self.fields.iter().map(|field| field.name).collect(),
+                    },
+                    None,
+                ));
             }
         }
 
@@ -409,7 +415,7 @@ impl Schema {
             let value: mlua::Value = table.raw_get(field.name)?;
             if value.is_nil() {
                 if field.required {
-                    return Err(failed(ErrorKind::MissingField { field: field.name }));
+                    return Err(failed(ErrorKind::MissingField, Some(field.name)));
                 }
                 continue;
             }
@@ -423,20 +429,24 @@ impl Schema {
                 | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo)
                 | (_, Ty::Constant) => None,
                 (_, ty) => {
-                    return Err(failed(ErrorKind::WrongType {
-                        field: field.name,
-                        expected: ty.name(),
-                        got: shown(&value),
-                    }))
+                    return Err(failed(
+                        ErrorKind::WrongType {
+                            expected: ty.name(),
+                            got: shown(&value),
+                        },
+                        Some(field.name),
+                    ))
                 }
             };
             if let Some(number) = number {
                 if !field.bound.holds(number) {
-                    return Err(failed(ErrorKind::OutOfRange {
-                        field: field.name,
-                        value: number,
-                        bound: field.bound.describe(),
-                    }));
+                    return Err(failed(
+                        ErrorKind::OutOfRange {
+                            value: number,
+                            bound: field.bound.describe(),
+                        },
+                        Some(field.name),
+                    ));
                 }
             }
         }
