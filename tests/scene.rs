@@ -4,10 +4,16 @@ use std::path::Path;
 use synth::script;
 
 #[test]
-fn example_scene_bakes_clean() {
-    let scene = script::load(Path::new("lua/example.lua"), 48000, None, usize::MAX).unwrap();
+fn the_starter_scene_bakes_clean() {
+    let scene = script::load(
+        Path::new("lua/custom/lick.lua"),
+        48000,
+        Some(Path::new("lua/custom")),
+        usize::MAX,
+    )
+    .unwrap();
 
-    // deliberately no exact tempo or envelope numbers: the example is tuned
+    // deliberately no exact tempo or envelope numbers: the scene is tuned
     // by ear, so only its structural health is worth pinning here
     assert!(scene.bpm > 0.0);
     assert!(scene.sequences[0].step_ms > 0.0);

@@ -20,7 +20,8 @@ mise run doctor
 
 ### play
 ```sh
-mise tui
+mise tui        # live from the keyboard
+mise run play   # the lick starter scene, aloud
 ```
 
 ### test

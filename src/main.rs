@@ -26,15 +26,17 @@ enum Commands {
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
-        /// scene to lint
+        /// scene to lint: a file, or the name of one at the custom folder's root
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
-    /// Play a scene's sequences through the default output device
+    /// Play a scene's sequences through the default output device; a name
+    /// with no file is a scene at the custom folder's root
     Play { path: PathBuf },
-    /// Play live from the keyboard; without a path, the default scene
+    /// Play live from the keyboard; without a path, the default scene; a
+    /// name with no file is a scene at the custom folder's root
     Tui { path: Option<PathBuf> },
     /// Open config.lua in $VISUAL or $EDITOR, creating it if needed, and
     /// offering to add newer options to an out-of-date one
@@ -273,10 +275,17 @@ fn run() -> anyhow::Result<ExitCode> {
             }
         }
         Commands::Check { path, rate } => return lint(&path, rate),
-        Commands::Play { path } => play(&path, &script::config()?)?,
+        Commands::Play { path } => {
+            let config = script::config()?;
+            let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
+            play(&path, &config)?;
+        }
         Commands::Tui { path } => {
             synth::terminal::require()?;
             let config = script::config()?;
+            let path = path
+                .map(|path| script::scenes::resolve(&path, config.custom_dir.as_deref()))
+                .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
             let notice = script::config_outdated()?.then_some(view::report::OUTDATED);
             view::tui::run(&mut session, &config.tui, notice)?;
@@ -599,6 +608,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
     if script::config_outdated()? {
         eprintln!("{}", view::report::OUTDATED);
     }
+    let path = &script::scenes::resolve(path, config.custom_dir.as_deref())?;
     let scene = script::load(
         path,
         rate,

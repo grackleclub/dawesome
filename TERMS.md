@@ -77,7 +77,7 @@
 | rest | `synth.rest` | a step that starts no note |
 | input | `synth.input.*` | reads keys or a device and plays the instruments it is `:connect`ed to |
 | device | `synth.input.midi.device` | a MIDI device connected to an input, matched by reported name; `device.auto` is the first non system pass-through |
-| channel | `1` - `16` | the MIDI channel an input reads from; omitted takes every channel |
+| channel | `1` - `16` | the MIDI channel an input reads from; omitted: all |
 | connect | `keys:connect(lead)` | routes an input's notes to an instrument; connecting twice layers both |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |

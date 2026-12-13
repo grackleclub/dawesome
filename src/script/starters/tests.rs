@@ -21,7 +21,8 @@ fn every_kind_but_devices_has_a_starter() {
 #[test]
 fn an_empty_folder_gets_its_starter_once() {
     let dir = custom("once");
-    assert_eq!(write(&dir).unwrap().len(), STARTERS.len());
+    assert_eq!(write(&dir).unwrap().len(), STARTERS.len() + 1);
+    assert!(dir.join("lick.lua").exists());
     assert!(dir.join("patterns").join("lick.lua").exists());
     assert!(write(&dir).unwrap().is_empty(), "already there");
 }
@@ -53,4 +54,17 @@ fn an_older_example_starter_stays_and_gets_no_new_one() {
     let source = "local lead = synth.custom.instruments.example\n\
                   return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })";
     super::super::load_in(source, "song.lua", 48000, None, Some(&dir), warn).unwrap();
+}
+
+#[test]
+fn a_root_with_a_scene_gets_no_starter_scene() {
+    let dir = custom("root");
+    fs::create_dir_all(&*dir).unwrap();
+    // the language server's guide is no scene
+    fs::write(dir.join("globals.lua"), "").unwrap();
+    assert!(write(&dir).unwrap().contains(&"lick.lua".to_string()));
+    fs::remove_file(dir.join("lick.lua")).unwrap();
+    fs::write(dir.join("night.lua"), "return {}").unwrap();
+    assert!(!write(&dir).unwrap().contains(&"lick.lua".to_string()));
+    assert!(!dir.join("lick.lua").exists());
 }
