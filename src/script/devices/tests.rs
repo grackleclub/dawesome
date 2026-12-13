@@ -1,10 +1,9 @@
 use super::*;
+use crate::script::tests::TempDir;
 use crate::spec::Device;
 
-fn custom(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-devices-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    dir
+fn custom(test: &str) -> TempDir {
+    TempDir::new(&format!("devices-{test}"))
 }
 
 fn names(names: &[&str]) -> Vec<String> {
