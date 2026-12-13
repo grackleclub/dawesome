@@ -314,13 +314,18 @@ fn gating() -> Gating {
 fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
     let path = script::config_path()
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
+    // a file from a newer synth is left as it is, not opened or rebuilt
+    let outdated = match script::config_outdated() {
+        Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
+        outdated => outdated.is_ok_and(|outdated| outdated),
+    };
     if !path.exists() {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
         }
         std::fs::write(&path, script::config_template()?)
             .with_context(|| format!("write {}", path.display()))?;
-    } else if script::config_outdated().is_ok_and(|outdated| outdated) {
+    } else if outdated {
         println!("{}", view::report::OUTDATED);
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&path)

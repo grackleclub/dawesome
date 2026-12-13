@@ -345,12 +345,22 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
 }
 
 /// The `version` a user's run file names. A version that will not read
-/// fails as the schema names it, when the schema does.
+/// fails as the schema names it, when the schema does. A file from a newer
+/// synth fails before any field is checked: its fields may mean what this
+/// release cannot know.
 fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
-    version(table, name).or_else(|error| {
+    let since = version(table, name).or_else(|error| {
         check(table)?;
         Err(error)
-    })
+    })?;
+    let running = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("Cargo's version");
+    match since {
+        Some(file) if file > running => Err(Error::ConfigNewer {
+            file: file.to_string(),
+            running: running.to_string(),
+        }),
+        since => Ok(since),
+    }
 }
 
 /// Runs a config file for the table it returns, unchecked: an older file

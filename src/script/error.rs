@@ -212,6 +212,10 @@ pub enum Error {
     #[error("{name}: rebuilt from the template, it would not load the same")]
     ConfigRebuild { name: String },
 
+    /// A file from a newer synth, which this one does not read or rewrite.
+    #[error("config.lua is from synth {file}; this is {running}: run synth update")]
+    ConfigNewer { file: String, running: String },
+
     /// An older file that fails even once migrated.
     #[error("{name} is out of date; `synth config` rebuilds it")]
     ConfigOutdated {

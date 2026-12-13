@@ -201,10 +201,44 @@ fn a_file_older_than_the_built_in_is_out_of_date() {
 }
 
 #[test]
-fn a_file_as_new_or_newer_is_current() {
+fn a_file_as_new_is_current_and_loads() {
     let current = format!("return {{ version = '{}' }}", built_in());
     assert!(!outdated_in(&current, "test").unwrap());
-    assert!(!outdated_in("return { version = '999.0.0' }", "test").unwrap());
+    let running = format!("return {{ version = '{}' }}", env!("CARGO_PKG_VERSION"));
+    assert_eq!(user(&running).unwrap(), resolve(None).unwrap());
+}
+
+/// A file from a release after this one, with a field this one rejects.
+const NEWER: &str = "return { version = '999.0.0', tui = { pol = 16 } }";
+
+#[test]
+fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
+    let expected = format!(
+        "config.lua is from synth 999.0.0; this is {}: run synth update",
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(chain(user(NEWER).unwrap_err()), expected);
+    assert_eq!(
+        outdated_in(NEWER, "test").unwrap_err().to_string(),
+        expected
+    );
+}
+
+#[test]
+fn a_file_from_a_newer_synth_is_not_rebuilt() {
+    assert!(matches!(
+        rebuild_for(NEWER, "test", &unix(None, None)),
+        Err(Error::ConfigNewer { .. })
+    ));
+}
+
+#[test]
+fn an_older_file_still_migrates() {
+    let old = "return { version = '0.20.0', tui = { source = { stream = 'output' } } }";
+    assert_eq!(
+        user(old).unwrap().tui.source_stream,
+        StreamName::OutputAudio
+    );
 }
 
 #[test]
