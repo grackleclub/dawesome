@@ -30,7 +30,8 @@ pub struct InputConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputAudioConfig {
-    /// The channel the input.audio meter reads, from 1; 0 is the loudest of all.
+    /// Which device input channel the input.audio meter shows (1-indexed,
+    /// 0: loudest).
     pub channel: usize,
 }
 

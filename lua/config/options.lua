@@ -13,7 +13,12 @@ return {
 			{
 				"audio",
 				{
-					{ "channel", 0, "integer", "input meter channel (1-indexed, 0: loudest)" },
+					{
+						"channel",
+						0,
+						"integer",
+						"which device input channel the input.audio meter shows (1-indexed, 0: loudest)",
+					},
 				},
 				comment = "hardware device input",
 			},
