@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::input::keyboard::Gating;
-use crate::spec::{Config, Diagnostic, Scene, Severity};
+use crate::spec::{Config, Device, Diagnostic, Scene, Severity};
 
 use super::format::Pretty;
 use super::table;
@@ -97,10 +97,12 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, config, and built-in copies for custom
+/// `synth doctor`: environment, MIDI ports, config, and built-in copies
+/// for custom
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,
+    pub midi: Midi,
     pub config: ConfigReport,
     pub builtins: Vec<Builtin>,
 }
@@ -109,12 +111,80 @@ impl Pretty for Doctor {
     fn pretty(&self, color: bool) -> String {
         let mut out = self.environment.pretty(color);
         out.push('\n');
+        out += &self.midi.pretty(color);
+        out.push('\n');
         out += &self.config.pretty(color);
         if !self.builtins.is_empty() {
             out.push('\n');
             out += &builtins(&self.builtins, color);
         }
         out
+    }
+}
+
+/// Every MIDI port the system lists, or why it could not list them.
+#[derive(Serialize)]
+pub struct Midi {
+    pub error: Option<String>,
+    pub ports: Vec<MidiPort>,
+}
+
+#[derive(Serialize)]
+pub struct MidiPort {
+    pub name: String,
+    pub pass_through: bool,
+    /// opened by `synth.input.midi.device.auto`
+    pub auto: bool,
+}
+
+impl Midi {
+    pub fn now() -> Self {
+        Self::new(crate::input::midi::names())
+    }
+
+    pub(crate) fn new(names: Result<Vec<String>, String>) -> Self {
+        let names = match names {
+            Ok(names) => names,
+            Err(why) => {
+                return Self {
+                    error: Some(why),
+                    ports: Vec::new(),
+                };
+            }
+        };
+        let auto = crate::input::midi::pick(&names, &Device::Auto);
+        let ports = names
+            .into_iter()
+            .enumerate()
+            .map(|(at, name)| MidiPort {
+                pass_through: crate::input::midi::pass_through(&name),
+                auto: auto.contains(&at),
+                name,
+            })
+            .collect();
+        Self { error: None, ports }
+    }
+}
+
+impl Pretty for Midi {
+    fn pretty(&self, color: bool) -> String {
+        let rows: Vec<(&str, String)> = match &self.error {
+            Some(why) => vec![("error", why.clone())],
+            None if self.ports.is_empty() => vec![("ports", "none".to_string())],
+            None => self
+                .ports
+                .iter()
+                .map(|port| {
+                    let what = match (port.auto, port.pass_through) {
+                        (true, _) => "auto",
+                        (false, true) => "pass-through",
+                        (false, false) => "",
+                    };
+                    (port.name.as_str(), what.to_string())
+                })
+                .collect(),
+        };
+        table::pairs("midi", &rows, false, color)
     }
 }
 

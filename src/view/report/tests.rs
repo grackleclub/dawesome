@@ -211,6 +211,10 @@ fn doctor_holds_each_section() {
             key_release: false,
             gating: GatingName::Fixed,
         },
+        midi: Midi::new(Ok(vec![
+            "Midi Through:Midi Through Port-0 14:0".to_string(),
+            "KeyStep:KeyStep MIDI 1 20:0".to_string(),
+        ])),
         config: ConfigReport::new(
             Some(Path::new("/c/config.lua")),
             &crate::script::config_defaults(),
@@ -223,12 +227,33 @@ fn doctor_holds_each_section() {
     };
     assert_eq!(doctor.environment.warnings().len(), 2);
     let (pretty, json, toml) = formats(&doctor);
-    for section in ["environment\n", "\nconfig\n", "\nbuilt-in copies\n"] {
+    for section in [
+        "environment\n",
+        "\nmidi\n",
+        "\nconfig\n",
+        "\nbuilt-in copies\n",
+    ] {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
     assert!(pretty.contains("/c/config.lua (none; defaults)"));
     assert!(pretty.contains("edited: /c/wave.lua"));
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["builtins"][0]["state"], "edited");
+    assert_eq!(json["midi"]["ports"][0]["pass_through"], true);
+    assert_eq!(json["midi"]["ports"][0]["auto"], false);
+    assert_eq!(json["midi"]["ports"][1]["auto"], true);
+    assert_eq!(
+        toml["midi"]["ports"][1]["name"].as_str(),
+        Some("KeyStep:KeyStep MIDI 1 20:0")
+    );
     assert_eq!(toml["config"]["file_exists"].as_bool(), Some(false));
+}
+
+#[test]
+fn doctor_midi_says_why_it_lists_no_ports() {
+    let (pretty, json, _) = formats(&Midi::new(Err("no ALSA".to_string())));
+    assert!(pretty.contains("no ALSA"), "{pretty}");
+    assert_eq!(json["error"], "no ALSA");
+    let (pretty, ..) = formats(&Midi::new(Ok(Vec::new())));
+    assert!(pretty.contains("none"), "{pretty}");
 }
