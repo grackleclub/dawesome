@@ -22,10 +22,7 @@ pub fn line(event: &str, color: bool, width: usize) -> String {
         return event.to_string();
     };
     let text = |key: &str| event.get(key).and_then(Value::as_str).unwrap_or("");
-    // RFC 3339; the date is the file's, and a session rarely spans one
-    let time = text("timestamp");
-    let time = time.split_once('T').map_or(time, |(_, time)| time);
-    let time = time.get(..12).unwrap_or(time);
+    let time = clock(text("timestamp"));
     let level = text("level");
     let empty = serde_json::Map::new();
     let fields = event
@@ -74,6 +71,16 @@ pub fn line(event: &str, color: bool, width: usize) -> String {
         ));
     }
     out
+}
+
+/// `timestamp`, RFC 3339 as the JSON log writes it, as its time of day to
+/// the millisecond.
+pub fn clock(timestamp: &str) -> &str {
+    // the date is the file's, and a session rarely spans one
+    let time = timestamp
+        .split_once('T')
+        .map_or(timestamp, |(_, time)| time);
+    time.get(..12).unwrap_or(time)
 }
 
 /// `outer > inner` for the span an event is in, its parents first.

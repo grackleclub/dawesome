@@ -94,11 +94,13 @@ pub fn run(
     };
     let mut log = Log::new(config.log_queue, config.log_fade, least);
     let now = Instant::now();
+    let timestamp = crate::log::queue::timestamp();
     for (severity, text) in &session.diagnostics {
         log.push(Event {
             severity: *severity,
             text: text.clone(),
             at: now,
+            timestamp: timestamp.clone(),
         });
     }
     let Split {
@@ -926,6 +928,7 @@ fn log_lines(log: &Log, now: Instant, rows: u16) -> Vec<Line<'static>> {
             Severity::Debug => ("debug", dim),
         };
         Line::from(vec![
+            Span::styled(format!("{} ", super::log::clock(&event.timestamp)), dim),
             Span::styled(format!("{label:<5} "), style),
             Span::raw(event.text.clone()),
         ])

@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use tracing::field::{Field, Visit};
+use tracing_subscriber::fmt::format::Writer;
+use tracing_subscriber::fmt::time::{FormatTime, SystemTime};
 use tracing_subscriber::layer::Context;
 
 use crate::spec::Severity;
@@ -20,6 +22,8 @@ pub struct Event {
     pub severity: Severity,
     pub text: String,
     pub at: Instant,
+    /// RFC 3339, from the JSON log's own timer, so the two read alike
+    pub timestamp: String,
 }
 
 /// The layer's end: forwards each event it is given.
@@ -67,12 +71,21 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
             severity: severity(*event.metadata().level()),
             text: text.finish(),
             at: Instant::now(),
+            timestamp: timestamp(),
         };
         // disconnected once the view has gone; nothing is left to show it
         if let Err(TrySendError::Full(_)) = self.tx.try_send(event) {
             self.dropped.fetch_add(1, Ordering::Relaxed);
         }
     }
+}
+
+/// Now, RFC 3339, as the JSON log stamps an event.
+pub fn timestamp() -> String {
+    let mut timestamp = String::new();
+    // writing to a String cannot fail
+    let _ = SystemTime.format_time(&mut Writer::new(&mut timestamp));
+    timestamp
 }
 
 /// trace is never shown, so it rides with debug.

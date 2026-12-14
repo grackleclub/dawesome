@@ -271,11 +271,19 @@ fn the_log_pane_shows_its_newest_rows_and_counts_the_rest() {
             severity,
             text: text.to_string(),
             at: now,
+            timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
         });
     }
     let lines: Vec<String> = log_lines(&log, now, 2)
         .iter()
         .map(Line::to_string)
         .collect();
-    assert_eq!(lines, ["log  1 more", "info  device", "error cannot"]);
+    assert_eq!(
+        lines,
+        [
+            "log  1 more",
+            "03:58:48.805 info  device",
+            "03:58:48.805 error cannot"
+        ]
+    );
 }

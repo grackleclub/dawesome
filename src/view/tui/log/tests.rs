@@ -7,6 +7,7 @@ fn event(severity: Severity, text: &str, at: Instant) -> Event {
         severity,
         text: text.to_string(),
         at,
+        timestamp: String::new(),
     }
 }
 
