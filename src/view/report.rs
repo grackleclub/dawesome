@@ -97,8 +97,7 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, MIDI ports, config, and built-in copies
-/// for custom
+/// `synth doctor`: environment, MIDI ports, config, and built-in copies for custom
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,
