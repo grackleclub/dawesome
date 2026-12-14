@@ -82,7 +82,7 @@ synth.log.warn("no tuning for this key", { key = 61 })
 
 | level | for | `synth check` |
 | --- | --- | --- |
-| `error` | it can't do what the scene says | shown, fails |
+| `error` | fatal error blocks continuation | shown, fails |
 | `warn` | it works, but probably not as meant | shown, fails |
 | `info` | the narrative; `print` is `info` | shown |
 | `debug` | the inner workings | shown with `-v` |

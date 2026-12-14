@@ -37,7 +37,7 @@ pub struct InputAudioConfig {
     pub channel: usize,
 }
 
-/// What `log.jsonl` records, and how much of it is kept.
+/// Configure `log.jsonl` records and retention.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct LogConfig {
