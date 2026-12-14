@@ -380,9 +380,11 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Tui { path } => {
             synth::terminal::require()?;
             let config = script::config()?;
-            let path = path
-                .map(|path| script::scenes::resolve(&path, config.custom_dir.as_deref()))
-                .transpose()?;
+            let custom = config.custom_dir.as_deref();
+            let path = match path {
+                Some(path) => Some(script::scenes::resolve(&path, custom)?),
+                None => script::scenes::default(custom),
+            };
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
             let notice = script::config_outdated()?.then_some(report::OUTDATED);
             view::tui::run(&mut session, &config.tui, notice)?;

@@ -51,3 +51,12 @@ fn an_unknown_name_lists_the_scenes() {
     let error = resolve(Path::new("lick"), Some(&empty)).unwrap_err();
     assert!(error.to_string().ends_with("; have none"), "{error}");
 }
+
+#[test]
+fn a_bare_tui_plays_the_custom_default_when_there_is_one() {
+    let dir = custom("default");
+    assert_eq!(default(Some(&dir)), None);
+    assert_eq!(default(None), None);
+    std::fs::write(dir.join("default.lua"), "return {}").unwrap();
+    assert_eq!(default(Some(&dir)), Some(dir.join("default.lua")));
+}

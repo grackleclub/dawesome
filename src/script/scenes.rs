@@ -31,6 +31,14 @@ pub fn resolve(path: &Path, custom: Option<&Path>) -> Result<PathBuf, Error> {
     .into())
 }
 
+/// What a bare `synth tui` plays: `default.lua` at the root of `custom`
+/// when there is one, else the built-in.
+pub fn default(custom: Option<&Path>) -> Option<PathBuf> {
+    custom
+        .map(|custom| custom.join("default.lua"))
+        .filter(|path| path.is_file())
+}
+
 /// The scenes at the root of `custom`, by name, sorted.
 pub fn names(custom: &Path) -> Result<Vec<String>, Error> {
     let entries = match std::fs::read_dir(custom) {

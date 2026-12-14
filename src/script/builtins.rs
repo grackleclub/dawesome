@@ -106,14 +106,14 @@ fn file_name(name: &str) -> String {
     }
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub(super) fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
 /// `.base.sha256` as file name to hash. A missing or unreadable record is
 /// empty, which makes every existing copy count as edited: nothing a user
 /// wrote is overwritten for want of a record.
-fn bases(dir: &Path) -> BTreeMap<String, String> {
+pub(super) fn bases(dir: &Path) -> BTreeMap<String, String> {
     let Ok(text) = fs::read_to_string(dir.join(BASES)) else {
         return BTreeMap::new();
     };
@@ -214,7 +214,7 @@ pub fn write(custom: &Path) -> Result<Vec<(&'static str, Wrote)>, Error> {
     Ok(wrote)
 }
 
-fn save_bases(dir: &Path, bases: &BTreeMap<String, String>) -> Result<(), Error> {
+pub(super) fn save_bases(dir: &Path, bases: &BTreeMap<String, String>) -> Result<(), Error> {
     let record: String = bases
         .iter()
         .map(|(file, hash)| format!("{hash}  {file}\n"))

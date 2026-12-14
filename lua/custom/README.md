@@ -1,6 +1,6 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates a folder per kind and writes a starter into each empty one. A folder holding any Lua is left alone.
+Bootstrap for the custom folder. `synth custom` creates a folder per kind and writes each starter below that is missing, once: a file already there is never overwritten, and a starter you delete is not written again. `.base.sha256` records each one written.
 
 ```
 instruments/lead.lua
@@ -8,7 +8,8 @@ patterns/lick.lua
 effects/lowpass.lua
 keyboards/qwerty.lua
 tunings/a440_12tet.lua
-lick.lua                 # the starter scene, if the root has none
+default.lua              # what a bare synth tui plays; connects lead
+lick.lua                 # a starter scene
 ```
 
 Play a scene at the root by name:

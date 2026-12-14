@@ -15,7 +15,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | `config.lua`, read once at startup |
 | [`builtins.rs`](./builtins.rs) | editable copies of the built-in modules |
-| [`starters.rs`](./starters.rs) | one starter file per custom kind |
+| [`starters.rs`](./starters.rs) | starter files in the custom folder, each written once |
 | [`custom.rs`](./custom.rs) | `synth.custom`: the custom folder's files as values |
 | [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
