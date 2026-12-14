@@ -183,12 +183,7 @@ fn tracing_init(command: &Commands) -> anyhow::Result<Option<synth::log::Listeni
         true => live_log(&socket),
         false => Ok(None),
     };
-    let file = file.map(|file| {
-        tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(file.and(socket))
-            .with_span_events(FmtSpan::CLOSE)
-    });
+    let file = file.map(|file| synth::log::layer(file.and(socket)));
     let stderr = stderr.then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)

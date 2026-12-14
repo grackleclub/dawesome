@@ -1,15 +1,63 @@
+use std::io;
+use std::sync::{Arc, Mutex};
+
+use tracing_subscriber::layer::SubscriberExt;
+
 use super::{line, WIDTH};
 
 /// Wide enough that no test event wraps.
 const WIDE: usize = 200;
 
-const EVENT: &str = r#"{"timestamp":"2026-11-27T10:11:12.345678Z","level":"WARN","fields":{"message":"underrun","frames":512,"device":"hw:0"},"target":"synth::audio::fault"}"#;
+/// Shared bytes the log layer writes into.
+#[derive(Clone, Default)]
+struct Written(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// The lines `emit` writes through synth's own log layer.
+fn logged(emit: impl FnOnce()) -> Vec<String> {
+    let written = Written::default();
+    let writer = written.clone();
+    let subscriber = tracing_subscriber::registry().with(crate::log::layer(move || writer.clone()));
+    tracing::subscriber::with_default(subscriber, emit);
+    let bytes = written.0.lock().unwrap().clone();
+    let text = String::from_utf8(bytes).unwrap();
+    text.lines().map(str::to_string).collect()
+}
+
+fn underrun() -> String {
+    logged(|| {
+        tracing::warn!(target: "synth::audio::fault", frames = 512, device = "hw:0", "underrun");
+    })
+    .remove(0)
+}
+
+/// `shown` past its `HH:MM:SS.mmm` time, which the clock sets.
+fn untimed(shown: &str) -> &str {
+    let (time, rest) = shown.split_at(12);
+    let shape = time.bytes().enumerate().all(|(at, byte)| match at {
+        2 | 5 => byte == b':',
+        8 => byte == b'.',
+        _ => byte.is_ascii_digit(),
+    });
+    assert!(shape, "{shown:?}");
+    rest
+}
 
 #[test]
 fn an_event_reads_as_time_level_message_then_fields() {
     assert_eq!(
-        line(EVENT, false, WIDE),
-        "10:11:12.345  WARN underrun frames=512 device=hw:0"
+        untimed(&line(&underrun(), false, WIDE)),
+        "  WARN underrun frames=512 device=hw:0"
     );
 }
 
@@ -17,8 +65,8 @@ fn an_event_reads_as_time_level_message_then_fields() {
 fn long_fields_go_one_per_line() {
     let narrow = 30;
     assert_eq!(
-        line(EVENT, false, narrow),
-        "10:11:12.345  WARN underrun\n\
+        untimed(&line(&underrun(), false, narrow)),
+        "  WARN underrun\n\
          \x20                  frames=512\n\
          \x20                  device=hw:0"
     );
@@ -26,7 +74,7 @@ fn long_fields_go_one_per_line() {
 
 #[test]
 fn colour_adds_escapes_around_the_same_text() {
-    let coloured = line(EVENT, true, WIDTH);
+    let coloured = line(&underrun(), true, WIDTH);
     if std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) {
         assert!(coloured.contains('\x1b'), "{coloured:?}");
     }
@@ -35,11 +83,22 @@ fn colour_adds_escapes_around_the_same_text() {
 
 #[test]
 fn a_span_close_reads_as_its_path_and_times() {
-    const CLOSE: &str = r#"{"timestamp":"2026-11-27T21:34:37.832011Z","level":"DEBUG","fields":{"message":"close","time.busy":"1.54ms","time.idle":"27.9µs"},"target":"synth::script::bake","span":{"points":2048,"name":"bake_wave"},"spans":[{"path":"\"lua/custom/lick.lua\"","name":"load"},{"sample_rate":48000,"name":"bake_instrument"}]}"#;
-    assert_eq!(
-        line(CLOSE, false, WIDE),
-        "21:34:37.832 DEBUG load > bake_instrument > bake_wave busy=1.54ms idle=27.9µs"
-    );
+    // the innermost span closes first
+    let close = logged(|| {
+        let path = "lua/custom/lick.lua";
+        let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
+        let _instrument =
+            tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)
+                .entered();
+        let _wave =
+            tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
+    })
+    .remove(0);
+    let shown = line(&close, false, WIDE);
+    let rest = untimed(&shown);
+    let path = " DEBUG load > bake_instrument > bake_wave busy=";
+    assert!(rest.starts_with(path), "{shown:?}");
+    assert!(rest.contains(" idle="), "{shown:?}");
 }
 
 #[test]
