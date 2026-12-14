@@ -460,6 +460,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(spectrum) = tui.get::<Option<mlua::Table>>(field::SPECTRUM)? {
             super::schema::CONFIG_SPECTRUM.check(&spectrum, None)?;
         }
+        if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
+            super::schema::CONFIG_TUI_LOG.check(&log, None)?;
+        }
     }
     Ok(())
 }
@@ -606,6 +609,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
+    let pane: mlua::Table = tui.get(field::LOG)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
         return Err(ErrorKind::SpectrumSize { size }.into());
@@ -660,6 +664,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_size: size,
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
+            log_rows: pane.get(field::ROWS)?,
+            log_queue: pane.get(field::QUEUE)?,
+            log_history: pane.get(field::HISTORY)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,

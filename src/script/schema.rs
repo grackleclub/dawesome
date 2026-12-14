@@ -195,6 +195,20 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::SOURCE, Ty::Table, Bound::Any),
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
+        optional(field::LOG, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_TUI_LOG: Schema = Schema {
+    what: "config.lua tui log",
+    fields: &[
+        // the stats pane grows by this many rows, plus its header
+        optional(field::ROWS, Ty::Integer, Bound::Between(1.0, 64.0)),
+        // allocated when the TUI starts and drained every redraw; a full
+        // queue loses the event, never the count
+        optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
+        // kept to scroll back through, allocated as it fills
+        optional(field::HISTORY, Ty::Integer, Bound::Between(1.0, 65536.0)),
     ],
 };
 
@@ -271,6 +285,12 @@ pub(super) const KEYBOARD: Schema = Schema {
         field(field::STOP, Ty::Table, Bound::Any),
         // optional, so a keyboard table written before it still loads
         optional(field::SCOPE, Ty::Table, Bound::Any),
+        optional(field::SCROLL_UP, Ty::Table, Bound::Any),
+        optional(field::SCROLL_DOWN, Ty::Table, Bound::Any),
+        optional(field::PAGE_UP, Ty::Table, Bound::Any),
+        optional(field::PAGE_DOWN, Ty::Table, Bound::Any),
+        optional(field::SCROLL_TOP, Ty::Table, Bound::Any),
+        optional(field::SCROLL_END, Ty::Table, Bound::Any),
         // at least one of them is checked by keymap
         field(field::QUIT, Ty::Table, Bound::Any),
         field(field::QUIT_NOW, Ty::Table, Bound::Any),

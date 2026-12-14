@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::{Error, ErrorKind, PathSegment};
-use crate::spec::{Key, Keymap};
+use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap};
 
 /// The raw keyboard layout as written in Lua. Field names live here, in
 /// the same snake_case the Lua side uses.
@@ -12,6 +12,18 @@ struct KeyboardConfig {
     stop: Vec<String>,
     #[serde(default)]
     scope: Vec<String>,
+    #[serde(default)]
+    scroll_up: Vec<String>,
+    #[serde(default)]
+    scroll_down: Vec<String>,
+    #[serde(default)]
+    page_up: Vec<String>,
+    #[serde(default)]
+    page_down: Vec<String>,
+    #[serde(default)]
+    scroll_top: Vec<String>,
+    #[serde(default)]
+    scroll_end: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     // ms, implied rather than spelled in the Lua name
@@ -44,7 +56,13 @@ struct Layout {
     help: Vec<String>,
 }
 
-pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Error> {
+/// The keymap `table` describes. A key bound to two controls stays with
+/// one of them, and `warnings` gets which.
+pub(super) fn keymap(
+    lua: &mlua::Lua,
+    table: &mlua::Table,
+    warnings: &mut Vec<Diagnostic>,
+) -> Result<Keymap, Error> {
     super::schema::KEYBOARD.check(table, None)?;
     let config: KeyboardConfig =
         mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(table.clone())).map_err(
@@ -74,28 +92,46 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
             .collect()
     };
 
-    let stop = bindings(config.stop, "stop")?;
+    let mut controls = [
+        ("stop", bindings(config.stop, "stop")?),
+        ("scope", bindings(config.scope, "scope")?),
+        ("scroll_up", bindings(config.scroll_up, "scroll_up")?),
+        ("scroll_down", bindings(config.scroll_down, "scroll_down")?),
+        ("page_up", bindings(config.page_up, "page_up")?),
+        ("page_down", bindings(config.page_down, "page_down")?),
+        ("scroll_top", bindings(config.scroll_top, "scroll_top")?),
+        ("scroll_end", bindings(config.scroll_end, "scroll_end")?),
+        ("quit", bindings(config.quit, "quit")?),
+        ("quit_now", bindings(config.quit_now, "quit_now")?),
+        (
+            "octave_up",
+            bindings(config.layout.octave_up, "layout.octave_up")?,
+        ),
+        (
+            "octave_down",
+            bindings(config.layout.octave_down, "layout.octave_down")?,
+        ),
+        ("help", bindings(config.layout.help, "layout.help")?),
+    ];
+    let set = super::structure::set(table)?;
+    for warning in once_each(&mut controls, |what| set.contains(what))? {
+        let mut warning = Diagnostic::new(DiagnosticKind::Build, warning);
+        warning.at = super::structure::made_at(table)?;
+        warnings.push(warning);
+    }
+    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+        controls;
+
     // a live instrument with no way to silence a stuck note is a trap, and
     // quitting is the only other recovery
     if stop.is_empty() {
         return Err(ErrorKind::NoStopKey.into());
     }
-
-    let quit = bindings(config.quit, "quit")?;
-    let quit_now = bindings(config.quit_now, "quit_now")?;
     // signals aside, a key is the only way out of the TUI
     if quit.is_empty() && quit_now.is_empty() {
         return Err(ErrorKind::NoQuitKey.into());
     }
-
-    // may be empty, like help
-    let scope = bindings(config.scope, "scope")?;
-
-    let octave_up = bindings(config.layout.octave_up, "layout.octave_up")?;
-    let octave_down = bindings(config.layout.octave_down, "layout.octave_down")?;
-    // may be empty: a layout that would rather not spend a key on it
-    // just leaves help unreachable
-    let help = bindings(config.layout.help, "layout.help")?;
+    // the others may be empty; a layout without help leaves it unreachable
 
     // a control is checked before a note, so a key bound to both never
     // plays its note
@@ -104,6 +140,12 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         ("layout.octave_down", &octave_down),
         ("stop", &stop),
         ("scope", &scope),
+        ("scroll_up", &scroll_up),
+        ("scroll_down", &scroll_down),
+        ("page_up", &page_up),
+        ("page_down", &page_down),
+        ("scroll_top", &scroll_top),
+        ("scroll_end", &scroll_end),
         ("layout.help", &help),
         ("quit", &quit),
         ("quit_now", &quit_now),
@@ -131,6 +173,12 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         octave_down,
         stop,
         scope,
+        scroll_up,
+        scroll_down,
+        page_up,
+        page_down,
+        scroll_top,
+        scroll_end,
         help,
         quit,
         quit_now,
@@ -144,6 +192,60 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         // filled from the keyboard's connections once instruments are baked
         instruments: Vec::new(),
     })
+}
+
+/// Leaves each key with one of `controls`, named as the keyboard options
+/// name them: a binding the scene `set` takes its key from a default one,
+/// and a warning says so. Two the scene set, or two defaults, on one key
+/// is an error.
+fn once_each<const N: usize>(
+    controls: &mut [(&'static str, Vec<Key>); N],
+    set: impl Fn(&str) -> bool,
+) -> Result<Vec<String>, Error> {
+    let mut warnings = Vec::new();
+    for first in 0..N {
+        for second in first + 1..N {
+            let shared: Vec<Key> = controls[first]
+                .1
+                .iter()
+                .filter(|key| controls[second].1.contains(key))
+                .copied()
+                .collect();
+            for key in shared {
+                let (written, default) = match (set(controls[first].0), set(controls[second].0)) {
+                    (true, false) => (first, second),
+                    (false, true) => (second, first),
+                    _ => {
+                        return Err(ErrorKind::KeyBoundTwice {
+                            key: key.name(),
+                            first: controls[first].0,
+                            second: controls[second].0,
+                        }
+                        .into())
+                    }
+                };
+                let loses = &mut controls[default].1;
+                loses.retain(|bound| *bound != key);
+                let left = match loses.as_slice() {
+                    [] => "has no key".to_string(),
+                    keys => format!(
+                        "keeps {}",
+                        keys.iter()
+                            .map(|key| key.name())
+                            .collect::<Vec<_>>()
+                            .join(" and ")
+                    ),
+                };
+                warnings.push(format!(
+                    "keyboard: {} is {} here, so {} {left}",
+                    key.name(),
+                    controls[written].0,
+                    controls[default].0
+                ));
+            }
+        }
+    }
+    Ok(warnings)
 }
 
 /// Checks each entry of `notes`: one character to one MIDI note. A

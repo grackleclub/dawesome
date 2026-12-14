@@ -13,6 +13,12 @@ pub(crate) fn model() -> Model {
         octave_down: vec![],
         stop: vec![],
         scope: vec![Key::Tab],
+        scroll_up: vec![Key::Up],
+        scroll_down: vec![Key::Down],
+        page_up: vec![Key::PageUp],
+        page_down: vec![Key::PageDown],
+        scroll_top: vec![Key::Home],
+        scroll_end: vec![Key::End],
         help: vec![Key::Char('?')],
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
@@ -35,6 +41,9 @@ pub(crate) fn model() -> Model {
             pick: Pick::Mix,
         },
         streams: vec![2],
+        page: 4,
+        scroll: Scroll::default(),
+        over_log: true,
     }
 }
 
@@ -208,6 +217,8 @@ fn never_allocates(model: Model) {
             stamps: stamps.remove(0),
             stats: Arc::clone(&stats),
             faults: faults.ring(),
+            labels: Arc::from([]),
+            from: String::new(),
         },
     );
     let release = Msg::Key(
@@ -321,6 +332,8 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         stamps,
         stats: Arc::clone(&stats),
         faults: faults.ring(),
+        labels: Arc::from([]),
+        from: String::new(),
     };
     let on = Event::NoteOn {
         instrument: 0,
@@ -338,4 +351,63 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
     assert_eq!(stats.snapshot().dropped, 1);
     faults.drain();
     assert_eq!(faults.last(), Some(Fault::Dropped));
+}
+
+fn named(key: Key) -> Msg {
+    Msg::Key(
+        Stroke {
+            key,
+            kind: Kind::Press,
+            ctrl: false,
+        },
+        read(),
+    )
+}
+
+#[test]
+fn scroll_keys_move_the_log_only_with_the_pointer_over_it() {
+    let mut model = model();
+    send(&mut model, Msg::Pointer(false));
+    send(&mut model, named(Key::Up));
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll, Scroll::default());
+    send(&mut model, Msg::Pointer(true));
+    assert!(send(&mut model, named(Key::Up)).is_empty());
+    send(&mut model, named(Key::PageUp));
+    send(&mut model, named(Key::PageUp));
+    send(&mut model, named(Key::Down));
+    send(&mut model, named(Key::PageDown));
+    assert_eq!(model.glance().scroll.lines, 1 + 4 + 4 - 1 - 4);
+    send(&mut model, Msg::Pointer(false));
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll.lines, 4);
+}
+
+#[test]
+fn the_wheel_moves_a_line_wherever_the_input_thread_sends_it() {
+    let mut model = model();
+    send(&mut model, Msg::Scroll(3));
+    send(&mut model, Msg::Scroll(-1));
+    assert_eq!(model.glance().scroll.lines, 2);
+}
+
+#[test]
+fn a_jump_to_an_end_restarts_the_lines_after_it() {
+    let mut model = model();
+    send(&mut model, Msg::Pointer(true));
+    send(&mut model, named(Key::Up));
+    send(&mut model, named(Key::Home));
+    assert_eq!(model.glance().scroll.jump, Jump::Top);
+    assert_eq!(model.glance().scroll.lines, 0);
+    send(&mut model, named(Key::Down));
+    send(&mut model, named(Key::End));
+    let scroll = model.glance().scroll;
+    assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
+}
+
+#[test]
+fn the_log_has_focus_from_the_start() {
+    let mut model = model();
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll.lines, 4);
 }

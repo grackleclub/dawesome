@@ -293,6 +293,12 @@ mod field {
     pub(super) const STOP: &str = "stop";
     pub(super) const QUIT: &str = "quit";
     pub(super) const QUIT_NOW: &str = "quit_now";
+    pub(super) const SCROLL_UP: &str = "scroll_up";
+    pub(super) const SCROLL_DOWN: &str = "scroll_down";
+    pub(super) const PAGE_UP: &str = "page_up";
+    pub(super) const PAGE_DOWN: &str = "page_down";
+    pub(super) const SCROLL_TOP: &str = "scroll_top";
+    pub(super) const SCROLL_END: &str = "scroll_end";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";
@@ -315,6 +321,8 @@ mod field {
     pub(super) const STAMP_AT: &str = "at";
     /// the instruments `input:connect` routed an input to
     pub(super) const STAMP_CONNECTED: &str = "connected";
+    /// the options a keyboard's scene set, rather than left to defaults
+    pub(super) const STAMP_SET: &str = "set";
     pub(super) const CUTOFF: &str = "cutoff";
     pub(super) const CUTOFF_MOD: &str = "cutoff_mod";
     pub(super) const RESONANCE: &str = "resonance";
@@ -354,6 +362,7 @@ mod field {
     pub(super) const SPECTRUM: &str = "spectrum";
     pub(super) const SIZE: &str = "size";
     pub(super) const HEIGHT: &str = "height";
+    pub(super) const ROWS: &str = "rows";
     pub(super) const WINDOW: &str = "window";
     pub(super) const RECORDS: &str = "records";
     pub(super) const FLOOR: &str = "floor";
@@ -559,8 +568,9 @@ fn scene(
         .iter()
         .map(|input| midi::input(lua, input))
         .collect::<Result<Vec<_>, _>>()?;
+    let mut warnings = Vec::new();
     let mut keymap = match &keyboard {
-        Some(keyboard) => keymap(lua, keyboard)?,
+        Some(keyboard) => keymap(lua, keyboard, &mut warnings)?,
         // the keyboard's control keys stay bound with no keyboard to play,
         // or a scene without one could not be stopped or quit
         None => {
@@ -572,7 +582,11 @@ fn scene(
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
-            let mut keymap = keymap(lua, &call.call((keyboard, mlua::Value::Nil))?)?;
+            let mut keymap = keymap(
+                lua,
+                &call.call((keyboard, mlua::Value::Nil))?,
+                &mut warnings,
+            )?;
             keymap.notes.clear();
             keymap
         }
@@ -587,7 +601,7 @@ fn scene(
     for sequence in &play {
         played.sequence(lua, sequence, bpm, sample_rate)?;
     }
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = warnings;
     // bakes what `input` is connected to, once each, and warns when that
     // is nothing
     let mut connect = |input: &mlua::Table, unconnected: &str| -> Result<Vec<usize>, Error> {

@@ -16,9 +16,9 @@ use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
 use crate::input::audio::Channel;
-use crate::input::keyboard::{Gating, Keyboard, Kind, Outcome, Stroke, PITCHES};
+use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
 use crate::script;
-use crate::spec::{Config, Event, Key, StreamName};
+use crate::spec::{Config, Event, Key, Severity, StreamName};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
@@ -35,6 +35,12 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
+    /// The mouse wheel moved the log pane this many lines toward older
+    /// events, or newer when negative.
+    Scroll(i64),
+    /// Whether the pointer is now over the log, which the scroll keys then
+    /// act on.
+    Pointer(bool),
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -59,6 +65,50 @@ pub(crate) struct Model {
     pub(crate) scope: Selection,
     /// Each frame source's channel count, for moving `scope` through them.
     pub(crate) streams: Vec<usize>,
+    /// Lines a page key moves the log pane: the rows it shows.
+    pub(crate) page: i64,
+    pub(crate) scroll: Scroll,
+    /// whether the log has focus: from the start, then while the pointer
+    /// is over it
+    pub(crate) over_log: bool,
+}
+
+/// How the log pane has been asked to move, so the view, which keeps the
+/// log, can tell new requests from a glance it has seen: the latest jump
+/// to an end, counted, then lines since it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Scroll {
+    pub(crate) jumps: u32,
+    pub(crate) jump: Jump,
+    /// lines toward older events since `jump`, net
+    pub(crate) lines: i64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Jump {
+    Top,
+    /// the newest, following
+    #[default]
+    End,
+}
+
+impl Scroll {
+    fn by(&mut self, by: Move, page: i64) {
+        match by {
+            Move::Up => self.lines += 1,
+            Move::Down => self.lines -= 1,
+            Move::PageUp => self.lines += page,
+            Move::PageDown => self.lines -= page,
+            Move::Top => self.jump_to(Jump::Top),
+            Move::End => self.jump_to(Jump::End),
+        }
+    }
+
+    fn jump_to(&mut self, jump: Jump) {
+        self.jumps = self.jumps.wrapping_add(1);
+        self.jump = jump;
+        self.lines = 0;
+    }
 }
 
 impl Model {
@@ -87,6 +137,12 @@ impl Model {
                 if stroke.kind == Kind::Press {
                     self.help = false;
                 }
+                // a scroll key acts only on the log, and only while it has focus
+                let scroll = self.keyboard.scroll(stroke).filter(|_| self.over_log);
+                if let Some(by) = scroll {
+                    self.scroll.by(by, self.page);
+                    return ControlFlow::Continue(());
+                }
                 let flow = match self.keyboard.handle(stroke, events) {
                     Outcome::Quit => ControlFlow::Break(()),
                     Outcome::Ask => {
@@ -110,6 +166,15 @@ impl Model {
                 self.keyboard.tick(events);
                 (ControlFlow::Continue(()), Origin::Release)
             }
+            // plays nothing, so there is no event to time
+            Msg::Scroll(lines) => {
+                self.scroll.lines += lines;
+                return ControlFlow::Continue(());
+            }
+            Msg::Pointer(over) => {
+                self.over_log = over;
+                return ControlFlow::Continue(());
+            }
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
@@ -124,6 +189,7 @@ impl Model {
             help: self.help,
             asking: self.asking,
             scope: self.scope,
+            scroll: self.scroll,
         }
     }
 }
@@ -141,6 +207,7 @@ pub(crate) struct Glance {
     pub(crate) help: bool,
     pub(crate) asking: bool,
     pub(crate) scope: Selection,
+    pub(crate) scroll: Scroll,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -152,6 +219,10 @@ pub(crate) struct Ring {
     stamps: rtrb::Producer<Stamp>,
     stats: Arc<Stats>,
     faults: Reporter,
+    /// each instrument's label, by index
+    labels: Arc<[String]>,
+    /// the input whose events these are
+    from: String,
 }
 
 impl Ring {
@@ -169,7 +240,9 @@ impl Ring {
         // stamp is not there yet
         if self.stamps.push(Stamp { pushed, origin }).is_err() || self.tx.push(event).is_err() {
             self.dropped();
+            return;
         }
+        input::note(&event, &self.labels, &self.from);
     }
 
     fn dropped(&mut self) {
@@ -243,6 +316,8 @@ impl Input {
                 stamps: stamps.remove(0),
                 stats: Arc::new(Stats::default()),
                 faults: Faults::new(1).ring(),
+                labels: Arc::from([]),
+                from: String::new(),
             },
         )
     }
@@ -283,6 +358,8 @@ pub struct Session {
     sources: Sources,
     /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
+    /// The scene's load diagnostics, in its report's order.
+    pub(crate) diagnostics: Vec<(Severity, String)>,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
     /// Kept only so the stream plays until the session drops.
@@ -309,6 +386,22 @@ impl Session {
                 config.instruments_warn,
             )?,
         };
+
+        let labels: Arc<[String]> = scene
+            .reports
+            .iter()
+            .map(|(label, _)| label.clone())
+            .collect();
+        let diagnostics = scene
+            .every()
+            .map(|(about, d)| {
+                let text = match about {
+                    Some(about) => format!("{about}: {d}"),
+                    None => d.to_string(),
+                };
+                (d.severity(), text)
+            })
+            .collect();
 
         // the view reads the same baked table the player does,
         // and the player takes ownership of it.
@@ -378,14 +471,19 @@ impl Session {
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
+        let froms = std::iter::once("keyboard".to_string())
+            .chain(plan.ports.iter().map(input::midi::Port::from));
         let mut rings: Vec<Ring> = txs
             .into_iter()
             .zip(stamps)
-            .map(|(tx, stamps)| Ring {
+            .zip(froms)
+            .map(|((tx, stamps), from)| Ring {
                 tx,
                 stamps,
                 stats: Arc::clone(&stats),
                 faults: faults.ring(),
+                labels: Arc::clone(&labels),
+                from,
             })
             .collect();
         let keys = rings.remove(0);
@@ -400,6 +498,7 @@ impl Session {
             }));
         }
         let midi = plan.statuses(&opened);
+        midi.iter().for_each(input::midi::Status::log);
 
         Ok(Self {
             input: Input::new(
@@ -410,6 +509,9 @@ impl Session {
                     asking: false,
                     scope: selection,
                     streams: channels,
+                    page: config.tui.log_rows.into(),
+                    scroll: Scroll::default(),
+                    over_log: true,
                 },
                 keys,
             ),
@@ -422,6 +524,7 @@ impl Session {
             faults,
             sources: Sources::new(streams, selection),
             midi,
+            diagnostics,
             _midi: connections,
             _stream: stream,
             _input_audio: input_audio,

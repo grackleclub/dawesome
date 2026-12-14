@@ -23,6 +23,31 @@ pub(crate) enum Key {
     PageDown,
 }
 
+impl Key {
+    /// As `lua/input/keyboard.lua` names it.
+    pub(crate) fn name(self) -> String {
+        let name = match self {
+            Key::Ctrl(ch) => return format!("ctrl-{ch}"),
+            Key::Char(' ') => "space",
+            Key::Char(ch) => return ch.to_string(),
+            Key::Backspace => "backspace",
+            Key::Delete => "delete",
+            Key::Enter => "enter",
+            Key::Tab => "tab",
+            Key::Esc => "esc",
+            Key::Up => "up",
+            Key::Down => "down",
+            Key::Left => "left",
+            Key::Right => "right",
+            Key::Home => "home",
+            Key::End => "end",
+            Key::PageUp => "pageup",
+            Key::PageDown => "pagedown",
+        };
+        name.to_string()
+    }
+}
+
 /// Characters mapped to MIDI notes, built from `lua/input/keyboard.lua`.
 #[derive(Clone)]
 pub(crate) struct Keymap {
@@ -34,6 +59,14 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
+    /// Scroll the window under the pointer: a line, a page, or to either
+    /// end; for now only the log scrolls.
+    pub scroll_up: Vec<Key>,
+    pub scroll_down: Vec<Key>,
+    pub page_up: Vec<Key>,
+    pub page_down: Vec<Key>,
+    pub scroll_top: Vec<Key>,
+    pub scroll_end: Vec<Key>,
     pub help: Vec<Key>,
     /// Asks before quitting.
     pub quit: Vec<Key>,

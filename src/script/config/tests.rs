@@ -138,6 +138,9 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.spectrum_size, 4096);
     assert_eq!(config.tui.spectrum_floor_db, -60.0);
     assert_eq!(config.tui.spectrum_height, 50.0);
+    assert_eq!(config.tui.log_rows, 4);
+    assert_eq!(config.tui.log_queue, 256);
+    assert_eq!(config.tui.log_history, 1000);
     assert_eq!(config.log.level, crate::spec::Severity::Debug);
     assert_eq!(config.log.age_hours, 24);
     assert_eq!(config.log.size_kb, 1024);
@@ -572,6 +575,18 @@ fn a_bad_value_is_named() {
         (
             "return { tui = { faults = 0 } }",
             "config.lua: tui.faults is 0; must be 1 to 65536",
+        ),
+        (
+            "return { tui = { log = { queue = 0 } } }",
+            "config.lua: tui.log.queue is 0; must be 1 to 65536",
+        ),
+        (
+            "return { tui = { log = { rows = 0 } } }",
+            "config.lua: tui.log.rows is 0; must be 1 to 64",
+        ),
+        (
+            "return { tui = { log = { history = 0 } } }",
+            "config.lua: tui.log.history is 0; must be 1 to 65536",
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",

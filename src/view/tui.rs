@@ -1,13 +1,13 @@
 //! Drives a `Session` and draws it.
 
 use std::io::Stdout;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::backend::CrosstermBackend;
+use ratatui::backend::{CrosstermBackend, FromCrossterm};
 use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
@@ -20,11 +20,13 @@ use ratatui::{Frame, Terminal};
 
 use crate::audio::{Fault, Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
+use crate::log::queue::{Event, Queue};
 use crate::session::{
-    Glance, Input, Latency, Msg, Session, Sources, Split, Spread, Timing, Window,
+    Glance, Input, Jump, Latency, Msg, Scroll, Session, Sources, Split, Spread, Timing, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, StreamName, TuiConfig};
+use crate::spec::{Budget, Freqs, Key, Keymap, Severity, StreamName, TuiConfig};
 
+use self::log::Log;
 use super::fft::Transform;
 use super::meter::{self, Activity, Meter};
 use super::scope::{Oscilloscope, Scope};
@@ -54,11 +56,14 @@ const GLANCES: usize = 4;
 const KEYS: usize = 64;
 
 /// Draw `session` and feed it keys until the player quits. `notice` is a
-/// line about the config, shown in the footer.
+/// line about the config, shown in the footer. The log pane shows the
+/// scene's diagnostics and what `queue` carries, from `least` up.
 pub fn run(
     session: &mut Session,
     config: &TuiConfig,
     notice: Option<&'static str>,
+    queue: Option<Queue>,
+    least: Severity,
 ) -> anyhow::Result<()> {
     crate::terminal::require()?;
     let gating = session.model().keyboard.gating();
@@ -86,7 +91,19 @@ pub fn run(
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("  "),
+        look: Look::now(),
+        log_at: Area::default(),
     };
+    let mut log = Log::new(config.log_rows.into(), config.log_history, least);
+    let timestamp = crate::log::queue::timestamp();
+    for (severity, text) in &session.diagnostics {
+        log.push(Event {
+            severity: *severity,
+            message: text.clone(),
+            fields: Vec::new(),
+            timestamp: timestamp.clone(),
+        });
+    }
     let Split {
         input,
         timing,
@@ -99,6 +116,8 @@ pub fn run(
         timing,
         faults,
         sources,
+        log,
+        queue,
     };
 
     // a ring rather than a lock on the keyboard: a push never waits, so a
@@ -111,7 +130,15 @@ pub fn run(
         let reader = std::thread::Builder::new()
             .name("input".into())
             .spawn_scoped(scope, || {
-                let read = read(input, &mut Console, config.poll, &done, tx, &view);
+                let read = read(
+                    input,
+                    &mut Console,
+                    config.poll,
+                    &done,
+                    tx,
+                    &view,
+                    &still.log_at,
+                );
                 view.unpark();
                 read
             })
@@ -125,28 +152,80 @@ pub fn run(
     })
 }
 
-/// Where the input thread's keys come from.
+/// One thing the input thread reads.
+#[derive(Clone, Copy, Debug)]
+enum Read {
+    Key(KeyEvent),
+    /// the mouse wheel, in lines toward older log events, at a cell
+    Wheel {
+        lines: i64,
+        column: u16,
+        row: u16,
+    },
+    /// the pointer moved to a cell
+    Pointer {
+        column: u16,
+        row: u16,
+    },
+}
+
+/// Where the view last drew the log section, divider included, for the
+/// input thread to tell whether the wheel turned over it.
+#[derive(Debug, Default)]
+struct Area(AtomicU64);
+
+impl Area {
+    fn set(&self, area: Rect) {
+        let packed = [area.x, area.y, area.width, area.height]
+            .into_iter()
+            .fold(0, |packed, part| packed << 16 | u64::from(part));
+        self.0.store(packed, Ordering::Relaxed);
+    }
+
+    fn contains(&self, column: u16, row: u16) -> bool {
+        let packed = self.0.load(Ordering::Relaxed);
+        let part = |at: u32| (packed >> (48 - 16 * at)) as u16;
+        let area = Rect::new(part(0), part(1), part(2), part(3));
+        area.contains(ratatui::layout::Position::new(column, row))
+    }
+}
+
+/// Where the input thread's keys and wheel come from.
 trait Source {
-    /// Wait up to `wait` for a key, then append keys already queued, each
-    /// with when it was read, while `out` has spare capacity. An error ends
-    /// the session: a terminal that failed once is not retried.
-    fn keys(&mut self, wait: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()>;
+    /// Wait up to `wait` for input, then append what is already queued,
+    /// each with when it was read, while `out` has spare capacity. An error
+    /// ends the session: a terminal that failed once is not retried.
+    fn reads(&mut self, wait: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()>;
 }
 
 /// The terminal, through crossterm.
 struct Console;
 
 impl Source for Console {
-    fn keys(&mut self, wait: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()> {
+    fn reads(&mut self, wait: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()> {
         if !event::poll(wait).context("polling terminal")? {
             return Ok(());
         }
         while out.len() < out.capacity()
             && event::poll(Duration::ZERO).context("polling terminal")?
         {
-            if let event::Event::Key(key) = event::read().context("reading key")? {
-                out.push((key, Instant::now()));
-            }
+            let read = match event::read().context("reading input")? {
+                event::Event::Key(key) => Read::Key(key),
+                event::Event::Mouse(mouse) => {
+                    let (column, row) = (mouse.column, mouse.row);
+                    let lines = match mouse.kind {
+                        event::MouseEventKind::ScrollUp => 1,
+                        event::MouseEventKind::ScrollDown => -1,
+                        _ => {
+                            out.push((Read::Pointer { column, row }, Instant::now()));
+                            continue;
+                        }
+                    };
+                    Read::Wheel { lines, column, row }
+                }
+                _ => continue,
+            };
+            out.push((read, Instant::now()));
         }
         Ok(())
     }
@@ -161,9 +240,14 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
+    log_at: &Area,
 ) -> anyhow::Result<()> {
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
+    let mut pointer = None;
+    // the log, the only scrollable window, has focus until the pointer
+    // goes elsewhere
+    let mut over = true;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -173,15 +257,36 @@ fn read(
 
         // poll bounds the wait so Fixed note-offs still fall due on time
         keys.clear();
-        if let Err(error) = source.keys(poll, &mut keys) {
+        if let Err(error) = source.reads(poll, &mut keys) {
             input.read_failed(io_kind(&error));
             return Err(error);
         }
-        for &(key, read) in &keys {
-            let Some(stroke) = stroke(key) else {
-                continue;
+        for &(got, read) in &keys {
+            let msg = match got {
+                Read::Key(key) => match stroke(key) {
+                    Some(stroke) => Msg::Key(stroke, read),
+                    None => continue,
+                },
+                Read::Wheel { lines, column, row } => {
+                    pointer = Some((column, row));
+                    if !log_at.contains(column, row) {
+                        continue;
+                    }
+                    Msg::Scroll(lines)
+                }
+                Read::Pointer { column, row } => {
+                    pointer = Some((column, row));
+                    continue;
+                }
             };
-            if input.update(Msg::Key(stroke, read)).is_break() {
+            // checked at each key, since a redraw can move the log under a
+            // pointer that stayed put
+            let now = pointer.map_or(over, |(column, row)| log_at.contains(column, row));
+            if now != over {
+                over = now;
+                let _ = input.update(Msg::Pointer(over));
+            }
+            if input.update(msg).is_break() {
                 return Ok(());
             }
         }
@@ -219,6 +324,8 @@ struct Still {
     notice: Option<&'static str>,
     /// which MIDI ports play, or why a device does not; empty without MIDI
     midi: String,
+    look: Look,
+    log_at: Area,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -228,6 +335,9 @@ struct Lent<'a> {
     timing: &'a mut Timing,
     faults: &'a mut Faults,
     sources: &'a mut Sources,
+    log: Log,
+    /// `None` when nothing feeds the log pane but the scene
+    queue: Option<Queue>,
 }
 
 /// Redraw every `poll`, and at once when the input thread reports a change,
@@ -244,6 +354,8 @@ fn drive(
         timing,
         faults,
         sources,
+        mut log,
+        mut queue,
     } = lent;
     // ballistics are the view's, not the device's: the callback has no
     // business knowing the frame rate a bar falls at
@@ -259,6 +371,7 @@ fn drive(
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut last = Instant::now();
     let mut glance = still.glance;
+    let mut scrolled = glance.scroll;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -278,7 +391,13 @@ fn drive(
         // spread sorts each window, so it is taken before the draw it
         // would otherwise be counted in
         timing.drain(now);
+        // before the log, which shows the warnings it raises
         faults.drain();
+        if let Some(queue) = &mut queue {
+            log.drain(queue);
+        }
+        scroll_log(&mut log, &scrolled, &glance.scroll);
+        scrolled = glance.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
@@ -312,6 +431,9 @@ fn drive(
             config,
             notice: still.notice,
             midi: &still.midi,
+            log: &log,
+            look: &still.look,
+            log_at: &still.log_at,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());
@@ -365,15 +487,13 @@ fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding the way the terminal names it, for the help overlay.
+/// A binding as config.lua names it, the same on every platform.
 fn label(key: Key) -> String {
-    match key {
-        Key::Ctrl(ch) => format!("ctrl-{ch}"),
-        key => code(key).to_string(),
-    }
+    key.name()
 }
 
 /// The terminal's code for `key`, modifiers aside.
+#[cfg(test)]
 fn code(key: Key) -> KeyCode {
     match key {
         Key::Char(ch) | Key::Ctrl(ch) => KeyCode::Char(ch),
@@ -430,6 +550,9 @@ struct View<'a> {
     /// about the config, beside the key hints
     notice: Option<&'static str>,
     midi: &'a str,
+    log: &'a Log,
+    look: &'a Look,
+    log_at: &'a Area,
 }
 
 /// One latency row: a stage, its spread, and its budget.
@@ -557,6 +680,9 @@ fn draw(frame: &mut Frame, view: &View) {
         config,
         notice,
         midi,
+        log,
+        look,
+        log_at,
     } = *view;
 
     let footer = [
@@ -572,9 +698,10 @@ fn draw(frame: &mut Frame, view: &View) {
     // stats is sized to exactly what it draws: the taller of the meters and
     // the latency table, and its own borders. input takes what is left, so
     // the graphs stay put while the window grows.
+    let log_rows = config.log_rows + 1;
     let [input_area, stats_area, footer_area] = Layout::vertical([
         Constraint::Min(0),
-        Constraint::Length(STATS_ROWS + 2),
+        Constraint::Length(STATS_ROWS + log_rows + 2),
         Constraint::Length(3),
     ])
     .spacing(Spacing::Overlap(1))
@@ -628,7 +755,7 @@ fn draw(frame: &mut Frame, view: &View) {
     // latency, then graph, then input.audio, then output.audio, then cpu,
     // then status at the very bottom: region order is what stacks them, not
     // the order the widgets are rendered in
-    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area] =
+    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area, log_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
             Constraint::Length(SPARK_ROWS),
@@ -636,6 +763,7 @@ fn draw(frame: &mut Frame, view: &View) {
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
+            Constraint::Length(log_rows),
         ])
         .areas(stats_inner);
     let scale = Scale {
@@ -643,6 +771,12 @@ fn draw(frame: &mut Frame, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
+    log_section(frame, stats_area, log_area, log, look);
+    log_at.set(Rect {
+        x: stats_area.x,
+        width: stats_area.width,
+        ..log_area
+    });
     frame.render_widget(
         status(snap, fault, requested, fps, midi, config),
         status_area,
@@ -816,6 +950,12 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("scope source", keys(&keymap.scope)),
+        ("scroll up", keys(&keymap.scroll_up)),
+        ("scroll down", keys(&keymap.scroll_down)),
+        ("page up", keys(&keymap.page_up)),
+        ("page down", keys(&keymap.page_down)),
+        ("scroll to top", keys(&keymap.scroll_top)),
+        ("scroll to end", keys(&keymap.scroll_end)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -829,6 +969,120 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .iter()
         .map(|(what, keys)| Line::from(format!("{what:<width$}  {keys}")))
         .collect()
+}
+
+/// How the log pane marks its counts, fixed for a session.
+struct Look {
+    /// the error snippets' marks
+    marks: miette::ThemeCharacters,
+}
+
+impl Look {
+    fn now() -> Self {
+        Self {
+            marks: miette::ThemeCharacters::unicode(),
+        }
+    }
+}
+
+/// The log section of the stats block, in `area`: a divider across
+/// `block`'s borders titled with the session's counts, then the tail.
+fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Look) {
+    let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let divider = Rect {
+        x: block.x,
+        width: block.width,
+        ..divider
+    };
+    let line = ratatui::symbols::line::NORMAL;
+    let title = log_title(log, look);
+    let fill = usize::from(divider.width).saturating_sub(title.width() + 2);
+    let mut spans = vec![Span::raw(line.vertical_right)];
+    spans.extend(title.spans);
+    spans.push(Span::raw(line.horizontal.repeat(fill)));
+    spans.push(Span::raw(line.vertical_left));
+    frame.render_widget(Line::from(spans), divider);
+    let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
+    frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
+}
+
+/// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then how many
+/// newer events wait below a held view, and any lost to a full queue.
+fn log_title(log: &Log, look: &Look) -> Line<'static> {
+    let count = |mark: &str, count: u64, color: Color| {
+        let color = if count == 0 { Color::Green } else { color };
+        Span::styled(format!("  {mark} {count}"), Style::new().fg(color))
+    };
+    let (errors, warnings) = log.counts();
+    let mut title = vec![
+        Span::raw(" log"),
+        count(&look.marks.error, errors, Color::Red),
+        count(&look.marks.warning, warnings, Color::Yellow),
+    ];
+    if let newer @ 1.. = log.newer() {
+        title.push(Span::raw(format!("  ↓ {newer} newer")));
+    }
+    if let lost @ 1.. = log.lost() {
+        title.push(Span::styled(
+            format!("  {lost} lost"),
+            Style::new().fg(Color::Yellow),
+        ));
+    }
+    title.push(Span::raw(" "));
+    Line::from(title)
+}
+
+/// `rows` rows with the newest event at the bottom and the top row dimmed,
+/// its colours kept.
+fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
+    let rows = usize::from(rows);
+    let shown = log.shown();
+    let (blank, scrolled) = (
+        rows.saturating_sub(shown.len()),
+        shown.len().saturating_sub(rows),
+    );
+    let events = shown.skip(scrolled).map(|event| {
+        let pretty = super::log::Pretty {
+            time: super::log::clock(&event.timestamp),
+            level: event.severity.label(),
+            message: &event.message,
+            fields: event
+                .fields
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect(),
+        };
+        let spans = pretty.pieces(false).into_iter().map(|(text, ink)| {
+            let style = ink.map_or(Style::new(), |ink| {
+                Style::new().fg(Color::from_crossterm(ink))
+            });
+            Span::styled(text, style)
+        });
+        Line::from(spans.collect::<Vec<_>>())
+    });
+    let body = std::iter::repeat_n(Line::default(), blank).chain(events);
+    // the newest row never fades
+    let fading = usize::from(rows > 1);
+    body.enumerate()
+        .map(|(row, line)| match row < fading {
+            true => line.patch_style(Modifier::DIM),
+            false => line,
+        })
+        .collect()
+}
+
+/// Move `log` as asked between the glances `seen` and `now`: any jump to
+/// an end made since, then the lines after it.
+fn scroll_log(log: &mut Log, seen: &Scroll, now: &Scroll) {
+    if now.jumps == seen.jumps {
+        log.scroll(now.lines - seen.lines);
+        return;
+    }
+    match now.jump {
+        Jump::Top => log.scroll(i64::MAX),
+        Jump::End => log.follow(),
+    }
+    log.scroll(now.lines);
 }
 
 /// One labelled bar, turning yellow at `warn` and red at `danger`.
@@ -1089,6 +1343,8 @@ fn name(note: u8) -> String {
     ];
     format!("{}{}", NAMES[(note % 12) as usize], note as i32 / 12 - 1)
 }
+
+mod log;
 
 #[cfg(test)]
 mod tests;

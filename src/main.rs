@@ -39,7 +39,7 @@ fn severity(text: &str) -> Result<Severity, String> {
         Severity::Error,
     ];
     all.into_iter()
-        .find(|severity| severity.label() == text)
+        .find(|severity| severity.name() == text)
         .ok_or_else(|| "expected debug, info, warn, or error".to_string())
 }
 
@@ -200,9 +200,15 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
 
 // The log records every source at one level; what reaches stderr is
 // shown, info and above, or debug with -v. `log` reads the file, so it
-// never opens it for writing; the TUI draws over stderr, so it shows
-// nothing there but CLI notices, none of which is raised while it draws.
-fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
+// never opens it for writing; the TUI draws over stderr, so it shows the
+// same on its log pane, through the queue returned, and on stderr only CLI
+// notices, none of which is raised while it draws.
+fn tracing_init(
+    args: &Args,
+) -> anyhow::Result<(
+    Option<synth::log::Listening>,
+    Option<synth::log::queue::Queue>,
+)> {
     use tracing_subscriber::filter::Targets;
     use tracing_subscriber::fmt::writer::MakeWriterExt;
     use tracing_subscriber::layer::SubscriberExt;
@@ -223,25 +229,31 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     }
     if matches!(command, Commands::Log) {
         tracing_subscriber::registry().with(cli()).init();
-        return Ok(None);
+        return Ok((None, None));
     }
-    let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
-    let config = script::config().ok().map(|config| config.log);
+    let tui = matches!(command, Commands::Tui { .. });
+    let streams = matches!(command, Commands::Play { .. }) || tui;
+    let config = script::config().ok();
+    let queue = config.as_ref().map(|config| config.tui.log_queue);
+    let config = config.map(|config| config.log);
     let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
-        (Some(level), _) => EnvFilter::new(level.label()),
+        (Some(level), _) => EnvFilter::new(level.name()),
         (None, Ok(env)) => env,
         // a config.lua that does not load records everything; the command
         // reports that error itself
-        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).label()),
+        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
     };
     let shown = match args.verbose {
         true => Severity::Debug,
         false => Severity::Info,
     };
-    // `check` shows a scene's logging; CLI notices have a separate layer
+    // `check` and the TUI show a scene's logging as its diagnostics; CLI
+    // notices have a separate layer
     let shown = match command {
-        Commands::Check { .. } => format!("{},synth::scene=off", shown.label()),
-        _ => shown.label().to_string(),
+        Commands::Check { .. } | Commands::Tui { .. } => {
+            format!("{},synth::scene=off", shown.name())
+        }
+        _ => shown.name().to_string(),
     };
     let shown = format!("{shown},{}=off", synth::log::CLI);
     let (file, unlogged) = match log_file(config) {
@@ -254,7 +266,15 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
         false => Ok(None),
     };
     let file = file.map(|file| synth::log::layer(file.and(socket)).with_filter(recorded));
-    let stderr = (!matches!(command, Commands::Tui { .. })).then(|| {
+    // a config.lua that does not load stops the TUI before it draws
+    let (pane, queue) = match queue.filter(|_| tui) {
+        Some(capacity) => {
+            let (layer, queue) = synth::log::queue::queue(capacity);
+            (Some(layer.with_filter(EnvFilter::new(&shown))), Some(queue))
+        }
+        None => (None, None),
+    };
+    let stderr = (!tui).then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
@@ -263,16 +283,17 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     tracing_subscriber::registry()
         .with(file)
         .with(stderr)
+        .with(pane)
         .with(cli())
         .init();
     if let Some(e) = unlogged {
         tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "nothing is logged");
     }
     match live {
-        Ok(listening) => Ok(listening),
+        Ok(listening) => Ok((listening, queue)),
         Err(e) => {
             tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "no live log");
-            Ok(None)
+            Ok((None, queue))
         }
     }
 }
@@ -348,7 +369,7 @@ fn follow_log(format: Format) -> anyhow::Result<()> {
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
     let format = args.format.format();
-    let _live_log = tracing_init(&args)?;
+    let (_live_log, queue) = tracing_init(&args)?;
     match args.command {
         Commands::Doctor => {
             let environment = report::Environment::now(gating());
@@ -385,7 +406,11 @@ fn run() -> anyhow::Result<ExitCode> {
                 .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
             let notice = script::config_outdated()?.then_some(report::OUTDATED);
-            view::tui::run(&mut session, &config.tui, notice)?;
+            let least = match args.verbose {
+                true => Severity::Debug,
+                false => Severity::Info,
+            };
+            view::tui::run(&mut session, &config.tui, notice, queue, least)?;
         }
         Commands::Config { yes } => return edit_config(yes, format),
         Commands::Custom { path, sync } => custom(path, sync, format)?,

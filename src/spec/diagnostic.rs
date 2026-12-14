@@ -32,7 +32,18 @@ pub enum Severity {
 }
 
 impl Severity {
+    /// As it is printed, from any source: tracing's own name.
     pub fn label(self) -> &'static str {
+        match self {
+            Self::Debug => "DEBUG",
+            Self::Info => "INFO",
+            Self::Warn => "WARN",
+            Self::Error => "ERROR",
+        }
+    }
+
+    /// As it is written: in Lua, `config.lua`, `--log-level`, and filters.
+    pub fn name(self) -> &'static str {
         match self {
             Self::Debug => "debug",
             Self::Info => "info",
