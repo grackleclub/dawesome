@@ -279,7 +279,7 @@ fn every_command_prints_each_format() {
 }
 
 /// `--json` and `--toml` exclude each other, before or after the command;
-/// `tui` takes neither, refusing before it touches the terminal.
+/// `tui`, which has no result, accepts either and ignores it.
 #[test]
 fn format_flags() {
     let home = scratch("flags");
@@ -287,9 +287,11 @@ fn format_flags() {
     let (ok, _, err) = synth(&home, &config, &["--json", "version", "--toml"]);
     assert!(!ok);
     assert!(err.contains("not both"), "{err}");
+    // a command with no result ignores them: tui gets as far as its
+    // terminal check, which refuses here, as stdin and stdout are not one
     let (ok, _, err) = synth(&home, &config, &["tui", "--toml"]);
     assert!(!ok);
-    assert!(err.contains("tui draws the terminal"), "{err}");
+    assert!(err.contains("needs a terminal"), "{err}");
     let (ok, _, err) = synth(&home, &config, &["--pretty", "version"]);
     assert!(!ok, "--pretty is not a flag");
     assert!(err.contains("--pretty"), "{err}");

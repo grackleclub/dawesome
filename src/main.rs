@@ -43,7 +43,8 @@ fn severity(text: &str) -> Result<Severity, String> {
         .ok_or_else(|| "expected debug, info, warn, or error".to_string())
 }
 
-/// How a command prints its result on stdout; neither is the human format.
+/// How a command prints its result on stdout; neither is the human format,
+/// and a command with no result, as `play` and `tui`, ignores them.
 /// [`FormatArgs::format`] rejects both: clap does not check a group or a
 /// conflict between a global arg given before the command and one after it.
 #[derive(clap::Args)]
@@ -71,10 +72,6 @@ impl FormatArgs {
                 )
                 .exit(),
         }
-    }
-
-    fn given(&self) -> bool {
-        self.json || self.toml
     }
 }
 
@@ -350,9 +347,6 @@ fn follow_log(format: Format) -> anyhow::Result<()> {
 
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
-    if matches!(args.command, Commands::Tui { .. }) && args.format.given() {
-        anyhow::bail!("tui draws the terminal, so it takes no --json or --toml");
-    }
     let format = args.format.format();
     let _live_log = tracing_init(&args)?;
     match args.command {
