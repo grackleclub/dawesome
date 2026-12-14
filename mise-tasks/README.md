@@ -18,7 +18,6 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`version`](./version) | Cargo.toml's version is one bump from the last and has no tag yet |
 | [`notices`](./notices) | writes third-party license notices for a release |
-| [`formats`](./formats) | prints `version`, `doctor`, `check`, and `custom` as pretty, JSON, and TOML, to read in a terminal |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |
 | [`bench:compare`](./bench/compare) | Markdown tables of the newest result: instructions against the last on the same arch, time against the last on the same CPU |
