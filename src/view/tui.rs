@@ -397,15 +397,32 @@ fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding the way the terminal names it, for the help overlay.
+/// A binding as the help overlay names it, the same on every platform:
+/// crossterm's own names follow macOS there, where Delete is Backspace.
 fn label(key: Key) -> String {
-    match key {
-        Key::Ctrl(ch) => format!("ctrl-{ch}"),
-        key => code(key).to_string(),
-    }
+    let name = match key {
+        Key::Ctrl(ch) => return format!("ctrl-{ch}"),
+        Key::Char(' ') => "Space",
+        Key::Char(ch) => return ch.to_string(),
+        Key::Backspace => "Backspace",
+        Key::Delete => "Del",
+        Key::Enter => "Enter",
+        Key::Tab => "Tab",
+        Key::Esc => "Esc",
+        Key::Up => "Up",
+        Key::Down => "Down",
+        Key::Left => "Left",
+        Key::Right => "Right",
+        Key::Home => "Home",
+        Key::End => "End",
+        Key::PageUp => "Page Up",
+        Key::PageDown => "Page Down",
+    };
+    name.to_string()
 }
 
 /// The terminal's code for `key`, modifiers aside.
+#[cfg(test)]
 fn code(key: Key) -> KeyCode {
     match key {
         Key::Char(ch) | Key::Ctrl(ch) => KeyCode::Char(ch),
