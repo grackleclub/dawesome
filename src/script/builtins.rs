@@ -25,8 +25,8 @@ const BASES: &str = ".base.sha256";
 pub(super) const GLOBALS: &str = "globals.lua";
 
 /// Guides for the custom folder, written to its root.
-/// `.luarc.json` is not one: `synth custom` writes it as `synth config`
-/// does beside `config.lua`, naming the definitions folder.
+/// `.luarc.json` is not one: `synth edit` writes it, naming the
+/// definitions folder.
 const GUIDES: [(&str, &str); 3] = [
     ("README.md", include_str!("../../lua/custom/README.md")),
     ("AGENTS.md", include_str!("../../lua/custom/AGENTS.md")),
@@ -223,14 +223,14 @@ fn save_bases(dir: &Path, bases: &BTreeMap<String, String>) -> Result<(), Error>
     fs::write(&path, record).map_err(|error| Error::io("write", &path, error))
 }
 
-/// Whether `synth custom` has written copies under `custom`, so there is
+/// Whether `synth edit` has written copies under `custom`, so there is
 /// anything for `synth update` to bring up to date.
 pub fn written(custom: &Path) -> bool {
     custom.join(DIR).join(BASES).exists()
 }
 
 /// An edited copy whose built-in has changed since it was written: the one
-/// case `synth custom` asks about.
+/// case `synth edit` asks about.
 pub struct Behind {
     pub name: &'static str,
     pub path: PathBuf,

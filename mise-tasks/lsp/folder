@@ -2,8 +2,8 @@
 #MISE description="write a scratch custom folder at target/lsp from this build"
 #MISE hide=true
 
-# The user's own config, custom folder, and log are left alone: synth
-# uses XDG folders under target/lsp.
+# The user's own custom folder and log are left alone: synth uses
+# SYNTH_HOME and XDG folders under target/lsp.
 
 fail() {
   echo "::error title=lsp:folder::$*"
@@ -14,7 +14,7 @@ scratch="$PWD/target/lsp"
 if ! mkdir -p "$scratch"; then
   fail "cannot make $scratch"
 fi
-# a device file as `synth custom` captures one, since CI has no MIDI device
+# a device file as `synth edit` captures one, since CI has no MIDI device
 devices="$scratch/data/synth/custom/devices"
 if ! mkdir -p "$devices"; then
   fail "cannot make $devices"
@@ -22,7 +22,7 @@ fi
 if ! echo 'return synth.input.midi.device({ name = "KeyStep" })' >"$devices/keystep.lua"; then
   fail "cannot write $devices/keystep.lua"
 fi
-if ! XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
-  cargo run -q -- custom --sync </dev/null; then
-  fail "synth custom failed"
+if ! SYNTH_HOME="$scratch/data/synth/custom" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
+  cargo run -q -- edit --sync </dev/null; then
+  fail "synth edit --sync failed"
 fi

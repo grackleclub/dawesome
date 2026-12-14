@@ -1,6 +1,6 @@
--- Changes to config.lua options, under the release that made them, oldest
+-- Changes to settings.lua options, under the release that made them, oldest
 -- first. Loading a file applies every release after its `version`, in
--- order, and so does rebuilding it (`synth config`); a file with no
+-- order, and so does rebuilding it (`synth edit settings`); a file with no
 -- version gets them all.
 -- A change is one of:
 --   { move = "old.path", to = "new.path" }: the value moves unchanged

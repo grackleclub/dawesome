@@ -1,4 +1,4 @@
--- every starter `synth custom` writes, in use together
+-- every starter `synth edit` writes, in use together
 local lead = synth.custom.instruments.lead
 local keys = synth.custom.keyboards.qwerty
 keys:connect(lead)

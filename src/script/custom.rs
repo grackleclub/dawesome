@@ -81,7 +81,7 @@ pub(super) fn definitions(folder: &Path) -> Result<String, Error> {
     let mut out = String::from(
         "---@meta\n\
          -- The files in the custom folder, for the language server. \
-         `synth custom` rewrites this file.\n",
+         `synth edit` rewrites this file.\n",
     );
     for kind in KINDS {
         out.push_str(&format!(

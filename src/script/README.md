@@ -13,7 +13,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
-| [`config.rs`](./config.rs) | `config.lua`, read once at startup |
+| [`config.rs`](./config.rs) | where the custom folder is; its `settings.lua`, read once at startup |
 | [`builtins.rs`](./builtins.rs) | editable copies of the built-in modules |
 | [`starters.rs`](./starters.rs) | one starter file per custom kind |
 | [`custom.rs`](./custom.rs) | `synth.custom`: the custom folder's files as values |

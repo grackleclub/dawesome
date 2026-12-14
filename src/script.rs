@@ -26,9 +26,9 @@ use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, config_path, folders, install_custom_definitions, install_definitions, library_line,
-    log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
-    template as config_template, Luarc,
+    config, custom_folder, folders, install_custom_definitions, install_definitions, library_line,
+    log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, settings_path,
+    socket_path, template as config_template, Luarc, SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
 use feed::Played;
@@ -96,7 +96,7 @@ fn lua_register(
 ) -> Result<(), Error> {
     lua.set_app_data(chunks::Chunks::new(dir.clone(), custom.clone()));
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
-    let custom_dir = custom.clone();
+    let folder = custom.clone();
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -140,7 +140,7 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
-    loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
+    loaded.set(module::CUSTOM, custom::table(lua, folder)?)?;
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
@@ -330,7 +330,7 @@ mod field {
     pub(super) const BUFFER_FRAMES: &str = "buffer_frames";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
-    pub(super) const CUSTOM_DIR: &str = "custom_dir";
+    pub(super) const EDITOR: &str = "editor";
     pub(super) const AUDIO: &str = "audio";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";
@@ -403,8 +403,8 @@ pub(crate) fn load_default(
 }
 
 /// The scene at `path`. `require` looks beside it, and `synth.custom`
-/// in `custom`, the user's custom folder from `config.lua`. A scene
-/// playing more than `instruments_warn` instruments gets a warning.
+/// in `custom`, the user's custom folder. A scene playing more than
+/// `instruments_warn` instruments gets a warning.
 #[instrument]
 pub fn load(
     path: &std::path::Path,

@@ -22,8 +22,7 @@ flowchart LR
     subgraph scene [scene commands]
         doctor([doctor])
         check([check])
-        config([config])
-        custom([custom])
+        edit([edit])
         play([play])
         tui([tui])
         log_cmd([log])

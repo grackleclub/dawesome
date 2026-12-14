@@ -131,7 +131,7 @@ pub(crate) struct Meter {
 
 impl Meter {
     /// An empty meter. `fall` must be above zero: the fall rate divides by
-    /// it, and `config.lua` checks it.
+    /// it, and `settings.lua` checks it.
     pub(crate) fn new(hold: Duration, fall: Duration) -> Self {
         Self {
             level: 0.0,

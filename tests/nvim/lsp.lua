@@ -106,7 +106,7 @@ if not ok then
 	fail("completion after the global synth. does not offer scene")
 end
 
--- from the definitions `synth custom` writes for the folder's own files
+-- from the definitions `synth edit` writes for the folder's own files
 ok = ask("textDocument/completion", 4, 33, function(r)
 	return labels(r).keystep ~= nil
 end)

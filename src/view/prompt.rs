@@ -1,7 +1,7 @@
-//! The question `synth custom` asks about an edited copy of a built-in
-//! that has a newer default, and the one `synth config` asks before
-//! rebuilding an out-of-date file, and the one `synth uninstall --purge`
-//! asks before removing synth's folders. Reads and writes through any `BufRead` and
+//! The question `synth edit` asks about an edited copy of a built-in
+//! that has a newer default, and the one `synth edit settings` asks
+//! before rebuilding an out-of-date settings.lua, and the one
+//! `synth uninstall --purge` asks before removing synth's folders. Reads and writes through any `BufRead` and
 //! `Write`, so a test can answer it.
 
 use std::io::{self, BufRead, Write};
@@ -60,13 +60,12 @@ pub fn overwrite(
     }
 }
 
-/// What `synth config` asks before rebuilding an out-of-date file.
+/// What `synth edit settings` asks before rebuilding an out-of-date file.
 pub const REBUILD: &str =
     "Prior values will be kept, formatting and comments will be lost. Continue? [y/N]";
 
-/// What `synth config` and `synth custom` ask when the `.luarc.json`
-/// beside `config.lua` or in the custom folder does not load synth's
-/// definitions.
+/// What `synth edit` asks when the custom folder's `.luarc.json` does not
+/// load synth's definitions.
 pub const LUARC: &str = ".luarc.json doesn't load synth's definitions. Add them? [y/N]";
 
 /// What `synth uninstall --purge` asks, naming each folder it would remove.
@@ -79,7 +78,8 @@ pub fn purge(folders: &[impl AsRef<Path>]) -> String {
 }
 
 /// What `synth uninstall --purge` asks once the purge is declined.
-pub const KEEP_FOLDERS: &str = "Custom files will not be purged.\nContinue to remove binary? [Y/n]";
+pub const KEEP_FOLDERS: &str =
+    "Settings and custom files will not be purged.\nContinue to remove binary? [Y/n]";
 
 /// What `synth uninstall --purge` removes, by the user's answers.
 #[derive(Debug, PartialEq)]

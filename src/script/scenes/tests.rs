@@ -2,11 +2,17 @@ use super::*;
 use crate::script::tests::TempDir;
 
 /// A custom folder with `lick.lua` and `night.lua` at its root, and the
-/// guide that is no scene.
+/// guide and settings that are no scene.
 fn custom(test: &str) -> TempDir {
     let dir = TempDir::new(&format!("scenes-{test}"));
     std::fs::create_dir_all(dir.join("patterns")).unwrap();
-    for file in ["lick.lua", "night.lua", "globals.lua", "patterns/riff.lua"] {
+    for file in [
+        "lick.lua",
+        "night.lua",
+        "globals.lua",
+        "settings.lua",
+        "patterns/riff.lua",
+    ] {
         std::fs::write(dir.join(file), "return {}").unwrap();
     }
     dir
@@ -50,4 +56,16 @@ fn an_unknown_name_lists_the_scenes() {
     let empty = TempDir::new("scenes-empty");
     let error = resolve(Path::new("lick"), Some(&empty)).unwrap_err();
     assert!(error.to_string().ends_with("; have none"), "{error}");
+}
+
+#[test]
+fn settings_is_no_scene() {
+    let dir = custom("settings");
+    for name in ["settings", "settings.lua"] {
+        let error = resolve(Path::new(name), Some(&dir)).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::ReservedScene { name: n } if n == name),
+            "{error}"
+        );
+    }
 }

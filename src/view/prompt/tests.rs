@@ -98,7 +98,9 @@ fn uninstall_declined_then_yes_or_enter_removes_the_binary_alone() {
         let (what, output) = uninstalled(answers);
         assert_eq!(what, Uninstall::Binary, "{answers:?}");
         assert!(
-            output.contains("Custom files will not be purged.\nContinue to remove binary? [Y/n] "),
+            output.contains(
+                "Settings and custom files will not be purged.\nContinue to remove binary? [Y/n] "
+            ),
             "{output}"
         );
     }

@@ -131,7 +131,7 @@ pub(super) const INSTRUMENT: Schema = Schema {
 };
 
 pub(super) const CONFIG: Schema = Schema {
-    what: "config.lua",
+    what: "settings.lua",
     // every field optional: the built-in file supplies what a user's leaves out
     fields: &[
         // a release, parsed once read
@@ -143,8 +143,8 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
         // 0 would warn on every scene that plays a note
         optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
-        // "" is the default folder; anything else is checked when resolved
-        optional(field::CUSTOM_DIR, Ty::Text, Bound::Any),
+        // "" falls through to the next editor in line
+        optional(field::EDITOR, Ty::Text, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
@@ -152,12 +152,12 @@ pub(super) const CONFIG: Schema = Schema {
 };
 
 pub(super) const CONFIG_INPUT: Schema = Schema {
-    what: "config.lua input",
+    what: "settings.lua input",
     fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
 };
 
 pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
-    what: "config.lua input.audio",
+    what: "settings.lua input.audio",
     fields: &[
         // 0 is every channel; the device's channel count is checked when
         // it opens
@@ -166,7 +166,7 @@ pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
 };
 
 pub(super) const CONFIG_LOG: Schema = Schema {
-    what: "config.lua log",
+    what: "settings.lua log",
     fields: &[
         optional(field::LEVEL, Ty::Constant, Bound::Any),
         // a year
@@ -178,7 +178,7 @@ pub(super) const CONFIG_LOG: Schema = Schema {
 };
 
 pub(super) const CONFIG_TUI: Schema = Schema {
-    what: "config.lua tui",
+    what: "settings.lua tui",
     fields: &[
         // ms; 0 would spin, and a second between key reads is unusable
         optional(field::POLL, Ty::Number, Bound::Between(1.0, 1000.0)),
@@ -199,7 +199,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
 };
 
 pub(super) const CONFIG_SOURCE: Schema = Schema {
-    what: "config.lua tui source",
+    what: "settings.lua tui source",
     fields: &[
         // a name, checked against the streams once read
         optional(field::STREAM, Ty::Constant, Bound::Any),
@@ -212,7 +212,7 @@ pub(super) const CONFIG_SOURCE: Schema = Schema {
 };
 
 pub(super) const CONFIG_SCOPE: Schema = Schema {
-    what: "config.lua tui scope",
+    what: "settings.lua tui scope",
     fields: &[
         // ms; allocated once, and searched for a trigger every redraw
         optional(field::HISTORY, Ty::Number, Bound::Between(1.0, 10_000.0)),
@@ -222,7 +222,7 @@ pub(super) const CONFIG_SCOPE: Schema = Schema {
 };
 
 pub(super) const CONFIG_SPECTRUM: Schema = Schema {
-    what: "config.lua tui spectrum",
+    what: "settings.lua tui spectrum",
     fields: &[
         // transformed every redraw on the UI thread; that it is a power of
         // two is checked once read
@@ -235,7 +235,7 @@ pub(super) const CONFIG_SPECTRUM: Schema = Schema {
 };
 
 pub(super) const CONFIG_LATENCY: Schema = Schema {
-    what: "config.lua tui meter_latency",
+    what: "settings.lua tui meter_latency",
     fields: &[
         optional(field::WINDOW, Ty::Number, Bound::Above(0.0)),
         // one ring, allocated when the session opens; the view drains it
@@ -256,7 +256,7 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
 /// A stage's budget in ms, or the view's frame rate thresholds. Their
 /// order is checked once both are known, since it differs between them.
 pub(super) const CONFIG_BUDGET: Schema = Schema {
-    what: "config.lua budget",
+    what: "settings.lua budget",
     fields: &[
         optional(field::WARN, Ty::Number, Bound::AtLeast(0.0)),
         optional(field::DANGER, Ty::Number, Bound::AtLeast(0.0)),

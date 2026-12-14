@@ -30,7 +30,7 @@ local synth = {
 ---@field error fun(message: string, fields?: table<string, any>)
 ---@field level synth.log.levels
 
--- The recording level constants, for `log.level` in `config.lua`.
+-- The recording level constants, for `log.level` in `settings.lua`.
 ---@class synth.log.levels
 ---@field debug synth.log.level.debug
 ---@field info synth.log.level.info
@@ -44,7 +44,7 @@ local synth = {
 
 -- Every file in the custom folder by kind, as `synth.custom.instruments.pluck`.
 -- A name with no file is an error listing the names there are. Each kind's
--- fields are the files `synth custom` found, written to synth's definitions
+-- fields are the files `synth edit` found, written to synth's definitions
 -- folder, so a misspelled name is an undefined field.
 ---@class synth.custom
 ---@field devices synth.custom.devices

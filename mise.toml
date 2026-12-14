@@ -31,9 +31,8 @@ run = "cargo run --quiet -- log"
 [tasks.play]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
-depends = ["scene:config"]
-# the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && XDG_CONFIG_HOME="$PWD/target/scene/config" "target/$profile/synth" -v play lua/custom/lick.lua'
+# lua/custom as the custom folder, so the scene finds the starters it uses
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && SYNTH_HOME="$PWD/lua/custom" "target/$profile/synth" -v play lua/custom/lick.lua'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -68,10 +67,9 @@ run = "cargo test --test update -- --ignored || { echo '::error title=test:updat
 
 [tasks."test:example"]
 description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
-depends = ["scene:config"]
-# the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
-# and XDG_STATE_HOME, so the check is not recorded in the user's log
-run = "cargo build && XDG_CONFIG_HOME=\"$PWD/target/scene/config\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+# the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
+# recorded in the user's log, would also move mise's own state
+run = "cargo build && SYNTH_HOME=\"$PWD/lua/custom\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
 
 
 ### LINT ###

@@ -171,6 +171,9 @@ pub enum ErrorKind {
         have: Vec<String>,
     },
 
+    #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
+    ReservedScene { name: String },
+
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {
@@ -190,11 +193,11 @@ pub enum ErrorKind {
         source: mlua::Error,
     },
 
-    #[error("config.lua: `custom_dir` starts with ~/, but there is no home directory")]
-    CustomDirNoHome,
+    #[error("SYNTH_HOME starts with ~/, but there is no home directory")]
+    SynthHomeNoHome,
 
-    #[error("config.lua: custom_dir is {setting:?}; must be absolute, start with ~/, or be \"\"")]
-    CustomDirRelative { setting: String },
+    #[error("SYNTH_HOME is {value:?}; must be absolute or start with ~/")]
+    SynthHomeRelative { value: String },
 
     #[error(
         "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
@@ -207,11 +210,11 @@ pub enum ErrorKind {
     ConfigRebuild { name: String },
 
     /// A file from a newer synth, which this one does not read or rewrite.
-    #[error("config.lua is from synth {file}; this is {running}: run synth update")]
+    #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails even once migrated.
-    #[error("{name} is out of date; `synth config` rebuilds it")]
+    #[error("{name} is out of date; `synth edit settings` rebuilds it")]
     ConfigOutdated {
         name: String,
         #[source]
@@ -245,13 +248,13 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("config.lua: tui.spectrum.size is {size}; must be a power of two")]
+    #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("config.lua: tui.source.stream is {stream}; must be one of {expected}")]
+    #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
-    #[error("config.lua: log.level is {level}; must be one of {expected}")]
+    #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },
 
     #[error("{what} is not callable")]
@@ -385,12 +388,12 @@ impl Error {
     }
 
     /// `kind` about the value `name` names, as a schema names it: a
-    /// leading `config.lua` is the file, and the rest are fields, so
-    /// `config.lua tui source` is `tui.source` in config.lua. A value a
+    /// leading `settings.lua` is the file, and the rest are fields, so
+    /// `settings.lua tui source` is `tui.source` in settings.lua. A value a
     /// constructor `made` is placed there instead.
     pub(super) fn named(kind: ErrorKind, name: &str, made: Option<&str>) -> Self {
         let mut words = name.split(' ').peekable();
-        let file = words.next_if_eq(&"config.lua");
+        let file = words.next_if_eq(&"settings.lua");
         let mut error = Self::from(kind);
         error.path = words
             .flat_map(|word| word.split('.'))

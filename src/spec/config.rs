@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// Settings for the machine synth runs on, from `config.lua`, as opposed to
+/// Settings for the machine synth runs on, from `settings.lua`, as opposed to
 /// a scene, which a song carries from one machine to another. Every field is set:
 /// the embedded `lua/config/options.lua` supplies whatever a user file omits.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,9 +11,13 @@ pub struct Config {
     pub buffer_frames: Option<u32>,
     /// Events the input side can queue before the audio thread reads them.
     pub queue: usize,
-    /// Where `require` looks after the scene's own folder. `None` when there
-    /// is no home directory to put the default in.
-    pub custom_dir: Option<PathBuf>,
+    /// The custom folder, where `require` looks after the scene's own
+    /// folder: not a setting, but where `settings.lua` was looked for.
+    /// `None` when there is no home directory to put the default in.
+    pub custom: Option<PathBuf>,
+    /// The command `synth edit` opens with when `VISUAL` and `EDITOR` are
+    /// unset, split on whitespace; empty falls through to the platform's.
+    pub editor: Vec<String>,
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
     pub input: InputConfig,
@@ -21,14 +25,14 @@ pub struct Config {
     pub log: LogConfig,
 }
 
-/// Inputs: `input.*` in `config.lua`.
+/// Inputs: `input.*` in `settings.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputConfig {
     pub audio: InputAudioConfig,
 }
 
-/// Hardware device input: `input.audio` in `config.lua`.
+/// Hardware device input: `input.audio` in `settings.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputAudioConfig {
@@ -103,7 +107,7 @@ pub struct TuiConfig {
     pub spectrum_height: f32,
 }
 
-/// A stream of frames a view can read, by the name `config.lua` gives it.
+/// A stream of frames a view can read, by the name `settings.lua` gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum StreamName {

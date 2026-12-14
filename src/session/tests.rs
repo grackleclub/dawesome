@@ -301,7 +301,7 @@ fn a_meter_channel_input_audio_lacks_is_named() {
     );
     assert_eq!(
         error.to_string(),
-        "config.lua input.audio: channel 3, but input.audio has 2"
+        "settings.lua input.audio: channel 3, but input.audio has 2"
     );
 }
 

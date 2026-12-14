@@ -300,12 +300,12 @@ impl Session {
             Some(path) => script::load(
                 path,
                 output.sample_rate,
-                config.custom_dir.as_deref(),
+                config.custom.as_deref(),
                 config.instruments_warn,
             )?,
             None => script::load_default(
                 output.sample_rate,
-                config.custom_dir.as_deref(),
+                config.custom.as_deref(),
                 config.instruments_warn,
             )?,
         };
@@ -455,7 +455,7 @@ pub(crate) struct Split<'a> {
     pub(crate) sources: &'a mut Sources,
 }
 
-/// The source `config.lua` starts the scope on, which must be one of
+/// The source `settings.lua` starts the scope on, which must be one of
 /// `streams`. Any channel of a stream that did not open reads as its mix,
 /// since there are no channels to check it against, and the view says the
 /// stream is missing.
@@ -481,7 +481,7 @@ fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
     Ok(Selection { stream, pick })
 }
 
-/// The channel `config.lua` gives the input.audio meter, which must be one
+/// The channel `settings.lua` gives the input.audio meter, which must be one
 /// of its `channels`. With no input.audio there is nothing to check, and
 /// the meter says so.
 fn meter_channel(config: &Config, channels: Option<usize>) -> Result<Channel, Error> {
@@ -502,17 +502,17 @@ pub enum Error {
     #[error(transparent)]
     Scene(#[from] script::Error),
 
-    #[error("config.lua tui source: stream {stream:?} is not open")]
+    #[error("settings.lua tui source: stream {stream:?} is not open")]
     SourceStream { stream: &'static str },
 
-    #[error("config.lua tui source: channel {channel}, but {stream} has {channels}")]
+    #[error("settings.lua tui source: channel {channel}, but {stream} has {channels}")]
     SourceChannel {
         stream: &'static str,
         channel: usize,
         channels: usize,
     },
 
-    #[error("config.lua input.audio: channel {channel}, but input.audio has {channels}")]
+    #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
 }
 

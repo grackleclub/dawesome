@@ -82,6 +82,7 @@ fn custom_lists_each_file_under_the_folder() {
             path: "/h/.local/share/synth/custom/.luarc.json".into(),
             folder: "/h/.local/share/synth/meta".into(),
         }),
+        settings: None,
     };
     let (pretty, json, toml) = formats(&custom);
     assert_eq!(
@@ -190,12 +191,13 @@ fn uninstall_says_what_went() {
 }
 
 #[test]
-fn config_names_follow_config_lua() {
+fn config_names_follow_settings_lua() {
     let config = crate::script::config_defaults();
     let report = ConfigReport::new(None, &config);
     let (pretty, json, toml) = formats(&report);
-    assert!(pretty.starts_with("config\n"), "{pretty}");
-    assert!(pretty.contains("no XDG_CONFIG_HOME or HOME (defaults)"));
+    assert!(pretty.starts_with("settings\n"), "{pretty}");
+    assert!(pretty.contains("no SYNTH_HOME, XDG_DATA_HOME, or HOME (defaults)"));
+    assert_eq!(json["editor"], "");
     assert_eq!(json["tui"]["meter_latency"]["input"]["warn"], 1.0);
     assert_eq!(json["file"], serde_json::Value::Null);
     assert!(toml["log"]["size_kb"].as_integer().is_some());
@@ -216,7 +218,7 @@ fn doctor_holds_each_section() {
             "KeyStep:KeyStep MIDI 1 20:0".to_string(),
         ])),
         config: ConfigReport::new(
-            Some(Path::new("/c/config.lua")),
+            Some(Path::new("/c/settings.lua")),
             &crate::script::config_defaults(),
         ),
         builtins: vec![Builtin {
@@ -230,12 +232,12 @@ fn doctor_holds_each_section() {
     for section in [
         "environment\n",
         "\nmidi\n",
-        "\nconfig\n",
+        "\nsettings\n",
         "\nbuilt-in copies\n",
     ] {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
-    assert!(pretty.contains("/c/config.lua (none; defaults)"));
+    assert!(pretty.contains("/c/settings.lua (none; defaults)"));
     assert!(pretty.contains("edited: /c/wave.lua"));
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["builtins"][0]["state"], "edited");

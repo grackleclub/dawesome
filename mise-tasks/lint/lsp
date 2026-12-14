@@ -3,7 +3,7 @@
 #MISE depends=["lsp:folder"]
 
 # lint:lua checks the modules themselves. This checks what a user gets: a
-# folder written by `synth custom`, where .luarc.json lets the language
+# folder written by `synth edit`, where .luarc.json lets the language
 # server resolve `require("synth")` and read the annotations.
 
 fail() {

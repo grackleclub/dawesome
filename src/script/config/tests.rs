@@ -22,6 +22,7 @@ fn var(value: &str) -> OsString {
 /// A Unix environment with these XDG and HOME values.
 fn unix(xdg: Option<&str>, home: Option<&str>) -> Dirs {
     Dirs {
+        synth_home: None,
         xdg_config: xdg.map(var),
         xdg_data: xdg.map(var),
         xdg_state: xdg.map(var),
@@ -36,6 +37,7 @@ fn unix(xdg: Option<&str>, home: Option<&str>) -> Dirs {
 /// A Windows environment with these APPDATA and USERPROFILE values.
 fn windows(appdata: Option<&str>, userprofile: Option<&str>) -> Dirs {
     Dirs {
+        synth_home: None,
         xdg_config: None,
         xdg_data: None,
         xdg_state: None,
@@ -48,15 +50,19 @@ fn windows(appdata: Option<&str>, userprofile: Option<&str>) -> Dirs {
 }
 
 fn at(xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    unix(xdg, home).config().map(|dir| under(dir, &FILE))
+    let custom = unix(xdg, home).custom().unwrap();
+    custom.map(|dir| dir.join(SETTINGS))
 }
 
 #[test]
 fn the_path_prefers_xdg() {
-    assert_eq!(at(Some("/x"), Some("/h")), Some(abs("/x/synth/config.lua")));
+    assert_eq!(
+        at(Some("/x"), Some("/h")),
+        Some(abs("/x/synth/custom/settings.lua"))
+    );
     assert_eq!(
         at(None, Some("/h")),
-        Some(abs("/h/.config/synth/config.lua"))
+        Some(abs("/h/.local/share/synth/custom/settings.lua"))
     );
 }
 
@@ -64,7 +70,7 @@ fn the_path_prefers_xdg() {
 fn the_path_ignores_relative_dirs() {
     assert_eq!(
         at(Some("x"), Some("/h")),
-        Some(abs("/h/.config/synth/config.lua"))
+        Some(abs("/h/.local/share/synth/custom/settings.lua"))
     );
     assert_eq!(at(None, Some("h")), None);
     assert_eq!(at(None, None), None);
@@ -102,7 +108,7 @@ fn user(source: &str) -> Result<Config, Error> {
 #[test]
 fn a_missing_file_reads_as_none() {
     assert_eq!(
-        read(Path::new("/nonexistent/synth/config.lua")).unwrap(),
+        read(Path::new("/nonexistent/synth/settings.lua")).unwrap(),
         None
     );
 }
@@ -219,7 +225,7 @@ const NEWER: &str = "return { version = '999.0.0', tui = { pol = 16 } }";
 #[test]
 fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
     let expected = format!(
-        "config.lua is from synth 999.0.0; this is {}: run synth update",
+        "settings.lua is from synth 999.0.0; this is {}: run synth update",
         env!("CARGO_PKG_VERSION")
     );
     assert_eq!(chain(user(NEWER).unwrap_err()), expected);
@@ -232,9 +238,7 @@ fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
 #[test]
 fn a_file_from_a_newer_synth_is_not_rebuilt() {
     assert!(matches!(
-        rebuild_for(NEWER, "test", &unix(None, None))
-            .as_ref()
-            .map_err(Error::kind),
+        rebuild(NEWER, "test").as_ref().map_err(Error::kind),
         Err(ErrorKind::ConfigNewer { .. })
     ));
 }
@@ -261,7 +265,7 @@ fn a_log_level_is_a_constant_known_by_identity() {
     let error = user(&current("log = { level = 'debug' }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua: log.level is \"debug\"; must be one of synth.log.level.debug, \
+        "settings.lua: log.level is \"debug\"; must be one of synth.log.level.debug, \
          synth.log.level.info, synth.log.level.warn, synth.log.level.error"
     );
 }
@@ -281,22 +285,16 @@ fn a_bad_version_is_named() {
 }
 
 fn rebuilt(source: &str) -> String {
-    rebuild_for(source, "test", &unix(Some("/d"), None))
-        .unwrap_or_else(|e| panic!("{source}: {e:#}"))
+    rebuild(source, "test").unwrap_or_else(|e| panic!("{source}: {e:#}"))
 }
 
 #[test]
 fn an_empty_file_rebuilds_as_the_template() {
-    assert_eq!(
-        rebuilt("return {}"),
-        template_for(&unix(Some("/d"), None)).unwrap()
-    );
+    assert_eq!(rebuilt("return {}"), template().unwrap());
 }
 
 #[test]
 fn a_rebuilt_file_loads_as_the_user_file_did() {
-    let dir = abs("/c/custom").display().to_string();
-    let custom_dir = format!("return {{ custom_dir = {dir:?} }}");
     for source in [
         "return { queue = 512 }",
         "return { version = '0.0.1', buffer_frames = 128 }",
@@ -307,9 +305,8 @@ fn a_rebuilt_file_loads_as_the_user_file_did() {
         "return { log = { level = synth.log.level.warn, size = 0, strict = true } }",
         // needs all 17 digits to read back the same
         "return { tui = { scope = { cycles = 1 / 3 } } }",
-        "return { custom_dir = '~/a\\nb\\t\\\\c' }",
-        "return { custom_dir = '' }",
-        custom_dir.as_str(),
+        "return { editor = 'code --wait' }",
+        "return { editor = '~/a\\nb\\t\\\\c' }",
         "local floor = -48 return { tui = { meter_floor = floor, spectrum = { floor = floor * 2 } } }",
     ] {
         let rebuilt = rebuilt(source);
@@ -352,18 +349,25 @@ fn a_rebuilt_file_writes_values_in_place() {
 }
 
 #[test]
-fn a_rebuilt_custom_dir_is_uncommented() {
-    let rebuilt = rebuilt("return { custom_dir = '~/my \"custom\"' }");
+fn a_rebuilt_editor_is_uncommented() {
+    let rebuilt = rebuilt("return { editor = 'my \"editor\"' }");
     assert!(
-        rebuilt.contains("\tcustom_dir = \"~/my \\\"custom\\\"\", -- custom folder"),
+        rebuilt.contains("\teditor = \"my \\\"editor\\\"\", -- command"),
         "{rebuilt}"
     );
-    assert!(!rebuilt.contains("-- custom_dir ="), "{rebuilt}");
+    assert!(!rebuilt.contains("-- editor ="), "{rebuilt}");
+}
+
+#[test]
+fn an_editor_is_split_on_whitespace() {
+    assert!(resolve(None).unwrap().editor.is_empty());
+    let config = user("return { editor = ' code  --wait ' }").unwrap();
+    assert_eq!(config.editor, ["code", "--wait"]);
 }
 
 #[test]
 fn the_template_loads_as_the_defaults() {
-    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    let template = template().unwrap();
     assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
     assert!(!outdated_in(&template, "test").unwrap());
 }
@@ -380,7 +384,7 @@ fn a_value_with_no_option_is_not_written() {
 
 #[test]
 fn a_file_that_does_not_load_is_not_rebuilt() {
-    assert!(rebuild_for("return { queue = 8 }", "test", &unix(Some("/d"), None)).is_err());
+    assert!(rebuild("return { queue = 8 }", "test").is_err());
 }
 
 #[test]
@@ -426,66 +430,66 @@ fn buffer_frames_is_read() {
     );
 }
 
-fn custom(setting: &str, xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
-    // an absolute setting is made absolute on the host, as `var` does
-    let setting = match setting.starts_with('/') {
-        true => abs(setting).display().to_string(),
-        false => setting.to_string(),
+/// The custom folder with `SYNTH_HOME` at `synth_home`, an absolute one
+/// made absolute on the host, as `var` does.
+fn custom(
+    synth_home: &str,
+    xdg: Option<&str>,
+    home: Option<&str>,
+) -> Result<Option<PathBuf>, Error> {
+    let dirs = Dirs {
+        synth_home: Some(var(synth_home)),
+        ..unix(xdg, home)
     };
-    custom_dir(&setting, &unix(xdg, home)).unwrap()
+    dirs.custom()
 }
 
 #[test]
 fn the_custom_folder_defaults_to_the_data_dir() {
     assert_eq!(
-        custom("", Some("/d"), Some("/h")),
+        custom("", Some("/d"), Some("/h")).unwrap(),
         Some(abs("/d/synth/custom"))
     );
     assert_eq!(
-        custom("", None, Some("/h")),
+        custom("", None, Some("/h")).unwrap(),
         Some(abs("/h/.local/share/synth/custom"))
     );
-    assert_eq!(custom("", Some("d"), None), None);
+    assert_eq!(custom("", Some("d"), None).unwrap(), None);
 }
 
 #[test]
-fn the_template_names_the_default_custom_folder() {
-    // joined as the code joins it, so Windows gets its own separators
-    let dir = abs("/d").join("synth").join("custom");
-    let dir = dir.display().to_string();
-    let written = template_for(&unix(Some("/d"), None)).unwrap();
-    assert!(written.contains(&format!("-- custom_dir = [[{dir}]]")));
-    assert!(!written.contains(DEFAULT_CUSTOM_DIR));
-
-    let written = template_for(&unix(None, None)).unwrap();
-    assert!(!written.contains("-- custom_dir ="));
+fn the_template_names_no_folder() {
+    let written = template().unwrap();
+    assert!(!written.contains("custom_dir"), "{written}");
+    assert!(
+        written.contains("\t-- editor = \"\", -- command"),
+        "{written}"
+    );
 }
 
 #[test]
-fn the_custom_folder_takes_absolute_and_home_paths() {
+fn synth_home_takes_absolute_and_home_paths() {
     assert_eq!(
-        custom("/music/synth", None, Some("/h")),
+        custom("/music/synth", Some("/d"), Some("/h")).unwrap(),
         Some(abs("/music/synth"))
     );
-    assert_eq!(custom("~/music", None, Some("/h")), Some(abs("/h/music")));
+    assert_eq!(
+        custom("~/music", None, Some("/h")).unwrap(),
+        Some(abs("/h/music"))
+    );
 }
 
 #[test]
 fn windows_uses_appdata_for_config_and_custom() {
     let dirs = windows(Some("/appdata"), Some("/users/me"));
-    assert_eq!(
-        dirs.config().map(|dir| under(dir, &FILE)),
-        Some(abs("/appdata/synth/config.lua"))
-    );
-    assert_eq!(
-        custom_dir("", &dirs).unwrap(),
-        Some(abs("/appdata/synth/custom"))
-    );
+    assert_eq!(dirs.config(), Some(abs("/appdata")));
+    assert_eq!(dirs.custom().unwrap(), Some(abs("/appdata/synth/custom")));
     // with no HOME, ~/ is the user profile
-    assert_eq!(
-        custom_dir("~/music", &dirs).unwrap(),
-        Some(abs("/users/me/music"))
-    );
+    let moved = Dirs {
+        synth_home: Some(var("~/music")),
+        ..dirs
+    };
+    assert_eq!(moved.custom().unwrap(), Some(abs("/users/me/music")));
 }
 
 #[test]
@@ -509,15 +513,15 @@ fn userprofile_stands_in_for_home_only_on_windows() {
 }
 
 #[test]
-fn a_relative_custom_folder_is_named() {
-    let error = custom_dir("music", &unix(None, Some("/h"))).unwrap_err();
+fn a_relative_synth_home_is_named() {
+    let error = custom("music", None, Some("/h")).unwrap_err();
     assert!(
-        matches!(error.kind(), ErrorKind::CustomDirRelative { setting } if setting == "music"),
+        matches!(error.kind(), ErrorKind::SynthHomeRelative { value } if value == "music"),
         "{error}"
     );
-    let error = custom_dir("~/music", &unix(None, None)).unwrap_err();
+    let error = custom("~/music", None, None).unwrap_err();
     assert!(
-        matches!(error.kind(), ErrorKind::CustomDirNoHome),
+        matches!(error.kind(), ErrorKind::SynthHomeNoHome),
         "{error}"
     );
 }
@@ -539,11 +543,15 @@ fn a_bad_value_is_named() {
             "unknown field `bufer_frames`",
         ),
         ("return { queue = 8 }", "queue is 8; must be at least 16"),
-        ("return { custom_dir = 5 }", "custom_dir must be a string"),
+        ("return { editor = 5 }", "editor must be a string"),
+        (
+            "return { custom_dir = '/music' }",
+            "unknown field `custom_dir`",
+        ),
         ("return { tui = 16 }", "tui must be a table"),
         (
             "return { tui = { poll = 0 } }",
-            "config.lua: tui.poll is 0; must be 1 to 1000",
+            "settings.lua: tui.poll is 0; must be 1 to 1000",
         ),
         (
             "return { tui = { meter_fall = 0 } }",
@@ -555,31 +563,31 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { meter_latency = { window = 0 } } }",
-            "config.lua: tui.meter_latency.window is 0; must be above 0",
+            "settings.lua: tui.meter_latency.window is 0; must be above 0",
         ),
         (
             "return { tui = { meter_latency = { records = 0 } } }",
-            "config.lua: tui.meter_latency.records is 0; must be 1 to 65536",
+            "settings.lua: tui.meter_latency.records is 0; must be 1 to 65536",
         ),
         (
             "return { log = { size = -1 } }",
-            "config.lua: log.size is -1; must be 0 to 1048576",
+            "settings.lua: log.size is -1; must be 0 to 1048576",
         ),
         (
             "return { log = { strict = 1 } }",
-            "config.lua: log.strict must be true or false, got 1",
+            "settings.lua: log.strict must be true or false, got 1",
         ),
         (
             "return { tui = { faults = 0 } }",
-            "config.lua: tui.faults is 0; must be 1 to 65536",
+            "settings.lua: tui.faults is 0; must be 1 to 65536",
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "config.lua: tui.source.stream is \"mic\"; must be one of synth.input.audio, synth.output.audio",
+            "settings.lua: tui.source.stream is \"mic\"; must be one of synth.input.audio, synth.output.audio",
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
-            "config.lua: input.audio.channel is 65; must be 0 to 64",
+            "settings.lua: input.audio.channel is 65; must be 0 to 64",
         ),
         (
             "return { input = { audio = 1 } }",
@@ -587,35 +595,35 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { source = { channel = -1 } } }",
-            "config.lua: tui.source.channel is -1; must be 0 to 64",
+            "settings.lua: tui.source.channel is -1; must be 0 to 64",
         ),
         (
             "return { tui = { source = { tee = 0 } } }",
-            "config.lua: tui.source.tee is 0; must be 1 to 10000",
+            "settings.lua: tui.source.tee is 0; must be 1 to 10000",
         ),
         (
             "return { tui = { scope = { cycles = 0 } } }",
-            "config.lua: tui.scope.cycles is 0; must be 0.25 to 64",
+            "settings.lua: tui.scope.cycles is 0; must be 0.25 to 64",
         ),
         (
             "return { tui = { scope = { history = 0 } } }",
-            "config.lua: tui.scope.history is 0; must be 1 to 10000",
+            "settings.lua: tui.scope.history is 0; must be 1 to 10000",
         ),
         (
             "return { tui = { spectrum = { size = 128 } } }",
-            "config.lua: tui.spectrum.size is 128; must be 256 to 32768",
+            "settings.lua: tui.spectrum.size is 128; must be 256 to 32768",
         ),
         (
             "return { tui = { spectrum = { size = 3000 } } }",
-            "config.lua: tui.spectrum.size is 3000; must be a power of two",
+            "settings.lua: tui.spectrum.size is 3000; must be a power of two",
         ),
         (
             "return { tui = { spectrum = { floor = 0 } } }",
-            "config.lua: tui.spectrum.floor is 0; must be below 0",
+            "settings.lua: tui.spectrum.floor is 0; must be below 0",
         ),
         (
             "return { tui = { spectrum = { height = 100 } } }",
-            "config.lua: tui.spectrum.height is 100; must be 1 to 99",
+            "settings.lua: tui.spectrum.height is 100; must be 1 to 99",
         ),
         (
             "return { tui = { meter_latency = { records = 1.5 } } }",
@@ -627,19 +635,19 @@ fn a_bad_value_is_named() {
         ),
         (
             "return { tui = { meter_latency = { floor = 100 } } }",
-            "config.lua: tui.meter_latency: `floor` is 100, `ceil` is 100; `floor` must be below `ceil`",
+            "settings.lua: tui.meter_latency: `floor` is 100, `ceil` is 100; `floor` must be below `ceil`",
         ),
         (
             "return { tui = { meter_latency = { render = { warn = 10 } } } }",
-            "config.lua: tui.meter_latency.render: `warn` is 10, `danger` is 10; `warn` must be below `danger`",
+            "settings.lua: tui.meter_latency.render: `warn` is 10, `danger` is 10; `warn` must be below `danger`",
         ),
         (
             "return { tui = { meter_latency = { input = { wran = 1 } } } }",
-            "config.lua: tui.meter_latency.input: unknown field `wran`",
+            "settings.lua: tui.meter_latency.input: unknown field `wran`",
         ),
         (
             "return { tui = { meter_fps = { danger = 30 } } }",
-            "config.lua: tui.meter_fps: `danger` is 30, `warn` is 30; `danger` must be below `warn`",
+            "settings.lua: tui.meter_fps: `danger` is 30, `warn` is 30; `danger` must be below `warn`",
         ),
         (
             "return { tui = { meter_latency = { windw = 1 } } }",
@@ -697,7 +705,7 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     at("---@field stream? synth.input.audio|synth.output.audio scope stream at start\n");
     at("---@field meter_fps? synth.ConfigTuiMeterFps frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
-    let template = template_for(&unix(Some("/d"), None)).unwrap();
+    let template = template().unwrap();
     assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
 }
 
@@ -714,7 +722,7 @@ fn the_definitions_install_to_the_data_dir() {
     let dirs = unix(Some(dir.to_str().unwrap()), None);
     let folder = install_definitions_in(&dirs).unwrap().unwrap();
     assert_eq!(folder, dir.join("synth").join("meta"));
-    let installed = std::fs::read_to_string(folder.join("config.lua")).unwrap();
+    let installed = std::fs::read_to_string(folder.join("settings.lua")).unwrap();
     assert_eq!(installed, definitions());
     assert_eq!(install_definitions_in(&unix(None, None)).unwrap(), None);
     assert_eq!(
@@ -845,19 +853,21 @@ fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua: tui.source.stream is \"output\"; must be one of synth.input.audio, synth.output.audio"
+        "settings.lua: tui.source.stream is \"output\"; must be one of synth.input.audio, synth.output.audio"
     );
 }
 
 #[test]
 fn an_old_output_stream_loads_as_output_audio() {
     let dir = scratch("old-stream");
-    std::fs::create_dir_all(dir.join("synth")).unwrap();
+    let custom = dir.join("synth").join("custom");
+    std::fs::create_dir_all(&custom).unwrap();
     let old = "return { tui = { source = { stream = 'output', channel = 1 } } }";
-    std::fs::write(dir.join("synth").join("config.lua"), old).unwrap();
+    std::fs::write(custom.join("settings.lua"), old).unwrap();
     let config = config_in(&unix(Some(dir.to_str().unwrap()), None)).unwrap();
     assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
     assert_eq!(config.tui.source_channel, 1);
+    assert_eq!(config.custom, Some(custom));
 }
 
 #[test]
@@ -865,7 +875,7 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     let error = user("return { tui = { source = { stream = 'nope' } } }").unwrap_err();
     assert_eq!(
         chain(error),
-        "test is out of date; `synth config` rebuilds it: config.lua: \
+        "test is out of date; `synth edit settings` rebuilds it: settings.lua: \
          tui.source.stream is \"nope\"; must be one of synth.input.audio, synth.output.audio"
     );
     let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
@@ -927,7 +937,7 @@ fn a_constant_is_known_by_identity_not_by_shape() {
     let error = user(&current("tui = { source = { stream = {} } }")).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "config.lua: tui.source.stream is a table; must be one of synth.input.audio, synth.output.audio"
+        "settings.lua: tui.source.stream is a table; must be one of synth.input.audio, synth.output.audio"
     );
     let config = user(&current(
         "tui = { source = { stream = synth.input.audio } }",
@@ -1015,6 +1025,30 @@ fn folders_are_synth_under_each_directory() {
         [abs("/appdata/synth")]
     );
     assert!(folders_in(&unix(None, None)).is_empty());
+}
+
+#[test]
+fn folders_include_synth_home_outside_them() {
+    let moved = |synth_home: &str| Dirs {
+        synth_home: Some(var(synth_home)),
+        ..unix(None, Some("/h"))
+    };
+    let bases = [
+        "/h/.config/synth",
+        "/h/.local/share/synth",
+        "/h/.local/state/synth",
+    ];
+    let mut expected = bases.map(abs).to_vec();
+    expected.push(abs("/h/music"));
+    assert_eq!(folders_in(&moved("/h/music")), expected);
+    assert_eq!(
+        folders_in(&moved("/h/.local/share/synth/mine")),
+        bases.map(abs),
+        "inside a folder already named"
+    );
+    // purging these would take the home folder with them
+    assert_eq!(folders_in(&moved("/h")), bases.map(abs));
+    assert_eq!(folders_in(&moved("/")), bases.map(abs));
 }
 
 #[test]

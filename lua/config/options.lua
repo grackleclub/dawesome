@@ -1,9 +1,9 @@
--- Every config.lua option, in the order `synth config` writes them.
+-- Every settings.lua option, in the order `synth edit settings` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.27.0", "string", "the release that last changed this file" },
+	{ "version", "0.30.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
@@ -12,7 +12,12 @@ return {
 		"integer",
 		"warn when a scene builds more instruments than this (e.g. built inside a loop)",
 	},
-	{ "custom_dir", "", "string", "custom folder" },
+	{
+		"editor",
+		"",
+		"string",
+		'command synth edit opens files with when VISUAL and EDITOR are unset ("": code --wait in VS Code, notepad on Windows, else vi)',
+	},
 	{
 		"input",
 		{

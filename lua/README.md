@@ -25,9 +25,9 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`sequence.lua`](./sequence.lua) | `synth.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`default.lua`](./default.lua) | the scene played when no file is given |
 | [`loading.lua`](./loading.lua) | the custom file now loading, so its instrument is labelled by file name |
-| [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; `synth config` builds its LuaLS defs and file from them |
-| [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth config` |
-| [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
+| [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `synth edit` builds its LuaLS defs and file from them |
+| [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth edit settings` |
+| [`custom/`](./custom) | starters and guides written by `synth edit`; `globals.lua` declares `synth` for lua-language-server |
 
 ## terms
 

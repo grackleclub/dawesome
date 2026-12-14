@@ -1,4 +1,4 @@
-//! The `.luarc.json` beside `config.lua`: its `workspace.library` names
+//! The `.luarc.json` beside `settings.lua`: its `workspace.library` names
 //! the folder holding synth's definition file.
 
 use std::path::Path;

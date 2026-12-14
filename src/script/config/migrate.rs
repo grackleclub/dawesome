@@ -1,4 +1,4 @@
-//! Renamed options and values, carried over when an older `config.lua` is
+//! Renamed options and values, carried over when an older `settings.lua` is
 //! loaded or rebuilt. The list is Lua's, in `lua/config/migrations.lua`; this only
 //! applies it.
 

@@ -97,7 +97,7 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, MIDI ports, config, and built-in copies for custom
+/// `synth doctor`: environment, MIDI ports, settings, and built-in copies for custom
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,
@@ -187,20 +187,23 @@ impl Pretty for Midi {
     }
 }
 
-/// The line naming an out-of-date `config.lua` and what brings it up to date.
-pub const OUTDATED: &str = "config.lua is old; `synth config` adds newer options";
+/// The line naming an out-of-date `settings.lua` and what brings it up to date.
+pub const OUTDATED: &str = "settings.lua is old; `synth edit settings` adds newer options";
 
-/// Where `config.lua` is looked for, and the settings in effect, by the
-/// names `config.lua` gives them; times are in ms.
+/// Where `settings.lua` is looked for, and the settings in effect, by the
+/// names `settings.lua` gives them; times are in ms.
 #[derive(Serialize)]
 pub struct ConfigReport {
     /// `None` when there is no folder to look in
     pub file: Option<PathBuf>,
     pub file_exists: bool,
-    /// 0 leaves it to the platform, as in `config.lua`
+    /// 0 leaves it to the platform, as in `settings.lua`
     pub buffer_frames: u32,
     pub queue: usize,
-    pub custom_dir: Option<PathBuf>,
+    /// the custom folder settings.lua is in
+    pub custom: Option<PathBuf>,
+    /// empty: the next editor in line
+    pub editor: String,
     pub input: InputReport,
     pub tui: TuiReport,
     pub log: LogReport,
@@ -276,7 +279,8 @@ impl ConfigReport {
             file_exists: path.is_some_and(Path::exists),
             buffer_frames: config.buffer_frames.unwrap_or(0),
             queue: config.queue,
-            custom_dir: config.custom_dir.clone(),
+            custom: config.custom.clone(),
+            editor: config.editor.join(" "),
             input: InputReport {
                 audio: InputAudioReport {
                     channel: config.input.audio.channel,
@@ -316,7 +320,7 @@ impl Pretty for ConfigReport {
         let file = match &self.file {
             Some(path) if self.file_exists => path.display().to_string(),
             Some(path) => format!("{} (none; defaults)", path.display()),
-            None => "no XDG_CONFIG_HOME or HOME (defaults)".to_string(),
+            None => "no SYNTH_HOME, XDG_DATA_HOME, or HOME (defaults)".to_string(),
         };
         let buffer = match self.buffer_frames {
             0 => "platform default".to_string(),
@@ -327,16 +331,16 @@ impl Pretty for ConfigReport {
         let tui = &self.tui;
         let latency = &tui.meter_latency;
         table::pairs(
-            "config",
+            "settings",
             &[
                 ("file", file),
                 ("buffer", buffer),
                 ("queue", format!("{} events", self.queue)),
                 (
-                    "custom_dir",
-                    match &self.custom_dir {
-                        Some(dir) => dir.display().to_string(),
-                        None => "none (no HOME)".to_string(),
+                    "editor",
+                    match self.editor.as_str() {
+                        "" => "unset".to_string(),
+                        editor => editor.to_string(),
                     },
                 ),
                 (
@@ -386,30 +390,7 @@ impl Pretty for ConfigReport {
     }
 }
 
-/// `synth config`: what it changed beside the file, and the settings the
-/// saved file gives.
-#[derive(Serialize)]
-pub struct ConfigEdit {
-    /// newer options were added to an out-of-date file
-    pub rebuilt: bool,
-    pub luarc: Option<Luarc>,
-    pub config: ConfigReport,
-}
-
-impl Pretty for ConfigEdit {
-    fn pretty(&self, color: bool) -> String {
-        let mut out = String::new();
-        if let (true, Some(file)) = (self.rebuilt, &self.config.file) {
-            let _ = writeln!(out, "added newer options to {}", file.display());
-        }
-        if let Some(luarc) = &self.luarc {
-            out += &luarc.pretty(color);
-        }
-        out + &self.config.pretty(color)
-    }
-}
-
-/// What `config` or `custom` did to the `.luarc.json` at `path` so the
+/// What `edit` did to the `.luarc.json` at `path` so the
 /// language server loads synth's definitions.
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -491,19 +472,21 @@ fn builtins(list: &[Builtin], color: bool) -> String {
     table::pairs("built-in copies", &rows, false, color)
 }
 
-/// `synth custom`: what it changed in the custom folder at `path`.
+/// `synth edit`: what it changed in the custom folder at `path`.
 #[derive(Serialize)]
 pub struct Custom {
     pub path: PathBuf,
     /// each file written or left behind, by its path in the folder
     pub files: Vec<FileChange>,
     pub luarc: Option<Luarc>,
+    /// `synth edit settings`: the settings the saved file gives
+    pub settings: Option<ConfigReport>,
     /// `path` as the user would type it
     #[serde(skip)]
     pub location: String,
 }
 
-/// One file in the custom folder and what `synth custom` did to it.
+/// One file in the custom folder and what `synth edit` did to it.
 #[derive(Serialize)]
 pub struct FileChange {
     /// relative to the custom folder, `/`-separated
@@ -547,7 +530,15 @@ impl FileChange {
         }
     }
 
-    /// The copies `synth custom` wrote or kept; one already current is
+    pub fn updated(path: String) -> Self {
+        Self {
+            path,
+            action: FileAction::Updated,
+            builtin: None,
+        }
+    }
+
+    /// The copies `synth edit` wrote or kept; one already current is
     /// left out.
     pub fn builtins(wrote: &[(&'static str, crate::script::builtins::Wrote)]) -> Vec<Self> {
         use crate::script::builtins::{relative, Wrote};
@@ -602,13 +593,13 @@ impl Pretty for Custom {
     }
 }
 
-/// `synth custom --path`: the custom folder.
+/// `synth edit --path`: the custom folder, or the file named.
 #[derive(Serialize)]
-pub struct CustomPath {
+pub struct EditPath {
     pub path: PathBuf,
 }
 
-impl Pretty for CustomPath {
+impl Pretty for EditPath {
     fn pretty(&self, _color: bool) -> String {
         format!("{}\n", self.path.display())
     }
