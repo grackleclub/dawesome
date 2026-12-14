@@ -60,6 +60,16 @@ fn entries() -> impl Iterator<Item = Entry> {
     modules.chain(guides)
 }
 
+/// Where built-in `name`'s copy sits in the custom folder, `/`-separated:
+/// `synth.input.connect` is `synth/input/connect.lua`.
+pub fn relative(name: &str) -> String {
+    match entries().find(|entry| entry.name == name) {
+        Some(entry) if entry.dir.is_empty() => entry.file,
+        Some(entry) => format!("{}/{}", entry.dir, entry.file),
+        None => name.to_string(),
+    }
+}
+
 /// Where one built-in stands against its copy.
 #[derive(Debug, PartialEq)]
 pub enum State {

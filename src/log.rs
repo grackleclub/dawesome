@@ -15,6 +15,10 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+/// The target of notices a command raises for the person running it,
+/// which reach stderr from every command and the log when one is open.
+pub const CLI: &str = "synth::cli";
+
 /// The JSON layer the file and the socket get, writing to `writer`.
 pub fn layer<S, W>(writer: W) -> impl tracing_subscriber::Layer<S>
 where

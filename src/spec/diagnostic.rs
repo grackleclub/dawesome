@@ -21,7 +21,8 @@ pub enum DiagnosticKind {
 /// How serious a diagnostic or log event is: one scale for tracing,
 /// diagnostics, and `synth.log`. Only [`DiagnosticKind::severity`] decides
 /// a diagnostic's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum Severity {
     Debug,

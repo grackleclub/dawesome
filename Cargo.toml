@@ -1,6 +1,6 @@
 [package]
 name = "synth"
-version = "0.27.0"
+version = "0.28.0"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
 rust-version = "1.88"
@@ -22,6 +22,7 @@ semver = "1.0.28"
 sha2 = "0.10.9"
 signal-hook = "0.3"
 thiserror = "2.0.21"
+toml = "1.2.3"
 
 [dependencies.clap]
 version = "4.6.6"
@@ -70,6 +71,10 @@ unsafe_code = "forbid"
 # modules live in `name.rs` beside a `name/` directory, never `name/mod.rs`
 [lints.clippy]
 mod_module_files = "warn"
+# no print!, println!, eprint!, or eprintln! outside the allowed spots
+# (main's error, view::format::note), so stdout holds only a command's result
+print_stdout = "warn"
+print_stderr = "warn"
 
 [dev-dependencies]
 allocation-counter = "0.8.1"

@@ -7,6 +7,8 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use serde::Serialize;
+
 /// The binary's name, without the platform's executable suffix.
 pub(crate) const BIN: &str = "synth";
 
@@ -174,6 +176,11 @@ fn ps_quote(text: &str) -> String {
     text.replace('\'', "''")
 }
 
+/// `dir` as the user would type it, from this process's HOME.
+pub fn tilde(dir: &Path) -> String {
+    location(dir, absolute(HOME).as_deref(), cfg!(windows))
+}
+
 /// `dir` as the user would type it, with `~` on Unix.
 fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
     match home.filter(|_| !windows).map(|home| dir.strip_prefix(home)) {
@@ -309,16 +316,34 @@ fn without(text: &str, line: &str) -> Option<String> {
     text.strip_suffix(&format!("\n{line}")).map(str::to_owned)
 }
 
-/// Prints what `install` did. The launch hint is a full path until
-/// `on_path`, since a profile change reaches only new shells.
+/// What `install` did, as `synth install` prints it.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct InstallReport {
+    /// the installed binary
+    pub path: PathBuf,
+    pub on_path: bool,
+    /// the profile, or on Windows the user PATH, that now adds the folder
+    pub added_to: Option<String>,
+    /// for the user to run, when the folder is not on PATH and was not added
+    pub fix: Option<String>,
+    /// the command that starts playing
+    pub launch: String,
+    /// the folder, shortened to `~` under HOME
+    #[serde(skip)]
+    pub location: String,
+}
+
+/// Adds the folder to PATH by `fix` if `modify`, and says what happened.
+/// The launch hint is a full path until `on_path`, since a profile change
+/// reaches only new shells.
 fn tell(
+    path: &Path,
     location: &str,
     on_path: bool,
     fix: Option<&Fix>,
     modify: bool,
-    output: &mut impl Write,
-) -> Result<(), Error> {
-    writeln!(output, "{BIN} installed to {location}")?;
+) -> Result<InstallReport, Error> {
+    let (mut added_to, mut command) = (None, None);
     if let Some(fix) = fix {
         if modify && fix.target != Target::Unknown {
             add(fix).map_err(|source| Error::AddToPath {
@@ -326,29 +351,27 @@ fn tell(
                 profile: fix.name.clone(),
                 source: Box::new(source),
             })?;
-            writeln!(
-                output,
-                "added {location} to $PATH in {}; open a new terminal to use it",
-                fix.name
-            )?;
+            added_to = Some(fix.name.clone());
         } else {
-            writeln!(
-                output,
-                "{location} not in $PATH. To fix, run:\n  {}",
-                fix.command
-            )?;
+            command = Some(fix.command.clone());
         }
     }
     let launch = match on_path {
-        true => BIN.to_owned(),
-        false => format!("{location}/{BIN}"),
+        true => format!("{BIN} tui"),
+        false => format!("{location}/{BIN} tui"),
     };
-    writeln!(output, "To launch into play, run:\n  {launch} tui")?;
-    Ok(())
+    Ok(InstallReport {
+        path: path.to_path_buf(),
+        on_path,
+        added_to,
+        fix: command,
+        launch,
+        location: location.to_owned(),
+    })
 }
 
-/// Adds the install folder to PATH if `modify`, and says what happened.
-pub fn report(installed: &Installed, modify: bool) -> Result<(), Error> {
+/// Adds the install folder to PATH if `modify`, and reports what happened.
+pub fn report(installed: &Installed, modify: bool) -> Result<InstallReport, Error> {
     let (to, copied) = match installed {
         Installed::Already(to) => (to, false),
         Installed::Copied(to) => (to, true),
@@ -357,11 +380,11 @@ pub fn report(installed: &Installed, modify: bool) -> Result<(), Error> {
     let on_path = on_path(dir);
     let fix = (copied && !on_path).then(|| fix_now(dir));
     tell(
+        to,
         &location(dir, absolute(HOME).as_deref(), cfg!(windows)),
         on_path,
         fix.as_ref(),
         modify,
-        &mut std::io::stdout().lock(),
     )
 }
 
@@ -434,56 +457,88 @@ pub fn install() -> Result<Installed, Error> {
     Ok(Installed::Copied(to))
 }
 
-/// Removes the running binary, then tries once to undo install's PATH
-/// change, then removes each of `purge`.
-pub fn uninstall(purge: &[PathBuf]) -> Result<(), Error> {
+/// What `uninstall` removed, as `synth uninstall` prints it.
+#[derive(Debug, Default, Serialize)]
+pub struct UninstallReport {
+    /// `None` when nothing was removed
+    pub binary: Option<PathBuf>,
+    /// the PATH line taken out of a profile
+    pub unpath: Option<Unpath>,
+    pub folders: Vec<PathBuf>,
+    /// folders that could not be removed; each is named on stderr
+    pub not_removed: Vec<PathBuf>,
+}
+
+/// The install folder taken off PATH, and where.
+#[derive(Debug, Serialize)]
+pub struct Unpath {
+    pub dir: PathBuf,
+    pub profile: String,
+    /// the folder, shortened to `~` under HOME
+    #[serde(skip)]
+    pub location: String,
+}
+
+/// Removes this binary, its PATH line, and the folders in `purge`.
+pub fn uninstall(purge: &[PathBuf]) -> Result<UninstallReport, Error> {
     let exe = exe()?;
     remove_running(&exe).map_err(Error::io("remove", &exe))?;
     remove_old(&exe);
-    println!("removed {}", exe.display());
-    unpath();
-    remove_folders(purge, &mut std::io::stdout().lock())
+    let unpath = unpath();
+    let (folders, not_removed) = remove_folders(purge);
+    Ok(UninstallReport {
+        binary: Some(exe),
+        unpath,
+        folders,
+        not_removed,
+    })
 }
 
 /// Undoes install's PATH change, or says why not.
-fn unpath() {
+fn unpath() -> Option<Unpath> {
     let dir = match bin_dir_now() {
         Ok(dir) => dir,
         Err(e) => {
-            eprintln!("path not restored: {}", chain(&e));
-            return;
+            tracing::warn!(target: crate::log::CLI, error = chain(&e), "path not restored");
+            return None;
         }
     };
     let fix = fix_now(&dir);
     match restore(&fix, &dir.display().to_string()) {
-        Restore::Removed => println!(
-            "removed {} from $PATH in {}",
-            location(&dir, absolute(HOME).as_deref(), cfg!(windows)),
-            fix.name
-        ),
-        Restore::Absent => {}
-        Restore::Kept(reason) => eprintln!("path not restored: {reason}"),
+        Restore::Removed => Some(Unpath {
+            location: location(&dir, absolute(HOME).as_deref(), cfg!(windows)),
+            dir,
+            profile: fix.name,
+        }),
+        Restore::Absent => None,
+        Restore::Kept(reason) => {
+            tracing::warn!(target: crate::log::CLI, %reason, "path not restored");
+            None
+        }
     }
 }
 
-/// Removes each folder and everything in it, naming each one removed.
-/// A missing one is skipped; one that fails does not stop the rest.
-fn remove_folders(folders: &[PathBuf], output: &mut impl Write) -> Result<(), Error> {
-    let mut failed = 0;
+/// Removes each folder and everything in it: those removed, then those
+/// that failed. A missing one is skipped; one that fails does not stop
+/// the rest.
+fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let (mut removed, mut failed) = (Vec::new(), Vec::new());
     for folder in folders {
         match fs::remove_dir_all(folder) {
-            Ok(()) => writeln!(output, "removed {}", folder.display())?,
+            Ok(()) => removed.push(folder.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
-                eprintln!("not removed: {}: {e}", folder.display());
-                failed += 1;
+                tracing::warn!(
+                    target: crate::log::CLI,
+                    folder = %folder.display(),
+                    error = %e,
+                    "not removed"
+                );
+                failed.push(folder.clone());
             }
         }
     }
-    if failed > 0 {
-        return Err(Error::FoldersNotRemoved { failed });
-    }
-    Ok(())
+    (removed, failed)
 }
 
 /// An environment variable's path, when it is absolute.

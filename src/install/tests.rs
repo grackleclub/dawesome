@@ -194,11 +194,10 @@ fn append_adds_a_line_once() {
 fn told(home: &Path, shell: Shell, on_path: bool, modify: bool) -> (String, String) {
     let dir = home.join(".local/bin");
     let fix = fix(&dir, shell, false, Some(home), None);
-    let mut output = Vec::new();
     let off = (!on_path).then_some(&fix);
-    tell("~/.local/bin", on_path, off, modify, &mut output).unwrap();
+    let report = tell(&dir.join(BIN), "~/.local/bin", on_path, off, modify).unwrap();
     let profile = fs::read_to_string(home.join(".zshenv")).unwrap_or_default();
-    (String::from_utf8(output).unwrap(), profile)
+    (crate::view::format::Pretty::pretty(&report, false), profile)
 }
 
 /// The `.zshenv` line for the bin folder under `home`.
@@ -303,7 +302,7 @@ fn install_then_restore_leaves_the_profile_as_it_was() {
     let rc = home.join(".zshenv");
     for before in ["alias l=ls\n", "alias l=ls", ""] {
         fs::write(&rc, before).unwrap();
-        tell("~/.local/bin", false, Some(&fix), true, &mut Vec::new()).unwrap();
+        tell(&home.join(BIN), "~/.local/bin", false, Some(&fix), true).unwrap();
         assert_ne!(fs::read_to_string(&rc).unwrap(), before);
         let dir = home.join(".local/bin").display().to_string();
         assert_eq!(restore(&fix, &dir), Restore::Removed, "{before:?}");
@@ -463,12 +462,9 @@ fn purge_removes_each_folder_and_skips_a_missing_one() {
     fs::write(config.join("config.lua"), "return {}").unwrap();
     fs::write(data.join("custom").join("mine.lua"), "return {}").unwrap();
 
-    let mut output = Vec::new();
-    remove_folders(&[config.clone(), missing, data.clone()], &mut output).unwrap();
-    assert_eq!(
-        String::from_utf8(output).unwrap(),
-        format!("removed {}\nremoved {}\n", config.display(), data.display())
-    );
+    let (removed, failed) = remove_folders(&[config.clone(), missing, data.clone()]);
+    assert_eq!(removed, [config.clone(), data.clone()]);
+    assert!(failed.is_empty());
     assert!(!config.exists() && !data.exists());
     fs::remove_dir_all(&root).unwrap();
 }
