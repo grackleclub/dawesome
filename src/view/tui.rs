@@ -921,6 +921,7 @@ fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Loo
     spans.push(Span::raw(line.horizontal.repeat(fill)));
     spans.push(Span::raw(line.vertical_left));
     frame.render_widget(Line::from(spans), divider);
+    let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
     frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
 }
 

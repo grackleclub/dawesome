@@ -302,8 +302,8 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         [
             "┌────────────────────────────────┐",
             "├ log  × 1  ⚠ 1 ─────────────────┤",
-            "│03:58:48.805 info  device       │",
-            "│03:58:48.805 error cannot       │",
+            "│ 03:58:48.805 info  device      │",
+            "│ 03:58:48.805 error cannot      │",
             "└────────────────────────────────┘",
         ]
     );
