@@ -395,12 +395,12 @@ const VERBOSE: &str = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
 fn check_shows_debug_only_when_verbose() {
     let home = std::env::temp_dir().join(format!("synth-cli-verbose-{}", std::process::id()));
     let (quiet, _) = checked(&home, &["check", VERBOSE]);
-    assert!(quiet.contains("info  cutoff hz=800"), "{quiet}");
+    assert!(quiet.contains("INFO  cutoff hz=800"), "{quiet}");
     assert!(!quiet.contains("table"), "{quiet}");
     for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
         let (verbose, _) = checked(&home, &args);
-        assert!(verbose.contains("info  cutoff hz=800"), "{verbose}");
-        assert!(verbose.contains("debug  table size=2048"), "{verbose}");
+        assert!(verbose.contains("INFO  cutoff hz=800"), "{verbose}");
+        assert!(verbose.contains("DEBUG  table size=2048"), "{verbose}");
     }
 }
 

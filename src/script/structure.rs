@@ -67,6 +67,20 @@ pub(super) fn connected(table: &mlua::Table) -> Result<Vec<mlua::Table>, Error> 
     Ok(targets)
 }
 
+/// The options the scene set on a keyboard, as `keyboard` stamps them;
+/// none for a table it did not stamp.
+pub(super) fn set(table: &mlua::Table) -> mlua::Result<std::collections::HashSet<String>> {
+    let Some(meta) = table.metatable() else {
+        return Ok(Default::default());
+    };
+    let Some(set) = meta.get::<Option<mlua::Table>>(field::STAMP_SET)? else {
+        return Ok(Default::default());
+    };
+    set.pairs::<String, bool>()
+        .filter_map(|pair| pair.map(|(key, set)| set.then_some(key)).transpose())
+        .collect()
+}
+
 /// What a field must hold, decided by the kind of the table holding it.
 enum Expect {
     One(&'static str),

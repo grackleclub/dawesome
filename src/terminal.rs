@@ -1,4 +1,4 @@
-//! Raw mode and key release detection.
+//! Raw mode, key release detection, and the mouse wheel.
 
 use crossterm::{
     event::{KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags},
@@ -28,6 +28,7 @@ static ENTERED: AtomicU8 = AtomicU8::new(0);
 const RAW: u8 = 1;
 const ALTERNATE: u8 = 1 << 1;
 const ENHANCED: u8 = 1 << 2;
+const MOUSE: u8 = 1 << 3;
 
 /// An error unless stdin and stdout are both terminals. Without one there
 /// is no key to wait for, and the view would redraw into nothing forever.
@@ -78,6 +79,9 @@ pub(crate) fn enter(gating: Gating) -> io::Result<Guard> {
     ENTERED.fetch_or(RAW, Ordering::SeqCst);
     execute!(io::stdout(), terminal::EnterAlternateScreen)?;
     ENTERED.fetch_or(ALTERNATE, Ordering::SeqCst);
+    // for the wheel, which scrolls the log pane
+    execute!(io::stdout(), crossterm::event::EnableMouseCapture)?;
+    ENTERED.fetch_or(MOUSE, Ordering::SeqCst);
     enable_gating(gating)?;
     Ok(guard)
 }
@@ -139,6 +143,9 @@ fn leave() -> bool {
     let entered = ENTERED.swap(0, Ordering::SeqCst);
     if entered & ENHANCED != 0 {
         let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    }
+    if entered & MOUSE != 0 {
+        let _ = execute!(io::stdout(), crossterm::event::DisableMouseCapture);
     }
     if entered & ALTERNATE != 0 {
         let _ = execute!(io::stdout(), terminal::LeaveAlternateScreen);

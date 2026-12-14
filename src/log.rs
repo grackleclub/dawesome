@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+pub mod queue;
+
 /// The target of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.
 pub const CLI: &str = "synth::cli";

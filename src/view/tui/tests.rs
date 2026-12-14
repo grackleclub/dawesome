@@ -55,31 +55,38 @@ fn a_slow_view_warns_then_turns_red() {
 }
 
 /// Hands out each scripted result in turn, then fails.
-struct Script(Vec<anyhow::Result<Vec<KeyEvent>>>);
+struct Script(Vec<anyhow::Result<Vec<Read>>>);
 
 impl Source for Script {
-    fn keys(&mut self, _: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()> {
+    fn reads(&mut self, _: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()> {
         if self.0.is_empty() {
             anyhow::bail!("script ran out");
         }
-        let keys = self.0.remove(0)?;
-        out.extend(keys.into_iter().map(|key| (key, Instant::now())));
+        let reads = self.0.remove(0)?;
+        out.extend(reads.into_iter().map(|read| (read, Instant::now())));
         Ok(())
     }
 }
 
 fn reads(script: Script) -> anyhow::Result<()> {
+    scrolled(script, &Area::default()).0
+}
+
+/// What the read loop made of `script` with the log section at `log_at`,
+/// and how far it asked the log to scroll.
+fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
-    let mut script = script;
-    read(
+    let read = read(
         &mut input,
         &mut script,
         Duration::ZERO,
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-    )
+        log_at,
+    );
+    (read, input.model().glance().scroll.lines)
 }
 
 #[test]
@@ -142,7 +149,40 @@ fn an_input_error_ends_the_read_loop() {
 #[test]
 fn ctrl_c_ends_the_read_loop() {
     let quit = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    assert!(reads(Script(vec![Ok(vec![quit])])).is_ok());
+    assert!(reads(Script(vec![Ok(vec![Read::Key(quit)])])).is_ok());
+}
+
+#[test]
+fn the_area_holds_the_log_section_as_drawn() {
+    let area = Area::default();
+    area.set(Rect::new(3, 20, 40, 5));
+    assert!(area.contains(3, 20));
+    assert!(area.contains(42, 24));
+    assert!(!area.contains(2, 20));
+    assert!(!area.contains(43, 24));
+    assert!(!area.contains(10, 19));
+    assert!(!area.contains(10, 25));
+}
+
+#[test]
+fn the_wheel_scrolls_the_log_only_over_it() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let wheel = |lines, row| Read::Wheel {
+        lines,
+        column: 10,
+        row,
+    };
+    let script = Script(vec![Ok(vec![
+        wheel(1, 20),
+        wheel(1, 24),
+        wheel(1, 3),
+        wheel(-1, 19),
+    ])]);
+    let (read, lines) = scrolled(script, &log_at);
+    // the script running out ends the loop, as an input error would
+    assert!(read.is_err());
+    assert_eq!(lines, 2);
 }
 
 #[test]
@@ -199,11 +239,22 @@ fn help_lists_the_controls_and_no_notes() {
     let text = drawn(80, 24, |frame| {
         popup(frame, " keymap ", help(&keymap()), "");
     });
-    assert!(text.contains("octave up     ="), "{text}");
-    assert!(text.contains("help          ?"), "{text}");
-    assert!(text.contains("quit          q"), "{text}");
-    assert!(text.contains("quit now      ctrl-c or ctrl-d"), "{text}");
-    assert!(text.contains("octave down   —"), "{text}");
+    for row in [
+        "octave up      =",
+        "octave down    —",
+        "scope source   tab",
+        "scroll up      up",
+        "scroll down    down",
+        "page up        pageup",
+        "page down      pagedown",
+        "scroll to top  home",
+        "scroll to end  end",
+        "help           ?",
+        "quit           q",
+        "quit now       ctrl-c or ctrl-d",
+    ] {
+        assert!(text.contains(row), "{row}\n{text}");
+    }
     assert!(!text.contains("C4"), "{text}");
 }
 
@@ -216,11 +267,11 @@ fn help_reads_quit_off_every_shipped_layout() {
         .unwrap();
         let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
         assert!(
-            lines.contains(&"quit          ctrl-q".to_string()),
+            lines.contains(&"quit           ctrl-q".to_string()),
             "{layout}: {lines:?}"
         );
         assert!(
-            lines.contains(&"quit now      ctrl-c or ctrl-d".to_string()),
+            lines.contains(&"quit now       ctrl-c or ctrl-d".to_string()),
             "{layout}: {lines:?}"
         );
     }
@@ -242,4 +293,164 @@ fn the_status_line_says_which_midi_ports_play() {
     assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
     let line = status(&snap, None, None, 60, "", &config).to_string();
     assert!(line.ends_with(" fps"), "{line}");
+}
+
+/// `log` as the bottom of a stats block `width` wide, with `rows` rows.
+fn section(log: &Log, width: u16, rows: u16) -> String {
+    drawn(width, rows + 3, |frame| {
+        let block = frame.area();
+        frame.render_widget(pane(), block);
+        let inner = pane().inner(block);
+        log_section(frame, block, inner, log, &Look::now());
+    })
+}
+
+fn stamped(severity: Severity, text: &str) -> Event {
+    Event {
+        severity,
+        message: text.to_string(),
+        fields: vec![("device".to_string(), "pads".to_string())],
+        timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
+    }
+}
+
+#[test]
+fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
+    let log = Log::new(2, 100, Severity::Info);
+    let text = section(&log, 24, 2);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "┌──────────────────────┐",
+            "├ log  × 0  ⚠ 0 ───────┤",
+            "│                      │",
+            "│                      │",
+            "└──────────────────────┘",
+        ]
+    );
+}
+
+#[test]
+fn the_log_section_tails_its_newest_rows_under_the_counts() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    for (severity, text) in [
+        (Severity::Warn, "bright"),
+        (Severity::Info, "device"),
+        (Severity::Error, "cannot"),
+    ] {
+        log.push(stamped(severity, text));
+    }
+    let text = section(&log, 42, 2);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "┌────────────────────────────────────────┐",
+            "├ log  × 1  ⚠ 1 ─────────────────────────┤",
+            "│ 03:58:48.805  INFO device device=pads  │",
+            "│ 03:58:48.805 ERROR cannot device=pads  │",
+            "└────────────────────────────────────────┘",
+        ]
+    );
+}
+
+#[test]
+fn a_row_is_coloured_as_synth_log_colours_it() {
+    let mut log = Log::new(1, 100, Severity::Info);
+    log.push(stamped(Severity::Warn, "bright"));
+    let row = &log_tail(&log, 1)[0];
+    let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
+    let grey = Some(Color::from_crossterm(crossterm::style::Color::DarkGrey));
+    let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
+    assert_eq!(ink(0), ("03:58:48.805", grey));
+    assert_eq!(ink(2), (" WARN", yellow));
+    assert_eq!(ink(3), (" bright", None));
+    assert_eq!(ink(5), ("device=", grey));
+    assert_eq!(ink(6), ("pads", None));
+}
+
+#[test]
+fn only_the_top_row_dims_and_keeps_its_colours() {
+    let mut log = Log::new(3, 100, Severity::Info);
+    for text in ["one", "two", "three"] {
+        log.push(stamped(Severity::Warn, text));
+    }
+    let yellow = Color::from_crossterm(crossterm::style::Color::Yellow);
+    // the level, which has a colour of its own
+    let levels: Vec<Style> = log_tail(&log, 3)
+        .iter()
+        .map(|line| line.style.patch(line.spans[2].style))
+        .collect();
+    assert!(levels[0].add_modifier.contains(Modifier::DIM));
+    assert_eq!(levels[0].fg, Some(yellow));
+    for level in &levels[1..] {
+        assert_eq!(*level, Style::new().fg(yellow));
+    }
+}
+
+#[test]
+fn a_held_view_shows_how_many_newer_events_wait() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    for text in ["one", "two", "three", "four"] {
+        log.push(stamped(Severity::Warn, text));
+    }
+    log.scroll(1);
+    log.push(stamped(Severity::Info, "five"));
+    let text = section(&log, 46, 2);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "┌────────────────────────────────────────────┐",
+            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────┤",
+            "│ 03:58:48.805  WARN two device=pads         │",
+            "│ 03:58:48.805  WARN three device=pads       │",
+            "└────────────────────────────────────────────┘",
+        ]
+    );
+    log.follow();
+    assert_eq!(log_title(&log, &Look::now()).to_string(), " log  × 0  ⚠ 4 ");
+}
+
+#[test]
+fn scroll_keys_act_on_the_log_only_under_the_pointer() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let up = Read::Key(KeyEvent::from(KeyCode::Up));
+    let at = |row| Read::Pointer { column: 10, row };
+    let script = Script(vec![Ok(vec![at(3), up, at(22), up, up, at(3), up])]);
+    let (_, lines) = scrolled(script, &log_at);
+    assert_eq!(lines, 2);
+}
+
+#[test]
+fn a_jump_is_taken_before_the_lines_after_it() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    for text in ["0", "1", "2", "3", "4", "5"] {
+        log.push(stamped(Severity::Info, text));
+    }
+    let seen = Scroll::default();
+    let top = Scroll {
+        jumps: 1,
+        jump: Jump::Top,
+        lines: -1,
+    };
+    scroll_log(&mut log, &seen, &top);
+    assert_eq!(log.newer(), 3);
+    let end = Scroll {
+        jumps: 2,
+        jump: Jump::End,
+        lines: 1,
+    };
+    scroll_log(&mut log, &top, &end);
+    assert_eq!(log.newer(), 1);
+    scroll_log(&mut log, &end, &Scroll { lines: 3, ..end });
+    assert_eq!(log.newer(), 3);
+}
+
+#[test]
+fn scroll_keys_page_the_log_before_any_mouse_event() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
+    let (_, lines) = scrolled(Script(vec![Ok(vec![page, page])]), &log_at);
+    assert_eq!(lines, 8);
 }

@@ -1,5 +1,6 @@
-// alone in its binary: tracing caches each callsite's interest process-wide,
-// so a test on another thread can leave these events unwanted
+// This test has a file to itself so it runs as its own program: tracing
+// remembers per program whether anyone listens to each log line, and
+// another test's logging setup could make it skip the events checked here.
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -83,15 +84,15 @@ fn print_and_every_log_level_reach_the_log() {
     assert_eq!(
         logged,
         [
-            format!("info {} custom\tnil\ttrue", at(6)),
+            format!("INFO {} custom\tnil\ttrue", at(6)),
             format!(
-                r#"debug {} table size=2048 wave="function synth.wave:22""#,
+                r#"DEBUG {} table size=2048 wave="function synth.wave:22""#,
                 at(7)
             ),
-            format!("info {} cutoff hz=800", at(8)),
-            format!("warn {} bright", at(9)),
+            format!("INFO {} cutoff hz=800", at(8)),
+            format!("WARN {} bright", at(9)),
             format!(
-                r#"error {} no tuning for this key key=61 name="C#""#,
+                r#"ERROR {} no tuning for this key key=61 name="C#""#,
                 at(10)
             ),
         ]

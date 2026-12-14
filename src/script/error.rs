@@ -78,6 +78,13 @@ pub enum ErrorKind {
     #[error("keyboard.quit and keyboard.quit_now must name at least one key between them")]
     NoQuitKey,
 
+    #[error("keyboard.{first} and keyboard.{second} both bind {key}")]
+    KeyBoundTwice {
+        key: String,
+        first: &'static str,
+        second: &'static str,
+    },
+
     #[error("keyboard.layout plays note {note} on '{key}', which keyboard.{what} also binds")]
     KeyConflict {
         what: &'static str,

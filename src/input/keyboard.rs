@@ -57,6 +57,17 @@ pub(crate) enum Outcome {
     Scope,
 }
 
+/// A scroll key, for the window under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Move {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Top,
+    End,
+}
+
 pub(crate) struct Keyboard {
     keymap: Keymap,
     gating: Gating,
@@ -135,6 +146,24 @@ impl Keyboard {
             return Outcome::Quit;
         }
         Outcome::Continue
+    }
+
+    /// The scroll `stroke` is bound to, if it is a press of one.
+    pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        [
+            (&keymap.scroll_up, Move::Up),
+            (&keymap.scroll_down, Move::Down),
+            (&keymap.page_up, Move::PageUp),
+            (&keymap.page_down, Move::PageDown),
+            (&keymap.scroll_top, Move::Top),
+            (&keymap.scroll_end, Move::End),
+        ]
+        .into_iter()
+        .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
     /// Read `stroke`, appending any note events it causes to `out`.

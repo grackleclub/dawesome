@@ -2,7 +2,7 @@
 rust = { version = "1.98", components = "clippy,rustfmt" }
 yq = "4"
 lua-language-server = "3"
-neovim = "0.12" # lint:lsp - hover and completion checks
+neovim = "0.12"                                            # lint:lsp - hover and completion checks
 jq = "1"
 stylua = "2"
 cargo-deny = "0.20"
@@ -11,7 +11,9 @@ shellcheck = "0.11"
 # runs benches/instructions.rs under Valgrind; 
 # must match the gungraun crate's version exactly. 
 # Valgrind itself comes from the system's package manager; Linux only.
-"github:gungraun/gungraun" = { version = "0.20.0", filter_bins = "gungraun-runner", os = ["linux"] }
+"github:gungraun/gungraun" = { version = "0.20.0", filter_bins = "gungraun-runner", os = [
+    "linux",
+] }
 
 
 ### RUN ###
@@ -40,7 +42,7 @@ usage = '''
 flag "--release" help="build optimized, as releases are"
 arg "[scene]" help="the scene to play; the default scene without one"
 '''
-run = 'cargo run ${usage_release:+--release} -- tui ${usage_scene:+"$usage_scene"}'
+run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
 
 
 ### TEST ###
@@ -50,7 +52,13 @@ depends = ["test:*"]
 description = "every test:* task, network included"
 
 [tasks."test:local"]
-depends = ["test:rust", "test:separation", "test:core", "test:example", "test:midi"]
+depends = [
+    "test:rust",
+    "test:separation",
+    "test:core",
+    "test:example",
+    "test:midi",
+]
 description = "tests that need no network"
 
 [tasks."test:rust"]
