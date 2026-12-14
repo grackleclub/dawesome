@@ -287,7 +287,10 @@ pub(super) const KEYBOARD: Schema = Schema {
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SCROLL_UP, Ty::Table, Bound::Any),
         optional(field::SCROLL_DOWN, Ty::Table, Bound::Any),
-        optional(field::FOLLOW, Ty::Table, Bound::Any),
+        optional(field::PAGE_UP, Ty::Table, Bound::Any),
+        optional(field::PAGE_DOWN, Ty::Table, Bound::Any),
+        optional(field::SCROLL_TOP, Ty::Table, Bound::Any),
+        optional(field::SCROLL_END, Ty::Table, Bound::Any),
         // at least one of them is checked by keymap
         field(field::QUIT, Ty::Table, Bound::Any),
         field(field::QUIT_NOW, Ty::Table, Bound::Any),

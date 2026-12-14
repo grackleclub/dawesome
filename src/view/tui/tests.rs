@@ -239,12 +239,22 @@ fn help_lists_the_controls_and_no_notes() {
     let text = drawn(80, 24, |frame| {
         popup(frame, " keymap ", help(&keymap()), "");
     });
-    assert!(text.contains("octave up     ="), "{text}");
-    assert!(text.contains("help          ?"), "{text}");
-    assert!(text.contains("quit          q"), "{text}");
-    assert!(text.contains("quit now      ctrl-c or ctrl-d"), "{text}");
-    assert!(text.contains("octave down   —"), "{text}");
-    assert!(text.contains("scope source  tab"), "{text}");
+    for row in [
+        "octave up      =",
+        "octave down    —",
+        "scope source   tab",
+        "scroll up      up",
+        "scroll down    down",
+        "page up        pageup",
+        "page down      pagedown",
+        "scroll to top  home",
+        "scroll to end  end",
+        "help           ?",
+        "quit           q",
+        "quit now       ctrl-c or ctrl-d",
+    ] {
+        assert!(text.contains(row), "{row}\n{text}");
+    }
     assert!(!text.contains("C4"), "{text}");
 }
 
@@ -257,11 +267,11 @@ fn help_reads_quit_off_every_shipped_layout() {
         .unwrap();
         let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
         assert!(
-            lines.contains(&"quit          ctrl-q".to_string()),
+            lines.contains(&"quit           ctrl-q".to_string()),
             "{layout}: {lines:?}"
         );
         assert!(
-            lines.contains(&"quit now      ctrl-c or ctrl-d".to_string()),
+            lines.contains(&"quit now       ctrl-c or ctrl-d".to_string()),
             "{layout}: {lines:?}"
         );
     }
@@ -398,4 +408,40 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     );
     log.follow();
     assert_eq!(log_title(&log, &Look::now()).to_string(), " log  × 0  ⚠ 4 ");
+}
+
+#[test]
+fn scroll_keys_act_on_the_log_only_under_the_pointer() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let up = Read::Key(KeyEvent::from(KeyCode::Up));
+    let at = |row| Read::Pointer { column: 10, row };
+    let script = Script(vec![Ok(vec![up, at(22), up, up, at(3), up])]);
+    let (_, lines) = scrolled(script, &log_at);
+    assert_eq!(lines, 2);
+}
+
+#[test]
+fn a_jump_is_taken_before_the_lines_after_it() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    for text in ["0", "1", "2", "3", "4", "5"] {
+        log.push(stamped(Severity::Info, text));
+    }
+    let seen = Scroll::default();
+    let top = Scroll {
+        jumps: 1,
+        jump: Jump::Top,
+        lines: -1,
+    };
+    scroll_log(&mut log, &seen, &top);
+    assert_eq!(log.newer(), 3);
+    let end = Scroll {
+        jumps: 2,
+        jump: Jump::End,
+        lines: 1,
+    };
+    scroll_log(&mut log, &top, &end);
+    assert_eq!(log.newer(), 1);
+    scroll_log(&mut log, &end, &Scroll { lines: 3, ..end });
+    assert_eq!(log.newer(), 3);
 }

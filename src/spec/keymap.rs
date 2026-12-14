@@ -34,12 +34,14 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
-    /// Scrolls the log pane up a page, holding it still.
+    /// Scroll the window under the pointer: a line, a page, or to either
+    /// end; for now only the log scrolls.
     pub scroll_up: Vec<Key>,
-    /// Scrolls the log pane down a page; at the bottom it follows again.
     pub scroll_down: Vec<Key>,
-    /// Takes the log pane to its newest line, following again.
-    pub follow: Vec<Key>,
+    pub page_up: Vec<Key>,
+    pub page_down: Vec<Key>,
+    pub scroll_top: Vec<Key>,
+    pub scroll_end: Vec<Key>,
     pub help: Vec<Key>,
     /// Asks before quitting.
     pub quit: Vec<Key>,

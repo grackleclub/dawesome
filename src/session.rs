@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
 use crate::input::audio::Channel;
-use crate::input::keyboard::{Gating, Keyboard, Kind, Outcome, Stroke, PITCHES};
+use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
 use crate::script;
 use crate::spec::{Config, Event, Key, Severity, StreamName};
 use crate::{input, output};
@@ -38,6 +38,9 @@ pub(crate) enum Msg {
     /// The mouse wheel moved the log pane this many lines toward older
     /// events, or newer when negative.
     Scroll(i64),
+    /// Whether the pointer is now over the log, which the scroll keys then
+    /// act on.
+    Pointer(bool),
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -62,19 +65,49 @@ pub(crate) struct Model {
     pub(crate) scope: Selection,
     /// Each frame source's channel count, for moving `scope` through them.
     pub(crate) streams: Vec<usize>,
-    /// Lines a scroll key moves the log pane: the rows it shows.
+    /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) scroll: Scroll,
+    /// whether the pointer is over the log
+    pub(crate) over_log: bool,
 }
 
-/// How the log pane has been asked to move, as running totals, so the view,
-/// which keeps the log, can tell new requests from a glance it has seen.
+/// How the log pane has been asked to move, so the view, which keeps the
+/// log, can tell new requests from a glance it has seen: the latest jump
+/// to an end, counted, then lines since it.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Scroll {
-    /// lines toward older events, net
+    pub(crate) jumps: u32,
+    pub(crate) jump: Jump,
+    /// lines toward older events since `jump`, net
     pub(crate) lines: i64,
-    /// times asked to follow the newest
-    pub(crate) follows: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) enum Jump {
+    Top,
+    /// the newest, following
+    #[default]
+    End,
+}
+
+impl Scroll {
+    fn by(&mut self, by: Move, page: i64) {
+        match by {
+            Move::Up => self.lines += 1,
+            Move::Down => self.lines -= 1,
+            Move::PageUp => self.lines += page,
+            Move::PageDown => self.lines -= page,
+            Move::Top => self.jump_to(Jump::Top),
+            Move::End => self.jump_to(Jump::End),
+        }
+    }
+
+    fn jump_to(&mut self, jump: Jump) {
+        self.jumps = self.jumps.wrapping_add(1);
+        self.jump = jump;
+        self.lines = 0;
+    }
 }
 
 impl Model {
@@ -103,6 +136,12 @@ impl Model {
                 if stroke.kind == Kind::Press {
                     self.help = false;
                 }
+                // elsewhere a scroll key does whatever else it is bound to
+                let scroll = self.keyboard.scroll(stroke).filter(|_| self.over_log);
+                if let Some(by) = scroll {
+                    self.scroll.by(by, self.page);
+                    return ControlFlow::Continue(());
+                }
                 let flow = match self.keyboard.handle(stroke, events) {
                     Outcome::Quit => ControlFlow::Break(()),
                     Outcome::Ask => {
@@ -117,18 +156,6 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
-                    Outcome::ScrollUp => {
-                        self.scroll.lines += self.page;
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::ScrollDown => {
-                        self.scroll.lines -= self.page;
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::Follow => {
-                        self.scroll.follows = self.scroll.follows.wrapping_add(1);
-                        ControlFlow::Continue(())
-                    }
                     Outcome::Continue => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
@@ -141,6 +168,10 @@ impl Model {
             // plays nothing, so there is no event to time
             Msg::Scroll(lines) => {
                 self.scroll.lines += lines;
+                return ControlFlow::Continue(());
+            }
+            Msg::Pointer(over) => {
+                self.over_log = over;
                 return ControlFlow::Continue(());
             }
         };
@@ -477,6 +508,7 @@ impl Session {
                     streams: channels,
                     page: config.tui.log_rows.into(),
                     scroll: Scroll::default(),
+                    over_log: false,
                 },
                 keys,
             ),

@@ -55,12 +55,17 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
-    /// scroll the log pane a page toward older events
-    ScrollUp,
-    /// scroll the log pane a page toward newer events
-    ScrollDown,
-    /// take the log pane to its newest event
-    Follow,
+}
+
+/// A scroll key, for the window under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Move {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    Top,
+    End,
 }
 
 pub(crate) struct Keyboard {
@@ -143,6 +148,24 @@ impl Keyboard {
         Outcome::Continue
     }
 
+    /// The scroll `stroke` is bound to, if it is a press of one.
+    pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        [
+            (&keymap.scroll_up, Move::Up),
+            (&keymap.scroll_down, Move::Down),
+            (&keymap.page_up, Move::PageUp),
+            (&keymap.page_down, Move::PageDown),
+            (&keymap.scroll_top, Move::Top),
+            (&keymap.scroll_end, Move::End),
+        ]
+        .into_iter()
+        .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
+    }
+
     /// Read `stroke`, appending any note events it causes to `out`.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
         match stroke.kind {
@@ -160,15 +183,6 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
-                }
-                if stroke.bound(&self.keymap.scroll_up) {
-                    return Outcome::ScrollUp;
-                }
-                if stroke.bound(&self.keymap.scroll_down) {
-                    return Outcome::ScrollDown;
-                }
-                if stroke.bound(&self.keymap.follow) {
-                    return Outcome::Follow;
                 }
                 self.press(stroke, out)
             }

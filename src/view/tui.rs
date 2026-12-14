@@ -22,7 +22,7 @@ use crate::audio::{Fault, Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Event, Queue};
 use crate::session::{
-    Glance, Input, Latency, Msg, Session, Sources, Split, Spread, Timing, Window,
+    Glance, Input, Jump, Latency, Msg, Scroll, Session, Sources, Split, Spread, Timing, Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Severity, StreamName, TuiConfig};
 
@@ -162,6 +162,11 @@ enum Read {
         column: u16,
         row: u16,
     },
+    /// the pointer moved to a cell
+    Pointer {
+        column: u16,
+        row: u16,
+    },
 }
 
 /// Where the view last drew the log section, divider included, for the
@@ -207,16 +212,16 @@ impl Source for Console {
             let read = match event::read().context("reading input")? {
                 event::Event::Key(key) => Read::Key(key),
                 event::Event::Mouse(mouse) => {
+                    let (column, row) = (mouse.column, mouse.row);
                     let lines = match mouse.kind {
                         event::MouseEventKind::ScrollUp => 1,
                         event::MouseEventKind::ScrollDown => -1,
-                        _ => continue,
+                        _ => {
+                            out.push((Read::Pointer { column, row }, Instant::now()));
+                            continue;
+                        }
                     };
-                    Read::Wheel {
-                        lines,
-                        column: mouse.column,
-                        row: mouse.row,
-                    }
+                    Read::Wheel { lines, column, row }
                 }
                 _ => continue,
             };
@@ -239,6 +244,8 @@ fn read(
 ) -> anyhow::Result<()> {
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
+    let mut pointer = None;
+    let mut over = false;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -258,11 +265,25 @@ fn read(
                     Some(stroke) => Msg::Key(stroke, read),
                     None => continue,
                 },
-                Read::Wheel { lines, column, row } if log_at.contains(column, row) => {
+                Read::Wheel { lines, column, row } => {
+                    pointer = Some((column, row));
+                    if !log_at.contains(column, row) {
+                        continue;
+                    }
                     Msg::Scroll(lines)
                 }
-                Read::Wheel { .. } => continue,
+                Read::Pointer { column, row } => {
+                    pointer = Some((column, row));
+                    continue;
+                }
             };
+            // checked at each key, since a redraw can move the log under a
+            // pointer that stayed put
+            let now = pointer.is_some_and(|(column, row)| log_at.contains(column, row));
+            if now != over {
+                over = now;
+                let _ = input.update(Msg::Pointer(over));
+            }
             if input.update(msg).is_break() {
                 return Ok(());
             }
@@ -373,10 +394,7 @@ fn drive(
         if let Some(queue) = &mut queue {
             log.drain(queue);
         }
-        log.scroll(glance.scroll.lines - scrolled.lines);
-        if glance.scroll.follows != scrolled.follows {
-            log.follow();
-        }
+        scroll_log(&mut log, &scrolled, &glance.scroll);
         scrolled = glance.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
@@ -948,9 +966,12 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("scope source", keys(&keymap.scope)),
-        ("log older", keys(&keymap.scroll_up)),
-        ("log newer", keys(&keymap.scroll_down)),
-        ("log newest", keys(&keymap.follow)),
+        ("scroll up", keys(&keymap.scroll_up)),
+        ("scroll down", keys(&keymap.scroll_down)),
+        ("page up", keys(&keymap.page_up)),
+        ("page down", keys(&keymap.page_down)),
+        ("scroll to top", keys(&keymap.scroll_top)),
+        ("scroll to end", keys(&keymap.scroll_end)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -1064,6 +1085,20 @@ fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
             false => line,
         })
         .collect()
+}
+
+/// Move `log` as asked between the glances `seen` and `now`: any jump to
+/// an end made since, then the lines after it.
+fn scroll_log(log: &mut Log, seen: &Scroll, now: &Scroll) {
+    if now.jumps == seen.jumps {
+        log.scroll(now.lines - seen.lines);
+        return;
+    }
+    match now.jump {
+        Jump::Top => log.scroll(i64::MAX),
+        Jump::End => log.follow(),
+    }
+    log.scroll(now.lines);
 }
 
 /// One labelled bar, turning yellow at `warn` and red at `danger`.

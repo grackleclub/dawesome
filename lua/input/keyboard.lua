@@ -195,9 +195,12 @@ keyboard.colemak = keyboard.grid({ template = keyboard.templates.colemak })
 ---@field layout? synth.Layout
 ---@field stop? string[] silence everything; must not be empty
 ---@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
----@field scroll_up? string[] scroll the log pane up a page; may be empty
----@field scroll_down? string[] scroll the log pane down a page; may be empty
----@field follow? string[] take the log pane to its newest line; may be empty
+---@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
+---@field scroll_down? string[] scroll it down a line; may be empty
+---@field page_up? string[] scroll it up a page; may be empty
+---@field page_down? string[] scroll it down a page; may be empty
+---@field scroll_top? string[] scroll it to its oldest line; may be empty
+---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
@@ -218,9 +221,14 @@ defaults = {
 	layout = keyboard.qwerty,
 	stop = { "escape" }, -- silence everything; must not be empty
 	scope = { "tab" }, -- move the scope to the next channel, mix, or stream; may be empty
-	scroll_up = { "pageup" }, -- scroll the log pane up a page; may be empty
-	scroll_down = { "pagedown" }, -- scroll the log pane down a page; may be empty
-	follow = { "end" }, -- take the log pane to its newest line; may be empty
+	-- the scroll keys act on the window under the pointer, for now the log;
+	-- elsewhere a key bound here does what else it is bound to; each may be empty
+	scroll_up = { "up" }, -- a line
+	scroll_down = { "down" }, -- a line
+	page_up = { "pageup" },
+	page_down = { "pagedown" },
+	scroll_top = { "home" }, -- the oldest line
+	scroll_end = { "end" }, -- the newest line, following again
 	-- either may be empty, not both; "ctrl-c" names a key pressed with ctrl
 	quit = { "ctrl-q" }, -- quit after a y/n prompt
 	quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking

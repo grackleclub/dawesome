@@ -17,7 +17,13 @@ struct KeyboardConfig {
     #[serde(default)]
     scroll_down: Vec<String>,
     #[serde(default)]
-    follow: Vec<String>,
+    page_up: Vec<String>,
+    #[serde(default)]
+    page_down: Vec<String>,
+    #[serde(default)]
+    scroll_top: Vec<String>,
+    #[serde(default)]
+    scroll_end: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     // ms, implied rather than spelled in the Lua name
@@ -98,7 +104,10 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
     let scope = bindings(config.scope, "scope")?;
     let scroll_up = bindings(config.scroll_up, "scroll_up")?;
     let scroll_down = bindings(config.scroll_down, "scroll_down")?;
-    let follow = bindings(config.follow, "follow")?;
+    let page_up = bindings(config.page_up, "page_up")?;
+    let page_down = bindings(config.page_down, "page_down")?;
+    let scroll_top = bindings(config.scroll_top, "scroll_top")?;
+    let scroll_end = bindings(config.scroll_end, "scroll_end")?;
 
     let octave_up = bindings(config.layout.octave_up, "layout.octave_up")?;
     let octave_down = bindings(config.layout.octave_down, "layout.octave_down")?;
@@ -115,7 +124,10 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         ("scope", &scope),
         ("scroll_up", &scroll_up),
         ("scroll_down", &scroll_down),
-        ("follow", &follow),
+        ("page_up", &page_up),
+        ("page_down", &page_down),
+        ("scroll_top", &scroll_top),
+        ("scroll_end", &scroll_end),
         ("layout.help", &help),
         ("quit", &quit),
         ("quit_now", &quit_now),
@@ -145,7 +157,10 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         scope,
         scroll_up,
         scroll_down,
-        follow,
+        page_up,
+        page_down,
+        scroll_top,
+        scroll_end,
         help,
         quit,
         quit_now,
