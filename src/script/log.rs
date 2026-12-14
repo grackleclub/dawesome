@@ -1,8 +1,7 @@
 //! `synth.log` and `print`: what a scene reports while it builds. Every
 //! call is a log event and a diagnostic.
 
-use mlua::serde::DeserializeOptions;
-use mlua::{Lua, LuaSerdeExt, MultiValue, Table, Value};
+use mlua::{Lua, MultiValue, Table, Value};
 
 use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
@@ -18,6 +17,9 @@ const SEVERITIES: [Severity; 4] = [
 /// Where the level constants sit on `synth.log`.
 const LEVEL: &str = "level";
 
+/// What a constant's metatable names it by.
+const CONSTANT: &str = "constant";
+
 /// The `synth.log` table: one function per severity, and `level`, a
 /// constant per severity for `config.lua`.
 pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
@@ -25,7 +27,7 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     let levels = lua.create_table()?;
     for severity in SEVERITIES {
         let meta = lua.create_table()?;
-        meta.set("constant", constant(severity))?;
+        meta.set(CONSTANT, constant(severity))?;
         let level = lua.create_table()?;
         level.set_metatable(Some(meta))?;
         levels.set(severity.label(), level)?;
@@ -73,18 +75,117 @@ pub(super) fn print(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
 }
 
 /// `fields` as a JSON object, keys sorted so a message reads the same
-/// every run. Functions and other values JSON cannot hold are left out.
+/// every run. A value JSON cannot hold is named, never dropped.
 fn json(lua: &Lua, fields: Table) -> mlua::Result<serde_json::Value> {
-    let options = DeserializeOptions::new().deny_unsupported_types(false);
-    let value: serde_json::Value = lua.from_value_with(Value::Table(fields), options)?;
+    value(lua, &Value::Table(fields), &mut Vec::new())
+}
+
+/// `value` as JSON: a synth value by its constructor, a function by where
+/// it was defined, anything else JSON cannot hold by its type.
+fn value(lua: &Lua, value: &Value, open: &mut Vec<Table>) -> mlua::Result<serde_json::Value> {
+    use serde_json::Value as Json;
     Ok(match value {
-        serde_json::Value::Object(map) => {
-            let mut pairs: Vec<_> = map.into_iter().collect();
-            pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
-            serde_json::Value::Object(pairs.into_iter().collect())
+        Value::Nil => Json::Null,
+        Value::Boolean(b) => Json::Bool(*b),
+        Value::Integer(n) => Json::from(*n),
+        Value::Number(n) => match serde_json::Number::from_f64(*n) {
+            Some(n) => Json::Number(n),
+            None => Json::String(value.type_name().to_string()),
+        },
+        Value::String(s) => Json::String(s.to_string_lossy()),
+        Value::Function(function) => Json::String(defined(lua, function)),
+        Value::Table(table) => {
+            if let Some(label) = made(table)? {
+                return Ok(Json::String(label));
+            }
+            // a table inside itself
+            if open.contains(table) {
+                return Ok(Json::String(value.type_name().to_string()));
+            }
+            open.push(table.clone());
+            let json = plain(lua, table, open)?;
+            open.pop();
+            json
         }
-        other => other,
+        other => Json::String(other.type_name().to_string()),
     })
+}
+
+/// A plain table: a sequence as an array, any other as an object.
+fn plain(lua: &Lua, table: &Table, open: &mut Vec<Table>) -> mlua::Result<serde_json::Value> {
+    let mut pairs = Vec::new();
+    for pair in table.pairs::<Value, Value>() {
+        let (key, inner) = pair?;
+        pairs.push((key, value(lua, &inner, open)?));
+    }
+    let len = table.raw_len();
+    let indexed = |key: &Value| matches!(key, Value::Integer(i) if (1..=len as i64).contains(i));
+    if len == 0 || pairs.len() != len || !pairs.iter().all(|(key, _)| indexed(key)) {
+        return Ok(object(pairs_of(pairs)));
+    }
+    let mut items = vec![serde_json::Value::Null; len];
+    for (key, inner) in pairs {
+        if let Value::Integer(i) = key {
+            items[i as usize - 1] = inner;
+        }
+    }
+    Ok(serde_json::Value::Array(items))
+}
+
+fn pairs_of(pairs: Vec<(Value, serde_json::Value)>) -> Vec<(String, serde_json::Value)> {
+    pairs
+        .into_iter()
+        .map(|(key, inner)| {
+            let key = match &key {
+                Value::String(s) => s.to_string_lossy(),
+                Value::Integer(n) => n.to_string(),
+                Value::Number(n) => n.to_string(),
+                other => other.type_name().to_string(),
+            };
+            (key, inner)
+        })
+        .collect()
+}
+
+fn object(mut pairs: Vec<(String, serde_json::Value)>) -> serde_json::Value {
+    pairs.sort_by(|(a, _), (b, _)| a.cmp(b));
+    serde_json::Value::Object(pairs.into_iter().collect())
+}
+
+/// How a synth value was made, as errors name its constructor:
+/// `synth.instrument({…})`. `None` for a table no constructor stamped.
+fn made(table: &Table) -> mlua::Result<Option<String>> {
+    let Some(meta) = table.metatable() else {
+        return Ok(None);
+    };
+    if let Some(constant) = meta.get::<Option<String>>(CONSTANT)? {
+        return Ok(Some(constant));
+    }
+    let Some(kind) = super::structure::kind(table)? else {
+        return Ok(None);
+    };
+    Ok(Some(match kind.as_str() {
+        "rest" => "synth.rest".to_string(),
+        "note" => "instrument:note(…)".to_string(),
+        "filter" => match table.raw_get::<Option<String>>(super::field::KIND)? {
+            Some(filter) => format!("synth.filter.{filter}({{…}})"),
+            None => super::error::constructor(&kind),
+        },
+        _ => super::error::constructor(&kind),
+    }))
+}
+
+/// `function lick.lua:12`: where a Lua function was defined; a C function
+/// has no line to give.
+fn defined(lua: &Lua, function: &mlua::Function) -> String {
+    let info = function.info();
+    match (info.what, info.line_defined) {
+        ("Lua", Some(line)) => {
+            let file = super::chunk(lua, info.source.as_deref(), info.short_src.as_deref());
+            format!("function {file}:{line}")
+        }
+        _ => "function".to_string(),
+    }
 }
 
 /// Each call as a diagnostic, kept per state until [`logged`] takes them.

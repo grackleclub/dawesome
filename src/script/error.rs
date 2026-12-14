@@ -713,7 +713,7 @@ fn article(kind: &str) -> String {
 }
 
 /// How to build a value of `kind`, for an error about an untagged table.
-fn constructor(kind: &str) -> String {
+pub(super) fn constructor(kind: &str) -> String {
     match kind {
         // filters have one constructor per type
         "filter" => "synth.filter.lowpass({…}) or another synth.filter constructor".to_string(),
