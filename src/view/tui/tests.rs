@@ -204,8 +204,9 @@ fn help_lists_the_controls_and_no_notes() {
     assert!(text.contains("quit          q"), "{text}");
     assert!(text.contains("quit now      ctrl-c or ctrl-d"), "{text}");
     assert!(text.contains("octave down   —"), "{text}");
-    assert!(text.contains("log           Enter"), "{text}");
-    assert!(text.contains("dismiss       Del"), "{text}");
+    assert!(text.contains("scope source  tab"), "{text}");
+    assert!(text.contains("log           enter"), "{text}");
+    assert!(text.contains("dismiss       delete"), "{text}");
     assert!(!text.contains("C4"), "{text}");
 }
 

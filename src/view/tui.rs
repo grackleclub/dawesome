@@ -397,26 +397,25 @@ fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding as the help overlay names it, the same on every platform:
-/// crossterm's own names follow macOS there, where Delete is Backspace.
+/// A binding as config.lua names it, the same on every platform.
 fn label(key: Key) -> String {
     let name = match key {
         Key::Ctrl(ch) => return format!("ctrl-{ch}"),
-        Key::Char(' ') => "Space",
+        Key::Char(' ') => "space",
         Key::Char(ch) => return ch.to_string(),
-        Key::Backspace => "Backspace",
-        Key::Delete => "Del",
-        Key::Enter => "Enter",
-        Key::Tab => "Tab",
-        Key::Esc => "Esc",
-        Key::Up => "Up",
-        Key::Down => "Down",
-        Key::Left => "Left",
-        Key::Right => "Right",
-        Key::Home => "Home",
-        Key::End => "End",
-        Key::PageUp => "Page Up",
-        Key::PageDown => "Page Down",
+        Key::Backspace => "backspace",
+        Key::Delete => "delete",
+        Key::Enter => "enter",
+        Key::Tab => "tab",
+        Key::Esc => "esc",
+        Key::Up => "up",
+        Key::Down => "down",
+        Key::Left => "left",
+        Key::Right => "right",
+        Key::Home => "home",
+        Key::End => "end",
+        Key::PageUp => "pageup",
+        Key::PageDown => "pagedown",
     };
     name.to_string()
 }
