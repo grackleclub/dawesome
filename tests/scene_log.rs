@@ -55,7 +55,10 @@ fn print_and_every_log_level_reach_the_log() {
         events,
         [
             format!("INFO {} custom\tnil\ttrue -", at(6)),
-            format!(r#"DEBUG {} table {{"size":2048}}"#, at(7)),
+            format!(
+                r#"DEBUG {} table {{"size":2048,"wave":"function synth.wave:22"}}"#,
+                at(7)
+            ),
             format!(r#"INFO {} cutoff {{"hz":800}}"#, at(8)),
             format!("WARN {} bright -", at(9)),
             format!(
@@ -81,7 +84,10 @@ fn print_and_every_log_level_reach_the_log() {
         logged,
         [
             format!("info {} custom\tnil\ttrue", at(6)),
-            format!("debug {} table size=2048", at(7)),
+            format!(
+                r#"debug {} table size=2048 wave="function synth.wave:22""#,
+                at(7)
+            ),
             format!("info {} cutoff hz=800", at(8)),
             format!("warn {} bright", at(9)),
             format!(

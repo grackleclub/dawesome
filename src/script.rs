@@ -192,24 +192,29 @@ fn site(lua: &mlua::Lua) -> String {
 fn at(lua: &mlua::Lua, level: usize) -> Option<String> {
     lua.inspect_stack(level, |debug| {
         let source = debug.source();
-        // `short_src` cuts a long path short; `source` keeps all of it
-        let file = match source.source.as_deref().and_then(|s| s.strip_prefix('@')) {
-            Some(id) => chunks::path_of(lua, id),
-            None => {
-                let short = source.short_src.unwrap_or_default();
-                // embedded modules show as [string "synth.instrument"]
-                short
-                    .strip_prefix("[string \"")
-                    .and_then(|rest| rest.strip_suffix("\"]"))
-                    .unwrap_or(&short)
-                    .to_string()
-            }
-        };
+        let file = chunk(lua, source.source.as_deref(), source.short_src.as_deref());
         match debug.current_line() {
             Some(line) => format!("{file}:{line}"),
             None => file,
         }
     })
+}
+
+/// The file a chunk came from, as `at` names it.
+fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> String {
+    // `short_src` cuts a long path short; `source` keeps all of it
+    match source.and_then(|s| s.strip_prefix('@')) {
+        Some(id) => chunks::path_of(lua, id),
+        None => {
+            let short = short_src.unwrap_or_default();
+            // embedded modules show as [string "synth.instrument"]
+            short
+                .strip_prefix("[string \"")
+                .and_then(|rest| rest.strip_suffix("\"]"))
+                .unwrap_or(short)
+                .to_string()
+        }
+    }
 }
 
 // Every name crossing the Lua/Rust boundary, in one place.
