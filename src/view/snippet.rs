@@ -6,7 +6,9 @@ use std::io::IsTerminal;
 
 use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme, LabeledSpan, NamedSource};
 
-use crate::script::{self, At, PathSegment};
+use std::path::PathBuf;
+
+use crate::script::{self, At, ErrorKind, PathSegment};
 use crate::spec::{self, DiagnosticKind, Scene, Severity};
 
 /// `error` drawn for stderr, with a label on each value in its path a
@@ -23,13 +25,27 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
                 Some(PathSegment::Instrument(label)) => format!("`{label}`"),
                 _ => script::path_text(path),
             };
-            Place::made(Some(name), at.clone())
+            Place::made(Some(name), at)
         })
         .collect();
     if let Some(at) = error.at() {
         if !places.iter().any(|place| place.at == *at) {
-            places.push(Place::made(None, at.clone()));
+            places.push(match error.kind() {
+                ErrorKind::Runtime { .. } => Place {
+                    at: at.clone(),
+                    label: "failed here".to_string(),
+                    note: Note::Failed,
+                },
+                _ => Place::made(None, at),
+            });
         }
+    }
+    if let ErrorKind::Runtime { traceback, .. } = error.kind() {
+        places.extend(traceback.iter().map(|frame| Place {
+            at: frame.at.clone(),
+            label: frame.function.clone(),
+            note: Note::Called,
+        }));
     }
     let message = Message {
         placed: error.to_string(),
@@ -91,17 +107,16 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
         Severity::Warn => miette::Severity::Warning,
         Severity::Error => miette::Severity::Error,
     };
-    let did = match diagnostic.kind {
-        DiagnosticKind::Log(_) => "logged",
-        _ => MADE,
-    };
     let places: Vec<_> = diagnostic
         .at
         .as_deref()
-        .map(|at| Place {
-            name: None,
-            at: At::parse(at),
-            did,
+        .map(|at| match diagnostic.kind {
+            DiagnosticKind::Log(_) => Place {
+                at: At::parse(at),
+                label: "logged here".to_string(),
+                note: Note::Logged,
+            },
+            _ => Place::made(None, &At::parse(at)),
         })
         .into_iter()
         .collect();
@@ -128,23 +143,35 @@ fn draw(shown: &Shown<'_>, color: bool) -> String {
     out
 }
 
-/// A line a snippet labels: what was done there, to what when the path
-/// names it.
+/// A line to label, and what it says in a related snippet's heading when it
+/// is in another file.
 struct Place {
-    name: Option<String>,
     at: At,
-    /// `made` by a constructor, or `logged` by the scene
-    did: &'static str,
+    label: String,
+    note: Note,
 }
 
-const MADE: &str = "made";
+enum Note {
+    /// a value a constructor made, by name when the path names it
+    Made(Option<String>),
+    /// where a runtime error was raised
+    Failed,
+    /// a frame of a runtime error's traceback
+    Called,
+    /// a `synth.log` call
+    Logged,
+}
 
 impl Place {
-    fn made(name: Option<String>, at: At) -> Self {
+    fn made(name: Option<String>, at: &At) -> Self {
+        let label = match &name {
+            Some(name) => format!("{name} made here"),
+            None => "made here".to_string(),
+        };
         Self {
-            name,
-            at,
-            did: MADE,
+            at: at.clone(),
+            label,
+            note: Note::Made(name),
         }
     }
 }
@@ -198,8 +225,9 @@ impl<'a> Shown<'a> {
             labels: Vec::new(),
             related: Vec::new(),
         };
-        for (n, file) in files.into_iter().enumerate() {
-            let Some((source, labels)) = snippet(file, places) else {
+        let names = relative(&files);
+        for (n, (file, name)) in files.into_iter().zip(names).enumerate() {
+            let Some((source, labels)) = snippet(file, &name, places) else {
                 continue;
             };
             if n == 0 {
@@ -210,7 +238,7 @@ impl<'a> Shown<'a> {
             } else {
                 shown.related.push(Self {
                     inner: None,
-                    message: made_in(file, places),
+                    message: heading(file, &name, places),
                     code: None,
                     severity: miette::Severity::Advice,
                     source: Some(source),
@@ -223,40 +251,101 @@ impl<'a> Shown<'a> {
     }
 }
 
-/// What `places` names in `file`, as `` `lead` is made in lead.lua ``.
-fn made_in(file: &str, places: &[Place]) -> String {
-    let names: Vec<&str> = places
+/// What `places` say of `file`, shown as `name`, such as
+/// `` `lead` is made in lead.lua `` or `called from lead.lua`.
+fn heading(file: &str, name: &str, places: &[Place]) -> String {
+    let here: Vec<&Note> = places
         .iter()
         .filter(|place| place.at.file == file)
-        .filter_map(|place| place.name.as_deref())
+        .map(|place| &place.note)
         .collect();
-    match names.as_slice() {
-        [] => format!("made in {file}"),
-        [name] => format!("{name} is made in {file}"),
-        names => format!("{} are made in {file}", names.join(", ")),
+    let made: Vec<&str> = here
+        .iter()
+        .filter_map(|note| match note {
+            Note::Made(name) => name.as_deref(),
+            _ => None,
+        })
+        .collect();
+    let mut parts = Vec::new();
+    match made.as_slice() {
+        [] if here.iter().any(|note| matches!(note, Note::Made(None))) => {
+            parts.push(format!("made in {name}"));
+        }
+        [] => {}
+        [one] => parts.push(format!("{one} is made in {name}")),
+        many => parts.push(format!("{} are made in {name}", many.join(", "))),
     }
+    if here.iter().any(|note| matches!(note, Note::Failed)) {
+        parts.push(format!("failed in {name}"));
+    }
+    if here.iter().any(|note| matches!(note, Note::Called)) {
+        parts.push(format!("called from {name}"));
+    }
+    parts.join("; ")
 }
 
-/// `file`, and a label on each of its lines `places` names, when it can be
-/// read and holds at least one of them.
-fn snippet(file: &str, places: &[Place]) -> Option<(NamedSource<String>, Vec<LabeledSpan>)> {
+/// How each of `files` is shown: from the working folder when all are in
+/// it, else from the deepest folder they share, so a scene in the custom
+/// folder reads as `lick.lua`.
+fn relative(files: &[&str]) -> Vec<String> {
+    let cwd = std::env::current_dir().ok();
+    let full: Vec<PathBuf> = files
+        .iter()
+        .map(|file| match &cwd {
+            Some(cwd) => cwd.join(file),
+            None => PathBuf::from(file),
+        })
+        .collect();
+    let base = match &cwd {
+        Some(cwd) if full.iter().all(|path| path.starts_with(cwd)) => Some(cwd.clone()),
+        _ => shared(&full),
+    };
+    files
+        .iter()
+        .zip(&full)
+        .map(|(file, path)| {
+            match base
+                .as_deref()
+                .and_then(|base| path.strip_prefix(base).ok())
+            {
+                Some(rest) if !rest.as_os_str().is_empty() => rest.display().to_string(),
+                _ => (*file).to_string(),
+            }
+        })
+        .collect()
+}
+
+/// The deepest folder holding every one of `paths`.
+fn shared(paths: &[PathBuf]) -> Option<PathBuf> {
+    let mut base = paths.first()?.parent()?.to_path_buf();
+    while !paths.iter().all(|path| path.starts_with(&base)) {
+        if !base.pop() {
+            return None;
+        }
+    }
+    Some(base)
+}
+
+/// `file`, shown as `name`, and a label on each of its lines `places`
+/// names, when it can be read and holds at least one of them.
+fn snippet(
+    file: &str,
+    name: &str,
+    places: &[Place],
+) -> Option<(NamedSource<String>, Vec<LabeledSpan>)> {
     let text = std::fs::read_to_string(file).ok()?;
     let labels: Vec<_> = places
         .iter()
         .filter(|place| place.at.file == file)
         .filter_map(|place| {
             let (start, len) = span(&text, place.at.line?)?;
-            let label = match &place.name {
-                Some(name) => format!("{name} {} here", place.did),
-                None => format!("{} here", place.did),
-            };
-            Some(LabeledSpan::at(start..start + len, label))
+            Some(LabeledSpan::at(start..start + len, place.label.clone()))
         })
         .collect();
     if labels.is_empty() {
         return None;
     }
-    Some((NamedSource::new(file, text), labels))
+    Some((NamedSource::new(name, text), labels))
 }
 
 /// Where line `line` (from 1) of `text` starts, and its length without its

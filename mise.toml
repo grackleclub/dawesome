@@ -29,7 +29,7 @@ run = "cargo run --quiet -- log"
 # optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
 
 [tasks.play]
-description = "play the lick starter scene aloud, logging to stderr; --release builds optimized"
+description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
 depends = ["scene:config"]
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
@@ -77,7 +77,7 @@ depends = ["test:*"]
 description = "every test:* task, network included"
 
 [tasks."test:local"]
-depends = ["test:rust", "test:separation", "test:core", "test:example"]
+depends = ["test:rust", "test:separation", "test:core", "test:example", "test:midi"]
 description = "tests that need no network"
 
 [tasks."test:rust"]
@@ -93,7 +93,7 @@ wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "synth check the lick starter scene, with lua/custom as the custom folder; nonzero exit on warnings"
+description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
 depends = ["scene:config"]
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
 # and XDG_STATE_HOME, so the check is not recorded in the user's log
