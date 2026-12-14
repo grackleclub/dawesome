@@ -22,7 +22,6 @@ mise run doctor
 ```sh
 mise tui        # live from the keyboard
 mise play       # default sequence sound
-mise formats    # each command's output as pretty, JSON, and TOML
 ```
 
 ### test
