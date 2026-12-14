@@ -293,6 +293,9 @@ mod field {
     pub(super) const STOP: &str = "stop";
     pub(super) const QUIT: &str = "quit";
     pub(super) const QUIT_NOW: &str = "quit_now";
+    pub(super) const SCROLL_UP: &str = "scroll_up";
+    pub(super) const SCROLL_DOWN: &str = "scroll_down";
+    pub(super) const FOLLOW: &str = "follow";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";

@@ -13,6 +13,9 @@ pub(crate) fn model() -> Model {
         octave_down: vec![],
         stop: vec![],
         scope: vec![Key::Tab],
+        scroll_up: vec![Key::PageUp],
+        scroll_down: vec![Key::PageDown],
+        follow: vec![Key::End],
         help: vec![Key::Char('?')],
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
@@ -35,6 +38,8 @@ pub(crate) fn model() -> Model {
             pick: Pick::Mix,
         },
         streams: vec![2],
+        page: 4,
+        scroll: Scroll::default(),
     }
 }
 
@@ -342,4 +347,28 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
     assert_eq!(stats.snapshot().dropped, 1);
     faults.drain();
     assert_eq!(faults.last(), Some(Fault::Dropped));
+}
+
+fn named(key: Key) -> Msg {
+    Msg::Key(
+        Stroke {
+            key,
+            kind: Kind::Press,
+            ctrl: false,
+        },
+        read(),
+    )
+}
+
+#[test]
+fn scroll_keys_move_a_page_and_the_wheel_a_line() {
+    let mut model = model();
+    assert!(send(&mut model, named(Key::PageUp)).is_empty());
+    send(&mut model, named(Key::PageUp));
+    send(&mut model, named(Key::PageDown));
+    send(&mut model, Msg::Scroll(3));
+    send(&mut model, Msg::Scroll(-1));
+    assert_eq!(model.glance().scroll.lines, 4 + 2);
+    send(&mut model, named(Key::End));
+    assert_eq!(model.glance().scroll.follows, 1);
 }

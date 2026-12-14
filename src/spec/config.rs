@@ -106,6 +106,8 @@ pub struct TuiConfig {
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,
+    /// Events the log pane keeps to scroll back through.
+    pub log_history: usize,
 }
 
 /// A stream of frames a view can read, by the name `config.lua` gives it.

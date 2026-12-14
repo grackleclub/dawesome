@@ -55,6 +55,12 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// scroll the log pane a page toward older events
+    ScrollUp,
+    /// scroll the log pane a page toward newer events
+    ScrollDown,
+    /// take the log pane to its newest event
+    Follow,
 }
 
 pub(crate) struct Keyboard {
@@ -154,6 +160,15 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
+                }
+                if stroke.bound(&self.keymap.scroll_up) {
+                    return Outcome::ScrollUp;
+                }
+                if stroke.bound(&self.keymap.scroll_down) {
+                    return Outcome::ScrollDown;
+                }
+                if stroke.bound(&self.keymap.follow) {
+                    return Outcome::Follow;
                 }
                 self.press(stroke, out)
             }

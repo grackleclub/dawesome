@@ -35,6 +35,9 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
+    /// The mouse wheel moved the log pane this many lines toward older
+    /// events, or newer when negative.
+    Scroll(i64),
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -59,6 +62,19 @@ pub(crate) struct Model {
     pub(crate) scope: Selection,
     /// Each frame source's channel count, for moving `scope` through them.
     pub(crate) streams: Vec<usize>,
+    /// Lines a scroll key moves the log pane: the rows it shows.
+    pub(crate) page: i64,
+    pub(crate) scroll: Scroll,
+}
+
+/// How the log pane has been asked to move, as running totals, so the view,
+/// which keeps the log, can tell new requests from a glance it has seen.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Scroll {
+    /// lines toward older events, net
+    pub(crate) lines: i64,
+    /// times asked to follow the newest
+    pub(crate) follows: u32,
 }
 
 impl Model {
@@ -101,6 +117,18 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
+                    Outcome::ScrollUp => {
+                        self.scroll.lines += self.page;
+                        ControlFlow::Continue(())
+                    }
+                    Outcome::ScrollDown => {
+                        self.scroll.lines -= self.page;
+                        ControlFlow::Continue(())
+                    }
+                    Outcome::Follow => {
+                        self.scroll.follows = self.scroll.follows.wrapping_add(1);
+                        ControlFlow::Continue(())
+                    }
                     Outcome::Continue => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
@@ -109,6 +137,11 @@ impl Model {
                 // a no-op when Held
                 self.keyboard.tick(events);
                 (ControlFlow::Continue(()), Origin::Release)
+            }
+            // plays nothing, so there is no event to time
+            Msg::Scroll(lines) => {
+                self.scroll.lines += lines;
+                return ControlFlow::Continue(());
             }
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
@@ -124,6 +157,7 @@ impl Model {
             help: self.help,
             asking: self.asking,
             scope: self.scope,
+            scroll: self.scroll,
         }
     }
 }
@@ -141,6 +175,7 @@ pub(crate) struct Glance {
     pub(crate) help: bool,
     pub(crate) asking: bool,
     pub(crate) scope: Selection,
+    pub(crate) scroll: Scroll,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -440,6 +475,8 @@ impl Session {
                     asking: false,
                     scope: selection,
                     streams: channels,
+                    page: config.tui.log_rows.into(),
+                    scroll: Scroll::default(),
                 },
                 keys,
             ),

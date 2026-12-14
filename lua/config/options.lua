@@ -139,6 +139,7 @@ return {
 				{
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
+					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
 				},
 				comment = "the stats pane's log: synth's events and the scene's diagnostics",
 			},

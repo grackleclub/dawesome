@@ -4,7 +4,7 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | drives a `Session` and draws it; [`tui/log.rs`](./tui/log.rs): the log pane's tail and its error and warning counts |
+| [`tui.rs`](./tui.rs) | drives a `Session` and draws it; [`tui/log.rs`](./tui/log.rs): the log pane's history, where it is scrolled to, and its error and warning counts |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
 | [`scope.rs`](./scope.rs) | oscilloscope widget and trigger: a source's newest samples, held still on a rising zero crossing |
 | [`spectrum.rs`](./spectrum.rs) | spectrum widget: amplitude per bin as bars on a log frequency axis |

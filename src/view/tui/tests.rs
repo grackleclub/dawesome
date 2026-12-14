@@ -58,12 +58,12 @@ fn a_slow_view_warns_then_turns_red() {
 struct Script(Vec<anyhow::Result<Vec<KeyEvent>>>);
 
 impl Source for Script {
-    fn keys(&mut self, _: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()> {
+    fn reads(&mut self, _: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()> {
         if self.0.is_empty() {
             anyhow::bail!("script ran out");
         }
         let keys = self.0.remove(0)?;
-        out.extend(keys.into_iter().map(|key| (key, Instant::now())));
+        out.extend(keys.into_iter().map(|key| (Read::Key(key), Instant::now())));
         Ok(())
     }
 }
@@ -266,7 +266,7 @@ fn stamped(severity: Severity, text: &str) -> Event {
 
 #[test]
 fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
-    let log = Log::new(2, Severity::Info);
+    let log = Log::new(2, 100, Severity::Info);
     let text = section(&log, 24, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
@@ -282,7 +282,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
 
 #[test]
 fn the_log_section_tails_its_newest_rows_under_the_counts() {
-    let mut log = Log::new(2, Severity::Info);
+    let mut log = Log::new(2, 100, Severity::Info);
     for (severity, text) in [
         (Severity::Warn, "bright"),
         (Severity::Info, "device"),
@@ -305,7 +305,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 
 #[test]
 fn a_row_is_coloured_as_synth_log_colours_it() {
-    let mut log = Log::new(1, Severity::Info);
+    let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
     let row = &log_tail(&log, 1)[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
@@ -320,7 +320,7 @@ fn a_row_is_coloured_as_synth_log_colours_it() {
 
 #[test]
 fn only_the_top_row_dims_and_keeps_its_colours() {
-    let mut log = Log::new(3, Severity::Info);
+    let mut log = Log::new(3, 100, Severity::Info);
     for text in ["one", "two", "three"] {
         log.push(stamped(Severity::Warn, text));
     }
@@ -335,4 +335,27 @@ fn only_the_top_row_dims_and_keeps_its_colours() {
     for level in &levels[1..] {
         assert_eq!(*level, Style::new().fg(yellow));
     }
+}
+
+#[test]
+fn a_held_view_shows_how_many_newer_events_wait() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    for text in ["one", "two", "three", "four"] {
+        log.push(stamped(Severity::Warn, text));
+    }
+    log.scroll(1);
+    log.push(stamped(Severity::Info, "five"));
+    let text = section(&log, 46, 2);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "┌────────────────────────────────────────────┐",
+            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────┤",
+            "│ 03:58:48.805  WARN two device=pads         │",
+            "│ 03:58:48.805  WARN three device=pads       │",
+            "└────────────────────────────────────────────┘",
+        ]
+    );
+    log.follow();
+    assert_eq!(log_title(&log, &Look::now()).to_string(), " log  × 0  ⚠ 4 ");
 }

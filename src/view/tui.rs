@@ -93,7 +93,7 @@ pub fn run(
             .join("  "),
         look: Look::now(),
     };
-    let mut log = Log::new(config.log_rows.into(), least);
+    let mut log = Log::new(config.log_rows.into(), config.log_history, least);
     let timestamp = crate::log::queue::timestamp();
     for (severity, text) in &session.diagnostics {
         log.push(Event {
@@ -143,28 +143,43 @@ pub fn run(
     })
 }
 
-/// Where the input thread's keys come from.
+/// One thing the input thread reads.
+#[derive(Clone, Copy, Debug)]
+enum Read {
+    Key(KeyEvent),
+    /// the mouse wheel, in lines toward older log events
+    Wheel(i64),
+}
+
+/// Where the input thread's keys and wheel come from.
 trait Source {
-    /// Wait up to `wait` for a key, then append keys already queued, each
-    /// with when it was read, while `out` has spare capacity. An error ends
-    /// the session: a terminal that failed once is not retried.
-    fn keys(&mut self, wait: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()>;
+    /// Wait up to `wait` for input, then append what is already queued,
+    /// each with when it was read, while `out` has spare capacity. An error
+    /// ends the session: a terminal that failed once is not retried.
+    fn reads(&mut self, wait: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()>;
 }
 
 /// The terminal, through crossterm.
 struct Console;
 
 impl Source for Console {
-    fn keys(&mut self, wait: Duration, out: &mut Vec<(KeyEvent, Instant)>) -> anyhow::Result<()> {
+    fn reads(&mut self, wait: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()> {
         if !event::poll(wait).context("polling terminal")? {
             return Ok(());
         }
         while out.len() < out.capacity()
             && event::poll(Duration::ZERO).context("polling terminal")?
         {
-            if let event::Event::Key(key) = event::read().context("reading key")? {
-                out.push((key, Instant::now()));
-            }
+            let read = match event::read().context("reading input")? {
+                event::Event::Key(key) => Read::Key(key),
+                event::Event::Mouse(mouse) => match mouse.kind {
+                    event::MouseEventKind::ScrollUp => Read::Wheel(1),
+                    event::MouseEventKind::ScrollDown => Read::Wheel(-1),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            out.push((read, Instant::now()));
         }
         Ok(())
     }
@@ -191,15 +206,19 @@ fn read(
 
         // poll bounds the wait so Fixed note-offs still fall due on time
         keys.clear();
-        if let Err(error) = source.keys(poll, &mut keys) {
+        if let Err(error) = source.reads(poll, &mut keys) {
             input.read_failed(io_kind(&error));
             return Err(error);
         }
-        for &(key, read) in &keys {
-            let Some(stroke) = stroke(key) else {
-                continue;
+        for &(got, read) in &keys {
+            let msg = match got {
+                Read::Key(key) => match stroke(key) {
+                    Some(stroke) => Msg::Key(stroke, read),
+                    None => continue,
+                },
+                Read::Wheel(lines) => Msg::Scroll(lines),
             };
-            if input.update(Msg::Key(stroke, read)).is_break() {
+            if input.update(msg).is_break() {
                 return Ok(());
             }
         }
@@ -283,6 +302,7 @@ fn drive(
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut last = Instant::now();
     let mut glance = still.glance;
+    let mut scrolled = glance.scroll;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -307,6 +327,11 @@ fn drive(
         if let Some(queue) = &mut queue {
             log.drain(queue);
         }
+        log.scroll(glance.scroll.lines - scrolled.lines);
+        if glance.scroll.follows != scrolled.follows {
+            log.follow();
+        }
+        scrolled = glance.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
@@ -869,6 +894,9 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("scope source", keys(&keymap.scope)),
+        ("log older", keys(&keymap.scroll_up)),
+        ("log newer", keys(&keymap.scroll_down)),
+        ("log newest", keys(&keymap.follow)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -919,8 +947,8 @@ fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Loo
     frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
 }
 
-/// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then any events
-/// lost to a full queue.
+/// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then how many
+/// newer events wait below a held view, and any lost to a full queue.
 fn log_title(log: &Log, look: &Look) -> Line<'static> {
     let count = |mark: &str, count: u64, color: Color| {
         let color = if count == 0 { Color::Green } else { color };
@@ -932,6 +960,9 @@ fn log_title(log: &Log, look: &Look) -> Line<'static> {
         count(&look.marks.error, errors, Color::Red),
         count(&look.marks.warning, warnings, Color::Yellow),
     ];
+    if let newer @ 1.. = log.newer() {
+        title.push(Span::raw(format!("  ↓ {newer} newer")));
+    }
     if let lost @ 1.. = log.lost() {
         title.push(Span::styled(
             format!("  {lost} lost"),
