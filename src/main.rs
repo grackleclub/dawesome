@@ -123,9 +123,21 @@ fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("error: {e:#}");
+            match scene_error(&e) {
+                Some(error) => eprint!("{}", view::snippet::error(error)),
+                None => eprintln!("error: {e:#}"),
+            }
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The scene error `e` is, as it was returned: context added on the way
+/// out would be dropped by drawing only the scene error.
+fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
+    match (**e).downcast_ref::<synth::session::Error>() {
+        Some(synth::session::Error::Scene(error)) => Some(error),
+        _ => (**e).downcast_ref::<script::Error>(),
     }
 }
 
@@ -222,7 +234,7 @@ fn live_log(socket: &synth::log::Socket) -> anyhow::Result<Option<synth::log::Li
         let Some(path) = script::socket_path() else {
             anyhow::bail!("no runtime directory: set XDG_RUNTIME_DIR, XDG_STATE_HOME, or HOME");
         };
-        synth::log::listen(&path, socket).map(Some)
+        Ok(Some(synth::log::listen(&path, socket)?))
     }
     #[cfg(not(unix))]
     {
@@ -333,7 +345,9 @@ fn edit_config(yes: bool) -> anyhow::Result<ExitCode> {
         .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
     // a file from a newer synth is left as it is, not opened or rebuilt
     let outdated = match script::config_outdated() {
-        Err(error @ script::Error::ConfigNewer { .. }) => return Err(error.into()),
+        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
+            return Err(error.into())
+        }
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
     if !path.exists() {
@@ -611,6 +625,7 @@ fn lint(path: &std::path::Path, rate: u32) -> anyhow::Result<ExitCode> {
         config.instruments_warn,
     )?;
     view::report::scene(path, &scene, rate);
+    eprint!("{}", view::snippet::warnings(&scene));
     if scene.clean() {
         Ok(ExitCode::SUCCESS)
     } else {

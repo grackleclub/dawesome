@@ -6,6 +6,7 @@ use tracing::instrument;
 
 mod bake;
 pub mod builtins;
+mod chunks;
 mod config;
 mod custom;
 pub mod devices;
@@ -28,7 +29,7 @@ pub use config::{
     log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
     template as config_template, Luarc,
 };
-pub use error::Error;
+pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
 use feed::Played;
 use keymap::keymap;
 
@@ -92,6 +93,7 @@ fn lua_register(
     dir: Option<std::path::PathBuf>,
     custom: Option<std::path::PathBuf>,
 ) -> Result<(), Error> {
+    lua.set_app_data(chunks::Chunks::new(dir.clone(), custom.clone()));
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
     let custom_dir = custom.clone();
 
@@ -148,7 +150,7 @@ fn wrapped(
     path: &std::path::Path,
     source: String,
 ) -> mlua::Result<mlua::Function> {
-    let chunk = sandbox::chunk(lua, source, &format!("@{}", path.display()))?;
+    let chunk = sandbox::chunk(lua, source, &format!("@{}", chunks::id(lua, path)))?;
     let loading: mlua::Table = lua.named_registry_value(LOADING)?;
     lua.load(LUA_LOADING).set_name(LOADING).call((
         loading,
@@ -190,7 +192,7 @@ fn at(lua: &mlua::Lua, level: usize) -> Option<String> {
         let source = debug.source();
         // `short_src` cuts a long path short; `source` keeps all of it
         let file = match source.source.as_deref().and_then(|s| s.strip_prefix('@')) {
-            Some(path) => path.to_string(),
+            Some(id) => chunks::path_of(lua, id),
             None => {
                 let short = source.short_src.unwrap_or_default();
                 // embedded modules show as [string "synth.instrument"]
@@ -378,7 +380,7 @@ pub(crate) fn load_default(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     load_in(
         DEFAULT,
         "(default)",
@@ -398,7 +400,7 @@ pub fn load(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
     load_in(
@@ -414,7 +416,7 @@ pub fn load(
 /// Same as [`load`] but from a string, so sequences can be tested without
 /// fixture files on disk.
 #[cfg(test)]
-pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> anyhow::Result<Scene> {
+pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
     let warn = config_defaults().instruments_warn;
     load_in(source, name, sample_rate, None, None, warn)
 }
@@ -467,7 +469,7 @@ fn load_in(
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-) -> anyhow::Result<Scene> {
+) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     // a scene in the custom folder itself finds built-in copies only
     // through the edited check, so the folder is not searched twice
@@ -477,22 +479,37 @@ fn load_in(
         dir.map(std::path::Path::to_path_buf),
         custom.map(std::path::Path::to_path_buf),
     )?;
+    scene(&lua, source, name, sample_rate, custom, instruments_warn).map_err(|error| {
+        match lua.app_data_ref::<chunks::Chunks>() {
+            Some(chunks) => error.resolved(|id| chunks.path(id)),
+            None => error,
+        }
+    })
+}
 
+fn scene(
+    lua: &mlua::Lua,
+    source: &str,
+    name: &str,
+    sample_rate: u32,
+    custom: Option<&std::path::Path>,
+    instruments_warn: usize,
+) -> Result<Scene, Error> {
     // eval to a Value first: a syntax error and a wrong return type both fail
     // this call, and they deserve different messages
     // `@` makes Lua show the name as a file: `e.lua:2:`, not
     // `[string "e.lua"]:2:`
-    let returned: mlua::Value = sandbox::chunk(&lua, source, &format!("@{name}"))?
+    let id = chunks::id(lua, std::path::Path::new(name));
+    let returned: mlua::Value = sandbox::chunk(lua, source, &format!("@{id}"))?
         .eval()
         .map_err(Error::from)?;
     let table = match returned {
         mlua::Value::Table(table) => table,
         other => {
-            return Err(Error::ReturnNotATable {
-                what: "file".to_string(),
+            return Err(Error::from(ErrorKind::ReturnNotATable {
                 got: other.type_name(),
-            }
-            .into())
+            })
+            .within(PathSegment::Field("file".to_string())))
         }
     };
 
@@ -521,7 +538,7 @@ fn load_in(
         .into_iter()
         .partition(|input| matches!(structure::kind(input), Ok(Some(kind)) if kind == "keyboard"));
     if keyboards.len() > 1 {
-        return Err(Error::Keyboards {
+        return Err(ErrorKind::Keyboards {
             count: keyboards.len(),
         }
         .into());
@@ -529,10 +546,10 @@ fn load_in(
     let keyboard = keyboards.into_iter().next();
     let mut midi = midis
         .iter()
-        .map(|input| midi::input(&lua, input))
+        .map(|input| midi::input(lua, input))
         .collect::<Result<Vec<_>, _>>()?;
     let mut keymap = match &keyboard {
-        Some(keyboard) => keymap(&lua, keyboard)?,
+        Some(keyboard) => keymap(lua, keyboard)?,
         // the keyboard's control keys stay bound with no keyboard to play,
         // or a scene without one could not be stopped or quit
         None => {
@@ -540,11 +557,11 @@ fn load_in(
             // a callable table: __call receives the module itself first
             let call: mlua::Function = keyboard
                 .metatable()
-                .ok_or(Error::NotCallable {
+                .ok_or(ErrorKind::NotCallable {
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
-            let mut keymap = keymap(&lua, &call.call((keyboard, mlua::Value::Nil))?)?;
+            let mut keymap = keymap(lua, &call.call((keyboard, mlua::Value::Nil))?)?;
             keymap.notes.clear();
             keymap
         }
@@ -557,12 +574,12 @@ fn load_in(
     let play: Vec<mlua::Table> = table.get::<Option<_>>(field::PLAY)?.unwrap_or_default();
     let mut played = Played::new(custom);
     for sequence in &play {
-        played.sequence(&lua, sequence, bpm, sample_rate)?;
+        played.sequence(lua, sequence, bpm, sample_rate)?;
     }
     let mut diagnostics = Vec::new();
     // bakes what `input` is connected to, once each, and warns when that
     // is nothing
-    let mut connect = |input: &mlua::Table, unconnected: &str| -> anyhow::Result<Vec<usize>> {
+    let mut connect = |input: &mlua::Table, unconnected: &str| -> Result<Vec<usize>, Error> {
         let targets = structure::connected(input)?;
         if targets.is_empty() {
             let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
@@ -571,7 +588,7 @@ fn load_in(
         }
         let mut instruments = Vec::new();
         for target in targets {
-            let index = played.instrument(&lua, target, sample_rate)?;
+            let index = played.instrument(lua, target, sample_rate)?;
             if !instruments.contains(&index) {
                 instruments.push(index);
             }
@@ -615,7 +632,7 @@ fn load_in(
         filter,
         filter_report,
         tuning_diagnostics,
-        printed: sandbox::printed(&lua),
+        printed: sandbox::printed(lua),
         diagnostics,
         structure,
     };
@@ -641,14 +658,14 @@ fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnost
     let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
         // an integer, not 69.0, so `math.type` and `tostring` see a note
         let note = x as u8;
-        let hz: f64 = to_hz.call(note).map_err(|source| Error::TuningCall {
+        let hz: f64 = to_hz.call(note).map_err(|source| ErrorKind::TuningCall {
             note,
             source: error::trimmed(source),
         })?;
         // checked after narrowing, so a value too large for f32 is caught
         let narrowed = hz as f32;
         if !(narrowed.is_finite() && narrowed > 0.0) {
-            return Err(Error::TuningHz { note, hz });
+            return Err(ErrorKind::TuningHz { note, hz }.into());
         }
         Ok(hz)
     })?;

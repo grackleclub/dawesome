@@ -1,4 +1,4 @@
--- expect: keyboard made at {file}:4: unknown field `offset`
+-- expect: {file}:4: keyboard: unknown field `offset`
 -- the keyboard used to take grid fields directly; they belong to the grid
 return synth.scene({
 	input = { synth.input.keyboard({ offset = 7 }) },

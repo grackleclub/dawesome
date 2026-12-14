@@ -1,6 +1,7 @@
 //! A `synth.input.midi` input, read into a [`MidiInput`].
 
-use super::{field, module, schema, structure, Error};
+use super::error::PathSegment;
+use super::{field, module, schema, structure, Error, ErrorKind};
 use crate::spec::{Device, MidiInput};
 
 /// `table`'s device and channel. Its instruments are left for the caller,
@@ -18,11 +19,10 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
         let name: String = device.get(field::NAME)?;
         // an empty name is held by every device's, so it would pick any
         if name.trim().is_empty() {
-            let what = match structure::made_at(&device)? {
-                Some(at) => format!("device made at {at}"),
-                None => "device".to_string(),
-            };
-            return Err(Error::DeviceName { what });
+            let at = structure::made_at(&device)?;
+            return Err(Error::from(ErrorKind::DeviceName)
+                .within_made(PathSegment::Field("device".to_string()), at.as_deref())
+                .made_at(at.as_deref()));
         }
         Device::Named(name)
     };

@@ -52,7 +52,7 @@ fn triangle(phase: f32) -> f32 {
     }
 }
 
-/// A linear stage `ms` long; at the 1000 Hz rate `inspect` is given
+/// A linear stage `ms` long; at the 1000 Hz rate inspect is given
 /// below, one sample per ms.
 fn segment(ms: f64) -> crate::spec::Segment {
     crate::spec::Segment {
@@ -424,7 +424,7 @@ fn a_scene_playing_many_instruments_warns() {
     assert!(!scene.clean());
 }
 
-fn with_voices(voice_count: &str) -> anyhow::Result<Scene> {
+fn with_voices(voice_count: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{
@@ -521,7 +521,7 @@ fn changing_offset_keeps_the_anchor_on_pitch() {
 }
 
 /// Loads a scene whose keyboard is `keyboard`, a Lua expression.
-pub(crate) fn with_keyboard(keyboard: &str) -> anyhow::Result<Scene> {
+pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{
@@ -533,7 +533,7 @@ pub(crate) fn with_keyboard(keyboard: &str) -> anyhow::Result<Scene> {
 }
 
 /// Loads a scene with instruments `a` and `b`, playing `a` once, whose
-/// keyboard `keys` is wired by `wiring`, a Lua statement.
+/// keyboard keys is wired by `wiring`, a Lua statement.
 fn wired(wiring: &str) -> Scene {
     let source = format!(
         r#"
@@ -781,9 +781,9 @@ fn octave_limits_are_set_separately() {
 #[test]
 fn an_octave_out_of_bounds_is_named() {
     for (field, expected) in [
-        ("octave = 11", "`octave` is 11; must be -10 to 10"),
-        ("octave_low = -1", "`octave_low` is -1; must be 0 to 10"),
-        ("octave_high = 1.5", "`octave_high` must be a whole number"),
+        ("octave = 11", "octave is 11; must be -10 to 10"),
+        ("octave_low = -1", "octave_low is -1; must be 0 to 10"),
+        ("octave_high = 1.5", "octave_high must be a whole number"),
         ("octave_range = 4", "unknown field `octave_range`"),
     ] {
         let error = with_keyboard(&format!("synth.input.keyboard({{ {field} }})"))
@@ -901,7 +901,7 @@ fn levels(stage: &crate::spec::Segment, rate: f64, from: f32, to: f32) -> Vec<f3
 }
 
 // The slopes are Lua, so they are exercised through a real bake. Rate
-// 1000 makes milliseconds map 1:1 to samples, so `ms` is the step count.
+// 1000 makes milliseconds map 1:1 to samples, so ms is the step count.
 // attack rises 0 -> 1, release falls sustain -> 0.
 fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
     let source = format!(
@@ -1085,7 +1085,7 @@ fn the_starter_scene_loads_clean() {
 }
 
 /// A scene whose tuning is `tuning`, a Lua function expression.
-fn with_tuning(tuning: &str, rate: u32) -> anyhow::Result<Scene> {
+fn with_tuning(tuning: &str, rate: u32) -> Result<Scene, Error> {
     let source = format!(
         r#"
         return synth.scene({{ tuning = {tuning} }})
@@ -1151,7 +1151,7 @@ fn a_single_note_above_nyquist_is_named_alone() {
 }
 
 // a scene with `filter = <expr>`, or no filter for ""
-fn with_filter(filter: &str) -> anyhow::Result<Scene> {
+fn with_filter(filter: &str) -> Result<Scene, Error> {
     let field = if filter.is_empty() {
         String::new()
     } else {
@@ -1535,11 +1535,11 @@ fn debug_parts(debug: &str) -> (&str, Vec<&str>) {
     (name, parts)
 }
 
-/// Whether `error` matches `pattern`, `Error::Variant { field: value, .. }`:
+/// Whether `error` matches `pattern`, `ErrorKind::Variant { field: value, .. }`:
 /// each listed field equals that field's Debug text, and without `..` the
 /// listed fields are all of them.
-fn matches_variant(error: &Error, pattern: &str) -> bool {
-    let Some(pattern) = pattern.strip_prefix("Error::") else {
+fn matches_variant(error: &ErrorKind, pattern: &str) -> bool {
+    let Some(pattern) = pattern.strip_prefix("ErrorKind::") else {
         return false;
     };
     let debug = format!("{error:?}");
@@ -1554,8 +1554,8 @@ fn matches_variant(error: &Error, pattern: &str) -> bool {
 
 /// Every scene in `tests/lua/reject/` fails to load with the error on its
 /// first line, `-- expect: …`, where `{file}` stands for the file's name.
-/// A second line, `-- expect-variant: Error::Variant { field: value, .. }`,
-/// also matches the typed error it downcasts to, field by field in Debug
+/// A second line, `-- expect-variant: ErrorKind::Variant { field: value, .. }`,
+/// also matches the error's kind, field by field in Debug
 /// form; see [`matches_variant`]. Each file is loaded under its bare name, so an
 /// expected error never holds a path that differs between machines.
 #[test]
@@ -1583,17 +1583,17 @@ fn every_rejected_scene_fails_with_its_expected_error() {
             }
             Err(error) => error,
         };
-        let message = format!("{error:#}");
+        // sources follow, as the binary prints them
+        let message = format!("{:#}", anyhow::Error::new(error.clone()));
         if !message.contains(&expected) {
             failures.push(format!("{name}: expected `{expected}`\n    got {message}"));
         }
         if let Some(want) = want {
-            match error.downcast_ref::<Error>() {
-                Some(typed) if matches_variant(typed, want) => {}
-                Some(typed) => {
-                    failures.push(format!("{name}: expected {want}\n    got Error::{typed:?}"));
-                }
-                None => failures.push(format!("{name}: expected {want}, got no typed error")),
+            if !matches_variant(error.kind(), want) {
+                let got = error.kind();
+                failures.push(format!(
+                    "{name}: expected {want}\n    got ErrorKind::{got:?}"
+                ));
             }
         }
     }
@@ -1725,10 +1725,57 @@ fn a_missing_scene_file_is_matched_by_variant() {
     let error = load(&path, 48000, None, warn()).err().expect("no file");
     assert!(
         matches!(
-            error.downcast_ref::<Error>(),
-            Some(Error::Io { action: "reading", path: at, .. }) if *at == path
+            error.kind(),
+            ErrorKind::Io { action: "reading", path: at, .. } if *at == path
         ),
         "{error:#}"
+    );
+}
+
+#[test]
+fn an_instrument_error_holds_its_label_and_line() {
+    let name = "an_instrument_error_holds_its_label_and_line";
+    let error = load_source(&case(name), "scene.lua", 48000)
+        .err()
+        .expect("loads");
+    assert!(
+        matches!(error.kind(), ErrorKind::OutOfRange { .. }),
+        "{error}"
+    );
+    assert_eq!(
+        error.path(),
+        [
+            PathSegment::Instrument("pad".to_string()),
+            PathSegment::Field("envelope".to_string()),
+            PathSegment::Field("sustain".to_string()),
+        ]
+    );
+    let at = error.at().expect("placed");
+    assert_eq!((at.file.as_str(), at.line), ("scene.lua", Some(1)));
+}
+
+#[test]
+fn a_wrong_kind_holds_its_path() {
+    let name = "a_wrong_kind_holds_its_path";
+    let error = load_source(&case(name), "scene.lua", 48000)
+        .err()
+        .expect("loads");
+    assert!(
+        matches!(error.kind(), ErrorKind::WrongKind { .. }),
+        "{error}"
+    );
+    let field = |name: &str| PathSegment::Field(name.to_string());
+    assert_eq!(
+        error.path(),
+        [
+            field("play"),
+            PathSegment::Index(1),
+            field("steps"),
+            PathSegment::Index(1),
+            PathSegment::Index(1),
+            field("instrument"),
+            field("envelope"),
+        ]
     );
 }
 
@@ -1969,7 +2016,35 @@ fn a_scene_error_names_its_file_without_internal_frames() {
     );
     assert!(!message.contains("[string"), "{message}");
     assert!(!message.contains("[C]"), "{message}");
-    assert!(message.contains("e.lua:2: in main chunk"), "{message}");
+    // its only frame is the line it names, so no traceback is kept
+    assert!(!message.contains("stack traceback"), "{message}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { message, traceback }
+            if message == "no tuning for this key" && traceback.is_empty()),
+        "{message}"
+    );
+    let at = error.at().expect("placed");
+    assert_eq!((at.file.as_str(), at.line), ("e.lua", Some(2)));
+}
+
+#[test]
+fn a_runtime_error_keeps_frames_in_other_lines() {
+    let error = load_source(
+        &case("a_runtime_error_keeps_frames_in_other_lines"),
+        "f.lua",
+        48000,
+    )
+    .err()
+    .expect("error()");
+    let ErrorKind::Runtime { traceback, .. } = error.kind() else {
+        panic!("{error}");
+    };
+    let frames: Vec<_> = traceback
+        .iter()
+        .map(|frame| (frame.at.line, frame.function.as_str()))
+        .collect();
+    assert_eq!(frames, [(Some(2), "in local 'fail'")], "{error}");
+    assert_eq!(error.at().and_then(|at| at.line), Some(4));
 }
 
 #[test]
@@ -1982,12 +2057,11 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
     .err()
     .expect("offest");
     let message = format!("{error:#}");
-    let frames: Vec<&str> = message
-        .lines()
-        .skip_while(|line| !line.starts_with("stack traceback:"))
-        .skip(1)
-        .collect();
-    assert_eq!(frames, ["\tg.lua:2: in main chunk"], "{message}");
+    assert!(!message.contains("stack traceback"), "{message}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { traceback, .. } if traceback.is_empty()),
+        "{message}"
+    );
 }
 
 #[test]

@@ -1,4 +1,4 @@
--- expect: `voice_count` must be a whole number, got 2.5
+-- expect: voice_count must be a whole number, got 2.5
 local a = synth.instrument({
 	voice_count = 2.5,
 })

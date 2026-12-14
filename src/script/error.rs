@@ -1,59 +1,41 @@
-/// Why a scene failed to load. Each variant names where in the scene it
-/// failed, so a caller can match on the reason and still print the place.
+/// Why a scene failed to load, without where: [`Error`] holds the place.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
-pub enum Error {
-    #[error("{what}: unknown field `{field}`; expected one of {}", .expected.join(", "))]
+pub enum ErrorKind {
+    #[error("unknown field `{field}`; expected one of {}", .expected.join(", "))]
     UnknownField {
-        what: String,
         field: String,
         expected: Vec<&'static str>,
     },
 
-    #[error("{what}: `{field}` is missing")]
-    MissingField { what: String, field: &'static str },
+    /// The field is the last segment of the error's path.
+    #[error("is missing")]
+    MissingField,
 
-    #[error("{what}: `{field}` must be {expected}, got {got}")]
-    WrongType {
-        what: String,
-        field: &'static str,
-        expected: &'static str,
-        got: String,
-    },
+    /// The field is the last segment of the error's path.
+    #[error("must be {expected}, got {got}")]
+    WrongType { expected: &'static str, got: String },
 
-    #[error("{what}: `{field}` is {value}; must be {bound}")]
-    OutOfRange {
-        what: String,
-        field: &'static str,
-        value: f64,
-        bound: String,
-    },
+    /// The field is the last segment of the error's path.
+    #[error("is {value}; must be {bound}")]
+    OutOfRange { value: f64, bound: String },
 
-    #[error(
-        "{what}: expected {}, got {} made at {at}",
-        article(expected),
-        article(got)
-    )]
+    #[error("expected {}, got {} made at {at}", article(expected), article(got))]
     WrongKind {
-        what: String,
         expected: &'static str,
         got: String,
         at: String,
     },
 
     #[error(
-        "{what}: expected {}, got a plain table; build it with {}",
+        "expected {}, got a plain table; build it with {}",
         article(expected),
         constructor(expected)
     )]
-    PlainTable {
-        what: String,
-        expected: &'static str,
-    },
+    PlainTable { expected: &'static str },
 
-    #[error("{what}: expected {}, got a {got}", article(expected))]
+    #[error("expected {}, got a {got}", article(expected))]
     NotATable {
-        what: String,
         expected: &'static str,
         got: &'static str,
     },
@@ -67,11 +49,11 @@ pub enum Error {
     #[error("a file must return synth.scene({{…}}), got a plain table")]
     RootPlainTable,
 
-    #[error("{what} is a list, so `{key}` names nothing; write {what} = {{ a, b }}")]
-    NotAList { what: String, key: String },
+    #[error("is a list, so `{key}` names nothing")]
+    NotAList { key: String },
 
-    #[error("{what} contains itself; a scene cannot hold a cycle")]
-    Cycle { what: String },
+    #[error("contains itself; a scene cannot hold a cycle")]
+    Cycle,
 
     /// Lua's message follows as the source, as context would add it.
     #[error("{what}")]
@@ -81,14 +63,14 @@ pub enum Error {
         source: mlua::Error,
     },
 
-    #[error("{what}: unknown key '{key}'")]
-    UnknownKey { what: String, key: String },
+    #[error("unknown key '{key}'")]
+    UnknownKey { key: String },
 
     #[error("input lists {count} keyboards; a scene plays from one")]
     Keyboards { count: usize },
 
-    #[error("{what}: device name is empty; it must be the name the device reports")]
-    DeviceName { what: String },
+    #[error("device name is empty; it must be the name the device reports")]
+    DeviceName,
 
     #[error("keyboard.stop must name at least one key to silence with")]
     NoStopKey,
@@ -119,8 +101,8 @@ pub enum Error {
     #[error("tuning returned {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
     TuningHz { note: u8, hz: f64 },
 
-    #[error("{what}: {problem}")]
-    FrequencyDepth { what: String, problem: &'static str },
+    #[error("{problem}")]
+    FrequencyDepth { problem: &'static str },
 
     #[error("lfo wave must return a number for every phase")]
     LfoWave {
@@ -198,8 +180,8 @@ pub enum Error {
         source: std::sync::Arc<std::io::Error>,
     },
 
-    #[error("{what} must return a table, got {got}")]
-    ReturnNotATable { what: String, got: &'static str },
+    #[error("must return a table, got {got}")]
+    ReturnNotATable { got: &'static str },
 
     #[error("running {name}")]
     Run {
@@ -211,13 +193,11 @@ pub enum Error {
     #[error("config.lua: `custom_dir` starts with ~/, but there is no home directory")]
     CustomDirNoHome,
 
-    #[error(
-        "config.lua: `custom_dir` is {setting:?}; must be absolute, start with ~/, or be \"\""
-    )]
+    #[error("config.lua: custom_dir is {setting:?}; must be absolute, start with ~/, or be \"\"")]
     CustomDirRelative { setting: String },
 
     #[error(
-        "{name}: `version` is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
+        "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
     )]
     ConfigVersion { name: String, version: String },
 
@@ -246,11 +226,8 @@ pub enum Error {
     },
 
     /// Two settings each in bounds, but in the wrong order.
-    #[error(
-        "{what}: `{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`"
-    )]
+    #[error("`{low}` is {low_value}, `{high}` is {high_value}; `{low}` must be below `{high}`")]
     ConfigOrder {
-        what: String,
         low: &'static str,
         low_value: f64,
         high: &'static str,
@@ -268,10 +245,10 @@ pub enum Error {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("config.lua tui spectrum: `size` is {size}; must be a power of two")]
+    #[error("config.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("config.lua tui source: `stream` is {stream}; must be one of {expected}")]
+    #[error("config.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
     #[error("{what} is not callable")]
@@ -280,16 +257,311 @@ pub enum Error {
     /// Lua's own message already says what failed, so it is shown as is.
     #[error(transparent)]
     Lua(mlua::Error),
+
+    /// A Lua error raised in user Lua, such as by `error()`, placed at the
+    /// line Lua names. `traceback` holds the frames in user Lua other than
+    /// that line, innermost first.
+    #[error("{message}")]
+    Runtime {
+        message: String,
+        traceback: Vec<Frame>,
+    },
+}
+
+/// Why a scene failed to load, and where: [`Error::kind`] is what a
+/// caller matches on, [`Error::path`] and [`Error::at`] place it.
+#[derive(Debug, Clone, miette::Diagnostic)]
+pub struct Error {
+    // boxed so a `Result` carrying it stays small
+    kind: Box<ErrorKind>,
+    path: Vec<PathSegment>,
+    /// where each segment's value was made, beside `path`
+    made: Vec<Option<At>>,
+    at: Option<At>,
+}
+
+/// One step from the scene to the value an error is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PathSegment {
+    /// an instrument, by its label in reports
+    Instrument(String),
+    /// a field, or a value named by its kind, such as `envelope`
+    Field(String),
+    /// a list entry, counted from 1 as Lua counts
+    Index(usize),
+}
+
+/// Where a constructor made a value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct At {
+    pub file: String,
+    /// none for a module's own return, placed by its file alone
+    pub line: Option<u32>,
+}
+
+impl At {
+    /// `file:line` as a constructor stamps it, or a bare file.
+    pub fn parse(at: &str) -> Self {
+        match at.rsplit_once(':') {
+            Some((file, line)) => match line.parse() {
+                Ok(line) => Self {
+                    file: file.to_string(),
+                    line: Some(line),
+                },
+                Err(_) => Self {
+                    file: at.to_string(),
+                    line: None,
+                },
+            },
+            None => Self {
+                file: at.to_string(),
+                line: None,
+            },
+        }
+    }
+}
+
+impl std::fmt::Display for At {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.line {
+            Some(line) => write!(f, "{}:{line}", self.file),
+            None => write!(f, "{}", self.file),
+        }
+    }
 }
 
 impl Error {
+    pub fn kind(&self) -> &ErrorKind {
+        &self.kind
+    }
+
+    /// From the outermost segment in, such as instrument `lead`, then
+    /// field `envelope`.
+    pub fn path(&self) -> &[PathSegment] {
+        &self.path
+    }
+
+    /// Where the value the error is about was made.
+    pub fn at(&self) -> Option<&At> {
+        self.at.as_ref()
+    }
+
+    /// Each segment whose value a constructor made, outermost first, with
+    /// the path up to and including it.
+    pub fn places(&self) -> impl Iterator<Item = (&[PathSegment], &At)> {
+        self.made
+            .iter()
+            .enumerate()
+            .filter_map(|(i, at)| Some((&self.path[..=i], at.as_ref()?)))
+    }
+
+    /// The error under `segment`, which holds what it was about.
+    pub(super) fn within(self, segment: PathSegment) -> Self {
+        self.within_made(segment, None)
+    }
+
+    /// The error under `segment`, whose value was made at `at`.
+    pub(super) fn within_made(mut self, segment: PathSegment, at: Option<&str>) -> Self {
+        self.path.insert(0, segment);
+        self.made.insert(0, at.map(At::parse));
+        self
+    }
+
+    /// The error inside the instrument `label` made at `at`. The label
+    /// stands for the `instrument` a check names the table by.
+    pub(super) fn in_instrument(mut self, label: String, at: Option<&str>) -> Self {
+        if let Some(PathSegment::Field(name)) = self.path.first() {
+            if name == "instrument" {
+                self.path.remove(0);
+                self.made.remove(0);
+            }
+        }
+        self.within_made(PathSegment::Instrument(label), at)
+            .made_at(at)
+    }
+
+    /// `kind` about the value `name` names, as a schema names it: a
+    /// leading `config.lua` is the file, and the rest are fields, so
+    /// `config.lua tui source` is `tui.source` in config.lua. A value a
+    /// constructor `made` is placed there instead.
+    pub(super) fn named(kind: ErrorKind, name: &str, made: Option<&str>) -> Self {
+        let mut words = name.split(' ').peekable();
+        let file = words.next_if_eq(&"config.lua");
+        let mut error = Self::from(kind);
+        error.path = words
+            .flat_map(|word| word.split('.'))
+            .map(|field| PathSegment::Field(field.to_string()))
+            .collect();
+        error.made = vec![None; error.path.len()];
+        if let Some(last) = error.made.last_mut() {
+            *last = made.map(At::parse);
+        }
+        error.at = made.or(file).map(At::parse);
+        error
+    }
+
+    /// The error about `segment`, inside what it was about.
+    pub(super) fn under(mut self, segment: PathSegment) -> Self {
+        self.path.push(segment);
+        self.made.push(None);
+        self
+    }
+
+    /// The error placed at `at`, unless it is placed already.
+    pub(super) fn made_at(mut self, at: Option<&str>) -> Self {
+        if self.at.is_none() {
+            self.at = at.map(At::parse);
+        }
+        self
+    }
+
+    /// The error with each place named by a chunk name given back as the
+    /// path `path` maps it to.
+    pub(super) fn resolved(mut self, path: impl Fn(&str) -> Option<String>) -> Self {
+        let whole = |at: &mut At| {
+            if let Some(full) = path(&at.file) {
+                at.file = full;
+            }
+        };
+        self.at.iter_mut().for_each(whole);
+        self.made.iter_mut().flatten().for_each(whole);
+        if let ErrorKind::Runtime { traceback, .. } = &mut *self.kind {
+            traceback.iter_mut().for_each(|frame| whole(&mut frame.at));
+        }
+        self
+    }
+
     pub(super) fn io(action: &'static str, path: &std::path::Path, source: std::io::Error) -> Self {
-        Self::Io {
+        ErrorKind::Io {
             action,
             path: path.to_path_buf(),
             source: source.into(),
         }
+        .into()
     }
+}
+
+impl From<ErrorKind> for Error {
+    fn from(kind: ErrorKind) -> Self {
+        Self {
+            kind: Box::new(kind),
+            path: Vec::new(),
+            made: Vec::new(),
+            at: None,
+        }
+    }
+}
+
+impl From<crate::spec::InstrumentError> for Error {
+    fn from(error: crate::spec::InstrumentError) -> Self {
+        ErrorKind::from(error).into()
+    }
+}
+
+impl From<crate::spec::FreqsError> for Error {
+    fn from(error: crate::spec::FreqsError) -> Self {
+        ErrorKind::from(error).into()
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.kind.source()
+    }
+}
+
+/// `instrument `lead` (lick.lua:4): envelope: …`; the place leads, then
+/// the kind's own text.
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.write(f, true)
+    }
+}
+
+/// [`Error::unplaced`].
+struct Unplaced<'a>(&'a Error);
+
+impl std::fmt::Display for Unplaced<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.write(f, false)
+    }
+}
+
+impl Error {
+    /// The message without `at`, for a renderer that shows the place
+    /// itself, as beside a snippet of the line.
+    pub fn unplaced(&self) -> String {
+        Unplaced(self).to_string()
+    }
+
+    fn write(&self, f: &mut std::fmt::Formatter<'_>, placed: bool) -> std::fmt::Result {
+        let label = self.path.iter().find_map(|segment| match segment {
+            PathSegment::Instrument(label) => Some(label),
+            _ => None,
+        });
+        // an unnamed instrument is labelled by its line already
+        let at = self
+            .at
+            .as_ref()
+            .filter(|_| placed)
+            .map(At::to_string)
+            .filter(|at| Some(at) != label);
+        match (label, at) {
+            (Some(label), Some(at)) => write!(f, "instrument `{label}` ({at}): ")?,
+            (Some(label), None) => write!(f, "instrument `{label}`: ")?,
+            (None, Some(at)) => write!(f, "{at}: ")?,
+            (None, None) => {}
+        }
+        let place = path_text(&self.path);
+        match &*self.kind {
+            ErrorKind::NotAList { key } => write!(
+                f,
+                "{place} is a list, so `{key}` names nothing; write {place} = {{ a, b }}"
+            ),
+            kind @ (ErrorKind::Cycle
+            | ErrorKind::ReturnNotATable { .. }
+            | ErrorKind::MissingField
+            | ErrorKind::WrongType { .. }
+            | ErrorKind::OutOfRange { .. }) => {
+                let subject = if place.is_empty() {
+                    "the scene"
+                } else {
+                    &place
+                };
+                write!(f, "{subject} {kind}")
+            }
+            kind if place.is_empty() => write!(f, "{kind}"),
+            kind => write!(f, "{place}: {kind}"),
+        }?;
+        match &*self.kind {
+            ErrorKind::Runtime { traceback, .. } if placed && !traceback.is_empty() => {
+                write!(f, "\n{TRACEBACK}")?;
+                for frame in traceback {
+                    write!(f, "\n\t{}: {}", frame.at, frame.function)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// `play[1].steps`: every segment but the instrument, which leads apart.
+pub fn path_text(path: &[PathSegment]) -> String {
+    let mut shown = String::new();
+    for segment in path {
+        match segment {
+            PathSegment::Instrument(_) => {}
+            PathSegment::Field(name) if shown.is_empty() => shown.push_str(name),
+            PathSegment::Field(name) => {
+                shown.push('.');
+                shown.push_str(name);
+            }
+            PathSegment::Index(index) => shown.push_str(&format!("[{index}]")),
+        }
+    }
+    shown
 }
 
 impl From<mlua::Error> for Error {
@@ -302,8 +574,81 @@ impl From<mlua::Error> for Error {
                 return inner.clone();
             }
         }
-        Error::Lua(trimmed(error))
+        let error = trimmed(error);
+        match runtime(&error) {
+            Some((at, message, traceback)) => {
+                let mut runtime: Error = ErrorKind::Runtime { message, traceback }.into();
+                runtime.at = Some(at);
+                runtime
+            }
+            None => ErrorKind::Lua(error).into(),
+        }
     }
+}
+
+/// One frame of a Lua traceback in user Lua.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub at: At,
+    /// as Lua names it, such as `in local 'check'` or `in main chunk`
+    pub function: String,
+}
+
+/// Where a runtime error was raised, its message, and the rest of its
+/// traceback, when Lua's text names a line.
+fn runtime(error: &mlua::Error) -> Option<(At, String, Vec<Frame>)> {
+    let (text, outer) = match error {
+        mlua::Error::RuntimeError(text) => (text.as_str(), ""),
+        mlua::Error::CallbackError { traceback, cause } => match &**cause {
+            mlua::Error::RuntimeError(text) => (text.as_str(), traceback.as_str()),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let (head, frames) = match text.split_once(TRACEBACK) {
+        Some((head, frames)) => (head.trim_end(), frames),
+        None => (text, ""),
+    };
+    let (at, message) = placed(head)?;
+    let traceback = frames
+        .lines()
+        .chain(outer.lines())
+        .filter_map(frame)
+        .filter(|frame| frame.at != at)
+        .collect();
+    Some((at, message.to_string(), traceback))
+}
+
+/// `file:line: message` split at the first `:line: `.
+fn placed(text: &str) -> Option<(At, &str)> {
+    for (colon, _) in text.match_indices(':') {
+        let rest = &text[colon + 1..];
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits == 0 {
+            continue;
+        }
+        if let Some(message) = rest[digits..].strip_prefix(": ") {
+            let line = rest[..digits].parse().ok()?;
+            let file = text[..colon].to_string();
+            return Some((
+                At {
+                    file,
+                    line: Some(line),
+                },
+                message,
+            ));
+        }
+    }
+    None
+}
+
+/// `\tfile:line: in main chunk` as a frame.
+fn frame(line: &str) -> Option<Frame> {
+    let (at, function) = placed(line.trim_start())?;
+    Some(Frame {
+        at,
+        function: function.to_string(),
+    })
 }
 
 /// `error` with its traceback cut to frames in user Lua: a frame in C or

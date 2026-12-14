@@ -1,5 +1,5 @@
--- expect: keyboard made at {file}:4: `velocity` is 0; must be 1 to 127
--- expect-variant: Error::OutOfRange { field: "velocity", value: 0.0, .. }
+-- expect: {file}:4: keyboard.velocity is 0; must be 1 to 127
+-- expect-variant: ErrorKind::OutOfRange { value: 0.0, .. }
 return synth.scene({
 	input = { synth.input.keyboard({ velocity = 0 }) },
 	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },

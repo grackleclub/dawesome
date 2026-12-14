@@ -289,6 +289,16 @@ fn the_input_audio_meter_reads_its_channel_or_the_loudest() {
 #[test]
 fn a_meter_channel_input_audio_lacks_is_named() {
     let error = meter_channel(&config(3), Some(2)).unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::MeterChannel {
+                channel: 3,
+                channels: 2
+            }
+        ),
+        "{error}"
+    );
     assert_eq!(
         error.to_string(),
         "config.lua input.audio: channel 3, but input.audio has 2"

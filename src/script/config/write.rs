@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{field, Error, DEFAULT_CUSTOM_DIR};
+use super::{field, Error, ErrorKind, DEFAULT_CUSTOM_DIR};
 
 /// Every option, in the order the file presents them.
 const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
@@ -59,10 +59,11 @@ pub(super) enum Set {
 pub(super) fn options(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     super::super::sandbox::chunk(lua, OPTIONS, OPTIONS_NAME)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| Error::Run {
+        .map_err(|source| ErrorKind::Run {
             name: OPTIONS_NAME.to_string(),
             source: super::super::error::trimmed(source),
         })
+        .map_err(Error::from)
 }
 
 /// Whether `table` holds options, or a user's settings for them, rather
@@ -108,9 +109,10 @@ fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
 }
 
 fn refused(name: &str) -> Error {
-    Error::ConfigRebuild {
+    ErrorKind::ConfigRebuild {
         name: name.to_string(),
     }
+    .into()
 }
 
 fn collect(

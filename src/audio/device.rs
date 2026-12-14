@@ -169,7 +169,7 @@ pub enum Error {
     #[error("device has {channels} channels; at most {max} are wired up")]
     Channels { channels: u16, max: usize },
 
-    #[error("config.lua: `buffer_frames` is {frames}; this device takes {min} to {max}")]
+    #[error("config.lua: buffer_frames is {frames}; this device takes {min} to {max}")]
     BufferFrames { frames: u32, min: u32, max: u32 },
 
     #[error("opening the output stream ({buffer:?})")]

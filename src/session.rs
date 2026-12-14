@@ -294,7 +294,7 @@ pub struct Session {
 impl Session {
     /// Open the device, load the scene at `path` (or the default without
     /// one), and start it playing from the keyboard.
-    pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> anyhow::Result<Self> {
+    pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer_frames)?;
         let scene = match path {
             Some(path) => script::load(
@@ -457,18 +457,24 @@ pub(crate) struct Split<'a> {
 /// `streams`. Any channel of a stream that did not open reads as its mix,
 /// since there are no channels to check it against, and the view says the
 /// stream is missing.
-fn selection(config: &Config, streams: &[Stream]) -> anyhow::Result<Selection> {
+fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
     let name = config.tui.source_stream.name();
     let stream = streams
         .iter()
         .position(|stream| stream.name == name)
-        .ok_or_else(|| anyhow::anyhow!("config.lua tui source: stream {name:?} is not open"))?;
+        .ok_or(Error::SourceStream { stream: name })?;
     let channels = streams[stream].channels();
     let pick = match config.tui.source_channel {
         0 => Pick::Mix,
         _ if channels == 0 => Pick::Mix,
         n if n <= channels => Pick::Channel(n - 1),
-        n => anyhow::bail!("config.lua tui source: channel {n}, but {name} has {channels}"),
+        channel => {
+            return Err(Error::SourceChannel {
+                stream: name,
+                channel,
+                channels,
+            })
+        }
     };
     Ok(Selection { stream, pick })
 }
@@ -476,14 +482,36 @@ fn selection(config: &Config, streams: &[Stream]) -> anyhow::Result<Selection> {
 /// The channel `config.lua` gives the input.audio meter, which must be one
 /// of its `channels`. With no input.audio there is nothing to check, and
 /// the meter says so.
-fn meter_channel(config: &Config, channels: Option<usize>) -> anyhow::Result<Channel> {
+fn meter_channel(config: &Config, channels: Option<usize>) -> Result<Channel, Error> {
     match (config.input.audio.channel, channels) {
         (0, _) | (_, None) => Ok(Channel::All),
         (n, Some(channels)) if n <= channels => Ok(Channel::One(n - 1)),
-        (n, Some(channels)) => {
-            anyhow::bail!("config.lua input.audio: channel {n}, but input.audio has {channels}")
-        }
+        (channel, Some(channels)) => Err(Error::MeterChannel { channel, channels }),
     }
+}
+
+/// Why a session did not open.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error(transparent)]
+    Output(#[from] audio::Error),
+
+    #[error(transparent)]
+    Scene(#[from] script::Error),
+
+    #[error("config.lua tui source: stream {stream:?} is not open")]
+    SourceStream { stream: &'static str },
+
+    #[error("config.lua tui source: channel {channel}, but {stream} has {channels}")]
+    SourceChannel {
+        stream: &'static str,
+        channel: usize,
+        channels: usize,
+    },
+
+    #[error("config.lua input.audio: channel {channel}, but input.audio has {channels}")]
+    MeterChannel { channel: usize, channels: usize },
 }
 
 #[cfg(test)]
