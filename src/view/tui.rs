@@ -1,7 +1,7 @@
 //! Drives a `Session` and draws it.
 
 use std::io::Stdout;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::Thread;
 use std::time::{Duration, Instant};
 
@@ -92,6 +92,7 @@ pub fn run(
             .collect::<Vec<_>>()
             .join("  "),
         look: Look::now(),
+        log_at: Area::default(),
     };
     let mut log = Log::new(config.log_rows.into(), config.log_history, least);
     let timestamp = crate::log::queue::timestamp();
@@ -129,7 +130,15 @@ pub fn run(
         let reader = std::thread::Builder::new()
             .name("input".into())
             .spawn_scoped(scope, || {
-                let read = read(input, &mut Console, config.poll, &done, tx, &view);
+                let read = read(
+                    input,
+                    &mut Console,
+                    config.poll,
+                    &done,
+                    tx,
+                    &view,
+                    &still.log_at,
+                );
                 view.unpark();
                 read
             })
@@ -147,8 +156,33 @@ pub fn run(
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// the mouse wheel, in lines toward older log events
-    Wheel(i64),
+    /// the mouse wheel, in lines toward older log events, at a cell
+    Wheel {
+        lines: i64,
+        column: u16,
+        row: u16,
+    },
+}
+
+/// Where the view last drew the log section, divider included, for the
+/// input thread to tell whether the wheel turned over it.
+#[derive(Debug, Default)]
+struct Area(AtomicU64);
+
+impl Area {
+    fn set(&self, area: Rect) {
+        let packed = [area.x, area.y, area.width, area.height]
+            .into_iter()
+            .fold(0, |packed, part| packed << 16 | u64::from(part));
+        self.0.store(packed, Ordering::Relaxed);
+    }
+
+    fn contains(&self, column: u16, row: u16) -> bool {
+        let packed = self.0.load(Ordering::Relaxed);
+        let part = |at: u32| (packed >> (48 - 16 * at)) as u16;
+        let area = Rect::new(part(0), part(1), part(2), part(3));
+        area.contains(ratatui::layout::Position::new(column, row))
+    }
 }
 
 /// Where the input thread's keys and wheel come from.
@@ -172,11 +206,18 @@ impl Source for Console {
         {
             let read = match event::read().context("reading input")? {
                 event::Event::Key(key) => Read::Key(key),
-                event::Event::Mouse(mouse) => match mouse.kind {
-                    event::MouseEventKind::ScrollUp => Read::Wheel(1),
-                    event::MouseEventKind::ScrollDown => Read::Wheel(-1),
-                    _ => continue,
-                },
+                event::Event::Mouse(mouse) => {
+                    let lines = match mouse.kind {
+                        event::MouseEventKind::ScrollUp => 1,
+                        event::MouseEventKind::ScrollDown => -1,
+                        _ => continue,
+                    };
+                    Read::Wheel {
+                        lines,
+                        column: mouse.column,
+                        row: mouse.row,
+                    }
+                }
                 _ => continue,
             };
             out.push((read, Instant::now()));
@@ -194,6 +235,7 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
+    log_at: &Area,
 ) -> anyhow::Result<()> {
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
@@ -216,7 +258,10 @@ fn read(
                     Some(stroke) => Msg::Key(stroke, read),
                     None => continue,
                 },
-                Read::Wheel(lines) => Msg::Scroll(lines),
+                Read::Wheel { lines, column, row } if log_at.contains(column, row) => {
+                    Msg::Scroll(lines)
+                }
+                Read::Wheel { .. } => continue,
             };
             if input.update(msg).is_break() {
                 return Ok(());
@@ -257,6 +302,7 @@ struct Still {
     /// which MIDI ports play, or why a device does not; empty without MIDI
     midi: String,
     look: Look,
+    log_at: Area,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -367,6 +413,7 @@ fn drive(
             midi: &still.midi,
             log: &log,
             look: &still.look,
+            log_at: &still.log_at,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());
@@ -503,6 +550,7 @@ struct View<'a> {
     midi: &'a str,
     log: &'a Log,
     look: &'a Look,
+    log_at: &'a Area,
 }
 
 /// One latency row: a stage, its spread, and its budget.
@@ -632,6 +680,7 @@ fn draw(frame: &mut Frame, view: &View) {
         midi,
         log,
         look,
+        log_at,
     } = *view;
 
     let footer = [
@@ -721,6 +770,11 @@ fn draw(frame: &mut Frame, view: &View) {
     };
     latency_rows(frame, latency_area, latency, scale);
     log_section(frame, stats_area, log_area, log, look);
+    log_at.set(Rect {
+        x: stats_area.x,
+        width: stats_area.width,
+        ..log_area
+    });
     frame.render_widget(
         status(snap, fault, requested, fps, midi, config),
         status_area,

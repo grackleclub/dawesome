@@ -55,31 +55,38 @@ fn a_slow_view_warns_then_turns_red() {
 }
 
 /// Hands out each scripted result in turn, then fails.
-struct Script(Vec<anyhow::Result<Vec<KeyEvent>>>);
+struct Script(Vec<anyhow::Result<Vec<Read>>>);
 
 impl Source for Script {
     fn reads(&mut self, _: Duration, out: &mut Vec<(Read, Instant)>) -> anyhow::Result<()> {
         if self.0.is_empty() {
             anyhow::bail!("script ran out");
         }
-        let keys = self.0.remove(0)?;
-        out.extend(keys.into_iter().map(|key| (Read::Key(key), Instant::now())));
+        let reads = self.0.remove(0)?;
+        out.extend(reads.into_iter().map(|read| (read, Instant::now())));
         Ok(())
     }
 }
 
 fn reads(script: Script) -> anyhow::Result<()> {
+    scrolled(script, &Area::default()).0
+}
+
+/// What the read loop made of `script` with the log section at `log_at`,
+/// and how far it asked the log to scroll.
+fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
-    let mut script = script;
-    read(
+    let read = read(
         &mut input,
         &mut script,
         Duration::ZERO,
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-    )
+        log_at,
+    );
+    (read, input.model().glance().scroll.lines)
 }
 
 #[test]
@@ -142,7 +149,40 @@ fn an_input_error_ends_the_read_loop() {
 #[test]
 fn ctrl_c_ends_the_read_loop() {
     let quit = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    assert!(reads(Script(vec![Ok(vec![quit])])).is_ok());
+    assert!(reads(Script(vec![Ok(vec![Read::Key(quit)])])).is_ok());
+}
+
+#[test]
+fn the_area_holds_the_log_section_as_drawn() {
+    let area = Area::default();
+    area.set(Rect::new(3, 20, 40, 5));
+    assert!(area.contains(3, 20));
+    assert!(area.contains(42, 24));
+    assert!(!area.contains(2, 20));
+    assert!(!area.contains(43, 24));
+    assert!(!area.contains(10, 19));
+    assert!(!area.contains(10, 25));
+}
+
+#[test]
+fn the_wheel_scrolls_the_log_only_over_it() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let wheel = |lines, row| Read::Wheel {
+        lines,
+        column: 10,
+        row,
+    };
+    let script = Script(vec![Ok(vec![
+        wheel(1, 20),
+        wheel(1, 24),
+        wheel(1, 3),
+        wheel(-1, 19),
+    ])]);
+    let (read, lines) = scrolled(script, &log_at);
+    // the script running out ends the loop, as an input error would
+    assert!(read.is_err());
+    assert_eq!(lines, 2);
 }
 
 #[test]
