@@ -7,6 +7,11 @@ fn version() {
     for arg in ["--version", "version"] {
         let out = Command::new(env!("CARGO_BIN_EXE_synth"))
             .arg(arg)
+            // every command records to the log
+            .env(
+                "XDG_STATE_HOME",
+                std::env::temp_dir().join("synth-cli-version"),
+            )
             .output()
             .expect("run synth");
         assert!(out.status.success(), "{arg}");
@@ -35,6 +40,7 @@ fn install_then_uninstall() {
             .env("HOME", &home)
             .env("USERPROFILE", &home)
             .env("XDG_CONFIG_HOME", home.join(".config"))
+            .env("XDG_STATE_HOME", home.join(".local/state"))
             .env("SHELL", "/bin/zsh")
             .output()
             .expect("run synth");
@@ -153,4 +159,60 @@ fn uninstall_purge() {
     );
 
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// `synth check` on the verbose case scene, with a fake home; its stdout,
+/// and the log it recorded.
+fn checked(home: &std::path::Path, args: &[&str]) -> (String, String) {
+    let state = home.join(".local/state");
+    let _ = std::fs::remove_dir_all(&state);
+    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(args)
+        .env("HOME", home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env("XDG_STATE_HOME", &state)
+        .env_remove("RUST_LOG")
+        .output()
+        .expect("run synth");
+    assert!(
+        out.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let log = std::fs::read_to_string(state.join("synth/log.jsonl")).unwrap_or_default();
+    (String::from_utf8_lossy(&out.stdout).into_owned(), log)
+}
+
+const VERBOSE: &str = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
+
+/// `check` shows info, and debug only with `-v`, given before or after
+/// the command; neither fails it.
+#[test]
+fn check_shows_debug_only_when_verbose() {
+    let home = std::env::temp_dir().join(format!("synth-cli-verbose-{}", std::process::id()));
+    let (quiet, _) = checked(&home, &["check", VERBOSE]);
+    assert!(quiet.contains("info  cutoff hz=800"), "{quiet}");
+    assert!(!quiet.contains("table"), "{quiet}");
+    for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
+        let (verbose, _) = checked(&home, &args);
+        assert!(verbose.contains("info  cutoff hz=800"), "{verbose}");
+        assert!(verbose.contains("debug  table size=2048"), "{verbose}");
+    }
+}
+
+/// The log records every level on every command, `check` included, unless
+/// `--log-level` says otherwise.
+#[test]
+fn check_records_every_level_unless_told_otherwise() {
+    let home = std::env::temp_dir().join(format!("synth-cli-record-{}", std::process::id()));
+    let (_, log) = checked(&home, &["check", VERBOSE]);
+    assert!(
+        log.contains(r#""level":"DEBUG""#) && log.contains(r#""message":"table""#),
+        "{log}"
+    );
+    assert!(log.contains(r#""message":"cutoff""#), "{log}");
+    let (_, log) = checked(&home, &["--log-level", "info", "check", VERBOSE]);
+    assert!(!log.contains(r#""message":"table""#), "{log}");
+    assert!(log.contains(r#""message":"cutoff""#), "{log}");
 }

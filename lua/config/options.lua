@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.24.0", "string", "the release that last changed this file" },
+	{ "version", "0.27.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
@@ -140,10 +140,18 @@ return {
 		"log",
 		{
 			{
-				"trim_size_kb",
-				1024,
-				"integer",
-				"KiB; at start, a larger log.jsonl keeps only its newest lines up to this (0: never trim)",
+				"level",
+				synth.log.level.debug,
+				"synth.log.level.debug|synth.log.level.info|synth.log.level.warn|synth.log.level.error",
+				"the least severe event log.jsonl records; RUST_LOG and --log-level override it",
+			},
+			{ "age", 24, "integer", "hours of rotated log kept" },
+			{ "size", 1024, "integer", "KiB of log kept; log.jsonl rotates once it alone reaches this" },
+			{
+				"strict",
+				false,
+				"boolean",
+				"true: prune past either age or size (embedded); false: only past both (desktop)",
 			},
 		},
 	},

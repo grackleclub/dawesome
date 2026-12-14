@@ -14,6 +14,10 @@ No fidelity can ever compensate for bad timing. Degrade before delay.
 
 Never allocate in the audio thread. The hot path is sacred.
 
+## logging
+
+The audio thread never logs. It counts, or pushes fixed-size records to a ring drained elsewhere.
+
 ## deep API
 
 Lua API must be a rich and intuitive interface for the whole audio engine. We respect the beginner's right to safety, and an expert's right to danger.

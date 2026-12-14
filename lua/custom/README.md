@@ -73,6 +73,22 @@ local keystep = synth.input.midi({ device = synth.custom.devices["arturia-keyste
 keystep:connect(bass)
 ```
 
+## synth.log
+
+```lua
+synth.log.info("cutoff", { hz = 800 })            -- a message, then optional fields
+synth.log.warn("no tuning for this key", { key = 61 })
+```
+
+| level | for | `synth check` |
+| --- | --- | --- |
+| `error` | fatal error blocks continuation | shown, fails |
+| `warn` | it works, but probably not as meant | shown, fails |
+| `info` | the narrative; `print` is `info` | shown |
+| `debug` | the inner workings | shown with `-v` |
+
+Every level goes to the log: `synth log`.
+
 ## devices
 
 `synth custom` adds `devices/<slug>.lua` for each connected MIDI device without one, and never touches an existing file. `Arturia KeyStep 32` is `arturia-keystep-32`.

@@ -9,7 +9,7 @@ use miette::{Diagnostic, GraphicalReportHandler, GraphicalTheme, LabeledSpan, Na
 use std::path::PathBuf;
 
 use crate::script::{self, At, ErrorKind, PathSegment};
-use crate::spec::{self, Scene, Severity};
+use crate::spec::{self, DiagnosticKind, Scene, Severity};
 
 /// `error` drawn for stderr, with a label on each value in its path a
 /// constructor made, outermost first.
@@ -78,6 +78,7 @@ pub fn warnings(scene: &Scene) -> String {
         .tuning_diagnostics
         .iter()
         .chain(&scene.diagnostics)
+        .chain(&scene.logged)
         .map(|d| (None, d));
     let color = color();
     reports
@@ -91,8 +92,8 @@ pub fn warnings(scene: &Scene) -> String {
 /// `diagnostic`, led by what it is `about`, such as an instrument's label.
 fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -> String {
     let unplaced = match about {
-        Some(about) => format!("{about}: {}", diagnostic.message),
-        None => diagnostic.message.clone(),
+        Some(about) => format!("{about}: {}", diagnostic.text()),
+        None => diagnostic.text(),
     };
     let message = Message {
         placed: match &diagnostic.at {
@@ -102,13 +103,21 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
         unplaced,
     };
     let severity = match diagnostic.severity() {
-        Severity::Info => miette::Severity::Advice,
-        _ => miette::Severity::Warning,
+        Severity::Debug | Severity::Info => miette::Severity::Advice,
+        Severity::Warn => miette::Severity::Warning,
+        Severity::Error => miette::Severity::Error,
     };
     let places: Vec<_> = diagnostic
         .at
         .as_deref()
-        .map(|at| Place::made(None, &At::parse(at)))
+        .map(|at| match diagnostic.kind {
+            DiagnosticKind::Log(_) => Place {
+                at: At::parse(at),
+                label: "logged here".to_string(),
+                note: Note::Logged,
+            },
+            _ => Place::made(None, &At::parse(at)),
+        })
         .into_iter()
         .collect();
     let mut shown = Shown::new(Some(diagnostic), message, severity, &places, None);
@@ -149,6 +158,8 @@ enum Note {
     Failed,
     /// a frame of a runtime error's traceback
     Called,
+    /// a `synth.log` call
+    Logged,
 }
 
 impl Place {

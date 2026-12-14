@@ -25,9 +25,9 @@ const HEADER: [&str; 2] = [
     "-- Uncomment a line to change it; a commented line shows the default.",
 ];
 
-/// A string, number, or constant as Lua source: `%q` for a string, for a
-/// number the fewest digits that read back to it, and a constant by the
-/// path its metatable records. The schema has already rejected anything
+/// A string, number, boolean, or constant as Lua source: `%q` for a
+/// string, for a number the fewest digits that read back to it, and a
+/// constant by the path its metatable records. The schema has already rejected anything
 /// else, and any number that is not finite.
 const LITERAL: &str = r#"
 local value = ...
@@ -37,6 +37,9 @@ if meta and type(meta.constant) == "string" then
 end
 if type(value) == "string" then
 	return string.format("%q", value)
+end
+if type(value) == "boolean" then
+	return tostring(value)
 end
 if type(value) == "number" then
 	for digits = 15, 17 do

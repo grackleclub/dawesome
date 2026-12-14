@@ -10,6 +10,6 @@ Lua tests fixtures evaluated by Rust tests, linted with `lint:lua` and `lint:sty
 | `reject/` | each file fails to load with the error on its first line, `-- expect: …`; `{file}` stands for the file's name. An optional second line, `-- expect-variant: ErrorKind::Variant { field: value, .. }`, matches the error's `kind()`: each listed field must equal that field's Debug text, and without `..` the listed fields must be all of them |
 | `warn/` | each file loads with exactly the diagnostics its first lines list, one `-- expect: <kind> <line> <message>` each; `<line>` is `-` for none and `\t` is a tab |
 | `midi/` | scenes of the MIDI end to end tests in `src/input/midi/end_to_end.rs`; `{port}` stands for the test's virtual port |
-| `cases/` | the Lua of Rust tests that assert computed values, loaded by name with `case("<name>")`; each file is named for its test |
+| `cases/` | the Lua of Rust tests that assert computed values, loaded by name with `case("<name>")` or by path from `tests/*.rs`; each file is named for its test |
 
 A new `reject/` or `warn/` case is a new file; not Rust changes.

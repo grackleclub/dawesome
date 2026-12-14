@@ -14,7 +14,7 @@
 | [`terminal.rs`](./terminal.rs) | raw mode and key release detection |
 | [`install.rs`](./install.rs) | `install`, `uninstall`, `uninstall --purge` |
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
-| [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session and trimmed at start; the live log at `$XDG_RUNTIME_DIR/synth/log.sock`; following either for `log` |
+| [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session, rotated when full and pruned at start; the live log at `$XDG_RUNTIME_DIR/synth/log.sock`; following either for `log` |
 | [`release.rs`](./release.rs) | build identity for `--version` |
 
 ```mermaid

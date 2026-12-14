@@ -13,4 +13,10 @@ return {
 			{ rename = "tui.source.stream", from = "capture", to = synth.input.audio },
 		},
 	},
+	{
+		"0.27.0",
+		{
+			{ move = "log.trim_size_kb", to = "log.size" },
+		},
+	},
 }

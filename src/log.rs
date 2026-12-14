@@ -1,6 +1,7 @@
 //! `log.jsonl` and its live copy. Every session appends to the file, and
-//! each start trims it; a socket carries each event to whoever is
-//! connected; and the reader behind `synth log` follows either.
+//! each start rotates a full one aside and prunes old ones; a socket
+//! carries each event to whoever is connected; and the reader behind
+//! `synth log` follows either.
 //!
 //! The file is the record; the socket is a view of it that never holds up
 //! the writer. A reader that falls behind loses events, never the lines
@@ -10,7 +11,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
@@ -26,39 +27,109 @@ where
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
 }
 
-/// Open `path` to append, first trimming it to its newest `limit` bytes,
-/// cut at a line boundary. A `limit` of 0 never trims.
-pub fn open(path: &Path, limit: u64) -> io::Result<File> {
-    if limit > 0 {
-        trim(path, limit)?;
-    }
+/// How much of the log is kept: `log` in `config.lua`.
+#[derive(Clone, Copy, Debug)]
+pub struct Keep {
+    /// bytes kept, the current file included; the current file rotates
+    /// once it alone reaches this
+    pub size: u64,
+    /// how long a rotated file is kept after its last write
+    pub age: Duration,
+    /// true: a rotated file goes once past either bound; false: only once
+    /// past both
+    pub strict: bool,
+}
+
+/// Open `path` to append, first rotating it when full and pruning the
+/// rotated files `keep` no longer holds.
+pub fn open(path: &Path, keep: &Keep) -> io::Result<File> {
+    open_at(path, keep, SystemTime::now())
+}
+
+fn open_at(path: &Path, keep: &Keep, now: SystemTime) -> io::Result<File> {
+    rotate(path, keep.size, now);
+    prune(path, keep, now);
     OpenOptions::new().create(true).append(true).open(path)
 }
 
-fn trim(path: &Path, limit: u64) -> io::Result<()> {
-    let mut file = match File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
+/// Renames a full `path` aside, so a process still writing it loses
+/// nothing. A rename that fails, as on Windows while another synth has the
+/// file open, or whose name is taken, waits for the next start.
+fn rotate(path: &Path, size: u64, now: SystemTime) {
+    let Ok(meta) = fs::metadata(path) else {
+        return;
     };
-    let len = file.metadata()?.len();
-    if len <= limit {
-        return Ok(());
+    if meta.len() == 0 || meta.len() < size {
+        return;
     }
-    // one byte before the cut says whether it already falls on a line start
-    file.seek(SeekFrom::Start(len - limit - 1))?;
-    let mut tail = Vec::new();
-    file.read_to_end(&mut tail)?;
-    drop(file);
-    fs::write(path, newest_lines(&tail))
+    let Some(aside) = rotated_name(path, now) else {
+        return;
+    };
+    if !aside.exists() {
+        let _ = fs::rename(path, aside);
+    }
 }
 
-/// The whole lines of `tail` after its first byte: the partial line the
-/// cut leaves is dropped, unless that first byte ends a line.
-fn newest_lines(tail: &[u8]) -> &[u8] {
-    match tail.iter().position(|&byte| byte == b'\n') {
-        Some(end) => &tail[end + 1..],
-        None => &[],
+/// `log.<ms>.jsonl` beside `log.jsonl`, the ms since the epoch padded so
+/// names sort by time.
+fn rotated_name(path: &Path, now: SystemTime) -> Option<PathBuf> {
+    let ms = now.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis();
+    let (stem, ext) = (path.file_stem()?, path.extension()?);
+    let name = format!("{}.{ms:013}.{}", stem.to_str()?, ext.to_str()?);
+    Some(path.with_file_name(name))
+}
+
+/// The files `path` was rotated to, oldest first.
+pub fn rotated(path: &Path) -> Vec<PathBuf> {
+    let (Some(dir), Some(stem), Some(ext)) = (
+        path.parent(),
+        path.file_stem().and_then(|s| s.to_str()),
+        path.extension().and_then(|s| s.to_str()),
+    ) else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let (prefix, suffix) = (format!("{stem}."), format!(".{ext}"));
+    let mut files: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|file| {
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_prefix(&prefix))
+                .and_then(|rest| rest.strip_suffix(&suffix))
+                .is_some_and(|ms| !ms.is_empty() && ms.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Removes rotated files, oldest first, that `keep` no longer holds. A
+/// file that cannot be removed now is tried again at the next start.
+fn prune(path: &Path, keep: &Keep, now: SystemTime) {
+    let files: Vec<(PathBuf, fs::Metadata)> = rotated(path)
+        .into_iter()
+        .filter_map(|file| fs::metadata(&file).ok().map(|meta| (file, meta)))
+        .collect();
+    let current = fs::metadata(path).map_or(0, |meta| meta.len());
+    let mut total = current + files.iter().map(|(_, meta)| meta.len()).sum::<u64>();
+    for (file, meta) in files {
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|written| now.duration_since(written).ok())
+            .is_some_and(|age| age > keep.age);
+        let big = total > keep.size;
+        let pruned = match keep.strict {
+            true => old || big,
+            false => old && big,
+        };
+        if pruned && fs::remove_file(&file).is_ok() {
+            total -= meta.len();
+        }
     }
 }
 
@@ -276,7 +347,8 @@ fn holder_shown(holder: Option<u32>) -> String {
 }
 
 /// Each line of the log, live from `socket` while synth runs, otherwise
-/// from `file` as it grows, until `line` fails. After the socket closes,
+/// from the files `file` was rotated to, oldest first, then from `file`
+/// as it grows, until `line` fails. After the socket closes,
 /// the file is followed from its end, so no line is passed twice.
 pub fn follow(
     socket: Option<&Path>,
@@ -284,6 +356,11 @@ pub fn follow(
     mut line: impl FnMut(&str) -> io::Result<()>,
 ) -> io::Result<()> {
     let from_end = live(socket, &mut line)?;
+    if !from_end {
+        for rotated in rotated(file) {
+            history(&rotated, &mut line)?;
+        }
+    }
     tail(file, from_end, &mut line)
 }
 
@@ -309,8 +386,22 @@ fn live(_: Option<&Path>, _: &mut impl FnMut(&str) -> io::Result<()>) -> io::Res
     Ok(false)
 }
 
+/// Each line of the rotated file at `path`; one removed meanwhile has
+/// none.
+fn history(path: &Path, line: &mut impl FnMut(&str) -> io::Result<()>) -> io::Result<()> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    for text in String::from_utf8_lossy(&bytes).lines() {
+        line(text)?;
+    }
+    Ok(())
+}
+
 /// Follows `path` as `tail -F` does: through its absence, and from the
-/// start again once a new session trims it.
+/// start again once a new session rotates it.
 fn tail(
     path: &Path,
     from_end: bool,

@@ -34,6 +34,21 @@ fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
 }
 
 #[test]
+fn a_logged_warning_shows_its_fields_where_it_was_logged() {
+    let dir = std::env::temp_dir().join(format!("synth-snippet-log-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
+    let kind = spec::DiagnosticKind::Log(Severity::Warn);
+    let mut warning = spec::Diagnostic::new(kind, "bright");
+    warning.at = Some(format!("{}:1", file.display()));
+    warning.fields = vec![("hz".to_string(), serde_json::json!(800))];
+    let drawn = diagnostic(&warning, None, false);
+    assert!(drawn.contains("bright hz=800"), "{drawn}");
+    assert!(drawn.contains("logged here"), "{drawn}");
+}
+
+#[test]
 fn an_error_draws_each_file_it_names() {
     let dir = std::env::temp_dir().join(format!("synth-snippet-files-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

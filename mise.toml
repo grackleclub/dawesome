@@ -32,11 +32,8 @@ run = "cargo run --quiet -- log"
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
 depends = ["scene:config"]
-# synth always logs faults to ${XDG_STATE_HOME:-$HOME/.local/state}/synth/log.jsonl;
-# RUST_LOG adds the rest
-env = { RUST_LOG = "synth=debug" }
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && XDG_CONFIG_HOME="$PWD/target/scene/config" "target/$profile/synth" play lua/custom/lick.lua'
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && XDG_CONFIG_HOME="$PWD/target/scene/config" "target/$profile/synth" -v play lua/custom/lick.lua'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -73,7 +70,8 @@ run = "cargo test --test update -- --ignored || { echo '::error title=test:updat
 description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
 depends = ["scene:config"]
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
-run = "cargo build && XDG_CONFIG_HOME=\"$PWD/target/scene/config\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+# and XDG_STATE_HOME, so the check is not recorded in the user's log
+run = "cargo build && XDG_CONFIG_HOME=\"$PWD/target/scene/config\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
 
 
 ### LINT ###

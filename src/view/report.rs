@@ -1,6 +1,5 @@
 //! Printed reports: scene, config, environment.
 
-use crate::audio::Snapshot;
 use crate::input::keyboard::Gating;
 use crate::spec::{Config, Diagnostic, Scene, Severity};
 
@@ -101,12 +100,15 @@ pub fn config(path: Option<&std::path::Path>, config: &Config) {
                 format!("warn below {}, red below {}", tui.fps.warn, tui.fps.danger),
             ),
             ("faults", tui.faults.to_string()),
+            ("log level", config.log.level.label().to_string()),
             (
-                "log trim",
-                match config.log.trim_size_kb {
-                    0 => "never".to_string(),
-                    kb => format!("to {kb} KiB at start"),
-                },
+                "log pruned",
+                format!(
+                    "past {} h {} {} KiB",
+                    config.log.age_hours,
+                    if config.log.strict { "or" } else { "and" },
+                    config.log.size_kb,
+                ),
             ),
         ],
         false,
@@ -155,7 +157,8 @@ pub fn builtins(states: &[(&str, crate::script::builtins::State)]) {
 
 /// Everything `check` reports about a loaded scene. Computes nothing:
 /// every figure here is already a field on [`Scene`] or its reports.
-pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
+/// Diagnostics below `least` are left out; `debug` shows only when asked.
+pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32, least: Severity) {
     let ms = |samples: usize| format!("{:.1} ms", samples as f64 * 1000.0 / sample_rate as f64);
 
     if !scene.sequences.is_empty() {
@@ -234,7 +237,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             ],
         );
 
-        for diagnostic in quiet(&report.diagnostics) {
+        for diagnostic in quiet(&report.diagnostics, least) {
             println!("  {}  {name}: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -252,7 +255,7 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
             rows.push(("gain", format!("{gain:+.1} dB")));
         }
         table::pairs("filter  (summed output)", &rows, true);
-        for diagnostic in quiet(&report.diagnostics) {
+        for diagnostic in quiet(&report.diagnostics, least) {
             println!("  {}  filter: {diagnostic}", diagnostic.severity().label());
         }
         println!();
@@ -262,10 +265,8 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
         .tuning_diagnostics
         .iter()
         .chain(&scene.diagnostics)
-        .chain(&scene.printed);
-    let scene_wide: Vec<_> = scene_wide
-        .filter(|d| d.severity() < Severity::Warn)
-        .collect();
+        .chain(&scene.logged);
+    let scene_wide: Vec<_> = scene_wide.filter(|d| shown(d, least)).collect();
     for diagnostic in &scene_wide {
         println!("  {}  {diagnostic}", diagnostic.severity().label());
     }
@@ -295,40 +296,12 @@ pub fn scene(path: &std::path::Path, scene: &Scene, sample_rate: u32) {
     }
 }
 
-/// One line of stream telemetry. Returns rather than prints, because the tui
-/// needs raw-mode line endings and `play` does not; both embed this in their
-/// own layout.
-pub fn stats(snap: &Snapshot) -> String {
-    let Snapshot {
-        frames,
-        clipped,
-        non_finite,
-        overruns,
-        errors,
-        dropped,
-        output_tee_dropped: _,
-        timing_dropped: _,
-        input_errors: _,
-        input_audio_tee_dropped: _,
-        peak,
-        input_audio_peak: _,
-        budget_us,
-        buffer_frames,
-        output_us,
-        callback_us_max,
-        load,
-    } = *snap;
-    let pct = load * 100.0;
-    format!(
-        "frames={frames} clipped={clipped} non_finite={non_finite} peak={peak:.3} \
-         callback_max={callback_us_max}us budget={budget_us}us ({pct:.1}%) \
-         buffer={buffer_frames} output={output_us}us \
-         overruns={overruns} errors={errors} dropped={dropped}"
-    )
+/// Diagnostics from `least` up to below `warn`; warnings go to stderr,
+/// drawn by [`super::snippet`].
+fn quiet(diagnostics: &[Diagnostic], least: Severity) -> impl Iterator<Item = &Diagnostic> {
+    diagnostics.iter().filter(move |d| shown(d, least))
 }
 
-/// Diagnostics below `warn`; warnings go to stderr, drawn by
-/// [`super::snippet`].
-fn quiet(diagnostics: &[Diagnostic]) -> impl Iterator<Item = &Diagnostic> {
-    diagnostics.iter().filter(|d| d.severity() < Severity::Warn)
+fn shown(diagnostic: &Diagnostic, least: Severity) -> bool {
+    (least..Severity::Warn).contains(&diagnostic.severity())
 }
