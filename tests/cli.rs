@@ -386,16 +386,26 @@ fn check_records_every_level_unless_told_otherwise() {
     assert!(log.contains(r#""message":"cutoff""#), "{log}");
 }
 
-/// `custom` heads its list with the folder, `~` for home, then a line per
-/// file by its path in the folder, verbs aligned.
+/// `custom` heads its list with the folder, `~` for home off Windows, then a
+/// line per file by its path in the folder, verbs aligned.
 #[test]
 fn custom_lists_files_under_the_folder() {
     let home = scratch("custom-list");
     let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
     let (ok, out, err) = synth(&home, &config, &["custom", "--sync"]);
     assert!(ok, "{err}");
-    let mut lines = out.lines();
-    assert_eq!(lines.next(), Some("~/data/synth/custom"), "{out}");
+    // Windows has no `~`: the folder as given, which is the test's own TEMP
+    // form, 8.3 short names included
+    let header = match cfg!(windows) {
+        true => home
+            .join("data")
+            .join("synth")
+            .join("custom")
+            .display()
+            .to_string(),
+        false => "~/data/synth/custom".to_string(),
+    };
+    assert_eq!(out.lines().next(), Some(header.as_str()), "{out}");
     assert!(out.contains("\n  added    lick.lua\n"), "{out}");
     assert!(
         out.contains("\n  added    synth/input/connect.lua\n"),
@@ -404,6 +414,6 @@ fn custom_lists_files_under_the_folder() {
     assert!(out.ends_with("  added    .luarc.json\n"), "{out}");
     let (ok, out, _) = synth(&home, &config, &["custom", "--sync"]);
     assert!(ok);
-    assert_eq!(out, "~/data/synth/custom\n", "nothing changed");
+    assert_eq!(out, format!("{header}\n"), "nothing changed");
     std::fs::remove_dir_all(&home).unwrap();
 }
