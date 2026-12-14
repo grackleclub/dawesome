@@ -92,7 +92,6 @@ pub(super) fn keymap(
             .collect()
     };
 
-    // in synth.KeyboardOpts order, which settles a key bound twice
     let mut controls = [
         ("stop", bindings(config.stop, "stop")?),
         ("scope", bindings(config.scope, "scope")?),
@@ -115,7 +114,7 @@ pub(super) fn keymap(
         ("help", bindings(config.layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
-    for warning in once_each(&mut controls, |what| set.contains(what)) {
+    for warning in once_each(&mut controls, |what| set.contains(what))? {
         let mut warning = Diagnostic::new(DiagnosticKind::Build, warning);
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
@@ -196,12 +195,13 @@ pub(super) fn keymap(
 }
 
 /// Leaves each key with one of `controls`, named as the keyboard options
-/// name them: one `set` by the scene beats a default, then the earlier.
-/// Returns a warning for each key taken from another control.
+/// name them: a binding the scene `set` takes its key from a default one,
+/// and a warning says so. Two the scene set, or two defaults, on one key
+/// is an error.
 fn once_each<const N: usize>(
     controls: &mut [(&'static str, Vec<Key>); N],
     set: impl Fn(&str) -> bool,
-) -> Vec<String> {
+) -> Result<Vec<String>, Error> {
     let mut warnings = Vec::new();
     for first in 0..N {
         for second in first + 1..N {
@@ -212,21 +212,40 @@ fn once_each<const N: usize>(
                 .copied()
                 .collect();
             for key in shared {
-                let (a, b) = (controls[first].0, controls[second].0);
-                let (wins, loses) = match (set(a), set(b)) {
+                let (written, default) = match (set(controls[first].0), set(controls[second].0)) {
+                    (true, false) => (first, second),
                     (false, true) => (second, first),
-                    _ => (first, second),
+                    _ => {
+                        return Err(ErrorKind::KeyBoundTwice {
+                            key: key.name(),
+                            first: controls[first].0,
+                            second: controls[second].0,
+                        }
+                        .into())
+                    }
                 };
-                controls[loses].1.retain(|bound| *bound != key);
+                let loses = &mut controls[default].1;
+                loses.retain(|bound| *bound != key);
+                let left = match loses.as_slice() {
+                    [] => "has no key".to_string(),
+                    keys => format!(
+                        "keeps {}",
+                        keys.iter()
+                            .map(|key| key.name())
+                            .collect::<Vec<_>>()
+                            .join(" and ")
+                    ),
+                };
                 warnings.push(format!(
-                    "keyboard: {} is bound to {a} and {b}; {} wins",
+                    "keyboard: {} is {} here, so {} {left}",
                     key.name(),
-                    controls[wins].0
+                    controls[written].0,
+                    controls[default].0
                 ));
             }
         }
     }
-    warnings
+    Ok(warnings)
 }
 
 /// Checks each entry of `notes`: one character to one MIDI note. A

@@ -225,10 +225,9 @@ keyboard.colemak = keyboard.grid({ template = keyboard.templates.colemak })
 ---@field octave_down? string[]
 ---@field help? string[]
 defaults = {
-	-- A key bound to two of these loads with a warning naming which wins:
-	-- a binding the scene sets beats a default, and between two set, or two
-	-- defaults, the one listed first in synth.KeyboardOpts wins. A key bound
-	-- to a control and a note is an error.
+	-- A key the scene binds replaces a default on that key: the default
+	-- action loses it, with a warning. Two actions the scene binds to one
+	-- key is an error, as is a key bound to an action and a note.
 	--
 	-- `{ name, notes, octave_up, octave_down, help }`, where `notes` maps
 	-- each character to a MIDI note. Rust reads only this table, so a scene

@@ -2148,37 +2148,48 @@ fn bound_twice(scene: &Scene) -> Vec<String> {
         .diagnostics
         .iter()
         .map(|d| d.text().to_string())
-        .filter(|text| text.contains(" is bound to "))
+        .filter(|text| text.contains(" here, so "))
         .collect()
 }
 
 #[test]
-fn a_binding_the_scene_sets_beats_a_default_with_a_warning() {
+fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
     let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
-        ["keyboard: pageup is bound to page_up and octave_up; octave_up wins"]
+        ["keyboard: pageup is octave_up here, so page_up has no key"]
     );
     assert_eq!(scene.keymap.octave_up, [Key::PageUp]);
     assert!(scene.keymap.page_up.is_empty());
 }
 
 #[test]
-fn two_bindings_the_scene_sets_go_to_the_one_listed_first() {
-    let scene = with_keyboard(
-        r#"synth.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
-    )
-    .unwrap();
+fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
+    let scene = with_keyboard(r#"synth.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
-        ["keyboard: enter is bound to stop and scope; stop wins"]
+        ["keyboard: ctrl-d is scope here, so quit_now keeps ctrl-c"]
     );
-    assert!(scene.keymap.stop.contains(&Key::Enter));
-    assert_eq!(scene.keymap.scope, [Key::Tab]);
+    assert_eq!(scene.keymap.quit_now, [Key::Ctrl('c')]);
+}
+
+#[test]
+fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
+    let Err(error) = with_keyboard(
+        r#"synth.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
+    ) else {
+        panic!("loaded");
+    };
+    assert_eq!(
+        error.to_string(),
+        "keyboard.stop and keyboard.scope both bind enter"
+    );
 }
 
 #[test]
 fn the_defaults_bind_no_key_twice() {
     let scene = with_keyboard("synth.input.keyboard()").unwrap();
+    assert_eq!(bound_twice(&scene), Vec::<String>::new());
+    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "]" } })"#).unwrap();
     assert_eq!(bound_twice(&scene), Vec::<String>::new());
 }
