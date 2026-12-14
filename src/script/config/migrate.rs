@@ -1,4 +1,4 @@
-//! Renamed and removed options and values, carried over when an older `config.lua` is
+//! Renamed options and values, carried over when an older `config.lua` is
 //! loaded or rebuilt. The list is Lua's, in `lua/config/migrations.lua`; this only
 //! applies it.
 
@@ -66,16 +66,7 @@ fn one(
         }
         return Ok(());
     }
-    if let Some(path) = change.get::<Option<String>>("remove")? {
-        if !at(table, &path)?.is_nil() {
-            set(lua, table, &path, mlua::Value::Nil, release)?;
-        }
-        return Ok(());
-    }
-    Err(refused(
-        release,
-        "a change is not `move`, `rename`, or `remove`",
-    ))
+    Err(refused(release, "a change is neither `move` nor `rename`"))
 }
 
 /// The value at a dotted `path`, or nil where any table on the way is

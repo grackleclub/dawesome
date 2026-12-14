@@ -258,12 +258,6 @@ fn trim_size_kb_moves_to_log_size() {
 }
 
 #[test]
-fn removed_log_pane_options_are_dropped() {
-    let old = "return { version = '0.29.0', tui = { log = { show = false, fade = 0, rows = 2 } } }";
-    assert_eq!(user(old).unwrap().tui.log_rows, 2);
-}
-
-#[test]
 fn a_log_level_is_a_constant_known_by_identity() {
     let config = user(&current("log = { level = synth.log.level.error }")).unwrap();
     assert_eq!(config.log.level, crate::spec::Severity::Error);
