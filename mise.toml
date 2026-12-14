@@ -35,32 +35,6 @@ depends = ["scene:config"]
 # the built binary, not cargo run: XDG_CONFIG_HOME would also move mise's own config
 run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && XDG_CONFIG_HOME="$PWD/target/scene/config" "target/$profile/synth" -v play lua/custom/lick.lua'
 
-[tasks.formats]
-description = "print version, doctor, check, custom --path, and custom --sync as pretty, JSON, and TOML, to read in a terminal"
-depends = ["scene:config"]
-# the built binary, not cargo run, as for play; XDG_STATE_HOME keeps these
-# runs out of the user's log
-run = '''
-cargo build || exit 1
-export XDG_CONFIG_HOME="$PWD/target/scene/config" XDG_STATE_HOME="$PWD/target/scene/state"
-for args in version doctor "check lua/custom/lick.lua" "custom --path"; do
-  for format in "" --json --toml; do
-    echo "== synth $args $format"
-    target/debug/synth $args $format
-  done
-done
-# custom --sync writes, so each format gets a fresh folder of its own
-version=$(yq -p toml -r '.package.version' Cargo.toml) || exit 1
-mkdir -p target/formats || exit 1
-for format in "" --json --toml; do
-  dir=$(mktemp -d "$PWD/target/formats/custom.XXXXXX") || exit 1
-  mkdir -p "$dir/config/synth" || exit 1
-  printf 'return { version = "%s", custom_dir = "%s" }\n' "$version" "$dir/custom" >"$dir/config/synth/config.lua" || exit 1
-  echo "== synth custom --sync $format"
-  XDG_CONFIG_HOME="$dir/config" target/debug/synth custom --sync $format </dev/null
-done
-'''
-
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
 usage = '''
