@@ -37,7 +37,7 @@ pub struct InputAudioConfig {
     pub channel: usize,
 }
 
-/// What `log.jsonl` records, and how much of it is kept.
+/// Configure `log.jsonl` records and retention.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct LogConfig {
@@ -48,8 +48,8 @@ pub struct LogConfig {
     /// KiB of log kept, the current file included; the current file
     /// rotates once it alone reaches this
     pub size_kb: u64,
-    /// true: a rotated file goes once past either bound; false: only once
-    /// past both
+    /// true: prune on any limit being met;
+    /// false: prune only on all limits being met.
     pub strict: bool,
 }
 
