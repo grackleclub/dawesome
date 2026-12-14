@@ -2141,3 +2141,44 @@ fn a_log_field_json_cannot_hold_is_named() {
         })
     );
 }
+
+/// What the scene warned about keys bound twice.
+fn bound_twice(scene: &Scene) -> Vec<String> {
+    scene
+        .diagnostics
+        .iter()
+        .map(|d| d.text().to_string())
+        .filter(|text| text.contains(" is bound to "))
+        .collect()
+}
+
+#[test]
+fn a_binding_the_scene_sets_beats_a_default_with_a_warning() {
+    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
+    assert_eq!(
+        bound_twice(&scene),
+        ["keyboard: pageup is bound to page_up and octave_up; octave_up wins"]
+    );
+    assert_eq!(scene.keymap.octave_up, [Key::PageUp]);
+    assert!(scene.keymap.page_up.is_empty());
+}
+
+#[test]
+fn two_bindings_the_scene_sets_go_to_the_one_listed_first() {
+    let scene = with_keyboard(
+        r#"synth.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
+    )
+    .unwrap();
+    assert_eq!(
+        bound_twice(&scene),
+        ["keyboard: enter is bound to stop and scope; stop wins"]
+    );
+    assert!(scene.keymap.stop.contains(&Key::Enter));
+    assert_eq!(scene.keymap.scope, [Key::Tab]);
+}
+
+#[test]
+fn the_defaults_bind_no_key_twice() {
+    let scene = with_keyboard("synth.input.keyboard()").unwrap();
+    assert_eq!(bound_twice(&scene), Vec::<String>::new());
+}

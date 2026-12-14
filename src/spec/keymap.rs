@@ -23,6 +23,31 @@ pub(crate) enum Key {
     PageDown,
 }
 
+impl Key {
+    /// As `lua/input/keyboard.lua` names it.
+    pub(crate) fn name(self) -> String {
+        let name = match self {
+            Key::Ctrl(ch) => return format!("ctrl-{ch}"),
+            Key::Char(' ') => "space",
+            Key::Char(ch) => return ch.to_string(),
+            Key::Backspace => "backspace",
+            Key::Delete => "delete",
+            Key::Enter => "enter",
+            Key::Tab => "tab",
+            Key::Esc => "esc",
+            Key::Up => "up",
+            Key::Down => "down",
+            Key::Left => "left",
+            Key::Right => "right",
+            Key::Home => "home",
+            Key::End => "end",
+            Key::PageUp => "pageup",
+            Key::PageDown => "pagedown",
+        };
+        name.to_string()
+    }
+}
+
 /// Characters mapped to MIDI notes, built from `lua/input/keyboard.lua`.
 #[derive(Clone)]
 pub(crate) struct Keymap {

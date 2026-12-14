@@ -137,7 +137,7 @@ impl Model {
                 if stroke.kind == Kind::Press {
                     self.help = false;
                 }
-                // elsewhere a scroll key does whatever else it is bound to
+                // a scroll key acts only on the log, and only while it has focus
                 let scroll = self.keyboard.scroll(stroke).filter(|_| self.over_log);
                 if let Some(by) = scroll {
                     self.scroll.by(by, self.page);

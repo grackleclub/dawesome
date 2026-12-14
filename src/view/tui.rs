@@ -489,25 +489,7 @@ fn key(code: KeyCode) -> Option<Key> {
 
 /// A binding as config.lua names it, the same on every platform.
 fn label(key: Key) -> String {
-    let name = match key {
-        Key::Ctrl(ch) => return format!("ctrl-{ch}"),
-        Key::Char(' ') => "space",
-        Key::Char(ch) => return ch.to_string(),
-        Key::Backspace => "backspace",
-        Key::Delete => "delete",
-        Key::Enter => "enter",
-        Key::Tab => "tab",
-        Key::Esc => "esc",
-        Key::Up => "up",
-        Key::Down => "down",
-        Key::Left => "left",
-        Key::Right => "right",
-        Key::Home => "home",
-        Key::End => "end",
-        Key::PageUp => "pageup",
-        Key::PageDown => "pagedown",
-    };
-    name.to_string()
+    key.name()
 }
 
 /// The terminal's code for `key`, modifiers aside.
