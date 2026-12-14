@@ -119,6 +119,16 @@ pub(crate) struct Port {
     pub(crate) routes: Routes,
 }
 
+impl Port {
+    /// The input this port is, as note events name it.
+    pub(crate) fn from(&self) -> String {
+        format!(
+            "midi {}",
+            device(&self.name).unwrap_or_else(|| self.name.clone())
+        )
+    }
+}
+
 /// The ports a scene's inputs open, one per port however many inputs
 /// pick it, and each device's ports.
 #[derive(Clone, Debug, PartialEq)]

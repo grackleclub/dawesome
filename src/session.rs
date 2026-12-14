@@ -171,6 +171,10 @@ pub(crate) struct Ring {
     stamps: rtrb::Producer<Stamp>,
     stats: Arc<Stats>,
     faults: Reporter,
+    /// each instrument's label, by index
+    labels: Arc<[String]>,
+    /// the input whose events these are
+    from: String,
 }
 
 impl Ring {
@@ -188,7 +192,9 @@ impl Ring {
         // stamp is not there yet
         if self.stamps.push(Stamp { pushed, origin }).is_err() || self.tx.push(event).is_err() {
             self.dropped();
+            return;
         }
+        input::note(&event, &self.labels, &self.from);
     }
 
     fn dropped(&mut self) {
@@ -262,6 +268,8 @@ impl Input {
                 stamps: stamps.remove(0),
                 stats: Arc::new(Stats::default()),
                 faults: Faults::new(1).ring(),
+                labels: Arc::from([]),
+                from: String::new(),
             },
         )
     }
@@ -331,6 +339,11 @@ impl Session {
             )?,
         };
 
+        let labels: Arc<[String]> = scene
+            .reports
+            .iter()
+            .map(|(label, _)| label.clone())
+            .collect();
         let diagnostics = scene
             .every()
             .map(|(about, d)| {
@@ -410,14 +423,19 @@ impl Session {
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
+        let froms = std::iter::once("keyboard".to_string())
+            .chain(plan.ports.iter().map(input::midi::Port::from));
         let mut rings: Vec<Ring> = txs
             .into_iter()
             .zip(stamps)
-            .map(|(tx, stamps)| Ring {
+            .zip(froms)
+            .map(|((tx, stamps), from)| Ring {
                 tx,
                 stamps,
                 stats: Arc::clone(&stats),
                 faults: faults.ring(),
+                labels: Arc::clone(&labels),
+                from,
             })
             .collect();
         let keys = rings.remove(0);

@@ -242,6 +242,8 @@ fn never_allocates(model: Model) {
             stamps: stamps.remove(0),
             stats: Arc::clone(&stats),
             faults: faults.ring(),
+            labels: Arc::from([]),
+            from: String::new(),
         },
     );
     let release = Msg::Key(
@@ -355,6 +357,8 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         stamps,
         stats: Arc::clone(&stats),
         faults: faults.ring(),
+        labels: Arc::from([]),
+        from: String::new(),
     };
     let on = Event::NoteOn {
         instrument: 0,
