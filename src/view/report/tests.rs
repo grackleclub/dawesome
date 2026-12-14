@@ -117,6 +117,51 @@ fn luarc_by_hand_gives_the_line() {
 }
 
 #[test]
+fn install_says_where_and_how_to_play() {
+    use crate::install::InstallReport;
+    let report = |on_path, added_to: Option<&str>, fix: Option<&str>, launch: &str| InstallReport {
+        path: "/h/.local/bin/synth".into(),
+        on_path,
+        added_to: added_to.map(str::to_string),
+        fix: fix.map(str::to_string),
+        launch: launch.into(),
+        location: "~/.local/bin".into(),
+    };
+
+    let added = report(false, Some("~/.zshenv"), None, "~/.local/bin/synth tui");
+    let (pretty, json, toml) = formats(&added);
+    assert_eq!(
+        pretty,
+        "synth installed to ~/.local/bin\n\
+         added ~/.local/bin to $PATH in ~/.zshenv; open a new terminal to use it\n\
+         To launch into play, run:\n  ~/.local/bin/synth tui\n"
+    );
+    assert_eq!(json["path"], "/h/.local/bin/synth");
+    assert_eq!(json["on_path"], false);
+    assert_eq!(json["added_to"], "~/.zshenv");
+    assert_eq!(json["fix"], serde_json::Value::Null);
+    assert!(json.get("location").is_none());
+    assert_eq!(toml["launch"].as_str(), Some("~/.local/bin/synth tui"));
+    assert!(toml.get("fix").is_none(), "TOML leaves out a null");
+
+    let off = report(false, None, Some("fix it"), "~/.local/bin/synth tui");
+    let (pretty, json, _) = formats(&off);
+    assert!(
+        pretty.contains("~/.local/bin not in $PATH. To fix, run:\n  fix it\n"),
+        "{pretty}"
+    );
+    assert_eq!(json["fix"], "fix it");
+
+    let (pretty, json, toml) = formats(&report(true, None, None, "synth tui"));
+    assert_eq!(
+        pretty,
+        "synth installed to ~/.local/bin\nTo launch into play, run:\n  synth tui\n"
+    );
+    assert_eq!(json["on_path"], true);
+    assert_eq!(toml["on_path"].as_bool(), Some(true));
+}
+
+#[test]
 fn uninstall_says_what_went() {
     let (pretty, json, _) = formats(&crate::install::UninstallReport::default());
     assert_eq!(pretty, "nothing removed\n");
