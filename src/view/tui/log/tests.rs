@@ -3,13 +3,14 @@ use super::*;
 fn event(severity: Severity, text: &str) -> Event {
     Event {
         severity,
-        text: text.to_string(),
+        message: text.to_string(),
+        fields: Vec::new(),
         timestamp: String::new(),
     }
 }
 
 fn texts(log: &Log) -> Vec<&str> {
-    log.shown().map(|event| event.text.as_str()).collect()
+    log.shown().map(|event| event.message.as_str()).collect()
 }
 
 fn every_level(log: &mut Log) {

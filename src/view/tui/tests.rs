@@ -265,7 +265,8 @@ fn section(log: &Log, width: u16, rows: u16, truecolor: bool) -> String {
 fn stamped(severity: Severity, text: &str) -> Event {
     Event {
         severity,
-        text: text.to_string(),
+        message: text.to_string(),
+        fields: vec![("device".to_string(), "pads".to_string())],
         timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
     }
 }
@@ -296,17 +297,32 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
     ] {
         log.push(stamped(severity, text));
     }
-    let text = section(&log, 34, 2, false);
+    let text = section(&log, 42, 2, false);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌────────────────────────────────┐",
-            "├ log  × 1  ⚠ 1 ─────────────────┤",
-            "│ 03:58:48.805 info  device      │",
-            "│ 03:58:48.805 error cannot      │",
-            "└────────────────────────────────┘",
+            "┌────────────────────────────────────────┐",
+            "├ log  × 1  ⚠ 1 ─────────────────────────┤",
+            "│ 03:58:48.805  INFO device device=pads  │",
+            "│ 03:58:48.805 ERROR cannot device=pads  │",
+            "└────────────────────────────────────────┘",
         ]
     );
+}
+
+#[test]
+fn a_row_is_coloured_as_synth_log_colours_it() {
+    let mut log = Log::new(1, Severity::Info);
+    log.push(stamped(Severity::Warn, "bright"));
+    let row = &log_tail(&log, 1, &look(false))[0];
+    let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
+    let grey = Some(Color::from_crossterm(crossterm::style::Color::DarkGrey));
+    let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
+    assert_eq!(ink(0), ("03:58:48.805", grey));
+    assert_eq!(ink(2), (" WARN", yellow));
+    assert_eq!(ink(3), (" bright", None));
+    assert_eq!(ink(5), ("device=", grey));
+    assert_eq!(ink(6), ("pads", None));
 }
 
 #[test]
@@ -318,7 +334,8 @@ fn the_top_rows_fade_and_the_newest_never_does() {
     let rows = |truecolor| -> Vec<Style> {
         log_tail(&log, 3, &look(truecolor))
             .iter()
-            .map(|line| line.spans[2].style.patch(line.style))
+            // the message, which has no colour of its own
+            .map(|line| line.spans[3].style.patch(line.style))
             .collect()
     };
     let dim = rows(false);

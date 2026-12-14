@@ -16,16 +16,22 @@ fn events_queue_then_drop_and_count() {
     });
     let shown: Vec<_> = queue
         .drain()
-        .map(|event| (event.severity, event.text))
+        .map(|event| (event.severity, event.message, event.fields))
         .collect();
+    let field = |key: &str, value: &str| vec![(key.to_string(), value.to_string())];
     assert_eq!(
         shown,
         [
             (
                 Severity::Warn,
-                "midi device not found device=pads".to_string()
+                "midi device not found".to_string(),
+                field("device", "pads")
             ),
-            (Severity::Debug, "input.audio unread frames=512".to_string()),
+            (
+                Severity::Debug,
+                "input.audio unread".to_string(),
+                field("frames", "512")
+            ),
         ]
     );
     assert_eq!(queue.dropped(), 1);

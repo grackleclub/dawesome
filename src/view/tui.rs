@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::backend::CrosstermBackend;
+use ratatui::backend::{CrosstermBackend, FromCrossterm};
 use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
@@ -98,7 +98,8 @@ pub fn run(
     for (severity, text) in &session.diagnostics {
         log.push(Event {
             severity: *severity,
-            text: text.clone(),
+            message: text.clone(),
+            fields: Vec::new(),
             timestamp: timestamp.clone(),
         });
     }
@@ -951,7 +952,6 @@ fn log_title(log: &Log, look: &Look) -> Line<'static> {
 /// `rows` rows with the newest event at the bottom and the topmost rows
 /// faded.
 fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
-    let dim = Style::new().fg(Color::DarkGray);
     let rows = usize::from(rows);
     let shown = log.shown();
     let (blank, scrolled) = (
@@ -959,17 +959,23 @@ fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
         shown.len().saturating_sub(rows),
     );
     let events = shown.skip(scrolled).map(|event| {
-        let (label, style) = match event.severity {
-            Severity::Error => ("error", Style::new().fg(Color::Red)),
-            Severity::Warn => ("warn", Style::new().fg(Color::Yellow)),
-            Severity::Info => ("info", Style::new()),
-            Severity::Debug => ("debug", dim),
+        let pretty = super::log::Pretty {
+            time: super::log::clock(&event.timestamp),
+            level: super::log::level(event.severity),
+            message: &event.message,
+            fields: event
+                .fields
+                .iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect(),
         };
-        Line::from(vec![
-            Span::styled(format!("{} ", super::log::clock(&event.timestamp)), dim),
-            Span::styled(format!("{label:<5} "), style),
-            Span::raw(event.text.clone()),
-        ])
+        let spans = pretty.pieces(false).into_iter().map(|(text, ink)| {
+            let style = ink.map_or(Style::new(), |ink| {
+                Style::new().fg(Color::from_crossterm(ink))
+            });
+            Span::styled(text, style)
+        });
+        Line::from(spans.collect::<Vec<_>>())
     });
     let body = std::iter::repeat_n(Line::default(), blank).chain(events);
     // the newest row never fades

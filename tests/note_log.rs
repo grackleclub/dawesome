@@ -25,7 +25,13 @@ fn pane(shown: &str) -> Vec<(Severity, String)> {
     });
     queue
         .drain()
-        .map(|event| (event.severity, event.text))
+        .map(|event| {
+            let fields = event
+                .fields
+                .iter()
+                .map(|(key, value)| format!(" {key}={value}"));
+            (event.severity, event.message + &fields.collect::<String>())
+        })
         .collect()
 }
 

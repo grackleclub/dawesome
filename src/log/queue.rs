@@ -14,12 +14,14 @@ use tracing_subscriber::layer::Context;
 
 use crate::spec::Severity;
 
-/// One event as a view shows it: its level, its message then each field as
-/// `key=value`, and when it happened.
+/// One event as a view shows it: its level, message, fields, and when it
+/// happened.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub severity: Severity,
-    pub text: String,
+    pub message: String,
+    /// `key`, then the value as the JSON log writes it
+    pub fields: Vec<(String, String)>,
     /// RFC 3339, from the JSON log's own timer, so the two read alike
     pub timestamp: String,
 }
@@ -67,7 +69,8 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
         event.record(&mut text);
         let event = Event {
             severity: severity(*event.metadata().level()),
-            text: text.finish(),
+            message: text.message,
+            fields: text.fields,
             timestamp: timestamp(),
         };
         // disconnected once the view has gone; nothing is left to show it
@@ -98,23 +101,14 @@ fn severity(level: tracing::Level) -> Severity {
 #[derive(Default)]
 struct Text {
     message: String,
-    fields: String,
-}
-
-impl Text {
-    fn finish(mut self) -> String {
-        self.message.push_str(&self.fields);
-        self.message
-    }
+    fields: Vec<(String, String)>,
 }
 
 impl Visit for Text {
     fn record_str(&mut self, field: &Field, value: &str) {
         match field.name() {
             "message" => self.message.push_str(value),
-            name => {
-                let _ = write!(self.fields, " {name}={value}");
-            }
+            name => self.fields.push((name.to_string(), value.to_string())),
         }
     }
 
@@ -123,9 +117,7 @@ impl Visit for Text {
             "message" => {
                 let _ = write!(self.message, "{value:?}");
             }
-            name => {
-                let _ = write!(self.fields, " {name}={value:?}");
-            }
+            name => self.fields.push((name.to_string(), format!("{value:?}"))),
         }
     }
 }
