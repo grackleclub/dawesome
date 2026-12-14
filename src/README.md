@@ -16,6 +16,7 @@
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
 | [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session, rotated when full and pruned at start; the live log at `$XDG_RUNTIME_DIR/synth/log.sock`; following either for `log` |
 | [`release.rs`](./release.rs) | build identity for `--version` |
+| [`env.rs`](./env.rs) | every environment variable synth reads |
 
 ```mermaid
 flowchart LR

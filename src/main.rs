@@ -225,7 +225,10 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     }
     let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
     let config = script::config().ok().map(|config| config.log);
-    let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
+    let recorded = match (
+        args.log_level,
+        EnvFilter::try_from_env(synth::env::RUST_LOG),
+    ) {
         (Some(level), _) => EnvFilter::new(level.label()),
         (None, Ok(env)) => env,
         // a settings.lua that does not load records everything; the command
@@ -750,10 +753,10 @@ fn open_in_editor(path: &Path) -> anyhow::Result<()> {
         .map(|config| config.editor)
         .unwrap_or_default();
     let (command, source) = editor(
-        var("VISUAL"),
-        var("EDITOR"),
+        var(synth::env::VISUAL),
+        var(synth::env::EDITOR),
         setting,
-        var("TERM_PROGRAM"),
+        var(synth::env::TERM_PROGRAM),
         cfg!(windows),
     );
     let (program, args) = command.split_first().context("empty editor command")?;
@@ -781,8 +784,8 @@ enum EditorSource {
 impl EditorSource {
     fn reason(&self) -> &'static str {
         match self {
-            Self::Visual => "VISUAL",
-            Self::Editor => "EDITOR",
+            Self::Visual => synth::env::VISUAL,
+            Self::Editor => synth::env::EDITOR,
             Self::Setting => "editor in settings.lua",
             Self::VsCode => "TERM_PROGRAM=vscode",
             Self::Fallback => "VISUAL and EDITOR unset",

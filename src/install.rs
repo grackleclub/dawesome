@@ -18,13 +18,7 @@ pub(crate) const FILE: &str = "synth.exe";
 #[cfg(not(windows))]
 pub(crate) const FILE: &str = "synth";
 
-const XDG_BIN_HOME: &str = "XDG_BIN_HOME";
-const HOME: &str = "HOME";
-/// Windows' home, used when `HOME` is not set
-const USERPROFILE: &str = "USERPROFILE";
-const PATH: &str = "PATH";
-const SHELL: &str = "SHELL";
-const XDG_CONFIG_HOME: &str = "XDG_CONFIG_HOME";
+use crate::env::{HOME, PATH, SHELL, USERPROFILE, XDG_BIN_HOME, XDG_CONFIG_HOME};
 /// The XDG spec's user bin directory, under `$HOME`.
 const LOCAL_BIN: [&str; 2] = [".local", "bin"];
 

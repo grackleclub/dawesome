@@ -127,7 +127,8 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
 
 /// Escape codes only for a terminal, and never under `NO_COLOR`.
 fn color() -> bool {
-    std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty())
+    std::io::stderr().is_terminal()
+        && std::env::var_os(crate::env::NO_COLOR).is_none_or(|v| v.is_empty())
 }
 
 fn draw(shown: &Shown<'_>, color: bool) -> String {

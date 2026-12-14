@@ -75,7 +75,7 @@ fn long_fields_go_one_per_line() {
 #[test]
 fn colour_adds_escapes_around_the_same_text() {
     let coloured = line(&underrun(), true, WIDTH);
-    if std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) {
+    if std::env::var_os(crate::env::NO_COLOR).is_none_or(|v| v.is_empty()) {
         assert!(coloured.contains('\x1b'), "{coloured:?}");
     }
     assert!(coloured.contains("underrun"));

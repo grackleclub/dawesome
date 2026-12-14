@@ -44,8 +44,8 @@ pub enum GatingName {
 impl Environment {
     pub fn now(gating: Gating) -> Self {
         Self {
-            terminal: std::env::var("TERM").unwrap_or_default(),
-            tmux: std::env::var("TMUX").is_ok(),
+            terminal: std::env::var(crate::env::TERM).unwrap_or_default(),
+            tmux: std::env::var(crate::env::TMUX).is_ok(),
             key_release: matches!(gating, Gating::Held),
             gating: match gating {
                 Gating::Held => GatingName::Held,

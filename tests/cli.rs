@@ -26,10 +26,10 @@ fn version() {
             .arg(arg)
             // every command records to the log
             .env(
-                "XDG_STATE_HOME",
+                synth::env::XDG_STATE_HOME,
                 std::env::temp_dir().join("synth-cli-version"),
             )
-            .env_remove("SYNTH_HOME")
+            .env_remove(synth::env::SYNTH_HOME)
             .output()
             .expect("run synth");
         assert!(out.status.success(), "{arg}");
@@ -55,13 +55,13 @@ fn install_then_uninstall() {
         let out = output(
             Command::new(exe)
                 .args(args)
-                .env("XDG_BIN_HOME", &bin)
-                .env("HOME", &home)
-                .env("USERPROFILE", &home)
-                .env("XDG_CONFIG_HOME", home.join(".config"))
-                .env("XDG_STATE_HOME", home.join(".local/state"))
-                .env_remove("SYNTH_HOME")
-                .env("SHELL", "/bin/zsh"),
+                .env(synth::env::XDG_BIN_HOME, &bin)
+                .env(synth::env::HOME, &home)
+                .env(synth::env::USERPROFILE, &home)
+                .env(synth::env::XDG_CONFIG_HOME, home.join(".config"))
+                .env(synth::env::XDG_STATE_HOME, home.join(".local/state"))
+                .env_remove(synth::env::SYNTH_HOME)
+                .env(synth::env::SHELL, "/bin/zsh"),
         );
         assert!(
             out.status.success(),
@@ -137,16 +137,16 @@ fn uninstall_purge() {
             Command::new(&exe)
                 .args(args)
                 .stdin(std::process::Stdio::null())
-                .env("XDG_BIN_HOME", &bin)
-                .env("HOME", &home)
-                .env("USERPROFILE", &home)
-                .env("APPDATA", base("appdata"))
-                .env("XDG_CONFIG_HOME", base("config"))
-                .env("XDG_DATA_HOME", base("data"))
-                .env("XDG_STATE_HOME", base("state"))
-                .env("XDG_RUNTIME_DIR", base("runtime"))
-                .env("SYNTH_HOME", &moved)
-                .env("SHELL", "/bin/zsh"),
+                .env(synth::env::XDG_BIN_HOME, &bin)
+                .env(synth::env::HOME, &home)
+                .env(synth::env::USERPROFILE, &home)
+                .env(synth::env::APPDATA, base("appdata"))
+                .env(synth::env::XDG_CONFIG_HOME, base("config"))
+                .env(synth::env::XDG_DATA_HOME, base("data"))
+                .env(synth::env::XDG_STATE_HOME, base("state"))
+                .env(synth::env::XDG_RUNTIME_DIR, base("runtime"))
+                .env(synth::env::SYNTH_HOME, &moved)
+                .env(synth::env::SHELL, "/bin/zsh"),
         );
         assert!(
             out.status.success(),
@@ -204,20 +204,20 @@ fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
 fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String, String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_synth"));
     match custom {
-        Some(custom) => command.env("SYNTH_HOME", custom),
-        None => command.env_remove("SYNTH_HOME"),
+        Some(custom) => command.env(synth::env::SYNTH_HOME, custom),
+        None => command.env_remove(synth::env::SYNTH_HOME),
     };
     let out = command
         .args(args)
         .stdin(std::process::Stdio::null())
-        .env("HOME", home)
-        .env("APPDATA", home.join("appdata"))
-        .env("XDG_CONFIG_HOME", home.join("config"))
-        .env("XDG_DATA_HOME", home.join("data"))
-        .env("XDG_STATE_HOME", home.join("state"))
-        .env("XDG_RUNTIME_DIR", home.join("runtime"))
-        .env("VISUAL", "true")
-        .env_remove("RUST_LOG")
+        .env(synth::env::HOME, home)
+        .env(synth::env::APPDATA, home.join("appdata"))
+        .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
+        .env(synth::env::XDG_DATA_HOME, home.join("data"))
+        .env(synth::env::XDG_STATE_HOME, home.join("state"))
+        .env(synth::env::XDG_RUNTIME_DIR, home.join("runtime"))
+        .env(synth::env::VISUAL, "true")
+        .env_remove(synth::env::RUST_LOG)
         .output()
         .expect("run synth");
     (
@@ -370,12 +370,12 @@ fn checked(home: &std::path::Path, args: &[&str]) -> (String, String) {
     let _ = std::fs::remove_dir_all(&state);
     let out = Command::new(env!("CARGO_BIN_EXE_synth"))
         .args(args)
-        .env("HOME", home)
-        .env("XDG_CONFIG_HOME", home.join(".config"))
-        .env("XDG_DATA_HOME", home.join(".local/share"))
-        .env("XDG_STATE_HOME", &state)
-        .env_remove("SYNTH_HOME")
-        .env_remove("RUST_LOG")
+        .env(synth::env::HOME, home)
+        .env(synth::env::XDG_CONFIG_HOME, home.join(".config"))
+        .env(synth::env::XDG_DATA_HOME, home.join(".local/share"))
+        .env(synth::env::XDG_STATE_HOME, &state)
+        .env_remove(synth::env::SYNTH_HOME)
+        .env_remove(synth::env::RUST_LOG)
         .output()
         .expect("run synth");
     assert!(

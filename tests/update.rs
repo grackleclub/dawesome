@@ -37,10 +37,10 @@ fn update_replaces_itself() {
     let synth = |args: &[&str]| {
         Command::new(&exe)
             .args(args)
-            .env("XDG_CONFIG_HOME", dir.join("config"))
-            .env("XDG_DATA_HOME", dir.join("data"))
-            .env("XDG_STATE_HOME", dir.join("state"))
-            .env_remove("SYNTH_HOME")
+            .env(synth::env::XDG_CONFIG_HOME, dir.join("config"))
+            .env(synth::env::XDG_DATA_HOME, dir.join("data"))
+            .env(synth::env::XDG_STATE_HOME, dir.join("state"))
+            .env_remove(synth::env::SYNTH_HOME)
             .output()
             .expect("run synth")
     };

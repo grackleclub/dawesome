@@ -26,7 +26,6 @@ const ACCEPT_JSON: &str = "application/vnd.github+json";
 /// A token lifts the API's limit from 60 requests an hour per IP to 5,000.
 /// The variables are checked in `gh`'s own order, then `gh auth token` asked.
 /// It is sent to the API only, never with a download.
-const TOKEN_VARS: [&str; 2] = ["GH_TOKEN", "GITHUB_TOKEN"];
 const GH: &str = "gh";
 const UNAUTHORIZED: u16 = 401;
 const USER_AGENT: &str = concat!("synth/", env!("CARGO_PKG_VERSION"));
@@ -223,7 +222,9 @@ pub fn run(channel: &Channel, dry_run: bool) -> Result<Outcome, Error> {
 
 /// A GitHub token from the environment or `gh`, if there is one.
 fn token() -> Option<String> {
-    let from_env = TOKEN_VARS.iter().find_map(|var| env::var(var).ok());
+    let from_env = crate::env::GITHUB_TOKENS
+        .iter()
+        .find_map(|var| env::var(var).ok());
     let token = match from_env {
         Some(token) => token,
         None => {
@@ -246,7 +247,7 @@ fn releases() -> Result<Vec<Release>, Error> {
     if auth.is_none() {
         tracing::warn!(
             target: crate::log::CLI,
-            looked = format!("{} or `{GH} auth token`", TOKEN_VARS.join(" or ")),
+            looked = format!("{} or `{GH} auth token`", crate::env::GITHUB_TOKENS.join(" or ")),
             "no GitHub token; unauthenticated requests are limited to 60 an hour"
         );
     }

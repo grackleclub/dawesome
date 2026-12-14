@@ -62,14 +62,14 @@ fn absolute(value: &Option<OsString>) -> Option<PathBuf> {
 impl Dirs {
     fn current() -> Self {
         Self {
-            synth_home: env::var_os("SYNTH_HOME"),
-            xdg_config: env::var_os("XDG_CONFIG_HOME"),
-            xdg_data: env::var_os("XDG_DATA_HOME"),
-            xdg_state: env::var_os("XDG_STATE_HOME"),
-            xdg_runtime: env::var_os("XDG_RUNTIME_DIR"),
-            home: env::var_os("HOME"),
-            appdata: env::var_os("APPDATA"),
-            userprofile: env::var_os("USERPROFILE"),
+            synth_home: env::var_os(crate::env::SYNTH_HOME),
+            xdg_config: env::var_os(crate::env::XDG_CONFIG_HOME),
+            xdg_data: env::var_os(crate::env::XDG_DATA_HOME),
+            xdg_state: env::var_os(crate::env::XDG_STATE_HOME),
+            xdg_runtime: env::var_os(crate::env::XDG_RUNTIME_DIR),
+            home: env::var_os(crate::env::HOME),
+            appdata: env::var_os(crate::env::APPDATA),
+            userprofile: env::var_os(crate::env::USERPROFILE),
             windows: cfg!(windows),
         }
     }

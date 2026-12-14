@@ -84,6 +84,6 @@ fn vs_code_then_the_platform_follow_the_setting() {
 
 #[test]
 fn the_reason_names_where_the_editor_came_from() {
-    assert_eq!(EditorSource::Visual.reason(), "VISUAL");
+    assert_eq!(EditorSource::Visual.reason(), synth::env::VISUAL);
     assert_eq!(EditorSource::Fallback.reason(), "VISUAL and EDITOR unset");
 }

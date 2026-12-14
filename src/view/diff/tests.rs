@@ -29,7 +29,7 @@ fn changes_far_apart_are_separate_groups() {
 fn color_marks_each_kind_of_line() {
     let out = diff("a\n", "b\n", 0, true);
     // red, green and cyan, unless NO_COLOR is set where the test runs
-    if std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) {
+    if std::env::var_os(crate::env::NO_COLOR).is_none_or(|v| v.is_empty()) {
         assert!(out.contains("\u{1b}[38;5;9m- a"), "{out:?}");
         assert!(out.contains("\u{1b}[38;5;10m+ b"), "{out:?}");
         assert!(out.contains("\u{1b}[38;5;14m@@"), "{out:?}");
