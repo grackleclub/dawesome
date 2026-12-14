@@ -8,8 +8,9 @@ use std::time::Instant;
 
 use crate::spec::{Device, Event, MidiInput};
 
-/// Ports that echo what other clients send rather than a controller.
-const PASS_THROUGH: [&str; 1] = ["Midi Through"];
+/// Ports that echo what other clients send rather than a controller:
+/// ALSA's, then CoreMIDI's. Windows has none built in.
+const PASS_THROUGH: [&str; 3] = ["Midi Through", "IAC Driver", "Network Session"];
 
 const NOTE_OFF: u8 = 0x80;
 const NOTE_ON: u8 = 0x90;
@@ -64,14 +65,12 @@ impl Routes {
     }
 }
 
-/// Which of `names` `device` opens, by index: every port of the device,
-/// since some send notes on a port other than their first. ALSA's names
-/// carry client and port numbers, so a named device matches a port name
-/// holding it.
+/// Which of `names` `device` opens, by index. `auto` opens every port but
+/// pass-throughs, since port names group by device only on ALSA and a
+/// device may send notes on any of its ports.
 pub(crate) fn pick<S: AsRef<str>>(names: &[S], device: &Device) -> Vec<usize> {
-    let first = names.iter().find_map(|name| self::device(name.as_ref()));
     let wanted = |name: &str| match device {
-        Device::Auto => first.is_some() && self::device(name) == first,
+        Device::Auto => !pass_through(name),
         Device::Named(part) => name.contains(part.as_str()),
     };
     (0..names.len())
@@ -84,6 +83,8 @@ pub(crate) fn pick<S: AsRef<str>>(names: &[S], device: &Device) -> Vec<usize> {
 pub(crate) enum Status {
     /// playing from the device of this name
     Open(String),
+    /// `auto` playing from this many ports
+    Ports(usize),
     /// no port matched the device of this label
     NotFound(String),
     /// the MIDI system could not be read or the port opened
@@ -94,6 +95,7 @@ impl fmt::Display for Status {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Open(name) => write!(f, "midi {name}"),
+            Self::Ports(count) => write!(f, "midi {count} ports"),
             Self::NotFound(device) => write!(f, "midi: {device} not found"),
             Self::Failed(why) => write!(f, "midi: {why}"),
         }
@@ -201,13 +203,21 @@ impl Plan {
         let mut statuses: Vec<Status> = Vec::new();
         for (device, ports) in &self.devices {
             let status = match ports {
-                Ok(ports) => match ports.iter().find(|&&port| opened[port].is_ok()) {
-                    Some(&port) => {
-                        let name = &self.ports[port].name;
-                        Status::Open(self::device(name).unwrap_or_else(|| name.clone()))
+                Ok(ports) => {
+                    let open: Vec<usize> = ports
+                        .iter()
+                        .copied()
+                        .filter(|&port| opened[port].is_ok())
+                        .collect();
+                    match open.as_slice() {
+                        [] => Status::Failed(opened[ports[0]].clone().err().unwrap_or_default()),
+                        [_, _, ..] if *device == Device::Auto => Status::Ports(open.len()),
+                        [port, ..] => {
+                            let name = &self.ports[*port].name;
+                            Status::Open(self::device(name).unwrap_or_else(|| name.clone()))
+                        }
                     }
-                    None => Status::Failed(opened[ports[0]].clone().err().unwrap_or_default()),
-                },
+                }
                 Err(Status::NotFound(_)) if *device == Device::Auto => continue,
                 Err(status) => status.clone(),
             };
@@ -246,7 +256,7 @@ pub fn devices() -> Result<Vec<String>, String> {
 /// ALSA names a port `client:port client_id:port_id`; the ids change on
 /// every reconnect, so only the client is kept.
 fn device(name: &str) -> Option<String> {
-    if PASS_THROUGH.iter().any(|system| name.contains(system)) {
+    if pass_through(name) {
         return None;
     }
     let alsa = name.rsplit_once(' ').and_then(|(rest, ids)| {
@@ -260,6 +270,11 @@ fn device(name: &str) -> Option<String> {
     };
     let name = name.trim();
     (!name.is_empty()).then(|| name.to_string())
+}
+
+/// Whether the port `name` is a system pass-through.
+pub(crate) fn pass_through(name: &str) -> bool {
+    PASS_THROUGH.iter().any(|system| name.contains(system))
 }
 
 /// An open port; closed on drop.
