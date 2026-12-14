@@ -884,26 +884,19 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// How the log pane marks its counts and fades its oldest rows, fixed for
-/// a session.
+/// How the log pane marks its counts, fixed for a session.
 struct Look {
     /// the error snippets' marks
     marks: miette::ThemeCharacters,
-    /// the terminal draws 24-bit colour, so the fade can step
-    truecolor: bool,
 }
 
 impl Look {
     fn now() -> Self {
         Self {
             marks: miette::ThemeCharacters::unicode(),
-            truecolor: crossterm::style::available_color_count() == u16::MAX,
         }
     }
 }
-
-/// Greys the top rows fade through, topmost first.
-const FADE: [Color; 2] = [Color::Rgb(0x4e, 0x4e, 0x4e), Color::Rgb(0x7a, 0x7a, 0x7a)];
 
 /// The log section of the stats block, in `area`: a divider across
 /// `block`'s borders titled with the session's counts, then the tail.
@@ -923,7 +916,7 @@ fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Loo
     spans.push(Span::raw(line.vertical_left));
     frame.render_widget(Line::from(spans), divider);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
-    frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
+    frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
 }
 
 /// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then any events
@@ -949,9 +942,9 @@ fn log_title(log: &Log, look: &Look) -> Line<'static> {
     Line::from(title)
 }
 
-/// `rows` rows with the newest event at the bottom and the topmost rows
-/// faded.
-fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
+/// `rows` rows with the newest event at the bottom and the top row dimmed,
+/// its colours kept.
+fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
     let rows = usize::from(rows);
     let shown = log.shown();
     let (blank, scrolled) = (
@@ -979,22 +972,13 @@ fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
     });
     let body = std::iter::repeat_n(Line::default(), blank).chain(events);
     // the newest row never fades
-    let fading = if look.truecolor { FADE.len() } else { 1 }.min(rows.saturating_sub(1));
+    let fading = usize::from(rows > 1);
     body.enumerate()
         .map(|(row, line)| match row < fading {
-            false => line,
-            true if look.truecolor => faded(line, FADE[row]),
             true => line.patch_style(Modifier::DIM),
+            false => line,
         })
         .collect()
-}
-
-/// `line` drawn wholly in `grey`, its own colours dropped.
-fn faded(mut line: Line<'static>, grey: Color) -> Line<'static> {
-    for span in &mut line.spans {
-        span.style = span.style.fg(grey);
-    }
-    line
 }
 
 /// One labelled bar, turning yellow at `warn` and red at `danger`.
