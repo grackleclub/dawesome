@@ -34,10 +34,6 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
-    /// Opens or closes the log pane.
-    pub log: Vec<Key>,
-    /// Clears the log pane's errors and warnings.
-    pub dismiss: Vec<Key>,
     pub help: Vec<Key>,
     /// Asks before quitting.
     pub quit: Vec<Key>,

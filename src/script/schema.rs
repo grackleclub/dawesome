@@ -202,14 +202,11 @@ pub(super) const CONFIG_TUI: Schema = Schema {
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {
     what: "config.lua tui log",
     fields: &[
-        optional(field::SHOW, Ty::Boolean, Bound::Any),
         // the stats pane grows by this many rows, plus its header
         optional(field::ROWS, Ty::Integer, Bound::Between(1.0, 64.0)),
         // allocated when the TUI starts and drained every redraw; a full
         // queue loses the event, never the count
         optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
-        // ms; an hour
-        optional(field::FADE, Ty::Number, Bound::Between(0.0, 3_600_000.0)),
     ],
 };
 
@@ -286,8 +283,6 @@ pub(super) const KEYBOARD: Schema = Schema {
         field(field::STOP, Ty::Table, Bound::Any),
         // optional, so a keyboard table written before it still loads
         optional(field::SCOPE, Ty::Table, Bound::Any),
-        optional(field::LOG, Ty::Table, Bound::Any),
-        optional(field::DISMISS, Ty::Table, Bound::Any),
         // at least one of them is checked by keymap
         field(field::QUIT, Ty::Table, Bound::Any),
         field(field::QUIT_NOW, Ty::Table, Bound::Any),

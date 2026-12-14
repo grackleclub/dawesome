@@ -13,8 +13,6 @@ pub(crate) fn model() -> Model {
         octave_down: vec![],
         stop: vec![],
         scope: vec![Key::Tab],
-        log: vec![Key::Enter],
-        dismiss: vec![Key::Delete],
         help: vec![Key::Char('?')],
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
@@ -37,8 +35,6 @@ pub(crate) fn model() -> Model {
             pick: Pick::Mix,
         },
         streams: vec![2],
-        log: false,
-        dismissed: 0,
     }
 }
 
@@ -85,36 +81,6 @@ fn the_scope_key_moves_the_scope() {
     assert!(send(&mut model, tab).is_empty());
     assert_eq!(model.scope.pick, Pick::Channel(0));
     assert_eq!(model.glance().scope, model.scope);
-}
-
-fn named(key: Key) -> Msg {
-    Msg::Key(
-        Stroke {
-            key,
-            kind: Kind::Press,
-            ctrl: false,
-        },
-        read(),
-    )
-}
-
-#[test]
-fn the_log_key_opens_and_closes_the_pane() {
-    let mut model = model();
-    assert!(send(&mut model, named(Key::Enter)).is_empty());
-    assert!(model.glance().log);
-    send(&mut model, named(Key::Enter));
-    assert!(!model.glance().log);
-}
-
-#[test]
-fn dismiss_counts_only_while_the_pane_is_open() {
-    let mut model = model();
-    assert!(send(&mut model, named(Key::Delete)).is_empty());
-    assert_eq!(model.glance().dismissed, 0);
-    send(&mut model, named(Key::Enter));
-    send(&mut model, named(Key::Delete));
-    assert_eq!(model.glance().dismissed, 1);
 }
 
 #[test]

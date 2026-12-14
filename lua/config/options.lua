@@ -137,10 +137,8 @@ return {
 			{
 				"log",
 				{
-					{ "show", true, "boolean", "the log pane is open at start" },
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
-					{ "fade", 5000, "number", "ms info and debug stay; error and warn stay until dismissed" },
 				},
 				comment = "the stats pane's log: synth's events and the scene's diagnostics",
 			},

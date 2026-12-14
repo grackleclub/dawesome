@@ -12,10 +12,6 @@ struct KeyboardConfig {
     stop: Vec<String>,
     #[serde(default)]
     scope: Vec<String>,
-    #[serde(default)]
-    log: Vec<String>,
-    #[serde(default)]
-    dismiss: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     // ms, implied rather than spelled in the Lua name
@@ -94,8 +90,6 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
 
     // may be empty, like help
     let scope = bindings(config.scope, "scope")?;
-    let log = bindings(config.log, "log")?;
-    let dismiss = bindings(config.dismiss, "dismiss")?;
 
     let octave_up = bindings(config.layout.octave_up, "layout.octave_up")?;
     let octave_down = bindings(config.layout.octave_down, "layout.octave_down")?;
@@ -110,8 +104,6 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         ("layout.octave_down", &octave_down),
         ("stop", &stop),
         ("scope", &scope),
-        ("log", &log),
-        ("dismiss", &dismiss),
         ("layout.help", &help),
         ("quit", &quit),
         ("quit_now", &quit_now),
@@ -139,8 +131,6 @@ pub(super) fn keymap(lua: &mlua::Lua, table: &mlua::Table) -> Result<Keymap, Err
         octave_down,
         stop,
         scope,
-        log,
-        dismiss,
         help,
         quit,
         quit_now,

@@ -59,11 +59,6 @@ pub(crate) struct Model {
     pub(crate) scope: Selection,
     /// Each frame source's channel count, for moving `scope` through them.
     pub(crate) streams: Vec<usize>,
-    /// Whether the log pane is open.
-    pub(crate) log: bool,
-    /// Counts dismissals, so the view, which keeps the log, can tell a new
-    /// one from a glance it has already seen.
-    pub(crate) dismissed: u32,
 }
 
 impl Model {
@@ -106,16 +101,6 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
-                    Outcome::Log => {
-                        self.log = !self.log;
-                        ControlFlow::Continue(())
-                    }
-                    // only what can be seen is dismissed
-                    Outcome::Dismiss if self.log => {
-                        self.dismissed = self.dismissed.wrapping_add(1);
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::Dismiss => ControlFlow::Continue(()),
                     Outcome::Continue => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
@@ -139,8 +124,6 @@ impl Model {
             help: self.help,
             asking: self.asking,
             scope: self.scope,
-            log: self.log,
-            dismissed: self.dismissed,
         }
     }
 }
@@ -158,8 +141,6 @@ pub(crate) struct Glance {
     pub(crate) help: bool,
     pub(crate) asking: bool,
     pub(crate) scope: Selection,
-    pub(crate) log: bool,
-    pub(crate) dismissed: u32,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -459,8 +440,6 @@ impl Session {
                     asking: false,
                     scope: selection,
                     streams: channels,
-                    log: config.tui.log_show,
-                    dismissed: 0,
                 },
                 keys,
             ),

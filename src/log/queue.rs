@@ -6,7 +6,6 @@ use std::fmt::{self, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
-use std::time::Instant;
 
 use tracing::field::{Field, Visit};
 use tracing_subscriber::fmt::format::Writer;
@@ -21,7 +20,6 @@ use crate::spec::Severity;
 pub struct Event {
     pub severity: Severity,
     pub text: String,
-    pub at: Instant,
     /// RFC 3339, from the JSON log's own timer, so the two read alike
     pub timestamp: String,
 }
@@ -70,7 +68,6 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
         let event = Event {
             severity: severity(*event.metadata().level()),
             text: text.finish(),
-            at: Instant::now(),
             timestamp: timestamp(),
         };
         // disconnected once the view has gone; nothing is left to show it

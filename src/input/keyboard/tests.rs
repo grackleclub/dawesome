@@ -14,8 +14,6 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         octave_down: vec![],
         stop: vec![Key::Backspace],
         scope: vec![Key::Tab],
-        log: vec![],
-        dismiss: vec![],
         help: vec![],
         quit: vec![],
         quit_now: vec![Key::Ctrl('c')],

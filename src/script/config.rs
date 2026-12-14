@@ -664,10 +664,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_size: size,
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
-            log_show: pane.get(field::SHOW)?,
             log_rows: pane.get(field::ROWS)?,
             log_queue: pane.get(field::QUEUE)?,
-            log_fade: within(&pane, field::FADE)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,

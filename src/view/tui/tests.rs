@@ -205,8 +205,6 @@ fn help_lists_the_controls_and_no_notes() {
     assert!(text.contains("quit now      ctrl-c or ctrl-d"), "{text}");
     assert!(text.contains("octave down   —"), "{text}");
     assert!(text.contains("scope source  tab"), "{text}");
-    assert!(text.contains("log           enter"), "{text}");
-    assert!(text.contains("dismiss       delete"), "{text}");
     assert!(!text.contains("C4"), "{text}");
 }
 
@@ -247,43 +245,88 @@ fn the_status_line_says_which_midi_ports_play() {
     assert!(line.ends_with(" fps"), "{line}");
 }
 
-#[test]
-fn the_log_pane_reads_ok_with_nothing_to_report() {
-    let now = Instant::now();
-    let log = Log::new(4, Duration::from_secs(5), Severity::Info);
-    let lines: Vec<String> = log_lines(&log, now, 2)
-        .iter()
-        .map(Line::to_string)
-        .collect();
-    assert_eq!(lines, ["log", "ok"]);
+fn look(truecolor: bool) -> Look {
+    Look {
+        marks: miette::ThemeCharacters::unicode(),
+        truecolor,
+    }
+}
+
+/// `log` as the bottom of a stats block `width` wide, with `rows` rows.
+fn section(log: &Log, width: u16, rows: u16, truecolor: bool) -> String {
+    drawn(width, rows + 3, |frame| {
+        let block = frame.area();
+        frame.render_widget(pane(), block);
+        let inner = pane().inner(block);
+        log_section(frame, block, inner, log, &look(truecolor));
+    })
+}
+
+fn stamped(severity: Severity, text: &str) -> Event {
+    Event {
+        severity,
+        text: text.to_string(),
+        timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
+    }
 }
 
 #[test]
-fn the_log_pane_shows_its_newest_rows_and_counts_the_rest() {
-    let now = Instant::now();
-    let mut log = Log::new(4, Duration::from_secs(5), Severity::Info);
+fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
+    let log = Log::new(2, Severity::Info);
+    let text = section(&log, 24, 2, false);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        [
+            "┌──────────────────────┐",
+            "├ log  × 0  ⚠ 0 ───────┤",
+            "│                      │",
+            "│                      │",
+            "└──────────────────────┘",
+        ]
+    );
+}
+
+#[test]
+fn the_log_section_tails_its_newest_rows_under_the_counts() {
+    let mut log = Log::new(2, Severity::Info);
     for (severity, text) in [
         (Severity::Warn, "bright"),
         (Severity::Info, "device"),
         (Severity::Error, "cannot"),
     ] {
-        log.push(Event {
-            severity,
-            text: text.to_string(),
-            at: now,
-            timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
-        });
+        log.push(stamped(severity, text));
     }
-    let lines: Vec<String> = log_lines(&log, now, 2)
-        .iter()
-        .map(Line::to_string)
-        .collect();
+    let text = section(&log, 34, 2, false);
     assert_eq!(
-        lines,
+        text.lines().collect::<Vec<_>>(),
         [
-            "log  1 more",
-            "03:58:48.805 info  device",
-            "03:58:48.805 error cannot"
+            "┌────────────────────────────────┐",
+            "├ log  × 1  ⚠ 1 ─────────────────┤",
+            "│03:58:48.805 info  device       │",
+            "│03:58:48.805 error cannot       │",
+            "└────────────────────────────────┘",
         ]
     );
+}
+
+#[test]
+fn the_top_rows_fade_and_the_newest_never_does() {
+    let mut log = Log::new(3, Severity::Info);
+    for text in ["one", "two", "three"] {
+        log.push(stamped(Severity::Info, text));
+    }
+    let rows = |truecolor| -> Vec<Style> {
+        log_tail(&log, 3, &look(truecolor))
+            .iter()
+            .map(|line| line.spans[2].style.patch(line.style))
+            .collect()
+    };
+    let dim = rows(false);
+    assert!(dim[0].add_modifier.contains(Modifier::DIM));
+    assert_eq!(dim[1], Style::new());
+    assert_eq!(dim[2], Style::new());
+    let steps = rows(true);
+    assert_eq!(steps[0].fg, Some(FADE[0]));
+    assert_eq!(steps[1].fg, Some(FADE[1]));
+    assert_eq!(steps[2], Style::new());
 }

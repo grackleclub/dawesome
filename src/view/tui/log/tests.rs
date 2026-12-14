@@ -1,93 +1,63 @@
 use super::*;
 
-const FADE: Duration = Duration::from_secs(5);
-
-fn event(severity: Severity, text: &str, at: Instant) -> Event {
+fn event(severity: Severity, text: &str) -> Event {
     Event {
         severity,
         text: text.to_string(),
-        at,
         timestamp: String::new(),
     }
 }
 
-fn texts(log: &Log, now: Instant) -> Vec<&str> {
-    log.shown(now).map(|event| event.text.as_str()).collect()
+fn texts(log: &Log) -> Vec<&str> {
+    log.shown().map(|event| event.text.as_str()).collect()
 }
 
-/// One of each level, pushed at `at`.
-fn every_level(log: &mut Log, at: Instant) {
-    log.push(event(Severity::Error, "error", at));
-    log.push(event(Severity::Warn, "warn", at));
-    log.push(event(Severity::Info, "info", at));
-    log.push(event(Severity::Debug, "debug", at));
+fn every_level(log: &mut Log) {
+    log.push(event(Severity::Error, "error"));
+    log.push(event(Severity::Warn, "warn"));
+    log.push(event(Severity::Info, "info"));
+    log.push(event(Severity::Debug, "debug"));
 }
 
 #[test]
 fn info_and_above_show_without_verbose() {
-    let now = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Info);
-    every_level(&mut log, now);
-    assert_eq!(texts(&log, now), ["error", "warn", "info"]);
+    let mut log = Log::new(16, Severity::Info);
+    every_level(&mut log);
+    assert_eq!(texts(&log), ["error", "warn", "info"]);
 }
 
 #[test]
 fn verbose_adds_debug() {
-    let now = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Debug);
-    every_level(&mut log, now);
-    assert_eq!(texts(&log, now), ["error", "warn", "info", "debug"]);
+    let mut log = Log::new(16, Severity::Debug);
+    every_level(&mut log);
+    assert_eq!(texts(&log), ["error", "warn", "info", "debug"]);
 }
 
 #[test]
-fn info_and_debug_fade_while_error_and_warn_stay() {
-    let start = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Debug);
-    every_level(&mut log, start);
-    let almost = start + FADE - Duration::from_millis(1);
-    assert_eq!(texts(&log, almost), ["error", "warn", "info", "debug"]);
-    assert_eq!(texts(&log, start + FADE), ["error", "warn"]);
-    assert_eq!(texts(&log, start + FADE * 100), ["error", "warn"]);
+fn errors_and_warnings_scroll_off_like_the_rest() {
+    let mut log = Log::new(2, Severity::Debug);
+    every_level(&mut log);
+    assert_eq!(texts(&log), ["info", "debug"]);
 }
 
 #[test]
-fn dismiss_clears_error_and_warn_only() {
-    let now = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Info);
-    every_level(&mut log, now);
-    log.dismiss();
-    assert_eq!(texts(&log, now), ["info"]);
+fn counts_keep_what_scrolled_off() {
+    let mut log = Log::new(1, Severity::Info);
+    assert_eq!(log.counts(), (0, 0));
+    every_level(&mut log);
+    every_level(&mut log);
+    assert_eq!(texts(&log), ["info"]);
+    assert_eq!(log.counts(), (2, 2));
 }
 
 #[test]
-fn nothing_to_report_shows_nothing() {
-    let now = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Info);
-    assert_eq!(texts(&log, now), Vec::<&str>::new());
-    log.push(event(Severity::Debug, "debug", now));
-    assert_eq!(texts(&log, now), Vec::<&str>::new());
-}
-
-#[test]
-fn a_full_pane_pushes_out_its_oldest_and_counts_it() {
-    let now = Instant::now();
-    let mut log = Log::new(2, FADE, Severity::Info);
-    every_level(&mut log, now);
-    assert_eq!(texts(&log, now), ["warn", "info"]);
-    assert_eq!(log.lost(), 1);
-}
-
-#[test]
-fn drain_takes_the_queue_and_forgets_what_faded() {
+fn drain_keeps_what_shows_with_nothing_queued() {
     let (layer, mut queue) = crate::log::queue::queue(1);
     // the layer stays alive, so the queue reads as empty, not gone
     let _layer = layer;
-    let start = Instant::now();
-    let mut log = Log::new(16, FADE, Severity::Info);
-    log.push(event(Severity::Info, "info", start));
-    log.push(event(Severity::Warn, "warn", start));
-    log.drain(&mut queue, start + FADE);
-    assert_eq!(log.events.len(), 1);
-    assert_eq!(texts(&log, start + FADE), ["warn"]);
+    let mut log = Log::new(4, Severity::Info);
+    log.push(event(Severity::Info, "info"));
+    log.drain(&mut queue);
+    assert_eq!(texts(&log), ["info"]);
     assert_eq!(log.lost(), 0);
 }

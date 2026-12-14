@@ -138,10 +138,8 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.spectrum_size, 4096);
     assert_eq!(config.tui.spectrum_floor_db, -60.0);
     assert_eq!(config.tui.spectrum_height, 50.0);
-    assert!(config.tui.log_show);
     assert_eq!(config.tui.log_rows, 4);
     assert_eq!(config.tui.log_queue, 256);
-    assert_eq!(config.tui.log_fade, Duration::from_secs(5));
     assert_eq!(config.log.level, crate::spec::Severity::Debug);
     assert_eq!(config.log.age_hours, 24);
     assert_eq!(config.log.size_kb, 1024);
@@ -256,6 +254,12 @@ fn an_older_file_still_migrates() {
 fn trim_size_kb_moves_to_log_size() {
     let old = "return { version = '0.25.0', log = { trim_size_kb = 512 } }";
     assert_eq!(user(old).unwrap().log.size_kb, 512);
+}
+
+#[test]
+fn removed_log_pane_options_are_dropped() {
+    let old = "return { version = '0.28.0', tui = { log = { show = false, fade = 0, rows = 2 } } }";
+    assert_eq!(user(old).unwrap().tui.log_rows, 2);
 }
 
 #[test]
@@ -584,10 +588,6 @@ fn a_bad_value_is_named() {
         (
             "return { tui = { log = { rows = 0 } } }",
             "config.lua: tui.log.rows is 0; must be 1 to 64",
-        ),
-        (
-            "return { tui = { log = { fade = -1 } } }",
-            "config.lua: tui.log.fade is -1; must be 0 to 3600000",
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",

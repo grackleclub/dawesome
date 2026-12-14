@@ -195,8 +195,6 @@ keyboard.colemak = keyboard.grid({ template = keyboard.templates.colemak })
 ---@field layout? synth.Layout
 ---@field stop? string[] silence everything; must not be empty
 ---@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
----@field log? string[] open or close the log pane; may be empty
----@field dismiss? string[] clear the log pane's errors and warnings; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
@@ -217,8 +215,6 @@ defaults = {
 	layout = keyboard.qwerty,
 	stop = { "escape" }, -- silence everything; must not be empty
 	scope = { "tab" }, -- move the scope to the next channel, mix, or stream; may be empty
-	log = { "enter" }, -- open or close the log pane; may be empty
-	dismiss = { "backspace", "delete" }, -- clear the log pane's errors and warnings; may be empty
 	-- either may be empty, not both; "ctrl-c" names a key pressed with ctrl
 	quit = { "ctrl-q" }, -- quit after a y/n prompt
 	quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking

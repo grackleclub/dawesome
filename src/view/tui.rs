@@ -91,15 +91,14 @@ pub fn run(
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("  "),
+        look: Look::now(),
     };
-    let mut log = Log::new(config.log_queue, config.log_fade, least);
-    let now = Instant::now();
+    let mut log = Log::new(config.log_rows.into(), least);
     let timestamp = crate::log::queue::timestamp();
     for (severity, text) in &session.diagnostics {
         log.push(Event {
             severity: *severity,
             text: text.clone(),
-            at: now,
             timestamp: timestamp.clone(),
         });
     }
@@ -237,6 +236,7 @@ struct Still {
     notice: Option<&'static str>,
     /// which MIDI ports play, or why a device does not; empty without MIDI
     midi: String,
+    look: Look,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -282,7 +282,6 @@ fn drive(
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut last = Instant::now();
     let mut glance = still.glance;
-    let mut dismissed = glance.dismissed;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -304,12 +303,8 @@ fn drive(
         timing.drain(now);
         // before the log, which shows the warnings it raises
         faults.drain();
-        if glance.dismissed != dismissed {
-            dismissed = glance.dismissed;
-            log.dismiss();
-        }
         if let Some(queue) = &mut queue {
-            log.drain(queue, now);
+            log.drain(queue);
         }
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
@@ -344,8 +339,8 @@ fn drive(
             config,
             notice: still.notice,
             midi: &still.midi,
-            log: glance.log.then_some(&log),
-            now,
+            log: &log,
+            look: &still.look,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());
@@ -480,10 +475,8 @@ struct View<'a> {
     /// about the config, beside the key hints
     notice: Option<&'static str>,
     midi: &'a str,
-    /// `None` while the pane is closed
-    log: Option<&'a Log>,
-    /// when this frame was taken, which decides what has faded
-    now: Instant,
+    log: &'a Log,
+    look: &'a Look,
 }
 
 /// One latency row: a stage, its spread, and its budget.
@@ -612,7 +605,7 @@ fn draw(frame: &mut Frame, view: &View) {
         notice,
         midi,
         log,
-        now,
+        look,
     } = *view;
 
     let footer = [
@@ -628,7 +621,7 @@ fn draw(frame: &mut Frame, view: &View) {
     // stats is sized to exactly what it draws: the taller of the meters and
     // the latency table, and its own borders. input takes what is left, so
     // the graphs stay put while the window grows.
-    let log_rows = log.map_or(0, |_| config.log_rows + 1);
+    let log_rows = config.log_rows + 1;
     let [input_area, stats_area, footer_area] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(STATS_ROWS + log_rows + 2),
@@ -701,12 +694,7 @@ fn draw(frame: &mut Frame, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    if let Some(log) = log {
-        frame.render_widget(
-            Paragraph::new(log_lines(log, now, config.log_rows)),
-            log_area,
-        );
-    }
+    log_section(frame, stats_area, log_area, log, look);
     frame.render_widget(
         status(snap, fault, requested, fps, midi, config),
         status_area,
@@ -880,8 +868,6 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("scope source", keys(&keymap.scope)),
-        ("log", keys(&keymap.log)),
-        ("dismiss", keys(&keymap.dismiss)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -897,30 +883,81 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// The log pane: a header, then the newest `rows` events shown at `now`,
-/// oldest first, or ok when there are none.
-fn log_lines(log: &Log, now: Instant, rows: u16) -> Vec<Line<'static>> {
-    let dim = Style::new().fg(Color::DarkGray);
-    let mut header = vec![Span::styled("log", dim)];
-    let shown = log.shown(now).count();
-    let hidden = shown.saturating_sub(rows.into());
-    if hidden > 0 {
-        header.push(Span::styled(format!("  {hidden} more"), dim));
+/// How the log pane marks its counts and fades its oldest rows, fixed for
+/// a session.
+struct Look {
+    /// the error snippets' marks
+    marks: miette::ThemeCharacters,
+    /// the terminal draws 24-bit colour, so the fade can step
+    truecolor: bool,
+}
+
+impl Look {
+    fn now() -> Self {
+        Self {
+            marks: miette::ThemeCharacters::unicode(),
+            truecolor: crossterm::style::available_color_count() == u16::MAX,
+        }
     }
-    match log.lost() {
-        0 => {}
-        lost => header.push(Span::styled(
+}
+
+/// Greys the top rows fade through, topmost first.
+const FADE: [Color; 2] = [Color::Rgb(0x4e, 0x4e, 0x4e), Color::Rgb(0x7a, 0x7a, 0x7a)];
+
+/// The log section of the stats block, in `area`: a divider across
+/// `block`'s borders titled with the session's counts, then the tail.
+fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Look) {
+    let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
+    let divider = Rect {
+        x: block.x,
+        width: block.width,
+        ..divider
+    };
+    let line = ratatui::symbols::line::NORMAL;
+    let title = log_title(log, look);
+    let fill = usize::from(divider.width).saturating_sub(title.width() + 2);
+    let mut spans = vec![Span::raw(line.vertical_right)];
+    spans.extend(title.spans);
+    spans.push(Span::raw(line.horizontal.repeat(fill)));
+    spans.push(Span::raw(line.vertical_left));
+    frame.render_widget(Line::from(spans), divider);
+    frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
+}
+
+/// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then any events
+/// lost to a full queue.
+fn log_title(log: &Log, look: &Look) -> Line<'static> {
+    let count = |mark: &str, count: u64, color: Color| {
+        let color = if count == 0 { Color::Green } else { color };
+        Span::styled(format!("  {mark} {count}"), Style::new().fg(color))
+    };
+    let (errors, warnings) = log.counts();
+    let mut title = vec![
+        Span::raw(" log"),
+        count(&look.marks.error, errors, Color::Red),
+        count(&look.marks.warning, warnings, Color::Yellow),
+    ];
+    if let lost @ 1.. = log.lost() {
+        title.push(Span::styled(
             format!("  {lost} lost"),
             Style::new().fg(Color::Yellow),
-        )),
+        ));
     }
-    let mut lines = vec![Line::from(header)];
-    if shown == 0 {
-        lines.push(Line::styled("ok", Style::new().fg(Color::Green)));
-        return lines;
-    }
-    let events: Vec<_> = log.shown(now).skip(hidden).collect();
-    lines.extend(events.into_iter().map(|event| {
+    title.push(Span::raw(" "));
+    Line::from(title)
+}
+
+/// `rows` rows with the newest event at the bottom and the topmost rows
+/// faded.
+fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
+    let dim = Style::new().fg(Color::DarkGray);
+    let rows = usize::from(rows);
+    let shown = log.shown();
+    let (blank, scrolled) = (
+        rows.saturating_sub(shown.len()),
+        shown.len().saturating_sub(rows),
+    );
+    let events = shown.skip(scrolled).map(|event| {
         let (label, style) = match event.severity {
             Severity::Error => ("error", Style::new().fg(Color::Red)),
             Severity::Warn => ("warn", Style::new().fg(Color::Yellow)),
@@ -932,8 +969,25 @@ fn log_lines(log: &Log, now: Instant, rows: u16) -> Vec<Line<'static>> {
             Span::styled(format!("{label:<5} "), style),
             Span::raw(event.text.clone()),
         ])
-    }));
-    lines
+    });
+    let body = std::iter::repeat_n(Line::default(), blank).chain(events);
+    // the newest row never fades
+    let fading = if look.truecolor { FADE.len() } else { 1 }.min(rows.saturating_sub(1));
+    body.enumerate()
+        .map(|(row, line)| match row < fading {
+            false => line,
+            true if look.truecolor => faded(line, FADE[row]),
+            true => line.patch_style(Modifier::DIM),
+        })
+        .collect()
+}
+
+/// `line` drawn wholly in `grey`, its own colours dropped.
+fn faded(mut line: Line<'static>, grey: Color) -> Line<'static> {
+    for span in &mut line.spans {
+        span.style = span.style.fg(grey);
+    }
+    line
 }
 
 /// One labelled bar, turning yellow at `warn` and red at `danger`.
