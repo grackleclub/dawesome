@@ -1,11 +1,20 @@
 # custom
 
-Bootstrap for the custom folder. `synth custom` creates the directory with a subdirectory per kind, and writes a starter into each kind's folder, if empty (populated directories are skipped to persist user customizations): `instruments/lead.lua`, `patterns/lick.lua`, `effects/lowpass.lua`, `keyboards/qwerty.lua`, and `tunings/a440_12tet.lua`. A root with no scene gets the starter scene `lick.lua`.
+Bootstrap for the custom folder. `synth custom` creates a folder per kind and writes a starter into each empty one. A folder holding any Lua is left alone.
 
-A scene at the root plays by name:
+```
+instruments/lead.lua
+patterns/lick.lua
+effects/lowpass.lua
+keyboards/qwerty.lua
+tunings/a440_12tet.lua
+lick.lua                 # the starter scene, if the root has none
+```
+
+Play a scene at the root by name:
 
 ```sh
-synth play lick    # lick.lua here; a file of that name in the current folder wins
+synth play lick    # ./lick if it exists, else lick.lua here
 synth tui lick
 synth check lick
 ```
@@ -41,13 +50,22 @@ synth.sequence({ chain = { ii, V, I } })
 
 Reports label an instrument by its `name`, else its custom file, else its line.
 
-An input plays nothing until connected. `keys:connect(lead)` routes the keyboard's notes to `lead`, connecting twice layers two instruments, and a scene lists its inputs: `input = { keys }`. A scene with no `input` is played only by its sequences.
+An input plays nothing until connected:
+
+```lua
+local keys = synth.input.keyboard()
+keys:connect(lead)
+keys:connect(pad) -- both play
+return synth.scene({ input = { keys } })
+```
+
+A scene with no `input` plays only its sequences.
 
 ## synth.custom
 
-Every file here is a value: `instruments/bass.lua` is `synth.custom.instruments.bass`, run when a scene first reads it. A folder with an `init.lua` counts as a file. An unknown name is an error listing the existing names: `no instrument 'bas'; have bass`.
+Each file here is a value: `instruments/bass.lua` is `synth.custom.instruments.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas'; have bass`.
 
-`synth custom` writes editor definitions for these files, so `synth.custom.devices.` completes and a misspelled name is flagged. After adding a file, run it again; until then the editor flags the new name too.
+`synth custom` writes editor definitions for these files: `synth.custom.devices.` completes, and a misspelled name is flagged. A file added since shows as unknown until you run `synth custom` again.
 
 ```lua
 local bass = synth.custom.instruments.bass
@@ -66,11 +84,11 @@ synth.log.warn("no tuning for this key", { key = 61 })
 
 ## devices
 
-`synth custom` adds `devices/<slug>.lua` for each connected MIDI device without a file, and never touches an existing one. The slug is the device's name, lowercased, words joined by dashes.
+`synth custom` adds `devices/<slug>.lua` for each connected MIDI device without one, and never touches an existing file. `Arturia KeyStep 32` is `arturia-keystep-32`.
 
 ```sh
 synth custom          # adds devices/arturia-keystep-32.lua, then opens the folder
-synth custom --sync   # adds it without opening the folder; synth update runs this
+synth custom --sync   # adds it, opens nothing; synth update runs this
 synth custom --path   # prints the folder; writes nothing
 ```
 
@@ -118,4 +136,4 @@ stateDiagram-v2
 
 `synth custom` also writes this `README.md`, an `AGENTS.md` for coding agents, and a `globals.lua` that declares `synth` to lua-language-server, to the folder's root. They follow the same rules as the built-in copies, with their own `.base.sha256` beside them.
 
-`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions folder, `$XDG_DATA_HOME/synth/meta` (or `%APPDATA%\synth\meta`). With none, `synth custom` writes it; one that does not load the folder is changed only when you agree, otherwise the line to add is printed, as `synth config` does beside `config.lua`.
+`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions from `$XDG_DATA_HOME/synth/meta` (`%APPDATA%\synth\meta` on Windows). `synth custom` writes it when missing. An existing one without that folder changes only on a yes; otherwise the line to add is printed. `synth config` does the same beside `config.lua`.

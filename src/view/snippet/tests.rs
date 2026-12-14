@@ -79,3 +79,83 @@ fn an_error_draws_each_file_it_names() {
     assert!(drawn.contains("`lead` is made in"), "{drawn}");
     assert!(!drawn.contains("Advice:"), "{drawn}");
 }
+
+/// A scratch folder outside the working one, so files show relative to it.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("synth-snippet-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_raised_error_is_drawn_at_its_line_without_its_traceback() {
+    let dir = scratch("raise");
+    let scene = dir.join("lick.lua");
+    std::fs::write(
+        &scene,
+        "local x = 1\nerror(\"no pattern 'lick'; have example\")\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, None, 8).err().expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.starts_with("  × no pattern 'lick'; have example\n"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("╭─[lick.lua:2:1]"), "{drawn}");
+    assert!(drawn.contains("failed here"), "{drawn}");
+    assert!(!drawn.contains("runtime error"), "{drawn}");
+    assert!(!drawn.contains("stack traceback"), "{drawn}");
+}
+
+#[test]
+fn an_error_in_a_required_file_hangs_its_caller_beneath() {
+    let dir = scratch("required");
+    std::fs::write(
+        dir.join("helper.lua"),
+        "return function()\n\terror(\"boom\")\nend\n",
+    )
+    .unwrap();
+    let scene = dir.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local helper = require(\"helper\")\nhelper()\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, None, 8).err().expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(drawn.starts_with("  × boom\n"), "{drawn}");
+    assert!(drawn.contains("╭─[helper.lua:2:1]"), "{drawn}");
+    assert!(drawn.contains("called from scene.lua"), "{drawn}");
+    assert!(drawn.contains("╭─[scene.lua:2:1]"), "{drawn}");
+}
+
+#[test]
+fn a_file_deep_in_the_custom_folder_gets_its_snippet() {
+    let custom =
+        scratch("deep").join("a-custom-folder-whose-path-runs-well-past-sixty-bytes/custom");
+    let patterns = custom.join("patterns");
+    std::fs::create_dir_all(&patterns).unwrap();
+    assert!(patterns.display().to_string().len() > 60);
+    std::fs::write(
+        patterns.join("broken.lua"),
+        "local x = 1\nerror(\"broken pattern\")\n",
+    )
+    .unwrap();
+    let scene = scratch("deep-scene").join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local broken = synth.custom.patterns.broken\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, Some(&custom), 8)
+        .err()
+        .expect("raises");
+    let at = error.at().expect("placed");
+    assert_eq!(at.file, patterns.join("broken.lua").display().to_string());
+    let drawn = error_drawn(&error, false);
+    assert!(drawn.starts_with("  × broken pattern\n"), "{drawn}");
+    assert!(drawn.contains("broken.lua:2:1]"), "{drawn}");
+    assert!(drawn.contains("2 │ error(\"broken pattern\")"), "{drawn}");
+    assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+}

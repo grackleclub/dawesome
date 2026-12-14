@@ -6,7 +6,6 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::info;
-use tracing_subscriber::fmt::format::FmtSpan;
 
 use synth::input::Gating;
 use synth::session::Session;
@@ -205,13 +204,7 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
         true => live_log(&socket),
         false => Ok(None),
     };
-    let file = file.map(|file| {
-        tracing_subscriber::fmt::layer()
-            .json()
-            .with_writer(file.and(socket))
-            .with_span_events(FmtSpan::CLOSE)
-            .with_filter(recorded)
-    });
+    let file = file.map(|file| synth::log::layer(file.and(socket)).with_filter(recorded));
     let stderr = (!matches!(command, Commands::Tui { .. })).then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)

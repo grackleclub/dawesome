@@ -14,7 +14,7 @@ return {
 		},
 	},
 	{
-		"0.26.0",
+		"0.27.0",
 		{
 			{ move = "log.trim_size_kb", to = "log.size" },
 		},

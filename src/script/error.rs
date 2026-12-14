@@ -260,6 +260,15 @@ pub enum ErrorKind {
     /// Lua's own message already says what failed, so it is shown as is.
     #[error(transparent)]
     Lua(mlua::Error),
+
+    /// A Lua error raised in user Lua, such as by `error()`, placed at the
+    /// line Lua names. `traceback` holds the frames in user Lua other than
+    /// that line, innermost first.
+    #[error("{message}")]
+    Runtime {
+        message: String,
+        traceback: Vec<Frame>,
+    },
 }
 
 /// Why a scene failed to load, and where: [`Error::kind`] is what a
@@ -410,6 +419,22 @@ impl Error {
         self
     }
 
+    /// The error with each place named by a chunk name given back as the
+    /// path `path` maps it to.
+    pub(super) fn resolved(mut self, path: impl Fn(&str) -> Option<String>) -> Self {
+        let whole = |at: &mut At| {
+            if let Some(full) = path(&at.file) {
+                at.file = full;
+            }
+        };
+        self.at.iter_mut().for_each(whole);
+        self.made.iter_mut().flatten().for_each(whole);
+        if let ErrorKind::Runtime { traceback, .. } = &mut *self.kind {
+            traceback.iter_mut().for_each(|frame| whole(&mut frame.at));
+        }
+        self
+    }
+
     pub(super) fn io(action: &'static str, path: &std::path::Path, source: std::io::Error) -> Self {
         ErrorKind::Io {
             action,
@@ -511,6 +536,16 @@ impl Error {
             }
             kind if place.is_empty() => write!(f, "{kind}"),
             kind => write!(f, "{place}: {kind}"),
+        }?;
+        match &*self.kind {
+            ErrorKind::Runtime { traceback, .. } if placed && !traceback.is_empty() => {
+                write!(f, "\n{TRACEBACK}")?;
+                for frame in traceback {
+                    write!(f, "\n\t{}: {}", frame.at, frame.function)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
         }
     }
 }
@@ -542,8 +577,81 @@ impl From<mlua::Error> for Error {
                 return inner.clone();
             }
         }
-        ErrorKind::Lua(trimmed(error)).into()
+        let error = trimmed(error);
+        match runtime(&error) {
+            Some((at, message, traceback)) => {
+                let mut runtime: Error = ErrorKind::Runtime { message, traceback }.into();
+                runtime.at = Some(at);
+                runtime
+            }
+            None => ErrorKind::Lua(error).into(),
+        }
     }
+}
+
+/// One frame of a Lua traceback in user Lua.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Frame {
+    pub at: At,
+    /// as Lua names it, such as `in local 'check'` or `in main chunk`
+    pub function: String,
+}
+
+/// Where a runtime error was raised, its message, and the rest of its
+/// traceback, when Lua's text names a line.
+fn runtime(error: &mlua::Error) -> Option<(At, String, Vec<Frame>)> {
+    let (text, outer) = match error {
+        mlua::Error::RuntimeError(text) => (text.as_str(), ""),
+        mlua::Error::CallbackError { traceback, cause } => match &**cause {
+            mlua::Error::RuntimeError(text) => (text.as_str(), traceback.as_str()),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let (head, frames) = match text.split_once(TRACEBACK) {
+        Some((head, frames)) => (head.trim_end(), frames),
+        None => (text, ""),
+    };
+    let (at, message) = placed(head)?;
+    let traceback = frames
+        .lines()
+        .chain(outer.lines())
+        .filter_map(frame)
+        .filter(|frame| frame.at != at)
+        .collect();
+    Some((at, message.to_string(), traceback))
+}
+
+/// `file:line: message` split at the first `:line: `.
+fn placed(text: &str) -> Option<(At, &str)> {
+    for (colon, _) in text.match_indices(':') {
+        let rest = &text[colon + 1..];
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        if digits == 0 {
+            continue;
+        }
+        if let Some(message) = rest[digits..].strip_prefix(": ") {
+            let line = rest[..digits].parse().ok()?;
+            let file = text[..colon].to_string();
+            return Some((
+                At {
+                    file,
+                    line: Some(line),
+                },
+                message,
+            ));
+        }
+    }
+    None
+}
+
+/// `\tfile:line: in main chunk` as a frame.
+fn frame(line: &str) -> Option<Frame> {
+    let (at, function) = placed(line.trim_start())?;
+    Some(Frame {
+        at,
+        function: function.to_string(),
+    })
 }
 
 /// `error` with its traceback cut to frames in user Lua: a frame in C or
