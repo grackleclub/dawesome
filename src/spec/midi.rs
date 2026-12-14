@@ -1,7 +1,7 @@
 /// A MIDI input's device: auto, or one by name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Device {
-    /// the first device that is not a system pass-through
+    /// every port that is not a system pass-through
     Auto,
     /// the device that reports this name
     Named(String),
