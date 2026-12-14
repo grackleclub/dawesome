@@ -93,19 +93,17 @@ enum Commands {
     /// Play live from the keyboard; without a path, the default scene; a
     /// name with no file is a scene at the custom folder's root
     Tui { path: Option<PathBuf> },
-    /// Open the custom folder, settings.lua, or a scene in your editor,
-    /// first readying the folder: settings.lua, the built-in copies, and a
-    /// device file per newly connected MIDI device
+    /// Open the custom folder, settings.lua, or a scene in your editor;
+    /// first writes what is missing: starters, settings.lua, built-in
+    /// copies, device files
     Edit {
-        /// `settings` for settings.lua, offering to add newer options to an
-        /// out-of-date one; else a scene, by name as play and tui take it
+        /// `settings`, or a scene; none opens the folder
         name: Option<PathBuf>,
-        /// print the folder's or the named file's path instead, for editors
-        /// that cannot open one
+        /// print the path instead of opening it
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// bring the built-in copies and device files up to date, asking
-        /// about edited copies, without opening anything; `update` runs this
+        /// update built-in copies and device files, open nothing;
+        /// `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
         /// add newer options to an out-of-date settings.lua without asking
@@ -120,9 +118,8 @@ enum Commands {
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove synth's data, state, and runtime folders, the custom
-        /// folder with settings.lua wherever SYNTH_HOME puts it, the log, the
-        /// live log, and the config folder older releases wrote.
+        /// also remove synth's folders: data, state, runtime, the custom
+        /// folder (even under SYNTH_HOME), and the old config folder.
         /// Asks first; declined, it asks whether to remove the binary alone
         #[arg(long)]
         purge: bool,

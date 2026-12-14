@@ -16,7 +16,7 @@ return {
 		"editor",
 		"",
 		"string",
-		'command synth edit opens files with when VISUAL and EDITOR are unset ("": code --wait in VS Code, notepad on Windows, else vi)',
+		'editor after VISUAL and EDITOR ("": code --wait in VS Code, notepad on Windows, else vi)',
 	},
 	{
 		"input",

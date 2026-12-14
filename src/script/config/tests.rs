@@ -352,7 +352,7 @@ fn a_rebuilt_file_writes_values_in_place() {
 fn a_rebuilt_editor_is_uncommented() {
     let rebuilt = rebuilt("return { editor = 'my \"editor\"' }");
     assert!(
-        rebuilt.contains("\teditor = \"my \\\"editor\\\"\", -- command"),
+        rebuilt.contains("\teditor = \"my \\\"editor\\\"\", -- editor after"),
         "{rebuilt}"
     );
     assert!(!rebuilt.contains("-- editor ="), "{rebuilt}");
@@ -462,7 +462,7 @@ fn the_template_names_no_folder() {
     let written = template().unwrap();
     assert!(!written.contains("custom_dir"), "{written}");
     assert!(
-        written.contains("\t-- editor = \"\", -- command"),
+        written.contains("\t-- editor = \"\", -- editor after"),
         "{written}"
     );
 }

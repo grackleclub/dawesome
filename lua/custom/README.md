@@ -9,7 +9,7 @@ effects/lowpass.lua
 keyboards/qwerty.lua
 tunings/a440_12tet.lua
 lick.lua                 # the starter scene, if the root has none
-settings.lua             # settings for this machine, every option at its default
+settings.lua             # this machine's settings
 ```
 
 Play a scene at the root by name:
@@ -29,24 +29,24 @@ synth check lick
 | [`tunings/`](./tunings) | MIDI note to Hz |
 | [`patterns/`](./patterns) | steps for a sequence |
 
-This folder is `$XDG_DATA_HOME/synth/custom` (`%APPDATA%\synth\custom` on Windows) unless `SYNTH_HOME` names another.
+This folder is `$XDG_DATA_HOME/synth/custom` (`%APPDATA%\synth\custom` on Windows). Set `SYNTH_HOME` to move it.
 
 ## edit
 
 ```sh
-synth edit            # opens this folder
-synth edit settings   # opens settings.lua, offering to add newer options to an old one
-synth edit lick       # opens a scene, found as play finds it
-synth edit --path     # prints the folder, or with a name the file; writes nothing
+synth edit            # this folder
+synth edit settings   # settings.lua
+synth edit lick       # lick.lua
+synth edit --path     # print the path instead of opening it
 ```
 
-`settings.lua` holds the settings for this machine, read at start; uncomment a line to change it. `settings` is a reserved name, never a scene.
+`settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.
 
-`synth edit` opens with `$VISUAL`, else `$EDITOR`, else `editor` in `settings.lua`, else `code --wait` in VS Code's terminal, else `notepad` on Windows, else `vi`, and says which.
+Editor, first found: `$VISUAL`, `$EDITOR`, `editor` in `settings.lua`, `code --wait` in VS Code, `notepad` on Windows, `vi`.
 
 ## synth
 
-Every file synth runs, scenes, `settings.lua`, and the files here, sees `synth` as a global, as Neovim's Lua sees `vim`; no file requires it. Every other global is strict: reading a name nothing defined is an error at its line, and assigning one is an error that says to use `local`.
+Every file synth runs, scenes, `settings.lua`, and the files here, sees `synth` as a global; no file requires it. Every other global is strict: reading a name nothing defined is an error at its line, and assigning one is an error that says to use `local`.
 
 A scene file returns `synth.scene({…})`: tempo, sequences (`play`), `input`, `tuning`, and `filter`.
 
@@ -156,4 +156,4 @@ stateDiagram-v2
 
 `synth edit` also writes this `README.md`, an `AGENTS.md` for coding agents, and a `globals.lua` that declares `synth` to lua-language-server, to the folder's root. They follow the same rules as the built-in copies, with their own `.base.sha256` beside them.
 
-`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions from `$XDG_DATA_HOME/synth/meta` (`%APPDATA%\synth\meta` on Windows). `synth edit` writes it when missing. An existing one without that folder changes only on a yes; otherwise the line to add is printed. The definitions cover `settings.lua` too.
+`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions from `$XDG_DATA_HOME/synth/meta` (`%APPDATA%\synth\meta` on Windows). `synth edit` writes it when missing. An existing one without that folder changes only on a yes; otherwise the line to add is printed.
