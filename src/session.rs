@@ -68,7 +68,8 @@ pub(crate) struct Model {
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) scroll: Scroll,
-    /// whether the pointer is over the log
+    /// whether the log has focus: from the start, then while the pointer
+    /// is over it
     pub(crate) over_log: bool,
 }
 
@@ -508,7 +509,7 @@ impl Session {
                     streams: channels,
                     page: config.tui.log_rows.into(),
                     scroll: Scroll::default(),
-                    over_log: false,
+                    over_log: true,
                 },
                 keys,
             ),

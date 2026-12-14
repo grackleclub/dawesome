@@ -43,7 +43,7 @@ pub(crate) fn model() -> Model {
         streams: vec![2],
         page: 4,
         scroll: Scroll::default(),
-        over_log: false,
+        over_log: true,
     }
 }
 
@@ -367,6 +367,7 @@ fn named(key: Key) -> Msg {
 #[test]
 fn scroll_keys_move_the_log_only_with_the_pointer_over_it() {
     let mut model = model();
+    send(&mut model, Msg::Pointer(false));
     send(&mut model, named(Key::Up));
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll, Scroll::default());
@@ -402,4 +403,11 @@ fn a_jump_to_an_end_restarts_the_lines_after_it() {
     send(&mut model, named(Key::End));
     let scroll = model.glance().scroll;
     assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
+}
+
+#[test]
+fn the_log_has_focus_from_the_start() {
+    let mut model = model();
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll.lines, 4);
 }

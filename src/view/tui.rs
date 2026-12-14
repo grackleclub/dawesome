@@ -245,7 +245,9 @@ fn read(
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
     let mut pointer = None;
-    let mut over = false;
+    // the log, the only scrollable window, has focus until the pointer
+    // goes elsewhere
+    let mut over = true;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -279,7 +281,7 @@ fn read(
             };
             // checked at each key, since a redraw can move the log under a
             // pointer that stayed put
-            let now = pointer.is_some_and(|(column, row)| log_at.contains(column, row));
+            let now = pointer.map_or(over, |(column, row)| log_at.contains(column, row));
             if now != over {
                 over = now;
                 let _ = input.update(Msg::Pointer(over));

@@ -416,7 +416,7 @@ fn scroll_keys_act_on_the_log_only_under_the_pointer() {
     log_at.set(Rect::new(0, 20, 40, 5));
     let up = Read::Key(KeyEvent::from(KeyCode::Up));
     let at = |row| Read::Pointer { column: 10, row };
-    let script = Script(vec![Ok(vec![up, at(22), up, up, at(3), up])]);
+    let script = Script(vec![Ok(vec![at(3), up, at(22), up, up, at(3), up])]);
     let (_, lines) = scrolled(script, &log_at);
     assert_eq!(lines, 2);
 }
@@ -444,4 +444,13 @@ fn a_jump_is_taken_before_the_lines_after_it() {
     assert_eq!(log.newer(), 1);
     scroll_log(&mut log, &end, &Scroll { lines: 3, ..end });
     assert_eq!(log.newer(), 3);
+}
+
+#[test]
+fn scroll_keys_page_the_log_before_any_mouse_event() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
+    let (_, lines) = scrolled(Script(vec![Ok(vec![page, page])]), &log_at);
+    assert_eq!(lines, 8);
 }
