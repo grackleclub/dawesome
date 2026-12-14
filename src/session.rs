@@ -392,8 +392,10 @@ impl Session {
         let mut connections = Vec::new();
         let mut opened = Vec::new();
         for (port, mut ring) in plan.ports.iter().cloned().zip(rings) {
+            let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
+                tracing::info!(port = name, "input.midi");
                 connections.push(connection);
             }));
         }

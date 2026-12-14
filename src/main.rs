@@ -365,6 +365,7 @@ fn run() -> anyhow::Result<ExitCode> {
                 .unwrap_or_default();
             let doctor = report::Doctor {
                 environment,
+                midi: report::Midi::now(),
                 config: report::ConfigReport::new(config_path.as_deref(), &config),
                 builtins,
             };

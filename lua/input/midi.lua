@@ -24,8 +24,8 @@ local device = setmetatable({}, {
 	end,
 })
 
--- The first device that is not a system pass-through such as Linux's
--- `Midi Through`.
+-- Every port that is not a system pass-through, such as Linux's
+-- `Midi Through` or macOS's `IAC Driver`.
 ---@type synth.Device
 device.auto = setmetatable({}, { kind = "device", at = "built in", constant = "synth.input.midi.device.auto" })
 

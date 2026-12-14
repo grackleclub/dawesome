@@ -178,3 +178,25 @@ fn auto_skips_a_pass_through_for_the_virtual_port() {
     port.send(&[0x90, 64, 90]);
     assert_eq!(next(&events), on(64, 90));
 }
+
+#[test]
+#[ignore = "makes a virtual MIDI port; mise run test:midi"]
+fn auto_plays_from_every_port() {
+    let name = unique("every");
+    let mut first = virtual_port(&format!("{name} 1"));
+    let mut second = virtual_port(&format!("{name} 2"));
+    // other controllers and test runs' ports would be opened too
+    let names: Vec<String> = names()
+        .unwrap()
+        .into_iter()
+        .filter(|listed| listed == &first.name || listed == &second.name)
+        .collect();
+    let plan = Plan::new(Ok(names), &scene_midi("auto", ""));
+    assert_eq!(plan.statuses(&[Ok(()), Ok(())]), [Status::Ports(2)]);
+    let (_connections, events) = play(plan);
+
+    second.send(&[0x90, 64, 90]);
+    assert_eq!(next(&events), on(64, 90));
+    first.send(&[0x90, 60, 80]);
+    assert_eq!(next(&events), on(60, 80));
+}

@@ -124,7 +124,40 @@ fn a_name_picks_every_port_holding_it() {
     assert_eq!(pick(&names, &named("Launchkey Mini")), [1, 2]);
     assert_eq!(pick(&names, &named("MIDI 2")), [2]);
     assert!(pick(&names, &named("Keystep")).is_empty());
-    assert_eq!(pick(&names, &Device::Auto), [1, 2]);
+    assert_eq!(pick(&names, &Device::Auto), [1, 2, 3]);
+}
+
+/// Ports as CoreMIDI lists them: no client prefix or ids.
+const MACOS: [&str; 5] = [
+    "IAC Driver Bus 1",
+    "Network Session 1",
+    "MIDI IN",
+    "KeyStep 32",
+    "minilogue SOUND",
+];
+
+#[test]
+fn auto_opens_every_port_but_pass_throughs_on_macos() {
+    assert_eq!(pick(&MACOS, &Device::Auto), [2, 3, 4]);
+    assert!(pick(&MACOS[..2], &Device::Auto).is_empty());
+    assert_eq!(pick(&MACOS, &named("KeyStep")), [3]);
+    assert_eq!(pick(&MACOS, &named("IAC")), [0]);
+}
+
+#[test]
+fn auto_names_how_many_ports_it_listens_on() {
+    let names = Ok(MACOS.iter().map(ToString::to_string).collect());
+    let plan = Plan::new(names, &[input(Device::Auto, None, &[0])]);
+    assert_eq!(plan.ports.len(), 3);
+    assert_eq!(
+        plan.statuses(&[Ok(()), Err("busy".to_string()), Ok(())]),
+        vec![Status::Ports(2)]
+    );
+    assert_eq!(Status::Ports(2).to_string(), "midi 2 ports");
+    assert_eq!(
+        plan.statuses(&[Err("busy".to_string()), Ok(()), Err("busy".to_string())]),
+        vec![Status::Open("KeyStep 32".to_string())]
+    );
 }
 
 fn names() -> Result<Vec<String>, String> {
@@ -226,7 +259,10 @@ fn minilogue() -> Result<Vec<String>, String> {
 
 #[test]
 fn a_device_opens_every_port_it_has() {
-    for device in [Device::Auto, named("minilogue")] {
+    for (device, status) in [
+        (Device::Auto, Status::Ports(2)),
+        (named("minilogue"), Status::Open("minilogue".to_string())),
+    ] {
         let plan = Plan::new(minilogue(), &[input(device.clone(), None, &[0])]);
         let ports: Vec<&str> = plan.ports.iter().map(|port| port.name.as_str()).collect();
         assert_eq!(
@@ -245,9 +281,6 @@ fn a_device_opens_every_port_it_has() {
                 velocity: 100,
             }]
         );
-        assert_eq!(
-            plan.statuses(&[Ok(()), Ok(())]),
-            vec![Status::Open("minilogue".to_string())]
-        );
+        assert_eq!(plan.statuses(&[Ok(()), Ok(())]), vec![status]);
     }
 }

@@ -76,7 +76,7 @@
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `synth.rest` | a step that starts no note |
 | input | `synth.input.*` | input `:connect`ed to instruments |
-| device | `synth.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: first non-passthrough) |
+| device | `synth.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: every non-passthrough port) |
 | channel | `1` - `16` | the MIDI channel an input reads from (omitted: all) |
 | connect | `keys:connect(lead)` | connection through which an audio signal travels |
 | voice | | one slot that can sound one note at a time |
