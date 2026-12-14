@@ -1,5 +1,6 @@
-// alone in its binary: tracing caches each callsite's interest process-wide,
-// so a test on another thread can leave these events unwanted
+// This test has a file to itself so it runs as its own program: tracing
+// remembers per program whether anyone listens to each log line, and
+// another test's logging setup could make it skip the events checked here.
 use synth::spec::{Event, Severity};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::{EnvFilter, Layer};
