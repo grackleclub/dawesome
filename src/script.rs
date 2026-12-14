@@ -288,6 +288,7 @@ mod field {
     pub(super) const STOP: &str = "stop";
     pub(super) const QUIT: &str = "quit";
     pub(super) const QUIT_NOW: &str = "quit_now";
+    pub(super) const DISMISS: &str = "dismiss";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";
@@ -349,6 +350,9 @@ mod field {
     pub(super) const SPECTRUM: &str = "spectrum";
     pub(super) const SIZE: &str = "size";
     pub(super) const HEIGHT: &str = "height";
+    pub(super) const SHOW: &str = "show";
+    pub(super) const ROWS: &str = "rows";
+    pub(super) const FADE: &str = "fade";
     pub(super) const WINDOW: &str = "window";
     pub(super) const RECORDS: &str = "records";
     pub(super) const FLOOR: &str = "floor";

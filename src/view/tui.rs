@@ -20,11 +20,13 @@ use ratatui::{Frame, Terminal};
 
 use crate::audio::{Fault, Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
+use crate::log::queue::{Event, Queue};
 use crate::session::{
     Glance, Input, Latency, Msg, Session, Sources, Split, Spread, Timing, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, StreamName, TuiConfig};
+use crate::spec::{Budget, Freqs, Key, Keymap, Severity, StreamName, TuiConfig};
 
+use self::log::Log;
 use super::fft::Transform;
 use super::meter::{self, Activity, Meter};
 use super::scope::{Oscilloscope, Scope};
@@ -54,11 +56,14 @@ const GLANCES: usize = 4;
 const KEYS: usize = 64;
 
 /// Draw `session` and feed it keys until the player quits. `notice` is a
-/// line about the config, shown in the footer.
+/// line about the config, shown in the footer. The log pane shows the
+/// scene's diagnostics and what `queue` carries, from `least` up.
 pub fn run(
     session: &mut Session,
     config: &TuiConfig,
     notice: Option<&'static str>,
+    queue: Option<Queue>,
+    least: Severity,
 ) -> anyhow::Result<()> {
     crate::terminal::require()?;
     let gating = session.model().keyboard.gating();
@@ -87,6 +92,15 @@ pub fn run(
             .collect::<Vec<_>>()
             .join("  "),
     };
+    let mut log = Log::new(config.log_queue, config.log_fade, least);
+    let now = Instant::now();
+    for (severity, text) in &session.diagnostics {
+        log.push(Event {
+            severity: *severity,
+            text: text.clone(),
+            at: now,
+        });
+    }
     let Split {
         input,
         timing,
@@ -99,6 +113,8 @@ pub fn run(
         timing,
         faults,
         sources,
+        log,
+        queue,
     };
 
     // a ring rather than a lock on the keyboard: a push never waits, so a
@@ -228,6 +244,9 @@ struct Lent<'a> {
     timing: &'a mut Timing,
     faults: &'a mut Faults,
     sources: &'a mut Sources,
+    log: Log,
+    /// `None` when nothing feeds the log pane but the scene
+    queue: Option<Queue>,
 }
 
 /// Redraw every `poll`, and at once when the input thread reports a change,
@@ -244,6 +263,8 @@ fn drive(
         timing,
         faults,
         sources,
+        mut log,
+        mut queue,
     } = lent;
     // ballistics are the view's, not the device's: the callback has no
     // business knowing the frame rate a bar falls at
@@ -259,6 +280,7 @@ fn drive(
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut last = Instant::now();
     let mut glance = still.glance;
+    let mut dismissed = glance.dismissed;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -278,7 +300,15 @@ fn drive(
         // spread sorts each window, so it is taken before the draw it
         // would otherwise be counted in
         timing.drain(now);
+        // before the log, which shows the warnings it raises
         faults.drain();
+        if glance.dismissed != dismissed {
+            dismissed = glance.dismissed;
+            log.dismiss();
+        }
+        if let Some(queue) = &mut queue {
+            log.drain(queue, now);
+        }
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
@@ -312,6 +342,8 @@ fn drive(
             config,
             notice: still.notice,
             midi: &still.midi,
+            log: glance.log.then_some(&log),
+            now,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());
@@ -430,6 +462,10 @@ struct View<'a> {
     /// about the config, beside the key hints
     notice: Option<&'static str>,
     midi: &'a str,
+    /// `None` while the pane is closed
+    log: Option<&'a Log>,
+    /// when this frame was taken, which decides what has faded
+    now: Instant,
 }
 
 /// One latency row: a stage, its spread, and its budget.
@@ -557,6 +593,8 @@ fn draw(frame: &mut Frame, view: &View) {
         config,
         notice,
         midi,
+        log,
+        now,
     } = *view;
 
     let footer = [
@@ -572,9 +610,10 @@ fn draw(frame: &mut Frame, view: &View) {
     // stats is sized to exactly what it draws: the taller of the meters and
     // the latency table, and its own borders. input takes what is left, so
     // the graphs stay put while the window grows.
+    let log_rows = log.map_or(0, |_| config.log_rows + 1);
     let [input_area, stats_area, footer_area] = Layout::vertical([
         Constraint::Min(0),
-        Constraint::Length(STATS_ROWS + 2),
+        Constraint::Length(STATS_ROWS + log_rows + 2),
         Constraint::Length(3),
     ])
     .spacing(Spacing::Overlap(1))
@@ -628,7 +667,7 @@ fn draw(frame: &mut Frame, view: &View) {
     // latency, then graph, then input.audio, then output.audio, then cpu,
     // then status at the very bottom: region order is what stacks them, not
     // the order the widgets are rendered in
-    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area] =
+    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area, log_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
             Constraint::Length(SPARK_ROWS),
@@ -636,6 +675,7 @@ fn draw(frame: &mut Frame, view: &View) {
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
+            Constraint::Length(log_rows),
         ])
         .areas(stats_inner);
     let scale = Scale {
@@ -643,6 +683,12 @@ fn draw(frame: &mut Frame, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
+    if let Some(log) = log {
+        frame.render_widget(
+            Paragraph::new(log_lines(log, now, config.log_rows)),
+            log_area,
+        );
+    }
     frame.render_widget(
         status(snap, fault, requested, fps, midi, config),
         status_area,
@@ -816,6 +862,8 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("scope source", keys(&keymap.scope)),
+        ("log", keys(&keymap.log)),
+        ("dismiss", keys(&keymap.dismiss)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -829,6 +877,44 @@ fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .iter()
         .map(|(what, keys)| Line::from(format!("{what:<width$}  {keys}")))
         .collect()
+}
+
+/// The log pane: a header, then the newest `rows` events shown at `now`,
+/// oldest first, or ok when there are none.
+fn log_lines(log: &Log, now: Instant, rows: u16) -> Vec<Line<'static>> {
+    let dim = Style::new().fg(Color::DarkGray);
+    let mut header = vec![Span::styled("log", dim)];
+    let shown = log.shown(now).count();
+    let hidden = shown.saturating_sub(rows.into());
+    if hidden > 0 {
+        header.push(Span::styled(format!("  {hidden} more"), dim));
+    }
+    match log.lost() {
+        0 => {}
+        lost => header.push(Span::styled(
+            format!("  {lost} lost"),
+            Style::new().fg(Color::Yellow),
+        )),
+    }
+    let mut lines = vec![Line::from(header)];
+    if shown == 0 {
+        lines.push(Line::styled("ok", Style::new().fg(Color::Green)));
+        return lines;
+    }
+    let events: Vec<_> = log.shown(now).skip(hidden).collect();
+    lines.extend(events.into_iter().map(|event| {
+        let (label, style) = match event.severity {
+            Severity::Error => ("error", Style::new().fg(Color::Red)),
+            Severity::Warn => ("warn", Style::new().fg(Color::Yellow)),
+            Severity::Info => ("info", Style::new()),
+            Severity::Debug => ("debug", dim),
+        };
+        Line::from(vec![
+            Span::styled(format!("{label:<5} "), style),
+            Span::raw(event.text.clone()),
+        ])
+    }));
+    lines
 }
 
 /// One labelled bar, turning yellow at `warn` and red at `danger`.
@@ -1089,6 +1175,8 @@ fn name(note: u8) -> String {
     ];
     format!("{}{}", NAMES[(note % 12) as usize], note as i32 / 12 - 1)
 }
+
+mod log;
 
 #[cfg(test)]
 mod tests;

@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.27.0", "string", "the release that last changed this file" },
+	{ "version", "0.28.0", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
@@ -133,6 +133,16 @@ return {
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
 					{ "height", 50, "number", "percent of the scope pane the spectrum takes" },
 				},
+			},
+			{
+				"log",
+				{
+					{ "show", true, "boolean", "the log pane is open at start" },
+					{ "rows", 4, "integer", "events the log pane shows at once" },
+					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
+					{ "fade", 5000, "number", "ms info and debug stay; error and warn stay until dismissed" },
+				},
+				comment = "the stats pane's log: synth's events and the scene's diagnostics",
 			},
 		},
 	},

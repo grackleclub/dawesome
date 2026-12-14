@@ -55,6 +55,10 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// open or close the log pane
+    Log,
+    /// clear the log pane's errors and warnings
+    Dismiss,
 }
 
 pub(crate) struct Keyboard {
@@ -154,6 +158,12 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
+                }
+                if stroke.bound(&self.keymap.log) {
+                    return Outcome::Log;
+                }
+                if stroke.bound(&self.keymap.dismiss) {
+                    return Outcome::Dismiss;
                 }
                 self.press(stroke, out)
             }

@@ -64,26 +64,9 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
 
 /// Every diagnostic in `scene` at `warn` or above, drawn for stderr.
 pub fn warnings(scene: &Scene) -> String {
-    let reports = scene.reports.iter().flat_map(|(name, report)| {
-        report
-            .diagnostics
-            .iter()
-            .map(move |d| (Some(name.as_str()), d))
-    });
-    let filter = scene
-        .filter_report
-        .iter()
-        .flat_map(|report| report.diagnostics.iter().map(|d| (Some("filter"), d)));
-    let scene_wide = scene
-        .tuning_diagnostics
-        .iter()
-        .chain(&scene.diagnostics)
-        .chain(&scene.logged)
-        .map(|d| (None, d));
     let color = color();
-    reports
-        .chain(filter)
-        .chain(scene_wide)
+    scene
+        .every()
         .filter(|(_, d)| d.severity() >= Severity::Warn)
         .map(|(about, d)| diagnostic(d, about, color))
         .collect()

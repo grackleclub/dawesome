@@ -162,9 +162,14 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
 
 // The log records every source at one level; what reaches stderr is
 // shown, info and above, or debug with -v. `log` reads the file, so it
-// never opens it for writing; the TUI draws over stderr, so it shows
-// nothing there.
-fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
+// never opens it for writing; the TUI draws over stderr, so it shows the
+// same on its log pane, through the queue returned.
+fn tracing_init(
+    args: &Args,
+) -> anyhow::Result<(
+    Option<synth::log::Listening>,
+    Option<synth::log::queue::Queue>,
+)> {
     use tracing_subscriber::fmt::writer::MakeWriterExt;
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
@@ -172,10 +177,13 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
 
     let command = &args.command;
     if matches!(command, Commands::Log) {
-        return Ok(None);
+        return Ok((None, None));
     }
-    let streams = matches!(command, Commands::Play { .. } | Commands::Tui { .. });
-    let config = script::config().ok().map(|config| config.log);
+    let tui = matches!(command, Commands::Tui { .. });
+    let streams = matches!(command, Commands::Play { .. }) || tui;
+    let config = script::config().ok();
+    let queue = config.as_ref().map(|config| config.tui.log_queue);
+    let config = config.map(|config| config.log);
     let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
         (Some(level), _) => EnvFilter::new(level.label()),
         (None, Ok(env)) => env,
@@ -187,9 +195,11 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
         true => Severity::Debug,
         false => Severity::Info,
     };
-    // `check` shows a scene's own logging in its report
+    // `check` and the TUI show a scene's own logging as its diagnostics
     let shown = match command {
-        Commands::Check { .. } => format!("{},synth::scene=off", shown.label()),
+        Commands::Check { .. } | Commands::Tui { .. } => {
+            format!("{},synth::scene=off", shown.label())
+        }
         _ => shown.label().to_string(),
     };
     let file = match log_file(config) {
@@ -205,7 +215,15 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
         false => Ok(None),
     };
     let file = file.map(|file| synth::log::layer(file.and(socket)).with_filter(recorded));
-    let stderr = (!matches!(command, Commands::Tui { .. })).then(|| {
+    // a config.lua that does not load stops the TUI before it draws
+    let (pane, queue) = match queue.filter(|_| tui) {
+        Some(capacity) => {
+            let (layer, queue) = synth::log::queue::queue(capacity);
+            (Some(layer.with_filter(EnvFilter::new(&shown))), Some(queue))
+        }
+        None => (None, None),
+    };
+    let stderr = (!tui).then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
@@ -214,16 +232,17 @@ fn tracing_init(args: &Args) -> anyhow::Result<Option<synth::log::Listening>> {
     tracing_subscriber::registry()
         .with(file)
         .with(stderr)
+        .with(pane)
         .init();
     match live {
-        Ok(listening) => Ok(listening),
+        Ok(listening) => Ok((listening, queue)),
         Err(e) => {
             // the TUI shows nothing of stderr's layer
-            if matches!(command, Commands::Tui { .. }) {
+            if tui {
                 eprintln!("warning: no live log: {e:#}");
             }
             tracing::warn!(target: "synth::log", "no live log: {e:#}");
-            Ok(None)
+            Ok((None, queue))
         }
     }
 }
@@ -294,7 +313,7 @@ fn follow_log() -> anyhow::Result<()> {
 
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
-    let _live_log = tracing_init(&args)?;
+    let (_live_log, queue) = tracing_init(&args)?;
     match args.command {
         Commands::Doctor => {
             view::report::environment(gating());
@@ -322,7 +341,11 @@ fn run() -> anyhow::Result<ExitCode> {
                 .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
             let notice = script::config_outdated()?.then_some(view::report::OUTDATED);
-            view::tui::run(&mut session, &config.tui, notice)?;
+            let least = match args.verbose {
+                true => Severity::Debug,
+                false => Severity::Info,
+            };
+            view::tui::run(&mut session, &config.tui, notice, queue, least)?;
         }
         Commands::Config { yes } => return edit_config(yes),
         Commands::Custom { path, sync } => custom(path, sync)?,

@@ -101,6 +101,15 @@ pub struct TuiConfig {
     pub spectrum_floor_db: f32,
     /// Percent of the scope pane the spectrum takes.
     pub spectrum_height: f32,
+    /// Whether the log pane is open at start.
+    pub log_show: bool,
+    /// Events the log pane shows at once.
+    pub log_rows: u16,
+    /// Events queued for the view before it drains them; allocated once,
+    /// when the TUI starts.
+    pub log_queue: usize,
+    /// How long info and debug stay in the log pane.
+    pub log_fade: Duration,
 }
 
 /// A stream of frames a view can read, by the name `config.lua` gives it.

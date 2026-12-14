@@ -204,6 +204,8 @@ fn help_lists_the_controls_and_no_notes() {
     assert!(text.contains("quit          q"), "{text}");
     assert!(text.contains("quit now      ctrl-c or ctrl-d"), "{text}");
     assert!(text.contains("octave down   —"), "{text}");
+    assert!(text.contains("log           Enter"), "{text}");
+    assert!(text.contains("dismiss       Del"), "{text}");
     assert!(!text.contains("C4"), "{text}");
 }
 
@@ -242,4 +244,37 @@ fn the_status_line_says_which_midi_ports_play() {
     assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
     let line = status(&snap, None, None, 60, "", &config).to_string();
     assert!(line.ends_with(" fps"), "{line}");
+}
+
+#[test]
+fn the_log_pane_reads_ok_with_nothing_to_report() {
+    let now = Instant::now();
+    let log = Log::new(4, Duration::from_secs(5), Severity::Info);
+    let lines: Vec<String> = log_lines(&log, now, 2)
+        .iter()
+        .map(Line::to_string)
+        .collect();
+    assert_eq!(lines, ["log", "ok"]);
+}
+
+#[test]
+fn the_log_pane_shows_its_newest_rows_and_counts_the_rest() {
+    let now = Instant::now();
+    let mut log = Log::new(4, Duration::from_secs(5), Severity::Info);
+    for (severity, text) in [
+        (Severity::Warn, "bright"),
+        (Severity::Info, "device"),
+        (Severity::Error, "cannot"),
+    ] {
+        log.push(Event {
+            severity,
+            text: text.to_string(),
+            at: now,
+        });
+    }
+    let lines: Vec<String> = log_lines(&log, now, 2)
+        .iter()
+        .map(Line::to_string)
+        .collect();
+    assert_eq!(lines, ["log  1 more", "info  device", "error cannot"]);
 }

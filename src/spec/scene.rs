@@ -54,6 +54,28 @@ pub(crate) struct Node {
 }
 
 impl Scene {
+    /// Every diagnostic, each with what it is about when that is an
+    /// instrument, by its label, or the filter.
+    pub fn every(&self) -> impl Iterator<Item = (Option<&str>, &Diagnostic)> {
+        let reports = self.reports.iter().flat_map(|(name, report)| {
+            report
+                .diagnostics
+                .iter()
+                .map(move |d| (Some(name.as_str()), d))
+        });
+        let filter = self
+            .filter_report
+            .iter()
+            .flat_map(|report| report.diagnostics.iter().map(|d| (Some("filter"), d)));
+        let scene_wide = self
+            .tuning_diagnostics
+            .iter()
+            .chain(&self.diagnostics)
+            .chain(&self.logged)
+            .map(|d| (None, d));
+        reports.chain(filter).chain(scene_wide)
+    }
+
     /// Nothing raised a diagnostic at `warn` or above, so the scene is safe
     /// to play as written.
     pub fn clean(&self) -> bool {

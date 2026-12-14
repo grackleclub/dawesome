@@ -18,7 +18,7 @@ use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, 
 use crate::input::audio::Channel;
 use crate::input::keyboard::{Gating, Keyboard, Kind, Outcome, Stroke, PITCHES};
 use crate::script;
-use crate::spec::{Config, Event, Key, StreamName};
+use crate::spec::{Config, Event, Key, Severity, StreamName};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
@@ -59,6 +59,11 @@ pub(crate) struct Model {
     pub(crate) scope: Selection,
     /// Each frame source's channel count, for moving `scope` through them.
     pub(crate) streams: Vec<usize>,
+    /// Whether the log pane is open.
+    pub(crate) log: bool,
+    /// Counts dismissals, so the view, which keeps the log, can tell a new
+    /// one from a glance it has already seen.
+    pub(crate) dismissed: u32,
 }
 
 impl Model {
@@ -101,6 +106,16 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
+                    Outcome::Log => {
+                        self.log = !self.log;
+                        ControlFlow::Continue(())
+                    }
+                    // only what can be seen is dismissed
+                    Outcome::Dismiss if self.log => {
+                        self.dismissed = self.dismissed.wrapping_add(1);
+                        ControlFlow::Continue(())
+                    }
+                    Outcome::Dismiss => ControlFlow::Continue(()),
                     Outcome::Continue => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
@@ -124,6 +139,8 @@ impl Model {
             help: self.help,
             asking: self.asking,
             scope: self.scope,
+            log: self.log,
+            dismissed: self.dismissed,
         }
     }
 }
@@ -141,6 +158,8 @@ pub(crate) struct Glance {
     pub(crate) help: bool,
     pub(crate) asking: bool,
     pub(crate) scope: Selection,
+    pub(crate) log: bool,
+    pub(crate) dismissed: u32,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -283,6 +302,8 @@ pub struct Session {
     sources: Sources,
     /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
+    /// The scene's load diagnostics, in its report's order.
+    pub(crate) diagnostics: Vec<(Severity, String)>,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
     /// Kept only so the stream plays until the session drops.
@@ -309,6 +330,17 @@ impl Session {
                 config.instruments_warn,
             )?,
         };
+
+        let diagnostics = scene
+            .every()
+            .map(|(about, d)| {
+                let text = match about {
+                    Some(about) => format!("{about}: {d}"),
+                    None => d.to_string(),
+                };
+                (d.severity(), text)
+            })
+            .collect();
 
         // the view reads the same baked table the player does,
         // and the player takes ownership of it.
@@ -398,6 +430,7 @@ impl Session {
             }));
         }
         let midi = plan.statuses(&opened);
+        midi.iter().for_each(input::midi::Status::log);
 
         Ok(Self {
             input: Input::new(
@@ -408,6 +441,8 @@ impl Session {
                     asking: false,
                     scope: selection,
                     streams: channels,
+                    log: config.tui.log_show,
+                    dismissed: 0,
                 },
                 keys,
             ),
@@ -420,6 +455,7 @@ impl Session {
             faults,
             sources: Sources::new(streams, selection),
             midi,
+            diagnostics,
             _midi: connections,
             _stream: stream,
             _input_audio: input_audio,

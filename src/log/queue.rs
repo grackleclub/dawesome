@@ -1,0 +1,121 @@
+//! Tracing events copied into a bounded queue for a view to drain each
+//! frame. A full queue drops the event and counts it, so a thread that
+//! logs never waits on the view.
+
+use std::fmt::{self, Write};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
+use std::sync::Arc;
+use std::time::Instant;
+
+use tracing::field::{Field, Visit};
+use tracing_subscriber::layer::Context;
+
+use crate::spec::Severity;
+
+/// One event as a view shows it: its level, its message then each field as
+/// `key=value`, and when it happened.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Event {
+    pub severity: Severity,
+    pub text: String,
+    pub at: Instant,
+}
+
+/// The layer's end: forwards each event it is given.
+pub struct Layer {
+    tx: SyncSender<Event>,
+    dropped: Arc<AtomicU64>,
+}
+
+/// The view's end: what the layer forwarded, and how many it dropped.
+pub struct Queue {
+    rx: Receiver<Event>,
+    dropped: Arc<AtomicU64>,
+}
+
+/// A layer and the queue it fills, which holds `capacity` events.
+pub fn queue(capacity: usize) -> (Layer, Queue) {
+    let (tx, rx) = mpsc::sync_channel(capacity);
+    let dropped = Arc::new(AtomicU64::new(0));
+    (
+        Layer {
+            tx,
+            dropped: Arc::clone(&dropped),
+        },
+        Queue { rx, dropped },
+    )
+}
+
+impl Queue {
+    /// Every event waiting, oldest first.
+    pub fn drain(&mut self) -> impl Iterator<Item = Event> + '_ {
+        self.rx.try_iter()
+    }
+
+    /// Events lost to a full queue so far.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
+    fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+        let mut text = Text::default();
+        event.record(&mut text);
+        let event = Event {
+            severity: severity(*event.metadata().level()),
+            text: text.finish(),
+            at: Instant::now(),
+        };
+        // disconnected once the view has gone; nothing is left to show it
+        if let Err(TrySendError::Full(_)) = self.tx.try_send(event) {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// trace is never shown, so it rides with debug.
+fn severity(level: tracing::Level) -> Severity {
+    match level {
+        tracing::Level::ERROR => Severity::Error,
+        tracing::Level::WARN => Severity::Warn,
+        tracing::Level::INFO => Severity::Info,
+        _ => Severity::Debug,
+    }
+}
+
+#[derive(Default)]
+struct Text {
+    message: String,
+    fields: String,
+}
+
+impl Text {
+    fn finish(mut self) -> String {
+        self.message.push_str(&self.fields);
+        self.message
+    }
+}
+
+impl Visit for Text {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        match field.name() {
+            "message" => self.message.push_str(value),
+            name => {
+                let _ = write!(self.fields, " {name}={value}");
+            }
+        }
+    }
+
+    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
+        match field.name() {
+            "message" => {
+                let _ = write!(self.message, "{value:?}");
+            }
+            name => {
+                let _ = write!(self.fields, " {name}={value:?}");
+            }
+        }
+    }
+}
