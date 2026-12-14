@@ -18,7 +18,7 @@ fn styled() -> Table {
 /// Headerless key/value table. The section label above it does the job a
 /// header row would, without spending a line on it. `numeric` right-aligns
 /// the value column, which reads well for figures and badly for text.
-pub(crate) fn pairs(label: &str, rows: &[(&str, String)], numeric: bool) {
+pub(crate) fn pairs(label: &str, rows: &[(&str, String)], numeric: bool, color: bool) -> String {
     let mut table = styled();
     for (key, value) in rows {
         let value = Cell::new(value);
@@ -31,12 +31,16 @@ pub(crate) fn pairs(label: &str, rows: &[(&str, String)], numeric: bool) {
             },
         ]);
     }
-    println!("{}", label.bold());
-    println!("{table}");
+    format!("{}\n{table}\n", bold(label, color))
 }
 
 /// Column table. First column stays left-aligned; the rest are numeric and right-aligned.
-pub(crate) fn columns(label: &str, headers: &[&str], rows: Vec<Vec<String>>) {
+pub(crate) fn columns(
+    label: &str,
+    headers: &[&str],
+    rows: Vec<Vec<String>>,
+    color: bool,
+) -> String {
     let mut table = styled();
     table.set_header(headers.iter().map(Cell::new).collect::<Vec<_>>());
     for row in rows {
@@ -54,8 +58,14 @@ pub(crate) fn columns(label: &str, headers: &[&str], rows: Vec<Vec<String>>) {
                 .collect::<Vec<_>>(),
         );
     }
-    println!("{}", label.bold());
-    println!("{table}");
+    format!("{}\n{table}\n", bold(label, color))
+}
+
+fn bold(label: &str, color: bool) -> String {
+    match color {
+        true => label.bold().to_string(),
+        false => label.to_string(),
+    }
 }
 
 pub(crate) fn commas(n: usize) -> String {

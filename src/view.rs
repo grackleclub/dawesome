@@ -3,6 +3,7 @@
 
 pub(crate) mod diff;
 pub(crate) mod fft;
+pub mod format;
 pub mod log;
 pub(crate) mod meter;
 pub mod prompt;

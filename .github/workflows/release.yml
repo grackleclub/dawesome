@@ -202,9 +202,16 @@ jobs:
           *-*) channel=(--beta) ;;
           *) channel=(--stable) ;;
           esac
-          out=$(./synth update --dry-run "${channel[@]}")
+          if ! out=$(./synth update --dry-run --json "${channel[@]}"); then
+            echo "::error::update --dry-run ${channel[*]} failed"
+            exit 1
+          fi
           echo "$out"
-          if [[ $out != "synth ${TAG#v} verified;"* ]]; then
+          if ! verified=$(jq -r 'select(.outcome == "verified") | .to' <<<"$out"); then
+            echo "::error::update --dry-run ${channel[*]} printed no JSON"
+            exit 1
+          fi
+          if [[ $verified != "${TAG#v}" ]]; then
             echo "::error::update --dry-run ${channel[*]} did not find $TAG"
             exit 1
           fi
