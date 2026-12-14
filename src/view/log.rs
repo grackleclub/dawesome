@@ -3,8 +3,6 @@
 use crossterm::style::{Color, Stylize};
 use serde_json::Value;
 
-use crate::spec::Severity;
-
 /// Where fields wrap when the terminal's width is unknown.
 pub const WIDTH: usize = 80;
 
@@ -57,16 +55,6 @@ impl Pretty<'_> {
         let head = self.time.chars().count() + 7 + self.message.chars().count();
         let flat: usize = self.fields.iter().map(|(k, v)| k.len() + v.len() + 2).sum();
         head + flat
-    }
-}
-
-/// `severity` as tracing names its level.
-pub fn level(severity: Severity) -> &'static str {
-    match severity {
-        Severity::Error => "ERROR",
-        Severity::Warn => "WARN",
-        Severity::Info => "INFO",
-        Severity::Debug => "DEBUG",
     }
 }
 

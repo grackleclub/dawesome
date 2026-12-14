@@ -39,7 +39,7 @@ fn severity(text: &str) -> Result<Severity, String> {
         Severity::Error,
     ];
     all.into_iter()
-        .find(|severity| severity.label() == text)
+        .find(|severity| severity.name() == text)
         .ok_or_else(|| "expected debug, info, warn, or error".to_string())
 }
 
@@ -237,11 +237,11 @@ fn tracing_init(
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
     let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
-        (Some(level), _) => EnvFilter::new(level.label()),
+        (Some(level), _) => EnvFilter::new(level.name()),
         (None, Ok(env)) => env,
         // a config.lua that does not load records everything; the command
         // reports that error itself
-        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).label()),
+        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
     };
     let shown = match args.verbose {
         true => Severity::Debug,
@@ -251,9 +251,9 @@ fn tracing_init(
     // notices have a separate layer
     let shown = match command {
         Commands::Check { .. } | Commands::Tui { .. } => {
-            format!("{},synth::scene=off", shown.label())
+            format!("{},synth::scene=off", shown.name())
         }
-        _ => shown.label().to_string(),
+        _ => shown.name().to_string(),
     };
     let shown = format!("{shown},{}=off", synth::log::CLI);
     let (file, unlogged) = match log_file(config) {

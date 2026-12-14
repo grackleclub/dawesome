@@ -30,7 +30,7 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
         meta.set(CONSTANT, constant(severity))?;
         let level = lua.create_table()?;
         level.set_metatable(Some(meta))?;
-        levels.set(severity.label(), level)?;
+        levels.set(severity.name(), level)?;
     }
     table.set(LEVEL, levels)?;
     for severity in SEVERITIES {
@@ -38,14 +38,14 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
             let fields = fields.map(|fields| json(lua, fields)).transpose()?;
             record(lua, severity, message, fields)
         })?;
-        table.set(severity.label(), log)?;
+        table.set(severity.name(), log)?;
     }
     Ok(table)
 }
 
 /// How `config.lua` names `severity`: `synth.log.level.debug`.
 pub(super) fn constant(severity: Severity) -> String {
-    format!("synth.log.level.{}", severity.label())
+    format!("synth.log.level.{}", severity.name())
 }
 
 /// The severity whose `synth.log.level` constant is `value`, the very
@@ -57,7 +57,7 @@ pub(super) fn level(lua: &Lua, value: &Value) -> mlua::Result<Option<Severity>> 
         .get(super::field::LOADED)?;
     let levels: Table = loaded.get::<Table>(super::module::LOG)?.get(LEVEL)?;
     for severity in SEVERITIES {
-        if levels.get::<Value>(severity.label())? == *value {
+        if levels.get::<Value>(severity.name())? == *value {
             return Ok(Some(severity));
         }
     }

@@ -961,7 +961,7 @@ fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
     let events = shown.skip(scrolled).map(|event| {
         let pretty = super::log::Pretty {
             time: super::log::clock(&event.timestamp),
-            level: super::log::level(event.severity),
+            level: event.severity.label(),
             message: &event.message,
             fields: event
                 .fields
