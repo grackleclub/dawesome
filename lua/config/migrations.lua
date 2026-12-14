@@ -21,7 +21,7 @@ return {
 		},
 	},
 	{
-		"0.29.0",
+		"0.30.0",
 		{
 			{ remove = "tui.log.show" },
 			{ remove = "tui.log.fade" },

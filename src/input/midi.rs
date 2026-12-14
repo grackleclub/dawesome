@@ -108,6 +108,7 @@ impl Status {
     pub(crate) fn log(&self) {
         match self {
             Self::Open(name) => tracing::info!(device = %name, "midi"),
+            Self::Ports(ports) => tracing::info!(ports, "midi"),
             Self::NotFound(device) => tracing::warn!(%device, "midi device not found"),
             Self::Failed(why) => tracing::warn!("midi: {why}"),
         }
