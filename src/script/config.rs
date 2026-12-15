@@ -1,5 +1,5 @@
 //! `settings.lua`: settings for the machine, read once at startup from
-//! the custom folder.
+//! the home folder.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -16,16 +16,16 @@ use crate::spec::{
 
 /// synth's folder under each base directory.
 const DIR: &str = "synth";
-/// `settings.lua` at the custom folder's root.
+/// `settings.lua` at the home folder's root.
 pub const SETTINGS: &str = "settings.lua";
-/// The custom folder under the data directory, unless `SYNTH_HOME` moves it.
+/// The home folder under the data directory, unless `SYNTH_HOME` moves it.
 const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// The live log under the runtime directory.
 const SOCKET: [&str; 2] = ["synth", "log.sock"];
 
-/// Where the custom folder and the config, data, and state directories
+/// Where the home folder and the config, data, and state directories
 /// are, from the environment. The XDG
 /// variables win wherever they are set; otherwise Unix uses the XDG spec's
 /// defaults under `HOME`, and Windows, which sets neither, uses `APPDATA`.
@@ -37,7 +37,7 @@ struct Dirs {
     xdg_state: Option<OsString>,
     xdg_runtime: Option<OsString>,
     home: Option<OsString>,
-    /// Windows' roaming application data, for config, the custom folder, and the log
+    /// Windows' roaming application data, for config, the home folder, and the log
     appdata: Option<OsString>,
     /// Windows' home, for `~/` when `HOME` is not set
     userprofile: Option<OsString>,
@@ -73,7 +73,7 @@ impl Dirs {
         absolute(&self.home).or_else(|| self.windows.then(|| absolute(&self.userprofile)).flatten())
     }
 
-    /// The custom folder: `$SYNTH_HOME`, absolute or starting `~/`, else
+    /// The home folder: `$SYNTH_HOME`, absolute or starting `~/`, else
     /// `synth` under the data directory. `None` when neither is set.
     fn custom(&self) -> Result<Option<PathBuf>, Error> {
         let Some(value) = self.synth_home.as_ref().filter(|value| !value.is_empty()) else {
@@ -161,7 +161,7 @@ pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     Ok(rebuilt)
 }
 
-/// Reads `settings.lua` from the custom folder over the defaults.
+/// Reads `settings.lua` from the home folder over the defaults.
 /// A missing file, or no folder to look in, is the defaults alone.
 /// A file older than the built-in `version` is carried through the
 /// changes since in memory first, so it loads until `synth edit settings`
@@ -212,7 +212,7 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
-/// The custom folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
+/// The home folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
 /// else `~/.local/share/synth`, or `%APPDATA%\synth` on
 /// Windows. `None` when the environment names none.
 pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
@@ -220,7 +220,7 @@ pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
 }
 
 /// Where `config` looks, whether or not a file is there: `settings.lua`
-/// at the custom folder's root.
+/// at the home folder's root.
 pub fn settings_path() -> Result<Option<PathBuf>, Error> {
     Ok(custom_folder()?.map(|dir| dir.join(SETTINGS)))
 }
@@ -243,7 +243,7 @@ pub fn socket_path() -> Option<PathBuf> {
 
 /// Every folder synth writes, each named once: `synth` under the config,
 /// data, state, and runtime directories, as the paths above resolve them,
-/// then the custom folder when `SYNTH_HOME` puts it outside them.
+/// then the home folder when `SYNTH_HOME` puts it outside them.
 /// On Windows the first four are all `%APPDATA%\synth`.
 pub fn folders() -> Vec<PathBuf> {
     folders_in(&Dirs::current())

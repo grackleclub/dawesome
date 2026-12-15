@@ -4,7 +4,7 @@ use std::path::Path;
 use synth::script;
 
 #[test]
-fn the_starter_scene_bakes_clean() {
+fn the_stock_lick_scene_bakes_clean() {
     let scene = script::load(
         Path::new("lua/stock/scenes/lick.lua"),
         48000,

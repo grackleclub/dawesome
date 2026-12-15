@@ -85,7 +85,7 @@ fn colour_adds_escapes_around_the_same_text() {
 fn a_span_close_reads_as_its_path_and_times() {
     // the innermost span closes first
     let close = logged(|| {
-        let path = "lua/custom/lick.lua";
+        let path = "scenes/lick.lua";
         let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
         let _instrument =
             tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)

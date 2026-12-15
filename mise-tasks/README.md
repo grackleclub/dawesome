@@ -8,8 +8,8 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`test:core`](./test/core) | `src/audio/fx/` uses `core` alone: no `std`, no std-only float methods |
 | [`test:midi`](./test/midi) | MIDI input end to end through a virtual port; warns and passes where none can be made: Linux without `/dev/snd/seq`, and Windows |
 | [`lint:lua`](./lint/lua) | lua-language-server on `lua/` and `tests/lua/`, under LuaJIT and Lua 5.4 |
-| [`lint:lsp`](./lint/lsp) | in a custom folder from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |
-| [`lsp:edit`](./lsp/edit) | opens that custom folder, at `target/lsp/`, in `$VISUAL` or `$EDITOR`, to try the annotations by hand |
+| [`lint:lsp`](./lint/lsp) | in a SYNTH_HOME from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |
+| [`lsp:edit`](./lsp/edit) | opens that SYNTH_HOME, at `target/lsp/`, in `$VISUAL` or `$EDITOR`, to try the annotations by hand |
 | [`lint:config`](./lint/config) | `lua/config/options.lua`, when it differs from `VERSION_BASE` (default `origin/main`), names Cargo.toml's version |
 | [`lint:licenses`](./lint/licenses) | every dependency is GPLv3-compatible and from crates.io |
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |

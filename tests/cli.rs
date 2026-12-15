@@ -111,7 +111,7 @@ fn install_then_uninstall() {
 }
 
 /// `uninstall --purge` removes nothing when no one can answer, and the
-/// binary and each folder with `--yes`, the custom folder `SYNTH_HOME`
+/// binary and each folder with `--yes`, the home folder `SYNTH_HOME`
 /// moved included. Every folder is under a fake HOME.
 #[test]
 fn uninstall_purge() {
@@ -190,7 +190,7 @@ fn uninstall_purge() {
 }
 
 /// A command's stdout and stderr, run with `home` as every XDG folder
-/// and `settings` as settings.lua in the default custom folder, never at
+/// and `settings` as settings.lua in the default home folder, never at
 /// a terminal.
 fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
     let dir = home.join("data").join("synth");
@@ -241,10 +241,10 @@ fn every_command_prints_each_format() {
     let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
     // a home folder of its own, whose stock lick scene `check` writes first
     let moved = home.join("moved");
-    let starters = Some(moved.as_path());
+    let moved = Some(moved.as_path());
     let commands: [(Option<&Path>, &[&str]); 6] = [
         (None, &["version"]),
-        (starters, &["check", "lick"]),
+        (moved, &["check", "lick"]),
         (None, &["edit", "--path"]),
         (None, &["edit", "settings", "--path"]),
         (None, &["edit", "--sync"]),
@@ -270,7 +270,7 @@ fn every_command_prints_each_format() {
             .unwrap_or_else(|e| panic!("{toml:?} {e}: {out}"));
     }
 
-    let (_, out, _) = synth_in(&home, starters, &["check", "lick"]);
+    let (_, out, _) = synth_in(&home, moved, &["check", "lick"]);
     assert!(out.ends_with("  ok\n"), "{out}");
     assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
     let (_, out, _) = synth(&home, &current, &["--json", "version"]);

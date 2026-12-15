@@ -22,9 +22,9 @@ fn update_dry_run() {
     assert!(stdout.contains(" verified; would replace "), "{stdout}");
 }
 
-/// `update --dev` from an installed copy with a custom folder written:
-/// the copy is replaced while it runs, and the new binary syncs its
-/// built-in copies.
+/// `update --dev` from an installed copy with a home folder written:
+/// the copy is replaced while it runs, and the new binary writes its new
+/// stock files.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {

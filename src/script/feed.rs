@@ -28,7 +28,7 @@ pub(super) struct Played {
     baked: Vec<Baked>,
     /// an instrument's table to its index; identity is the table itself
     index: HashMap<*const std::ffi::c_void, usize>,
-    /// the user's custom folder, whose files label their instruments
+    /// the user's home folder, whose files label their instruments
     custom: Option<PathBuf>,
     pub(super) events: Vec<(u64, Event)>,
     pub(super) sequences: Vec<Sequence>,

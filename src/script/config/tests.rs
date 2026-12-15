@@ -433,7 +433,7 @@ fn buffer_frames_is_read() {
     );
 }
 
-/// The custom folder with `SYNTH_HOME` at `synth_home`, an absolute one
+/// The home folder with `SYNTH_HOME` at `synth_home`, an absolute one
 /// made absolute on the host, as `var` does.
 fn custom(
     synth_home: &str,

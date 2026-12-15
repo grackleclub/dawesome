@@ -56,8 +56,8 @@ pub(super) fn environment(lua: &Lua) -> mlua::Result<Table> {
     env.set("loadstring", text)?;
     env.set("print", lua.create_function(super::log::print)?)?;
     env.set("_G", &env)?;
-    // stored before `synth` loads, so an edited copy of a module, which
-    // runs in this environment, finds it rather than building another
+    // stored before `synth` loads, so a module that runs in this
+    // environment finds it rather than building another
     lua.set_named_registry_value(REGISTRY, &env)?;
     let require: mlua::Function = globals.get(super::field::REQUIRE)?;
     env.set(GLOBAL, require.call::<Value>(super::module::ROOT)?)?;

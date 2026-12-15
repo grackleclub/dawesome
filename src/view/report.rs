@@ -195,7 +195,7 @@ pub struct ConfigReport {
     /// 0 leaves it to the platform, as in `settings.lua`
     pub buffer_frames: u32,
     pub queue: usize,
-    /// the custom folder settings.lua is in
+    /// the home folder settings.lua is in
     pub custom: Option<PathBuf>,
     /// empty: the next editor in line
     pub editor: String,
@@ -416,7 +416,7 @@ impl Pretty for Luarc {
     }
 }
 
-/// `synth edit`: what it changed in the custom folder at `path`.
+/// `synth edit`: what it changed in the home folder at `path`.
 #[derive(Serialize)]
 pub struct Custom {
     pub path: PathBuf,
@@ -430,10 +430,10 @@ pub struct Custom {
     pub location: String,
 }
 
-/// One file in the custom folder and what `synth edit` did to it.
+/// One file in the home folder and what `synth edit` did to it.
 #[derive(Serialize)]
 pub struct FileChange {
-    /// relative to the custom folder, `/`-separated
+    /// relative to the home folder, `/`-separated
     pub path: String,
     pub action: FileAction,
 }
@@ -472,13 +472,13 @@ impl FileChange {
     }
 }
 
-/// One file's line under the custom folder's header, verbs aligned.
+/// One file's line under the home folder's header, verbs aligned.
 fn file_line(verb: &str, path: &str) -> String {
     format!("  {verb:<7}  {path}\n")
 }
 
 impl Luarc {
-    /// The custom folder's `.luarc.json` as one of its file lines, or the
+    /// The home folder's `.luarc.json` as one of its file lines, or the
     /// line to add by hand.
     pub fn file_line(&self) -> String {
         match self {
@@ -503,7 +503,7 @@ impl Pretty for Custom {
     }
 }
 
-/// `synth edit --path`: the custom folder, or the file named.
+/// `synth edit --path`: the home folder, or the file named.
 #[derive(Serialize)]
 pub struct EditPath {
     pub path: PathBuf,

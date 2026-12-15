@@ -1,12 +1,12 @@
 //! Every environment variable synth reads, by name.
 
-/// Moves the custom folder.
+/// The home folder: settings.lua and every module.
 pub const SYNTH_HOME: &str = "SYNTH_HOME";
 /// Where `install` puts the binary.
 pub const XDG_BIN_HOME: &str = "XDG_BIN_HOME";
 /// Holds fish's config; also the config folder `uninstall --purge` clears.
 pub const XDG_CONFIG_HOME: &str = "XDG_CONFIG_HOME";
-/// Holds the custom folder and the definition files.
+/// Holds the home folder, unless `SYNTH_HOME` moves it.
 pub const XDG_DATA_HOME: &str = "XDG_DATA_HOME";
 /// Holds the log.
 pub const XDG_STATE_HOME: &str = "XDG_STATE_HOME";

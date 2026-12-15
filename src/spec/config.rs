@@ -11,7 +11,7 @@ pub struct Config {
     pub buffer_frames: Option<u32>,
     /// Events the input side can queue before the audio thread reads them.
     pub queue: usize,
-    /// The custom folder, where `require` looks after the scene's own
+    /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
     /// `None` when there is no home directory to put the default in.
     pub custom: Option<PathBuf>,

@@ -77,7 +77,7 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Diagnose the environment, settings, and built-in copies
+    /// Diagnose the environment, MIDI ports, and settings
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
@@ -116,8 +116,8 @@ enum Commands {
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove synth's folders: data, state, runtime, the custom
-        /// folder (even under SYNTH_HOME), and the old config folder.
+        /// also remove synth's folders: data, state, runtime, SYNTH_HOME
+        /// wherever it is, and the old config folder.
         /// Asks first; declined, it asks whether to remove the binary alone
         #[arg(long)]
         purge: bool,

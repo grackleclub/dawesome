@@ -1,6 +1,6 @@
 //! Short names for the files a scene runs. Lua names a chunk's file in its
 //! messages and tracebacks, and cuts a name over 60 bytes to `...tail`, so
-//! each file is named from the scene's folder or the custom folder, and
+//! each file is named from the scene's folder or the home folder, and
 //! the name is mapped back to its path.
 
 use std::cell::RefCell;
