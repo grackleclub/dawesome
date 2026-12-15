@@ -77,7 +77,7 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Diagnose the environment, MIDI ports, and settings
+    /// Diagnose the environment, settings, and stock files
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
@@ -128,8 +128,8 @@ enum Commands {
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove synth's folders: data, state, runtime, SYNTH_HOME
-        /// wherever it is, and the old config folder.
+        /// also remove synth's config, data, state, and runtime folders:
+        /// SYNTH_HOME wherever it is, the log, and the live log.
         /// Asks first; declined, it asks whether to remove the binary alone
         #[arg(long)]
         purge: bool,
@@ -622,10 +622,9 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
 
 /// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
 /// the folder and opens one of them in the user's editor. The folder gets
-/// the stock files when synth creates it, settings.lua, and a
-/// `.luarc.json` that loads
-/// `.meta.lua`. `settings` is rebuilt first when out of date, if the user
-/// agrees or `yes` is set, and its settings reported once saved.
+/// the stock files when synth creates it, settings.lua, and a `.luarc.json`
+/// that loads `.meta.lua`. `settings` is rebuilt first when out of date, if
+/// the user agrees or `yes` is set, and its settings reported once saved.
 fn edit(
     name: Option<&Path>,
     print_path: bool,
@@ -636,7 +635,8 @@ fn edit(
     let dir = script::custom_folder()?
         .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let settings = dir.join(script::SETTINGS);
-    let opens_settings = name == Some(Path::new("settings"));
+    let opens_settings =
+        name.is_some_and(|name| name.with_extension("lua") == Path::new(script::SETTINGS));
     let target = |dir: &Path| -> anyhow::Result<PathBuf> {
         Ok(match name {
             None => dir.to_path_buf(),

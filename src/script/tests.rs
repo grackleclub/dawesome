@@ -1579,7 +1579,7 @@ fn lua_files(folder: &str) -> Vec<std::path::PathBuf> {
 }
 
 /// The Lua in `tests/lua/cases/{name}.lua`.
-fn case(name: &str) -> String {
+pub(crate) fn case(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/cases")
         .join(format!("{name}.lua"));
@@ -1972,12 +1972,8 @@ fn osc_fills_position_mod_depth_on_a_copy() {
 
 #[test]
 fn the_stock_sweep_instrument_loads_clean() {
-    let source = r#"
-        local keys = synth.input.keyboard()
-        keys:connect(synth.instruments.sweep)
-        return synth.scene({ input = { keys } })
-    "#;
-    let scene = load_source(source, "scene.lua", 48000).unwrap();
+    let source = case("the_stock_sweep_instrument_loads_clean");
+    let scene = load_source(&source, "scene.lua", 48000).unwrap();
     assert!(scene.clean(), "{:?}", scene.reports[0].1.diagnostics);
 }
 

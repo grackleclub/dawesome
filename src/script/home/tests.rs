@@ -265,3 +265,29 @@ fn a_watch_rewrites_the_index_while_it_lives() {
         "a dropped watch writes nothing"
     );
 }
+
+/// Every file under `dir`, `/`-separated and relative to `root`.
+fn files_under(root: &Path, dir: &Path, found: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files_under(root, &path, found);
+        } else {
+            let relative = path.strip_prefix(root).unwrap();
+            found.push(relative.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
+
+#[test]
+fn every_file_in_lua_stock_is_a_stock_file() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("lua/stock");
+    let mut found = Vec::new();
+    files_under(&root, &root, &mut found);
+    // written by `synth edit`, merged with the user's own
+    found.retain(|file| file != ".luarc.json");
+    found.sort();
+    let mut stock: Vec<String> = STOCK.iter().map(|(path, _)| path.to_string()).collect();
+    stock.sort();
+    assert_eq!(found, stock);
+}

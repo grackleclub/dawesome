@@ -23,8 +23,8 @@ fn update_dry_run() {
 }
 
 /// `update --dev` from an installed copy with a home folder written:
-/// the copy is replaced while it runs, and the new binary writes its new
-/// stock files.
+/// the copy is replaced while it runs, and the new binary syncs its
+/// `.meta.lua`.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {

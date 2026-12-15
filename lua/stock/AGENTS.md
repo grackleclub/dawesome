@@ -1,8 +1,8 @@
 # agents
 
-Lua first class functions and configuration values define a digital instrument and workstation. Compose primitives to shape scenes.
+Lua first class functions and configuration values define a digital instrument and workstation. Compose primitives to shape custom scenes.
 
 ## context
 - [`README.md`](README.md)
 - [`.luarc.json`](.luarc.json)
-- `.meta.lua`: the types of `synth.*` and `settings.lua`
+- [`.meta.lua`](.meta.lua)

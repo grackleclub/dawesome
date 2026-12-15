@@ -1,0 +1,6 @@
+local key = synth.input.midi({ device = synth.devices["arturia-keystep-32"] })
+local odd = synth.input.midi({ device = synth.devices["quote-and-back-slash"] })
+local lead = synth.instrument({})
+key:connect(lead)
+odd:connect(lead)
+return synth.scene({ input = { key, odd } })
