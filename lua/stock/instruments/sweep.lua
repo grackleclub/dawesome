@@ -1,14 +1,14 @@
 -- An instrument: a wavetable swept by an LFO. Hold a key to hear the timbre move.
 --   local keys = synth.input.keyboard()
---   keys:connect(synth.instruments.sweep)
+--   keys:connect(synth.instrument.sweep)
 --   return synth.scene({ input = { keys } })
 
 return synth.instrument({
 	oscillator = synth.osc({
-		waveforms = { synth.waves.sine, synth.waves.saw, synth.waves.square },
+		waveforms = { synth.wave.sine, synth.wave.saw, synth.wave.square },
 		position = 0.5,
 		position_mod = synth.lfo({
-			wave = synth.waves.triangle,
+			wave = synth.wave.triangle,
 			rate = 0.5, -- Hz
 			depth = 0.5,
 		}),

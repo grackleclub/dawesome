@@ -3,7 +3,7 @@
 -- costs the same.
 return function(voices)
 	local tri = synth.instrument({
-		oscillator = synth.osc({ waveforms = { synth.waves.triangle } }),
+		oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
 		voice_count = voices,
 	})
 	local steps = {}

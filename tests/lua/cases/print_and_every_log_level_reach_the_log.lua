@@ -4,7 +4,7 @@ local custom = setmetatable({}, {
 	end,
 })
 print(custom, nil, true)
-synth.log.debug("table", { size = 2048, wave = synth.waves.sine })
+synth.log.debug("table", { size = 2048, wave = synth.wave.sine })
 synth.log.info("cutoff", { hz = 800 })
 synth.log.warn("bright")
 synth.log.error("no tuning for this key", { name = "C#", key = 61 })

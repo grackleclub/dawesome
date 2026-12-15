@@ -2,7 +2,7 @@
 local a = synth.instrument({
 	oscillator = synth.osc({
 		waveforms = {
-			synth.waves.sine,
+			synth.wave.sine,
 			function(phase)
 				return phase < 0.5 and 0 or 0 / 0
 			end,

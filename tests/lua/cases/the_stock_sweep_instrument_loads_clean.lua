@@ -1,3 +1,3 @@
 local keys = synth.input.keyboard()
-keys:connect(synth.instruments.sweep)
+keys:connect(synth.instrument.sweep)
 return synth.scene({ input = { keys } })

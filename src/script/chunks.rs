@@ -27,6 +27,11 @@ impl Chunks {
         }
     }
 
+    /// The home folder, when there is one.
+    pub(super) fn home(&self) -> Option<&Path> {
+        self.custom.as_deref()
+    }
+
     /// The path a chunk name stands for, when it stands for one.
     pub(super) fn path(&self, id: &str) -> Option<String> {
         self.paths.borrow().get(id).cloned()

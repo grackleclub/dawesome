@@ -1,6 +1,6 @@
 -- You know the one. A finishing cliché.
 -- A sequence plays it with
---   local lick = synth.patterns.lick(lead)
+--   local lick = synth.pattern.lick(lead)
 --   synth.sequence({ division = 4, chain = { lick } })
 -- Each step is one grid slot: a note, a chord, synth.rest, or a list of these.
 ---@param lead synth.Instrument

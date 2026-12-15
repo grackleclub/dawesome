@@ -1,6 +1,6 @@
 local lfo = synth.lfo({ rate = 0.5 })
 local osc = synth.osc({
-	waveforms = { synth.waves.sine, synth.waves.saw },
+	waveforms = { synth.wave.sine, synth.wave.saw },
 	position_mod = lfo,
 })
 assert(lfo.depth == nil, "osc wrote depth onto the scene's own lfo")

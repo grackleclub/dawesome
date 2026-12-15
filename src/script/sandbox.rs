@@ -59,7 +59,12 @@ pub(super) fn environment(lua: &Lua) -> mlua::Result<Table> {
     // stored before `synth` loads to facilitate reuse
     lua.set_named_registry_value(REGISTRY, &env)?;
     let require: mlua::Function = globals.get(super::field::REQUIRE)?;
-    env.set(GLOBAL, require.call::<Value>(super::module::ROOT)?)?;
+    let synth: Table = require.call(super::module::ROOT)?;
+    let home = lua
+        .app_data_ref::<super::chunks::Chunks>()
+        .and_then(|chunks| chunks.home().map(std::path::Path::to_path_buf));
+    super::folders::shadowed(&synth, home.as_deref())?;
+    env.set(GLOBAL, synth)?;
     let strict = lua.create_table()?;
     strict.set("__index", lua.create_function(undefined)?)?;
     strict.set("__newindex", lua.create_function(assigned)?)?;

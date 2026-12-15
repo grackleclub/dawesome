@@ -22,7 +22,12 @@ pub const KINDS: [&str; 8] = [
     "devices",
 ];
 
-/// The folders whose files are values, as `synth.waves.sine` is
+/// The value a folder's files are read through: `waves` is `synth.wave`.
+pub fn value(folder: &str) -> &str {
+    folder.strip_suffix('s').unwrap_or(folder)
+}
+
+/// The folders whose files are values, as `synth.wave.sine` is
 /// `waves/sine.lua`. Scenes are played, never indexed.
 pub const FOLDERS: [&str; 7] = [
     "instruments",
@@ -102,7 +107,7 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
     Ok(wrote)
 }
 
-/// The files in `folder` a scene reaches as `synth.<folder>.<name>`,
+/// The files in `folder` a scene reaches through `synth.wave` and the like,
 /// sorted: each `name.lua`, and each `name/` holding an `init.lua`, in
 /// `home`, or among the stock files without one.
 pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
@@ -142,9 +147,20 @@ pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
 fn index(home: &Path) -> String {
     let mut out = String::from("\n-- the files of SYNTH_HOME, by folder\n");
     for folder in FOLDERS {
-        out.push_str(&format!(
-            "\n---@class synth.{folder}\nsynth.{folder} = {{}}\n"
-        ));
+        let value = value(folder);
+        let class = format!("synth.{value}");
+        // a builder keeps its own class, which inherits its folder's files
+        let builder = MODULES.iter().any(|(module, _)| *module == class);
+        let table = match builder {
+            true => format!("files_{folder}"),
+            false => class.clone(),
+        };
+        match builder {
+            true => out.push_str(&format!(
+                "\n---@class synth.folder.{folder}\nlocal {table} = {{}}\n"
+            )),
+            false => out.push_str(&format!("\n---@class {class}\n{class} = {{}}\n")),
+        }
         for name in names(Some(home), folder) {
             let identifier = name.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
                 && !name.contains('-');
@@ -152,8 +168,11 @@ fn index(home: &Path) -> String {
                 true => format!(".{name}"),
                 false => format!("[\"{name}\"]"),
             };
+            out.push_str(&format!("{table}{field} = require(\"{folder}.{name}\")\n"));
+        }
+        if builder {
             out.push_str(&format!(
-                "synth.{folder}{field} = require(\"{folder}.{name}\")\n"
+                "---@class {class}: synth.folder.{folder}\nlocal _{table}\n"
             ));
         }
     }

@@ -17,8 +17,8 @@ local lines = {
 	"local env = synth.envelope({  })",
 	"local cut = synth.filter.",
 	"local new = synth.",
-	"local dev = synth.devices.",
-	"local inst = synth.instruments.",
+	"local dev = synth.device.",
+	"local inst = synth.instrument.",
 }
 vim.fn.writefile(lines, probe)
 
@@ -107,18 +107,18 @@ if not ok then
 end
 
 -- the home folder's own files, from the index in .meta.lua
-ok = ask("textDocument/completion", 4, 26, function(r)
+ok = ask("textDocument/completion", 4, 25, function(r)
 	return labels(r).keystep ~= nil
 end)
 if not ok then
-	fail("completion after synth.devices. does not offer keystep")
+	fail("completion after synth.device. does not offer keystep")
 end
 
-ok, result = ask("textDocument/completion", 5, 31, function(r)
+ok, result = ask("textDocument/completion", 5, 30, function(r)
 	return labels(r).lead ~= nil
 end)
 if not ok then
-	fail("completion after synth.instruments. does not offer lead")
+	fail("completion after synth.instrument. does not offer lead")
 end
 
 client:stop(true)

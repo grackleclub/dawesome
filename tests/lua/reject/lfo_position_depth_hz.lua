@@ -1,7 +1,7 @@
 -- expect: unknown field `depth_hz`; expected one of wave, rate, depth
 local a = synth.instrument({
 	oscillator = synth.osc({
-		waveforms = { synth.waves.sine, synth.waves.saw },
+		waveforms = { synth.wave.sine, synth.wave.saw },
 		position_mod = synth.lfo({ depth_hz = 200 }),
 	}),
 })

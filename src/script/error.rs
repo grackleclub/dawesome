@@ -181,7 +181,7 @@ pub enum ErrorKind {
     #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
     ReservedScene { name: String },
 
-    /// A name `synth.<folder>` has no file for; `stock` is the stock file
+    /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
     #[error(
         "no {kind} '{name}' in {folder}/; have {}",
@@ -193,6 +193,15 @@ pub enum ErrorKind {
         folder: String,
         have: Vec<String>,
         stock: Option<String>,
+    },
+
+    /// A file in a folder whose name a builder's own field takes, as
+    /// `tunings/equal.lua` behind `synth.tuning.equal`.
+    #[error("{file} is never read: synth.{value}.{name} is the builder's; rename the file")]
+    ShadowedFile {
+        file: String,
+        value: String,
+        name: String,
     },
 
     /// A stock file the home folder no longer holds, and what needed it.

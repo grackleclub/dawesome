@@ -15,7 +15,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | `settings.lua`, read once at startup |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
-| [`folders.rs`](./folders.rs) | `synth.<folder>`: `SYNTH_HOME`'s files as values |
+| [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | scenes by name |
 | [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |

@@ -82,16 +82,24 @@ fn the_index_has_a_class_per_folder_and_a_line_per_file() {
     let index = &meta[meta.find("-- the files of SYNTH_HOME").unwrap()..];
     assert!(
         index.contains(
-            "---@class synth.instruments\n\
-             synth.instruments = {}\n\
-             synth.instruments.kit = require(\"instruments.kit\")\n\
-             synth.instruments.lead = require(\"instruments.lead\")\n"
+            "---@class synth.folder.instruments\n\
+             local files_instruments = {}\n\
+             files_instruments.kit = require(\"instruments.kit\")\n\
+             files_instruments.lead = require(\"instruments.lead\")\n"
         ),
         "{index}"
     );
     assert!(
+        index.contains("---@class synth.instrument: synth.folder.instruments\n"),
+        "the builder's class inherits its files: {index}"
+    );
+    assert!(
+        index.contains("---@class synth.wave\nsynth.wave = {}\n"),
+        "{index}"
+    );
+    assert!(
         index.contains(
-            "synth.devices[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n"
+            "synth.device[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n"
         ),
         "{index}"
     );
@@ -102,7 +110,7 @@ fn the_index_has_a_class_per_folder_and_a_line_per_file() {
 fn the_index_follows_an_add_a_rename_and_a_delete() {
     let dir = home("index-changes");
     ready(&dir).unwrap();
-    let line = |name: &str| format!("synth.waves.{name} = require(\"waves.{name}\")\n");
+    let line = |name: &str| format!("synth.wave.{name} = require(\"waves.{name}\")\n");
     let meta = || fs::read_to_string(dir.join(META)).unwrap();
 
     fs::write(dir.join("waves/buzz.lua"), "return function() return 0 end").unwrap();
@@ -249,7 +257,7 @@ fn a_watch_rewrites_the_index_while_it_lives() {
     let dir = home("watch");
     ready(&dir).unwrap();
     let path = dir.join(META);
-    let line = "synth.instruments.bass = require(\"instruments.bass\")\n";
+    let line = "files_instruments.bass = require(\"instruments.bass\")\n";
     let watch = Watch::start(dir.to_path_buf(), std::time::Duration::from_millis(20));
     fs::write(dir.join("instruments/bass.lua"), "return 0").unwrap();
     let seen = (0..200).any(|_| {
