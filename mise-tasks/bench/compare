@@ -14,6 +14,9 @@
 #   runs' confidence intervals do not overlap. Time also drifts between
 #   runs in ways no interval catches, so trust instructions first
 #
+# Earlier results marked [gate] accepted = false are never a baseline, so a
+# regression keeps failing until a run accepts it.
+#
 # The tables go to stdout, and inside Actions to the job summary as well.
 
 fail() {
@@ -23,7 +26,7 @@ fail() {
 
 results=benches/results
 # percent more instructions than the earlier result that counts as a regression
-REGRESSION=${BENCH_REGRESSION:-5}
+REGRESSION=${BENCH_REGRESSION:-2}
 regressed=0
 new=${1:-$(find "$results" -name '*.toml' | sort | tail -1)}
 if [ -z "$new" ]; then
@@ -38,6 +41,7 @@ earlier() {
     want=$(field "$key" "$new")
     for f in $(find "$results" -name '*.toml' | sort -r); do
         [[ "$f" < "$new" ]] || continue
+        [ "$(field '.gate.accepted' "$f")" != false ] || continue
         if [ "$(field "$key" "$f")" = "$want" ] && [ "$(field "has(\"$section\")" "$f")" = true ]; then
             echo "$f"
             return

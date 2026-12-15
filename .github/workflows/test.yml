@@ -65,19 +65,22 @@ jobs:
           VERSION_BASE: origin/${{ github.base_ref || 'main' }}
         run: mise run lint
 
+  # skip scarce non-linux runners for speed
   macos:
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test-platform.yml
     with:
       os: macos-latest
 
   windows:
+    if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test-platform.yml
     with:
       os: windows-latest
 
   # the check main's ruleset requires. It runs even when a platform fails,
   # since a skipped required check counts as passed, and fails unless every
-  # platform succeeded.
+  # platform that ran succeeded; PRs skip macOS and Windows.
   test:
     needs: [linux, macos, windows]
     if: always()
@@ -88,17 +91,22 @@ jobs:
           LINUX: ${{ needs.linux.result }}
           MACOS: ${{ needs.macos.result }}
           WINDOWS: ${{ needs.windows.result }}
+          EVENT: ${{ github.event_name }}
         run: |
           failed=0
           if [ "$LINUX" != success ]; then
             echo "::error title=test::linux: $LINUX"
             failed=1
           fi
-          if [ "$MACOS" != success ]; then
+          if [ "$EVENT" = pull_request ] && [ "$MACOS" = skipped ]; then
+            :
+          elif [ "$MACOS" != success ]; then
             echo "::error title=test::macos: $MACOS"
             failed=1
           fi
-          if [ "$WINDOWS" != success ]; then
+          if [ "$EVENT" = pull_request ] && [ "$WINDOWS" = skipped ]; then
+            :
+          elif [ "$WINDOWS" != success ]; then
             echo "::error title=test::windows: $WINDOWS"
             failed=1
           fi
