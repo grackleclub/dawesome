@@ -1995,6 +1995,16 @@ fn the_stock_sweep_instrument_loads_clean() {
     assert!(scene.clean(), "{:?}", scene.reports[0].1.diagnostics);
 }
 
+#[test]
+fn morph_starts_on_its_first_waveform() {
+    let source = case("morph_starts_on_its_first_waveform");
+    let scene = load_source(&source, "scene.lua", 48000).unwrap();
+    assert!(scene.clean(), "{:?}", scene.reports[0].1.diagnostics);
+    let wave = scene.timeline.instruments[0].wave();
+    let lfo = wave.position_mod.as_ref().unwrap();
+    assert_eq!(wave.position + lfo.depth * lfo.cycle[0], 0.0);
+}
+
 /// What `chunk` returns inside the sandbox of a state with the modules
 /// registered, as a scene would see it.
 fn sandboxed<T: mlua::FromLuaMulti>(chunk: &str) -> T {
