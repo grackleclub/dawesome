@@ -5,6 +5,8 @@ name: release
 # Versions are bumped only by PR (mise run bump <part>), where test.yml checks
 # them; the tag follows Cargo.toml. Any other push is a dev build, tagged
 # v<version>+<sha7>.
+# A bench regression stops the release; a manual run with accept_regression
+# ships a deliberate slowdown.
 on:
   push:
     branches: [main]
@@ -12,6 +14,11 @@ on:
     paths-ignore: ["benches/results/**"]
   # retries a failed release of the version Cargo.toml has now
   workflow_dispatch:
+    inputs:
+      accept_regression:
+        description: release despite a bench regression
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -74,6 +81,14 @@ jobs:
     needs: version
     uses: ./.github/workflows/test.yml
 
+  # BENCH_TOKEN pushes the results commit past main's ruleset
+  bench:
+    needs: version
+    uses: ./.github/workflows/bench.yml
+    secrets: inherit
+    with:
+      accept_regression: ${{ inputs.accept_regression || false }}
+
   # one notices file covers every target: about.toml lists all three, so
   # each archive carries the licenses of everything any build links
   notices:
@@ -96,7 +111,7 @@ jobs:
           path: THIRD-PARTY-NOTICES.txt
 
   build:
-    needs: [version, test, notices]
+    needs: [version, test, bench, notices]
     strategy:
       fail-fast: true
       matrix:

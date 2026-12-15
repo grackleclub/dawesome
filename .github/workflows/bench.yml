@@ -1,19 +1,23 @@
 name: bench
 
 # Times the render path and counts its instructions.
-# - on each merge to main: compared with main's last result, and committed
-#   to benches/results/, one file per run; daily as well, which skips when
-#   nothing changed
+# - on each merge to main, inside release.yml: compared with main's last
+#   result, and committed to benches/results/, one file per run; daily as
+#   well, which skips when nothing changed
+# - an instruction count rising beyond bench:compare's REGRESSION percent
+#   fails the job after the commit, which stops the release, unless
+#   accept_regression is set
 # Instruction counts repeat across runners, so history serves the
 # regression check. Time compares only on the same CPU model, so the
 # time table is often empty.
 # Skipped unless Rust, Lua, or Cargo files changed.
 # Separate from test.yml, so benchmarking never holds up the test check.
 on:
-  push:
-    branches: [main]
-    # the results commit itself
-    paths-ignore: ["benches/results/**"]
+  workflow_call:
+    inputs:
+      accept_regression:
+        type: boolean
+        default: false
   schedule:
     - cron: "35 2 * * *"
   workflow_dispatch:
@@ -25,7 +29,6 @@ permissions:
 # its own run instead of replacing the one waiting.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MISE_JOBS: 1
@@ -33,12 +36,9 @@ env:
 
 jobs:
   bench:
-    # a draft is still changing; marking it ready runs this
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     permissions:
       contents: write # the results commit on main
-      pull-requests: write # the comparison comment on a PR
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -49,23 +49,16 @@ jobs:
           # the workflow's own token is used
           token: ${{ secrets.BENCH_TOKEN || github.token }}
 
-      # Only Rust, Lua, and Cargo changes can move a result. A PR compares
-      # with its base, the merge commit's first parent; main compares with
-      # the commit its last result measured. The job still runs and passes
-      # when skipping, since main's ruleset requires this check.
+      # Only Rust, Lua, and Cargo changes can move a result, so compare
+      # with the commit the last result measured. The job still passes when
+      # skipping, since release needs it.
       - name: Skip unless Rust or Lua changed
         id: changed
-        env:
-          EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            base=HEAD^1
-          else
-            last=$(find benches/results -name '*.toml' 2>/dev/null | sort | tail -1)
-            base=""
-            if [ -n "$last" ]; then
-              base=$(sed -n 's/^commit = "\(.*\)"$/\1/p' "$last")
-            fi
+          last=$(find benches/results -name '*.toml' 2>/dev/null | sort | tail -1)
+          base=""
+          if [ -n "$last" ]; then
+            base=$(sed -n 's/^commit = "\(.*\)"$/\1/p' "$last")
           fi
           if [ -n "$base" ] && git diff --quiet "$base" HEAD -- '*.rs' '*.lua' Cargo.toml Cargo.lock; then
             echo "::notice title=bench::no Rust or Lua change since $base; nothing to measure"
@@ -105,9 +98,8 @@ jobs:
             exit 1
           fi
 
-      # bench:compare writes the job summary itself; the copy kept here is
-      # for the PR comment. A regression is held until the last step, so
-      # the result is still committed and the comment still posted.
+      # bench:compare writes the job summary itself. A regression is held
+      # until the last step, so the result is still committed.
       - name: Compare
         id: compare
         if: steps.changed.outputs.run != 'false'
@@ -116,7 +108,7 @@ jobs:
         run: |
           # exit 2 is a regression; any other failure fails here
           code=0
-          mise run bench:compare "$NEW" >comparison.md || code=$?
+          mise run bench:compare "$NEW" >/dev/null || code=$?
           if [ "$code" = 2 ]; then
             echo "regressed=true" >>"$GITHUB_OUTPUT"
           elif [ "$code" != 0 ]; then
@@ -125,12 +117,12 @@ jobs:
 
       # main's ruleset requires status checks, so this push needs either
       # BENCH_TOKEN or a ruleset that admits the workflow's token. A push
-      # with BENCH_TOKEN starts workflows, and paths-ignore keeps it from
-      # starting this one.
+      # with BENCH_TOKEN starts workflows, and release.yml's paths-ignore
+      # keeps it from starting a release.
       # Main may have moved during the run; the result is a new file, so
       # rebasing onto it never conflicts.
       - name: Commit the result
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.changed.outputs.run != 'false'
+        if: github.ref == 'refs/heads/main' && steps.changed.outputs.run != 'false'
         env:
           FILE: ${{ steps.bench.outputs.file }}
         run: |
@@ -148,16 +140,12 @@ jobs:
           echo "::error title=bench::could not push the result to main"
           exit 1
 
-      # a fork's PR gets a read-only token, so it has only the job summary
-      - name: Comment on the PR
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.changed.outputs.run != 'false'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: gh pr comment "$PR" --body-file comparison.md --edit-last || gh pr comment "$PR" --body-file comparison.md
+      - name: Accept the regression
+        if: steps.compare.outputs.regressed == 'true' && inputs.accept_regression
+        run: echo "::warning title=bench::instructions rose beyond the regression limit; accepted"
 
       - name: Fail on a regression
-        if: steps.compare.outputs.regressed == 'true'
+        if: steps.compare.outputs.regressed == 'true' && !inputs.accept_regression
         run: |
           echo "::error title=bench::instructions rose beyond the regression limit; see the job summary"
           exit 1
