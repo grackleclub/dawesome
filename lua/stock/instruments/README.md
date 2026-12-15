@@ -1,6 +1,6 @@
 # instruments
 
-Sound sources: an oscillator, an envelope, and how many notes at once. `instruments/lead.lua` is `synth.instrument.lead`.
+Playable sound sources: oscillator, envelope, notes. `instruments/lead.lua` is `synth.instrument.lead`.
 
 Build an instrument once; it plays its notes, here a ii-V-I in C:
 
