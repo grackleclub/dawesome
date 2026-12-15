@@ -1,10 +1,8 @@
 name: test
 
+# On main, release.yml calls this; a push trigger here would test each
+# commit twice, doubling the wait for scarce macOS runners.
 on:
-  push:
-    branches: [main]
-    # bench.yml's daily results commit changes no code
-    paths-ignore: ["benches/results/**"]
   pull_request:
   workflow_call:
 
