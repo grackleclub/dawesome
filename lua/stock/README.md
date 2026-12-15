@@ -11,7 +11,6 @@ Everything synth plays from: settings, scenes, and the modules they require. Onl
 | [`tunings/`](./tunings) | MIDI note to Hz |
 | [`patterns/`](./patterns) | steps for a sequence |
 | [`effects/`](./effects) | filters for the summed output |
-| `lib/` | your own modules |
 | `devices/` | MIDI devices, written when synth first sees one |
 
 ```sh
@@ -75,6 +74,8 @@ local lead = require("instruments.lead")       -- instruments/lead.lua
 local keys = synth.input.keyboard({ layout = require("keyboards.dvorak") })
 local keystep = synth.input.midi({ device = require("devices.arturia-keystep-32") })
 ```
+
+Your own code can live in any file or folder: `require("chords")` is `chords.lua`, `require("helpers.chords")` is `helpers/chords.lua`.
 
 A scene outside this folder looks beside itself first. `a.b` is `a/b.lua` or `a/b/init.lua`. A missing file is an error naming every path tried.
 

@@ -10,7 +10,7 @@ use std::path::Path;
 use super::{Error, MODULES};
 
 /// The folder per kind of module, created in every home folder.
-pub const KINDS: [&str; 9] = [
+pub const KINDS: [&str; 8] = [
     "scenes",
     "instruments",
     "keyboards",
@@ -18,7 +18,6 @@ pub const KINDS: [&str; 9] = [
     "tunings",
     "patterns",
     "effects",
-    "lib",
     "devices",
 ];
 
