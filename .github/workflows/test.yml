@@ -1,7 +1,5 @@
 name: test
 
-# On main, release.yml calls this; a push trigger here would test each
-# commit twice, doubling the wait for scarce macOS runners.
 on:
   pull_request:
   workflow_call:
