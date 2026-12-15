@@ -190,11 +190,15 @@ fn uninstall_purge() {
 }
 
 /// A command's stdout and stderr, run with `home` as every XDG folder
-/// and `settings` as settings.lua in the default home folder, never at
-/// a terminal.
+/// and `settings` as settings.lua in the default home folder, which synth
+/// creates first, never at a terminal.
 fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
     let dir = home.join("data").join("synth");
-    std::fs::create_dir_all(&dir).unwrap();
+    if !dir.exists() {
+        // synth writes the stock files only into a folder it creates
+        let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+        assert!(ok, "{err}");
+    }
     std::fs::write(dir.join("settings.lua"), settings).unwrap();
     synth_in(home, None, args)
 }
@@ -544,5 +548,37 @@ fn the_editor_starts_in_synth_home() {
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+/// A folder synth did not create gets no stock file; `doctor` lists what
+/// it lacks, and `edit --restore` fetches one.
+#[test]
+fn an_existing_folder_is_never_written_unasked() {
+    let home = scratch("existing");
+    let dir = home.join("data").join("synth");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
+    let (ok, out, err) = synth_in(&home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert!(!out.contains("waves/"), "{out}");
+    assert!(!dir.join("waves").exists());
+
+    let (ok, out, err) = synth_in(&home, None, &["doctor", "--toml"]);
+    assert!(ok, "{err}");
+    let doctor: toml::Table = out.parse().expect(&out);
+    let missing = doctor["missing"].as_array().unwrap();
+    assert!(
+        missing
+            .iter()
+            .any(|file| file["restore"].as_str() == Some("synth edit --restore keyboards/qwerty")),
+        "{out}"
+    );
+
+    let (ok, out, err) = synth_in(&home, None, &["edit", "--restore", "keyboards/qwerty"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("\n  added    keyboards/qwerty.lua\n"), "{out}");
+    assert!(dir.join("keyboards").join("qwerty.lua").is_file());
+    assert!(!dir.join("waves").exists(), "only the file named");
     std::fs::remove_dir_all(&home).unwrap();
 }

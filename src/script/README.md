@@ -14,7 +14,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | where `SYNTH_HOME` is; `settings.lua`, read once at startup |
-| [`home.rs`](./home.rs) | stock files written once, `.stock`, `.meta.lua` and its folder index, kept current |
+| [`home.rs`](./home.rs) | stock files, written when synth creates the folder; `.meta.lua` and its folder index, kept current |
 | [`folders.rs`](./folders.rs) | `synth.<folder>.<name>`: a folder's files as values |
 | [`scenes.rs`](./scenes.rs) | scenes by name, in `scenes/` |
 | [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |

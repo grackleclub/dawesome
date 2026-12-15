@@ -1,7 +1,8 @@
 //! The home folder, `SYNTH_HOME`: settings.lua and every module a scene
-//! requires. Stock files are written once each, recorded in `.stock`, so
-//! a file the user deletes stays deleted. Without a home folder, the
-//! stock files are read from the binary.
+//! requires. Stock files are written once, when synth creates the
+//! folder; nothing is written into it later unasked, so a file the user
+//! deletes stays deleted. Without a home folder, the stock files are read
+//! from the binary.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -33,8 +34,6 @@ pub const FOLDERS: [&str; 7] = [
     "devices",
 ];
 
-/// The record of every stock file written, one path a line.
-pub const STOCK_RECORD: &str = ".stock";
 /// The editor types, generated from the binary.
 pub const META: &str = ".meta.lua";
 
@@ -63,7 +62,7 @@ pub const STOCK: [(&str, &str); 18] = stock![
     "effects/lowpass.lua",
     "README.md",
     "AGENTS.md",
-    // hides .meta.lua and .stock
+    // hides .meta.lua
     ".gitignore",
 ];
 
@@ -76,31 +75,27 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
         .map(|(_, source)| *source)
 }
 
-/// Readies the home folder at `home`: a folder per kind, each stock file
-/// never written there before, and `.meta.lua` for this build. A file
-/// that exists is never replaced. Returns the stock files it wrote.
+/// Readies the home folder at `home`. A folder that does not exist yet,
+/// or is empty, is created with a folder per kind and every stock file;
+/// an existing one gets nothing but a current `.meta.lua`. Returns the
+/// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    for kind in KINDS {
-        let dir = home.join(kind);
-        fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
-    }
-    let record = home.join(STOCK_RECORD);
-    let written = match fs::read_to_string(&record) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Error::io("read", &record, error)),
+    let new = match fs::read_dir(home) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) if error.kind() == ErrorKind::NotFound => true,
+        Err(error) => return Err(Error::io("read", home, error)),
     };
-    let written: Vec<&str> = written.lines().collect();
     let mut wrote = Vec::new();
-    for (path, source) in STOCK {
-        if written.contains(&path) {
-            continue;
+    if new {
+        for kind in KINDS {
+            let dir = home.join(kind);
+            fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
         }
-        if create(&home.join(path), source)? {
-            wrote.push(path.to_string());
+        for (path, source) in STOCK {
+            if create(&home.join(path), source)? {
+                wrote.push(path.to_string());
+            }
         }
-        // recorded either way: a file already there is the user's
-        self::record(home, path)?;
     }
     refresh(home)?;
     Ok(wrote)
@@ -270,16 +265,15 @@ pub fn stock_path(name: &str) -> Option<&'static str> {
         .find(|path| *path == name || path.strip_suffix(".lua") == Some(name.as_str()))
 }
 
-/// The stock files `home` lacks, though it was written: each `.stock`
-/// lists that is no longer there.
+/// The stock files `home` lacks: deleted, or new since the folder was
+/// made. Nothing when there is no folder.
 pub fn missing(home: &Path) -> Vec<&'static str> {
-    let Ok(record) = fs::read_to_string(home.join(STOCK_RECORD)) else {
+    if !home.is_dir() {
         return Vec::new();
-    };
+    }
     STOCK
         .iter()
         .map(|(path, _)| *path)
-        .filter(|path| record.lines().any(|line| line == *path))
         .filter(|path| home.join(path).symlink_metadata().is_err())
         .collect()
 }
@@ -297,7 +291,7 @@ pub enum Restored {
 
 /// Writes the stock version of `path` back into `home`: at once when it is
 /// missing, and in place of the user's when `replace` agrees. A file that
-/// matches stock is left out. Records it in `.stock`.
+/// matches stock is left out.
 pub fn restore(
     home: &Path,
     path: &'static str,
@@ -318,27 +312,7 @@ pub fn restore(
         }
         fs::write(&file, source).map_err(|error| Error::io("write", &file, error))?;
     }
-    record(home, path)?;
     Ok(restored)
-}
-
-/// Adds `path` to `.stock` unless it is there.
-fn record(home: &Path, path: &str) -> Result<(), Error> {
-    let record = home.join(STOCK_RECORD);
-    let written = match fs::read_to_string(&record) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(Error::io("read", &record, error)),
-    };
-    if written.lines().any(|line| line == path) {
-        return Ok(());
-    }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&record)
-        .map_err(|error| Error::io("open", &record, error))?;
-    writeln!(file, "{path}").map_err(|error| Error::io("write", &record, error))
 }
 
 /// Writes `source` to `path` when nothing is there; whether it did.

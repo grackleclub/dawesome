@@ -18,15 +18,20 @@ fi
 if ! mkdir -p "$scratch"; then
   fail "cannot make $scratch"
 fi
+sync() {
+  SYNTH_HOME="$scratch/data/synth" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
+    cargo run -q -- edit --sync </dev/null
+}
+# synth writes the stock files only into a folder it creates
+if ! sync; then
+  fail "synth edit --sync failed"
+fi
 # a device file as a session writes one, since CI has no MIDI device
 devices="$scratch/data/synth/devices"
-if ! mkdir -p "$devices"; then
-  fail "cannot make $devices"
-fi
 if ! echo 'return synth.input.midi.device({ name = "KeyStep" })' >"$devices/keystep.lua"; then
   fail "cannot write $devices/keystep.lua"
 fi
-if ! SYNTH_HOME="$scratch/data/synth" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
-  cargo run -q -- edit --sync </dev/null; then
+# again, so .meta.lua indexes the device
+if ! sync; then
   fail "synth edit --sync failed"
 fi

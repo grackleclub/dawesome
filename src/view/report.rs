@@ -107,7 +107,7 @@ pub struct Doctor {
     pub missing: Vec<MissingStock>,
 }
 
-/// A stock file synth wrote that the home folder no longer holds.
+/// A stock file the home folder lacks: deleted, or new since it was made.
 #[derive(Serialize)]
 pub struct MissingStock {
     pub path: String,

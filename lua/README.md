@@ -25,7 +25,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |
 | [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `synth edit` builds its LuaLS defs and file from them |
 | [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth edit settings` |
-| [`stock/`](./stock) | stock files, written once to `SYNTH_HOME`: scenes, waves, layouts, and the rest |
+| [`stock/`](./stock) | stock files, written to `SYNTH_HOME` when synth creates it: scenes, waves, layouts, and the rest |
 | [`sweep.lua`](./sweep.lua) | a test scene: a wavetable swept by an LFO |
 
 ## terms

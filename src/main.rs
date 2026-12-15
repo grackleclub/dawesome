@@ -94,14 +94,15 @@ enum Commands {
     /// name with no file is a scene in SYNTH_HOME's scenes/
     Tui { path: Option<PathBuf> },
     /// Open SYNTH_HOME, settings.lua, or a scene in your editor; first
-    /// writes settings.lua and new stock files
+    /// creates SYNTH_HOME with the stock files, or settings.lua, if missing
     Edit {
         /// `settings`, or a scene; none opens the folder
         name: Option<PathBuf>,
         /// print the path instead of opening it; writes nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// write new stock files, open nothing; `update` runs this
+        /// create SYNTH_HOME if needed and refresh .meta.lua, open nothing;
+        /// `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
         /// write back the stock version of NAME, as `waves/triangle`, or
@@ -605,8 +606,8 @@ fn ask_luarc() -> anyhow::Result<bool> {
     )?)
 }
 
-/// Readies the home folder, when there is one: new stock files, and
-/// `.meta.lua` for this build. Returns the stock files written, each
+/// Readies the home folder, when there is one: the stock files when synth
+/// creates it, and `.meta.lua` for this build. Returns the stock files written, each
 /// logged.
 fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
     let Some(home) = home else {
@@ -621,7 +622,8 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
 
 /// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
 /// the folder and opens one of them in the user's editor. The folder gets
-/// settings.lua, new stock files, and a `.luarc.json` that loads
+/// the stock files when synth creates it, settings.lua, and a
+/// `.luarc.json` that loads
 /// `.meta.lua`. `settings` is rebuilt first when out of date, if the user
 /// agrees or `yes` is set, and its settings reported once saved.
 fn edit(
@@ -772,14 +774,15 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
 }
 
 /// After an update, runs `edit --sync` from the new binary at `exe`, so
-/// new stock files arrive. What it writes goes to stderr, since stdout
-/// holds the update's result. Only for a home folder synth has written
-/// to; a failure here is reported, but the update itself has succeeded.
+/// `.meta.lua` has the new build's types. What it writes goes to stderr,
+/// since stdout holds the update's result. Only for a home folder that
+/// exists; a failure here is reported, but the update itself has
+/// succeeded.
 fn sync_custom(exe: &std::path::Path) {
     let Ok(Some(dir)) = script::custom_folder() else {
         return;
     };
-    if !dir.join(script::home::STOCK_RECORD).exists() {
+    if !dir.is_dir() {
         return;
     }
     // current_exe would name the replaced binary, which Linux reports as

@@ -106,6 +106,8 @@ A scene with MIDI input writes `devices/<slug>.lua` for each new device it sees,
 
 ## stock files
 
-synth writes each stock file here once, and records it in `.stock`. A file you change is yours; a file you delete stays deleted, and whatever requires it fails naming it. A newer synth adds only stock files new to it.
+synth writes the stock files when it creates this folder, and never writes into it unasked. A file you change is yours; a file you delete stays deleted, and whatever uses it fails naming it.
 
-`.meta.lua` holds the editor types for `synth.*` and `settings.lua`, rewritten by each new synth. `.luarc.json` points lua-language-server at it; `.gitignore` hides it and `.stock`.
+`synth doctor` lists stock files missing here, deleted or new in a later synth, each with its restore line. `synth edit --restore` fetches every missing one.
+
+`.meta.lua` holds the editor types for `synth.*`, `settings.lua`, and the files here, rewritten when they change. `.luarc.json` points lua-language-server at it; `.gitignore` hides it.

@@ -2,8 +2,8 @@
 #MISE description="open a scratch SYNTH_HOME from this build in $VISUAL or $EDITOR"
 #MISE depends=["lsp:folder"]
 
-# The folder is kept between runs; each run adds new stock files and
-# refreshes .meta.lua.
+# lsp:folder makes the folder fresh each run, with this build's stock
+# files and .meta.lua.
 
 home="$PWD/target/lsp/data/synth"
 editor="${VISUAL:-${EDITOR:-nvim}}"

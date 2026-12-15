@@ -6,8 +6,8 @@ fn home(test: &str) -> TempDir {
 }
 
 #[test]
-fn every_stock_file_is_written_once() {
-    let dir = home("once");
+fn a_new_folder_gets_every_stock_file() {
+    let dir = home("new");
     let wrote = ready(&dir).unwrap();
     assert_eq!(wrote.len(), STOCK.len());
     for (path, source) in STOCK {
@@ -16,7 +16,28 @@ fn every_stock_file_is_written_once() {
     for kind in KINDS {
         assert!(dir.join(kind).is_dir(), "{kind}");
     }
-    assert!(ready(&dir).unwrap().is_empty(), "already written");
+    assert!(ready(&dir).unwrap().is_empty(), "written once");
+}
+
+#[test]
+fn an_empty_folder_counts_as_new() {
+    let dir = home("empty");
+    fs::create_dir_all(&dir).unwrap();
+    assert_eq!(ready(&dir).unwrap().len(), STOCK.len());
+}
+
+#[test]
+fn an_existing_folder_gets_no_stock_file() {
+    let dir = home("existing");
+    fs::create_dir_all(dir.join("waves")).unwrap();
+    fs::write(dir.join("waves/sine.lua"), "-- mine").unwrap();
+    assert!(ready(&dir).unwrap().is_empty());
+    assert_eq!(
+        fs::read_to_string(dir.join("waves/sine.lua")).unwrap(),
+        "-- mine"
+    );
+    assert!(!dir.join("instruments").exists());
+    assert!(dir.join(META).is_file(), "the index is synth's own");
 }
 
 #[test]
@@ -27,21 +48,6 @@ fn a_deleted_stock_file_stays_deleted() {
     fs::remove_file(&lead).unwrap();
     assert!(ready(&dir).unwrap().is_empty());
     assert!(!lead.exists());
-}
-
-#[test]
-fn a_file_already_there_is_kept_and_recorded() {
-    let dir = home("kept");
-    fs::create_dir_all(dir.join("waves")).unwrap();
-    fs::write(dir.join("waves/sine.lua"), "-- mine").unwrap();
-    let wrote = ready(&dir).unwrap();
-    assert!(!wrote.contains(&"waves/sine.lua".to_string()));
-    assert_eq!(
-        fs::read_to_string(dir.join("waves/sine.lua")).unwrap(),
-        "-- mine"
-    );
-    let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
-    assert!(record.lines().any(|line| line == "waves/sine.lua"));
 }
 
 #[test]
@@ -163,12 +169,18 @@ fn a_stock_path_takes_its_name_without_lua() {
 }
 
 #[test]
-fn missing_lists_only_written_stock_files_now_gone() {
+fn missing_lists_every_stock_file_the_folder_lacks() {
     let dir = home("missing");
-    assert!(missing(&dir).is_empty(), "nothing written yet");
+    assert!(missing(&dir).is_empty(), "no folder yet");
     ready(&dir).unwrap();
+    assert!(missing(&dir).is_empty());
     fs::remove_file(dir.join("waves/saw.lua")).unwrap();
     assert_eq!(missing(&dir), ["waves/saw.lua"]);
+    let mine = home("missing-mine");
+    fs::create_dir_all(&mine).unwrap();
+    fs::write(mine.join("settings.lua"), "return {}").unwrap();
+    ready(&mine).unwrap();
+    assert_eq!(missing(&mine).len(), STOCK.len(), "none were ever written");
 }
 
 #[test]
@@ -206,17 +218,6 @@ fn restore_writes_a_missing_file_and_asks_before_replacing_one() {
         fs::read_to_string(&saw).unwrap(),
         stock("waves/saw.lua").unwrap()
     );
-}
-
-#[test]
-fn restore_records_a_file_never_written() {
-    let dir = home("restore-record");
-    restore(&dir, "waves/sine.lua", || false).unwrap();
-    let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
-    assert_eq!(record, "waves/sine.lua\n");
-    restore(&dir, "waves/sine.lua", || false).unwrap();
-    let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
-    assert_eq!(record, "waves/sine.lua\n", "recorded once");
 }
 
 #[test]
