@@ -702,7 +702,7 @@ fn edit(
         let _watch = script::config()
             .ok()
             .map(|config| script::home::Watch::start(custom.path.clone(), config.index_poll));
-        open_in_editor(&target)?;
+        open_in_editor(&target, &custom.path)?;
     }
     if opens_settings {
         // saved as written; the next start reports the same error
@@ -810,8 +810,9 @@ fn sync_custom(exe: &std::path::Path) {
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for
-/// it, first saying which editor and why.
-fn open_in_editor(path: &Path) -> anyhow::Result<()> {
+/// it, first saying which editor and why. The editor runs in `dir`, so its
+/// relative paths, file finders, and shell commands start there.
+fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     let var = |name: &str| std::env::var(name).ok();
     // a settings.lua that does not load still opens, in the next editor
     let setting = script::config()
@@ -830,6 +831,7 @@ fn open_in_editor(path: &Path) -> anyhow::Result<()> {
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
+        .current_dir(dir)
         .status()
         .with_context(|| format!("run {shown}"))?;
     anyhow::ensure!(status.success(), "{shown} exited with {status}");

@@ -496,3 +496,53 @@ fn restore_writes_back_stock_files() {
     assert!(err.contains("no stock file waves/none"), "{err}");
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+/// `edit` runs the editor in SYNTH_HOME, for the folder and for a named
+/// file, whatever folder synth itself was run from.
+#[cfg(unix)]
+#[test]
+fn the_editor_starts_in_synth_home() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = scratch("editor-cwd");
+    let dir = home.join("data").join("synth");
+    let elsewhere = home.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let out = home.join("seen");
+    let editor = home.join("editor.sh");
+    std::fs::write(
+        &editor,
+        "#!/bin/sh\npwd -P > \"$SEEN\"\necho \"$1\" >> \"$SEEN\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (args, opened) in [
+        (&["edit"][..], dir.clone()),
+        (&["edit", "lick"][..], dir.join("scenes").join("lick.lua")),
+    ] {
+        let run = Command::new(env!("CARGO_BIN_EXE_synth"))
+            .args(args)
+            .current_dir(&elsewhere)
+            .stdin(std::process::Stdio::null())
+            .env("HOME", &home)
+            .env("XDG_DATA_HOME", home.join("data"))
+            .env("XDG_STATE_HOME", home.join("state"))
+            .env("XDG_RUNTIME_DIR", home.join("runtime"))
+            .env("VISUAL", &editor)
+            .env("SEEN", &out)
+            .env_remove("SYNTH_HOME")
+            .env_remove("RUST_LOG")
+            .output()
+            .expect("run synth");
+        assert!(
+            run.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let seen = std::fs::read_to_string(&out).unwrap();
+        let mut lines = seen.lines();
+        let cwd = PathBuf::from(lines.next().unwrap());
+        assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
+        assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
+    }
+    std::fs::remove_dir_all(&home).unwrap();
+}

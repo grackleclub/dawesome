@@ -184,3 +184,30 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
         "{drawn}"
     );
 }
+
+#[test]
+fn a_missing_value_is_labelled_where_it_is_used() {
+    let home = scratch("value-missing");
+    script::home::ready(&home).unwrap();
+    std::fs::remove_file(home.join("waves/saw.lua")).unwrap();
+    let scene = home.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local saw = synth.waves.saw\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, Some(&home), 8)
+        .err()
+        .expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.starts_with("  × no wave 'saw' in waves/; have sine, square, triangle\n"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("used here"), "{drawn}");
+    assert!(!drawn.contains("made here"), "{drawn}");
+    assert!(
+        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore waves/saw"),
+        "{drawn}"
+    );
+}

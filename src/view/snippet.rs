@@ -41,6 +41,12 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
                     label: "needed here".to_string(),
                     note: Note::Failed,
                 },
+                // a lookup by path, not a construction
+                ErrorKind::NoFile { .. } => Place {
+                    at: at.clone(),
+                    label: "used here".to_string(),
+                    note: Note::Failed,
+                },
                 _ => Place::made(None, at),
             });
         }
