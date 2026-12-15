@@ -1800,8 +1800,8 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
 fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
     let home = TempDir::new("stock-load");
     home::ready(&home).unwrap();
-    for (path, source) in home::STOCK {
-        if !path.starts_with("scenes/") {
+    for &(path, source) in home::STOCK.iter() {
+        if !path.starts_with("scenes/") || !path.ends_with(".lua") {
             continue;
         }
         let scene = load(&home.join(path), 48000, Some(&home), warn()).unwrap();
@@ -1814,7 +1814,7 @@ fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
 
 #[test]
 fn every_stock_module_loads() {
-    for (path, _) in home::STOCK {
+    for &(path, _) in home::STOCK.iter() {
         let Some(name) = path.strip_suffix(".lua") else {
             continue;
         };

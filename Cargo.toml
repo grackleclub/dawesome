@@ -13,6 +13,7 @@ comfy-table = "8.0.1"
 cpal = "0.18.2"
 crossterm = "0.29.0"
 flate2 = "1.1.11"
+include_dir = "0.7.4"
 midir = "0.11.2"
 miette = { version = "7.6.0", default-features = false, features = ["derive", "fancy-no-syscall"] }
 ratatui = "0.30"

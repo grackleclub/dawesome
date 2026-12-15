@@ -439,7 +439,8 @@ fn edit_lists_files_under_the_folder() {
     assert!(out.contains("\n  added    waves/sine.lua\n"), "{out}");
     assert!(out.contains("\n  added    settings.lua\n"), "{out}");
     assert!(
-        !out.contains("devices/"),
+        !out.lines()
+            .any(|line| line.contains("devices/") && !line.ends_with("devices/README.md")),
         "only a session writes devices: {out}"
     );
     assert!(out.ends_with("  added    .luarc.json\n"), "{out}");

@@ -42,35 +42,40 @@ pub const FOLDERS: [&str; 7] = [
 /// The editor types, generated from the binary.
 pub const META: &str = ".meta.lua";
 
-macro_rules! stock {
-    ($($path:literal),* $(,)?) => {
-        [$(($path, include_str!(concat!("../../lua/stock/", $path)))),*]
-    };
-}
+/// `lua/stock/`, embedded whole: every file in it is a stock file.
+static STOCK_DIR: include_dir::Dir<'static> =
+    include_dir::include_dir!("$CARGO_MANIFEST_DIR/lua/stock");
 
-/// Every stock file: its path in the home folder, and its source.
-pub const STOCK: [(&str, &str); 19] = stock![
-    "scenes/default.lua",
-    "scenes/lick.lua",
-    "instruments/lead.lua",
-    "instruments/sweep.lua",
-    "keyboards/qwerty.lua",
-    "keyboards/qwertz.lua",
-    "keyboards/azerty.lua",
-    "keyboards/dvorak.lua",
-    "keyboards/colemak.lua",
-    "waves/sine.lua",
-    "waves/triangle.lua",
-    "waves/saw.lua",
-    "waves/square.lua",
-    "tunings/a440_12tet.lua",
-    "patterns/lick.lua",
-    "effects/lowpass.lua",
-    "README.md",
-    "AGENTS.md",
-    // hides .meta.lua
-    ".gitignore",
-];
+/// Every stock file: its path in the home folder, `/`-separated, and its
+/// source, sorted by path.
+pub static STOCK: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
+    std::sync::LazyLock::new(|| {
+        fn walk(
+            dir: &'static include_dir::Dir<'static>,
+            out: &mut Vec<(&'static str, &'static str)>,
+        ) {
+            for entry in dir.entries() {
+                match entry {
+                    include_dir::DirEntry::Dir(dir) => walk(dir, out),
+                    include_dir::DirEntry::File(file) => {
+                        let (Some(path), Some(source)) =
+                            (file.path().to_str(), file.contents_utf8())
+                        else {
+                            continue;
+                        };
+                        // written by `synth edit`, merged with the user's own
+                        if path != ".luarc.json" {
+                            out.push((path, source));
+                        }
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&STOCK_DIR, &mut out);
+        out.sort_unstable();
+        out
+    });
 
 /// The stock source at `path`, `/`-separated, for a build or an
 /// environment with no home folder.
@@ -97,7 +102,7 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
         }
-        for (path, source) in STOCK {
+        for &(path, source) in STOCK.iter() {
             if create(&home.join(path), source)? {
                 wrote.push(path.to_string());
             }

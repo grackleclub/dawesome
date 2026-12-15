@@ -10,7 +10,7 @@ fn a_new_folder_gets_every_stock_file() {
     let dir = home("new");
     let wrote = ready(&dir).unwrap();
     assert_eq!(wrote.len(), STOCK.len());
-    for (path, source) in STOCK {
+    for &(path, source) in STOCK.iter() {
         assert_eq!(fs::read_to_string(dir.join(path)).unwrap(), source);
     }
     for kind in KINDS {
@@ -272,30 +272,4 @@ fn a_watch_rewrites_the_index_while_it_lives() {
         fs::read_to_string(&path).unwrap().contains(line),
         "a dropped watch writes nothing"
     );
-}
-
-/// Every file under `dir`, `/`-separated and relative to `root`.
-fn files_under(root: &Path, dir: &Path, found: &mut Vec<String>) {
-    for entry in fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            files_under(root, &path, found);
-        } else {
-            let relative = path.strip_prefix(root).unwrap();
-            found.push(relative.to_string_lossy().replace('\\', "/"));
-        }
-    }
-}
-
-#[test]
-fn every_file_in_lua_stock_is_a_stock_file() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("lua/stock");
-    let mut found = Vec::new();
-    files_under(&root, &root, &mut found);
-    // written by `synth edit`, merged with the user's own
-    found.retain(|file| file != ".luarc.json");
-    found.sort();
-    let mut stock: Vec<String> = STOCK.iter().map(|(path, _)| path.to_string()).collect();
-    stock.sort();
-    assert_eq!(found, stock);
 }
