@@ -15,6 +15,9 @@ local instrument = setmetatable({}, {
 		if made.oscillator == nil then
 			made.oscillator = osc()
 		end
+		if made.envelope == nil then
+			made.envelope = envelope()
+		end
 		getmetatable(made).__index = methods
 		return made
 	end,
@@ -41,10 +44,8 @@ local Instrument = {}
 ---@field duration number
 ---@field velocity integer
 
--- oscillator: synth.osc() when none is given
+-- oscillator and envelope: synth.osc() and synth.envelope() when none is given
 defaults = {
-	-- copied for each instrument, so none shares another's envelope
-	envelope = envelope(),
 	-- notes this instrument can sound at once; 1 is mono
 	voice_count = 32,
 }

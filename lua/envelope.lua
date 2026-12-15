@@ -1,19 +1,28 @@
 -- Attack, Decay, Sustain, Release (ADSR) envelope generator,
 -- defined as a table of parameters and first-class functions,
 -- baked by Rust into an amplitude curve at load.
-local slope = require("synth.slope")
 local construct = require("synth.construct")
 
 local defaults -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
+-- requires a stock module, saying why if it is missing
+local stock = require("synth.stock")
+
+local curves = { "attack_curve", "decay_curve", "release_curve" }
 
 ---@class synth.envelope
 ---@overload fun(opts?: synth.Envelope): synth.Envelope
 local envelope = setmetatable({}, {
 	__call = function(_, opts)
-		return construct("envelope", site(), opts, defaults)
+		local out = construct("envelope", site(), opts, defaults)
+		for _, field in ipairs(curves) do
+			if out[field] == nil then
+				out[field] = stock("slopes.linear", "the default curve for an envelope with no " .. field)
+			end
+		end
+		return out
 	end,
 })
 
@@ -28,12 +37,9 @@ local envelope = setmetatable({}, {
 -- a gate, its clicks smoothed off; 0 keeps a click
 defaults = {
 	attack = 1, -- ms
-	attack_curve = slope.linear(),
 	decay = 0, -- ms
-	decay_curve = slope.linear(),
 	sustain = 1, -- 0.0 to 1.0
 	release = 1, -- ms
-	release_curve = slope.linear(),
 }
 
 return envelope

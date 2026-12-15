@@ -23,7 +23,7 @@ local synth = {
 	output = require("synth.output"),
 	scene = require("synth.scene"),
 	sequence = require("synth.sequence"),
-	slope = require("synth.slope"),
+	slope = files(require("synth.slope"), require("synth.folder.slopes")),
 	tuning = files(require("synth.tuning"), require("synth.folder.tunings")),
 	log = require("synth.log") --[[@as synth.log]],
 	-- each file in a folder of SYNTH_HOME, as `synth.wave.sine` is
