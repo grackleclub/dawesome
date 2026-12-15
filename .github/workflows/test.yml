@@ -65,8 +65,7 @@ jobs:
           VERSION_BASE: origin/${{ github.base_ref || 'main' }}
         run: mise run lint
 
-  # macOS runners are scarce and held PRs for 15 minutes, so PRs test
-  # Linux only; release tests every platform on main.
+  # skip scarce non-linux runners for speed
   macos:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test-platform.yml
