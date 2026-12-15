@@ -11,6 +11,7 @@ local tri = synth.instrument({
 		sustain = 0.7,
 		release = 50,
 	}),
+	voice_count = 4,
 })
 
 -- a plain helper: short notes for the chop

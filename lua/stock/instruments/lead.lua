@@ -12,6 +12,6 @@ return synth.instrument({
 		-- sustain = 0.7, -- 0 to 1
 		-- attack_curve = synth.slope.exponential(2),
 	}),
-	-- voice_count = 4, -- notes at once; 1 is mono
+	voice_count = 4, -- notes at once; 1 is mono
 	-- name = "lead", -- shown in reports; the file name is shown otherwise
 })

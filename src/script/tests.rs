@@ -439,9 +439,9 @@ fn with_voices(voice_count: &str) -> Result<Scene, Error> {
 }
 
 #[test]
-fn voice_count_defaults_to_four() {
+fn voice_count_defaults_to_32() {
     let scene = with_voices("").unwrap();
-    assert_eq!(scene.timeline.instruments[0].voice_count(), 4);
+    assert_eq!(scene.timeline.instruments[0].voice_count(), 32);
 }
 
 #[test]
@@ -1405,18 +1405,18 @@ fn missing(home: &TempDir, source: &str) -> Error {
 
 #[test]
 fn a_deleted_default_says_what_needed_it_and_how_to_restore_it() {
-    let home = home_without("missing-default", "waves/triangle.lua");
+    let home = home_without("missing-default", "waves/square.lua");
     let error = missing(
         &home,
         "local lead = synth.instrument({})\nreturn synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
     );
     assert_eq!(
         error.kind().to_string(),
-        "waves/triangle.lua is missing: the default wave for an osc with no waveforms"
+        "waves/square.lua is missing: the default wave for an osc with no waveforms"
     );
     assert_eq!(
         error.kind().help().as_deref(),
-        Some("it's a stock file; restore it: synth edit --restore waves/triangle")
+        Some("it's a stock file; restore it: synth edit --restore waves/square")
     );
     let at = error.at().expect("placed");
     assert_eq!(

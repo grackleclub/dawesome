@@ -46,7 +46,7 @@ defaults = {
 	-- copied for each instrument, so none shares another's envelope
 	envelope = envelope(),
 	-- notes this instrument can sound at once; 1 is mono
-	voice_count = 4,
+	voice_count = 32,
 }
 
 note_defaults = {

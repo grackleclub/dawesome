@@ -25,13 +25,14 @@ local envelope = setmetatable({}, {
 ---@field sustain? number 0.0 to 1.0
 ---@field release? number ms
 ---@field release_curve? synth.Curve
+-- a gate, its clicks smoothed off; 0 keeps a click
 defaults = {
-	attack = 15, -- ms
+	attack = 1, -- ms
 	attack_curve = slope.linear(),
 	decay = 0, -- ms
 	decay_curve = slope.linear(),
 	sustain = 1, -- 0.0 to 1.0
-	release = 300, -- ms
+	release = 1, -- ms
 	release_curve = slope.linear(),
 }
 

@@ -14,4 +14,5 @@ return synth.instrument({
 		}),
 	}),
 	envelope = synth.envelope({ attack = 20, release = 400 }),
+	voice_count = 4,
 })
