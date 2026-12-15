@@ -2,11 +2,13 @@ name: bench
 
 # Times the render path and counts its instructions.
 # - on each merge to main, inside release.yml: compared with main's last
-#   result, and committed to benches/results/, one file per run; daily as
-#   well, which skips when nothing changed
+#   accepted result, and committed to benches/results/, one file per run;
+#   daily as well, which skips when nothing changed
 # - an instruction count rising beyond bench:compare's REGRESSION percent
 #   fails the job after the commit, which stops the release, unless
-#   accept_regression is set
+#   accept_regression is set. The result is committed with [gate]
+#   accepted = false, so it is never a baseline and the release keeps
+#   failing until a run accepts it
 # Instruction counts repeat across runners, so history serves the
 # regression check. Time compares only on the same CPU model, so the
 # time table is often empty.
@@ -50,12 +52,22 @@ jobs:
           token: ${{ secrets.BENCH_TOKEN || github.token }}
 
       # Only Rust, Lua, and Cargo changes can move a result, so compare
-      # with the commit the last result measured. The job still passes when
-      # skipping, since release needs it.
+      # with the commit the last accepted result measured; a release retry
+      # then re-measures an unaccepted regression. The daily run takes the
+      # last result of any kind, so it never re-commits the same regression.
+      # The job still passes when skipping, since release needs it.
       - name: Skip unless Rust or Lua changed
         id: changed
+        env:
+          EVENT: ${{ github.event_name }}
         run: |
-          last=$(find benches/results -name '*.toml' 2>/dev/null | sort | tail -1)
+          last=""
+          for f in $(find benches/results -name '*.toml' 2>/dev/null | sort -r); do
+            if [ "$EVENT" = schedule ] || ! grep -qx 'accepted = false' "$f"; then
+              last=$f
+              break
+            fi
+          done
           base=""
           if [ -n "$last" ]; then
             base=$(sed -n 's/^commit = "\(.*\)"$/\1/p' "$last")
@@ -105,11 +117,16 @@ jobs:
         if: steps.changed.outputs.run != 'false'
         env:
           NEW: ${{ steps.bench.outputs.file }}
+          ACCEPT: ${{ inputs.accept_regression == true }}
         run: |
           # exit 2 is a regression; any other failure fails here
           code=0
           mise run bench:compare "$NEW" >/dev/null || code=$?
           if [ "$code" = 2 ]; then
+            if ! printf '\n[gate]\naccepted = %s\n' "$ACCEPT" >>"$NEW"; then
+              echo "::error title=bench::cannot mark $NEW"
+              exit 1
+            fi
             echo "regressed=true" >>"$GITHUB_OUTPUT"
           elif [ "$code" != 0 ]; then
             exit "$code"
