@@ -95,14 +95,14 @@ enum Commands {
     Tui { path: Option<PathBuf> },
     /// Open the custom folder, settings.lua, or a scene in your editor;
     /// first writes what is missing: starters, settings.lua, built-in
-    /// copies, device files
+    /// copies
     Edit {
         /// `settings`, or a scene; none opens the folder
         name: Option<PathBuf>,
         /// print the path instead of opening it
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// update built-in copies and device files, open nothing;
+        /// update built-in copies, open nothing;
         /// `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
@@ -580,9 +580,8 @@ fn ask_luarc() -> anyhow::Result<bool> {
 
 /// `synth edit`: prints the custom folder, or the file `name` names, or
 /// readies the folder and opens one of them in the user's editor. The
-/// folder gets a folder per kind, settings.lua, the built-in copies, a
-/// device file per new MIDI device, and the definitions `.luarc.json`
-/// loads. `settings` is rebuilt first when out of date, if the user
+/// folder gets a folder per kind, settings.lua, the built-in copies, and
+/// the definitions `.luarc.json` loads. `settings` is rebuilt first when out of date, if the user
 /// agrees or `yes` is set, and its settings reported once saved.
 fn edit(
     name: Option<&Path>,
@@ -629,11 +628,6 @@ fn edit(
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }
-    }
-    // without a MIDI system there is no device to capture
-    if let Ok(devices) = synth::input::midi::devices() {
-        let added = script::devices::capture(&dir, &devices)?;
-        files.extend(added.into_iter().map(report::FileChange::added));
     }
     let mut builtins = report::FileChange::builtins(&script::builtins::write(&dir)?);
     // a question needs someone at a terminal to answer it; a script or CI

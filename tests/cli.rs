@@ -442,6 +442,10 @@ fn edit_lists_files_under_the_folder() {
     assert!(out.contains("\n  added    lick.lua\n"), "{out}");
     assert!(out.contains("\n  added    settings.lua\n"), "{out}");
     assert!(
+        !out.contains("devices/"),
+        "only a session writes devices: {out}"
+    );
+    assert!(
         out.contains("\n  added    synth/input/connect.lua\n"),
         "{out}"
     );

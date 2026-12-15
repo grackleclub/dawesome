@@ -241,16 +241,16 @@ pub(crate) fn names() -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// The name each connected device reports, once each, in port order:
-/// system pass-throughs are left out.
-pub fn devices() -> Result<Vec<String>, String> {
+/// The device each of the port `names` belongs to, once each, in port
+/// order: system pass-throughs are left out.
+pub(crate) fn devices(names: &[String]) -> Vec<String> {
     let mut devices: Vec<String> = Vec::new();
-    for name in names()?.iter().filter_map(|port| device(port)) {
+    for name in names.iter().filter_map(|port| device(port)) {
         if !devices.contains(&name) {
             devices.push(name);
         }
     }
-    Ok(devices)
+    devices
 }
 
 /// The device a port of `name` belongs to, or `None` for a pass-through.

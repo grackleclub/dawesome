@@ -22,7 +22,7 @@ synth check lick
 
 | folder | holds |
 | --- | --- |
-| `devices/` | MIDI devices, written by `synth edit` |
+| `devices/` | MIDI devices, written when synth first sees one |
 | [`instruments/`](./instruments) | waveform and envelope |
 | [`effects/`](./effects) | filters for the summed output |
 | [`keyboards/`](./keyboards) | layout and control keys |
@@ -105,14 +105,9 @@ Every level goes to the log: `synth log`.
 
 ## devices
 
-`synth edit` adds `devices/<slug>.lua` for each connected MIDI device without one, and never touches an existing file. `Arturia KeyStep 32` is `arturia-keystep-32`.
+A scene with MIDI input writes `devices/<slug>.lua` for each new device it sees, and logs the file. Existing files are never touched.
 
-```sh
-synth edit          # adds devices/arturia-keystep-32.lua, then opens the folder
-synth edit --sync   # adds it, opens nothing; synth update runs this
-```
-
-With no MIDI system, nothing is added.
+`Arturia KeyStep 32` is `devices/arturia-keystep-32.lua`.
 
 ## require
 

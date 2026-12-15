@@ -58,7 +58,7 @@ fn file(name: &str, slug: &str) -> String {
         false => format!("synth.custom.devices[\"{slug}\"]"),
     };
     format!(
-        "-- Written by `synth edit` when this device was first connected.\n\
+        "-- Written by synth when it first saw this device.\n\
          -- A scene plays from it with\n\
          --   synth.input.midi({{ device = {path} }})\n\
          return synth.input.midi.device({{ name = {} }})\n",
