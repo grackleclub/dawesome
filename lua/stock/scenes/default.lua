@@ -13,4 +13,7 @@ midi:connect(morph)
 return synth.scene({
 	tuning = synth.tuning.a440_12tet,
 	input = { keys, midi },
+	filter = synth.filter.lowpass({
+		cutoff = 1000,
+	}),
 })

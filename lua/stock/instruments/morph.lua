@@ -8,7 +8,7 @@ return synth.instrument({
 	oscillator = synth.osc({
 		waveforms = { synth.wave.saw, synth.wave.sine },
 		position = 0,
-		position_mod = synth.lfo({ wave = rise_and_fall, rate = 1 / 0.6, depth = 1 }),
+		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
 	}),
 	envelope = synth.envelope({ attack = 10, release = 400 }),
 })
