@@ -29,7 +29,7 @@ synth check lick
 | [`tunings/`](./tunings) | MIDI note to Hz |
 | [`patterns/`](./patterns) | steps for a sequence |
 
-This folder is `$XDG_DATA_HOME/synth/custom` (`%APPDATA%\synth\custom` on Windows). Set `SYNTH_HOME` to move it.
+Directory location set by `SYNTH_HOME` and defaults to `$XDG_DATA_HOME/synth/custom` (`%APPDATA%\synth\custom` on Windows).
 
 ## edit
 
