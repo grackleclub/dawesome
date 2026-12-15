@@ -5,8 +5,8 @@ name: release
 # Versions are bumped only by PR (mise run bump <part>), where test.yml checks
 # them; the tag follows Cargo.toml. Any other push is a dev build, tagged
 # v<version>+<sha7>.
-# A bench regression stops the release; a manual run with accept_regression
-# ships a deliberate slowdown.
+# A bench regression stops the release;
+# a manual run with accept_regression ships a deliberate slowdown.
 on:
   push:
     branches: [main]
