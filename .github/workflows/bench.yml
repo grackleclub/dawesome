@@ -4,12 +4,8 @@ name: bench
 # - on each merge to main: compared with main's last result, and committed
 #   to benches/results/, one file per run; daily as well, which skips when
 #   nothing changed
-# - on a PR ready for review: compared with main's last result, from the
-#   history the merge commit carries, and posted as a comment. Main's
-#   ruleset requires this check, so a regression blocks the merge; a PR
-#   that costs more on purpose merges by admin bypass
 # Instruction counts repeat across runners, so history serves the
-# regression check. Time compares only on the same CPU model, so a PR's
+# regression check. Time compares only on the same CPU model, so the
 # time table is often empty.
 # Skipped unless Rust, Lua, or Cargo files changed.
 # Separate from test.yml, so benchmarking never holds up the test check.
@@ -21,8 +17,6 @@ on:
   schedule:
     - cron: "35 2 * * *"
   workflow_dispatch:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read

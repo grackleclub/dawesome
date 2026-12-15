@@ -2,9 +2,9 @@
 
 | file | runs |
 | --- | --- |
-| [`test.yml`](./test.yml) | every PR and release: Linux in full, then macOS and Windows |
+| [`test.yml`](./test.yml) | Linux in full on every PR and release, then macOS and Windows on release |
 | [`test-platform.yml`](./test-platform.yml) | Rust tests, update tests, and clippy on one platform; called by `test.yml` |
-| [`bench.yml`](./bench.yml) | benchmark on changes to Rust, Lua, or Cargo, committing result to `benches/results/` |
+| [`bench.yml`](./bench.yml) | benchmark on main's changes to Rust, Lua, or Cargo, committing result to `benches/results/` |
 | [`project.yml`](./project.yml) | adds collaborator PRs to [project](https://github.com/users/turkosaurus/projects/4) |
 | [`release.yml`](./release.yml) | auto-release; stable when Cargo.toml bumps to X.Y.Z, a prerelease otherwise; includes checks |
 
