@@ -181,6 +181,10 @@ pub enum ErrorKind {
     #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
     ReservedScene { name: String },
 
+    /// A stock file the home folder no longer holds, and what needed it.
+    #[error("{file} is missing: {why}")]
+    StockMissing { file: String, why: String },
+
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {
@@ -455,6 +459,19 @@ impl Error {
     }
 }
 
+impl ErrorKind {
+    /// What to do about it, when there is something to do.
+    pub fn help(&self) -> Option<String> {
+        match self {
+            Self::StockMissing { file, .. } => Some(format!(
+                "it's a stock file; restore it: synth edit --restore {}",
+                file.strip_suffix(".lua").unwrap_or(file)
+            )),
+            _ => None,
+        }
+    }
+}
+
 impl From<ErrorKind> for Error {
     fn from(kind: ErrorKind) -> Self {
         Self {
@@ -582,10 +599,8 @@ impl From<mlua::Error> for Error {
     /// crosses as an external error. Only a bare wrapper is unwrapped:
     /// a callback's traceback is part of its message.
     fn from(error: mlua::Error) -> Self {
-        if let mlua::Error::ExternalError(external) = &error {
-            if let Some(inner) = external.downcast_ref::<Error>() {
-                return inner.clone();
-            }
+        if let Some(inner) = external(&error) {
+            return inner.clone();
         }
         let error = trimmed(error);
         match runtime(&error) {
@@ -596,6 +611,17 @@ impl From<mlua::Error> for Error {
             }
             None => ErrorKind::Lua(error).into(),
         }
+    }
+}
+
+/// The `Error` a Rust callback raised, however deep in Lua it surfaced.
+fn external(error: &mlua::Error) -> Option<&Error> {
+    match error {
+        mlua::Error::ExternalError(external) => external.downcast_ref::<Error>(),
+        mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {
+            external(cause)
+        }
+        _ => None,
     }
 }
 

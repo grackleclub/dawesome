@@ -104,7 +104,18 @@ enum Commands {
         /// write new stock files, open nothing; `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
-        /// add newer options to an out-of-date settings.lua without asking
+        /// write back the stock version of NAME, as `waves/triangle`, or
+        /// every missing stock file; open nothing
+        #[arg(
+            long,
+            value_name = "NAME",
+            num_args = 0..=1,
+            default_missing_value = "",
+            conflicts_with_all = ["name", "path", "sync"]
+        )]
+        restore: Option<String>,
+        /// add newer options to an out-of-date settings.lua, or replace a
+        /// file `--restore` names, without asking
         #[arg(long)]
         yes: bool,
     },
@@ -382,6 +393,14 @@ fn run() -> anyhow::Result<ExitCode> {
                 environment,
                 midi: report::Midi::now(),
                 config: report::ConfigReport::new(config_path.as_deref(), &config),
+                missing: config
+                    .custom
+                    .as_deref()
+                    .map(script::home::missing)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(report::MissingStock::new)
+                    .collect(),
             };
             format::print(&doctor, format)?;
         }
@@ -408,10 +427,16 @@ fn run() -> anyhow::Result<ExitCode> {
             view::tui::run(&mut session, &config.tui, notice, queue, least)?;
         }
         Commands::Edit {
+            restore: Some(name),
+            yes,
+            ..
+        } => restore(&name, yes, format)?,
+        Commands::Edit {
             name,
             path,
             sync,
             yes,
+            restore: None,
         } => edit(name.as_deref(), path, sync, yes, format)?,
         Commands::Install { no_modify_path } => {
             let installed = install::report(&install::install()?, !no_modify_path)?;
@@ -677,6 +702,61 @@ fn edit(
         (Format::Pretty, None) => Ok(()),
         _ => format::print(&custom, format),
     }
+}
+
+/// `synth edit --restore`: writes back the stock version of the file `name`
+/// names, asking before replacing one that differs, or every missing
+/// stock file when `name` is empty.
+fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
+    use script::home::{self, Restored};
+
+    let dir = script::custom_folder()?
+        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
+    let paths: Vec<&'static str> = match name {
+        "" => home::STOCK
+            .iter()
+            .map(|(path, _)| *path)
+            .filter(|path| dir.join(path).symlink_metadata().is_err())
+            .collect(),
+        name => vec![home::stock_path(name).with_context(|| format!("no stock file {name}"))?],
+    };
+    let mut files = Vec::new();
+    for path in paths {
+        let replace = || -> bool {
+            if yes {
+                return true;
+            }
+            if !std::io::stdin().is_terminal() {
+                tracing::warn!(
+                    target: synth::log::CLI,
+                    "not a terminal, so {path} is kept; pass --yes to replace it"
+                );
+                return false;
+            }
+            view::prompt::confirm(
+                &view::prompt::restore(path),
+                false,
+                &mut std::io::stdin().lock(),
+                &mut std::io::stderr(),
+            )
+            .unwrap_or(false)
+        };
+        let change = match home::restore(&dir, path, replace)? {
+            Some(Restored::Written) => report::FileChange::added(path.to_string()),
+            Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
+            Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
+            None => continue,
+        };
+        files.push(change);
+    }
+    let restored = report::Custom {
+        location: install::tilde(&dir),
+        path: dir,
+        files,
+        luarc: None,
+        settings: None,
+    };
+    format::print(&restored, format)
 }
 
 /// After an update, runs `edit --sync` from the new binary at `exe`, so

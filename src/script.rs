@@ -120,8 +120,16 @@ fn lua_register(
         if let Some((path, source)) = found {
             return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
         }
+        let file = format!("{}.lua", name.replace('.', "/"));
+        if home.is_some() && home::stock(&file).is_some() {
+            let why: Option<String> = lua.named_registry_value(WHY)?;
+            let why = why.unwrap_or_else(|| format!("needed by require(\"{name}\")"));
+            let missing = Error::from(ErrorKind::StockMissing { file, why });
+            return Err(mlua::Error::external(
+                missing.made_at(user_site(lua).as_deref()),
+            ));
+        }
         if home.is_none() {
-            let file = format!("{}.lua", name.replace('.', "/"));
             if let Some(source) = home::stock(&file) {
                 let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
                 return Ok(mlua::Value::Function(wrapped(
@@ -146,8 +154,37 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
+    let stock = lua.create_function(|lua, (name, why): (String, String)| {
+        lua.set_named_registry_value(WHY, why)?;
+        let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
+        let required = require.call::<mlua::Value>(name);
+        lua.unset_named_registry_value(WHY)?;
+        required
+    })?;
+    loaded.set(module::STOCK, stock)?;
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
+}
+
+/// Why a stock file is being required, set by `synth.stock` for the
+/// searcher to name when the file is missing.
+const WHY: &str = "synth.stock.why";
+
+/// `file:line` of the innermost user file on the stack: the line a
+/// missing module was needed by.
+fn user_site(lua: &mlua::Lua) -> Option<String> {
+    (0..64).find_map(|level| {
+        lua.inspect_stack(level, |debug| {
+            let source = debug.source();
+            let id = source.source.as_deref()?.strip_prefix('@')?.to_string();
+            let file = chunks::path_of(lua, &id);
+            Some(match debug.current_line() {
+                Some(line) => format!("{file}:{line}"),
+                None => file,
+            })
+        })
+        .flatten()
+    })
 }
 
 /// Where a stock file read from the binary says it came from.
@@ -253,6 +290,9 @@ mod module {
     pub(super) const ROOT: &str = "synth";
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
+    /// a Rust function, set straight into `package.loaded`: requires a
+    /// stock module, naming why when it is missing
+    pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
 }
@@ -583,11 +623,14 @@ fn scene(
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
-            let mut keymap = keymap(
-                lua,
-                &call.call((keyboard, mlua::Value::Nil))?,
-                &mut warnings,
-            )?;
+            let stock: mlua::Function = require.call(module::STOCK)?;
+            let layout: mlua::Value = stock.call((
+                "keyboards.qwerty",
+                "the control keys of a scene with no keyboard",
+            ))?;
+            let opts = lua.create_table()?;
+            opts.set(field::LAYOUT, layout)?;
+            let mut keymap = keymap(lua, &call.call((keyboard, opts))?, &mut warnings)?;
             keymap.notes.clear();
             keymap
         }

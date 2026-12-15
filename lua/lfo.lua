@@ -12,6 +12,8 @@ local defaults -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
+-- requires a stock module, saying why if it is missing
+local stock = require("synth.stock")
 
 ---@class synth.lfo
 ---@overload fun(opts?: synth.Lfo): synth.Lfo
@@ -19,7 +21,7 @@ local lfo = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("lfo", site(), opts, defaults)
 		if out.wave == nil then
-			out.wave = require("waves.sine")
+			out.wave = stock("waves.sine", "the default wave for an lfo with no wave")
 		end
 		return out
 	end,

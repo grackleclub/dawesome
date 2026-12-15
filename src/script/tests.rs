@@ -1387,18 +1387,79 @@ fn a_file_beside_the_scene_never_replaces_the_language() {
     load(&fixture("no_shadow"), 48000, None, warn()).unwrap();
 }
 
-#[test]
-fn a_deleted_module_fails_naming_its_file() {
-    let home = TempDir::new("deleted-module");
+/// A home folder with every stock file but `deleted`.
+fn home_without(test: &str, deleted: &str) -> TempDir {
+    let home = TempDir::new(test);
     home::ready(&home).unwrap();
-    let lead = home.join("instruments").join("lead.lua");
-    std::fs::remove_file(&lead).unwrap();
-    let error = load_default(48000, Some(&home), warn())
+    std::fs::remove_file(home.join(deleted)).unwrap();
+    home
+}
+
+/// The error loading `source` as `scene.lua` in `home`.
+fn missing(home: &TempDir, source: &str) -> Error {
+    let scene = home.join("scene.lua");
+    std::fs::write(&scene, source).unwrap();
+    load(&scene, 48000, Some(home), warn())
         .err()
-        .expect("lead.lua is gone");
-    let message = format!("{error:#}");
+        .expect("a stock file is missing")
+}
+
+#[test]
+fn a_deleted_default_says_what_needed_it_and_how_to_restore_it() {
+    let home = home_without("missing-default", "waves/triangle.lua");
+    let error = missing(
+        &home,
+        "local lead = synth.instrument({})\nreturn synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
+    );
+    assert_eq!(
+        error.kind().to_string(),
+        "waves/triangle.lua is missing: the default wave for an osc with no waveforms"
+    );
+    assert_eq!(
+        error.kind().help().as_deref(),
+        Some("it's a stock file; restore it: synth edit --restore waves/triangle")
+    );
+    let at = error.at().expect("placed");
+    assert_eq!(
+        (at.file.as_str(), at.line),
+        (home.join("scene.lua").to_str().unwrap(), Some(1))
+    );
+}
+
+#[test]
+fn a_deleted_module_names_the_require_that_needed_it() {
+    let home = home_without("missing-require", "waves/saw.lua");
+    let error = missing(
+        &home,
+        "local saw = require(\"waves.saw\")\nreturn synth.scene({})",
+    );
     assert!(
-        message.contains(&format!("no file '{}'", lead.display())),
+        matches!(error.kind(), ErrorKind::StockMissing { file, why }
+            if file == "waves/saw.lua" && why == "needed by require(\"waves.saw\")"),
+        "{error}"
+    );
+    assert_eq!(error.at().and_then(|at| at.line), Some(1));
+}
+
+#[test]
+fn a_scene_with_no_keyboard_needs_qwerty_for_its_control_keys() {
+    let home = home_without("missing-qwerty", "keyboards/qwerty.lua");
+    let error = missing(&home, "return synth.scene({})");
+    assert_eq!(
+        error.kind().to_string(),
+        "keyboards/qwerty.lua is missing: the control keys of a scene with no keyboard"
+    );
+}
+
+#[test]
+fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
+    let home = TempDir::new("missing-own");
+    home::ready(&home).unwrap();
+    let error = missing(&home, "return require(\"helpers.chords\")");
+    let message = format!("{error:#}");
+    let looked = home.join("helpers").join("chords.lua");
+    assert!(
+        message.contains(&format!("no file '{}'", looked.display())),
         "{message}"
     );
 }

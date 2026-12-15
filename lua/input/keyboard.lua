@@ -5,6 +5,8 @@ local defaults, override -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
+-- requires a stock module, saying why if it is missing
+local stock = require("synth.stock")
 
 ---@class synth.input.keyboard
 ---@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
@@ -13,7 +15,7 @@ local keyboard = setmetatable({}, {
 		local with = defaults
 		if opts == nil or opts.layout == nil then
 			-- copied by construct, as every default is
-			with = { layout = require("keyboards.qwerty") }
+			with = { layout = stock("keyboards.qwerty", "the default layout for a keyboard with no layout") }
 			for key, value in pairs(defaults) do
 				with[key] = value
 			end

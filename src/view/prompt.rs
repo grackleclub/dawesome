@@ -11,6 +11,12 @@ use std::path::Path;
 pub const REBUILD: &str =
     "Prior values will be kept, formatting and comments will be lost. Continue? [y/N]";
 
+/// What `synth edit --restore` asks before replacing a stock file the
+/// user changed.
+pub fn restore(path: &str) -> String {
+    format!("{path} differs from stock; replace it? [y/N]")
+}
+
 /// What `synth edit` asks when the home folder's `.luarc.json` does not
 /// load synth's definitions.
 pub const LUARC: &str = ".luarc.json doesn't load synth's definitions. Add them? [y/N]";

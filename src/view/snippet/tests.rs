@@ -158,3 +158,29 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
     assert!(drawn.contains("2 │ error(\"broken pattern\")"), "{drawn}");
     assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
 }
+
+#[test]
+fn a_missing_stock_file_is_drawn_with_its_restore_line() {
+    let home = scratch("stock-missing");
+    script::home::ready(&home).unwrap();
+    std::fs::remove_file(home.join("waves/sine.lua")).unwrap();
+    let scene = home.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local sine = require(\"waves.sine\")\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, Some(&home), 8)
+        .err()
+        .expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.starts_with("  × waves/sine.lua is missing: needed by require(\"waves.sine\")\n"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+    assert!(
+        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore waves/sine"),
+        "{drawn}"
+    );
+}

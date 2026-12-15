@@ -444,3 +444,55 @@ fn edit_lists_files_under_the_folder() {
     assert_eq!(out, format!("{header}\n"), "nothing changed");
     std::fs::remove_dir_all(&home).unwrap();
 }
+
+/// `edit --restore` writes back a deleted stock file, keeps a changed one
+/// off a terminal until `--yes`, and `doctor` lists what is missing.
+#[test]
+fn restore_writes_back_stock_files() {
+    let home = scratch("restore");
+    let dir = home.join("data").join("synth");
+    let (ok, _, err) = synth_in(&home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    let triangle = dir.join("waves").join("triangle.lua");
+    let stock = std::fs::read_to_string(&triangle).unwrap();
+    std::fs::remove_file(&triangle).unwrap();
+
+    let (ok, out, err) = synth_in(&home, None, &["doctor", "--json"]);
+    assert!(ok, "{err}");
+    let doctor: serde_json::Value = serde_json::from_str(&out).expect(&out);
+    assert_eq!(doctor["missing"][0]["path"], "waves/triangle.lua");
+    assert_eq!(
+        doctor["missing"][0]["restore"],
+        "synth edit --restore waves/triangle"
+    );
+
+    let (ok, out, err) = synth_in(&home, None, &["edit", "--restore"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("\n  added    waves/triangle.lua\n"), "{out}");
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
+
+    std::fs::write(&triangle, "-- mine").unwrap();
+    let (ok, out, err) = synth_in(&home, None, &["edit", "--restore", "waves/triangle"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("\n  kept     waves/triangle.lua\n"), "{out}");
+    assert!(
+        err.contains("not a terminal, so waves/triangle.lua is kept; pass --yes to replace it"),
+        "{err}"
+    );
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
+
+    let (ok, out, err) = synth_in(
+        &home,
+        None,
+        &["edit", "--restore", "waves/triangle", "--yes", "--json"],
+    );
+    assert!(ok, "{err}");
+    let restored: serde_json::Value = serde_json::from_str(&out).expect(&out);
+    assert_eq!(restored["files"][0]["action"], "updated");
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
+
+    let (ok, _, err) = synth_in(&home, None, &["edit", "--restore", "waves/none"]);
+    assert!(!ok);
+    assert!(err.contains("no stock file waves/none"), "{err}");
+    std::fs::remove_dir_all(&home).unwrap();
+}

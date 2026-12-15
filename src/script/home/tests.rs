@@ -90,3 +90,68 @@ fn stock_is_found_by_path() {
     assert!(stock("waves/sine.lua").is_some());
     assert!(stock("waves/none.lua").is_none());
 }
+
+#[test]
+fn a_stock_path_takes_its_name_without_lua() {
+    assert_eq!(stock_path("waves/triangle"), Some("waves/triangle.lua"));
+    assert_eq!(stock_path("waves/triangle.lua"), Some("waves/triangle.lua"));
+    assert_eq!(stock_path("README.md"), Some("README.md"));
+    assert_eq!(stock_path("waves/none"), None);
+}
+
+#[test]
+fn missing_lists_only_written_stock_files_now_gone() {
+    let dir = home("missing");
+    assert!(missing(&dir).is_empty(), "nothing written yet");
+    ready(&dir).unwrap();
+    fs::remove_file(dir.join("waves/saw.lua")).unwrap();
+    assert_eq!(missing(&dir), ["waves/saw.lua"]);
+}
+
+#[test]
+fn restore_writes_a_missing_file_and_asks_before_replacing_one() {
+    let dir = home("restore");
+    ready(&dir).unwrap();
+    let saw = dir.join("waves/saw.lua");
+    fs::remove_file(&saw).unwrap();
+    let never = || panic!("a missing file is not asked about");
+    assert_eq!(
+        restore(&dir, "waves/saw.lua", never).unwrap(),
+        Some(Restored::Written)
+    );
+    assert_eq!(
+        fs::read_to_string(&saw).unwrap(),
+        stock("waves/saw.lua").unwrap()
+    );
+    assert_eq!(
+        restore(&dir, "waves/saw.lua", never).unwrap(),
+        None,
+        "matches stock"
+    );
+
+    fs::write(&saw, "-- mine").unwrap();
+    assert_eq!(
+        restore(&dir, "waves/saw.lua", || false).unwrap(),
+        Some(Restored::Kept)
+    );
+    assert_eq!(fs::read_to_string(&saw).unwrap(), "-- mine");
+    assert_eq!(
+        restore(&dir, "waves/saw.lua", || true).unwrap(),
+        Some(Restored::Replaced)
+    );
+    assert_eq!(
+        fs::read_to_string(&saw).unwrap(),
+        stock("waves/saw.lua").unwrap()
+    );
+}
+
+#[test]
+fn restore_records_a_file_never_written() {
+    let dir = home("restore-record");
+    restore(&dir, "waves/sine.lua", || false).unwrap();
+    let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
+    assert_eq!(record, "waves/sine.lua\n");
+    restore(&dir, "waves/sine.lua", || false).unwrap();
+    let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
+    assert_eq!(record, "waves/sine.lua\n", "recorded once");
+}

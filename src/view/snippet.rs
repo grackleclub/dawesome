@@ -36,6 +36,11 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
                     label: "failed here".to_string(),
                     note: Note::Failed,
                 },
+                ErrorKind::StockMissing { .. } => Place {
+                    at: at.clone(),
+                    label: "needed here".to_string(),
+                    note: Note::Failed,
+                },
                 _ => Place::made(None, at),
             });
         }
@@ -52,13 +57,24 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
         unplaced: error.unplaced(),
     };
     let primary = error.at().map(|at| at.file.as_str());
-    let shown = Shown::new(
+    let mut shown = Shown::new(
         Some(error),
         message,
         miette::Severity::Error,
         &places,
         primary,
     );
+    if let Some(help) = error.kind().help() {
+        shown.related.push(Shown {
+            inner: None,
+            message: help,
+            code: None,
+            severity: miette::Severity::Advice,
+            source: None,
+            labels: Vec::new(),
+            related: Vec::new(),
+        });
+    }
     draw(&shown, color)
 }
 

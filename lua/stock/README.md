@@ -30,6 +30,7 @@ synth edit            # this folder
 synth edit settings   # settings.lua
 synth edit lick       # lick.lua
 synth edit --path     # print the path instead of opening it
+synth edit --restore waves/triangle   # the stock version, back
 ```
 
 `settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.

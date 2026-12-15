@@ -88,15 +88,91 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
             wrote.push(path.to_string());
         }
         // recorded either way: a file already there is the user's
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&record)
-            .map_err(|error| Error::io("open", &record, error))?;
-        writeln!(file, "{path}").map_err(|error| Error::io("write", &record, error))?;
+        self::record(home, path)?;
     }
     write_meta(home)?;
     Ok(wrote)
+}
+
+/// The stock path `name` names: as given, or with `.lua` added, as
+/// `waves/triangle` is `waves/triangle.lua`.
+pub fn stock_path(name: &str) -> Option<&'static str> {
+    let name = name.replace('\\', "/");
+    STOCK
+        .iter()
+        .map(|(path, _)| *path)
+        .find(|path| *path == name || path.strip_suffix(".lua") == Some(name.as_str()))
+}
+
+/// The stock files `home` lacks, though it was written: each `.stock`
+/// lists that is no longer there.
+pub fn missing(home: &Path) -> Vec<&'static str> {
+    let Ok(record) = fs::read_to_string(home.join(STOCK_RECORD)) else {
+        return Vec::new();
+    };
+    STOCK
+        .iter()
+        .map(|(path, _)| *path)
+        .filter(|path| record.lines().any(|line| line == *path))
+        .filter(|path| home.join(path).symlink_metadata().is_err())
+        .collect()
+}
+
+/// What restoring did to one stock file.
+#[derive(Debug, PartialEq)]
+pub enum Restored {
+    /// it was missing, and is written
+    Written,
+    /// it differed, and is replaced
+    Replaced,
+    /// it differed, and is kept
+    Kept,
+}
+
+/// Writes the stock version of `path` back into `home`: at once when it is
+/// missing, and in place of the user's when `replace` agrees. A file that
+/// matches stock is left out. Records it in `.stock`.
+pub fn restore(
+    home: &Path,
+    path: &'static str,
+    replace: impl FnOnce() -> bool,
+) -> Result<Option<Restored>, Error> {
+    let source = stock(path).unwrap_or_default();
+    let file = home.join(path);
+    let restored = match fs::read(&file) {
+        Ok(bytes) if bytes == source.as_bytes() => None,
+        Ok(_) if replace() => Some(Restored::Replaced),
+        Ok(_) => Some(Restored::Kept),
+        Err(error) if error.kind() == ErrorKind::NotFound => Some(Restored::Written),
+        Err(error) => return Err(Error::io("read", &file, error)),
+    };
+    if matches!(restored, Some(Restored::Written | Restored::Replaced)) {
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        }
+        fs::write(&file, source).map_err(|error| Error::io("write", &file, error))?;
+    }
+    record(home, path)?;
+    Ok(restored)
+}
+
+/// Adds `path` to `.stock` unless it is there.
+fn record(home: &Path, path: &str) -> Result<(), Error> {
+    let record = home.join(STOCK_RECORD);
+    let written = match fs::read_to_string(&record) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(Error::io("read", &record, error)),
+    };
+    if written.lines().any(|line| line == path) {
+        return Ok(());
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&record)
+        .map_err(|error| Error::io("open", &record, error))?;
+    writeln!(file, "{path}").map_err(|error| Error::io("write", &record, error))
 }
 
 /// Writes `source` to `path` when nothing is there; whether it did.
@@ -208,6 +284,9 @@ fn inlined(source: &str) -> String {
         let with = match MODULES.iter().any(|(module, _)| *module == name) {
             true => local(name),
             false if name == super::module::SITE => "function() return \"\" end".to_string(),
+            false if name == super::module::STOCK => {
+                "function(name) return require(name) end".to_string()
+            }
             false => "{}".to_string(),
         };
         out = out.replace(&call, &with);

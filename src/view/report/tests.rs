@@ -210,13 +210,28 @@ fn doctor_holds_each_section() {
             Some(Path::new("/c/settings.lua")),
             &crate::script::config_defaults(),
         ),
+        missing: vec![MissingStock::new("waves/triangle.lua")],
     };
     assert_eq!(doctor.environment.warnings().len(), 2);
     let (pretty, json, toml) = formats(&doctor);
-    for section in ["environment\n", "\nmidi\n", "\nsettings\n"] {
+    for section in [
+        "environment\n",
+        "\nmidi\n",
+        "\nsettings\n",
+        "\nmissing stock files\n",
+    ] {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
     assert!(pretty.contains("/c/settings.lua (none; defaults)"));
+    assert!(
+        pretty.contains("synth edit --restore waves/triangle"),
+        "{pretty}"
+    );
+    assert_eq!(json["missing"][0]["path"], "waves/triangle.lua");
+    assert_eq!(
+        toml["missing"][0]["restore"].as_str(),
+        Some("synth edit --restore waves/triangle")
+    );
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["midi"]["ports"][0]["pass_through"], true);
     assert_eq!(json["midi"]["ports"][0]["auto"], false);

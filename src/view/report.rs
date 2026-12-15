@@ -97,12 +97,32 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, MIDI ports, and settings
+/// `synth doctor`: environment, MIDI ports, settings, and missing stock
+/// files
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,
     pub midi: Midi,
     pub config: ConfigReport,
+    pub missing: Vec<MissingStock>,
+}
+
+/// A stock file synth wrote that the home folder no longer holds.
+#[derive(Serialize)]
+pub struct MissingStock {
+    pub path: String,
+    /// the command that writes it back
+    pub restore: String,
+}
+
+impl MissingStock {
+    pub fn new(path: &str) -> Self {
+        let name = path.strip_suffix(".lua").unwrap_or(path);
+        Self {
+            path: path.to_string(),
+            restore: format!("synth edit --restore {name}"),
+        }
+    }
 }
 
 impl Pretty for Doctor {
@@ -112,6 +132,15 @@ impl Pretty for Doctor {
         out += &self.midi.pretty(color);
         out.push('\n');
         out += &self.config.pretty(color);
+        if !self.missing.is_empty() {
+            let rows: Vec<(&str, String)> = self
+                .missing
+                .iter()
+                .map(|missing| (missing.path.as_str(), missing.restore.clone()))
+                .collect();
+            out.push('\n');
+            out += &table::pairs("missing stock files", &rows, false, color);
+        }
         out
     }
 }
@@ -445,6 +474,8 @@ pub enum FileAction {
     Added,
     /// a file rewritten, as settings.lua with newer options
     Updated,
+    /// a file left as it was, as one `--restore` was told not to replace
+    Kept,
 }
 
 impl FileAction {
@@ -452,6 +483,7 @@ impl FileAction {
         match self {
             Self::Added => "added",
             Self::Updated => "updated",
+            Self::Kept => "kept",
         }
     }
 }
@@ -468,6 +500,13 @@ impl FileChange {
         Self {
             path,
             action: FileAction::Updated,
+        }
+    }
+
+    pub fn kept(path: String) -> Self {
+        Self {
+            path,
+            action: FileAction::Kept,
         }
     }
 }
