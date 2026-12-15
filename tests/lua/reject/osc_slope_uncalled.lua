@@ -1,7 +1,7 @@
 -- expect: osc slopes[1] returned a function, not a number
 local a = synth.instrument({
 	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.saw },
+		waveforms = { require("waves.sine"), require("waves.saw") },
 		slopes = { synth.slope.exponential },
 	}),
 })

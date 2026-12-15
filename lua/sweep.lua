@@ -1,10 +1,10 @@
 -- A wavetable swept by an LFO: hold a key to hear the timbre move.
 local swept = synth.instrument({
 	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.saw, synth.wave.square },
+		waveforms = { require("waves.sine"), require("waves.saw"), require("waves.square") },
 		position = 0.5,
 		position_mod = synth.lfo({
-			wave = synth.wave.triangle,
+			wave = require("waves.triangle"),
 			rate = 0.5, -- Hz
 			depth = 0.5,
 		}),

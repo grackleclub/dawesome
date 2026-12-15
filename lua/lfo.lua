@@ -6,7 +6,6 @@
 -- Depth has no default here: each destination's constructor supplies its
 -- own, since its units differ. A frequency such as cutoff takes `depth_hz`
 -- or `depth_octaves`, one of them, and no plain `depth`.
-local wave = require("synth.wave")
 local construct = require("synth.construct")
 
 local defaults -- defined below
@@ -18,7 +17,11 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.Lfo): synth.Lfo
 local lfo = setmetatable({}, {
 	__call = function(_, opts)
-		return construct("lfo", site(), opts, defaults)
+		local out = construct("lfo", site(), opts, defaults)
+		if out.wave == nil then
+			out.wave = require("waves.sine")
+		end
+		return out
 	end,
 })
 
@@ -29,8 +32,8 @@ local lfo = setmetatable({}, {
 ---@field depth_hz? number on a frequency: how far either side it moves, in Hz
 ---@field depth_octaves? number on a frequency: how far either side it moves, in octaves
 
+-- wave: waves/sine.lua when none is given
 defaults = {
-	wave = wave.sine,
 	rate = 1, -- Hz
 }
 

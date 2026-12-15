@@ -58,11 +58,11 @@ fn at(xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
 fn the_path_prefers_xdg() {
     assert_eq!(
         at(Some("/x"), Some("/h")),
-        Some(abs("/x/synth/custom/settings.lua"))
+        Some(abs("/x/synth/settings.lua"))
     );
     assert_eq!(
         at(None, Some("/h")),
-        Some(abs("/h/.local/share/synth/custom/settings.lua"))
+        Some(abs("/h/.local/share/synth/settings.lua"))
     );
 }
 
@@ -70,7 +70,7 @@ fn the_path_prefers_xdg() {
 fn the_path_ignores_relative_dirs() {
     assert_eq!(
         at(Some("x"), Some("/h")),
-        Some(abs("/h/.local/share/synth/custom/settings.lua"))
+        Some(abs("/h/.local/share/synth/settings.lua"))
     );
     assert_eq!(at(None, Some("h")), None);
     assert_eq!(at(None, None), None);
@@ -451,11 +451,11 @@ fn custom(
 fn the_custom_folder_defaults_to_the_data_dir() {
     assert_eq!(
         custom("", Some("/d"), Some("/h")).unwrap(),
-        Some(abs("/d/synth/custom"))
+        Some(abs("/d/synth"))
     );
     assert_eq!(
         custom("", None, Some("/h")).unwrap(),
-        Some(abs("/h/.local/share/synth/custom"))
+        Some(abs("/h/.local/share/synth"))
     );
     assert_eq!(custom("", Some("d"), None).unwrap(), None);
 }
@@ -486,7 +486,7 @@ fn synth_home_takes_absolute_and_home_paths() {
 fn windows_uses_appdata_for_config_and_custom() {
     let dirs = windows(Some("/appdata"), Some("/users/me"));
     assert_eq!(dirs.config(), Some(abs("/appdata")));
-    assert_eq!(dirs.custom().unwrap(), Some(abs("/appdata/synth/custom")));
+    assert_eq!(dirs.custom().unwrap(), Some(abs("/appdata/synth")));
     // with no HOME, ~/ is the user profile
     let moved = Dirs {
         synth_home: Some(var("~/music")),
@@ -709,7 +709,7 @@ fn definitions() -> String {
 #[test]
 fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     let meta = definitions();
-    assert!(meta.starts_with("---@meta\n"), "{meta}");
+    assert!(meta.starts_with("-- settings.lua\n"), "{meta}");
     assert!(!meta.contains("class = "), "{meta}");
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
     assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
@@ -729,27 +729,6 @@ fn scratch(test: &str) -> TempDir {
     let dir = TempDir::new(&format!("config-{test}"));
     std::fs::create_dir_all(&dir).unwrap();
     dir
-}
-
-#[test]
-fn the_definitions_install_to_the_data_dir() {
-    let dir = scratch("install");
-    let dirs = unix(Some(dir.to_str().unwrap()), None);
-    let folder = install_definitions_in(&dirs).unwrap().unwrap();
-    assert_eq!(folder, dir.join("synth").join("meta"));
-    let installed = std::fs::read_to_string(folder.join("settings.lua")).unwrap();
-    assert_eq!(installed, definitions());
-    assert_eq!(install_definitions_in(&unix(None, None)).unwrap(), None);
-    assert_eq!(
-        windows(Some("/a"), None)
-            .data()
-            .map(|dir| under(dir, &META)),
-        Some(abs("/a/synth/meta"))
-    );
-    assert_eq!(
-        unix(None, Some("/h")).data().map(|dir| under(dir, &META)),
-        Some(abs("/h/.local/share/synth/meta"))
-    );
 }
 
 /// `.luarc.json` holding `source`, or none, against the folder `/d/meta`.
@@ -875,7 +854,7 @@ fn an_unknown_stream_names_the_streams() {
 #[test]
 fn an_old_output_stream_loads_as_output_audio() {
     let dir = scratch("old-stream");
-    let custom = dir.join("synth").join("custom");
+    let custom = dir.join("synth");
     std::fs::create_dir_all(&custom).unwrap();
     let old = "return { tui = { source = { stream = 'output', channel = 1 } } }";
     std::fs::write(custom.join("settings.lua"), old).unwrap();
@@ -1064,62 +1043,4 @@ fn folders_include_synth_home_outside_them() {
     // purging these would take the home folder with them
     assert_eq!(folders_in(&moved("/h")), bases.map(abs));
     assert_eq!(folders_in(&moved("/")), bases.map(abs));
-}
-
-#[test]
-fn the_custom_definitions_install_beside_configs() {
-    let dir = scratch("install-custom");
-    let custom = dir.join("custom");
-    super::super::starters::write(&custom).unwrap();
-    let devices = custom.join("devices");
-    std::fs::create_dir_all(devices.join("kit")).unwrap();
-    std::fs::write(devices.join("arturia-keystep-32.lua"), "return {}").unwrap();
-    std::fs::write(devices.join("kit").join("init.lua"), "return {}").unwrap();
-    // not a name a scene can reach
-    std::fs::write(devices.join("a.b.lua"), "return {}").unwrap();
-    let instruments = custom.join("instruments");
-    std::fs::write(instruments.join("broken.lua"), "error('no')").unwrap();
-    std::fs::write(instruments.join("plain.lua"), "return {}").unwrap();
-    std::fs::write(
-        instruments.join("pluck.lua"),
-        "return function() return synth.instrument({}) end",
-    )
-    .unwrap();
-    let dirs = unix(Some(dir.to_str().unwrap()), None);
-    let folder = install_custom_definitions_in(&dirs, &custom)
-        .unwrap()
-        .unwrap();
-    assert_eq!(folder, dir.join("synth").join("meta"));
-    let installed = std::fs::read_to_string(folder.join(META_CUSTOM)).unwrap();
-    assert!(installed.starts_with("---@meta\n"), "{installed}");
-    let expected = [
-        "---@class synth.custom.devices\n\
-         local devices = {}\n\
-         ---@type synth.Device\n\
-         devices[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n\
-         ---@type synth.Device\n\
-         devices.kit = require(\"devices.kit\")\n\n",
-        // a file that fails to load, or returns no constructed value, is
-        // any; a factory is typed by its own signature
-        "---@class synth.custom.instruments\n\
-         local instruments = {}\n\
-         ---@type any\n\
-         instruments.broken = require(\"instruments.broken\")\n\
-         ---@type synth.Instrument\n\
-         instruments.lead = require(\"instruments.lead\")\n\
-         ---@type any\n\
-         instruments.plain = require(\"instruments.plain\")\n\
-         instruments.pluck = require(\"instruments.pluck\")\n\n",
-        "---@type synth.Keyboard\nkeyboards.qwerty",
-        "---@type synth.Tuning\ntunings.a440_12tet",
-        "local patterns = {}\npatterns.lick",
-        "---@type synth.Filter\neffects.lowpass",
-    ];
-    for part in expected {
-        assert!(installed.contains(part), "{part}\nin\n{installed}");
-    }
-    assert_eq!(
-        install_custom_definitions_in(&unix(None, None), &custom).unwrap(),
-        None
-    );
 }

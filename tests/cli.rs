@@ -193,7 +193,7 @@ fn uninstall_purge() {
 /// and `settings` as settings.lua in the default custom folder, never at
 /// a terminal.
 fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
-    let dir = home.join("data").join("synth").join("custom");
+    let dir = home.join("data").join("synth");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("settings.lua"), settings).unwrap();
     synth_in(home, None, args)
@@ -238,13 +238,10 @@ fn scratch(name: &str) -> PathBuf {
 #[test]
 fn every_command_prints_each_format() {
     let home = scratch("formats");
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("lua")
-        .join("custom");
     let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    // the repo's custom folder, read and never written, so `check` finds
-    // the starters the lick scene uses
-    let starters = Some(custom.as_path());
+    // a home folder of its own, whose stock lick scene `check` writes first
+    let moved = home.join("moved");
+    let starters = Some(moved.as_path());
     let commands: [(Option<&Path>, &[&str]); 6] = [
         (None, &["version"]),
         (starters, &["check", "lick"]),
@@ -430,24 +427,16 @@ fn edit_lists_files_under_the_folder() {
     // Windows has no `~`: the folder as given, which is the test's own TEMP
     // form, 8.3 short names included
     let header = match cfg!(windows) {
-        true => home
-            .join("data")
-            .join("synth")
-            .join("custom")
-            .display()
-            .to_string(),
-        false => "~/data/synth/custom".to_string(),
+        true => home.join("data").join("synth").display().to_string(),
+        false => "~/data/synth".to_string(),
     };
     assert_eq!(out.lines().next(), Some(header.as_str()), "{out}");
-    assert!(out.contains("\n  added    lick.lua\n"), "{out}");
+    assert!(out.contains("\n  added    scenes/lick.lua\n"), "{out}");
+    assert!(out.contains("\n  added    waves/sine.lua\n"), "{out}");
     assert!(out.contains("\n  added    settings.lua\n"), "{out}");
     assert!(
         !out.contains("devices/"),
         "only a session writes devices: {out}"
-    );
-    assert!(
-        out.contains("\n  added    synth/input/connect.lua\n"),
-        "{out}"
     );
     assert!(out.ends_with("  added    .luarc.json\n"), "{out}");
     let (ok, out, _) = synth_in(&home, None, &["edit", "--sync"]);

@@ -19,13 +19,7 @@ const DIR: &str = "synth";
 /// `settings.lua` at the custom folder's root.
 pub const SETTINGS: &str = "settings.lua";
 /// The custom folder under the data directory, unless `SYNTH_HOME` moves it.
-const CUSTOM: [&str; 2] = ["synth", "custom"];
-/// The folder for the definition file under the data directory.
-const META: [&str; 2] = ["synth", "meta"];
-/// The definition file's name in [`META`].
-const META_FILE: &str = "settings.lua";
-/// The custom folder's definition file's name in [`META`].
-const META_CUSTOM: &str = "custom.lua";
+const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// The live log under the runtime directory.
@@ -80,7 +74,7 @@ impl Dirs {
     }
 
     /// The custom folder: `$SYNTH_HOME`, absolute or starting `~/`, else
-    /// `synth/custom` under the data directory. `None` when neither is set.
+    /// `synth` under the data directory. `None` when neither is set.
     fn custom(&self) -> Result<Option<PathBuf>, Error> {
         let Some(value) = self.synth_home.as_ref().filter(|value| !value.is_empty()) else {
             return Ok(self.data().map(|dir| under(dir, &CUSTOM)));
@@ -218,8 +212,8 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
-/// The custom folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth/custom`,
-/// else `~/.local/share/synth/custom`, or `%APPDATA%\synth\custom` on
+/// The custom folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
+/// else `~/.local/share/synth`, or `%APPDATA%\synth` on
 /// Windows. `None` when the environment names none.
 pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
     Dirs::current().custom()
@@ -273,40 +267,9 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
     folders
 }
 
-/// Writes the definition file to `$XDG_DATA_HOME/synth/meta/`, else
-/// `~/.local/share/synth/meta/`, or `%APPDATA%\synth\meta\` on Windows,
-/// and returns that folder. `None` when the environment names none.
-pub fn install_definitions() -> Result<Option<PathBuf>, Error> {
-    install_definitions_in(&Dirs::current())
-}
-
-fn install_definitions_in(dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
-    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
-    let path = folder.join(META_FILE);
-    let definitions = write::meta(&lua()?)?;
-    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
-    Ok(Some(folder))
-}
-
-/// Writes the definition file for the custom folder at `custom` beside
-/// [`install_definitions`]' and returns that folder. `None` when the
-/// environment names none.
-pub fn install_custom_definitions(custom: &Path) -> Result<Option<PathBuf>, Error> {
-    install_custom_definitions_in(&Dirs::current(), custom)
-}
-
-fn install_custom_definitions_in(dirs: &Dirs, custom: &Path) -> Result<Option<PathBuf>, Error> {
-    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
-    let path = folder.join(META_CUSTOM);
-    let definitions = super::custom::definitions(custom)?;
-    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
-    Ok(Some(folder))
+/// The LuaLS types of every setting, for the home folder's `.meta.lua`.
+pub(super) fn meta() -> Result<String, Error> {
+    write::meta(&lua()?)
 }
 
 /// The file's source, or `None` when there is no file.

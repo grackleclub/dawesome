@@ -81,29 +81,27 @@ enum Commands {
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
-        /// scene to lint: a file, or the name of one at the custom folder's root
+        /// scene to lint: a file, or the name of one in SYNTH_HOME's scenes/
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
     /// Play a scene's sequences through the default output device; a name
-    /// with no file is a scene at the custom folder's root
+    /// with no file is a scene in SYNTH_HOME's scenes/
     Play { path: PathBuf },
-    /// Play live from the keyboard; without a path, the default scene; a
-    /// name with no file is a scene at the custom folder's root
+    /// Play live from the keyboard; without a path, scenes/default.lua; a
+    /// name with no file is a scene in SYNTH_HOME's scenes/
     Tui { path: Option<PathBuf> },
-    /// Open the custom folder, settings.lua, or a scene in your editor;
-    /// first writes what is missing: starters, settings.lua, built-in
-    /// copies
+    /// Open SYNTH_HOME, settings.lua, or a scene in your editor; first
+    /// writes settings.lua and new stock files
     Edit {
         /// `settings`, or a scene; none opens the folder
         name: Option<PathBuf>,
-        /// print the path instead of opening it
+        /// print the path instead of opening it; writes nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// update built-in copies, open nothing;
-        /// `update` runs this
+        /// write new stock files, open nothing; `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
         /// add newer options to an out-of-date settings.lua without asking
@@ -380,28 +378,24 @@ fn run() -> anyhow::Result<ExitCode> {
             // a config that does not load is reported as the error it is
             let config_path = script::settings_path()?;
             let config = script::config()?;
-            let builtins = config
-                .custom
-                .as_deref()
-                .map(|custom| report::Builtin::list(&script::builtins::states(custom)))
-                .unwrap_or_default();
             let doctor = report::Doctor {
                 environment,
                 midi: report::Midi::now(),
                 config: report::ConfigReport::new(config_path.as_deref(), &config),
-                builtins,
             };
             format::print(&doctor, format)?;
         }
         Commands::Check { path, rate } => return lint(&path, rate, args.verbose, format),
         Commands::Play { path } => {
             let config = script::config()?;
+            ready(config.custom.as_deref())?;
             let path = script::scenes::resolve(&path, config.custom.as_deref())?;
             play(&path, &config)?;
         }
         Commands::Tui { path } => {
             synth::terminal::require()?;
             let config = script::config()?;
+            ready(config.custom.as_deref())?;
             let path = path
                 .map(|path| script::scenes::resolve(&path, config.custom.as_deref()))
                 .transpose()?;
@@ -578,10 +572,24 @@ fn ask_luarc() -> anyhow::Result<bool> {
     )?)
 }
 
-/// `synth edit`: prints the custom folder, or the file `name` names, or
-/// readies the folder and opens one of them in the user's editor. The
-/// folder gets a folder per kind, settings.lua, the built-in copies, and
-/// the definitions `.luarc.json` loads. `settings` is rebuilt first when out of date, if the user
+/// Readies the home folder, when there is one: new stock files, and
+/// `.meta.lua` for this build. Returns the stock files written, each
+/// logged.
+fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
+    let Some(home) = home else {
+        return Ok(Vec::new());
+    };
+    let wrote = script::home::ready(home)?;
+    for file in &wrote {
+        info!(file, "stock file written");
+    }
+    Ok(wrote)
+}
+
+/// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
+/// the folder and opens one of them in the user's editor. The folder gets
+/// settings.lua, new stock files, and a `.luarc.json` that loads
+/// `.meta.lua`. `settings` is rebuilt first when out of date, if the user
 /// agrees or `yes` is set, and its settings reported once saved.
 fn edit(
     name: Option<&Path>,
@@ -590,18 +598,24 @@ fn edit(
     yes: bool,
     format: Format,
 ) -> anyhow::Result<()> {
-    let dir = script::custom_folder()?.context(
-        "no custom folder: set SYNTH_HOME, XDG_DATA_HOME, or HOME, or APPDATA on Windows",
-    )?;
+    let dir = script::custom_folder()?
+        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let settings = dir.join(script::SETTINGS);
     let opens_settings = name == Some(Path::new("settings"));
-    let target = match name {
-        None => dir.clone(),
-        Some(_) if opens_settings => settings.clone(),
-        Some(name) => script::scenes::resolve(name, Some(&dir))?,
+    let target = |dir: &Path| -> anyhow::Result<PathBuf> {
+        Ok(match name {
+            None => dir.to_path_buf(),
+            Some(_) if opens_settings => settings.clone(),
+            Some(name) => script::scenes::resolve(name, Some(dir))?,
+        })
     };
     if print_path {
-        return format::print(&report::EditPath { path: target }, format);
+        return format::print(
+            &report::EditPath {
+                path: target(&dir)?,
+            },
+            format,
+        );
     }
     // a file from a newer synth is left as it is, not opened or rebuilt
     let outdated = match script::config_outdated() {
@@ -610,10 +624,11 @@ fn edit(
         }
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
-    let mut files: Vec<_> = script::starters::write(&dir)?
+    let mut files: Vec<_> = script::home::ready(&dir)?
         .into_iter()
         .map(report::FileChange::added)
         .collect();
+    let target = target(&dir)?;
     if !settings.exists() {
         std::fs::write(&settings, script::config_template()?)
             .with_context(|| format!("write {}", settings.display()))?;
@@ -629,22 +644,6 @@ fn edit(
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }
     }
-    let mut builtins = report::FileChange::builtins(&script::builtins::write(&dir)?);
-    // a question needs someone at a terminal to answer it; a script or CI
-    // run is told which copies are behind and left to decide later
-    if std::io::stdin().is_terminal() {
-        resolve_behind(&dir, &mut builtins)?;
-    }
-    if builtins
-        .iter()
-        .any(|file| file.action == report::FileAction::Behind)
-    {
-        tracing::warn!(
-            target: synth::log::CLI,
-            "an edited copy is behind its built-in; run synth edit in a terminal to choose"
-        );
-    }
-    files.extend(builtins);
     let mut custom = report::Custom {
         location: install::tilde(&dir),
         path: dir,
@@ -656,12 +655,12 @@ fn edit(
     if format == Format::Pretty {
         format::print(&custom, format)?;
     }
-    // settings.lua's definitions sit beside the folder's, so one
-    // .luarc.json loads both
-    script::install_definitions()?;
-    custom.luarc = script::install_custom_definitions(&custom.path)?
-        .map(|folder| load_definitions(&custom.path.join(".luarc.json"), &folder, false))
-        .transpose()?;
+    let meta = Path::new(script::home::META);
+    custom.luarc = Some(load_definitions(
+        &custom.path.join(".luarc.json"),
+        meta,
+        false,
+    )?);
     if let (Format::Pretty, Some(luarc)) = (format, &custom.luarc) {
         format::print_text(&luarc.file_line())?;
     }
@@ -680,60 +679,15 @@ fn edit(
     }
 }
 
-/// Asks about each edited copy whose built-in changed since it was written,
-/// and overwrites or keeps it as answered.
-fn resolve_behind(dir: &Path, files: &mut [report::FileChange]) -> anyhow::Result<()> {
-    use report::FileAction;
-    use script::builtins;
-    use view::prompt::Choice;
-
-    let mut input = std::io::stdin().lock();
-    let mut output = std::io::stderr();
-    // escape codes only for a terminal; crossterm also drops them for
-    // NO_COLOR
-    let color = output.is_terminal();
-    for file in files
-        .iter_mut()
-        .filter(|file| file.action == FileAction::Behind)
-    {
-        let Some(name) = file.builtin else {
-            continue;
-        };
-        let Some(stale) = builtins::behind(dir, name)? else {
-            continue;
-        };
-        let choice = view::prompt::overwrite(
-            &stale.path,
-            &stale.copy,
-            stale.built_in,
-            color,
-            &mut input,
-            &mut output,
-        )?;
-        file.action = match choice {
-            Choice::Overwrite => {
-                builtins::overwrite(dir, &stale)?;
-                FileAction::Updated
-            }
-            Choice::Keep => {
-                builtins::keep(dir, &stale)?;
-                FileAction::Kept
-            }
-        };
-    }
-    Ok(())
-}
-
-/// After an update, runs `edit --sync` from the new binary at `exe`, so built-in
-/// copies follow the new built-ins and edited ones are asked about. What it
-/// writes goes to stderr, since stdout holds the update's result. Only
-/// for a custom folder that already has copies; a failure here is
-/// reported, but the update itself has succeeded.
+/// After an update, runs `edit --sync` from the new binary at `exe`, so
+/// new stock files arrive. What it writes goes to stderr, since stdout
+/// holds the update's result. Only for a home folder synth has written
+/// to; a failure here is reported, but the update itself has succeeded.
 fn sync_custom(exe: &std::path::Path) {
     let Ok(Some(dir)) = script::custom_folder() else {
         return;
     };
-    if !script::builtins::written(&dir) {
+    if !dir.join(script::home::STOCK_RECORD).exists() {
         return;
     }
     // current_exe would name the replaced binary, which Linux reports as
@@ -854,6 +808,7 @@ fn lint(
     format: Format,
 ) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
+    ready(config.custom.as_deref())?;
     if script::config_outdated()? {
         tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
     }

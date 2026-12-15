@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::{Error, ErrorKind};
 
 /// The LuaJIT runtime settings a new file starts from.
-const RUNTIME: &str = include_str!("../../../lua/custom/.luarc.json");
+const RUNTIME: &str = include_str!("../../../lua/stock/.luarc.json");
 const LIBRARY: &str = "workspace.library";
 
 /// What `.luarc.json` holds, and what to write to it.

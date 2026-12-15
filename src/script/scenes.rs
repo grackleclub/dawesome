@@ -1,18 +1,23 @@
-//! Scenes at the custom folder's root, played by name: `synth play lick`
-//! is `lick.lua` there. `settings` is `settings.lua`, never a scene.
+//! Scenes in the home folder's `scenes/`, played by name: `synth play lick`
+//! is `scenes/lick.lua`. `settings` is `settings.lua`, never a scene.
 
 use std::path::{Path, PathBuf};
 
-use super::{builtins, config::SETTINGS, Error, ErrorKind};
+use super::{config::SETTINGS, Error, ErrorKind};
+
+/// The folder scenes are played from by name.
+const DIR: &str = "scenes";
+/// What a bare `synth tui` plays, in the home folder.
+pub const DEFAULT: &str = "scenes/default.lua";
 
 /// The scene `path` names: `path` itself when it exists, else, for a bare
-/// name other than `settings`, `NAME.lua` at the root of `custom`.
-pub fn resolve(path: &Path, custom: Option<&Path>) -> Result<PathBuf, Error> {
+/// name other than `settings`, `scenes/NAME.lua` in `home`.
+pub fn resolve(path: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
     if path.exists() {
         return Ok(path.to_path_buf());
     }
     let bare = path.components().count() == 1;
-    let (Some(custom), true) = (custom, bare) else {
+    let (Some(home), true) = (home, bare) else {
         return Ok(path.to_path_buf());
     };
     let file = match path.extension().is_some_and(|ext| ext == "lua") {
@@ -25,33 +30,30 @@ pub fn resolve(path: &Path, custom: Option<&Path>) -> Result<PathBuf, Error> {
         }
         .into());
     }
-    let found = custom.join(file);
+    let scenes = home.join(DIR);
+    let found = scenes.join(file);
     if found.is_file() {
         return Ok(found);
     }
     Err(ErrorKind::NoScene {
         name: path.display().to_string(),
-        custom: custom.to_path_buf(),
-        have: names(custom)?,
+        custom: scenes.clone(),
+        have: names(&scenes)?,
     }
     .into())
 }
 
-/// The scenes at the root of `custom`, by name, sorted.
-pub fn names(custom: &Path) -> Result<Vec<String>, Error> {
-    let entries = match std::fs::read_dir(custom) {
+/// The scenes in `scenes`, by name, sorted.
+pub fn names(scenes: &Path) -> Result<Vec<String>, Error> {
+    let entries = match std::fs::read_dir(scenes) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(Error::io("reading", custom, error)),
+        Err(error) => return Err(Error::io("reading", scenes, error)),
     };
     let mut names: Vec<String> = entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "lua"))
-        .filter(|path| {
-            path.file_name()
-                .is_some_and(|name| name != builtins::GLOBALS && name != SETTINGS)
-        })
         .filter_map(|path| path.file_stem()?.to_str().map(str::to_string))
         .collect();
     names.sort();

@@ -395,9 +395,9 @@ fn two_instruments_with_one_name_show_their_lines() {
 }
 
 #[test]
-fn an_instrument_from_the_custom_folder_is_labelled_by_its_file() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    let scene = load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
+fn an_instrument_from_the_home_folder_is_labelled_by_its_file() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    let scene = load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
     assert_eq!(scene.reports[0].0, "lead");
 }
 
@@ -463,7 +463,7 @@ fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
     let source = format!(
         r#"
         local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ synth.wave.triangle }} }}),
+            oscillator = synth.osc({{ waveforms = {{ require("waves.triangle") }} }}),
             envelope = synth.envelope({{
                 attack = {attack_ms}, decay = 120,
                 sustain = 0.7, release = 250,
@@ -703,7 +703,7 @@ fn every_built_in_layout_loads_with_a4_on_its_anchor() {
         ("colemak", 'a'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = synth.input.keyboard.{layout} }})"
+            "synth.input.keyboard({{ layout = require('keyboards.{layout}') }})"
         ))
         .unwrap_or_else(|error| panic!("{layout}: {error:#}"));
         let keymap = &scene.keymap;
@@ -722,7 +722,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
         ("colemak", 'p'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = synth.input.keyboard.{layout} }})"
+            "synth.input.keyboard({{ layout = require('keyboards.{layout}') }})"
         ))
         .unwrap();
         assert_eq!(scene.keymap.notes.get(&key), Some(&77), "{layout}");
@@ -733,7 +733,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
 fn a_layout_brings_its_own_control_keys() {
     // qwerty's octave and help characters are notes on qwertz
     let scene =
-        with_keyboard("synth.input.keyboard({ layout = synth.input.keyboard.qwertz })").unwrap();
+        with_keyboard("synth.input.keyboard({ layout = require('keyboards.qwertz') })").unwrap();
     let keymap = &scene.keymap;
 
     assert!(keymap.notes.contains_key(&'='), "shift 0 plays");
@@ -908,7 +908,7 @@ fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
         r#"
         local slope = synth.slope
         local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ synth.wave.triangle }} }}),
+            oscillator = synth.osc({{ waveforms = {{ require("waves.triangle") }} }}),
             envelope = synth.envelope({{
                 attack = {ms},
                 attack_curve = {ctor},
@@ -1058,30 +1058,6 @@ fn a_curve_is_baked_once_whatever_its_length_or_rate() {
     assert_eq!(short.samples(48000.0), 480);
     assert_eq!(short.samples(44100.0), 441);
     assert_eq!(long.samples(96000.0), 192_000);
-}
-
-// the only thing worth asserting about a file the author tunes by ear is
-// that it still loads without warnings
-#[test]
-fn the_starter_scene_loads_clean() {
-    let scene = load(
-        Path::new("lua/custom/lick.lua"),
-        48000,
-        Some(Path::new("lua/custom")),
-        warn(),
-    )
-    .unwrap();
-
-    assert!(scene.bpm > 0.0, "the starter scene should be a sequence");
-    assert!(!scene.reports.is_empty());
-    assert!(!scene.timeline.events.is_empty());
-    for (name, report) in &scene.reports {
-        assert!(
-            report.diagnostics.is_empty(),
-            "instrument {name}: {:?}",
-            report.diagnostics
-        );
-    }
 }
 
 /// A scene whose tuning is `tuning`, a Lua function expression.
@@ -1401,44 +1377,30 @@ fn a_scene_requires_modules_beside_it() {
 }
 
 #[test]
-fn a_scene_reads_the_custom_folder_through_synth_custom() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    load(&fixture("from_custom"), 48000, Some(&custom), warn()).unwrap();
+fn a_scene_requires_from_the_home_folder() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
 }
 
 #[test]
-fn an_unknown_custom_name_lists_the_names_there_are() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    let source = "local lead = synth.custom.instruments.laed\nreturn lead";
-    let error = load_in(source, "song.lua", 48000, None, Some(&custom), warn())
-        .err()
-        .expect("no laed.lua");
-    let message = format!("{error:#}");
-    assert!(
-        message.contains("song.lua:1: no instrument 'laed'; have lead"),
-        "{message}"
-    );
-    let error = load_source("return synth.custom.devices.keystep", "song.lua", 48000)
-        .err()
-        .expect("no custom folder");
-    let message = format!("{error:#}");
-    assert!(
-        message.contains("no device 'keystep'; have none"),
-        "{message}"
-    );
-    let error = load_source("return synth.custom.instrument", "song.lua", 48000)
-        .err()
-        .expect("no such kind");
-    let message = format!("{error:#}");
-    assert!(
-        message.contains("no custom kind 'instrument'; have devices, instruments"),
-        "{message}"
-    );
+fn a_file_beside_the_scene_never_replaces_the_language() {
+    load(&fixture("no_shadow"), 48000, None, warn()).unwrap();
 }
 
 #[test]
-fn a_file_beside_the_scene_replaces_a_built_in() {
-    load(&fixture("shadow"), 48000, None, warn()).unwrap();
+fn a_deleted_module_fails_naming_its_file() {
+    let home = TempDir::new("deleted-module");
+    home::ready(&home).unwrap();
+    let lead = home.join("instruments").join("lead.lua");
+    std::fs::remove_file(&lead).unwrap();
+    let error = load_default(48000, Some(&home), warn())
+        .err()
+        .expect("lead.lua is gone");
+    let message = format!("{error:#}");
+    assert!(
+        message.contains(&format!("no file '{}'", lead.display())),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1685,29 +1647,36 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
 }
 
 #[test]
-fn an_edited_built_in_copy_loads_in_place_of_the_built_in() {
-    let custom = TempDir::new("edited-load");
-    builtins::write(&custom).unwrap();
-    let wave = custom.join("synth/wave.lua");
-    let source = std::fs::read_to_string(&wave).unwrap();
-    std::fs::write(
-        &wave,
-        source.replace("return wave", "wave.edited = true\nreturn wave"),
-    )
-    .unwrap();
-
-    let scene = case("an_edited_built_in_copy_loads_in_place_of_the_built_in");
-    load_in(&scene, "test", 48000, None, Some(&custom), warn()).unwrap();
-    // without the custom folder, the built-in loads and has no mark
-    assert!(load_in(&scene, "test", 48000, None, None, warn()).is_err());
+fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
+    let home = TempDir::new("stock-load");
+    home::ready(&home).unwrap();
+    for (path, source) in home::STOCK {
+        if !path.starts_with("scenes/") {
+            continue;
+        }
+        let scene = load(&home.join(path), 48000, Some(&home), warn()).unwrap();
+        assert!(scene.clean(), "{path}: {:?}", scene.diagnostics);
+        let scene = load_in(source, path, 48000, None, None, warn()).unwrap();
+        assert!(scene.clean(), "{path} from memory: {:?}", scene.diagnostics);
+    }
+    assert!(load_default(48000, None, warn()).unwrap().clean());
 }
 
 #[test]
-fn every_starter_loads_in_one_scene() {
-    let custom = TempDir::new("starters-load");
-    starters::write(&custom).unwrap();
-    let scene = load(&fixture("starters"), 48000, Some(&custom), warn()).unwrap();
-    assert!(scene.clean(), "{:?}", scene.reports);
+fn every_stock_module_loads() {
+    for (path, _) in home::STOCK {
+        let Some(name) = path.strip_suffix(".lua") else {
+            continue;
+        };
+        if name.starts_with("scenes/") {
+            continue;
+        }
+        let source = format!(
+            "require('{}') return synth.scene({{}})",
+            name.replace('/', ".")
+        );
+        load_source(&source, path, 48000).unwrap_or_else(|e| panic!("{path}: {e:#}"));
+    }
 }
 
 #[test]
@@ -1959,57 +1928,15 @@ fn a_module_from_disk_runs_in_the_sandbox() {
     load(&fixture("sandboxed"), 48000, None, warn()).unwrap();
 }
 
-/// A custom folder whose `synth/wave.lua` is marked but still matches its
-/// recorded base, as an untouched copy from an older built-in does.
-fn custom_with_a_stale_copy(case: &str) -> TempDir {
-    use sha2::{Digest, Sha256};
-    let custom = TempDir::new(case);
-    builtins::write(&custom).unwrap();
-    let dir = custom.join("synth");
-    let copy = "return { stale = true }\n";
-    std::fs::write(dir.join("wave.lua"), copy).unwrap();
-    let hash = format!("{:x}", Sha256::digest(copy.as_bytes()));
-    std::fs::write(dir.join(".base.sha256"), format!("{hash}  wave.lua\n")).unwrap();
-    custom
-}
-
 #[test]
-fn a_copy_matching_its_base_does_not_replace_the_built_in() {
-    let custom = custom_with_a_stale_copy("stale-copy");
-    load_in(
-        &case("a_copy_matching_its_base_is_skipped"),
-        "test",
-        48000,
-        None,
-        Some(&custom),
-        warn(),
-    )
-    .unwrap();
-}
-
-#[test]
-fn a_scene_in_the_custom_folder_skips_a_copy_matching_its_base() {
-    let custom = custom_with_a_stale_copy("stale-in-folder");
-    load_in(
-        &case("a_copy_matching_its_base_is_skipped"),
-        "test",
-        48000,
-        Some(&custom),
-        Some(&custom),
-        warn(),
-    )
-    .unwrap();
-}
-
-#[test]
-fn require_does_not_reach_the_custom_folder() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/custom");
-    let error = load(&fixture("no_custom_require"), 48000, Some(&custom), warn())
+fn the_language_is_never_read_from_the_home_folder() {
+    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    let error = load(&fixture("no_home_require"), 48000, Some(&custom), warn())
         .err()
         .expect("synth/extra.lua is not a module");
     let message = format!("{error:#}");
     assert!(
-        message.contains("module 'synth.extra' not found"),
+        message.contains("synth has no module 'synth.extra'"),
         "{message}"
     );
     assert!(

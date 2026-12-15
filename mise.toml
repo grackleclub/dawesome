@@ -33,8 +33,8 @@ run = "cargo run --quiet -- log"
 [tasks.play]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
-# lua/custom as the custom folder, so the scene finds the starters it uses
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && SYNTH_HOME="$PWD/lua/custom" "target/$profile/synth" -v play lua/custom/lick.lua'
+# a scratch SYNTH_HOME, written with this build's stock files on first run
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && SYNTH_HOME="$PWD/target/scene/home" "target/$profile/synth" -v play lick'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -74,10 +74,10 @@ wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "synth check the scene with default sequence, with lua/custom as the custom folder; nonzero exit on warnings"
+description = "synth check the stock lick scene in a scratch SYNTH_HOME; nonzero exit on warnings"
 # the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
 # recorded in the user's log, would also move mise's own state
-run = "cargo build && SYNTH_HOME=\"$PWD/lua/custom\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lua/custom/lick.lua || { echo '::error file=lua/custom/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+run = "cargo build && SYNTH_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lick || { echo '::error file=lua/stock/scenes/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
 
 
 ### LINT ###

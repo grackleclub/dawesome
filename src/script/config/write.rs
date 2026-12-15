@@ -14,11 +14,8 @@ pub(super) const OPTIONS_NAME: &str = "config/options.lua (built in)";
 /// The class `settings.lua` returns, as the definition file names it.
 const CLASS: &str = "synth.Config";
 
-/// The definition file's first lines. It is installed over on every run.
-const META_HEADER: [&str; 2] = [
-    "---@meta",
-    "-- The fields of settings.lua, for the language server. synth rewrites this file.",
-];
+/// What heads the settings' part of `.meta.lua`.
+const META_HEADER: &str = "-- settings.lua";
 
 const HEADER: [&str; 2] = [
     "-- Optional settings for this machine, evaluated when program starts.",
@@ -174,10 +171,8 @@ pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
     let mut classes = Vec::new();
     class(&options(lua)?, CLASS, &mut classes)?;
     let mut out = String::new();
-    for line in META_HEADER {
-        out.push_str(line);
-        out.push('\n');
-    }
+    out.push_str(META_HEADER);
+    out.push('\n');
     for (name, fields) in classes {
         out.push_str(&format!("\n---@class {name}\n"));
         for field in fields {

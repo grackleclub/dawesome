@@ -97,13 +97,12 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, MIDI ports, settings, and built-in copies for custom
+/// `synth doctor`: environment, MIDI ports, and settings
 #[derive(Serialize)]
 pub struct Doctor {
     pub environment: Environment,
     pub midi: Midi,
     pub config: ConfigReport,
-    pub builtins: Vec<Builtin>,
 }
 
 impl Pretty for Doctor {
@@ -113,10 +112,6 @@ impl Pretty for Doctor {
         out += &self.midi.pretty(color);
         out.push('\n');
         out += &self.config.pretty(color);
-        if !self.builtins.is_empty() {
-            out.push('\n');
-            out += &builtins(&self.builtins, color);
-        }
         out
     }
 }
@@ -421,57 +416,6 @@ impl Pretty for Luarc {
     }
 }
 
-/// One built-in module and whether its copy is edited.
-#[derive(Serialize)]
-pub struct Builtin {
-    pub name: &'static str,
-    pub state: BuiltinState,
-    /// the copy, when it is edited
-    pub path: Option<PathBuf>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum BuiltinState {
-    BuiltIn,
-    Edited,
-    /// edited, and the built-in has changed since
-    EditedBehind,
-}
-
-impl Builtin {
-    pub fn list(states: &[(&'static str, crate::script::builtins::State)]) -> Vec<Self> {
-        use crate::script::builtins::State;
-        states
-            .iter()
-            .map(|(name, state)| {
-                let (state, path) = match state {
-                    State::BuiltIn => (BuiltinState::BuiltIn, None),
-                    State::Edited(path) => (BuiltinState::Edited, Some(path.clone())),
-                    State::EditedBehind(path) => (BuiltinState::EditedBehind, Some(path.clone())),
-                };
-                Builtin { name, state, path }
-            })
-            .collect()
-    }
-}
-
-fn builtins(list: &[Builtin], color: bool) -> String {
-    let rows: Vec<(&str, String)> = list
-        .iter()
-        .map(|builtin| {
-            let path = || builtin.path.as_deref().unwrap_or(Path::new("")).display();
-            let value = match builtin.state {
-                BuiltinState::BuiltIn => "built in".to_string(),
-                BuiltinState::Edited => format!("edited: {}", path()),
-                BuiltinState::EditedBehind => format!("edited, built-in newer: {}", path()),
-            };
-            (builtin.name, value)
-        })
-        .collect();
-    table::pairs("built-in copies", &rows, false, color)
-}
-
 /// `synth edit`: what it changed in the custom folder at `path`.
 #[derive(Serialize)]
 pub struct Custom {
@@ -492,9 +436,6 @@ pub struct FileChange {
     /// relative to the custom folder, `/`-separated
     pub path: String,
     pub action: FileAction,
-    /// the built-in it copies, if any
-    #[serde(skip)]
-    pub builtin: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -502,12 +443,8 @@ pub struct FileChange {
 pub enum FileAction {
     /// a new file
     Added,
-    /// a file replaced by a newer built-in
+    /// a file rewritten, as settings.lua with newer options
     Updated,
-    /// an edited copy, left alone
-    Kept,
-    /// an edited copy, left alone though its built-in has changed since
-    Behind,
 }
 
 impl FileAction {
@@ -515,8 +452,6 @@ impl FileAction {
         match self {
             Self::Added => "added",
             Self::Updated => "updated",
-            Self::Kept => "kept",
-            Self::Behind => "behind",
         }
     }
 }
@@ -526,7 +461,6 @@ impl FileChange {
         Self {
             path,
             action: FileAction::Added,
-            builtin: None,
         }
     }
 
@@ -534,31 +468,7 @@ impl FileChange {
         Self {
             path,
             action: FileAction::Updated,
-            builtin: None,
         }
-    }
-
-    /// The copies `synth edit` wrote or kept; one already current is
-    /// left out.
-    pub fn builtins(wrote: &[(&'static str, crate::script::builtins::Wrote)]) -> Vec<Self> {
-        use crate::script::builtins::{relative, Wrote};
-        wrote
-            .iter()
-            .filter_map(|(name, wrote)| {
-                let action = match wrote {
-                    Wrote::Written => FileAction::Added,
-                    Wrote::Refreshed => FileAction::Updated,
-                    Wrote::Kept => FileAction::Kept,
-                    Wrote::KeptBehind => FileAction::Behind,
-                    Wrote::Current => return None,
-                };
-                Some(Self {
-                    path: relative(name),
-                    action,
-                    builtin: Some(name),
-                })
-            })
-            .collect()
     }
 }
 

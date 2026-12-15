@@ -10,7 +10,15 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
 local keyboard = setmetatable({}, {
 	__call = function(_, opts)
-		local made = construct("keyboard", site(), opts, defaults)
+		local with = defaults
+		if opts == nil or opts.layout == nil then
+			-- copied by construct, as every default is
+			with = { layout = require("keyboards.qwerty") }
+			for key, value in pairs(defaults) do
+				with[key] = value
+			end
+		end
+		local made = construct("keyboard", site(), opts, with)
 		-- the options the scene set, whose bindings beat defaults; a layout
 		-- it passes sets that layout's keys
 		local set = {}
@@ -51,56 +59,6 @@ local keyboard = setmetatable({}, {
 ---@field octave_down string[]
 ---@field help string[] may be empty
 
-keyboard.templates = {
-	qwerty = {
-		name = "qwerty",
-		anchor = "a",
-		rows = { "zxcvbnm,.", "asdfghjkl;", "qwertyuiop", "1234567890" },
-		shifted = { "ZXCVBNM<>", "ASDFGHJKL:", "QWERTYUIOP", "!@#$%^&*()" },
-		octave_down = { "-", "_" },
-		octave_up = { "=", "+" },
-		help = { "/", "?" },
-	},
-	qwertz = {
-		name = "qwertz",
-		anchor = "a",
-		rows = { "yxcvbnm,.", "asdfghjklö", "qwertzuiop", "1234567890" },
-		shifted = { "YXCVBNM;:", "ASDFGHJKLÖ", "QWERTZUIOP", '!"§$%&/()=' },
-		octave_down = { "ß", "?" },
-		-- right of ü: the key right of ß is a dead accent
-		octave_up = { "+", "*" },
-		help = { "-", "_" },
-	},
-	azerty = {
-		name = "azerty",
-		anchor = "q",
-		rows = { "wxcvbn,;:", "qsdfghjklm", "azertyuiop", "&é\"'(-è_çà" },
-		shifted = { "WXCVBN?./", "QSDFGHJKLM", "AZERTYUIOP", "1234567890" },
-		octave_down = { ")", "°" },
-		octave_up = { "=", "+" },
-		help = { "!", "§" },
-	},
-	dvorak = {
-		name = "dvorak",
-		anchor = "a",
-		rows = { ";qjkxbmwv", "aoeuidhtns", "',.pyfgcrl", "1234567890" },
-		shifted = { ":QJKXBMWV", "AOEUIDHTNS", '"<>PYFGCRL', "!@#$%^&*()" },
-		octave_down = { "[", "{" },
-		octave_up = { "]", "}" },
-		-- qwerty's spot is z
-		help = { "/", "?" },
-	},
-	colemak = {
-		name = "colemak",
-		anchor = "a",
-		rows = { "zxcvbkm,.", "arstdhneio", "qwfpgjluy;", "1234567890" },
-		shifted = { "ZXCVBKM<>", "ARSTDHNEIO", "QWFPGJLUY:", "!@#$%^&*()" },
-		octave_down = { "-", "_" },
-		octave_up = { "=", "+" },
-		help = { "/", "?" },
-	},
-}
-
 -- A fretboard like layout, where each row is a string.
 -- Offset represents the semitones between rows.
 --   4 (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
@@ -109,12 +67,12 @@ keyboard.templates = {
 -- Note is the MIDI note of the template's anchor key, around which all others
 -- are derived.
 ---@class synth.Grid
----@field template? synth.Template
+---@field template synth.Template
 ---@field offset? integer semitones offset between rows
 ---@field note? integer MIDI note of the template's anchor key
 
 local grid_defaults = {
-	template = keyboard.templates.qwerty,
+	template = false, -- required
 	offset = 5, -- semitones offset between rows
 	note = 69, -- MIDI A4, on the second string "open"
 }
@@ -142,7 +100,10 @@ function keyboard.grid(opts)
 			error("keyboard.grid: unknown field '" .. tostring(key) .. "'", 2)
 		end
 	end
-	local template = opts.template or grid_defaults.template
+	local template = opts.template
+	if type(template) ~= "table" then
+		error("keyboard.grid: template is required", 2)
+	end
 	local offset = opts.offset or grid_defaults.offset
 	local note = opts.note or grid_defaults.note
 
@@ -193,14 +154,6 @@ function keyboard.grid(opts)
 	}
 end
 
--- Every template as a ready layout, for `keyboard({ layout = ... })`.
--- Spelled out rather than looped so editors can complete the names.
-keyboard.qwerty = keyboard.grid({ template = keyboard.templates.qwerty })
-keyboard.qwertz = keyboard.grid({ template = keyboard.templates.qwertz })
-keyboard.azerty = keyboard.grid({ template = keyboard.templates.azerty })
-keyboard.dvorak = keyboard.grid({ template = keyboard.templates.dvorak })
-keyboard.colemak = keyboard.grid({ template = keyboard.templates.colemak })
-
 -- `octave_up`, `octave_down`, and `help` replace the layout's.
 ---@class synth.KeyboardOpts
 ---@field layout? synth.Layout
@@ -233,7 +186,7 @@ defaults = {
 	-- each character to a MIDI note. Rust reads only this table, so a scene
 	-- may write its own. `help` may be empty. `octave_up`, `octave_down`, and
 	-- `help` given on the keyboard itself replace the layout's.
-	layout = keyboard.qwerty,
+	-- layout: keyboards/qwerty.lua when none is given
 	stop = { "escape" }, -- silence everything; must not be empty
 	scope = { "tab" }, -- move the scope to the next channel, mix, or stream; may be empty
 	-- the scroll keys act on the window under the pointer, for now the log,
@@ -270,7 +223,7 @@ defaults = {
 
 -- `octave_up`, `octave_down`, and `help` on the keyboard replace the
 -- layout's. The layout is copied first, so a shared one such as
--- `keyboard.qwerty` passed by the caller is left alone.
+-- `require("keyboards.qwerty")` is left alone.
 override = function(out)
 	local layout
 	for _, key in ipairs({ "octave_up", "octave_down", "help" }) do

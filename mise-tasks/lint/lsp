@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="lua-language-server and Neovim in a custom folder: each tests/lua/lsp/ case flagged, all else clean"
+#MISE description="lua-language-server and Neovim in a SYNTH_HOME: each tests/lua/lsp/ case flagged, all else clean"
 #MISE depends=["lsp:folder"]
 
 # lint:lua checks the modules themselves. This checks what a user gets: a
-# folder written by `synth edit`, where .luarc.json lets the language
-# server resolve `require("synth")` and read the annotations.
+# SYNTH_HOME written by `synth edit`, where .luarc.json loads .meta.lua,
+# the language's annotations, and `require` finds the stock files.
 
 fail() {
   echo "::error title=lint:lsp::$*"
@@ -12,17 +12,17 @@ fail() {
 }
 
 scratch="$PWD/target/lsp"
-custom="$scratch/data/synth/custom"
+home="$scratch/data/synth"
 cases="$PWD/tests/lua/lsp"
 
-if ! rm -rf "$custom/expect"; then
-  fail "cannot clear $custom/expect"
+if ! rm -rf "$home/expect"; then
+  fail "cannot clear $home/expect"
 fi
-if ! mkdir "$custom/expect"; then
-  fail "cannot make $custom/expect"
+if ! mkdir "$home/expect"; then
+  fail "cannot make $home/expect"
 fi
-if ! cp "$cases"/*.lua "$custom/expect/"; then
-  fail "cannot copy the cases to $custom/expect"
+if ! cp "$cases"/*.lua "$home/expect/"; then
+  fail "cannot copy the cases to $home/expect"
 fi
 
 report="$scratch/check.json"
@@ -30,7 +30,7 @@ if ! rm -f "$report"; then
   fail "cannot clear $report"
 fi
 # exits nonzero when anything is found, which the cases always are
-lua-language-server --check "$custom" --checklevel=Warning \
+lua-language-server --check "$home" --checklevel=Warning \
   --check_format=json --check_out_path="$report" \
   --logpath="$scratch/log" >/dev/null
 if [[ ! -f $report ]]; then
@@ -55,7 +55,7 @@ for path in "$cases"/*.lua; do
     failed=1
     continue
   fi
-  if ! codes=$(awk -v file="$custom/expect/$name" '$1 == file { print $2 }' <<<"$found"); then
+  if ! codes=$(awk -v file="$home/expect/$name" '$1 == file { print $2 }' <<<"$found"); then
     fail "cannot match $name in the report"
   fi
   if [[ $codes != "$expected" ]]; then
@@ -64,18 +64,18 @@ for path in "$cases"/*.lua; do
   fi
 done
 
-# every other file, the starters and built-in copies included, is clean
+# every other file, the stock files included, is clean
 while read -r file codes; do
-  [[ -z $file || $file == "$custom/expect/"* ]] && continue
-  echo "::error title=lint:lsp::${file#"$custom/"}: $codes"
+  [[ -z $file || $file == "$home/expect/"* ]] && continue
+  echo "::error title=lint:lsp::${file#"$home/"}: $codes"
   failed=1
 done <<<"$found"
 
-if ! rm -rf "$custom/expect"; then
-  fail "cannot clear $custom/expect"
+if ! rm -rf "$home/expect"; then
+  fail "cannot clear $home/expect"
 fi
 
-if ! nvim --headless --clean -l tests/nvim/lsp.lua "$custom"; then
+if ! nvim --headless --clean -l tests/nvim/lsp.lua "$home"; then
   echo "::error file=tests/nvim/lsp.lua,title=lint:lsp::Neovim did not see the annotations"
   failed=1
 fi

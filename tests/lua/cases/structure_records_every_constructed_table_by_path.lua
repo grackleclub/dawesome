@@ -1,5 +1,5 @@
 local tri = synth.instrument({
-	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
+	oscillator = synth.osc({ waveforms = { require("waves.triangle") } }),
 	envelope = synth.envelope({}),
 })
 local lead = synth.sequence({

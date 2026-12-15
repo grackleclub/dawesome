@@ -14,12 +14,10 @@ Presentation only: draws data it is handed, does no work of its own.
 | [`snippet.rs`](./snippet.rs) | errors and warnings drawn under the scene line they name |
 | [`table.rs`](./table.rs) | table formatting for reports |
 | [`prompt.rs`](./prompt.rs) | confirmation prompt questions |
-| [`diff.rs`](./diff.rs) | line diff shown by the prompt |
 | [`log.rs`](./log.rs) | a JSON log event as a coloured line for `synth log` |
 
 ```mermaid
 flowchart LR
     Session --> tui --> meter & scope & spectrum & fft
     Scene --> report --> table & format
-    prompt --> diff
 ```

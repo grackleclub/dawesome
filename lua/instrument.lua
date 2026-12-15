@@ -12,6 +12,9 @@ local site = require("synth.site")
 local instrument = setmetatable({}, {
 	__call = function(_, opts)
 		local made = construct("instrument", site(), opts, defaults)
+		if made.oscillator == nil then
+			made.oscillator = osc()
+		end
 		getmetatable(made).__index = methods
 		return made
 	end,
@@ -38,8 +41,8 @@ local Instrument = {}
 ---@field duration number
 ---@field velocity integer
 
+-- oscillator: synth.osc() when none is given
 defaults = {
-	oscillator = osc(),
 	-- copied for each instrument, so none shares another's envelope
 	envelope = envelope(),
 	-- notes this instrument can sound at once; 1 is mono

@@ -1,8 +1,8 @@
--- Checks what a Neovim user sees from lua-language-server in a custom
+-- Checks what a Neovim user sees from lua-language-server in a home
 -- folder: the root it finds, hover, and completion.
--- Run by `lint:lsp` as `nvim --headless --clean -l tests/nvim/lsp.lua <custom>`.
+-- Run by `lint:lsp` as `nvim --headless --clean -l tests/nvim/lsp.lua <home>`.
 
-local custom = assert(arg[1], "usage: lsp.lua <custom folder>")
+local home = assert(arg[1], "usage: lsp.lua <home folder>")
 local failures = {}
 
 local function fail(message)
@@ -11,20 +11,20 @@ end
 
 -- A scene written for the probe, removed at the end: line and column are
 -- 0-based, as LSP counts them.
-local probe = custom .. "/probe.lua"
+local probe = home .. "/probe.lua"
 local lines = {
 	"local scene = synth.scene({})",
 	"local env = synth.envelope({  })",
 	"local cut = synth.filter.",
 	"local new = synth.",
-	"local dev = synth.custom.devices.",
-	"local inst = synth.custom.instruments.",
+	'local dev = require("devices.")',
+	'local inst = require("instruments.")',
 }
 vim.fn.writefile(lines, probe)
 
 local root = vim.fs.root(probe, { ".luarc.json" })
-if root ~= vim.fs.normalize(custom) then
-	fail(("root from .luarc.json: want %s, got %s"):format(custom, tostring(root)))
+if root ~= vim.fs.normalize(home) then
+	fail(("root from .luarc.json: want %s, got %s"):format(home, tostring(root)))
 end
 
 vim.cmd.edit(probe)
@@ -32,7 +32,7 @@ local buf = vim.api.nvim_get_current_buf()
 local id = vim.lsp.start({
 	name = "lua_ls",
 	cmd = { "lua-language-server" },
-	root_dir = root or custom,
+	root_dir = root or home,
 }, { bufnr = buf })
 local client = assert(vim.lsp.get_client_by_id(assert(id, "lua_ls did not start")))
 
@@ -106,19 +106,19 @@ if not ok then
 	fail("completion after the global synth. does not offer scene")
 end
 
--- from the definitions `synth edit` writes for the folder's own files
-ok = ask("textDocument/completion", 4, 33, function(r)
-	return labels(r).keystep ~= nil
+-- the home folder's own files, as require finds them
+ok = ask("textDocument/completion", 4, 29, function(r)
+	return labels(r)["devices.keystep"] ~= nil
 end)
 if not ok then
-	fail("completion after synth.custom.devices. does not offer keystep")
+	fail('completion in require("devices.") does not offer devices.keystep')
 end
 
-ok, result = ask("textDocument/completion", 5, 38, function(r)
-	return labels(r).lead ~= nil
+ok, result = ask("textDocument/completion", 5, 33, function(r)
+	return labels(r)["instruments.lead"] ~= nil
 end)
 if not ok then
-	fail("completion after synth.custom.instruments. does not offer lead")
+	fail('completion in require("instruments.") does not offer instruments.lead')
 end
 
 client:stop(true)
