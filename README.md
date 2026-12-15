@@ -1,6 +1,6 @@
 # synth
 ![GitHub Release](https://img.shields.io/github/v/release/turkosaurus/synth)
-[![release](https://github.com/turkosaurus/synth/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/turkosaurus/synth/actions/workflows/release.yml)
+[![ci](https://github.com/turkosaurus/synth/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/turkosaurus/synth/actions/workflows/release.yml)
 
 _Lua-defined, Rust-driven synthesizer and sequencer_
 
