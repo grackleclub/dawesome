@@ -1477,7 +1477,7 @@ fn an_unknown_name_lists_the_files_there_are() {
     );
     assert_eq!(
         error.kind().to_string(),
-        "no instrument 'bas' in instruments/; have bass, lead, sweep"
+        "no instrument 'bas' in instruments/; have bass, lead, morph, sweep"
     );
     assert_eq!(error.kind().help(), None, "not a stock file");
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
@@ -1526,7 +1526,7 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
         .expect("no bass in stock");
     assert_eq!(
         error.kind().to_string(),
-        "no instrument 'bass' in instruments/; have lead, sweep"
+        "no instrument 'bass' in instruments/; have lead, morph, sweep"
     );
 }
 

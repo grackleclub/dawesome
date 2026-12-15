@@ -1,14 +1,14 @@
--- What a bare `synth tui` plays: lead from the keyboard and every MIDI controller.
-local lead = synth.instrument.lead
+-- What a bare `synth tui` plays: morph from the keyboard and every MIDI controller.
+local morph = synth.instrument.morph
 
 local keys = synth.input.keyboard({
 	layout = synth.keyboard.qwerty,
 	gate = 400, -- ms; note length when key release is unreported
 })
-keys:connect(lead)
+keys:connect(morph)
 
 local midi = synth.input.midi() -- every controller, every channel
-midi:connect(lead)
+midi:connect(morph)
 
 return synth.scene({
 	tuning = synth.tuning.a440_12tet,
