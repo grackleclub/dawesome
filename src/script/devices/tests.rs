@@ -1,5 +1,5 @@
 use super::*;
-use crate::script::tests::TempDir;
+use crate::script::tests::{case, TempDir};
 use crate::spec::Device;
 
 fn custom(test: &str) -> TempDir {
@@ -49,17 +49,11 @@ fn no_device_writes_nothing() {
 fn a_written_file_loads_as_the_device_it_names() {
     let dir = custom("loads");
     let name = r#"Quote "and" back\slash"#;
+    crate::script::home::ready(&dir).unwrap();
     capture(&dir, &names(&["Arturia KeyStep 32", name])).unwrap();
-    let source = r#"
-        local key = synth.input.midi({ device = synth.custom.devices["arturia-keystep-32"] })
-        local odd = synth.input.midi({ device = synth.custom.devices["quote-and-back-slash"] })
-        local lead = synth.instrument({})
-        key:connect(lead)
-        odd:connect(lead)
-        return synth.scene({ input = { key, odd } })
-    "#;
+    let source = case("a_written_file_loads_as_the_device_it_names");
     let warn = super::super::config_defaults().instruments_warn;
-    let scene = super::super::load_in(source, "song.lua", 48000, None, Some(&dir), warn).unwrap();
+    let scene = super::super::load_in(&source, "song.lua", 48000, None, Some(&dir), warn).unwrap();
     let devices: Vec<&Device> = scene.midi.iter().map(|source| &source.device).collect();
     assert_eq!(
         devices,

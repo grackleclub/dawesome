@@ -377,12 +377,12 @@ impl Session {
             Some(path) => script::load(
                 path,
                 output.sample_rate,
-                config.custom_dir.as_deref(),
+                config.custom.as_deref(),
                 config.instruments_warn,
             )?,
             None => script::load_default(
                 output.sample_rate,
-                config.custom_dir.as_deref(),
+                config.custom.as_deref(),
                 config.instruments_warn,
             )?,
         };
@@ -409,13 +409,14 @@ impl Session {
         let freqs = scene.freqs.clone();
 
         // a scene with no MIDI input never touches the MIDI system
-        let plan = input::midi::Plan::new(
-            match scene.midi.is_empty() {
-                true => Ok(Vec::new()),
-                false => input::midi::names(),
-            },
-            &scene.midi,
-        );
+        let names = match scene.midi.is_empty() {
+            true => Ok(Vec::new()),
+            false => input::midi::names(),
+        };
+        if let (Ok(names), Some(custom)) = (&names, config.custom.as_deref()) {
+            capture(custom, names);
+        }
+        let plan = input::midi::Plan::new(names, &scene.midi);
         // the keyboard's ring, then one per MIDI port, since a ring takes
         // one producer; the consumers move into the audio callback
         let rings = 1 + plan.ports.len();
@@ -558,10 +559,28 @@ pub(crate) struct Split<'a> {
     pub(crate) sources: &'a mut Sources,
 }
 
-/// The source `config.lua` starts the scope on, which must be one of
+/// The source `settings.lua` starts the scope on, which must be one of
 /// `streams`. Any channel of a stream that did not open reads as its mix,
 /// since there are no channels to check it against, and the view says the
 /// stream is missing.
+/// Writes a device file in `custom` for each device among the port
+/// `names` that has none, naming each in the log. A file that cannot be
+/// written is a warning: the session plays without it.
+fn capture(custom: &Path, names: &[String]) -> Vec<String> {
+    match script::devices::capture(custom, &input::midi::devices(names)) {
+        Ok(wrote) => {
+            for file in &wrote {
+                tracing::info!(file, "device file written");
+            }
+            wrote
+        }
+        Err(error) => {
+            tracing::warn!(error = format!("{error:#}"), "no device file written");
+            Vec::new()
+        }
+    }
+}
+
 fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
     let name = config.tui.source_stream.name();
     let stream = streams
@@ -584,7 +603,7 @@ fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
     Ok(Selection { stream, pick })
 }
 
-/// The channel `config.lua` gives the input.audio meter, which must be one
+/// The channel `settings.lua` gives the input.audio meter, which must be one
 /// of its `channels`. With no input.audio there is nothing to check, and
 /// the meter says so.
 fn meter_channel(config: &Config, channels: Option<usize>) -> Result<Channel, Error> {
@@ -605,17 +624,17 @@ pub enum Error {
     #[error(transparent)]
     Scene(#[from] script::Error),
 
-    #[error("config.lua tui source: stream {stream:?} is not open")]
+    #[error("settings.lua tui source: stream {stream:?} is not open")]
     SourceStream { stream: &'static str },
 
-    #[error("config.lua tui source: channel {channel}, but {stream} has {channels}")]
+    #[error("settings.lua tui source: channel {channel}, but {stream} has {channels}")]
     SourceChannel {
         stream: &'static str,
         channel: usize,
         channels: usize,
     },
 
-    #[error("config.lua input.audio: channel {channel}, but input.audio has {channels}")]
+    #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
 }
 

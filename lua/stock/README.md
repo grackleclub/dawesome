@@ -1,0 +1,90 @@
+# synth
+
+Bootstrap for `SYNTH_HOME`: settings, scenes, and the files they use. Each folder's README covers its kind.
+
+```
+SYNTH_HOME/
+├── settings.lua     this machine's settings
+├── README.md        this guide
+├── AGENTS.md        for coding agents
+├── .luarc.json      lua-language-server setup
+├── .meta.lua        editor types, rewritten by synth
+├── .gitignore       hides .meta.lua
+├── scenes/          scenes to play
+├── instruments/     sound sources
+├── waves/           waveforms
+├── keyboards/       key layouts
+├── tunings/         note to Hz
+├── patterns/        reusable steps
+├── effects/         output filters
+└── devices/         MIDI devices
+```
+
+`SYNTH_HOME` defaults to `$XDG_DATA_HOME/synth` (or `%APPDATA%\synth`) when unset. `synth edit --path` prints it.
+
+## edit
+
+```sh
+synth edit            # this folder
+synth edit settings   # settings.lua
+synth edit lick       # scenes/lick.lua
+synth edit --path     # print the path instead of opening it
+synth edit --restore waves/triangle   # the stock version, back
+```
+
+`settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.
+
+Editor, first found: `$VISUAL`, `$EDITOR`, `editor` in `settings.lua`, `code --wait` in VS Code, `notepad` on Windows, `vi`.
+
+## synth
+
+Every file synth runs, scenes, `settings.lua`, and the files here, sees `synth` as a global, as Neovim's Lua sees `vim`; no file requires it. Every other global is strict: reading a name nothing defined is an error at its line, and assigning one is an error that says to use `local`.
+
+## synth.wave, synth.instrument, …
+
+Each file here is a value: `instruments/bass.lua` is `synth.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instruments/; have bass`. Scenes are played, never values. A builder's own fields come first: `synth.tuning.equal` is the builder, and a `tunings/equal.lua` fails to load, named.
+
+`.meta.lua` holds editor definitions for these files: `synth.device.` completes, and a misspelled name is flagged. synth rewrites it when a file is added or removed.
+
+## synth.log
+
+```lua
+synth.log.info("cutoff", { hz = 800 })            -- a message, then optional fields
+synth.log.warn("no tuning for this key", { key = 61 })
+```
+
+| level | for | `synth check` |
+| --- | --- | --- |
+| `error` | fatal error blocks continuation | shown, fails |
+| `warn` | it works, but probably not as meant | shown, fails |
+| `info` | the narrative; `print` is `info` | shown |
+| `debug` | the inner workings | shown with `-v` |
+
+Every level goes to the log: `synth log`.
+
+## require
+
+`require` finds files beside the scene, then the files here: `a.b` is `a/b.lua` or `a/b/init.lua`. Nothing resolves from the shell's working directory or the system's Lua folders. Your own code can live in any file or folder: `require("helpers.chords")` is `helpers/chords.lua`.
+
+`synth` and `synth.*` are built in; no file replaces them.
+
+```mermaid
+flowchart TD
+    require["require(name)"] --> builtin{synth or synth.*?}
+    builtin -- yes --> embedded[the built-in]
+    builtin -- no --> song[the scene's folder]
+    song -- not found --> home[SYNTH_HOME]
+    home -- not found --> error[error naming every file tried]
+```
+
+## stock files
+
+synth writes the stock files when it creates this folder, and never writes into it unasked. A file you change is yours; a file you delete stays deleted, and whatever uses it fails naming it.
+
+`synth doctor` lists stock files missing here, deleted or new in a later synth, each with its restore line. `synth edit --restore` fetches every missing one.
+
+## guides
+
+The stock files include these READMEs, an `AGENTS.md` for coding agents, and a `.gitignore` that hides `.meta.lua`.
+
+`.luarc.json` sets up lua-language-server for LuaJIT and loads synth's definitions from `.meta.lua`. `synth edit` writes it when missing. An existing one without `.meta.lua` changes only on a yes; otherwise the line to add is printed.

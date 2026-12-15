@@ -18,10 +18,8 @@ trap 'rm -f "$config"' EXIT
 failed=0
 for runtime in LuaJIT 'Lua 5.4'; do
   # synth sets `synth` in every file it runs; lint:lsp checks it typed,
-  # with tests/lua/lsp/, whose cases are flagged on purpose, and the
-  # starter scene, whose `synth.custom` names need the definitions
-  # `synth custom` writes
-  if ! printf '{"runtime.version": "%s", "diagnostics.globals": ["synth"], "workspace.ignoreDir": ["lsp", "custom/lick.lua"]}' \
+  # with tests/lua/lsp/, whose cases are flagged on purpose
+  if ! printf '{"runtime.version": "%s", "diagnostics.globals": ["synth"], "workspace.ignoreDir": ["lsp"]}' \
     "$runtime" >"$config"; then
     fail "cannot write $config"
   fi

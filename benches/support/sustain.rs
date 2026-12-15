@@ -64,7 +64,7 @@ pub(crate) fn live(voices: usize) -> (Player, Keys) {
     (player, keys)
 }
 
-// the default `queue` in config.lua; the next callback reads every step's
+// the default `queue` in settings.lua; the next callback reads every step's
 // events, so few are ever waiting
 const QUEUE: usize = 256;
 // notes the keys move through: wider than the most voices, so the notes

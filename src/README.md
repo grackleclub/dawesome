@@ -16,14 +16,14 @@
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
 | [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session, rotated when full and pruned at start; the live log at `$XDG_RUNTIME_DIR/synth/log.sock`; following either for `log`; [`queue.rs`](./log/queue.rs): events queued for the TUI's log pane |
 | [`release.rs`](./release.rs) | build identity for `--version` |
+| [`env.rs`](./env.rs) | every environment variable synth reads |
 
 ```mermaid
 flowchart LR
     subgraph scene [scene commands]
         doctor([doctor])
         check([check])
-        config([config])
-        custom([custom])
+        edit([edit])
         play([play])
         tui([tui])
         log_cmd([log])

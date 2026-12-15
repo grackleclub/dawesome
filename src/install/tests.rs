@@ -409,7 +409,7 @@ fn the_guard_line_runs_in_each_shell() {
                 .args(flags)
                 .arg(format!("{line}\nprintf %s \"$PATH\""))
                 .env_clear()
-                .env("PATH", &path)
+                .env(crate::env::PATH, &path)
                 .output()
                 .unwrap();
             assert!(
@@ -438,8 +438,8 @@ fn the_printed_command_appends_the_line() {
     let out = std::process::Command::new("sh")
         .args(["-c", &fix.command])
         .env_clear()
-        .env("HOME", &home)
-        .env("PATH", "/usr/bin:/bin")
+        .env(crate::env::HOME, &home)
+        .env(crate::env::PATH, "/usr/bin:/bin")
         .output()
         .unwrap();
     assert!(

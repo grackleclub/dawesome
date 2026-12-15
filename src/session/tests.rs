@@ -312,7 +312,7 @@ fn a_meter_channel_input_audio_lacks_is_named() {
     );
     assert_eq!(
         error.to_string(),
-        "config.lua input.audio: channel 3, but input.audio has 2"
+        "settings.lua input.audio: channel 3, but input.audio has 2"
     );
 }
 
@@ -410,4 +410,18 @@ fn the_log_has_focus_from_the_start() {
     let mut model = model();
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll.lines, 4);
+}
+
+#[test]
+fn a_new_device_gets_a_file_and_an_existing_one_is_kept() {
+    let dir = crate::script::tests::TempDir::new("session-capture");
+    let names = [
+        "Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 20:0".to_string(),
+        "Midi Through:Midi Through Port-0 14:0".to_string(),
+    ];
+    assert_eq!(capture(&dir, &names), ["devices/arturia-keystep-32.lua"]);
+    let file = dir.join("devices").join("arturia-keystep-32.lua");
+    std::fs::write(&file, "-- mine").unwrap();
+    assert!(capture(&dir, &names).is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "-- mine");
 }

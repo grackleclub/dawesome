@@ -1,6 +1,6 @@
 //! Short names for the files a scene runs. Lua names a chunk's file in its
 //! messages and tracebacks, and cuts a name over 60 bytes to `...tail`, so
-//! each file is named from the scene's folder or the custom folder, and
+//! each file is named from the scene's folder or the home folder, and
 //! the name is mapped back to its path.
 
 use std::cell::RefCell;
@@ -27,6 +27,11 @@ impl Chunks {
         }
     }
 
+    /// The home folder, when there is one.
+    pub(super) fn home(&self) -> Option<&Path> {
+        self.custom.as_deref()
+    }
+
     /// The path a chunk name stands for, when it stands for one.
     pub(super) fn path(&self, id: &str) -> Option<String> {
         self.paths.borrow().get(id).cloned()
@@ -37,7 +42,7 @@ impl Chunks {
             let rest = path.strip_prefix(base.as_ref()?).ok()?;
             Some(format!("{prefix}{}", rest.display()))
         };
-        let shortest = [from(&self.scene, ""), from(&self.custom, "custom/")]
+        let shortest = [from(&self.scene, ""), from(&self.custom, "$SYNTH_HOME/")]
             .into_iter()
             .flatten()
             .min_by_key(String::len);

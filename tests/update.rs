@@ -22,9 +22,9 @@ fn update_dry_run() {
     assert!(stdout.contains(" verified; would replace "), "{stdout}");
 }
 
-/// `update --dev` from an installed copy with a custom folder written:
+/// `update --dev` from an installed copy with a home folder written:
 /// the copy is replaced while it runs, and the new binary syncs its
-/// built-in copies.
+/// `.meta.lua`.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {
@@ -37,14 +37,15 @@ fn update_replaces_itself() {
     let synth = |args: &[&str]| {
         Command::new(&exe)
             .args(args)
-            .env("XDG_CONFIG_HOME", dir.join("config"))
-            .env("XDG_DATA_HOME", dir.join("data"))
-            .env("XDG_STATE_HOME", dir.join("state"))
+            .env(synth::env::XDG_CONFIG_HOME, dir.join("config"))
+            .env(synth::env::XDG_DATA_HOME, dir.join("data"))
+            .env(synth::env::XDG_STATE_HOME, dir.join("state"))
+            .env_remove(synth::env::SYNTH_HOME)
             .output()
             .expect("run synth")
     };
 
-    let wrote = synth(&["custom", "--sync"]);
+    let wrote = synth(&["edit", "--sync"]);
     assert!(
         wrote.status.success(),
         "{}",
@@ -55,15 +56,15 @@ fn update_replaces_itself() {
     let out = synth(&["update", "--dev"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    // a build from before the rename has no `custom`; its sync fails with a
-    // warning, and the update still succeeds
-    let knows_custom = synth(&["custom", "--path"]).status.success();
+    // a build from before `edit` has none; its sync fails with a warning,
+    // and the update still succeeds
+    let knows_edit = synth(&["edit", "--path"]).status.success();
     let _ = fs::remove_dir_all(&dir);
     assert!(out.status.success(), "{stderr}");
     assert!(stdout.contains(" -> "), "{stdout}");
-    if knows_custom {
-        assert!(!stderr.contains("custom --sync"), "{stderr}");
+    if knows_edit {
+        assert!(!stderr.contains("edit --sync"), "{stderr}");
     } else {
-        assert!(stderr.contains("custom --sync exited with"), "{stderr}");
+        assert!(stderr.contains("edit --sync failed"), "{stderr}");
     }
 }

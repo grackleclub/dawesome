@@ -62,44 +62,34 @@ fn update_outcomes() {
 
 #[test]
 fn custom_lists_each_file_under_the_folder() {
-    use crate::script::builtins::Wrote;
-    let mut files = vec![
-        FileChange::added("lick.lua".into()),
-        FileChange::added("devices/keys.lua".into()),
+    let files = vec![
+        FileChange::added("scenes/lick.lua".into()),
+        FileChange::added("waves/sine.lua".into()),
+        FileChange::updated("settings.lua".into()),
     ];
-    files.extend(FileChange::builtins(&[
-        ("synth.input.connect", Wrote::Written),
-        ("synth.input.keyboard", Wrote::Refreshed),
-        ("synth", Wrote::Current),
-        ("synth.lfo", Wrote::Kept),
-        ("README.md", Wrote::KeptBehind),
-    ]));
     let custom = Custom {
-        path: "/h/.local/share/synth/custom".into(),
-        location: "~/.local/share/synth/custom".into(),
+        path: "/h/.local/share/synth".into(),
+        location: "~/.local/share/synth".into(),
         files,
         luarc: Some(Luarc::Added {
-            path: "/h/.local/share/synth/custom/.luarc.json".into(),
-            folder: "/h/.local/share/synth/meta".into(),
+            path: "/h/.local/share/synth/.luarc.json".into(),
+            folder: ".meta.lua".into(),
         }),
+        settings: None,
     };
     let (pretty, json, toml) = formats(&custom);
     assert_eq!(
         pretty,
-        "~/.local/share/synth/custom\n\
-         \x20 added    lick.lua\n\
-         \x20 added    devices/keys.lua\n\
-         \x20 added    synth/input/connect.lua\n\
-         \x20 updated  synth/input/keyboard.lua\n\
-         \x20 kept     synth/lfo.lua\n\
-         \x20 behind   README.md\n\
+        "~/.local/share/synth\n\
+         \x20 added    scenes/lick.lua\n\
+         \x20 added    waves/sine.lua\n\
+         \x20 updated  settings.lua\n\
          \x20 updated  .luarc.json\n"
     );
-    assert_eq!(json["files"][2]["path"], "synth/input/connect.lua");
-    assert_eq!(json["files"][3]["action"], "updated");
-    assert!(json["files"][2].get("builtin").is_none());
+    assert_eq!(json["files"][1]["path"], "waves/sine.lua");
+    assert_eq!(json["files"][2]["action"], "updated");
     assert_eq!(json["luarc"]["action"], "added");
-    assert_eq!(toml["files"].as_array().unwrap().len(), 6);
+    assert_eq!(toml["files"].as_array().unwrap().len(), 3);
 }
 
 #[test]
@@ -190,12 +180,13 @@ fn uninstall_says_what_went() {
 }
 
 #[test]
-fn config_names_follow_config_lua() {
+fn config_names_follow_settings_lua() {
     let config = crate::script::config_defaults();
     let report = ConfigReport::new(None, &config);
     let (pretty, json, toml) = formats(&report);
-    assert!(pretty.starts_with("config\n"), "{pretty}");
-    assert!(pretty.contains("no XDG_CONFIG_HOME or HOME (defaults)"));
+    assert!(pretty.starts_with("settings\n"), "{pretty}");
+    assert!(pretty.contains("no SYNTH_HOME, XDG_DATA_HOME, or HOME (defaults)"));
+    assert_eq!(json["editor"], "");
     assert_eq!(json["tui"]["meter_latency"]["input"]["warn"], 1.0);
     assert_eq!(json["file"], serde_json::Value::Null);
     assert!(toml["log"]["size_kb"].as_integer().is_some());
@@ -216,29 +207,32 @@ fn doctor_holds_each_section() {
             "KeyStep:KeyStep MIDI 1 20:0".to_string(),
         ])),
         config: ConfigReport::new(
-            Some(Path::new("/c/config.lua")),
+            Some(Path::new("/c/settings.lua")),
             &crate::script::config_defaults(),
         ),
-        builtins: vec![Builtin {
-            name: "synth.wave",
-            state: BuiltinState::Edited,
-            path: Some("/c/wave.lua".into()),
-        }],
+        missing: vec![MissingStock::new("waves/triangle.lua")],
     };
     assert_eq!(doctor.environment.warnings().len(), 2);
     let (pretty, json, toml) = formats(&doctor);
     for section in [
         "environment\n",
         "\nmidi\n",
-        "\nconfig\n",
-        "\nbuilt-in copies\n",
+        "\nsettings\n",
+        "\nmissing stock files\n",
     ] {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
-    assert!(pretty.contains("/c/config.lua (none; defaults)"));
-    assert!(pretty.contains("edited: /c/wave.lua"));
+    assert!(pretty.contains("/c/settings.lua (none; defaults)"));
+    assert!(
+        pretty.contains("synth edit --restore waves/triangle"),
+        "{pretty}"
+    );
+    assert_eq!(json["missing"][0]["path"], "waves/triangle.lua");
+    assert_eq!(
+        toml["missing"][0]["restore"].as_str(),
+        Some("synth edit --restore waves/triangle")
+    );
     assert_eq!(json["environment"]["gating"], "fixed");
-    assert_eq!(json["builtins"][0]["state"], "edited");
     assert_eq!(json["midi"]["ports"][0]["pass_through"], true);
     assert_eq!(json["midi"]["ports"][0]["auto"], false);
     assert_eq!(json["midi"]["ports"][1]["auto"], true);

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#MISE description="symlink SYNTH_HOME's stock files to lua/stock here, so tweaking them edits the repo"
+
+# A file that differs from lua/stock is left as it is and named: copy it
+# into lua/stock first, or delete it, then run again.
+
+fail() {
+  echo "::error title=stock:symlink::$*"
+  exit 1
+}
+
+if ! home=$(cargo run -q -- edit --path </dev/null); then
+  fail "cannot resolve SYNTH_HOME"
+fi
+stock="$PWD/lua/stock"
+if ! files=$(git ls-files lua/stock); then
+  fail "cannot list lua/stock"
+fi
+
+linked=0
+kept=0
+for file in $files; do
+  rel=${file#lua/stock/}
+  # written by `synth edit`, merged with the user's own
+  if [ "$rel" = ".luarc.json" ]; then
+    continue
+  fi
+  target="$stock/$rel"
+  link="$home/$rel"
+  if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
+    continue
+  fi
+  if [ -e "$link" ] && ! cmp -s "$link" "$target"; then
+    echo "::error title=stock:symlink::$link differs from $file; kept"
+    kept=$((kept + 1))
+    continue
+  fi
+  if ! mkdir -p "$(dirname "$link")"; then
+    fail "cannot make $(dirname "$link")"
+  fi
+  if ! ln -sfn "$target" "$link"; then
+    fail "cannot link $link"
+  fi
+  linked=$((linked + 1))
+done
+
+echo "$home: $linked linked, $kept kept"
+if [ "$kept" -gt 0 ]; then
+  exit 1
+fi

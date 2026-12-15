@@ -131,9 +131,8 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
 }
 
 #[test]
-fn a_file_deep_in_the_custom_folder_gets_its_snippet() {
-    let custom =
-        scratch("deep").join("a-custom-folder-whose-path-runs-well-past-sixty-bytes/custom");
+fn a_file_deep_in_the_home_folder_gets_its_snippet() {
+    let custom = scratch("deep").join("a-home-folder-whose-path-runs-well-past-sixty-bytes/home");
     let patterns = custom.join("patterns");
     std::fs::create_dir_all(&patterns).unwrap();
     assert!(patterns.display().to_string().len() > 60);
@@ -145,7 +144,7 @@ fn a_file_deep_in_the_custom_folder_gets_its_snippet() {
     let scene = scratch("deep-scene").join("scene.lua");
     std::fs::write(
         &scene,
-        "local broken = synth.custom.patterns.broken\nreturn synth.scene({})\n",
+        "local broken = synth.pattern.broken\nreturn synth.scene({})\n",
     )
     .unwrap();
     let error = script::load(&scene, 48000, Some(&custom), 8)
@@ -158,4 +157,57 @@ fn a_file_deep_in_the_custom_folder_gets_its_snippet() {
     assert!(drawn.contains("broken.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("2 │ error(\"broken pattern\")"), "{drawn}");
     assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+}
+
+#[test]
+fn a_missing_stock_file_is_drawn_with_its_restore_line() {
+    let home = scratch("stock-missing");
+    script::home::ready(&home).unwrap();
+    std::fs::remove_file(home.join("waves/sine.lua")).unwrap();
+    let scene = home.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local sine = require(\"waves.sine\")\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, Some(&home), 8)
+        .err()
+        .expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.starts_with("  × waves/sine.lua is missing: needed by require(\"waves.sine\")\n"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+    assert!(
+        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore waves/sine"),
+        "{drawn}"
+    );
+}
+
+#[test]
+fn a_missing_value_is_labelled_where_it_is_used() {
+    let home = scratch("value-missing");
+    script::home::ready(&home).unwrap();
+    std::fs::remove_file(home.join("waves/saw.lua")).unwrap();
+    let scene = home.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local saw = synth.wave.saw\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let error = script::load(&scene, 48000, Some(&home), 8)
+        .err()
+        .expect("raises");
+    let drawn = error_drawn(&error, false);
+    assert!(
+        drawn.starts_with("  × no wave 'saw' in waves/; have sine, square, triangle\n"),
+        "{drawn}"
+    );
+    assert!(drawn.contains("used here"), "{drawn}");
+    assert!(!drawn.contains("made here"), "{drawn}");
+    assert!(
+        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore waves/saw"),
+        "{drawn}"
+    );
 }

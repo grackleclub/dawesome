@@ -8,7 +8,6 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`synth.lua`](./synth.lua) | the `synth` global every file sees: every module below in one table |
 | [`construct.lua`](./construct.lua) | `constructor` helper: fields, defaults, stamp; internal, not on `synth` |
 | [`slope.lua`](./slope.lua) | envelope curves: shapes from 0 to 1, scaled per stage |
-| [`wave.lua`](./wave.lua) | waveform shapes |
 | [`osc.lua`](./osc.lua) | the oscillator: one waveform, or several blended by position |
 | [`envelope.lua`](./envelope.lua) | envelope generator |
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz, equal temperament by default |
@@ -23,11 +22,10 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: hardware device output |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | `synth.sequence`: steps, or a chain of patterns, resolved to note starts |
-| [`default.lua`](./default.lua) | the scene played when no file is given |
-| [`loading.lua`](./loading.lua) | the custom file now loading, so its instrument is labelled by file name |
-| [`config/options.lua`](./config/options.lua) | `config.lua` options, ordered; `synth config` builds its LuaLS defs and file from them |
-| [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth config` |
-| [`custom/`](./custom) | starters and guides written by `synth custom`; `globals.lua` declares `synth` for lua-language-server |
+| [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |
+| [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `synth edit settings` builds its LuaLS defs and file from them |
+| [`config/migrations.lua`](./config/migrations.lua) | renamed options and values, by release; used by `synth edit settings` |
+| [`stock/`](./stock) | starters and guides written to `SYNTH_HOME` when synth creates it |
 
 ## terms
 

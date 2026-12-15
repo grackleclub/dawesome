@@ -42,7 +42,7 @@ impl Severity {
         }
     }
 
-    /// As it is written: in Lua, `config.lua`, `--log-level`, and filters.
+    /// As it is written: in Lua, `settings.lua`, `--log-level`, and filters.
     pub fn name(self) -> &'static str {
         match self {
             Self::Debug => "debug",

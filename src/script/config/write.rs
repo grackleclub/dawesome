@@ -1,24 +1,21 @@
-//! `config.lua` written from the ordered list of options in
+//! `settings.lua` written from the ordered list of options in
 //! `lua/config/options.lua`: each setting the user set live, every other
 //! one commented out with its default and comment. The LuaLS definition
 //! file comes from the same list.
 
 use std::collections::BTreeMap;
 
-use super::{field, Error, ErrorKind, DEFAULT_CUSTOM_DIR};
+use super::{field, Error, ErrorKind};
 
 /// Every option, in the order the file presents them.
 const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
 pub(super) const OPTIONS_NAME: &str = "config/options.lua (built in)";
 
-/// The class `config.lua` returns, as the definition file names it.
+/// The class `settings.lua` returns, as the definition file names it.
 const CLASS: &str = "synth.Config";
 
-/// The definition file's first lines. It is installed over on every run.
-const META_HEADER: [&str; 2] = [
-    "---@meta",
-    "-- The fields of config.lua, for the language server. synth rewrites this file.",
-];
+/// What heads the settings' part of `.meta.lua`.
+const META_HEADER: &str = "-- settings.lua";
 
 const HEADER: [&str; 2] = [
     "-- Optional settings for this machine, evaluated when program starts.",
@@ -83,7 +80,7 @@ fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     })
 }
 
-/// Each option set to its default, nested as `config.lua` nests them.
+/// Each option set to its default, nested as `settings.lua` nests them.
 pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<mlua::Table> {
     let table = lua.create_table()?;
     for option in options.sequence_values::<mlua::Table>() {
@@ -146,7 +143,7 @@ fn written(literal: &mlua::Function, value: mlua::Value, name: &str) -> Result<S
     Ok(text.ok_or_else(|| refused(name))?.to_str()?.to_string())
 }
 
-/// `config.lua` with `set` live and every other option commented out at
+/// `settings.lua` with `set` live and every other option commented out at
 /// its default. `version` is always live, at the
 /// built-in release. A value with no option to hold it fails, naming
 /// `name`.
@@ -174,10 +171,8 @@ pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
     let mut classes = Vec::new();
     class(&options(lua)?, CLASS, &mut classes)?;
     let mut out = String::new();
-    for line in META_HEADER {
-        out.push_str(line);
-        out.push('\n');
-    }
+    out.push_str(META_HEADER);
+    out.push('\n');
     for (name, fields) in classes {
         out.push_str(&format!("\n---@class {name}\n"));
         for field in fields {
@@ -260,10 +255,6 @@ fn block(
             (_, Some(Set::Literal(value))) => format!("{key} = {value},"),
             (None, None) if depth == 1 && key == field::VERSION => {
                 format!("{key} = {},", written(literal, option.get(2)?, name)?)
-            }
-            // the default folder is "", so the file shows the path it means
-            (_, None) if depth == 1 && key == field::CUSTOM_DIR => {
-                format!("-- {key} = [[{DEFAULT_CUSTOM_DIR}]],")
             }
             (_, None) => format!("-- {key} = {},", written(literal, option.get(2)?, name)?),
         };

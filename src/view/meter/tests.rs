@@ -147,7 +147,7 @@ fn attack_is_instant() {
 }
 
 // durations come from the constants, so retuning the feel of the meter
-// in config.lua cannot turn these into failures
+// in settings.lua cannot turn these into failures
 
 #[test]
 fn level_falls_across_the_fall_time() {

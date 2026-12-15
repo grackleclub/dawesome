@@ -178,6 +178,36 @@ pub enum ErrorKind {
         have: Vec<String>,
     },
 
+    #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
+    ReservedScene { name: String },
+
+    /// A name a folder has no file for; `stock` is the stock file
+    /// it would be, when there is one.
+    #[error(
+        "no {kind} '{name}' in {folder}/; have {}",
+        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
+    )]
+    NoFile {
+        kind: String,
+        name: String,
+        folder: String,
+        have: Vec<String>,
+        stock: Option<String>,
+    },
+
+    /// A file in a folder whose name a builder's own field takes, as
+    /// `tunings/equal.lua` behind `synth.tuning.equal`.
+    #[error("{file} is never read: synth.{value}.{name} is the builder's; rename the file")]
+    ShadowedFile {
+        file: String,
+        value: String,
+        name: String,
+    },
+
+    /// A stock file the home folder no longer holds, and what needed it.
+    #[error("{file} is missing: {why}")]
+    StockMissing { file: String, why: String },
+
     /// The source is shared so `Error` stays `Clone`.
     #[error("{action} {}", path.display())]
     Io {
@@ -197,11 +227,11 @@ pub enum ErrorKind {
         source: mlua::Error,
     },
 
-    #[error("config.lua: `custom_dir` starts with ~/, but there is no home directory")]
-    CustomDirNoHome,
+    #[error("SYNTH_HOME starts with ~/, but there is no home directory")]
+    SynthHomeNoHome,
 
-    #[error("config.lua: custom_dir is {setting:?}; must be absolute, start with ~/, or be \"\"")]
-    CustomDirRelative { setting: String },
+    #[error("SYNTH_HOME is {value:?}; must be absolute or start with ~/")]
+    SynthHomeRelative { value: String },
 
     #[error(
         "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
@@ -214,11 +244,11 @@ pub enum ErrorKind {
     ConfigRebuild { name: String },
 
     /// A file from a newer synth, which this one does not read or rewrite.
-    #[error("config.lua is from synth {file}; this is {running}: run synth update")]
+    #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails even once migrated.
-    #[error("{name} is out of date; `synth config` rebuilds it")]
+    #[error("{name} is out of date; `synth edit settings` rebuilds it")]
     ConfigOutdated {
         name: String,
         #[source]
@@ -252,13 +282,13 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("config.lua: tui.spectrum.size is {size}; must be a power of two")]
+    #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("config.lua: tui.source.stream is {stream}; must be one of {expected}")]
+    #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 
-    #[error("config.lua: log.level is {level}; must be one of {expected}")]
+    #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },
 
     #[error("{what} is not callable")]
@@ -392,12 +422,12 @@ impl Error {
     }
 
     /// `kind` about the value `name` names, as a schema names it: a
-    /// leading `config.lua` is the file, and the rest are fields, so
-    /// `config.lua tui source` is `tui.source` in config.lua. A value a
+    /// leading `settings.lua` is the file, and the rest are fields, so
+    /// `settings.lua tui source` is `tui.source` in settings.lua. A value a
     /// constructor `made` is placed there instead.
     pub(super) fn named(kind: ErrorKind, name: &str, made: Option<&str>) -> Self {
         let mut words = name.split(' ').peekable();
-        let file = words.next_if_eq(&"config.lua");
+        let file = words.next_if_eq(&"settings.lua");
         let mut error = Self::from(kind);
         error.path = words
             .flat_map(|word| word.split('.'))
@@ -449,6 +479,22 @@ impl Error {
             source: source.into(),
         }
         .into()
+    }
+}
+
+impl ErrorKind {
+    /// What to do about it, when there is something to do.
+    pub fn help(&self) -> Option<String> {
+        match self {
+            Self::StockMissing { file, .. }
+            | Self::NoFile {
+                stock: Some(file), ..
+            } => Some(format!(
+                "it's a stock file; restore it: synth edit --restore {}",
+                file.strip_suffix(".lua").unwrap_or(file)
+            )),
+            _ => None,
+        }
     }
 }
 
@@ -579,10 +625,8 @@ impl From<mlua::Error> for Error {
     /// crosses as an external error. Only a bare wrapper is unwrapped:
     /// a callback's traceback is part of its message.
     fn from(error: mlua::Error) -> Self {
-        if let mlua::Error::ExternalError(external) = &error {
-            if let Some(inner) = external.downcast_ref::<Error>() {
-                return inner.clone();
-            }
+        if let Some(inner) = external(&error) {
+            return inner.clone();
         }
         let error = trimmed(error);
         match runtime(&error) {
@@ -593,6 +637,17 @@ impl From<mlua::Error> for Error {
             }
             None => ErrorKind::Lua(error).into(),
         }
+    }
+}
+
+/// The `Error` a Rust callback raised, however deep in Lua it surfaced.
+fn external(error: &mlua::Error) -> Option<&Error> {
+    match error {
+        mlua::Error::ExternalError(external) => external.downcast_ref::<Error>(),
+        mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {
+            external(cause)
+        }
+        _ => None,
     }
 }
 

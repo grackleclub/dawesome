@@ -1,18 +1,25 @@
 -- An instrument's oscillator: one waveform is a fixed cycle, and several are
 -- cycles blended by `position`. Rust bakes each waveform at load.
-local wave = require("synth.wave")
+-- A waveform is a shape: phase (0.0 to 1.0) to amplitude (-1.0 to 1.0).
+---@alias synth.Waveform fun(phase: number): number
+
 local construct = require("synth.construct")
 
 local defaults, lfo_defaults -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
+-- requires a stock module, saying why if it is missing
+local stock = require("synth.stock")
 
 ---@class synth.osc
 ---@overload fun(opts?: synth.Osc): synth.Osc
 local osc = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("osc", site(), opts, defaults)
+		if out.waveforms == nil then
+			out.waveforms = { stock("waves.square", "the default wave for an osc with no waveforms") }
+		end
 		for field, fill in pairs(lfo_defaults) do
 			local lfo = out[field]
 			if type(lfo) == "table" then
@@ -39,8 +46,8 @@ local osc = setmetatable({}, {
 ---@field position? number 0 to 1: where between the first and last waveform a note sounds
 ---@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to 0.25
 
+-- waveforms: waves/square.lua when none are given
 defaults = {
-	waveforms = { wave.triangle },
 	slopes = {},
 	position = 0,
 }

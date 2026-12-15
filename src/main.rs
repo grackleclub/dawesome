@@ -26,7 +26,7 @@ struct Args {
     #[arg(short, long, global = true)]
     verbose: bool,
     /// the least severe event the log records: debug, info, warn, or error;
-    /// over RUST_LOG, which is over config.lua's log.level
+    /// over RUST_LOG, which is over settings.lua's log.level
     #[arg(long, global = true, value_parser = severity)]
     log_level: Option<Severity>,
 }
@@ -77,40 +77,48 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Diagnose the environment, config, and built-in copies
+    /// Diagnose the environment, settings, and stock files
     Doctor,
     /// Lint a scene without touching the terminal, for scripts and CI
     Check {
-        /// scene to lint: a file, or the name of one at the custom folder's root
+        /// scene to lint: a file, or the name of one in SYNTH_HOME's scenes/
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
     /// Play a scene's sequences through the default output device; a name
-    /// with no file is a scene at the custom folder's root
+    /// with no file is a scene in SYNTH_HOME's scenes/
     Play { path: PathBuf },
-    /// Play live from the keyboard; without a path, the default scene; a
-    /// name with no file is a scene at the custom folder's root
+    /// Play live from the keyboard; without a path, scenes/default.lua; a
+    /// name with no file is a scene in SYNTH_HOME's scenes/
     Tui { path: Option<PathBuf> },
-    /// Open config.lua in $VISUAL or $EDITOR, creating it if needed, and
-    /// offering to add newer options to an out-of-date one
-    Config {
-        /// add newer options without asking
-        #[arg(long)]
-        yes: bool,
-    },
-    /// Open your custom folder in $VISUAL or $EDITOR, creating it and
-    /// copying in the built-in modules if needed, and adding a device file
-    /// for each newly connected MIDI device
-    Custom {
-        /// print the folder's path instead, for editors that cannot open one
+    /// Open SYNTH_HOME, settings.lua, or a scene in your editor; first
+    /// creates SYNTH_HOME with the stock files, or settings.lua, if missing
+    Edit {
+        /// `settings`, or a scene; none opens the folder
+        name: Option<PathBuf>,
+        /// print the path instead of opening it; writes nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// bring the built-in copies up to date, asking about edited ones,
-        /// without opening the editor; `update` runs this
-        #[arg(long)]
+        /// create SYNTH_HOME if needed and refresh .meta.lua, open nothing;
+        /// `update` runs this
+        #[arg(long, conflicts_with = "name")]
         sync: bool,
+        /// write back the stock version of NAME, as `waves/triangle`, or
+        /// every missing stock file; open nothing
+        #[arg(
+            long,
+            value_name = "NAME",
+            num_args = 0..=1,
+            default_missing_value = "",
+            conflicts_with_all = ["name", "path", "sync"]
+        )]
+        restore: Option<String>,
+        /// add newer options to an out-of-date settings.lua, or replace a
+        /// file `--restore` names, without asking
+        #[arg(long)]
+        yes: bool,
     },
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
@@ -121,7 +129,7 @@ enum Commands {
     /// Remove this binary and its PATH line
     Uninstall {
         /// also remove synth's config, data, state, and runtime folders:
-        /// config.lua, .luarc.json, the custom folder, the log, and the live log.
+        /// SYNTH_HOME wherever it is, the log, and the live log.
         /// Asks first; declined, it asks whether to remove the binary alone
         #[arg(long)]
         purge: bool,
@@ -236,10 +244,13 @@ fn tracing_init(
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let recorded = match (args.log_level, EnvFilter::try_from_default_env()) {
+    let recorded = match (
+        args.log_level,
+        EnvFilter::try_from_env(synth::env::RUST_LOG),
+    ) {
         (Some(level), _) => EnvFilter::new(level.name()),
         (None, Ok(env)) => env,
-        // a config.lua that does not load records everything; the command
+        // a settings.lua that does not load records everything; the command
         // reports that error itself
         (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
     };
@@ -266,7 +277,7 @@ fn tracing_init(
         false => Ok(None),
     };
     let file = file.map(|file| synth::log::layer(file.and(socket)).with_filter(recorded));
-    // a config.lua that does not load stops the TUI before it draws
+    // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
             let (layer, queue) = synth::log::queue::queue(capacity);
@@ -307,7 +318,7 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     }
-    // a config.lua that does not load leaves the log as it is
+    // a settings.lua that does not load leaves the log as it is
     let keep = match config {
         Some(config) => synth::log::Keep {
             size: config.size_kb * 1024,
@@ -377,34 +388,46 @@ fn run() -> anyhow::Result<ExitCode> {
                 tracing::warn!(target: synth::log::CLI, "{warning}");
             }
             // a config that does not load is reported as the error it is
-            let config_path = script::config_path();
+            let config_path = script::settings_path()?;
             let config = script::config()?;
-            let builtins = config
-                .custom_dir
-                .as_deref()
-                .map(|custom| report::Builtin::list(&script::builtins::states(custom)))
-                .unwrap_or_default();
+            // a folder synth has written to gets a current index; none is made
+            if let Some(home) = config.custom.as_deref().filter(|home| home.is_dir()) {
+                script::home::refresh(home)?;
+            }
             let doctor = report::Doctor {
                 environment,
                 midi: report::Midi::now(),
                 config: report::ConfigReport::new(config_path.as_deref(), &config),
-                builtins,
+                missing: config
+                    .custom
+                    .as_deref()
+                    .map(script::home::missing)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(report::MissingStock::new)
+                    .collect(),
             };
             format::print(&doctor, format)?;
         }
         Commands::Check { path, rate } => return lint(&path, rate, args.verbose, format),
         Commands::Play { path } => {
             let config = script::config()?;
-            let path = script::scenes::resolve(&path, config.custom_dir.as_deref())?;
+            ready(config.custom.as_deref())?;
+            let path = script::scenes::resolve(&path, config.custom.as_deref())?;
             play(&path, &config)?;
         }
         Commands::Tui { path } => {
             synth::terminal::require()?;
             let config = script::config()?;
+            ready(config.custom.as_deref())?;
             let path = path
-                .map(|path| script::scenes::resolve(&path, config.custom_dir.as_deref()))
+                .map(|path| script::scenes::resolve(&path, config.custom.as_deref()))
                 .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
+            let _watch = config
+                .custom
+                .clone()
+                .map(|home| script::home::Watch::start(home, config.index_poll));
             let notice = script::config_outdated()?.then_some(report::OUTDATED);
             let least = match args.verbose {
                 true => Severity::Debug,
@@ -412,8 +435,18 @@ fn run() -> anyhow::Result<ExitCode> {
             };
             view::tui::run(&mut session, &config.tui, notice, queue, least)?;
         }
-        Commands::Config { yes } => return edit_config(yes, format),
-        Commands::Custom { path, sync } => custom(path, sync, format)?,
+        Commands::Edit {
+            restore: Some(name),
+            yes,
+            ..
+        } => restore(&name, yes, format)?,
+        Commands::Edit {
+            name,
+            path,
+            sync,
+            yes,
+            restore: None,
+        } => edit(name.as_deref(), path, sync, yes, format)?,
         Commands::Install { no_modify_path } => {
             let installed = install::report(&install::install()?, !no_modify_path)?;
             format::print(&installed, format)?;
@@ -461,67 +494,13 @@ fn gating() -> Gating {
     }
 }
 
-/// Opens `config.lua` in the user's editor, writing the template first if
-/// there is no file, then checks what was saved. An out-of-date file is
-/// rebuilt from the template first if the user agrees, or `yes` is set; a
-/// file that does not load is opened as it is, and its error reported.
-/// Every run installs the LuaLS definition file and points `.luarc.json`
-/// at it.
-fn edit_config(yes: bool, format: Format) -> anyhow::Result<ExitCode> {
-    let path = script::config_path()
-        .context("no config directory: set XDG_CONFIG_HOME or HOME, or APPDATA on Windows")?;
-    // a file from a newer synth is left as it is, not opened or rebuilt
-    let outdated = match script::config_outdated() {
-        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
-            return Err(error.into())
-        }
-        outdated => outdated.is_ok_and(|outdated| outdated),
-    };
-    let mut rebuilt = false;
-    if !path.exists() {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
-        }
-        std::fs::write(&path, script::config_template()?)
-            .with_context(|| format!("write {}", path.display()))?;
-    } else if outdated {
-        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
-        if yes || ask_rebuild()? {
-            let source = std::fs::read_to_string(&path)
-                .with_context(|| format!("read {}", path.display()))?;
-            let source = script::config_rebuild(&source, &path.display().to_string())?;
-            std::fs::write(&path, source).with_context(|| format!("write {}", path.display()))?;
-            rebuilt = true;
-        }
-    }
-    let luarc = script::install_definitions()?
-        .map(|folder| load_definitions(&path.with_file_name(".luarc.json"), &folder, yes))
-        .transpose()?;
-
-    open_in_editor(&path)?;
-
-    match script::config() {
-        Ok(config) => {
-            let edit = report::ConfigEdit {
-                rebuilt,
-                luarc,
-                config: report::ConfigReport::new(Some(&path), &config),
-            };
-            format::print(&edit, format)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        // saved as written; the next start reports the same error
-        Err(error) => Err(error.into()),
-    }
-}
-
-/// Whether to rebuild an out-of-date config.lua. No one at a terminal
+/// Whether to rebuild an out-of-date settings.lua. No one at a terminal
 /// to answer is no.
 fn ask_rebuild() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
         tracing::warn!(
             target: synth::log::CLI,
-            "not a terminal, so config.lua is left as it is; pass --yes to rebuild it"
+            "not a terminal, so settings.lua is left as it is; pass --yes to rebuild it"
         );
         return Ok(false);
     }
@@ -627,124 +606,189 @@ fn ask_luarc() -> anyhow::Result<bool> {
     )?)
 }
 
-/// Prints the custom folder, or creates it with a folder per kind and
-/// opens it in the user's editor.
-fn custom(print_path: bool, sync: bool, format: Format) -> anyhow::Result<()> {
-    let dir = script::config()?.custom_dir.context(
-        "no custom folder: set `custom_dir` in config.lua, or HOME, or APPDATA on Windows",
-    )?;
-    if print_path {
-        return format::print(&report::CustomPath { path: dir }, format);
+/// Readies the home folder, when there is one: the stock files when synth
+/// creates it, and `.meta.lua` for this build. Returns the stock files written, each
+/// logged.
+fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
+    let Some(home) = home else {
+        return Ok(Vec::new());
+    };
+    let wrote = script::home::ready(home)?;
+    for file in &wrote {
+        info!(file, "stock file written");
     }
-    let mut files: Vec<_> = script::starters::write(&dir)?
+    Ok(wrote)
+}
+
+/// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
+/// the folder and opens one of them in the user's editor. The folder gets
+/// the stock files when synth creates it, settings.lua, and a `.luarc.json`
+/// that loads `.meta.lua`. `settings` is rebuilt first when out of date, if
+/// the user agrees or `yes` is set, and its settings reported once saved.
+fn edit(
+    name: Option<&Path>,
+    print_path: bool,
+    sync: bool,
+    yes: bool,
+    format: Format,
+) -> anyhow::Result<()> {
+    let dir = script::custom_folder()?
+        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
+    let settings = dir.join(script::SETTINGS);
+    let opens_settings =
+        name.is_some_and(|name| name.with_extension("lua") == Path::new(script::SETTINGS));
+    let target = |dir: &Path| -> anyhow::Result<PathBuf> {
+        Ok(match name {
+            None => dir.to_path_buf(),
+            Some(_) if opens_settings => settings.clone(),
+            Some(name) => script::scenes::resolve(name, Some(dir))?,
+        })
+    };
+    if print_path {
+        return format::print(
+            &report::EditPath {
+                path: target(&dir)?,
+            },
+            format,
+        );
+    }
+    // a file from a newer synth is left as it is, not opened or rebuilt
+    let outdated = match script::config_outdated() {
+        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
+            return Err(error.into())
+        }
+        outdated => outdated.is_ok_and(|outdated| outdated),
+    };
+    let mut files: Vec<_> = script::home::ready(&dir)?
         .into_iter()
         .map(report::FileChange::added)
         .collect();
-    // without a MIDI system there is no device to capture
-    if let Ok(devices) = synth::input::midi::devices() {
-        let added = script::devices::capture(&dir, &devices)?;
-        files.extend(added.into_iter().map(report::FileChange::added));
+    let target = target(&dir)?;
+    if !settings.exists() {
+        std::fs::write(&settings, script::config_template()?)
+            .with_context(|| format!("write {}", settings.display()))?;
+        files.push(report::FileChange::added(script::SETTINGS.to_string()));
+    } else if outdated && opens_settings {
+        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
+        if yes || ask_rebuild()? {
+            let source = std::fs::read_to_string(&settings)
+                .with_context(|| format!("read {}", settings.display()))?;
+            let source = script::config_rebuild(&source, &settings.display().to_string())?;
+            std::fs::write(&settings, source)
+                .with_context(|| format!("write {}", settings.display()))?;
+            files.push(report::FileChange::updated(script::SETTINGS.to_string()));
+        }
     }
-    let mut builtins = report::FileChange::builtins(&script::builtins::write(&dir)?);
-    // a question needs someone at a terminal to answer it; a script or CI
-    // run is told which copies are behind and left to decide later
-    if std::io::stdin().is_terminal() {
-        resolve_behind(&dir, &mut builtins)?;
-    }
-    if builtins
-        .iter()
-        .any(|file| file.action == report::FileAction::Behind)
-    {
-        tracing::warn!(
-            target: synth::log::CLI,
-            "an edited copy is behind its built-in; run synth custom in a terminal to choose"
-        );
-    }
-    files.extend(builtins);
     let mut custom = report::Custom {
         location: install::tilde(&dir),
         path: dir,
         files,
         luarc: None,
+        settings: None,
     };
     // the list comes first, so the question after it reads on its own
     if format == Format::Pretty {
         format::print(&custom, format)?;
     }
-    custom.luarc = script::install_custom_definitions(&custom.path)?
-        .map(|folder| load_definitions(&custom.path.join(".luarc.json"), &folder, false))
-        .transpose()?;
-    match (format, &custom.luarc) {
-        (Format::Pretty, Some(luarc)) => format::print_text(&luarc.file_line())?,
-        (Format::Pretty, None) => {}
-        _ => format::print(&custom, format)?,
+    let meta = Path::new(script::home::META);
+    custom.luarc = Some(load_definitions(
+        &custom.path.join(".luarc.json"),
+        meta,
+        false,
+    )?);
+    if let (Format::Pretty, Some(luarc)) = (format, &custom.luarc) {
+        format::print_text(&luarc.file_line())?;
     }
-    if sync {
-        return Ok(());
+    if !sync {
+        // a settings.lua that does not load opens all the same, unwatched
+        let _watch = script::config()
+            .ok()
+            .map(|config| script::home::Watch::start(custom.path.clone(), config.index_poll));
+        open_in_editor(&target, &custom.path)?;
     }
-    open_in_editor(&custom.path)
+    if opens_settings {
+        // saved as written; the next start reports the same error
+        let config = script::config()?;
+        custom.settings = Some(report::ConfigReport::new(Some(&settings), &config));
+    }
+    match (format, &custom.settings) {
+        (Format::Pretty, Some(settings)) => format::print(settings, format),
+        (Format::Pretty, None) => Ok(()),
+        _ => format::print(&custom, format),
+    }
 }
 
-/// Asks about each edited copy whose built-in changed since it was written,
-/// and overwrites or keeps it as answered.
-fn resolve_behind(dir: &Path, files: &mut [report::FileChange]) -> anyhow::Result<()> {
-    use report::FileAction;
-    use script::builtins;
-    use view::prompt::Choice;
+/// `synth edit --restore`: writes back the stock version of the file `name`
+/// names, asking before replacing one that differs, or every missing
+/// stock file when `name` is empty.
+fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
+    use script::home::{self, Restored};
 
-    let mut input = std::io::stdin().lock();
-    let mut output = std::io::stderr();
-    // escape codes only for a terminal; crossterm also drops them for
-    // NO_COLOR
-    let color = output.is_terminal();
-    for file in files
-        .iter_mut()
-        .filter(|file| file.action == FileAction::Behind)
-    {
-        let Some(name) = file.builtin else {
-            continue;
-        };
-        let Some(stale) = builtins::behind(dir, name)? else {
-            continue;
-        };
-        let choice = view::prompt::overwrite(
-            &stale.path,
-            &stale.copy,
-            stale.built_in,
-            color,
-            &mut input,
-            &mut output,
-        )?;
-        file.action = match choice {
-            Choice::Overwrite => {
-                builtins::overwrite(dir, &stale)?;
-                FileAction::Updated
+    let dir = script::custom_folder()?
+        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
+    let paths: Vec<&'static str> = match name {
+        "" => home::STOCK
+            .iter()
+            .map(|(path, _)| *path)
+            .filter(|path| dir.join(path).symlink_metadata().is_err())
+            .collect(),
+        name => vec![home::stock_path(name).with_context(|| format!("no stock file {name}"))?],
+    };
+    let mut files = Vec::new();
+    for path in paths {
+        let replace = || -> bool {
+            if yes {
+                return true;
             }
-            Choice::Keep => {
-                builtins::keep(dir, &stale)?;
-                FileAction::Kept
+            if !std::io::stdin().is_terminal() {
+                tracing::warn!(
+                    target: synth::log::CLI,
+                    "not a terminal, so {path} is kept; pass --yes to replace it"
+                );
+                return false;
             }
+            view::prompt::confirm(
+                &view::prompt::restore(path),
+                false,
+                &mut std::io::stdin().lock(),
+                &mut std::io::stderr(),
+            )
+            .unwrap_or(false)
         };
+        let change = match home::restore(&dir, path, replace)? {
+            Some(Restored::Written) => report::FileChange::added(path.to_string()),
+            Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
+            Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
+            None => continue,
+        };
+        files.push(change);
     }
-    Ok(())
+    let restored = report::Custom {
+        location: install::tilde(&dir),
+        path: dir,
+        files,
+        luarc: None,
+        settings: None,
+    };
+    format::print(&restored, format)
 }
 
-/// After an update, runs `custom --sync` from the new binary at `exe`, so built-in
-/// copies follow the new built-ins and edited ones are asked about. What it
-/// writes goes to stderr, since stdout holds the update's result. Only
-/// for a custom folder that already has copies; a failure here is
-/// reported, but the update itself has succeeded.
+/// After an update, runs `edit --sync` from the new binary at `exe`, so
+/// `.meta.lua` has the new build's types. What it writes goes to stderr,
+/// since stdout holds the update's result. Only for a home folder that
+/// exists; a failure here is reported, but the update itself has
+/// succeeded.
 fn sync_custom(exe: &std::path::Path) {
-    let Ok(Some(dir)) = script::config().map(|config| config.custom_dir) else {
+    let Ok(Some(dir)) = script::custom_folder() else {
         return;
     };
-    if !script::builtins::written(&dir) {
+    if !dir.is_dir() {
         return;
     }
     // current_exe would name the replaced binary, which Linux reports as
     // deleted
     let ran = std::process::Command::new(exe)
-        .args(["custom", "--sync"])
+        .args(["edit", "--sync"])
         .stdout(std::process::Stdio::piped())
         .spawn()
         .and_then(|mut child| {
@@ -758,42 +802,99 @@ fn sync_custom(exe: &std::path::Path) {
         Ok(status) => tracing::warn!(
             target: synth::log::CLI,
             %status,
-            "synth custom --sync failed; run it again"
+            "synth edit --sync failed; run it again"
         ),
         Err(error) => tracing::warn!(
             target: synth::log::CLI,
             %error,
-            "could not run synth custom --sync"
+            "could not run synth edit --sync"
         ),
     }
 }
 
-/// Opens `path`, a file or a folder, in the user's editor and waits for it.
-fn open_in_editor(path: &std::path::Path) -> anyhow::Result<()> {
-    let command = editor(std::env::var("VISUAL").ok(), std::env::var("EDITOR").ok());
+/// Opens `path`, a file or a folder, in the user's editor and waits for
+/// it, first saying which editor and why. The editor runs in `dir`, so its
+/// relative paths, file finders, and shell commands start there.
+fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
+    let var = |name: &str| std::env::var(name).ok();
+    // a settings.lua that does not load still opens, in the next editor
+    let setting = script::config()
+        .map(|config| config.editor)
+        .unwrap_or_default();
+    let (command, source) = editor(
+        var(synth::env::VISUAL),
+        var(synth::env::EDITOR),
+        setting,
+        var(synth::env::TERM_PROGRAM),
+        cfg!(windows),
+    );
     let (program, args) = command.split_first().context("empty editor command")?;
+    let shown = command.join(" ");
+    tracing::info!(target: synth::log::CLI, "opening with {shown} ({})", source.reason());
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
+        .current_dir(dir)
         .status()
-        .with_context(|| format!("run {}", command.join(" ")))?;
-    anyhow::ensure!(
-        status.success(),
-        "{} exited with {status}",
-        command.join(" ")
-    );
+        .with_context(|| format!("run {shown}"))?;
+    anyhow::ensure!(status.success(), "{shown} exited with {status}");
     Ok(())
 }
 
-/// `$VISUAL`, else `$EDITOR`, else `vi`, split on whitespace so a value
-/// like `code --wait` passes its flag. An empty variable counts as unset.
-fn editor(visual: Option<String>, editor: Option<String>) -> Vec<String> {
-    let chosen = [visual, editor]
-        .into_iter()
-        .flatten()
-        .find(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "vi".to_string());
-    chosen.split_whitespace().map(str::to_string).collect()
+/// Where the editor command came from.
+#[derive(Debug, PartialEq)]
+enum EditorSource {
+    Visual,
+    Editor,
+    Setting,
+    VsCode,
+    Fallback,
+}
+
+impl EditorSource {
+    fn reason(&self) -> &'static str {
+        match self {
+            Self::Visual => synth::env::VISUAL,
+            Self::Editor => synth::env::EDITOR,
+            Self::Setting => "editor in settings.lua",
+            Self::VsCode => "TERM_PROGRAM=vscode",
+            Self::Fallback => "VISUAL and EDITOR unset",
+        }
+    }
+}
+
+/// `$VISUAL`, else `$EDITOR`, else settings.lua's `editor`, else
+/// `code --wait` in VS Code's terminal, which sets neither variable, else
+/// `notepad` on Windows, which has no `vi`, else `vi`. Each is split on
+/// whitespace so a value like `code --wait` passes its flag. An empty
+/// value counts as unset.
+fn editor(
+    visual: Option<String>,
+    editor: Option<String>,
+    setting: Vec<String>,
+    term_program: Option<String>,
+    windows: bool,
+) -> (Vec<String>, EditorSource) {
+    let split =
+        |value: &str| -> Vec<String> { value.split_whitespace().map(str::to_string).collect() };
+    let from_env = [
+        (visual, EditorSource::Visual),
+        (editor, EditorSource::Editor),
+    ]
+    .into_iter()
+    .filter_map(|(value, source)| Some((split(&value?), source)))
+    .find(|(command, _)| !command.is_empty());
+    if let Some(found) = from_env {
+        return found;
+    }
+    if !setting.is_empty() {
+        return (setting, EditorSource::Setting);
+    }
+    if term_program.as_deref() == Some("vscode") {
+        return (split("code --wait"), EditorSource::VsCode);
+    }
+    let fallback = if windows { "notepad" } else { "vi" };
+    (split(fallback), EditorSource::Fallback)
 }
 
 /// Bakes a scene and reports it; fails when the scene has warnings.
@@ -804,14 +905,15 @@ fn lint(
     format: Format,
 ) -> anyhow::Result<ExitCode> {
     let config = script::config()?;
+    ready(config.custom.as_deref())?;
     if script::config_outdated()? {
         tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
     }
-    let path = &script::scenes::resolve(path, config.custom_dir.as_deref())?;
+    let path = &script::scenes::resolve(path, config.custom.as_deref())?;
     let scene = script::load(
         path,
         rate,
-        config.custom_dir.as_deref(),
+        config.custom.as_deref(),
         config.instruments_warn,
     )?;
     let least = match verbose {
@@ -837,7 +939,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let scene = script::load(
         path,
         sample_rate,
-        config.custom_dir.as_deref(),
+        config.custom.as_deref(),
         config.instruments_warn,
     )?;
     if scene.timeline.events.is_empty() {

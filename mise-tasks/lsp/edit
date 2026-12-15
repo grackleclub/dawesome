@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-#MISE description="open a scratch custom folder from this build in $VISUAL or $EDITOR"
+#MISE description="open a scratch SYNTH_HOME from this build in $VISUAL or $EDITOR"
 #MISE depends=["lsp:folder"]
 
-# The folder is kept between runs, and each run refreshes the copies that
-# have not been edited.
+# lsp:folder makes the folder fresh each run, with this build's stock
+# files and .meta.lua.
 
-custom="$PWD/target/lsp/data/synth/custom"
+home="$PWD/target/lsp/data/synth"
 editor="${VISUAL:-${EDITOR:-nvim}}"
-if ! cd "$custom"; then
-  echo "::error title=lsp:edit::cannot enter $custom"
+if ! cd "$home"; then
+  echo "::error title=lsp:edit::cannot enter $home"
   exit 1
 fi
-echo "custom folder: $custom"
+echo "SYNTH_HOME: $home"
 # word splitting is wanted: an editor may come with flags, as `code -w`
 # shellcheck disable=SC2086
 exec $editor .

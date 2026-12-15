@@ -75,7 +75,7 @@ fn long_fields_go_one_per_line() {
 #[test]
 fn colour_adds_escapes_around_the_same_text() {
     let coloured = line(&underrun(), true, WIDTH);
-    if std::env::var_os("NO_COLOR").is_none_or(|v| v.is_empty()) {
+    if std::env::var_os(crate::env::NO_COLOR).is_none_or(|v| v.is_empty()) {
         assert!(coloured.contains('\x1b'), "{coloured:?}");
     }
     assert!(coloured.contains("underrun"));
@@ -85,7 +85,7 @@ fn colour_adds_escapes_around_the_same_text() {
 fn a_span_close_reads_as_its_path_and_times() {
     // the innermost span closes first
     let close = logged(|| {
-        let path = "lua/custom/lick.lua";
+        let path = "scenes/lick.lua";
         let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
         let _instrument =
             tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)

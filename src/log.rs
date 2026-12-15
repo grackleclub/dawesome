@@ -33,7 +33,7 @@ where
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
 }
 
-/// How much of the log is kept: `log` in `config.lua`.
+/// How much of the log is kept: `log` in `settings.lua`.
 #[derive(Clone, Copy, Debug)]
 pub struct Keep {
     /// bytes kept, the current file included; the current file rotates

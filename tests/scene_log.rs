@@ -57,7 +57,7 @@ fn print_and_every_log_level_reach_the_log() {
         [
             format!("INFO {} custom\tnil\ttrue -", at(6)),
             format!(
-                r#"DEBUG {} table {{"size":2048,"wave":"function synth.wave:22"}}"#,
+                r#"DEBUG {} table {{"size":2048,"wave":"function (stock)/waves/sine.lua:3"}}"#,
                 at(7)
             ),
             format!(r#"INFO {} cutoff {{"hz":800}}"#, at(8)),
@@ -86,7 +86,7 @@ fn print_and_every_log_level_reach_the_log() {
         [
             format!("INFO {} custom\tnil\ttrue", at(6)),
             format!(
-                r#"DEBUG {} table size=2048 wave="function synth.wave:22""#,
+                r#"DEBUG {} table size=2048 wave="function (stock)/waves/sine.lua:3""#,
                 at(7)
             ),
             format!("INFO {} cutoff hz=800", at(8)),

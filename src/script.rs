@@ -5,30 +5,29 @@
 use tracing::instrument;
 
 mod bake;
-pub mod builtins;
 mod chunks;
 mod config;
-mod custom;
 pub mod devices;
 mod error;
 mod feed;
 mod filter;
+mod folders;
+pub mod home;
 mod keymap;
 mod log;
 mod midi;
 mod sandbox;
 pub mod scenes;
 mod schema;
-pub mod starters;
 mod structure;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, config_path, folders, install_custom_definitions, install_definitions, library_line,
-    log_path, luarc, outdated as config_outdated, rebuild as config_rebuild, socket_path,
-    template as config_template, Luarc,
+    config, custom_folder, folders, library_line, log_path, luarc, outdated as config_outdated,
+    rebuild as config_rebuild, settings_path, socket_path, template as config_template, Luarc,
+    SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
 use feed::Played;
@@ -38,7 +37,6 @@ use keymap::keymap;
 pub(crate) mod tests;
 
 const LUA_SLOPE: &str = include_str!("../lua/slope.lua");
-const LUA_WAVE: &str = include_str!("../lua/wave.lua");
 const LUA_ENVELOPE: &str = include_str!("../lua/envelope.lua");
 const LUA_TUNING: &str = include_str!("../lua/tuning.lua");
 const LUA_INSTRUMENT: &str = include_str!("../lua/instrument.lua");
@@ -59,10 +57,9 @@ const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 19] = [
+const MODULES: [(&str, &str); 18] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::SLOPE, LUA_SLOPE),
-    (module::WAVE, LUA_WAVE),
     (module::ENVELOPE, LUA_ENVELOPE),
     (module::TUNING, LUA_TUNING),
     (module::INSTRUMENT, LUA_INSTRUMENT),
@@ -85,18 +82,17 @@ const MODULES: [(&str, &str); 19] = [
 /// so nothing resolves from the shell's cwd, the system's Lua folders, or a
 /// native library.
 ///
-/// Every name, `synth.*` included, is looked for in `dir`; a built-in
-/// name then in `custom`'s edited copies, then among the embedded modules.
-/// On disk `a.b` is `a/b.lua` or `a/b/init.lua`. `custom`'s own files are
-/// `synth.custom`.
+/// `synth` and `synth.*` are the binary's own. Every other name is looked
+/// for in `dir`, then in `home`; with no home folder, among the stock
+/// files in the binary. On disk `a.b` is `a/b.lua` or `a/b/init.lua`.
 fn lua_register(
     lua: &mlua::Lua,
     dir: Option<std::path::PathBuf>,
-    custom: Option<std::path::PathBuf>,
+    home: Option<std::path::PathBuf>,
 ) -> Result<(), Error> {
-    lua.set_app_data(chunks::Chunks::new(dir.clone(), custom.clone()));
+    lua.set_app_data(chunks::Chunks::new(dir.clone(), home.clone()));
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
-    let custom_dir = custom.clone();
+    let folders = folders::tables(lua, home.clone())?;
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -105,28 +101,48 @@ fn lua_register(
                  separated by dots"
             ))?));
         };
-        let embedded = MODULES.iter().find(|(module, _)| *module == name);
+        if name == module::ROOT || name.starts_with("synth.") {
+            return Ok(match MODULES.iter().find(|(module, _)| *module == name) {
+                Some((module, src)) => {
+                    mlua::Value::Function(lua.load(*src).set_name(*module).into_function()?)
+                }
+                None => mlua::Value::String(
+                    lua.create_string(format!("\n\tsynth has no module '{name}'"))?,
+                ),
+            });
+        }
         let mut tried = String::new();
         let mut found = match &dir {
             Some(dir) => find(dir, &relative, &mut tried)?,
             None => None,
         };
-        // the custom folder's own files are `synth.custom` values, so it
-        // is searched only for edited copies of the built-ins; a copy
-        // still matching its built-in is skipped, so an updated built-in
-        // is not hidden by a stale copy
-        if let (None, Some(custom), Some(_)) = (&found, &custom, embedded) {
-            found = builtins::edited(custom, &name);
+        if let (None, Some(home)) = (&found, &home) {
+            found = find(home, &relative, &mut tried)?;
         }
         if let Some((path, source)) = found {
             return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
         }
-        Ok(match embedded {
-            Some((module, src)) => {
-                mlua::Value::Function(lua.load(*src).set_name(*module).into_function()?)
+        let file = format!("{}.lua", name.replace('.', "/"));
+        if home.is_some() && home::stock(&file).is_some() {
+            let why: Option<String> = lua.named_registry_value(WHY)?;
+            let why = why.unwrap_or_else(|| format!("needed by require(\"{name}\")"));
+            let missing = Error::from(ErrorKind::StockMissing { file, why });
+            return Err(mlua::Error::external(
+                missing.made_at(user_site(lua).as_deref()),
+            ));
+        }
+        if home.is_none() {
+            if let Some(source) = home::stock(&file) {
+                let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
+                return Ok(mlua::Value::Function(wrapped(
+                    lua,
+                    &path,
+                    source.to_string(),
+                )?));
             }
-            None => mlua::Value::String(lua.create_string(tried)?),
-        })
+            tried.push_str(&format!("\n\tno stock file '{file}'"));
+        }
+        Ok(mlua::Value::String(lua.create_string(tried)?))
     })?;
     lua.set_named_registry_value(LOADING, lua.create_table()?)?;
     // LuaJIT is Lua 5.1, where the searchers are `package.loaders`
@@ -140,10 +156,44 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
-    loaded.set(module::CUSTOM, custom::table(lua, custom_dir)?)?;
+    let stock = lua.create_function(|lua, (name, why): (String, String)| {
+        lua.set_named_registry_value(WHY, why)?;
+        let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
+        let required = require.call::<mlua::Value>(name);
+        lua.unset_named_registry_value(WHY)?;
+        required
+    })?;
+    loaded.set(module::STOCK, stock)?;
+    for (module, table) in folders {
+        loaded.set(module, table)?;
+    }
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
+
+/// Why a stock file is being required, set by `synth.stock` for the
+/// searcher to name when the file is missing.
+const WHY: &str = "synth.stock.why";
+
+/// `file:line` of the innermost user file on the stack: the line a
+/// missing module was needed by.
+fn user_site(lua: &mlua::Lua) -> Option<String> {
+    (0..64).find_map(|level| {
+        lua.inspect_stack(level, |debug| {
+            let source = debug.source();
+            let id = source.source.as_deref()?.strip_prefix('@')?.to_string();
+            let file = chunks::path_of(lua, &id);
+            Some(match debug.current_line() {
+                Some(line) => format!("{file}:{line}"),
+                None => file,
+            })
+        })
+        .flatten()
+    })
+}
+
+/// Where a stock file read from the binary says it came from.
+const STOCK: &str = "(stock)";
 
 /// The file at `path`, holding `source`, as a function that runs it in the
 /// sandbox with its path on the loading stack.
@@ -225,7 +275,6 @@ mod module {
     /// The helper every constructor builds its value with; not re-exported.
     pub(super) const CONSTRUCT: &str = "synth.construct";
     pub(super) const SLOPE: &str = "synth.slope";
-    pub(super) const WAVE: &str = "synth.wave";
     pub(super) const ENVELOPE: &str = "synth.envelope";
     pub(super) const TUNING: &str = "synth.tuning";
     pub(super) const INSTRUMENT: &str = "synth.instrument";
@@ -246,8 +295,9 @@ mod module {
     pub(super) const ROOT: &str = "synth";
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
-    /// a Rust table, set straight into `package.loaded`
-    pub(super) const CUSTOM: &str = "synth.custom";
+    /// a Rust function, set straight into `package.loaded`: requires a
+    /// stock module, naming why when it is missing
+    pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
 }
@@ -338,7 +388,8 @@ mod field {
     pub(super) const BUFFER_FRAMES: &str = "buffer_frames";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
-    pub(super) const CUSTOM_DIR: &str = "custom_dir";
+    pub(super) const EDITOR: &str = "editor";
+    pub(super) const INDEX_POLL: &str = "index_poll";
     pub(super) const AUDIO: &str = "audio";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";
@@ -380,40 +431,38 @@ mod field {
     pub(super) const PATH: &str = "path";
 }
 
-/// One folder per kind in the custom folder, so
-/// `instruments/bass.lua` is `synth.custom.instruments.bass`.
-pub const KINDS: [&str; 6] = [
-    "devices",
-    "instruments",
-    "keyboards",
-    "tunings",
-    "patterns",
-    "effects",
-];
-
-/// What plays when no file is given.
-const DEFAULT: &str = include_str!("../lua/default.lua");
-
-/// The default scene. `custom` and `instruments_warn` are as for [`load`].
+/// The default scene, `scenes/default.lua` in `home`, or the stock one
+/// without a home folder. `instruments_warn` is as for [`load`].
 #[instrument]
 pub(crate) fn load_default(
     sample_rate: u32,
-    custom: Option<&std::path::Path>,
+    home: Option<&std::path::Path>,
     instruments_warn: usize,
 ) -> Result<Scene, Error> {
-    load_in(
-        DEFAULT,
-        "(default)",
-        sample_rate,
-        None,
-        custom,
-        instruments_warn,
-    )
+    match home {
+        Some(home) => load(
+            &home.join(scenes::DEFAULT),
+            sample_rate,
+            Some(home),
+            instruments_warn,
+        ),
+        None => {
+            let source = home::stock(scenes::DEFAULT).unwrap_or_default();
+            load_in(
+                source,
+                &format!("{STOCK}/{}", scenes::DEFAULT),
+                sample_rate,
+                None,
+                None,
+                instruments_warn,
+            )
+        }
+    }
 }
 
-/// The scene at `path`. `require` looks beside it, and `synth.custom`
-/// in `custom`, the user's custom folder from `config.lua`. A scene
-/// playing more than `instruments_warn` instruments gets a warning.
+/// The scene at `path`. `require` looks beside it, then in `custom`, the
+/// home folder. A scene playing more than `instruments_warn` instruments
+/// gets a warning.
 #[instrument]
 pub fn load(
     path: &std::path::Path,
@@ -491,9 +540,8 @@ fn load_in(
     instruments_warn: usize,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
-    // a scene in the custom folder itself finds built-in copies only
-    // through the edited check, so the folder is not searched twice
-    let dir = dir.filter(|dir| Some(*dir) != custom);
+    // a scene in the home folder requires from the home folder alone
+    let dir = dir.filter(|dir| custom.is_none_or(|home| !dir.starts_with(home)));
     lua_register(
         &lua,
         dir.map(std::path::Path::to_path_buf),
@@ -582,11 +630,14 @@ fn scene(
                     what: module::KEYBOARD,
                 })?
                 .get(field::CALL)?;
-            let mut keymap = keymap(
-                lua,
-                &call.call((keyboard, mlua::Value::Nil))?,
-                &mut warnings,
-            )?;
+            let stock: mlua::Function = require.call(module::STOCK)?;
+            let layout: mlua::Value = stock.call((
+                "keyboards.qwerty",
+                "the control keys of a scene with no keyboard",
+            ))?;
+            let opts = lua.create_table()?;
+            opts.set(field::LAYOUT, layout)?;
+            let mut keymap = keymap(lua, &call.call((keyboard, opts))?, &mut warnings)?;
             keymap.notes.clear();
             keymap
         }

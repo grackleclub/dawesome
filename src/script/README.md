@@ -13,10 +13,10 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
-| [`config.rs`](./config.rs) | `config.lua`, read once at startup |
-| [`builtins.rs`](./builtins.rs) | editable copies of the built-in modules |
-| [`starters.rs`](./starters.rs) | one starter file per custom kind |
-| [`custom.rs`](./custom.rs) | `synth.custom`: the custom folder's files as values |
+| [`config.rs`](./config.rs) | `settings.lua`, read once at startup |
+| [`home.rs`](./home.rs) | stock files and `.meta.lua` |
+| [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
+| [`scenes.rs`](./scenes.rs) | scenes by name |
 | [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 

@@ -1,4 +1,5 @@
-//! `config.lua`: settings for the machine, read once at startup.
+//! `settings.lua`: settings for the machine, read once at startup from
+//! the home folder.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -15,32 +16,28 @@ use crate::spec::{
 
 /// synth's folder under each base directory.
 const DIR: &str = "synth";
-/// `config.lua` under the config directory.
-const FILE: [&str; 2] = ["synth", "config.lua"];
-/// The custom folder under the data directory.
-const CUSTOM: [&str; 2] = ["synth", "custom"];
-/// The folder for the definition file under the data directory.
-const META: [&str; 2] = ["synth", "meta"];
-/// The definition file's name in [`META`].
-const META_FILE: &str = "config.lua";
-/// The custom folder's definition file's name in [`META`].
-const META_CUSTOM: &str = "custom.lua";
+/// `settings.lua` at the home folder's root.
+pub const SETTINGS: &str = "settings.lua";
+/// The home folder under the data directory, unless `SYNTH_HOME` moves it.
+const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// The live log under the runtime directory.
 const SOCKET: [&str; 2] = ["synth", "log.sock"];
 
-/// Where the config, data, and state directories are, from the environment. The XDG
+/// Where the home folder and the config, data, and state directories
+/// are, from the environment. The XDG
 /// variables win wherever they are set; otherwise Unix uses the XDG spec's
 /// defaults under `HOME`, and Windows, which sets neither, uses `APPDATA`.
 /// Values are taken as given so the rules can be tested on any platform.
 struct Dirs {
+    synth_home: Option<OsString>,
     xdg_config: Option<OsString>,
     xdg_data: Option<OsString>,
     xdg_state: Option<OsString>,
     xdg_runtime: Option<OsString>,
     home: Option<OsString>,
-    /// Windows' roaming application data, for config, the custom folder, and the log
+    /// Windows' roaming application data, for config, the home folder, and the log
     appdata: Option<OsString>,
     /// Windows' home, for `~/` when `HOME` is not set
     userprofile: Option<OsString>,
@@ -59,13 +56,14 @@ fn absolute(value: &Option<OsString>) -> Option<PathBuf> {
 impl Dirs {
     fn current() -> Self {
         Self {
-            xdg_config: env::var_os("XDG_CONFIG_HOME"),
-            xdg_data: env::var_os("XDG_DATA_HOME"),
-            xdg_state: env::var_os("XDG_STATE_HOME"),
-            xdg_runtime: env::var_os("XDG_RUNTIME_DIR"),
-            home: env::var_os("HOME"),
-            appdata: env::var_os("APPDATA"),
-            userprofile: env::var_os("USERPROFILE"),
+            synth_home: env::var_os(crate::env::SYNTH_HOME),
+            xdg_config: env::var_os(crate::env::XDG_CONFIG_HOME),
+            xdg_data: env::var_os(crate::env::XDG_DATA_HOME),
+            xdg_state: env::var_os(crate::env::XDG_STATE_HOME),
+            xdg_runtime: env::var_os(crate::env::XDG_RUNTIME_DIR),
+            home: env::var_os(crate::env::HOME),
+            appdata: env::var_os(crate::env::APPDATA),
+            userprofile: env::var_os(crate::env::USERPROFILE),
             windows: cfg!(windows),
         }
     }
@@ -73,6 +71,27 @@ impl Dirs {
     /// What `~/` stands for: `HOME`, else on Windows `USERPROFILE`.
     fn home(&self) -> Option<PathBuf> {
         absolute(&self.home).or_else(|| self.windows.then(|| absolute(&self.userprofile)).flatten())
+    }
+
+    /// The home folder: `$SYNTH_HOME`, absolute or starting `~/`, else
+    /// `synth` under the data directory. `None` when neither is set.
+    fn custom(&self) -> Result<Option<PathBuf>, Error> {
+        let Some(value) = self.synth_home.as_ref().filter(|value| !value.is_empty()) else {
+            return Ok(self.data().map(|dir| under(dir, &CUSTOM)));
+        };
+        let text = value.to_string_lossy();
+        if let Some(rest) = text.strip_prefix("~/") {
+            let home = self.home().ok_or(ErrorKind::SynthHomeNoHome)?;
+            return Ok(Some(home.join(rest)));
+        }
+        let path = PathBuf::from(value);
+        if !path.is_absolute() {
+            return Err(ErrorKind::SynthHomeRelative {
+                value: text.into_owned(),
+            }
+            .into());
+        }
+        Ok(Some(path))
     }
 
     /// `$XDG_CONFIG_HOME`, else `~/.config`, or `%APPDATA%` on Windows.
@@ -114,19 +133,10 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
     parts.iter().fold(dir, |dir, part| dir.join(part))
 }
 
-/// Stands in for the default custom folder in the template's comment.
-const DEFAULT_CUSTOM_DIR: &str = "{default}";
-
-/// What `synth config` writes when there is no file yet: every option
-/// commented out at its default, with the default custom folder filled
-/// in, so the file shows a real path in the form to copy.
+/// What `synth edit` writes when there is no file yet: every option
+/// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    template_for(&Dirs::current())
-}
-
-fn template_for(dirs: &Dirs) -> Result<String, Error> {
-    let written = write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)?;
-    Ok(fill(&written, dirs))
+    write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
@@ -134,17 +144,13 @@ fn template_for(dirs: &Dirs) -> Result<String, Error> {
 /// `version`, and the template's `version`. Fails rather than return a
 /// file that would load differently from the renamed values.
 pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
-    rebuild_for(source, name, &Dirs::current())
-}
-
-fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
     let since = since(&user, name)?;
     migrated(&lua, &user, since.as_ref())?;
     let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
-    let rebuilt = fill(&write::write(&lua, set, name)?, dirs);
+    let rebuilt = write::write(&lua, set, name)?;
     let loaded = resolve(Some((&rebuilt, name)))?;
     if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
         return Err(ErrorKind::ConfigRebuild {
@@ -155,45 +161,33 @@ fn rebuild_for(source: &str, name: &str, dirs: &Dirs) -> Result<String, Error> {
     Ok(rebuilt)
 }
 
-/// `source` with the default custom folder filled in. The line naming it
-/// is dropped when there is no data directory, or when the path holds `]]`
-/// and would end the long string early.
-fn fill(source: &str, dirs: &Dirs) -> String {
-    let dir = custom_dir("", dirs).ok().flatten();
-    match dir.map(|dir| dir.display().to_string()) {
-        Some(dir) if !dir.contains("]]") => source.replace(DEFAULT_CUSTOM_DIR, &dir),
-        _ => source
-            .lines()
-            .filter(|line| !line.contains(DEFAULT_CUSTOM_DIR))
-            .map(|line| format!("{line}\n"))
-            .collect(),
-    }
-}
-
-/// Reads `config.lua` from the user's config directory over the defaults.
-/// A missing file, or no directory to look in, is the defaults alone.
+/// Reads `settings.lua` from the home folder over the defaults.
+/// A missing file, or no folder to look in, is the defaults alone.
 /// A file older than the built-in `version` is carried through the
-/// changes since in memory first, so it loads until `synth config`
+/// changes since in memory first, so it loads until `synth edit settings`
 /// rebuilds it.
 pub fn config() -> Result<Config, Error> {
     config_in(&Dirs::current())
 }
 
 fn config_in(dirs: &Dirs) -> Result<Config, Error> {
-    let user = match dirs.config().map(|dir| under(dir, &FILE)) {
+    let custom = dirs.custom()?;
+    let user = match custom.as_ref().map(|dir| dir.join(SETTINGS)) {
         Some(path) => read(&path)?.map(|source| (source, path.display().to_string())),
         None => None,
     };
-    resolve(
+    let mut config = resolve(
         user.as_ref()
             .map(|(source, name)| (source.as_str(), name.as_str())),
-    )
+    )?;
+    config.custom = custom;
+    Ok(config)
 }
 
-/// Whether the user's `config.lua` names an older `version` than the
+/// Whether the user's `settings.lua` names an older `version` than the
 /// built-in one, or none. A missing file is not out of date.
 pub fn outdated() -> Result<bool, Error> {
-    let Some(path) = config_path() else {
+    let Some(path) = settings_path()? else {
         return Ok(false);
     };
     match read(&path)? {
@@ -218,12 +212,17 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
-/// Where `config` looks, whether or not a file is there:
-/// `$XDG_CONFIG_HOME/synth/config.lua`, else `~/.config/synth/config.lua`,
-/// or `%APPDATA%\synth\config.lua` on Windows. `None` when the
-/// environment names none.
-pub fn config_path() -> Option<PathBuf> {
-    Dirs::current().config().map(|dir| under(dir, &FILE))
+/// The home folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
+/// else `~/.local/share/synth`, or `%APPDATA%\synth` on
+/// Windows. `None` when the environment names none.
+pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
+    Dirs::current().custom()
+}
+
+/// Where `config` looks, whether or not a file is there: `settings.lua`
+/// at the home folder's root.
+pub fn settings_path() -> Result<Option<PathBuf>, Error> {
+    Ok(custom_folder()?.map(|dir| dir.join(SETTINGS)))
 }
 
 /// Where the log goes: `$XDG_STATE_HOME/synth/log.jsonl`, else
@@ -243,13 +242,15 @@ pub fn socket_path() -> Option<PathBuf> {
 }
 
 /// Every folder synth writes, each named once: `synth` under the config,
-/// data, state, and runtime directories, as the paths above resolve them.
-/// On Windows all of them are `%APPDATA%\synth`.
+/// data, state, and runtime directories, as the paths above resolve them,
+/// then the home folder when `SYNTH_HOME` puts it outside them.
+/// On Windows the first four are all `%APPDATA%\synth`.
 pub fn folders() -> Vec<PathBuf> {
     folders_in(&Dirs::current())
 }
 
 fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
+    // config holds only what releases before settings.lua wrote there
     let bases = [dirs.config(), dirs.data(), dirs.state(), dirs.runtime()];
     let mut folders: Vec<PathBuf> = Vec::new();
     for folder in bases.into_iter().flatten().map(|dir| under(dir, &[DIR])) {
@@ -257,43 +258,18 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
             folders.push(folder);
         }
     }
+    // a SYNTH_HOME of ~ or above it would take the home folder with it
+    let custom = dirs.custom().ok().flatten().filter(|custom| {
+        !folders.iter().any(|folder| custom.starts_with(folder))
+            && !dirs.home().is_some_and(|home| home.starts_with(custom))
+    });
+    folders.extend(custom);
     folders
 }
 
-/// Writes the definition file to `$XDG_DATA_HOME/synth/meta/`, else
-/// `~/.local/share/synth/meta/`, or `%APPDATA%\synth\meta\` on Windows,
-/// and returns that folder. `None` when the environment names none.
-pub fn install_definitions() -> Result<Option<PathBuf>, Error> {
-    install_definitions_in(&Dirs::current())
-}
-
-fn install_definitions_in(dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
-    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
-    let path = folder.join(META_FILE);
-    let definitions = write::meta(&lua()?)?;
-    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
-    Ok(Some(folder))
-}
-
-/// Writes the definition file for the custom folder at `custom` beside
-/// [`install_definitions`]' and returns that folder. `None` when the
-/// environment names none.
-pub fn install_custom_definitions(custom: &Path) -> Result<Option<PathBuf>, Error> {
-    install_custom_definitions_in(&Dirs::current(), custom)
-}
-
-fn install_custom_definitions_in(dirs: &Dirs, custom: &Path) -> Result<Option<PathBuf>, Error> {
-    let Some(folder) = dirs.data().map(|dir| under(dir, &META)) else {
-        return Ok(None);
-    };
-    std::fs::create_dir_all(&folder).map_err(|error| Error::io("creating", &folder, error))?;
-    let path = folder.join(META_CUSTOM);
-    let definitions = super::custom::definitions(custom)?;
-    std::fs::write(&path, definitions).map_err(|error| Error::io("writing", &path, error))?;
-    Ok(Some(folder))
+/// The LuaLS types of every setting, for the home folder's `.meta.lua`.
+pub(super) fn meta() -> Result<String, Error> {
+    write::meta(&lua()?)
 }
 
 /// The file's source, or `None` when there is no file.
@@ -310,14 +286,14 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 /// The built-in file's settings alone, for tests elsewhere in the crate.
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
-    resolve(None).expect("the built-in config.lua loads")
+    resolve(None).expect("the built-in settings.lua loads")
 }
 
 /// A Lua state to run config files in.
 fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    // config.lua sees `synth` as every file does, from the built-ins alone:
-    // the custom folder is one of the settings it is read for
+    // settings.lua sees `synth` as every file does, from the built-ins
+    // alone, so a custom file cannot change the settings it is read by
     super::lua_register(&lua, None, None)?;
     Ok(lua)
 }
@@ -482,28 +458,6 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     Ok(())
 }
 
-/// The settings from a checked, complete table.
-/// The custom folder `setting` names. `""` is `synth/custom` under the
-/// data directory; any other value is an absolute path or one starting
-/// `~/`. `None` when the default is asked for and there is no data directory.
-fn custom_dir(setting: &str, dirs: &Dirs) -> Result<Option<PathBuf>, Error> {
-    if setting.is_empty() {
-        return Ok(dirs.data().map(|dir| under(dir, &CUSTOM)));
-    }
-    if let Some(rest) = setting.strip_prefix("~/") {
-        let home = dirs.home().ok_or(ErrorKind::CustomDirNoHome)?;
-        return Ok(Some(home.join(rest)));
-    }
-    let path = PathBuf::from(setting);
-    if !path.is_absolute() {
-        return Err(ErrorKind::CustomDirRelative {
-            setting: setting.to_string(),
-        }
-        .into());
-    }
-    Ok(Some(path))
-}
-
 /// `low` and `high` from `table`, once `low` is known to be below `high`.
 /// `what` names the table in the error.
 fn ordered(
@@ -526,8 +480,8 @@ fn ordered(
 }
 
 /// The tables under `tui` and their names, for checks and errors.
-const LATENCY: &str = "config.lua tui meter_latency";
-const FPS: &str = "config.lua tui meter_fps";
+const LATENCY: &str = "settings.lua tui meter_latency";
+const FPS: &str = "settings.lua tui meter_fps";
 const STAGES: [&str; 5] = [
     field::INPUT,
     field::MIDI,
@@ -595,6 +549,7 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
+/// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
     let ms = |key: &str| -> mlua::Result<Duration> {
@@ -625,13 +580,14 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             .filter(|&frames| frames > 0),
         queue: table.get(field::QUEUE)?,
         instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
-        // absent is the default; "" says the same thing explicitly
-        custom_dir: custom_dir(
-            &table
-                .get::<Option<String>>(field::CUSTOM_DIR)?
-                .unwrap_or_default(),
-            &Dirs::current(),
-        )?,
+        // the folder the file was read from, filled in by `config_in`
+        custom: None,
+        index_poll: Duration::from_secs_f64(table.get::<f64>(field::INDEX_POLL)? / 1000.0),
+        editor: table
+            .get::<String>(field::EDITOR)?
+            .split_whitespace()
+            .map(str::to_string)
+            .collect(),
         input: InputConfig {
             audio: InputAudioConfig {
                 channel: input_audio.get(field::CHANNEL)?,

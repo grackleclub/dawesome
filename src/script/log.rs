@@ -21,7 +21,7 @@ const LEVEL: &str = "level";
 const CONSTANT: &str = "constant";
 
 /// The `synth.log` table: one function per severity, and `level`, a
-/// constant per severity for `config.lua`.
+/// constant per severity for `settings.lua`.
 pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     let table = lua.create_table()?;
     let levels = lua.create_table()?;
@@ -43,7 +43,7 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     Ok(table)
 }
 
-/// How `config.lua` names `severity`: `synth.log.level.debug`.
+/// How `settings.lua` names `severity`: `synth.log.level.debug`.
 pub(super) fn constant(severity: Severity) -> String {
     format!("synth.log.level.{}", severity.name())
 }

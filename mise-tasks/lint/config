@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="lua/config/options.lua changed since VERSION_BASE (default origin/main) names Cargo.toml's version"
 #
-# A user's config.lua older than the built-in one is out of date, so a
+# A user's settings.lua older than the built-in one is out of date, so a
 # change to the built-in options must carry the release it ships in.
 
 base=${VERSION_BASE:-origin/main}

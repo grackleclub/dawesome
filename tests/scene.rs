@@ -4,11 +4,12 @@ use std::path::Path;
 use synth::script;
 
 #[test]
-fn the_starter_scene_bakes_clean() {
+fn the_stock_lick_scene_bakes_clean() {
     let scene = script::load(
-        Path::new("lua/custom/lick.lua"),
+        Path::new("lua/stock/scenes/lick.lua"),
         48000,
-        Some(Path::new("lua/custom")),
+        // no home folder: the stock files it requires come from the binary
+        None,
         usize::MAX,
     )
     .unwrap();

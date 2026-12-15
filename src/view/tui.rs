@@ -487,7 +487,7 @@ fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding as config.lua names it, the same on every platform.
+/// A binding as settings.lua names it, the same on every platform.
 fn label(key: Key) -> String {
     key.name()
 }
@@ -538,7 +538,7 @@ struct View<'a> {
     activity: &'a Activity,
     freqs: &'a Freqs,
     gating: Gating,
-    /// the meter's floor, from `config.lua`
+    /// the meter's floor, from `settings.lua`
     floor_db: f32,
     latency: &'a [Stage],
     /// frames drawn in the last second
@@ -1257,7 +1257,7 @@ fn ms(at: Duration) -> f32 {
     at.as_secs_f32() * 1e3
 }
 
-/// The latency bars' shared log scale, from `config.lua`.
+/// The latency bars' shared log scale, from `settings.lua`.
 #[derive(Clone, Copy)]
 struct Scale {
     floor_ms: f32,
