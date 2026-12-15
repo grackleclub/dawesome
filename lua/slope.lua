@@ -10,6 +10,7 @@
 --   attack_curve = function(t) return t * t end
 ---@alias synth.Curve fun(t: number): number
 
+---@class synth.slope
 local slope = {}
 
 -- 0 is linear;
