@@ -144,7 +144,7 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
     let scene = scratch("deep-scene").join("scene.lua");
     std::fs::write(
         &scene,
-        "local broken = require(\"patterns.broken\")\nreturn synth.scene({})\n",
+        "local broken = synth.patterns.broken\nreturn synth.scene({})\n",
     )
     .unwrap();
     let error = script::load(&scene, 48000, Some(&custom), 8)

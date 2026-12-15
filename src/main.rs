@@ -389,6 +389,10 @@ fn run() -> anyhow::Result<ExitCode> {
             // a config that does not load is reported as the error it is
             let config_path = script::settings_path()?;
             let config = script::config()?;
+            // a folder synth has written to gets a current index; none is made
+            if let Some(home) = config.custom.as_deref().filter(|home| home.is_dir()) {
+                script::home::refresh(home)?;
+            }
             let doctor = report::Doctor {
                 environment,
                 midi: report::Midi::now(),
@@ -419,6 +423,10 @@ fn run() -> anyhow::Result<ExitCode> {
                 .map(|path| script::scenes::resolve(&path, config.custom.as_deref()))
                 .transpose()?;
             let mut session = Session::open(path.as_deref(), gating(), &config)?;
+            let _watch = config
+                .custom
+                .clone()
+                .map(|home| script::home::Watch::start(home, config.index_poll));
             let notice = script::config_outdated()?.then_some(report::OUTDATED);
             let least = match args.verbose {
                 true => Severity::Debug,
@@ -690,6 +698,10 @@ fn edit(
         format::print_text(&luarc.file_line())?;
     }
     if !sync {
+        // a settings.lua that does not load opens all the same, unwatched
+        let _watch = script::config()
+            .ok()
+            .map(|config| script::home::Watch::start(custom.path.clone(), config.index_poll));
         open_in_editor(&target)?;
     }
     if opens_settings {

@@ -582,6 +582,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
         // the folder the file was read from, filled in by `config_in`
         custom: None,
+        index_poll: Duration::from_secs_f64(table.get::<f64>(field::INDEX_POLL)? / 1000.0),
         editor: table
             .get::<String>(field::EDITOR)?
             .split_whitespace()

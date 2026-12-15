@@ -228,6 +228,8 @@ pub struct ConfigReport {
     pub custom: Option<PathBuf>,
     /// empty: the next editor in line
     pub editor: String,
+    /// ms between looks at SYNTH_HOME's folders while edit or tui runs
+    pub index_poll: f64,
     pub input: InputReport,
     pub tui: TuiReport,
     pub log: LogReport,
@@ -305,6 +307,7 @@ impl ConfigReport {
             queue: config.queue,
             custom: config.custom.clone(),
             editor: config.editor.join(" "),
+            index_poll: ms(config.index_poll),
             input: InputReport {
                 audio: InputAudioReport {
                     channel: config.input.audio.channel,
@@ -367,6 +370,7 @@ impl Pretty for ConfigReport {
                         editor => editor.to_string(),
                     },
                 ),
+                ("index poll", format!("{} ms", self.index_poll)),
                 (
                     "input.audio meter",
                     match self.input.audio.channel {

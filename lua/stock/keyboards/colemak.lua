@@ -1,5 +1,5 @@
 -- A keyboard layout. A scene plays it with
---   synth.input.keyboard({ layout = require("keyboards.colemak") })
+--   synth.input.keyboard({ layout = synth.keyboards.colemak })
 return synth.input.keyboard.grid({
 	template = {
 		name = "colemak",

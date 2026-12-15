@@ -45,18 +45,81 @@ fn a_file_already_there_is_kept_and_recorded() {
 }
 
 #[test]
-fn meta_is_rewritten_only_for_another_build() {
+fn meta_is_rewritten_only_when_its_content_would_change() {
     let dir = home("meta");
     ready(&dir).unwrap();
     let path = dir.join(META);
     let written = fs::read_to_string(&path).unwrap();
     assert!(written.starts_with(&format!("---@meta\n{}\n", stamp())));
-    fs::write(&path, format!("---@meta\n{}\n-- mine", stamp())).unwrap();
-    ready(&dir).unwrap();
-    assert!(fs::read_to_string(&path).unwrap().ends_with("-- mine"));
-    fs::write(&path, "---@meta\n-- synth 0.0.1: rewritten by synth\n").unwrap();
-    ready(&dir).unwrap();
+    assert!(!refresh(&dir).unwrap(), "nothing changed");
     assert_eq!(fs::read_to_string(&path).unwrap(), written);
+
+    fs::write(
+        &path,
+        written.replace(&stamp(), "-- synth 0.0.1: rewritten by synth"),
+    )
+    .unwrap();
+    assert!(refresh(&dir).unwrap(), "another build wrote it");
+    assert_eq!(fs::read_to_string(&path).unwrap(), written);
+}
+
+#[test]
+fn the_index_has_a_class_per_folder_and_a_line_per_file() {
+    let dir = home("index");
+    ready(&dir).unwrap();
+    fs::write(dir.join("devices/arturia-keystep-32.lua"), "return {}").unwrap();
+    fs::create_dir_all(dir.join("instruments/kit")).unwrap();
+    fs::write(dir.join("instruments/kit/init.lua"), "return {}").unwrap();
+    fs::write(dir.join("scenes/mine.lua"), "return {}").unwrap();
+    refresh(&dir).unwrap();
+    let meta = fs::read_to_string(dir.join(META)).unwrap();
+    let index = &meta[meta.find("-- the files of SYNTH_HOME").unwrap()..];
+    assert!(
+        index.contains(
+            "---@class synth.instruments\n\
+             synth.instruments = {}\n\
+             synth.instruments.kit = require(\"instruments.kit\")\n\
+             synth.instruments.lead = require(\"instruments.lead\")\n"
+        ),
+        "{index}"
+    );
+    assert!(
+        index.contains(
+            "synth.devices[\"arturia-keystep-32\"] = require(\"devices.arturia-keystep-32\")\n"
+        ),
+        "{index}"
+    );
+    assert!(!index.contains("scenes"), "scenes are not values: {index}");
+}
+
+#[test]
+fn the_index_follows_an_add_a_rename_and_a_delete() {
+    let dir = home("index-changes");
+    ready(&dir).unwrap();
+    let line = |name: &str| format!("synth.waves.{name} = require(\"waves.{name}\")\n");
+    let meta = || fs::read_to_string(dir.join(META)).unwrap();
+
+    fs::write(dir.join("waves/buzz.lua"), "return function() return 0 end").unwrap();
+    assert!(refresh(&dir).unwrap());
+    assert!(meta().contains(&line("buzz")));
+
+    fs::rename(dir.join("waves/buzz.lua"), dir.join("waves/hum.lua")).unwrap();
+    assert!(refresh(&dir).unwrap());
+    assert!(!meta().contains(&line("buzz")) && meta().contains(&line("hum")));
+
+    fs::remove_file(dir.join("waves/hum.lua")).unwrap();
+    assert!(refresh(&dir).unwrap());
+    assert!(!meta().contains(&line("hum")));
+    assert!(!refresh(&dir).unwrap());
+}
+
+#[test]
+fn names_come_from_the_folder_or_the_stock_files() {
+    let dir = home("names");
+    ready(&dir).unwrap();
+    fs::remove_file(dir.join("waves/saw.lua")).unwrap();
+    assert_eq!(names(Some(&dir), "waves"), ["sine", "square", "triangle"]);
+    assert_eq!(names(None, "waves"), ["saw", "sine", "square", "triangle"]);
 }
 
 #[test]
@@ -154,4 +217,50 @@ fn restore_records_a_file_never_written() {
     restore(&dir, "waves/sine.lua", || false).unwrap();
     let record = fs::read_to_string(dir.join(STOCK_RECORD)).unwrap();
     assert_eq!(record, "waves/sine.lua\n", "recorded once");
+}
+
+#[test]
+fn a_change_is_written_once_it_is_seen_twice() {
+    let dir = home("debounce");
+    ready(&dir).unwrap();
+    let mut debounce = Debounce::new(listing(&dir));
+    assert!(!debounce.settled(listing(&dir)), "nothing changed");
+
+    fs::write(dir.join("waves/buzz.lua"), "return 0").unwrap();
+    assert!(!debounce.settled(listing(&dir)), "first seen");
+    assert!(debounce.settled(listing(&dir)), "settled");
+    assert!(!debounce.settled(listing(&dir)), "already written");
+
+    fs::rename(dir.join("waves/buzz.lua"), dir.join("waves/hum.lua")).unwrap();
+    assert!(!debounce.settled(listing(&dir)));
+    // renamed again before it settled: still one rewrite, for the last name
+    fs::rename(dir.join("waves/hum.lua"), dir.join("waves/drone.lua")).unwrap();
+    assert!(!debounce.settled(listing(&dir)));
+    assert!(debounce.settled(listing(&dir)));
+
+    fs::remove_file(dir.join("waves/drone.lua")).unwrap();
+    assert!(!debounce.settled(listing(&dir)));
+    assert!(debounce.settled(listing(&dir)));
+}
+
+#[test]
+fn a_watch_rewrites_the_index_while_it_lives() {
+    let dir = home("watch");
+    ready(&dir).unwrap();
+    let path = dir.join(META);
+    let line = "synth.instruments.bass = require(\"instruments.bass\")\n";
+    let watch = Watch::start(dir.to_path_buf(), std::time::Duration::from_millis(20));
+    fs::write(dir.join("instruments/bass.lua"), "return 0").unwrap();
+    let seen = (0..200).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        fs::read_to_string(&path).unwrap().contains(line)
+    });
+    drop(watch);
+    assert!(seen, "the index gained bass");
+    fs::remove_file(dir.join("instruments/bass.lua")).unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(
+        fs::read_to_string(&path).unwrap().contains(line),
+        "a dropped watch writes nothing"
+    );
 }

@@ -52,8 +52,8 @@ fn a_written_file_loads_as_the_device_it_names() {
     crate::script::home::ready(&dir).unwrap();
     capture(&dir, &names(&["Arturia KeyStep 32", name])).unwrap();
     let source = r#"
-        local key = synth.input.midi({ device = require("devices.arturia-keystep-32") })
-        local odd = synth.input.midi({ device = require("devices.quote-and-back-slash") })
+        local key = synth.input.midi({ device = synth.devices["arturia-keystep-32"] })
+        local odd = synth.input.midi({ device = synth.devices["quote-and-back-slash"] })
         local lead = synth.instrument({})
         key:connect(lead)
         odd:connect(lead)

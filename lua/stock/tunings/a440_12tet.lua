@@ -1,5 +1,5 @@
 -- A tuning: any function from MIDI note to Hz. A scene uses it with
---   return synth.scene({ tuning = require("tunings.a440_12tet") })
+--   return synth.scene({ tuning = synth.tunings.a440_12tet })
 
 return synth.tuning.equal({
 	reference_hz = 440, -- Hz of the reference note

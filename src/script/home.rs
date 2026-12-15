@@ -21,6 +21,18 @@ pub const KINDS: [&str; 8] = [
     "devices",
 ];
 
+/// The folders whose files are values, as `synth.waves.sine` is
+/// `waves/sine.lua`. Scenes are played, never indexed.
+pub const FOLDERS: [&str; 7] = [
+    "instruments",
+    "keyboards",
+    "waves",
+    "tunings",
+    "patterns",
+    "effects",
+    "devices",
+];
+
 /// The record of every stock file written, one path a line.
 pub const STOCK_RECORD: &str = ".stock";
 /// The editor types, generated from the binary.
@@ -90,8 +102,162 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
         // recorded either way: a file already there is the user's
         self::record(home, path)?;
     }
-    write_meta(home)?;
+    refresh(home)?;
     Ok(wrote)
+}
+
+/// The files in `folder` a scene reaches as `synth.<folder>.<name>`,
+/// sorted: each `name.lua`, and each `name/` holding an `init.lua`, in
+/// `home`, or among the stock files without one.
+pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
+    let mut names: Vec<String> = match home {
+        Some(home) => fs::read_dir(home.join(folder))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .filter_map(|entry| {
+                        let path = entry.path();
+                        let lua = path.extension().is_some_and(|ext| ext == "lua");
+                        let stem = match (lua, path.join("init.lua").is_file()) {
+                            (true, _) => path.file_stem(),
+                            (false, true) => path.file_name(),
+                            (false, false) => None,
+                        }?;
+                        stem.to_str().map(str::to_string)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        None => STOCK
+            .iter()
+            .filter_map(|(path, _)| path.strip_prefix(folder)?.strip_prefix('/'))
+            .filter_map(|file| file.strip_suffix(".lua"))
+            .map(str::to_string)
+            .collect(),
+    };
+    names.retain(|name| super::module_path(name).is_some_and(|path| path.iter().count() == 1));
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The folder index: a class per folder and a field per file, typed by
+/// the file itself through its `require`.
+fn index(home: &Path) -> String {
+    let mut out = String::from("\n-- the files of SYNTH_HOME, by folder\n");
+    for folder in FOLDERS {
+        out.push_str(&format!(
+            "\n---@class synth.{folder}\nsynth.{folder} = {{}}\n"
+        ));
+        for name in names(Some(home), folder) {
+            let identifier = name.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+                && !name.contains('-');
+            let field = match identifier {
+                true => format!(".{name}"),
+                false => format!("[\"{name}\"]"),
+            };
+            out.push_str(&format!(
+                "synth.{folder}{field} = require(\"{folder}.{name}\")\n"
+            ));
+        }
+    }
+    out
+}
+
+/// Every indexed folder's files, to tell when the index would change.
+pub type Listing = Vec<Vec<String>>;
+
+/// The files of each of [`FOLDERS`] in `home`.
+pub fn listing(home: &Path) -> Listing {
+    FOLDERS
+        .iter()
+        .map(|folder| names(Some(home), folder))
+        .collect()
+}
+
+/// Waits for a changed listing to settle before the index is rewritten,
+/// so a save that renames and writes in quick steps is one rewrite.
+pub struct Debounce {
+    last: Listing,
+    pending: Option<Listing>,
+}
+
+impl Debounce {
+    pub fn new(last: Listing) -> Self {
+        Self {
+            last,
+            pending: None,
+        }
+    }
+
+    /// Takes the listing one poll saw. True once a change is seen twice
+    /// running: the index should be rewritten.
+    pub fn settled(&mut self, seen: Listing) -> bool {
+        if seen == self.last {
+            self.pending = None;
+            return false;
+        }
+        if self.pending.as_ref() == Some(&seen) {
+            self.last = seen;
+            self.pending = None;
+            return true;
+        }
+        self.pending = Some(seen);
+        false
+    }
+}
+
+/// Keeps `.meta.lua`'s index current while it lives, polling the folders
+/// on a thread of its own; stopped and joined on drop.
+pub struct Watch {
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Watch {
+    /// Polls `home` every `every`.
+    pub fn start(home: std::path::PathBuf, every: std::time::Duration) -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let stopped = std::sync::Arc::clone(&stop);
+        // taken now, so a file added before the thread runs is a change
+        let mut debounce = Debounce::new(listing(&home));
+        let thread = std::thread::Builder::new()
+            .name("synth-index".to_string())
+            .spawn(move || {
+                // short naps, so a drop is not kept waiting a whole poll
+                let nap = every.min(std::time::Duration::from_millis(50));
+                let mut waited = std::time::Duration::ZERO;
+                while !stopped.load(Ordering::Relaxed) {
+                    std::thread::sleep(nap);
+                    waited += nap;
+                    if waited < every {
+                        continue;
+                    }
+                    waited = std::time::Duration::ZERO;
+                    if !debounce.settled(listing(&home)) {
+                        continue;
+                    }
+                    match refresh(&home) {
+                        Ok(_) => tracing::debug!(home = %home.display(), "index refreshed"),
+                        Err(error) => {
+                            tracing::warn!(error = format!("{error:#}"), "index not refreshed")
+                        }
+                    }
+                }
+            })
+            .ok();
+        Self { stop, thread }
+    }
+}
+
+impl Drop for Watch {
+    fn drop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 /// The stock path `name` names: as given, or with `.lua` added, as
@@ -198,20 +364,25 @@ fn stamp() -> String {
     format!("-- synth {}: rewritten by synth", crate::release::VERSION)
 }
 
-/// Rewrites `.meta.lua` unless this build wrote it.
-fn write_meta(home: &Path) -> Result<(), Error> {
+/// Rewrites `.meta.lua` when its content would change: another build
+/// wrote it, or a folder's files changed. Whether it wrote.
+pub fn refresh(home: &Path) -> Result<bool, Error> {
     let path = home.join(META);
-    let stamped = fs::read_to_string(&path)
-        .is_ok_and(|source| source.lines().nth(1) == Some(stamp().as_str()));
-    if stamped {
-        return Ok(());
+    let index = index(home);
+    let current = fs::read_to_string(&path).is_ok_and(|source| {
+        source.lines().nth(1) == Some(stamp().as_str()) && source.ends_with(&index)
+    });
+    if current {
+        return Ok(false);
     }
-    fs::write(&path, meta()?).map_err(|error| Error::io("write", &path, error))
+    let meta = format!("{}{index}", meta()?);
+    fs::write(&path, meta).map_err(|error| Error::io("write", &path, error))?;
+    Ok(true)
 }
 
 /// The editor types: each language module run in order as a local, so
 /// the language server reads their annotations as one file, then the
-/// settings' types.
+/// settings' types. [`refresh`] adds the folder index.
 pub(super) fn meta() -> Result<String, Error> {
     let mut out = format!("---@meta\n{}\n", stamp());
     for name in ordered() {

@@ -1,6 +1,6 @@
 local a = synth.instrument({
 	oscillator = synth.osc({
-		waveforms = { require("waves.saw") },
+		waveforms = { synth.waves.saw },
 		slopes = { synth.slope.linear() },
 		position = 0.5,
 	}),

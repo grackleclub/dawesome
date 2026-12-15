@@ -145,6 +145,8 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
         // "" falls through to the next editor in line
         optional(field::EDITOR, Ty::Text, Bound::Any),
+        // faster costs a folder listing each time; slower leaves completion stale
+        optional(field::INDEX_POLL, Ty::Number, Bound::Between(50.0, 60000.0)),
         optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),

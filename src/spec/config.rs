@@ -18,6 +18,9 @@ pub struct Config {
     /// The command `synth edit` opens with when `VISUAL` and `EDITOR` are
     /// unset, split on whitespace; empty falls through to the platform's.
     pub editor: Vec<String>,
+    /// Time between looks at SYNTH_HOME's folders while `edit` or `tui`
+    /// runs, to keep the editor's index of files current.
+    pub index_poll: Duration,
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
     pub input: InputConfig,

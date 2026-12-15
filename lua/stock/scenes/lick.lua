@@ -4,7 +4,7 @@
 -- define the synthesizer; each call builds a new instrument, so keep it in a local
 local tri = synth.instrument({
 	name = "tri", -- shown in reports
-	oscillator = synth.osc({ waveforms = { require("waves.triangle") } }),
+	oscillator = synth.osc({ waveforms = { synth.waves.triangle } }),
 	envelope = synth.envelope({
 		attack = 100, -- ms
 		decay = 150,
@@ -29,7 +29,7 @@ local chop = synth.sequence.list(function(add)
 end)
 
 -- You know the one. A finishing cliché.
-local lick = require("patterns.lick")(tri)
+local lick = synth.patterns.lick(tri)
 
 local lead = synth.sequence({
 	division = 4, -- subdivisions per beat; 4 = 16th notes, 8 = 32nd notes, etc.
@@ -46,7 +46,7 @@ local lead = synth.sequence({
 -- played by hand: the keys send their notes to whatever they connect to
 local keys = synth.input.keyboard({
 	-- keyboards/: qwerty, qwertz, azerty, dvorak, colemak, or your own
-	layout = require("keyboards.qwerty"),
+	layout = synth.keyboards.qwerty,
 	octave_up = { "]" }, -- shift up one octave (unset: layout's)
 	octave_down = { "[" }, -- shift down one octave (unset: layout's)
 	octave = 0, -- starting octave offset (0: layout default)

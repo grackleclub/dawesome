@@ -463,7 +463,7 @@ fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
     let source = format!(
         r#"
         local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ require("waves.triangle") }} }}),
+            oscillator = synth.osc({{ waveforms = {{ synth.waves.triangle }} }}),
             envelope = synth.envelope({{
                 attack = {attack_ms}, decay = 120,
                 sustain = 0.7, release = 250,
@@ -703,7 +703,7 @@ fn every_built_in_layout_loads_with_a4_on_its_anchor() {
         ("colemak", 'a'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = require('keyboards.{layout}') }})"
+            "synth.input.keyboard({{ layout = synth.keyboards.{layout} }})"
         ))
         .unwrap_or_else(|error| panic!("{layout}: {error:#}"));
         let keymap = &scene.keymap;
@@ -722,7 +722,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
         ("colemak", 'p'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = require('keyboards.{layout}') }})"
+            "synth.input.keyboard({{ layout = synth.keyboards.{layout} }})"
         ))
         .unwrap();
         assert_eq!(scene.keymap.notes.get(&key), Some(&77), "{layout}");
@@ -732,8 +732,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
 #[test]
 fn a_layout_brings_its_own_control_keys() {
     // qwerty's octave and help characters are notes on qwertz
-    let scene =
-        with_keyboard("synth.input.keyboard({ layout = require('keyboards.qwertz') })").unwrap();
+    let scene = with_keyboard("synth.input.keyboard({ layout = synth.keyboards.qwertz })").unwrap();
     let keymap = &scene.keymap;
 
     assert!(keymap.notes.contains_key(&'='), "shift 0 plays");
@@ -908,7 +907,7 @@ fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
         r#"
         local slope = synth.slope
         local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ require("waves.triangle") }} }}),
+            oscillator = synth.osc({{ waveforms = {{ synth.waves.triangle }} }}),
             envelope = synth.envelope({{
                 attack = {ms},
                 attack_curve = {ctor},
@@ -1439,6 +1438,78 @@ fn a_deleted_module_names_the_require_that_needed_it() {
         "{error}"
     );
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
+}
+
+#[test]
+fn a_folder_file_is_a_value_by_its_path() {
+    let home = TempDir::new("by-path");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("instruments/bass.lua"),
+        "return synth.instrument({ voice_count = 2 })",
+    )
+    .unwrap();
+    let scene = home.join("scene.lua");
+    std::fs::write(
+        &scene,
+        "local bass = synth.instruments.bass\n\
+         assert(rawequal(bass, synth.instruments.bass), 'run once')\n\
+         assert(rawequal(bass, require('instruments.bass')), 'one module')\n\
+         return synth.scene({ play = { synth.sequence({ steps = { bass:note(40) } }) } })",
+    )
+    .unwrap();
+    let scene = load(&scene, 48000, Some(&home), warn()).unwrap();
+    assert_eq!(scene.reports[0].0, "bass");
+}
+
+#[test]
+fn an_unknown_name_lists_the_files_there_are() {
+    let home = TempDir::new("unknown-name");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("instruments/bass.lua"),
+        "return synth.instrument({})",
+    )
+    .unwrap();
+    let error = missing(
+        &home,
+        "local bas = synth.instruments.bas\nreturn synth.scene({})",
+    );
+    assert_eq!(
+        error.kind().to_string(),
+        "no instrument 'bas' in instruments/; have bass, lead"
+    );
+    assert_eq!(error.kind().help(), None, "not a stock file");
+    assert_eq!(error.at().and_then(|at| at.line), Some(1));
+}
+
+#[test]
+fn a_deleted_stock_value_says_how_to_restore_it() {
+    let home = home_without("missing-value", "waves/saw.lua");
+    let error = missing(&home, "local saw = synth.waves.saw\nreturn synth.scene({})");
+    assert_eq!(
+        error.kind().to_string(),
+        "no wave 'saw' in waves/; have sine, square, triangle"
+    );
+    assert_eq!(
+        error.kind().help().as_deref(),
+        Some("it's a stock file; restore it: synth edit --restore waves/saw")
+    );
+}
+
+#[test]
+fn without_a_home_folder_the_values_are_the_stock_files() {
+    let source = "local saw = synth.waves.saw\n\
+                  assert(type(saw) == 'function')\n\
+                  return synth.scene({ tuning = synth.tunings.a440_12tet })";
+    load_source(source, "test", 48000).unwrap();
+    let error = load_source("return synth.instruments.bass", "test", 48000)
+        .err()
+        .expect("no bass in stock");
+    assert_eq!(
+        error.kind().to_string(),
+        "no instrument 'bass' in instruments/; have lead"
+    );
 }
 
 #[test]

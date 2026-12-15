@@ -5,7 +5,7 @@ local function wave(phase)
 		logged = true
 		synth.log.error("phase", { phase = phase })
 	end
-	return require("waves.sine")(phase)
+	return synth.waves.sine(phase)
 end
 local a = synth.instrument({
 	oscillator = synth.osc({ waveforms = { wave } }),

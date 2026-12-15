@@ -17,8 +17,8 @@ local lines = {
 	"local env = synth.envelope({  })",
 	"local cut = synth.filter.",
 	"local new = synth.",
-	'local dev = require("devices.")',
-	'local inst = require("instruments.")',
+	"local dev = synth.devices.",
+	"local inst = synth.instruments.",
 }
 vim.fn.writefile(lines, probe)
 
@@ -106,19 +106,19 @@ if not ok then
 	fail("completion after the global synth. does not offer scene")
 end
 
--- the home folder's own files, as require finds them
-ok = ask("textDocument/completion", 4, 29, function(r)
-	return labels(r)["devices.keystep"] ~= nil
+-- the home folder's own files, from the index in .meta.lua
+ok = ask("textDocument/completion", 4, 26, function(r)
+	return labels(r).keystep ~= nil
 end)
 if not ok then
-	fail('completion in require("devices.") does not offer devices.keystep')
+	fail("completion after synth.devices. does not offer keystep")
 end
 
-ok, result = ask("textDocument/completion", 5, 33, function(r)
-	return labels(r)["instruments.lead"] ~= nil
+ok, result = ask("textDocument/completion", 5, 31, function(r)
+	return labels(r).lead ~= nil
 end)
 if not ok then
-	fail('completion in require("instruments.") does not offer instruments.lead')
+	fail("completion after synth.instruments. does not offer lead")
 end
 
 client:stop(true)

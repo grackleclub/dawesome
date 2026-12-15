@@ -181,6 +181,20 @@ pub enum ErrorKind {
     #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
     ReservedScene { name: String },
 
+    /// A name `synth.<folder>` has no file for; `stock` is the stock file
+    /// it would be, when there is one.
+    #[error(
+        "no {kind} '{name}' in {folder}/; have {}",
+        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
+    )]
+    NoFile {
+        kind: String,
+        name: String,
+        folder: String,
+        have: Vec<String>,
+        stock: Option<String>,
+    },
+
     /// A stock file the home folder no longer holds, and what needed it.
     #[error("{file} is missing: {why}")]
     StockMissing { file: String, why: String },
@@ -463,7 +477,10 @@ impl ErrorKind {
     /// What to do about it, when there is something to do.
     pub fn help(&self) -> Option<String> {
         match self {
-            Self::StockMissing { file, .. } => Some(format!(
+            Self::StockMissing { file, .. }
+            | Self::NoFile {
+                stock: Some(file), ..
+            } => Some(format!(
                 "it's a stock file; restore it: synth edit --restore {}",
                 file.strip_suffix(".lua").unwrap_or(file)
             )),

@@ -12,7 +12,7 @@ local qwerty = {
 	help = { "/", "?" },
 }
 local a = instrument({
-	oscillator = synth.osc({ waveforms = { require("waves.triangle") } }),
+	oscillator = synth.osc({ waveforms = { synth.waves.triangle } }),
 	envelope = envelope({}),
 })
 return synth.scene({

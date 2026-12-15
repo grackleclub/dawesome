@@ -19,6 +19,12 @@ return {
 		'editor after VISUAL and EDITOR ("": code --wait in VS Code, notepad on Windows, else vi)',
 	},
 	{
+		"index_poll",
+		1000,
+		"number",
+		"ms between looks for added, renamed, or deleted files in SYNTH_HOME while edit or tui runs",
+	},
+	{
 		"input",
 		{
 			{

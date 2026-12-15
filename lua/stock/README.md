@@ -68,13 +68,15 @@ return synth.scene({ input = { keys } })
 
 A scene with no `input` plays only its sequences.
 
-## require
+## files
 
 ```lua
-local lead = require("instruments.lead")       -- instruments/lead.lua
-local keys = synth.input.keyboard({ layout = require("keyboards.dvorak") })
-local keystep = synth.input.midi({ device = require("devices.arturia-keystep-32") })
+local lead = synth.instruments.lead            -- instruments/lead.lua
+local keys = synth.input.keyboard({ layout = synth.keyboards.dvorak })
+local keystep = synth.input.midi({ device = synth.devices["arturia-keystep-32"] })
 ```
+
+An unknown name lists the names there are: `no instrument 'bas' in instruments/; have bass, lead`. Scenes are played, never values.
 
 Your own code can live in any file or folder: `require("chords")` is `chords.lua`, `require("helpers.chords")` is `helpers/chords.lua`.
 

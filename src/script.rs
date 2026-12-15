@@ -11,6 +11,7 @@ pub mod devices;
 mod error;
 mod feed;
 mod filter;
+mod folders;
 pub mod home;
 mod keymap;
 mod log;
@@ -91,6 +92,7 @@ fn lua_register(
 ) -> Result<(), Error> {
     lua.set_app_data(chunks::Chunks::new(dir.clone(), home.clone()));
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+    let folders = folders::tables(lua, home.clone())?;
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -162,6 +164,9 @@ fn lua_register(
         required
     })?;
     loaded.set(module::STOCK, stock)?;
+    for (module, table) in folders {
+        loaded.set(module, table)?;
+    }
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
@@ -376,6 +381,7 @@ mod field {
     // Lua's own, not ours: these can never be renamed, but a typo breaks
     // identically, and `PATH` is also written to
     pub(super) const CALL: &str = "__call";
+    pub(super) const INDEX: &str = "__index";
     pub(super) const PACKAGE: &str = "package";
 
     pub(super) const VERSION: &str = "version";
@@ -383,6 +389,7 @@ mod field {
     pub(super) const QUEUE: &str = "queue";
     pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
     pub(super) const EDITOR: &str = "editor";
+    pub(super) const INDEX_POLL: &str = "index_poll";
     pub(super) const AUDIO: &str = "audio";
     pub(super) const TUI: &str = "tui";
     pub(super) const LOG: &str = "log";

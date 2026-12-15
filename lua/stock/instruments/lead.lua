@@ -1,10 +1,10 @@
 -- An instrument. A scene plays it with
---   local lead = require("instruments.lead")
+--   local lead = synth.instruments.lead
 --   return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
 -- Copy this file to start another; its file name is its name.
 
 return synth.instrument({
-	oscillator = synth.osc({ waveforms = { require("waves.sine") } }), -- waves/ has more
+	oscillator = synth.osc({ waveforms = { synth.waves.sine } }), -- waves/ has more
 	envelope = synth.envelope({
 		attack = 5, -- ms
 		release = 200, -- ms

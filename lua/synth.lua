@@ -13,6 +13,15 @@ local synth = {
 	slope = require("synth.slope"),
 	tuning = require("synth.tuning"),
 	log = require("synth.log") --[[@as synth.log]],
+	-- each file in a folder of SYNTH_HOME, as `synth.waves.sine` is
+	-- waves/sine.lua; built by Rust, which knows where SYNTH_HOME is
+	instruments = require("synth.instruments"),
+	keyboards = require("synth.keyboards"),
+	waves = require("synth.waves"),
+	tunings = require("synth.tunings"),
+	patterns = require("synth.patterns"),
+	effects = require("synth.effects"),
+	devices = require("synth.devices"),
 }
 
 -- What a scene reports while it builds, with optional fields:
