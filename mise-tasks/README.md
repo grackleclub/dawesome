@@ -10,7 +10,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:lua`](./lint/lua) | lua-language-server on `lua/` and `tests/lua/`, under LuaJIT and Lua 5.4 |
 | [`lint:lsp`](./lint/lsp) | in a SYNTH_HOME from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |
 | [`lsp:edit`](./lsp/edit) | opens that SYNTH_HOME, at `target/lsp/`, in `$VISUAL` or `$EDITOR`, to try the annotations by hand |
-| [`stock:link`](./stock/link) | symlinks SYNTH_HOME's stock files to `lua/stock/` here, so tweaking them edits the repo; a file that differs is named and kept |
+| [`stock:symlink`](./stock/symlink) | symlinks SYNTH_HOME's stock files to `lua/stock/` here, so tweaking them edits the repo; a file that differs is named and kept |
 | [`lint:config`](./lint/config) | `lua/config/options.lua`, when it differs from `VERSION_BASE` (default `origin/main`), names Cargo.toml's version |
 | [`lint:licenses`](./lint/licenses) | every dependency is GPLv3-compatible and from crates.io |
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |
