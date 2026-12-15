@@ -7,7 +7,6 @@ return synth.input.keyboard.grid({
 		rows = { "yxcvbnm,.", "asdfghjklö", "qwertzuiop", "1234567890" },
 		shifted = { "YXCVBNM;:", "ASDFGHJKLÖ", "QWERTZUIOP", '!"§$%&/()=' },
 		octave_down = { "ß", "?" },
-		-- right of ü: the key right of ß is a dead accent
 		octave_up = { "+", "*" },
 		help = { "-", "_" },
 	},

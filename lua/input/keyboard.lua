@@ -41,8 +41,7 @@ local keyboard = setmetatable({}, {
 -- in the home row's first position.
 --
 -- The octave and help keys are the layout's own, so none of them falls in
--- its note rows. Where qwerty's spot holds a letter or a dead key, a nearby
--- symbol key stands in.
+-- its note rows.
 ---@class synth.Template
 ---@field name string
 ---@field anchor string

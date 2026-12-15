@@ -8,7 +8,6 @@ return synth.input.keyboard.grid({
 		shifted = { ":QJKXBMWV", "AOEUIDHTNS", '"<>PYFGCRL', "!@#$%^&*()" },
 		octave_down = { "[", "{" },
 		octave_up = { "]", "}" },
-		-- qwerty's spot is z
 		help = { "/", "?" },
 	},
 	-- offset = 5, -- semitones between rows
