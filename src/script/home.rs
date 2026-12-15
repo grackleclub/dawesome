@@ -11,11 +11,12 @@ use std::path::Path;
 use super::{Error, MODULES};
 
 /// The folder per kind of module, created in every home folder.
-pub const KINDS: [&str; 8] = [
+pub const KINDS: [&str; 9] = [
     "scenes",
     "instruments",
     "keyboards",
     "waves",
+    "slopes",
     "tunings",
     "patterns",
     "effects",
@@ -29,10 +30,11 @@ pub fn value(folder: &str) -> &str {
 
 /// The folders whose files are values, as `synth.wave.sine` is
 /// `waves/sine.lua`. Scenes are played, never indexed.
-pub const FOLDERS: [&str; 7] = [
+pub const FOLDERS: [&str; 8] = [
     "instruments",
     "keyboards",
     "waves",
+    "slopes",
     "tunings",
     "patterns",
     "effects",

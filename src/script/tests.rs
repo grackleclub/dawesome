@@ -946,7 +946,7 @@ fn an_exponential_slope_starts_at_initial_and_curves() {
     }
 
     // curved, not straight: linear puts the midpoint at 0.5
-    let (linear, _) = baked("slope.linear()", 8);
+    let (linear, _) = baked("slope.linear", 8);
     assert!(attack[4] > linear[4] + 0.2);
 }
 
@@ -998,7 +998,7 @@ fn a_curve_outside_0_to_1_is_clamped_and_named() {
 #[test]
 fn a_zero_length_slope_is_empty() {
     assert!(baked("slope.exponential(3)", 0).0.is_empty());
-    assert!(baked("slope.linear()", 0).0.is_empty());
+    assert!(baked("slope.linear", 0).0.is_empty());
 }
 
 #[test]
@@ -1422,6 +1422,19 @@ fn a_deleted_default_says_what_needed_it_and_how_to_restore_it() {
     assert_eq!(
         (at.file.as_str(), at.line),
         (home.join("scene.lua").to_str().unwrap(), Some(1))
+    );
+}
+
+#[test]
+fn a_deleted_default_slope_says_what_needed_it() {
+    let home = home_without("missing-slope", "slopes/linear.lua");
+    let error = missing(
+        &home,
+        "synth.envelope({ attack_curve = synth.slope.exponential(2) })\nreturn synth.scene({})",
+    );
+    assert_eq!(
+        error.kind().to_string(),
+        "slopes/linear.lua is missing: the default curve for an envelope with no decay_curve"
     );
 }
 

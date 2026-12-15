@@ -8,17 +8,14 @@ use mlua::{Lua, Table, Value};
 
 use super::{field, home, Error, ErrorKind};
 
-/// The table a folder is read through, for each of [`home::FOLDERS`].
-pub(super) fn tables(lua: &Lua, home: Option<PathBuf>) -> mlua::Result<Vec<(String, Table)>> {
-    home::FOLDERS
-        .iter()
-        .map(|folder| Ok((module(folder), table(lua, folder, home.clone())?)))
-        .collect()
-}
-
-/// The name a folder's table is loaded under: `synth.folder.instruments`.
-pub(super) fn module(folder: &str) -> String {
-    format!("synth.folder.{folder}")
+/// Each of [`home::FOLDERS`] by the name it shares: `wave` is the table
+/// `waves/` is read through.
+pub(super) fn table(lua: &Lua, home: Option<PathBuf>) -> mlua::Result<Table> {
+    let out = lua.create_table()?;
+    for folder in home::FOLDERS {
+        out.set(home::value(folder), files(lua, folder, home.clone())?)?;
+    }
+    Ok(out)
 }
 
 /// Fails on a file of the home folder that a builder's own field hides,
@@ -47,7 +44,7 @@ pub(super) fn shadowed(synth: &Table, home: Option<&std::path::Path>) -> mlua::R
     Ok(())
 }
 
-fn table(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {
+fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {
     let files = lua.create_table()?;
     let index = lua.create_function(move |lua, (files, name): (Table, Value)| {
         let name = name.to_string()?;

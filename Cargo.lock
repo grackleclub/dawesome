@@ -2718,7 +2718,7 @@ dependencies = [
 
 [[package]]
 name = "synth"
-version = "0.31.2"
+version = "0.32.0"
 dependencies = [
  "allocation-counter",
  "anyhow",

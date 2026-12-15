@@ -92,7 +92,7 @@ fn lua_register(
 ) -> Result<(), Error> {
     lua.set_app_data(chunks::Chunks::new(dir.clone(), home.clone()));
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
-    let folders = folders::tables(lua, home.clone())?;
+    let folders = folders::table(lua, home.clone())?;
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let Some(relative) = module_path(&name) else {
@@ -164,9 +164,7 @@ fn lua_register(
         required
     })?;
     loaded.set(module::STOCK, stock)?;
-    for (module, table) in folders {
-        loaded.set(module, table)?;
-    }
+    loaded.set(module::FOLDERS, folders)?;
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
@@ -298,6 +296,9 @@ mod module {
     /// a Rust function, set straight into `package.loaded`: requires a
     /// stock module, naming why when it is missing
     pub(super) const STOCK: &str = "synth.stock";
+    /// a Rust table, set straight into `package.loaded`: each folder of
+    /// `SYNTH_HOME` by the name it shares, as `wave` for `waves/`
+    pub(super) const FOLDERS: &str = "synth.folders";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
 }

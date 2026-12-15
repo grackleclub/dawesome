@@ -1,4 +1,4 @@
--- slope defines linear and exponential slopes,
+-- slope defines exponential slopes (slopes/linear.lua is linear),
 -- composed into waves, envelopes, and other time-varying values.
 --
 -- A curve is a shape;
@@ -10,6 +10,7 @@
 --   attack_curve = function(t) return t * t end
 ---@alias synth.Curve fun(t: number): number
 
+---@class synth.slope
 local slope = {}
 
 -- 0 is linear;
@@ -28,12 +29,6 @@ function slope.exponential(curve)
 	return function(t)
 		return (1 - math.exp(-curve * t)) / scale
 	end
-end
-
--- the same rate of change across the whole stage
----@return synth.Curve
-function slope.linear()
-	return slope.exponential(0)
 end
 
 return slope

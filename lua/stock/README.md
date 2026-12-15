@@ -13,6 +13,7 @@ SYNTH_HOME/
 ├── scenes/          scenes to play
 ├── instruments/     sound sources
 ├── waves/           waveforms
+├── slopes/          curves
 ├── keyboards/       key layouts
 ├── tunings/         note to Hz
 ├── patterns/        reusable steps

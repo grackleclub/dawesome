@@ -3,6 +3,7 @@
 -- scene's own just intonation, cents table, or non-octave scale.
 ---@alias synth.Tuning fun(note: integer): number
 
+---@class synth.tuning
 local tuning = {}
 
 ---@class synth.TuningEqual
