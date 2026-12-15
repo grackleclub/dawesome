@@ -5,8 +5,9 @@ Scenes to play, by name.
 ```sh
 synth tui          # scenes/default.lua
 synth tui lick     # scenes/lick.lua
+synth check lick   # validate
+
 synth play lick    # ./lick if it exists, else scenes/lick.lua
-synth check lick
 ```
 
 A scene file returns `synth.scene({…})`: tempo, sequences (`play`), `input`, `tuning`, and `filter`.
