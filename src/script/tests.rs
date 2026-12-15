@@ -1477,7 +1477,7 @@ fn an_unknown_name_lists_the_files_there_are() {
     );
     assert_eq!(
         error.kind().to_string(),
-        "no instrument 'bas' in instruments/; have bass, lead"
+        "no instrument 'bas' in instruments/; have bass, lead, sweep"
     );
     assert_eq!(error.kind().help(), None, "not a stock file");
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
@@ -1508,7 +1508,7 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
         .expect("no bass in stock");
     assert_eq!(
         error.kind().to_string(),
-        "no instrument 'bass' in instruments/; have lead"
+        "no instrument 'bass' in instruments/; have lead, sweep"
     );
 }
 
@@ -1971,9 +1971,13 @@ fn osc_fills_position_mod_depth_on_a_copy() {
 }
 
 #[test]
-fn the_sweep_scene_loads_clean() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("lua/sweep.lua");
-    let scene = load(&path, 48000, None, warn()).unwrap();
+fn the_stock_sweep_instrument_loads_clean() {
+    let source = r#"
+        local keys = synth.input.keyboard()
+        keys:connect(synth.instruments.sweep)
+        return synth.scene({ input = { keys } })
+    "#;
+    let scene = load_source(source, "scene.lua", 48000).unwrap();
     assert!(scene.clean(), "{:?}", scene.reports[0].1.diagnostics);
 }
 

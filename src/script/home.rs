@@ -44,10 +44,11 @@ macro_rules! stock {
 }
 
 /// Every stock file: its path in the home folder, and its source.
-pub const STOCK: [(&str, &str); 18] = stock![
+pub const STOCK: [(&str, &str); 19] = stock![
     "scenes/default.lua",
     "scenes/lick.lua",
     "instruments/lead.lua",
+    "instruments/sweep.lua",
     "keyboards/qwerty.lua",
     "keyboards/qwertz.lua",
     "keyboards/azerty.lua",
