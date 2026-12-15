@@ -2,16 +2,23 @@
 
 Bootstrap for `SYNTH_HOME`: settings, scenes, and the files they use. Each folder's README covers its kind.
 
-| folder | holds |
-| --- | --- |
-| [`scenes/`](./scenes) | scenes to play |
-| [`instruments/`](./instruments) | sound sources |
-| [`waves/`](./waves) | waveforms |
-| [`keyboards/`](./keyboards) | key layouts |
-| [`tunings/`](./tunings) | note to Hz |
-| [`patterns/`](./patterns) | reusable steps |
-| [`effects/`](./effects) | output filters |
-| [`devices/`](./devices) | MIDI devices |
+```
+SYNTH_HOME/
+├── settings.lua     this machine's settings
+├── README.md        this guide
+├── AGENTS.md        for coding agents
+├── .luarc.json      lua-language-server setup
+├── .meta.lua        editor types, rewritten by synth
+├── .gitignore       hides .meta.lua
+├── scenes/          scenes to play
+├── instruments/     sound sources
+├── waves/           waveforms
+├── keyboards/       key layouts
+├── tunings/         note to Hz
+├── patterns/        reusable steps
+├── effects/         output filters
+└── devices/         MIDI devices
+```
 
 `SYNTH_HOME` defaults to `$XDG_DATA_HOME/synth` (or `%APPDATA%\synth`) when unset. `synth edit --path` prints it.
 
