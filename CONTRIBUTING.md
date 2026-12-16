@@ -57,6 +57,20 @@ mise lint
 - decisions: logic returns typed values, and its caller logs them
 - tests: assert results and decisions, never logs
 
+```rust
+// src/audio/log.rs
+pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Duration) {
+    at_stream!(
+        error,
+        stream,
+        device,
+        buffer,
+        silent_ms = ms(silent),
+        "stalled"
+    );
+}
+```
+
 ```
 ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=200.079
 ```
