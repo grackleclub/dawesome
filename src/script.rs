@@ -194,7 +194,7 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        tracing::info!(
+        tracing::warn!(
             file,
             why,
             restore = error::restore(&file),

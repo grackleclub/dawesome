@@ -1450,7 +1450,7 @@ fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
     loaded.unwrap();
     let events = fell_back(&lines);
     assert_eq!(events.len(), 1, "{lines:#?}");
-    assert!(events[0].contains("INFO"), "{}", events[0]);
+    assert!(events[0].contains(" WARN "), "{}", events[0]);
     assert!(
         events[0].contains("file=\"slopes/linear.lua\""),
         "{}",
