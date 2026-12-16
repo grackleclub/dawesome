@@ -2,10 +2,10 @@
 //! the target is the stream, the message names the event, and every
 //! value is a field.
 
+use std::fmt::Debug;
 use std::io;
 use std::time::Duration;
 
-use cpal::SampleFormat;
 use tracing::{debug, error, info, warn};
 
 use super::fault::{ms, us_ms, Fault};
@@ -28,7 +28,7 @@ pub(crate) fn opened(
     device: &str,
     sample_rate: u32,
     channels: usize,
-    format: SampleFormat,
+    format: impl Debug,
     buffer: u32,
 ) {
     at_stream!(
@@ -47,7 +47,7 @@ pub(crate) fn no_input(device: &str, error: &str) {
     debug!(target: "input.audio", device, error, "none");
 }
 
-pub(crate) fn unreadable(device: &str, format: SampleFormat, channels: u16) {
+pub(crate) fn unreadable(device: &str, format: impl Debug, channels: u16) {
     debug!(target: "input.audio", device, ?format, channels, "unreadable");
 }
 
