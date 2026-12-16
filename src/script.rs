@@ -195,13 +195,8 @@ fn lua_register(
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
         let restore = error::restore(&file);
-        if lua.app_data_ref::<FellBack>().is_none() {
-            lua.set_app_data(FellBack::default());
-        }
-        if let Some(mut fell_back) = lua.app_data_mut::<FellBack>() {
-            fell_back
-                .0
-                .push(home::Event::StockMissing { file, why, restore });
+        if let Some(mut sink) = lua.app_data_mut::<HomeSink>() {
+            (sink.0)(home::Event::StockMissing { file, why, restore });
         }
         Ok(value)
     })?;
@@ -222,9 +217,8 @@ const DEFAULT: &str = "synth.stock.default";
 /// The module the searcher last gave a built-in copy for.
 const FELL_BACK: &str = "synth.stock.fell_back";
 
-/// The built-in copies `synth.stock` stood in with, in load order.
-#[derive(Default)]
-struct FellBack(Vec<home::Event>);
+/// Where a scene load's home folder events go.
+struct HomeSink(crate::log::Sink<home::Event>);
 
 /// Built-in copies used as defaults, by module name.
 const BUILT_IN_COPIES: &str = "synth.stock.built_in";
@@ -496,12 +490,13 @@ mod field {
 }
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one
-/// without a home folder. `instruments_warn` is as for [`load`].
-#[instrument]
+/// without a home folder. `instruments_warn` and `log` are as for [`load`].
+#[instrument(skip(log))]
 pub(crate) fn load_default(
     sample_rate: u32,
     home: Option<&std::path::Path>,
     instruments_warn: usize,
+    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     match home {
         Some(home) => load(
@@ -509,6 +504,7 @@ pub(crate) fn load_default(
             sample_rate,
             Some(home),
             instruments_warn,
+            log,
         ),
         None => {
             let source = home::stock(scenes::DEFAULT).unwrap_or_default();
@@ -519,6 +515,7 @@ pub(crate) fn load_default(
                 None,
                 None,
                 instruments_warn,
+                log,
             )
         }
     }
@@ -526,13 +523,14 @@ pub(crate) fn load_default(
 
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
 /// home folder. A scene playing more than `instruments_warn` instruments
-/// gets a warning.
-#[instrument]
+/// gets a warning. The home folder's events go to `log`.
+#[instrument(skip(log))]
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
+    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
@@ -543,6 +541,7 @@ pub fn load(
         path.parent(),
         custom,
         instruments_warn,
+        log,
     )
 }
 
@@ -551,7 +550,7 @@ pub fn load(
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
     let warn = config_defaults().instruments_warn;
-    load_in(source, name, sample_rate, None, None, warn)
+    load_in(source, name, sample_rate, None, None, warn, Box::new(drop))
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -602,8 +601,10 @@ fn load_in(
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
+    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
+    lua.set_app_data(HomeSink(log));
     // a scene in the home folder requires from the home folder alone
     let dir = dir.filter(|dir| custom.is_none_or(|home| !dir.starts_with(home)));
     lua_register(
@@ -773,10 +774,6 @@ fn scene(
         filter_report,
         tuning_diagnostics,
         logged: log::logged(lua),
-        home: lua
-            .remove_app_data::<FellBack>()
-            .map(|fell_back| fell_back.0)
-            .unwrap_or_default(),
         diagnostics,
         structure,
     };

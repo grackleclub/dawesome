@@ -25,6 +25,10 @@ macro_rules! at {
 }
 pub(crate) use at;
 
+/// Where a long-running piece of work hands each event as it happens,
+/// so events before a failure still log.
+pub type Sink<E> = Box<dyn FnMut(E) + Send>;
+
 pub fn emit<E: Log>(event: E) {
     event.emit();
 }

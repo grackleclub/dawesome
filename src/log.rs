@@ -13,7 +13,7 @@ pub mod read;
 mod typed;
 
 pub(crate) use typed::at;
-pub use typed::{emit, Log};
+pub use typed::{emit, Log, Sink};
 
 /// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.

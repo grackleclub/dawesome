@@ -11,6 +11,7 @@ fn the_stock_lick_scene_bakes_clean() {
         // no home folder: the stock files it requires come from the binary
         None,
         usize::MAX,
+        Box::new(drop),
     )
     .unwrap();
 
@@ -28,9 +29,15 @@ fn the_stock_lick_scene_bakes_clean() {
 fn a_file_that_returns_the_wrong_type_is_rejected() {
     // .err() rather than .unwrap_err(): the latter needs Scene: Debug so it
     // can print the Ok value, and Scene holds thousands of floats
-    let error = script::load(Path::new("Cargo.toml"), 48000, None, usize::MAX)
-        .err()
-        .expect("Cargo.toml is not valid Lua");
+    let error = script::load(
+        Path::new("Cargo.toml"),
+        48000,
+        None,
+        usize::MAX,
+        Box::new(drop),
+    )
+    .err()
+    .expect("Cargo.toml is not valid Lua");
     // Cargo.toml is not Lua, so this fails at parse rather than at the type check
     assert!(
         format!("{error:#}").contains("syntax error"),

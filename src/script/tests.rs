@@ -3,6 +3,7 @@ use crate::spec::{Instrument, Key};
 use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 
 /// A scratch folder, removed on drop so a panicking test cleans up too.
 pub(crate) struct TempDir(tempfile::TempDir);
@@ -396,7 +397,14 @@ fn two_instruments_with_one_name_show_their_lines() {
 #[test]
 fn an_instrument_from_the_home_folder_is_labelled_by_its_file() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let scene = load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
+    let scene = load(
+        &fixture("from_home"),
+        48000,
+        Some(&custom),
+        warn(),
+        Box::new(drop),
+    )
+    .unwrap();
     assert_eq!(scene.reports[0].0, "lead");
 }
 
@@ -409,7 +417,7 @@ fn a_scene_playing_many_instruments_warns() {
         end
         return synth.scene({ play = { synth.sequence({ steps = steps }) } })
     "#;
-    let load = |most| load_in(source, "test", 48000, None, None, most).unwrap();
+    let load = |most| load_in(source, "test", 48000, None, None, most, Box::new(drop)).unwrap();
     assert!(load(3).clean());
     let scene = load(2);
     assert_eq!(scene.diagnostics.len(), 1);
@@ -1303,7 +1311,7 @@ fn structure_records_every_constructed_table_by_path() {
 #[test]
 fn the_default_scene_loads_clean() {
     // what `synth tui` plays with no file; nothing else exercises it
-    let scene = load_default(48000, None, warn()).unwrap();
+    let scene = load_default(48000, None, warn(), Box::new(drop)).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
@@ -1371,18 +1379,25 @@ fn fixture(case: &str) -> std::path::PathBuf {
 
 #[test]
 fn a_scene_requires_modules_beside_it() {
-    load(&fixture("beside"), 48000, None, warn()).unwrap();
+    load(&fixture("beside"), 48000, None, warn(), Box::new(drop)).unwrap();
 }
 
 #[test]
 fn a_scene_requires_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
+    load(
+        &fixture("from_home"),
+        48000,
+        Some(&custom),
+        warn(),
+        Box::new(drop),
+    )
+    .unwrap();
 }
 
 #[test]
 fn a_file_beside_the_scene_never_replaces_the_language() {
-    load(&fixture("no_shadow"), 48000, None, warn()).unwrap();
+    load(&fixture("no_shadow"), 48000, None, warn(), Box::new(drop)).unwrap();
 }
 
 /// A home folder with every stock file but `deleted`.
@@ -1397,16 +1412,27 @@ fn home_without(test: &str, deleted: &str) -> TempDir {
 fn missing(home: &TempDir, source: &str) -> Error {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    load(&scene, 48000, Some(home), warn(), Box::new(drop))
         .err()
         .expect("a stock file is missing")
 }
 
-/// Loads `source` as `scene.lua` in `home`.
-fn loaded(home: &TempDir, source: &str) -> Result<Scene, Error> {
+/// Loads `source` as `scene.lua` in `home`, returning the result and the
+/// home folder's events meanwhile.
+fn logged_load(home: &TempDir, source: &str) -> (Result<Scene, Error>, Vec<home::Event>) {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    let loaded = load(
+        &scene,
+        48000,
+        Some(home),
+        warn(),
+        Box::new(move |event| sink.lock().unwrap().push(event)),
+    );
+    let events = std::mem::take(&mut *events.lock().unwrap());
+    (loaded, events)
 }
 
 /// The files a built-in copy stood in for.
@@ -1423,13 +1449,12 @@ fn fell_back(events: &[home::Event]) -> Vec<&str> {
 #[test]
 fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
     let home = home_without("fallback-slope", "slopes/linear.lua");
-    let lines = loaded(
+    let (loaded, lines) = logged_load(
         &home,
         "local lead = synth.instrument({ envelope = synth.envelope({}) })\n\
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
-    )
-    .unwrap()
-    .home;
+    );
+    loaded.unwrap();
     let missing: Vec<_> = lines
         .iter()
         .filter(|event| matches!(event, home::Event::StockMissing { .. }))
@@ -1447,14 +1472,14 @@ fn a_default_uses_its_stock_file_when_present() {
     let home = TempDir::new("default-present");
     home::ready(&home).unwrap();
     std::fs::write(home.join("waves/square.lua"), "error('edited square')").unwrap();
-    let error = loaded(
+    let (loaded, lines) = logged_load(
         &home,
         "local lead = synth.instrument({})\n\
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
-    )
-    .err()
-    .expect("the edited file runs");
+    );
+    let error = loaded.err().expect("the edited file runs");
     assert!(error.to_string().contains("edited square"), "{error}");
+    assert!(fell_back(&lines).is_empty(), "{lines:#?}");
 }
 
 #[test]
@@ -1504,7 +1529,7 @@ fn a_folder_file_is_a_value_by_its_path() {
          return synth.scene({ play = { synth.sequence({ steps = { bass:note(40) } }) } })",
     )
     .unwrap();
-    let scene = load(&scene, 48000, Some(&home), warn()).unwrap();
+    let scene = load(&scene, 48000, Some(&home), warn(), Box::new(drop)).unwrap();
     assert_eq!(scene.reports[0].0, "bass");
 }
 
@@ -1577,9 +1602,18 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
 }
 
 #[test]
+fn a_fallback_logs_when_the_scene_then_fails() {
+    let home = home_without("fallback-then-fail", "slopes/linear.lua");
+    let (loaded, lines) = logged_load(&home, "synth.envelope({})\nerror('later')");
+    assert!(loaded.is_err());
+    assert_eq!(fell_back(&lines), ["slopes/linear.lua"], "{lines:#?}");
+}
+
+#[test]
 fn a_scene_with_no_keyboard_gets_its_control_keys_without_qwerty() {
     let home = home_without("missing-qwerty", "keyboards/qwerty.lua");
-    let lines = loaded(&home, "return synth.scene({})").unwrap().home;
+    let (loaded, lines) = logged_load(&home, "return synth.scene({})");
+    loaded.unwrap();
     assert_eq!(fell_back(&lines), ["keyboards/qwerty.lua"], "{lines:#?}");
 }
 
@@ -1599,7 +1633,9 @@ fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
 #[test]
 fn a_missing_module_lists_only_the_scene_folder() {
     let song = fixture("missing");
-    let error = load(&song, 48000, None, warn()).err().expect("nowhere.lua");
+    let error = load(&song, 48000, None, warn(), Box::new(drop))
+        .err()
+        .expect("nowhere.lua");
     let message = format!("{error:#}");
     let looked = song.with_file_name("nowhere.lua");
     assert!(
@@ -1847,12 +1883,14 @@ fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
         if !path.starts_with("scenes/") || !path.ends_with(".lua") {
             continue;
         }
-        let scene = load(&home.join(path), 48000, Some(&home), warn()).unwrap();
+        let scene = load(&home.join(path), 48000, Some(&home), warn(), Box::new(drop)).unwrap();
         assert!(scene.clean(), "{path}: {:?}", scene.diagnostics);
-        let scene = load_in(source, path, 48000, None, None, warn()).unwrap();
+        let scene = load_in(source, path, 48000, None, None, warn(), Box::new(drop)).unwrap();
         assert!(scene.clean(), "{path} from memory: {:?}", scene.diagnostics);
     }
-    assert!(load_default(48000, None, warn()).unwrap().clean());
+    assert!(load_default(48000, None, warn(), Box::new(drop))
+        .unwrap()
+        .clean());
 }
 
 #[test]
@@ -1897,7 +1935,9 @@ fn an_osc_table_bakes_one_frame_per_wave_each_rising_from_zero() {
 #[test]
 fn a_missing_scene_file_is_matched_by_variant() {
     let path = std::env::temp_dir().join("synth-no-such-scene.lua");
-    let error = load(&path, 48000, None, warn()).err().expect("no file");
+    let error = load(&path, 48000, None, warn(), Box::new(drop))
+        .err()
+        .expect("no file");
     assert!(
         matches!(
             error.kind(),
@@ -2128,15 +2168,21 @@ fn load_rejects_a_binary_chunk() {
 
 #[test]
 fn a_module_from_disk_runs_in_the_sandbox() {
-    load(&fixture("sandboxed"), 48000, None, warn()).unwrap();
+    load(&fixture("sandboxed"), 48000, None, warn(), Box::new(drop)).unwrap();
 }
 
 #[test]
 fn the_language_is_never_read_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let error = load(&fixture("no_home_require"), 48000, Some(&custom), warn())
-        .err()
-        .expect("synth/extra.lua is not a module");
+    let error = load(
+        &fixture("no_home_require"),
+        48000,
+        Some(&custom),
+        warn(),
+        Box::new(drop),
+    )
+    .err()
+    .expect("synth/extra.lua is not a module");
     let message = format!("{error:#}");
     assert!(
         message.contains("synth has no module 'synth.extra'"),
@@ -2218,7 +2264,7 @@ fn a_traceback_of_only_internal_frames_is_dropped() {
 
 #[test]
 fn a_required_module_is_named_by_its_path() {
-    let error = load(&fixture("bad_module"), 48000, None, warn())
+    let error = load(&fixture("bad_module"), 48000, None, warn(), Box::new(drop))
         .err()
         .expect("inner");
     let message = format!("{error:#}");

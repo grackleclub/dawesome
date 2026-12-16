@@ -379,14 +379,15 @@ impl Session {
                 output.sample_rate,
                 config.custom.as_deref(),
                 config.instruments_warn,
+                Box::new(crate::log::emit),
             )?,
             None => script::load_default(
                 output.sample_rate,
                 config.custom.as_deref(),
                 config.instruments_warn,
+                Box::new(crate::log::emit),
             )?,
         };
-        scene.home.iter().cloned().for_each(crate::log::emit);
 
         let labels: Arc<[Arc<str>]> = scene
             .reports

@@ -8,7 +8,7 @@ use synth::spec::{Diagnostic, DiagnosticKind, Severity};
 #[test]
 fn print_and_every_log_level_are_diagnostics() {
     let path = Path::new("tests/lua/cases/print_and_every_log_level_reach_the_log.lua");
-    let scene = synth::script::load(path, 48000, None, usize::MAX).unwrap();
+    let scene = synth::script::load(path, 48000, None, usize::MAX, Box::new(drop)).unwrap();
     let logged =
         |severity, line: u32, message: &str, fields: Vec<(&str, serde_json::Value)>| Diagnostic {
             kind: DiagnosticKind::Log(severity),

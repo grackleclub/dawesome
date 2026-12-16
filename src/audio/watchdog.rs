@@ -263,7 +263,7 @@ pub(crate) struct Watchdog<R: Reopen> {
     sample_rate: u32,
     clock: Box<dyn Fn() -> Instant + Send>,
     /// called as each event happens, so a reopen logs before the open's own
-    sink: Box<dyn FnMut(Event) + Send>,
+    sink: crate::log::Sink<Event>,
     /// output.audio, then input.audio when there is one
     watches: Vec<Watch>,
     /// stalls and refused opens at the current size, of either stream,
@@ -314,7 +314,7 @@ impl<R: Reopen> Watchdog<R> {
         buffer: BufferConfig,
         sample_rate: u32,
         clock: Box<dyn Fn() -> Instant + Send>,
-        sink: Box<dyn FnMut(Event) + Send>,
+        sink: crate::log::Sink<Event>,
     ) -> Self {
         let now = clock();
         let mut names = vec![StreamName::OutputAudio];

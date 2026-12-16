@@ -744,11 +744,8 @@ fn edit(
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&settings)
                 .with_context(|| format!("read {}", settings.display()))?;
-            let (source, dropped) =
-                script::config_rebuild(&source, &settings.display().to_string())?;
-            if let Some(dropped) = dropped {
-                synth::log::emit(dropped);
-            }
+            let source =
+                script::config_rebuild(&source, &settings.display().to_string(), synth::log::emit)?;
             std::fs::write(&settings, source)
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
@@ -988,8 +985,8 @@ fn lint(
         rate,
         config.custom.as_deref(),
         config.instruments_warn,
+        Box::new(synth::log::emit),
     )?;
-    scene.home.iter().cloned().for_each(synth::log::emit);
     let least = match verbose {
         true => Severity::Debug,
         false => Severity::Info,
@@ -1015,8 +1012,8 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         sample_rate,
         config.custom.as_deref(),
         config.instruments_warn,
+        Box::new(synth::log::emit),
     )?;
-    scene.home.iter().cloned().for_each(synth::log::emit);
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \
