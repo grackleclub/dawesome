@@ -26,7 +26,6 @@ fn unix(xdg: Option<&str>, home: Option<&str>) -> Dirs {
         xdg_config: xdg.map(var),
         xdg_data: xdg.map(var),
         xdg_state: xdg.map(var),
-        xdg_runtime: xdg.map(var),
         home: home.map(var),
         appdata: None,
         userprofile: None,
@@ -41,7 +40,6 @@ fn windows(appdata: Option<&str>, userprofile: Option<&str>) -> Dirs {
         xdg_config: None,
         xdg_data: None,
         xdg_state: None,
-        xdg_runtime: None,
         home: None,
         appdata: appdata.map(var),
         userprofile: userprofile.map(var),
@@ -85,20 +83,6 @@ fn the_log_prefers_xdg_state() {
         Some(abs("/h/.local/state/synth/log.jsonl"))
     );
     assert_eq!(log(Some("x"), None), None);
-}
-
-#[test]
-fn the_socket_prefers_xdg_runtime_then_state() {
-    let socket = |dirs: Dirs| dirs.runtime().map(|dir| under(dir, &SOCKET));
-    assert_eq!(
-        socket(unix(Some("/x"), Some("/h"))),
-        Some(abs("/x/synth/log.sock"))
-    );
-    assert_eq!(
-        socket(unix(None, Some("/h"))),
-        Some(abs("/h/.local/state/synth/log.sock"))
-    );
-    assert_eq!(socket(windows(Some("/appdata"), None)), None);
 }
 
 fn user(source: &str) -> Result<Config, Error> {
@@ -997,12 +981,11 @@ fn folders_are_synth_under_each_directory() {
         xdg_config: Some(var("/c")),
         xdg_data: Some(var("/d")),
         xdg_state: Some(var("/s")),
-        xdg_runtime: Some(var("/r")),
         ..unix(None, Some("/h"))
     };
     assert_eq!(
         folders_in(&dirs),
-        ["/c/synth", "/d/synth", "/s/synth", "/r/synth"].map(abs)
+        ["/c/synth", "/d/synth", "/s/synth"].map(abs)
     );
     assert_eq!(
         folders_in(&unix(None, Some("/h"))),
@@ -1011,8 +994,7 @@ fn folders_are_synth_under_each_directory() {
             "/h/.local/share/synth",
             "/h/.local/state/synth"
         ]
-        .map(abs),
-        "the runtime folder falls back to the state one, named once"
+        .map(abs)
     );
     assert_eq!(
         folders_in(&windows(Some("/appdata"), None)),

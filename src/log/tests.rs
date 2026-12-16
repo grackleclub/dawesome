@@ -159,19 +159,25 @@ fn the_reader_passes_the_rotated_files_oldest_first_then_the_log() {
     let path = scratch("history");
     rotated_at(&path, 2, "second\n");
     rotated_at(&path, 1, "first\n");
-    fs::write(&path, "third\n").unwrap();
+    fs::write(&path, "third\nfour").unwrap();
     // other files in the folder are not the log's
-    fs::write(path.with_file_name("log.pid"), "1\n").unwrap();
     fs::write(path.with_file_name("log.old.jsonl"), "no\n").unwrap();
-    let mut lines = Vec::new();
-    let stopped = follow(None, &path, |line| {
-        lines.push(line.to_string());
-        match lines.len() {
-            3 => Err(io::Error::other("enough")),
-            _ => Ok(()),
-        }
+    let (lines, end) = lines(&path).unwrap();
+    assert_eq!(lines, ["first", "second", "third"]);
+    assert_eq!(end, 6, "a line still being written is the tail's");
+    fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn the_tail_starts_where_the_reader_ended() {
+    let path = scratch("tail");
+    fs::write(&path, "seen\nnew\n").unwrap();
+    let mut got = Vec::new();
+    let stopped = tail(&path, 5, |line| {
+        got.push(line.to_string());
+        Err(io::Error::other("enough"))
     });
     assert!(stopped.is_err());
-    assert_eq!(lines, ["first", "second", "third"]);
+    assert_eq!(got, ["new"]);
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
