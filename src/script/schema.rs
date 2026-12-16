@@ -175,16 +175,35 @@ pub(super) const CONFIG_OUTPUT: Schema = Schema {
 
 pub(super) const CONFIG_OUTPUT_AUDIO: Schema = Schema {
     what: "settings.lua output.audio",
+    fields: &[optional(field::WATCHDOG, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_WATCHDOG: Schema = Schema {
+    what: "settings.lua output.audio.watchdog",
     fields: &[
         // ms; shorter would reopen a stream that is only late
-        optional(field::STALL, Ty::Number, Bound::Between(50.0, 60_000.0)),
         optional(
-            field::STALL_BUFFERS,
+            field::THRESHOLD_MS,
+            Ty::Number,
+            Bound::Between(50.0, 60_000.0),
+        ),
+        optional(
+            field::THRESHOLD_BUFFERS,
             Ty::Integer,
             Bound::Between(1.0, 1024.0),
         ),
-        // ms; attempts back off from the stall time up to this
-        optional(field::RETRY, Ty::Number, Bound::Between(50.0, 600_000.0)),
+        optional(field::STRICT, Ty::Boolean, Bound::Any),
+        // ms; their order is checked once read
+        optional(
+            field::RETRY_MIN,
+            Ty::Number,
+            Bound::Between(10.0, 600_000.0),
+        ),
+        optional(
+            field::RETRY_MAX,
+            Ty::Number,
+            Bound::Between(10.0, 600_000.0),
+        ),
     ],
 };
 

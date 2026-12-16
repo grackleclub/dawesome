@@ -4,7 +4,7 @@
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::Instant;
 use tracing::info;
 
@@ -85,13 +85,13 @@ pub fn stream(
         player,
         recorder,
         faults: faults.ring(),
+        errors: faults.ring(),
     };
     let mut output = Output {
         settings: Settings::from(output),
         stream: None,
         stats,
-        back: returned(parts),
-        errors_back: returned(faults.ring()),
+        parts: Slot::new(parts),
     };
     output.start()?;
     Ok(output)
@@ -103,31 +103,23 @@ pub struct Output {
     settings: Settings,
     stream: Option<cpal::Stream>,
     stats: Arc<Stats>,
-    /// where the callback's parts come back once its stream drops
-    back: rtrb::Consumer<Parts>,
-    errors_back: rtrb::Consumer<Reporter>,
+    /// shared with the stream's callbacks, so the player can be taken back
+    /// from a stream that has stopped calling them
+    parts: Slot<Parts>,
 }
 
 impl Output {
     fn start(&mut self) -> Result<(), Error> {
-        // checked together, so neither part is taken without the other
-        if self.back.slots() == 0 || self.errors_back.slots() == 0 {
-            return Err(Error::Held);
-        }
-        let (Ok(parts), Ok(errors)) = (self.back.pop(), self.errors_back.pop()) else {
-            return Err(Error::Held);
-        };
-        // a build that fails drops its callbacks, which hands these back
-        let (parts, back) = Lease::new(parts);
-        let (errors, errors_back) = Lease::new(errors);
-        self.back = back;
-        self.errors_back = errors_back;
+        let parts = self.parts.take().ok_or(Error::Held)?;
+        // a new slot, so the old callbacks find theirs empty if they wake
+        self.parts = Slot::new(parts);
+        let parts = self.parts.clone();
         let stats = Arc::clone(&self.stats);
         let settings = &self.settings;
         self.stream = Some(match settings.format {
-            SampleFormat::I16 => build::<i16>(settings, parts, errors, stats, convert),
-            SampleFormat::I32 => build::<i32>(settings, parts, errors, stats, convert),
-            _ => build::<f32>(settings, parts, errors, stats, direct),
+            SampleFormat::I16 => build::<i16>(settings, parts, stats, convert),
+            SampleFormat::I32 => build::<i32>(settings, parts, stats, convert),
+            _ => build::<f32>(settings, parts, stats, direct),
         }?);
         Ok(())
     }
@@ -140,8 +132,7 @@ impl Reopen for Output {
         self.stream.take()
     }
 
-    // the parts come back once the taken stream finishes dropping; until
-    // then this is `Error::Held`, and the watchdog retries
+    // `Error::Held` only while a callback has the parts locked
     fn open(&mut self) -> Result<(), Error> {
         self.start()
     }
@@ -183,38 +174,39 @@ impl From<&Device> for Settings {
     }
 }
 
-/// What the callback owns.
+/// What the callbacks own.
 struct Parts {
     player: Player,
     recorder: Option<Recorder>,
     faults: Reporter,
+    /// the error callback's
+    errors: Reporter,
 }
 
-/// Hands its value back through a ring when dropped, so what a callback
-/// owns outlives its stream. The ring is allocated beforehand, so a drop
-/// on the audio thread does not allocate.
-struct Lease<T>(Option<T>, rtrb::Producer<T>);
+/// A value shared with a callback that only ever `try_lock`s it, so the
+/// callback never waits and the owner can take the value back from a
+/// stream that has stopped calling it.
+struct Slot<T>(Arc<Mutex<Option<T>>>);
 
-impl<T> Lease<T> {
-    fn new(value: T) -> (Self, rtrb::Consumer<T>) {
-        let (home, back) = rtrb::RingBuffer::new(1);
-        (Self(Some(value), home), back)
+impl<T> Slot<T> {
+    fn new(value: T) -> Self {
+        Self(Arc::new(Mutex::new(Some(value))))
     }
-}
 
-impl<T> Drop for Lease<T> {
-    fn drop(&mut self) {
-        if let Some(value) = self.0.take() {
-            let _ = self.1.push(value);
+    /// The value, unless it is locked or gone.
+    fn take(&self) -> Option<T> {
+        match self.0.try_lock() {
+            Ok(mut value) => value.take(),
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().take(),
+            Err(TryLockError::WouldBlock) => None,
         }
     }
 }
 
-/// A ring holding `value`, as a dropped lease leaves it.
-fn returned<T>(value: T) -> rtrb::Consumer<T> {
-    let (mut home, back) = rtrb::RingBuffer::new(1);
-    let _ = home.push(value);
-    back
+impl<T> Clone for Slot<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
 }
 
 /// Told how many events each render pass applied, by live ring.
@@ -307,8 +299,7 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
 
 fn build<T>(
     settings: &Settings,
-    mut parts: Lease<Parts>,
-    mut errors: Lease<Reporter>,
+    parts: Slot<Parts>,
     stats: Arc<Stats>,
     render: fn(&mut [T], usize, &mut Player, &mut Applied) -> Tally,
 ) -> Result<cpal::Stream, Error>
@@ -318,18 +309,24 @@ where
     let channels = settings.channels;
     let sample_rate = settings.sample_rate;
     let error_stats = Arc::clone(&stats);
+    let error_parts = parts.clone();
     let stream = settings
         .device
         .build_output_stream(
             settings.config,
             move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
+                // locked only while the watchdog takes them back
+                let Ok(mut held) = parts.0.try_lock() else {
+                    out.fill(T::EQUILIBRIUM);
+                    return;
+                };
                 let Some(Parts {
                     player,
                     recorder,
                     faults,
-                }) = &mut parts.0
+                    ..
+                }) = held.as_mut()
                 else {
-                    // unreachable: only the lease's drop takes them
                     out.fill(T::EQUILIBRIUM);
                     return;
                 };
@@ -360,8 +357,15 @@ where
             // counted and kept as a kind, not printed: the tui owns the
             // screen, and this may run on the audio thread
             move |error| {
-                if let Some(faults) = &mut errors.0 {
-                    stream_error(&error_stats, faults, &error, Fault::OutputAudio);
+                let mut held = error_parts.0.try_lock();
+                match held.as_mut().ok().and_then(|held| held.as_mut()) {
+                    Some(parts) => {
+                        stream_error(&error_stats, &mut parts.errors, &error, Fault::OutputAudio);
+                    }
+                    // the count is kept even when the record cannot be
+                    None => {
+                        error_stats.errors.fetch_add(1, Ordering::Relaxed);
+                    }
                 }
             },
             None,

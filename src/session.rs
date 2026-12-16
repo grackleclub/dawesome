@@ -455,7 +455,7 @@ impl Session {
         let watchdog = Watchdog::new(
             stream,
             Arc::clone(&stats),
-            config.output.audio,
+            config.output.audio.watchdog,
             output.sample_rate,
             Instant::now(),
         );

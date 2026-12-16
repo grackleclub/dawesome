@@ -49,13 +49,21 @@ return {
 				"audio",
 				{
 					{
-						"stall",
-						200,
-						"number",
-						"ms without a callback before output.audio reopens, at least stall_buffers buffers",
+						"watchdog",
+						{
+							{ "threshold_ms", 200, "number", "silence in ms that counts as a stall" },
+							{ "threshold_buffers", 8, "integer", "the same counted in buffers" },
+							{
+								"strict",
+								false,
+								"boolean",
+								"true: a stall at the lesser of the two; false: at the greater",
+							},
+							{ "retry_min", 200, "number", "ms, first wait between reopen attempts" },
+							{ "retry_max", 5000, "number", "ms, the wait doubles up to this" },
+						},
+						comment = "reopens output.audio when its callback stops without an error",
 					},
-					{ "stall_buffers", 8, "integer", "callbacks' worth of time a stall waits at least" },
-					{ "retry", 5000, "number", "most ms between attempts to reopen" },
 				},
 				comment = "hardware device output",
 			},

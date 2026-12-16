@@ -56,12 +56,23 @@ pub struct OutputConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct OutputAudioConfig {
-    /// How long the callback may go uncalled before the stream reopens,
-    /// unless `stall_buffers` callbacks take longer.
-    pub stall: Duration,
-    pub stall_buffers: u32,
-    /// The longest wait between attempts to reopen.
-    pub retry: Duration,
+    pub watchdog: WatchdogConfig,
+}
+
+/// Reopening output.audio when its callback stops without an error:
+/// `output.audio.watchdog` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct WatchdogConfig {
+    /// Silence that counts as a stall.
+    pub threshold: Duration,
+    /// The same, counted in buffers of the last callback's size.
+    pub threshold_buffers: u32,
+    /// true: a stall at the lesser of the two thresholds; false: the greater.
+    pub strict: bool,
+    /// The first wait between reopen attempts, doubling up to `retry_max`.
+    pub retry_min: Duration,
+    pub retry_max: Duration,
 }
 
 /// Configure `log.jsonl` records and retention.

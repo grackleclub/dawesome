@@ -2,7 +2,7 @@
 
 | file | purpose |
 | --- | --- |
-| [`render.rs`](./render.rs) | `Player`: what the callback runs; never allocates, locks, or blocks |
+| [`render.rs`](./render.rs) | `Player`: what the callback runs; never allocates or blocks, and only try_locks |
 | [`device.rs`](./device.rs) | what [`output.audio`](../output/audio.rs) and [`input.audio`](../input/audio.rs) share: opening the device, the counters, formats, and `Error` |
 | [`timing.rs`](./timing.rs) | stamps beside live events, paired in the callback into stage timing records for the UI |
 | [`watchdog.rs`](./watchdog.rs) | reopens output.audio when its callback stops without an error |

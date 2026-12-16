@@ -16,7 +16,7 @@ mod scene;
 
 pub use config::{
     Budget, Config, InputAudioConfig, InputConfig, LogConfig, OutputAudioConfig, OutputConfig,
-    StreamName, TuiConfig,
+    StreamName, TuiConfig, WatchdogConfig,
 };
 pub use diagnostic::{Diagnostic, DiagnosticKind, Severity};
 pub use filter::{

@@ -965,7 +965,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let mut watchdog = audio::Watchdog::new(
         stream,
         Arc::clone(&stats),
-        config.output.audio,
+        config.output.audio.watchdog,
         sample_rate,
         Instant::now(),
     );

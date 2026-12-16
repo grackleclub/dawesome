@@ -105,9 +105,21 @@ fn faults_never_allocate_whether_the_ring_has_room_or_is_full() {
 }
 
 #[test]
-fn a_dropped_lease_hands_its_value_back() {
-    let (lease, mut back) = Lease::new(7);
-    assert!(back.pop().is_err());
-    drop(lease);
-    assert_eq!(back.pop(), Ok(7));
+fn a_slot_is_taken_back_from_a_callback_that_stopped() {
+    let slot = Slot::new(7);
+    // the stalled stream's callback, holding its clone but never called
+    let stalled = slot.clone();
+    assert_eq!(slot.take(), Some(7));
+    // were it called again, it would find nothing to render
+    assert!(stalled.0.try_lock().unwrap().is_none());
+}
+
+#[test]
+fn a_slot_a_callback_has_locked_is_not_taken() {
+    let slot = Slot::new(7);
+    let callback = slot.clone();
+    let held = callback.0.try_lock().unwrap();
+    assert_eq!(slot.take(), None);
+    drop(held);
+    assert_eq!(slot.take(), Some(7));
 }

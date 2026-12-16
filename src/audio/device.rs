@@ -185,7 +185,7 @@ pub enum Error {
         source: cpal::Error,
     },
 
-    #[error("the stalled output stream has not handed back its player")]
+    #[error("the output callback has the player locked")]
     Held,
 
     #[error("starting the output stream")]

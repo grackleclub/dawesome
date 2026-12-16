@@ -7,7 +7,7 @@ use tracing_subscriber::layer::SubscriberExt;
 use super::{Reopen, Watchdog};
 use crate::audio::{Error, Stats};
 use crate::log::queue::{queue, Event};
-use crate::spec::{OutputAudioConfig, Severity};
+use crate::spec::{Severity, WatchdogConfig};
 
 /// A stream whose first `held` reopens wait on its player, and whose
 /// next `failures` fail.
@@ -15,7 +15,7 @@ use crate::spec::{OutputAudioConfig, Severity};
 struct Fake {
     reopened: u32,
     held: u32,
-    failures: u32,
+    failures: u64,
     /// what `take` hands the watchdog to drop
     stalled: Option<Blocks>,
 }
@@ -55,32 +55,55 @@ impl Reopen for Fake {
 }
 
 const STALL: Duration = Duration::from_millis(200);
+const RETRY_MAX: Duration = Duration::from_secs(5);
+
+fn config() -> WatchdogConfig {
+    WatchdogConfig {
+        threshold: STALL,
+        threshold_buffers: 8,
+        strict: false,
+        retry_min: STALL,
+        retry_max: RETRY_MAX,
+    }
+}
 
 fn watchdog(fake: Fake, start: Instant) -> (Watchdog<Fake>, Arc<Stats>) {
+    configured(fake, start, config())
+}
+
+fn configured(fake: Fake, start: Instant, config: WatchdogConfig) -> (Watchdog<Fake>, Arc<Stats>) {
     let stats = Arc::new(Stats::default());
-    // 8 buffers of 64 frames at 48 kHz is under the floor
+    // 8 buffers of 64 frames at 48 kHz: about 11 ms
     stats.buffer_frames.store(64, Ordering::Relaxed);
-    let config = OutputAudioConfig {
-        stall: STALL,
-        stall_buffers: 8,
-        retry: Duration::from_secs(5),
-    };
     let watchdog = Watchdog::new(fake, Arc::clone(&stats), config, 48_000, start);
     (watchdog, stats)
 }
 
 /// Every event `run` logs.
 fn logged(run: impl FnOnce()) -> Vec<Event> {
-    let (layer, mut events) = queue(64);
+    let (layer, mut events) = queue(32_768);
     tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), run);
     events.drain().collect()
 }
 
-fn errors(events: &[Event]) -> usize {
+fn count(events: &[Event], severity: Severity) -> usize {
     events
         .iter()
-        .filter(|event| event.severity == Severity::Error)
+        .filter(|event| event.severity == severity)
         .count()
+}
+
+/// The wait after each of `checks` checks from `at`, each made when the
+/// one before asked.
+fn waits(dog: &mut Watchdog<Fake>, mut at: Instant, checks: usize) -> Vec<Duration> {
+    (0..checks)
+        .map(|_| {
+            let next = dog.check(at);
+            let wait = next - at;
+            at = next;
+            wait
+        })
+        .collect()
 }
 
 #[test]
@@ -90,15 +113,14 @@ fn frames_that_stop_reopen_once_and_log_one_error() {
     stats.frames.store(64, Ordering::Relaxed);
     let events = logged(|| {
         dog.check(start);
-        // still under the threshold
         dog.check(start + STALL / 2);
         dog.check(start + STALL);
-        // inside the next window, the reopen not yet called again
+        // inside the next window
         dog.check(start + STALL + STALL / 2);
     });
     assert_eq!(dog.stream.reopened, 1);
     assert_eq!(stats.snapshot().stalls, 1);
-    assert_eq!(errors(&events), 1, "{events:?}");
+    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
     let error = events
         .iter()
         .find(|event| event.severity == Severity::Error)
@@ -123,43 +145,108 @@ fn frames_that_keep_advancing_never_reopen() {
     });
     assert_eq!(dog.stream.reopened, 0);
     assert_eq!(stats.snapshot().stalls, 0);
-    assert_eq!(errors(&events), 0, "{events:?}");
+    assert_eq!(count(&events, Severity::Error), 0, "{events:?}");
 }
 
 #[test]
-fn a_failed_reopen_retries_with_backoff() {
+fn backoff_doubles_from_retry_min_and_caps_at_retry_max() {
     let start = Instant::now();
     let fake = Fake {
-        failures: 2,
+        failures: 8,
+        ..Fake::default()
+    };
+    let (mut dog, _stats) = watchdog(fake, start);
+    let waits = waits(&mut dog, start + STALL, 9);
+    let ms = |ms| Duration::from_millis(ms);
+    // the stall, eight failures, then the reopen that holds
+    assert_eq!(
+        waits,
+        [
+            ms(200),
+            ms(400),
+            ms(800),
+            ms(1600),
+            ms(3200),
+            RETRY_MAX,
+            RETRY_MAX,
+            RETRY_MAX,
+            STALL,
+        ]
+    );
+    assert_eq!(dog.stream.reopened, 1);
+}
+
+#[test]
+fn retries_never_give_up_and_log_every_failure() {
+    let start = Instant::now();
+    let fake = Fake {
+        failures: 10_000,
         ..Fake::default()
     };
     let (mut dog, stats) = watchdog(fake, start);
-    let mut retries = Vec::new();
-    logged(|| {
-        let mut at = start + STALL;
-        // the stall, two failures, then the reopen that holds
-        for _ in 0..3 {
-            let next = dog.check(at);
-            retries.push(next - at);
-            at = next;
-        }
+    let events = logged(|| {
+        waits(&mut dog, start + STALL, 10_001);
     });
-    assert_eq!(dog.stream.reopened, 1);
     assert_eq!(dog.stream.failures, 0);
+    assert_eq!(dog.stream.reopened, 1);
     assert_eq!(stats.snapshot().stalls, 1);
-    assert_eq!(retries, [STALL, STALL * 2, STALL]);
+    // the stall and each failure are errors; each attempt is debug
+    assert_eq!(count(&events, Severity::Error), 10_001);
+    assert_eq!(count(&events, Severity::Debug), 10_001);
+    let reopened: Vec<_> = events
+        .iter()
+        .filter(|event| event.severity == Severity::Info)
+        .collect();
+    assert_eq!(reopened.len(), 1);
+    assert!(
+        reopened[0].fields.iter().any(|(key, _)| key == "silent_ms"),
+        "{:?}",
+        reopened[0]
+    );
 }
 
 #[test]
-fn a_long_buffer_waits_longer_than_the_floor() {
+fn strict_stalls_at_the_lesser_threshold() {
+    let start = Instant::now();
+    let config = WatchdogConfig {
+        strict: true,
+        ..config()
+    };
+    let (mut dog, stats) = configured(Fake::default(), start, config);
+    // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
+    stats.buffer_frames.store(4800, Ordering::Relaxed);
+    dog.check(start + STALL - Duration::from_millis(1));
+    assert_eq!(dog.stream.reopened, 0);
+    dog.check(start + STALL);
+    assert_eq!(dog.stream.reopened, 1);
+}
+
+#[test]
+fn lenient_stalls_at_the_greater_threshold() {
     let start = Instant::now();
     let (mut dog, stats) = watchdog(Fake::default(), start);
-    // 8 × 4800 frames at 48 kHz: 800 ms
     stats.buffer_frames.store(4800, Ordering::Relaxed);
-    dog.check(start + Duration::from_millis(500));
+    dog.check(start + Duration::from_millis(799));
     assert_eq!(dog.stream.reopened, 0);
     dog.check(start + Duration::from_millis(800));
     assert_eq!(dog.stream.reopened, 1);
+}
+
+#[test]
+fn waiting_for_the_player_is_not_an_error() {
+    let start = Instant::now();
+    let fake = Fake {
+        held: 3,
+        ..Fake::default()
+    };
+    let (mut dog, _stats) = watchdog(fake, start);
+    let mut seen = Vec::new();
+    let events = logged(|| seen = waits(&mut dog, start + STALL, 4));
+    assert_eq!(dog.stream.reopened, 1);
+    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
+    // a buffer between looks, then the stall window
+    let buffer = Duration::from_secs_f64(64.0 / 48_000.0);
+    assert_eq!(seen, [buffer, buffer, buffer, STALL]);
 }
 
 #[test]
@@ -180,28 +267,4 @@ fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
     let reopened = finished.recv_timeout(Duration::from_secs(5));
     let _ = release.send(());
     assert_eq!(reopened, Ok(1));
-}
-
-#[test]
-fn waiting_for_the_player_is_not_an_error() {
-    let start = Instant::now();
-    let fake = Fake {
-        held: 3,
-        ..Fake::default()
-    };
-    let (mut dog, _stats) = watchdog(fake, start);
-    let mut waits = Vec::new();
-    let events = logged(|| {
-        let mut at = start + STALL;
-        for _ in 0..4 {
-            let next = dog.check(at);
-            waits.push(next - at);
-            at = next;
-        }
-    });
-    assert_eq!(dog.stream.reopened, 1);
-    assert_eq!(errors(&events), 1, "{events:?}");
-    // one 64-frame buffer at 48 kHz between looks, then the stall window
-    let buffer = Duration::from_secs_f64(64.0 / 48_000.0);
-    assert_eq!(waits, [buffer, buffer, buffer, STALL]);
 }
