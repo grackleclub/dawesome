@@ -1046,6 +1046,7 @@ fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
         let pretty = super::log::Pretty {
             time: super::log::clock(&event.timestamp),
             level: event.severity.label(),
+            source: None,
             message: &event.message,
             fields: event
                 .fields

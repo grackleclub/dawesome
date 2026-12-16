@@ -10,8 +10,6 @@ pub const XDG_CONFIG_HOME: &str = "XDG_CONFIG_HOME";
 pub const XDG_DATA_HOME: &str = "XDG_DATA_HOME";
 /// Holds the log.
 pub const XDG_STATE_HOME: &str = "XDG_STATE_HOME";
-/// Holds the live log's socket.
-pub const XDG_RUNTIME_DIR: &str = "XDG_RUNTIME_DIR";
 pub const HOME: &str = "HOME";
 /// Windows' folder for everything synth writes.
 pub const APPDATA: &str = "APPDATA";
