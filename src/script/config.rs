@@ -476,7 +476,6 @@ fn ordered(
 /// The tables under `tui` and their names, for checks and errors.
 const LATENCY: &str = "settings.lua tui meter_latency";
 const FPS: &str = "settings.lua tui meter_fps";
-const WATCHDOG: &str = "settings.lua output.audio.watchdog";
 const STAGES: [&str; 5] = [
     field::INPUT,
     field::MIDI,
@@ -560,7 +559,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         .get::<mlua::Table>(field::OUTPUT)?
         .get::<mlua::Table>(field::AUDIO)?
         .get(field::WATCHDOG)?;
-    let (retry_min, retry_max) = ordered(&watchdog, WATCHDOG, field::RETRY_MIN, field::RETRY_MAX)?;
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -599,8 +597,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
                     threshold: within(&watchdog, field::THRESHOLD_MS)?,
                     threshold_buffers: watchdog.get(field::THRESHOLD_BUFFERS)?,
                     strict: watchdog.get(field::STRICT)?,
-                    retry_min: Duration::from_secs_f64(retry_min / 1000.0),
-                    retry_max: Duration::from_secs_f64(retry_max / 1000.0),
+                    retry: within(&watchdog, field::RETRY)?,
+                    buffer_strict: watchdog.get(field::BUFFER_STRICT)?,
+                    buffer_max: watchdog.get(field::BUFFER_MAX)?,
                 },
             },
         },

@@ -427,7 +427,10 @@ fn drive(
             floor_db: config.meter_floor_db,
             latency: &latency,
             fps,
-            requested: timing.requested,
+            requested: match snap.asked_frames {
+                0 => timing.requested,
+                asked => Some(asked),
+            },
             config,
             notice: still.notice,
             midi: &still.midi,

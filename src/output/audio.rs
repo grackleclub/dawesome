@@ -119,6 +119,11 @@ pub struct Output {
 
 impl Output {
     fn start(&mut self) -> Result<(), Error> {
+        let asked = match self.settings.buffer {
+            cpal::BufferSize::Fixed(frames) => frames,
+            cpal::BufferSize::Default => 0,
+        };
+        self.stats.asked_frames.store(asked, Ordering::Relaxed);
         let parts = self.parts.take().ok_or(Error::Held)?;
         // a new slot, so the old callbacks find theirs empty if they wake
         self.parts = Slot::new(parts);
@@ -149,6 +154,20 @@ impl Reopen for Output {
     fn device(&self) -> &str {
         &self.settings.name
     }
+
+    fn buffer(&self) -> Option<u32> {
+        match self.settings.buffer {
+            cpal::BufferSize::Fixed(frames) => Some(frames),
+            cpal::BufferSize::Default => None,
+        }
+    }
+
+    fn resize(&mut self, frames: u32) -> u32 {
+        let frames = self.settings.most.map_or(frames, |most| frames.min(most));
+        self.settings.buffer = cpal::BufferSize::Fixed(frames);
+        self.settings.config.buffer_size = self.settings.buffer;
+        frames
+    }
 }
 
 /// What `build` needs of a [`Device`], kept to build again.
@@ -160,6 +179,8 @@ struct Settings {
     channels: usize,
     sample_rate: u32,
     buffer: cpal::BufferSize,
+    /// the most frames the device takes, when it says
+    most: Option<u32>,
 }
 
 impl From<&Device> for Settings {
@@ -179,6 +200,10 @@ impl From<&Device> for Settings {
             channels: output.channels,
             sample_rate: output.sample_rate,
             buffer: output.buffer,
+            most: match *output.config.buffer_size() {
+                cpal::SupportedBufferSize::Range { max, .. } => Some(max),
+                _ => None,
+            },
         }
     }
 }

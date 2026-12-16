@@ -52,6 +52,9 @@ pub struct Stats {
     pub(crate) budget_us: AtomicU32,
     /// the most recent callback's frames, which the driver may vary
     pub(crate) buffer_frames: AtomicU32,
+    /// the frames output.audio last asked for, 0 for the platform's
+    /// default; written when it opens, which the watchdog may step up
+    pub(crate) asked_frames: AtomicU32,
     /// the most recent callback's `playback - callback`
     pub(crate) output_us: AtomicU32,
     pub(crate) callback_us_max: AtomicU32,
@@ -126,6 +129,7 @@ impl Stats {
             input_audio_peak: f32::from_bits(self.input_audio_peak_bits.swap(0, Ordering::Relaxed)),
             budget_us: self.budget_us(),
             buffer_frames: self.buffer_frames.load(Ordering::Relaxed),
+            asked_frames: self.asked_frames.load(Ordering::Relaxed),
             output_us: self.output_us.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
@@ -156,6 +160,8 @@ pub struct Snapshot {
     pub budget_us: u32,
     /// frames the most recent callback was handed; 0 before the first
     pub buffer_frames: u32,
+    /// frames output.audio last asked for; 0 for the platform's default
+    pub asked_frames: u32,
     /// the most recent callback's `playback - callback`, as the driver
     /// reports it
     pub output_us: u32,

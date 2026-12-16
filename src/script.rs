@@ -433,8 +433,9 @@ mod field {
     pub(super) const WATCHDOG: &str = "watchdog";
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
-    pub(super) const RETRY_MIN: &str = "retry_min";
-    pub(super) const RETRY_MAX: &str = "retry_max";
+    pub(super) const RETRY: &str = "retry";
+    pub(super) const BUFFER_STRICT: &str = "buffer_strict";
+    pub(super) const BUFFER_MAX: &str = "buffer_max";
 }
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one

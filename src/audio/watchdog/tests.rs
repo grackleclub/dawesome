@@ -44,6 +44,11 @@ struct Fake {
     clock: Option<Clock>,
     /// what `take` hands the watchdog to drop
     stalled: Option<Blocks>,
+    buffer: Option<u32>,
+    /// each size `resize` set
+    sizes: Vec<u32>,
+    /// the most frames the device takes
+    most: Option<u32>,
 }
 
 /// Its drop waits for a message, or for the sender to go.
@@ -83,18 +88,37 @@ impl Reopen for Fake {
     fn device(&self) -> &str {
         "fake"
     }
+
+    fn buffer(&self) -> Option<u32> {
+        self.buffer
+    }
+
+    fn resize(&mut self, frames: u32) -> u32 {
+        let frames = self.most.map_or(frames, |most| frames.min(most));
+        self.buffer = Some(frames);
+        self.sizes.push(frames);
+        frames
+    }
 }
 
 const STALL: Duration = Duration::from_millis(200);
-const RETRY_MAX: Duration = Duration::from_secs(3);
+const RETRY: Duration = Duration::from_millis(500);
 
 fn config() -> WatchdogConfig {
     WatchdogConfig {
         threshold: STALL,
         threshold_buffers: 8,
         strict: false,
-        retry_min: STALL,
-        retry_max: RETRY_MAX,
+        retry: RETRY,
+        buffer_strict: false,
+        buffer_max: 1024,
+    }
+}
+
+fn at48() -> Fake {
+    Fake {
+        buffer: Some(48),
+        ..Fake::default()
     }
 }
 
@@ -134,11 +158,6 @@ impl Harness {
         }
     }
 
-    fn at(&mut self, by: Duration) {
-        let start = self.clock.now();
-        self.until(|h| h.clock.now() >= start + by);
-    }
-
     fn play(&self) {
         self.stats.frames.fetch_add(64, Ordering::Relaxed);
     }
@@ -172,13 +191,9 @@ fn has(event: &Event, field: &str) -> bool {
 }
 
 #[test]
-fn frames_that_stop_reopen_once_and_log_one_error() {
+fn frames_that_stop_reopen_at_once_and_log_one_error() {
     let mut h = Harness::new(Fake::default());
-    let events = logged(|| {
-        h.until(|h| h.fake().reopened == 1);
-        h.play();
-        h.dog.check();
-    });
+    let events = logged(|| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.stats.snapshot().stalls, 1);
     assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
     let stalled = events
@@ -188,12 +203,34 @@ fn frames_that_stop_reopen_once_and_log_one_error() {
     for field in ["device", "buffer_frames", "silent_ms"] {
         assert!(has(stalled, field), "{stalled:?}");
     }
+    // logged on the open, before any frame
     let reopened: Vec<_> = events
         .iter()
         .filter(|event| event.severity == Severity::Info)
         .collect();
     assert_eq!(reopened.len(), 1, "{events:?}");
-    assert!(has(reopened[0], "silent_ms"), "{:?}", reopened[0]);
+    for field in ["asked", "silent_ms"] {
+        assert!(has(reopened[0], field), "{:?}", reopened[0]);
+    }
+}
+
+#[test]
+fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
+    let mut h = Harness::new(Fake::default());
+    let events = logged(|| {
+        h.until(|h| h.fake().reopened == 1);
+        h.stats.buffer_frames.store(96, Ordering::Relaxed);
+        h.play();
+        h.dog.check();
+        h.play();
+        h.dog.check();
+    });
+    let named: Vec<_> = events
+        .iter()
+        .filter(|event| event.message == "output.audio buffer")
+        .collect();
+    assert_eq!(named.len(), 1, "{events:?}");
+    assert!(has(named[0], "asked") && has(named[0], "actual"));
 }
 
 #[test]
@@ -219,9 +256,12 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
     };
     let mut h = Harness::new(fake);
     let events = logged(|| {
-        h.until(|h| h.fake().reopened == 1);
+        h.clock.advance(STALL);
+        h.dog.check();
+        assert_eq!(h.fake().reopened, 1);
         // frames start 100 ms after the open returned, then keep coming
-        h.at(Duration::from_millis(100));
+        h.clock.advance(Duration::from_millis(100));
+        h.dog.check();
         for _ in 0..100 {
             h.play();
             h.clock.advance(STALL / 2);
@@ -231,75 +271,100 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
     assert_eq!(h.fake().opens.len(), 1);
     assert_eq!(h.stats.snapshot().stalls, 1);
     assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
-    assert_eq!(count(&events, Severity::Info), 1, "{events:?}");
 }
 
 #[test]
-fn a_reopen_that_never_produces_frames_backs_off() {
-    let mut h = Harness::new(Fake::default());
-    let events = logged(|| h.until(|h| h.fake().opens.len() == 8));
-    let ms = Duration::from_millis;
-    // each trial's threshold, then the doubling wait
-    assert_eq!(
-        h.gaps(),
-        [
-            STALL + ms(200),
-            STALL + ms(400),
-            STALL + ms(800),
-            STALL + ms(1600),
-            STALL + RETRY_MAX,
-            STALL + RETRY_MAX,
-            STALL + RETRY_MAX,
-        ]
-    );
-    assert_eq!(h.stats.snapshot().stalls, 1);
-    // the stall, then each trial that produced nothing
-    assert_eq!(count(&events, Severity::Error), 8, "{events:?}");
-    assert_eq!(count(&events, Severity::Info), 0, "{events:?}");
-}
-
-#[test]
-fn backoff_doubles_from_retry_min_and_caps_at_retry_max() {
-    let fake = Fake {
-        failures: 8,
-        ..Fake::default()
-    };
-    let mut h = Harness::new(fake);
-    h.until(|h| h.fake().reopened == 1);
-    let ms = Duration::from_millis;
-    assert_eq!(
-        h.gaps(),
-        [
-            ms(200),
-            ms(400),
-            ms(800),
-            ms(1600),
-            RETRY_MAX,
-            RETRY_MAX,
-            RETRY_MAX,
-            RETRY_MAX,
-        ]
-    );
-}
-
-#[test]
-fn retries_never_give_up_and_log_every_failure() {
+fn refused_opens_retry_at_a_fixed_interval_forever() {
     let fake = Fake {
         failures: 10_000,
-        ..Fake::default()
+        ..at48()
     };
-    let mut h = Harness::new(fake);
-    let events = logged(|| {
-        h.until(|h| h.fake().reopened == 1);
-        h.play();
-        h.dog.check();
-    });
+    let config = WatchdogConfig {
+        buffer_strict: true,
+        ..config()
+    };
+    let mut h = Harness::configured(fake, config);
+    let events = logged(|| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.fake().opens.len(), 10_001);
+    assert!(h.gaps().iter().all(|&gap| gap == RETRY));
     assert_eq!(h.stats.snapshot().stalls, 1);
-    // the stall and each failure are errors; each attempt is debug
+    // the stall and each refusal
     assert_eq!(count(&events, Severity::Error), 10_001);
     assert_eq!(count(&events, Severity::Debug), 10_001);
-    assert_eq!(count(&events, Severity::Info), 1);
+}
+
+#[test]
+fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
+    let mut h = Harness::new(at48());
+    let events = logged(|| h.until(|h| h.fake().opens.len() == 5));
+    // never sooner than `retry` apart, however fast each one died
+    assert!(h.gaps().iter().all(|&gap| gap == RETRY), "{:?}", h.gaps());
+    // two stalls at each size
+    assert_eq!(h.fake().sizes, [96, 192]);
+    let steps: Vec<_> = events
+        .iter()
+        .filter(|event| event.message.contains("failed twice"))
+        .map(|event| event.message.as_str())
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            "buffer 48 failed twice; reopening at 96",
+            "buffer 96 failed twice; reopening at 192",
+        ]
+    );
+}
+
+#[test]
+fn two_failures_at_a_size_step_up_however_far_apart() {
+    let mut h = Harness::new(at48());
+    h.until(|h| h.fake().reopened == 1);
+    // an hour of sound, then a second stall
+    for _ in 0..36_000 {
+        h.play();
+        h.clock.advance(Duration::from_millis(100));
+        h.dog.check();
+    }
+    assert!(h.fake().sizes.is_empty());
+    h.until(|h| h.fake().reopened == 2);
+    assert_eq!(h.fake().sizes, [96]);
+}
+
+#[test]
+fn buffer_strict_never_steps() {
+    let config = WatchdogConfig {
+        buffer_strict: true,
+        ..config()
+    };
+    let mut h = Harness::configured(at48(), config);
+    h.until(|h| h.fake().opens.len() == 20);
+    assert!(h.fake().sizes.is_empty());
+    assert_eq!(h.fake().buffer, Some(48));
+}
+
+#[test]
+fn steps_stop_at_buffer_max_and_never_go_down() {
+    let config = WatchdogConfig {
+        buffer_max: 128,
+        ..config()
+    };
+    let mut h = Harness::configured(at48(), config);
+    h.until(|h| h.fake().opens.len() == 20);
+    assert_eq!(h.fake().sizes, [96, 128]);
+    assert!(h.gaps().iter().all(|&gap| gap == RETRY));
+}
+
+#[test]
+fn the_devices_own_most_caps_a_step() {
+    let fake = Fake {
+        most: Some(64),
+        ..at48()
+    };
+    let mut h = Harness::new(fake);
+    h.until(|h| h.fake().opens.len() == 10);
+    // the second asks again and finds the device's most
+    assert_eq!(h.fake().sizes, [64, 64]);
+    assert_eq!(h.fake().buffer, Some(64));
 }
 
 #[test]
@@ -333,13 +398,11 @@ fn lenient_stalls_at_the_greater_threshold() {
 
 #[test]
 fn waiting_for_the_player_is_not_an_error() {
-    let fake = Fake {
-        held: 3,
-        ..Fake::default()
-    };
+    let fake = Fake { held: 3, ..at48() };
     let mut h = Harness::new(fake);
     let events = logged(|| h.until(|h| h.fake().reopened == 1));
-    let buffer = Duration::from_secs_f64(64.0 / 48_000.0);
+    // a callback at the asked size between looks
+    let buffer = Duration::from_millis(1);
     assert_eq!(h.gaps(), [buffer, buffer, buffer]);
     assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
 }

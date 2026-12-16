@@ -70,9 +70,12 @@ pub struct WatchdogConfig {
     pub threshold_buffers: u32,
     /// true: a stall at the lesser of the two thresholds; false: the greater.
     pub strict: bool,
-    /// The first wait between reopen attempts, doubling up to `retry_max`.
-    pub retry_min: Duration,
-    pub retry_max: Duration,
+    /// The wait between reopen attempts.
+    pub retry: Duration,
+    /// true: never change the buffer; false: double it after two
+    /// failures at one size, up to `buffer_max` frames, for this session.
+    pub buffer_strict: bool,
+    pub buffer_max: u32,
 }
 
 /// Configure `log.jsonl` records and retention.

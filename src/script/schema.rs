@@ -193,16 +193,14 @@ pub(super) const CONFIG_WATCHDOG: Schema = Schema {
             Bound::Between(1.0, 1024.0),
         ),
         optional(field::STRICT, Ty::Boolean, Bound::Any),
-        // ms; their order is checked once read
+        // ms; shorter would hammer a device that is failing
+        optional(field::RETRY, Ty::Number, Bound::Between(10.0, 600_000.0)),
+        optional(field::BUFFER_STRICT, Ty::Boolean, Bound::Any),
+        // the device's own range caps it again when it opens
         optional(
-            field::RETRY_MIN,
-            Ty::Number,
-            Bound::Between(10.0, 600_000.0),
-        ),
-        optional(
-            field::RETRY_MAX,
-            Ty::Number,
-            Bound::Between(10.0, 600_000.0),
+            field::BUFFER_MAX,
+            Ty::Integer,
+            Bound::Between(16.0, 16_384.0),
         ),
     ],
 };
