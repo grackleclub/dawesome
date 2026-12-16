@@ -1,5 +1,5 @@
 use super::*;
-use crate::script::tests::TempDir;
+use crate::script::tests::{matches_debug, TempDir};
 
 /// `path`, a Unix-style absolute path, made absolute on the test host:
 /// Windows needs a drive, so `/h` becomes `C:/h` there.
@@ -212,15 +212,12 @@ const NEWER: &str = "return { version = '999.0.0', tui = { pol = 16 } }";
 
 #[test]
 fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
-    let expected = format!(
-        "settings.lua is from synth 999.0.0; this is {}: run synth update",
-        env!("CARGO_PKG_VERSION")
-    );
-    assert_eq!(chain(user(NEWER).unwrap_err()), expected);
-    assert_eq!(
-        outdated_in(NEWER, "test").unwrap_err().to_string(),
-        expected
-    );
+    let newer = |error: Error| {
+        matches!(error.kind(), ErrorKind::ConfigNewer { file, running }
+            if file == "999.0.0" && running == env!("CARGO_PKG_VERSION"))
+    };
+    assert!(newer(user(NEWER).unwrap_err()));
+    assert!(newer(outdated_in(NEWER, "test").unwrap_err()));
 }
 
 #[test]
@@ -251,10 +248,10 @@ fn a_log_level_is_a_constant_known_by_identity() {
     let config = user(&current("log = { level = synth.log.level.error }")).unwrap();
     assert_eq!(config.log.level, crate::spec::Severity::Error);
     let error = user(&current("log = { level = 'debug' }")).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "settings.lua: log.level is \"debug\"; must be one of synth.log.level.debug, \
-         synth.log.level.info, synth.log.level.warn, synth.log.level.error"
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownLevel { level, .. } if level == "\"debug\""),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -265,11 +262,19 @@ fn a_bad_version_is_named() {
         matches!(error.kind(), ErrorKind::ConfigVersion { name, version } if name == "test" && version == "1.2"),
         "{error}"
     );
-    let error = user("return { version = 1 }").unwrap_err();
+    let error = inner(user("return { version = 1 }").unwrap_err());
     assert!(
-        format!("{error:#}").contains("version must be a string"),
-        "{error:#}"
+        matches!(
+            error.kind(),
+            ErrorKind::WrongType {
+                expected: "a string",
+                ..
+            }
+        ),
+        "{:?}",
+        error.kind()
     );
+    assert_eq!(fields(&error), ["version"]);
 }
 
 fn rebuilt(source: &str) -> String {
@@ -440,34 +445,42 @@ fn a_custom_fallback_builds_its_own_ladder() {
 
 #[test]
 fn a_bad_fallback_fails_the_load_naming_it() {
-    for (source, expected) in [
+    for (source, path, expected) in [
         (
             "return { buffer = { size = 48, fallback = function(n) return n end } }",
-            "buffer.fallback(1) is 1",
+            "",
+            r#"BufferFallback { at: 1, got: "1" }"#,
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) return n + 0.5 end } }",
-            "buffer.fallback(1) is 1.5",
+            "",
+            r#"BufferFallback { at: 1, got: "1.5" }"#,
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) return 'more' end } }",
-            "buffer.fallback(1) is",
+            "",
+            r#"BufferFallback { at: 1, got: "a string" }"#,
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) error('no') end } }",
-            "buffer.fallback(1) failed",
+            "",
+            r#"BufferFallbackRun { at: 1, .. }"#,
         ),
         (
             "return { buffer = { size = 2048 } }",
-            "buffer.size is 2048; must be at most buffer.max, 1024",
+            "",
+            r#"BufferSize { size: 2048, max: 1024 }"#,
         ),
         (
             "return { buffer = { fallback = 2 } }",
-            "fallback must be a function",
+            "buffer.fallback",
+            r#"WrongType { expected: "a function", got: "2" }"#,
         ),
     ] {
-        let error = chain(user(source).expect_err(source));
-        assert!(error.contains(expected), "{source}: {error}");
+        let error = inner(user(source).expect_err(source));
+        let got = format!("{:?}", error.kind());
+        assert_eq!(fields(&error).join("."), path, "{source}");
+        assert!(matches_debug(&got, expected), "{source}: {got}");
     }
 }
 
@@ -569,148 +582,207 @@ fn a_relative_synth_home_is_named() {
 
 #[test]
 fn a_bad_value_is_named() {
-    for (source, expected) in [
-        ("return { buffer = { size = -1 } }", "buffer.size is -1"),
+    for (source, path, expected) in [
+        (
+            "return { buffer = { size = -1 } }",
+            "buffer.size",
+            r#"OutOfRange { value: -1.0, bound: "at least 0" }"#,
+        ),
         (
             "return { buffer = { size = 2.5 } }",
-            "size must be a whole number",
+            "buffer.size",
+            r#"WrongType { expected: "a whole number", got: "2.5" }"#,
         ),
         (
             "return { buffer = { size = '256' } }",
-            "size must be a whole number",
+            "buffer.size",
+            r#"WrongType { expected: "a whole number", got: "a string" }"#,
         ),
         (
             "return { buffer_frames = 256 }",
-            "unknown field `buffer_frames`",
+            "",
+            r#"UnknownField { field: "buffer_frames", .. }"#,
         ),
-        ("return { queue = 8 }", "queue is 8; must be at least 16"),
-        ("return { editor = 5 }", "editor must be a string"),
+        (
+            "return { queue = 8 }",
+            "queue",
+            r#"OutOfRange { value: 8.0, bound: "at least 16" }"#,
+        ),
+        (
+            "return { editor = 5 }",
+            "editor",
+            r#"WrongType { expected: "a string", got: "5" }"#,
+        ),
         (
             "return { custom_dir = '/music' }",
-            "unknown field `custom_dir`",
+            "",
+            r#"UnknownField { field: "custom_dir", .. }"#,
         ),
-        ("return { tui = 16 }", "tui must be a table"),
+        (
+            "return { tui = 16 }",
+            "tui",
+            r#"WrongType { expected: "a table", got: "16" }"#,
+        ),
         (
             "return { tui = { poll = 0 } }",
-            "settings.lua: tui.poll is 0; must be 1 to 1000",
+            "tui.poll",
+            r#"OutOfRange { value: 0.0, bound: "1 to 1000" }"#,
         ),
         (
             "return { tui = { meter_fall = 0 } }",
-            "meter_fall is 0; must be above 0",
+            "tui.meter_fall",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
             "return { tui = { meter_floor = 0 } }",
-            "meter_floor is 0; must be below 0",
+            "tui.meter_floor",
+            r#"OutOfRange { value: 0.0, bound: "below 0" }"#,
         ),
         (
             "return { tui = { meter_latency = { window = 0 } } }",
-            "settings.lua: tui.meter_latency.window is 0; must be above 0",
+            "tui.meter_latency.window",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
             "return { tui = { meter_latency = { records = 0 } } }",
-            "settings.lua: tui.meter_latency.records is 0; must be 1 to 65536",
+            "tui.meter_latency.records",
+            r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
         ),
         (
             "return { log = { size = -1 } }",
-            "settings.lua: log.size is -1; must be 0 to 1048576",
+            "log.size",
+            r#"OutOfRange { value: -1.0, bound: "0 to 1048576" }"#,
         ),
         (
             "return { log = { strict = 1 } }",
-            "settings.lua: log.strict must be true or false, got 1",
+            "log.strict",
+            r#"WrongType { expected: "true or false", got: "1" }"#,
         ),
         (
             "return { tui = { faults = 0 } }",
-            "settings.lua: tui.faults is 0; must be 1 to 65536",
+            "tui.faults",
+            r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
         ),
         (
             "return { tui = { log = { queue = 0 } } }",
-            "settings.lua: tui.log.queue is 0; must be 1 to 65536",
+            "tui.log.queue",
+            r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
         ),
         (
             "return { tui = { log = { rows = 0 } } }",
-            "settings.lua: tui.log.rows is 0; must be 1 to 64",
+            "tui.log.rows",
+            r#"OutOfRange { value: 0.0, bound: "1 to 64" }"#,
         ),
         (
             "return { tui = { log = { history = 0 } } }",
-            "settings.lua: tui.log.history is 0; must be 1 to 65536",
+            "tui.log.history",
+            r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
         ),
         (
             "return { tui = { source = { stream = 'mic' } } }",
-            "settings.lua: tui.source.stream is \"mic\"; must be one of synth.input.audio, synth.output.audio",
+            "",
+            r#"UnknownStream { stream: "\"mic\"", expected: "synth.input.audio, synth.output.audio" }"#,
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
-            "settings.lua: input.audio.channel is 65; must be 0 to 64",
+            "input.audio.channel",
+            r#"OutOfRange { value: 65.0, bound: "0 to 64" }"#,
         ),
         (
             "return { input = { audio = 1 } }",
-            "audio must be a table",
+            "input.audio",
+            r#"WrongType { expected: "a table", got: "1" }"#,
         ),
         (
             "return { tui = { source = { channel = -1 } } }",
-            "settings.lua: tui.source.channel is -1; must be 0 to 64",
+            "tui.source.channel",
+            r#"OutOfRange { value: -1.0, bound: "0 to 64" }"#,
         ),
         (
             "return { tui = { source = { tee = 0 } } }",
-            "settings.lua: tui.source.tee is 0; must be 1 to 10000",
+            "tui.source.tee",
+            r#"OutOfRange { value: 0.0, bound: "1 to 10000" }"#,
         ),
         (
             "return { tui = { scope = { cycles = 0 } } }",
-            "settings.lua: tui.scope.cycles is 0; must be 0.25 to 64",
+            "tui.scope.cycles",
+            r#"OutOfRange { value: 0.0, bound: "0.25 to 64" }"#,
         ),
         (
             "return { tui = { scope = { history = 0 } } }",
-            "settings.lua: tui.scope.history is 0; must be 1 to 10000",
+            "tui.scope.history",
+            r#"OutOfRange { value: 0.0, bound: "1 to 10000" }"#,
         ),
         (
             "return { tui = { spectrum = { size = 128 } } }",
-            "settings.lua: tui.spectrum.size is 128; must be 256 to 32768",
+            "tui.spectrum.size",
+            r#"OutOfRange { value: 128.0, bound: "256 to 32768" }"#,
         ),
         (
             "return { tui = { spectrum = { size = 3000 } } }",
-            "settings.lua: tui.spectrum.size is 3000; must be a power of two",
+            "",
+            r#"SpectrumSize { size: 3000 }"#,
         ),
         (
             "return { tui = { spectrum = { floor = 0 } } }",
-            "settings.lua: tui.spectrum.floor is 0; must be below 0",
+            "tui.spectrum.floor",
+            r#"OutOfRange { value: 0.0, bound: "below 0" }"#,
         ),
         (
             "return { tui = { spectrum = { height = 100 } } }",
-            "settings.lua: tui.spectrum.height is 100; must be 1 to 99",
+            "tui.spectrum.height",
+            r#"OutOfRange { value: 100.0, bound: "1 to 99" }"#,
         ),
         (
             "return { tui = { meter_latency = { records = 1.5 } } }",
-            "records must be a whole number",
+            "tui.meter_latency.records",
+            r#"WrongType { expected: "a whole number", got: "1.5" }"#,
         ),
         (
             "return { tui = { meter_latency = { floor = 0 } } }",
-            "floor is 0; must be above 0",
+            "tui.meter_latency.floor",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
             "return { tui = { meter_latency = { floor = 100 } } }",
-            "settings.lua: tui.meter_latency: `floor` is 100, `ceil` is 100; `floor` must be below `ceil`",
+            "tui.meter_latency",
+            r#"ConfigOrder { low: "floor", low_value: 100.0, high: "ceil", high_value: 100.0 }"#,
         ),
         (
             "return { tui = { meter_latency = { render = { warn = 10 } } } }",
-            "settings.lua: tui.meter_latency.render: `warn` is 10, `danger` is 10; `warn` must be below `danger`",
+            "tui.meter_latency.render",
+            r#"ConfigOrder { low: "warn", low_value: 10.0, high: "danger", high_value: 10.0 }"#,
         ),
         (
             "return { tui = { meter_latency = { input = { wran = 1 } } } }",
-            "settings.lua: tui.meter_latency.input: unknown field `wran`",
+            "tui.meter_latency.input",
+            r#"UnknownField { field: "wran", .. }"#,
         ),
         (
             "return { tui = { meter_fps = { danger = 30 } } }",
-            "settings.lua: tui.meter_fps: `danger` is 30, `warn` is 30; `danger` must be below `warn`",
+            "tui.meter_fps",
+            r#"ConfigOrder { low: "danger", low_value: 30.0, high: "warn", high_value: 30.0 }"#,
         ),
         (
             "return { tui = { meter_latency = { windw = 1 } } }",
-            "unknown field `windw`",
+            "tui.meter_latency",
+            r#"UnknownField { field: "windw", .. }"#,
         ),
-        ("return { tui = { pol = 16 } }", "unknown field `pol`"),
-        ("return 256", "must return a table, got integer"),
+        (
+            "return { tui = { pol = 16 } }",
+            "tui",
+            r#"UnknownField { field: "pol", .. }"#,
+        ),
+        (
+            "return 256",
+            "test",
+            r#"ReturnNotATable { got: "integer" }"#,
+        ),
     ] {
-        let error = chain(user(source).expect_err(source));
-        assert!(error.contains(expected), "{source}: {error}");
+        let error = inner(user(source).expect_err(source));
+        let got = format!("{:?}", error.kind());
+        assert_eq!(fields(&error).join("."), path, "{source}");
+        assert!(matches_debug(&got, expected), "{source}: {got}");
     }
 }
 
@@ -875,17 +947,34 @@ fn current(source: &str) -> String {
     )
 }
 
-/// `error` with every cause, as the command line prints it.
-fn chain(error: Error) -> String {
-    format!("{:#}", anyhow::Error::new(error))
+/// The error a file out of date wraps, or `error`.
+fn inner(error: Error) -> Error {
+    match error.kind() {
+        ErrorKind::ConfigOutdated { source, .. } => (**source).clone(),
+        _ => error,
+    }
+}
+
+/// The field names on `error`'s path.
+fn fields(error: &Error) -> Vec<&str> {
+    error
+        .path()
+        .iter()
+        .map(|segment| match segment {
+            PathSegment::Field(name) => name.as_str(),
+            other => panic!("{other:?}"),
+        })
+        .collect()
 }
 
 #[test]
 fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "settings.lua: tui.source.stream is \"output\"; must be one of synth.input.audio, synth.output.audio"
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownStream { stream, expected }
+            if stream == "\"output\"" && expected == "synth.input.audio, synth.output.audio"),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -905,13 +994,21 @@ fn an_old_output_stream_loads_as_output_audio() {
 #[test]
 fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     let error = user("return { tui = { source = { stream = 'nope' } } }").unwrap_err();
-    assert_eq!(
-        chain(error),
-        "test is out of date; `synth edit settings` rebuilds it: settings.lua: \
-         tui.source.stream is \"nope\"; must be one of synth.input.audio, synth.output.audio"
+    let ErrorKind::ConfigOutdated { name, source } = error.kind() else {
+        panic!("{:?}", error.kind());
+    };
+    assert_eq!(name, "test");
+    assert!(
+        matches!(source.kind(), ErrorKind::UnknownStream { stream, .. } if stream == "\"nope\""),
+        "{:?}",
+        source.kind()
     );
     let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
-    assert!(!chain(error).contains("out of date"));
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownStream { .. }),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]
@@ -967,9 +1064,10 @@ fn the_old_stream_strings_become_constants() {
 #[test]
 fn a_constant_is_known_by_identity_not_by_shape() {
     let error = user(&current("tui = { source = { stream = {} } }")).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        "settings.lua: tui.source.stream is a table; must be one of synth.input.audio, synth.output.audio"
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownStream { stream, .. } if stream == "a table"),
+        "{:?}",
+        error.kind()
     );
     let config = user(&current(
         "tui = { source = { stream = synth.input.audio } }",
@@ -1097,6 +1195,10 @@ fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
 
 #[test]
 fn loading_an_old_file_with_an_unknown_option_still_fails() {
-    let error = chain(user("return { version = '0.0.1', buffer_frames = 64 }").unwrap_err());
-    assert!(error.contains("unknown field `buffer_frames`"), "{error}");
+    let error = inner(user("return { version = '0.0.1', buffer_frames = 64 }").unwrap_err());
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "buffer_frames"),
+        "{:?}",
+        error.kind()
+    );
 }

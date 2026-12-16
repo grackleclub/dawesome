@@ -1,7 +1,7 @@
 // integration tests link the library crate, so they see only the public API —
 // which is the point: this would not compile against a bin-only crate
 use std::path::Path;
-use synth::script;
+use synth::script::{self, ErrorKind};
 
 #[test]
 fn the_stock_lick_scene_bakes_clean() {
@@ -33,7 +33,11 @@ fn a_file_that_returns_the_wrong_type_is_rejected() {
         .expect("Cargo.toml is not valid Lua");
     // Cargo.toml is not Lua, so this fails at parse rather than at the type check
     assert!(
-        format!("{error:#}").contains("syntax error"),
-        "unexpected: {error:#}"
+        matches!(
+            error.kind(),
+            ErrorKind::Lua(mlua::Error::SyntaxError { .. })
+        ),
+        "{:?}",
+        error.kind()
     );
 }

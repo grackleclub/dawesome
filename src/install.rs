@@ -209,20 +209,41 @@ fn add(fix: &Fix) -> Result<(), Error> {
 }
 
 /// What `uninstall` did to PATH.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 enum Restore {
     Removed,
     /// install never added it
     Absent,
     /// left alone, for this reason
-    Kept(String),
+    Kept(Kept),
+}
+
+/// Why `uninstall` left PATH alone.
+#[derive(Debug, thiserror::Error)]
+enum Kept {
+    #[error("no shell profile synth can edit")]
+    NoProfile,
+    #[error("{}", chain(.0))]
+    Powershell(Error),
+    #[error("cannot read {file}: {source}")]
+    Read {
+        file: String,
+        source: std::io::Error,
+    },
+    #[error("cannot write {file}: {source}")]
+    Write {
+        file: String,
+        source: std::io::Error,
+    },
+    #[error("{file} names {dir} only in lines synth did not write")]
+    NotWritten { file: String, dir: String },
 }
 
 /// Removes exactly what install would add now; anything else stays.
 fn restore(fix: &Fix, dir: &str) -> Restore {
     let path = match &fix.target {
         Target::Profile(path) => path,
-        Target::Unknown => return Restore::Kept("no shell profile synth can edit".to_owned()),
+        Target::Unknown => return Restore::Kept(Kept::NoProfile),
         Target::UserPath => {
             let dir = ps_quote(dir);
             return match powershell(&format!(
@@ -233,24 +254,32 @@ fn restore(fix: &Fix, dir: &str) -> Restore {
             )) {
                 Ok(out) if out.trim() == "removed" => Restore::Removed,
                 Ok(_) => Restore::Absent,
-                Err(e) => Restore::Kept(chain(&e)),
+                Err(e) => Restore::Kept(Kept::Powershell(e)),
             };
         }
     };
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Restore::Absent,
-        Err(e) => return Restore::Kept(format!("cannot read {}: {e}", fix.name)),
+        Err(source) => {
+            return Restore::Kept(Kept::Read {
+                file: fix.name.clone(),
+                source,
+            })
+        }
     };
     match without(&text, &fix.line) {
         Some(kept) => match fs::write(path, kept) {
             Ok(()) => Restore::Removed,
-            Err(e) => Restore::Kept(format!("cannot write {}: {e}", fix.name)),
+            Err(source) => Restore::Kept(Kept::Write {
+                file: fix.name.clone(),
+                source,
+            }),
         },
-        None if text.contains(dir) => Restore::Kept(format!(
-            "{} names {dir} only in lines synth did not write",
-            fix.name
-        )),
+        None if text.contains(dir) => Restore::Kept(Kept::NotWritten {
+            file: fix.name.clone(),
+            dir: dir.to_string(),
+        }),
         None => Restore::Absent,
     }
 }
@@ -509,7 +538,7 @@ fn unpath() -> Option<Unpath> {
         }),
         Restore::Absent => None,
         Restore::Kept(reason) => {
-            log::path_not_restored(&reason);
+            log::path_not_restored(&reason.to_string());
             None
         }
     }

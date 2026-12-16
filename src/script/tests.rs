@@ -1,4 +1,4 @@
-use crate::spec::{Instrument, Key};
+use crate::spec::{DiagnosticKind, Instrument, Key};
 
 use super::bake::{inspect, rising_zero};
 use super::*;
@@ -92,10 +92,11 @@ fn flags_clamping() {
         &[17],
         &[],
     );
-    assert!(report
-        .diagnostics
-        .iter()
-        .any(|d| d.message.contains("17 points")));
+    assert!(report.diagnostics.iter().any(|d| d.kind
+        == DiagnosticKind::WaveClamped {
+            wave: None,
+            points: 17
+        }));
 }
 
 #[test]
@@ -110,7 +111,7 @@ fn flags_dc_offset() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("DC offset")));
+        .any(|d| matches!(d.kind, DiagnosticKind::DcOffset { .. })));
 }
 
 #[test]
@@ -125,7 +126,7 @@ fn flags_wrap_discontinuity() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("wrap smoothly")));
+        .any(|d| matches!(d.kind, DiagnosticKind::Seam { .. })));
 }
 
 #[test]
@@ -141,7 +142,7 @@ fn a_jump_the_shape_already_makes_is_not_flagged_at_the_wrap() {
     assert!(!report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("wrap smoothly")));
+        .any(|d| matches!(d.kind, DiagnosticKind::Seam { .. })));
 }
 
 #[test]
@@ -155,7 +156,7 @@ fn flags_a_wave_that_never_rises_through_zero() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("never rises through 0")));
+        .any(|d| d.kind == DiagnosticKind::NoRisingZero { wave: None }));
 }
 
 #[test]
@@ -196,7 +197,7 @@ fn flags_weak_peak() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("peaks at only")));
+        .any(|d| matches!(d.kind, DiagnosticKind::LowPeak { wave: None, .. })));
 }
 
 #[test]
@@ -208,7 +209,7 @@ fn flags_zero_release() {
     assert!(report
         .diagnostics
         .iter()
-        .any(|d| d.message.contains("release = 0")));
+        .any(|d| d.kind == DiagnosticKind::ReleaseZero));
 }
 
 // 48000 Hz at 60 bpm makes one beat exactly 48000 samples.
@@ -413,12 +414,9 @@ fn a_scene_playing_many_instruments_warns() {
     assert!(load(3).clean());
     let scene = load(2);
     assert_eq!(scene.diagnostics.len(), 1);
-    assert!(
-        scene.diagnostics[0]
-            .message
-            .contains("plays 3 instruments, more than 2"),
-        "{}",
-        scene.diagnostics[0]
+    assert_eq!(
+        scene.diagnostics[0].kind,
+        DiagnosticKind::Instruments { built: 3, most: 2 }
     );
     assert!(!scene.clean());
 }
@@ -779,24 +777,34 @@ fn octave_limits_are_set_separately() {
 #[test]
 fn an_octave_out_of_bounds_is_named() {
     for (field, expected) in [
-        ("octave = 11", "octave is 11; must be -10 to 10"),
-        ("octave_low = -1", "octave_low is -1; must be 0 to 10"),
-        ("octave_high = 1.5", "octave_high must be a whole number"),
-        ("octave_range = 4", "unknown field `octave_range`"),
+        (
+            "octave = 11",
+            r#"OutOfRange { value: 11.0, bound: "-10 to 10" }"#,
+        ),
+        (
+            "octave_low = -1",
+            r#"OutOfRange { value: -1.0, bound: "0 to 10" }"#,
+        ),
+        (
+            "octave_high = 1.5",
+            r#"WrongType { expected: "a whole number", .. }"#,
+        ),
+        (
+            "octave_range = 4",
+            r#"UnknownField { field: "octave_range", .. }"#,
+        ),
     ] {
         let error = with_keyboard(&format!("synth.input.keyboard({{ {field} }})"))
             .err()
             .expect(field);
-        assert!(
-            format!("{error:#}").contains(expected),
-            "{field}: {error:#}"
-        );
+        let got = format!("{:?}", error.kind());
+        assert!(matches_debug(&got, expected), "{field}: {got}");
     }
 }
 
 #[test]
 fn a_note_outside_midi_is_named() {
-    for (note, shown) in [("128", "128"), ("-1", "-1"), ("60.5", "60.5")] {
+    for (note, value) in [("128", 128.0), ("-1", -1.0), ("60.5", 60.5)] {
         let error = with_keyboard(&format!(
             "synth.input.keyboard({{ layout = {{
                 notes = {{ a = {note} }}, octave_up = {{}}, octave_down = {{}}, help = {{}},
@@ -805,8 +813,10 @@ fn a_note_outside_midi_is_named() {
         .err()
         .expect("not a MIDI note");
         assert!(
-            format!("{error:#}").contains(&format!("keyboard.layout.notes['a'] is {shown}")),
-            "unexpected: {error:#}"
+            matches!(error.kind(), ErrorKind::NoteRange { key, value: got }
+                if key == "a" && *got == value),
+            "{:?}",
+            error.kind()
         );
     }
 }
@@ -984,10 +994,11 @@ fn a_curve_outside_0_to_1_is_clamped_and_named() {
     assert!(curve.iter().all(|&along| along == 1.0), "{curve:?}");
     let report = &scene.reports[0].1;
     assert!(
-        report
-            .diagnostics
-            .iter()
-            .any(|d| d.message == "envelope.attack_curve left 0..1 at 1025 points and was clamped"),
+        report.diagnostics.iter().any(|d| d.kind
+            == DiagnosticKind::CurveClamped {
+                field: "attack_curve",
+                points: 1025,
+            }),
         "{:?}",
         report.diagnostics
     );
@@ -1081,20 +1092,22 @@ fn equal_temperament_is_clean_at_48k() {
 
 #[test]
 fn a_tuning_that_is_not_a_positive_finite_hz_is_named() {
-    for (body, shown) in [
-        ("math.huge", "inf"),
-        ("0/0", "NaN"),
-        ("0", "0"),
-        ("-440", "-440"),
+    for (body, hz) in [
+        ("math.huge", f64::INFINITY),
+        ("0/0", f64::NAN),
+        ("0", 0.0),
+        ("-440", -440.0),
         // finite as a Lua number, but too large for the f32 table
-        ("1e300", "1e300"),
+        ("1e300", 1e300),
     ] {
         let tuning = format!("function(note) if note == 69 then return {body} end return 440 end");
         let error = with_tuning(&tuning, 48000).err().expect(body);
-        let message = format!("{error:#}");
-        let expected =
-            format!("tuning returned {shown} Hz for note 69; must be positive and finite");
-        assert!(message.contains(&expected), "{body}: {message}");
+        assert!(
+            matches!(error.kind(), ErrorKind::TuningHz { note: 69, hz: got }
+                if *got == hz || got.is_nan() && hz.is_nan()),
+            "{body}: {:?}",
+            error.kind()
+        );
     }
 }
 
@@ -1103,10 +1116,15 @@ fn notes_above_nyquist_warn_with_their_range() {
     // equal temperament reaches 12.5 kHz at note 127, over 8 kHz's Nyquist
     let scene = with_tuning("synth.tuning.equal({})", 16000).unwrap();
     assert!(!scene.clean());
-    let message = scene.tuning_diagnostics[0].to_string();
-    assert!(
-        message.contains("notes from 120 to 127 are above Nyquist (8000 Hz at 16000 Hz)"),
-        "{message}"
+    assert_eq!(
+        scene.tuning_diagnostics[0].kind,
+        DiagnosticKind::AboveNyquist {
+            first: 120,
+            last: 127,
+            count: 8,
+            nyquist: 8000.0,
+            sample_rate: 16000,
+        }
     );
 }
 
@@ -1117,10 +1135,18 @@ fn a_single_note_above_nyquist_is_named_alone() {
         48000,
     )
     .unwrap();
-    let message = scene.tuning_diagnostics[0].to_string();
     assert!(
-        message.contains("tuning: note 0 is above Nyquist"),
-        "{message}"
+        matches!(
+            scene.tuning_diagnostics[0].kind,
+            DiagnosticKind::AboveNyquist {
+                first: 0,
+                last: 0,
+                count: 1,
+                ..
+            }
+        ),
+        "{}",
+        scene.tuning_diagnostics[0]
     );
 }
 
@@ -1229,7 +1255,18 @@ fn cutoff_above_ceiling_warns() {
     let scene = with_filter("filter.lowpass({ cutoff = 30000 })").unwrap();
     let warnings = &scene.filter_report.as_ref().unwrap().diagnostics;
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].message.contains("23520"), "{}", warnings[0]);
+    assert!(
+        matches!(
+            warnings[0].kind,
+            DiagnosticKind::CutoffAbove {
+                cutoff: 30000.0,
+                ceiling,
+                sample_rate: 48000,
+            } if ceiling.round() == 23520.0
+        ),
+        "{:?}",
+        warnings[0]
+    );
     assert!(!scene.clean());
 }
 
@@ -1432,7 +1469,10 @@ fn a_default_uses_its_stock_file_when_present() {
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
     );
     let error = loaded.err().expect("the edited file runs");
-    assert!(error.to_string().contains("edited square"), "{error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { message, .. } if message == "edited square"),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -1499,9 +1539,12 @@ fn an_unknown_name_lists_the_files_there_are() {
         &home,
         "local bas = synth.instrument.bas\nreturn synth.scene({})",
     );
-    assert_eq!(
-        error.kind().to_string(),
-        "no instrument 'bas' in instruments/; have bass, lead, morph, sweep"
+    assert!(
+        matches!(error.kind(), ErrorKind::NoFile { kind, name, folder, have, stock: None }
+            if kind == "instrument" && name == "bas" && folder == "instruments"
+                && *have == ["bass", "lead", "morph", "sweep"]),
+        "{:?}",
+        error.kind()
     );
     assert_eq!(error.kind().help(), None, "not a stock file");
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
@@ -1513,9 +1556,11 @@ fn a_file_a_builder_hides_fails_naming_it() {
     home::ready(&home).unwrap();
     std::fs::write(home.join("tunings/equal.lua"), "return function() end").unwrap();
     let error = missing(&home, "return synth.scene({})");
-    assert_eq!(
-        error.kind().to_string(),
-        "tunings/equal.lua is never read: synth.tuning.equal is the builder's; rename the file"
+    assert!(
+        matches!(error.kind(), ErrorKind::ShadowedFile { file, value, name }
+            if file == "tunings/equal.lua" && value == "tuning" && name == "equal"),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -1529,13 +1574,12 @@ fn a_builder_is_callable_and_reads_its_folder() {
 fn a_deleted_stock_value_says_how_to_restore_it() {
     let home = home_without("missing-value", "waves/saw.lua");
     let error = missing(&home, "local saw = synth.wave.saw\nreturn synth.scene({})");
-    assert_eq!(
-        error.kind().to_string(),
-        "no wave 'saw' in waves/; have sine, square, triangle"
-    );
-    assert_eq!(
-        error.kind().help().as_deref(),
-        Some("it's a stock file; restore it: synth edit --restore waves/saw")
+    assert!(
+        matches!(error.kind(), ErrorKind::NoFile { kind, name, have, stock: Some(stock), .. }
+            if kind == "wave" && name == "saw" && *have == ["sine", "square", "triangle"]
+                && stock == "waves/saw.lua"),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -1548,9 +1592,11 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
     let error = load_source("return synth.instrument.bass", "test", 48000)
         .err()
         .expect("no bass in stock");
-    assert_eq!(
-        error.kind().to_string(),
-        "no instrument 'bass' in instruments/; have lead, morph, sweep"
+    assert!(
+        matches!(error.kind(), ErrorKind::NoFile { kind, name, have, .. }
+            if kind == "instrument" && name == "bass" && *have == ["lead", "morph", "sweep"]),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -1566,11 +1612,12 @@ fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
     let home = TempDir::new("missing-own");
     home::ready(&home).unwrap();
     let error = missing(&home, "return require(\"helpers.chords\")");
-    let message = format!("{error:#}");
     let looked = home.join("helpers").join("chords.lua");
     assert!(
-        message.contains(&format!("no file '{}'", looked.display())),
-        "{message}"
+        matches!(error.kind(), ErrorKind::NoModule { name, tried, .. }
+            if name == "helpers.chords" && tried.contains(&looked)),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -1578,15 +1625,15 @@ fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
 fn a_missing_module_lists_only_the_scene_folder() {
     let song = fixture("missing");
     let error = load(&song, 48000, None, warn()).err().expect("nowhere.lua");
-    let message = format!("{error:#}");
-    let looked = song.with_file_name("nowhere.lua");
-    assert!(
-        message.contains(&format!("no file '{}'", looked.display())),
-        "{message}"
-    );
     // neither the cwd nor the system's Lua folders are searched
-    assert!(!message.contains("'./nowhere.lua'"), "{message}");
-    assert!(!message.contains("/usr/"), "{message}");
+    let folder = song.parent().unwrap();
+    assert!(
+        matches!(error.kind(), ErrorKind::NoModule { tried, .. }
+            if tried.first() == Some(&song.with_file_name("nowhere.lua"))
+                && tried.iter().all(|path| path.starts_with(folder))),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]
@@ -1596,8 +1643,9 @@ fn a_module_name_cannot_leave_its_folder() {
             .err()
             .expect(name);
         assert!(
-            format!("{error:#}").contains("is not a module name"),
-            "{name}: {error:#}"
+            matches!(error.kind(), ErrorKind::ModuleName { name: got } if got == name),
+            "{name}: {:?}",
+            error.kind()
         );
     }
 }
@@ -1625,19 +1673,21 @@ pub(crate) fn case(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-/// A Debug form, `Name { a: 1, b: "x" }`, as its name and its top-level
-/// `field: value` entries.
-fn debug_parts(debug: &str) -> (&str, Vec<&str>) {
+/// A Debug form, `Name { a: 1, b: "x" }` or `Name(inner)`, as its name,
+/// whether it is a tuple, and its top-level entries.
+pub(crate) fn debug_parts(debug: &str) -> (&str, bool, Vec<&str>) {
     let end = debug
         .find(|c: char| !(c.is_alphanumeric() || c == '_'))
         .unwrap_or(debug.len());
     let (name, rest) = debug.split_at(end);
-    let Some(body) = rest
-        .trim()
-        .strip_prefix('{')
-        .and_then(|body| body.strip_suffix('}'))
-    else {
-        return (name, Vec::new());
+    let rest = rest.trim();
+    let (tuple, body) = match (rest.strip_prefix('{'), rest.strip_prefix('(')) {
+        (Some(body), _) => (false, body.strip_suffix('}')),
+        (_, Some(body)) => (true, body.strip_suffix(')')),
+        _ => (false, None),
+    };
+    let Some(body) = body else {
+        return (name, false, Vec::new());
     };
     let mut parts = Vec::new();
     let (mut depth, mut quote, mut escaped, mut start) = (0, None, false, 0);
@@ -1665,31 +1715,53 @@ fn debug_parts(debug: &str) -> (&str, Vec<&str>) {
     }
     parts.push(body[start..].trim());
     parts.retain(|part| !part.is_empty());
-    (name, parts)
+    (name, tuple, parts)
 }
 
-/// Whether `error` matches `pattern`, `ErrorKind::Variant { field: value, .. }`:
-/// each listed field equals that field's Debug text, and without `..` the
-/// listed fields are all of them.
-fn matches_variant(error: &ErrorKind, pattern: &str) -> bool {
-    let Some(pattern) = pattern.strip_prefix("ErrorKind::") else {
+/// Whether the Debug form `debug` matches `pattern`, a Debug form in
+/// which `..` stands for the entries it leaves out, at any depth.
+pub(crate) fn matches_debug(debug: &str, pattern: &str) -> bool {
+    if debug == pattern {
+        return true;
+    }
+    let (name, tuple, got) = debug_parts(debug);
+    let (want_name, want_tuple, mut wanted) = debug_parts(pattern);
+    if name != want_name || tuple != want_tuple || got.is_empty() {
         return false;
-    };
-    let debug = format!("{error:?}");
-    let (name, fields) = debug_parts(&debug);
-    let (want, mut wanted) = debug_parts(pattern);
+    }
     let open = wanted.contains(&"..");
-    wanted.retain(|field| *field != "..");
-    name == want
-        && wanted.iter().all(|field| fields.contains(field))
-        && (open || wanted.len() == fields.len())
+    wanted.retain(|entry| *entry != "..");
+    let value = |entry: &str| -> (String, String) {
+        match entry.split_once(": ") {
+            Some((key, value)) if !tuple => (key.to_string(), value.to_string()),
+            _ => (String::new(), entry.to_string()),
+        }
+    };
+    let found = |want: &&str| {
+        let (key, want) = value(want);
+        got.iter()
+            .map(|entry| value(entry))
+            .any(|(k, v)| k == key && matches_debug(&v, &want))
+    };
+    wanted.iter().all(found) && (open || wanted.len() == got.len())
+}
+
+/// The first line of a fixture's expectation, `<line> <pattern>`, where
+/// `<line>` is `-` when the place is not in the fixture itself.
+fn expectation(line: &str) -> Option<(&str, &str)> {
+    line.strip_prefix("-- expect: ")?.split_once(' ')
+}
+
+/// The line in `name` that `at` names, or `-`.
+fn line_in(name: &str, at: Option<&At>) -> String {
+    at.filter(|at| at.file == name)
+        .and_then(|at| at.line)
+        .map_or("-".to_string(), |line| line.to_string())
 }
 
 /// Every scene in `tests/lua/reject/` fails to load with the error on its
-/// first line, `-- expect: …`, where `{file}` stands for the file's name.
-/// A second line, `-- expect-variant: ErrorKind::Variant { field: value, .. }`,
-/// also matches the error's kind, field by field in Debug
-/// form; see [`matches_variant`]. Each file is loaded under its bare name, so an
+/// first line, `-- expect: <line> ErrorKind::Variant { field: value, .. }`;
+/// see [`matches_debug`]. Each file is loaded under its bare name, so an
 /// expected error never holds a path that differs between machines.
 #[test]
 fn every_rejected_scene_fails_with_its_expected_error() {
@@ -1697,37 +1769,24 @@ fn every_rejected_scene_fails_with_its_expected_error() {
     for path in &lua_files("reject") {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let source = std::fs::read_to_string(path).unwrap();
-        let mut lines = source.lines();
-        let Some(expected) = lines
-            .next()
-            .and_then(|line| line.strip_prefix("-- expect: "))
-        else {
+        let Some((line, want)) = source.lines().next().and_then(expectation) else {
             failures.push(format!("{name}: the first line must be `-- expect: …`"));
             continue;
         };
-        let expected = expected.replace("{file}", &name);
-        let want = lines
-            .next()
-            .and_then(|line| line.strip_prefix("-- expect-variant: "));
         let error = match load_source(&source, &name, 48000) {
             Ok(_) => {
-                failures.push(format!("{name}: loaded, expected `{expected}`"));
+                failures.push(format!("{name}: loaded, expected {want}"));
                 continue;
             }
             Err(error) => error,
         };
-        // sources follow, as the binary prints them
-        let message = format!("{:#}", anyhow::Error::new(error.clone()));
-        if !message.contains(&expected) {
-            failures.push(format!("{name}: expected `{expected}`\n    got {message}"));
-        }
-        if let Some(want) = want {
-            if !matches_variant(error.kind(), want) {
-                let got = error.kind();
-                failures.push(format!(
-                    "{name}: expected {want}\n    got ErrorKind::{got:?}"
-                ));
-            }
+        let got = format!("{:?}", error.kind());
+        let at = line_in(&name, error.at());
+        let want = want.strip_prefix("ErrorKind::").unwrap_or(want);
+        if at != line || !matches_debug(&got, want) {
+            failures.push(format!(
+                "{name}: expected {line} {want}\n    got {at} {got}"
+            ));
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
@@ -1747,19 +1806,15 @@ fn severities_map_to_the_first_otel_number_of_their_range() {
 }
 
 /// Every scene in `tests/lua/warn/` loads with exactly the diagnostics its
-/// first lines list, one `-- expect: <kind> <line> <message>` each. `<line>`
-/// is `-` for a diagnostic with no line, and `\t` in a message is a tab.
+/// first lines list, one `-- expect: <line> Variant { field: value, .. }`
+/// each, matched as [`matches_debug`] matches.
 #[test]
 fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
     let mut failures = Vec::new();
     for path in &lua_files("warn") {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let source = std::fs::read_to_string(path).unwrap();
-        let mut expected: Vec<String> = source
-            .lines()
-            .map_while(|line| line.strip_prefix("-- expect: "))
-            .map(|line| line.replace("\\t", "\t"))
-            .collect();
+        let expected: Vec<(&str, &str)> = source.lines().map_while(expectation).collect();
         if expected.is_empty() {
             failures.push(format!("{name}: the first line must be `-- expect: …`"));
             continue;
@@ -1767,7 +1822,7 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
         let scene = match load_source(&source, &name, 48000) {
             Ok(scene) => scene,
             Err(error) => {
-                failures.push(format!("{name}: did not load: {error:#}"));
+                failures.push(format!("{name}: did not load: {error:?}"));
                 continue;
             }
         };
@@ -1787,25 +1842,27 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
             .chain(&scene.logged)
             .chain(&scene.diagnostics)
             .collect();
-        let prefix = format!("{name}:");
-        let mut got: Vec<String> = found
+        let mut got: Vec<(String, String)> = found
             .iter()
             .map(|d| {
-                let line =
-                    d.at.as_deref()
-                        .and_then(|at| at.strip_prefix(&prefix))
-                        .unwrap_or("-");
-                format!(
-                    "{} {line} {}",
-                    format!("{:?}", d.kind).to_lowercase(),
-                    d.text()
-                )
+                let at = d.at.as_deref().map(At::parse);
+                (line_in(&name, at.as_ref()), format!("{:?}", d.kind))
             })
             .collect();
-        expected.sort();
-        got.sort();
-        if got != expected {
-            failures.push(format!("{name}: expected {expected:#?}\n    got {got:#?}"));
+        let mut missing = Vec::new();
+        for (line, want) in &expected {
+            match got
+                .iter()
+                .position(|(at, kind)| at == line && matches_debug(kind, want))
+            {
+                Some(i) => drop(got.remove(i)),
+                None => missing.push(format!("{line} {want}")),
+            }
+        }
+        if !missing.is_empty() || !got.is_empty() {
+            failures.push(format!(
+                "{name}: missing {missing:#?}\n    unexpected {got:#?}"
+            ));
         }
         let warned = found
             .iter()
@@ -1943,18 +2000,18 @@ fn one_waveform_warns_that_slopes_and_position_do_nothing() {
     let wave = &scene.timeline.instruments[0].wave();
     assert_eq!(wave.frame_count(), 1);
     assert_eq!(wave.blend(), (0, 0, 0.0));
-    let unused: Vec<&str> = scene.reports[0]
+    let unused: Vec<&DiagnosticKind> = scene.reports[0]
         .1
         .diagnostics
         .iter()
-        .filter(|d| d.kind == crate::spec::DiagnosticKind::Unused)
-        .map(|d| d.message.as_str())
+        .map(|d| &d.kind)
+        .filter(|kind| matches!(kind, DiagnosticKind::OneWaveform { .. }))
         .collect();
     assert_eq!(
         unused,
         [
-            "osc has one waveform, so `slopes` does nothing",
-            "osc has one waveform, so `position` does nothing",
+            &DiagnosticKind::OneWaveform { field: "slopes" },
+            &DiagnosticKind::OneWaveform { field: "position" },
         ]
     );
 }
@@ -1986,11 +2043,10 @@ fn one_waveform_bakes_no_lfo_and_warns_about_position_mod() {
     )
     .unwrap();
     assert!(scene.timeline.instruments[0].wave().position_mod.is_none());
-    assert!(scene.reports[0]
-        .1
-        .diagnostics
-        .iter()
-        .any(|d| d.message == "osc has one waveform, so `position_mod` does nothing"));
+    assert!(scene.reports[0].1.diagnostics.iter().any(|d| d.kind
+        == DiagnosticKind::OneWaveform {
+            field: "position_mod"
+        }));
 }
 
 #[test]
@@ -2097,11 +2153,10 @@ fn load_rejects_a_binary_chunk() {
     let load: mlua::Function = sandbox::environment(&lua).unwrap().get("load").unwrap();
     let (chunk, message): (mlua::Value, Option<String>) =
         load.call(lua.create_string(&compiled).unwrap()).unwrap();
-    assert!(chunk.is_nil());
-    assert!(
-        message.as_deref().is_some_and(|m| m.contains("binary")),
-        "{message:?}"
-    );
+    assert!(chunk.is_nil() && message.is_some());
+    // the same chunk as text loads, so only the binary form is refused
+    let text: mlua::Value = load.call(case("load_rejects_a_binary_chunk")).unwrap();
+    assert!(text.is_function());
 }
 
 #[test]
@@ -2115,14 +2170,10 @@ fn the_language_is_never_read_from_the_home_folder() {
     let error = load(&fixture("no_home_require"), 48000, Some(&custom), warn())
         .err()
         .expect("synth/extra.lua is not a module");
-    let message = format!("{error:#}");
     assert!(
-        message.contains("synth has no module 'synth.extra'"),
-        "{message}"
-    );
-    assert!(
-        !message.contains(&custom.display().to_string()),
-        "{message}"
+        matches!(error.kind(), ErrorKind::NoBuiltIn { name } if name == "synth.extra"),
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -2130,19 +2181,12 @@ fn the_language_is_never_read_from_the_home_folder() {
 fn a_scene_error_names_its_file_without_internal_frames() {
     let source = case("a_scene_error_names_its_file_without_internal_frames");
     let error = load_source(&source, "e.lua", 48000).err().expect("error()");
-    let message = format!("{error:#}");
-    assert!(
-        message.contains("e.lua:2: no tuning for this key"),
-        "{message}"
-    );
-    assert!(!message.contains("[string"), "{message}");
-    assert!(!message.contains("[C]"), "{message}");
     // its only frame is the line it names, so no traceback is kept
-    assert!(!message.contains("stack traceback"), "{message}");
     assert!(
         matches!(error.kind(), ErrorKind::Runtime { message, traceback }
             if message == "no tuning for this key" && traceback.is_empty()),
-        "{message}"
+        "{:?}",
+        error.kind()
     );
     let at = error.at().expect("placed");
     assert_eq!((at.file.as_str(), at.line), ("e.lua", Some(2)));
@@ -2177,11 +2221,10 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
     )
     .err()
     .expect("offest");
-    let message = format!("{error:#}");
-    assert!(!message.contains("stack traceback"), "{message}");
     assert!(
         matches!(error.kind(), ErrorKind::Runtime { traceback, .. } if traceback.is_empty()),
-        "{message}"
+        "{:?}",
+        error.kind()
     );
 }
 
@@ -2191,7 +2234,9 @@ fn a_traceback_of_only_internal_frames_is_dropped() {
         "boom\nstack traceback:\n\t[C]: in ?\n\t[string \"synth.osc\"]:9: in function 'osc'"
             .to_string(),
     );
-    assert_eq!(error::trimmed(error).to_string(), "runtime error: boom");
+    assert!(
+        matches!(error::trimmed(error), mlua::Error::RuntimeError(message) if message == "boom")
+    );
 }
 
 #[test]
@@ -2199,10 +2244,15 @@ fn a_required_module_is_named_by_its_path() {
     let error = load(&fixture("bad_module"), 48000, None, warn())
         .err()
         .expect("inner");
-    let message = format!("{error:#}");
     // Lua cuts a long path to `...tail`, so only the file name is fixed
-    assert!(message.contains("bad.lua:1: inner"), "{message}");
-    assert!(!message.contains("[string"), "{message}");
+    let at = error.at().expect("placed");
+    assert!(at.file.ends_with("bad.lua"), "{at}");
+    assert_eq!(at.line, Some(1));
+    assert!(
+        matches!(error.kind(), ErrorKind::Runtime { message, .. } if message == "inner"),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]
@@ -2251,13 +2301,22 @@ fn a_log_field_json_cannot_hold_is_named() {
 }
 
 /// What the scene warned about keys bound twice.
-fn bound_twice(scene: &Scene) -> Vec<String> {
+fn bound_twice(scene: &Scene) -> Vec<&DiagnosticKind> {
     scene
         .diagnostics
         .iter()
-        .map(|d| d.text().to_string())
-        .filter(|text| text.contains(" here, so "))
+        .map(|d| &d.kind)
+        .filter(|kind| matches!(kind, DiagnosticKind::KeyTaken { .. }))
         .collect()
+}
+
+fn taken(key: &str, written: &'static str, default: &'static str, left: &[&str]) -> DiagnosticKind {
+    DiagnosticKind::KeyTaken {
+        key: key.to_string(),
+        written,
+        default,
+        left: left.iter().map(|key| key.to_string()).collect(),
+    }
 }
 
 #[test]
@@ -2265,7 +2324,7 @@ fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
     let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
-        ["keyboard: pageup is octave_up here, so page_up has no key"]
+        [&taken("pageup", "octave_up", "page_up", &[])]
     );
     assert_eq!(scene.keymap.octave_up, [Key::PageUp]);
     assert!(scene.keymap.page_up.is_empty());
@@ -2276,7 +2335,7 @@ fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
     let scene = with_keyboard(r#"synth.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
-        ["keyboard: ctrl-d is scope here, so quit_now keeps ctrl-c"]
+        [&taken("ctrl-d", "scope", "quit_now", &["ctrl-c"])]
     );
     assert_eq!(scene.keymap.quit_now, [Key::Ctrl('c')]);
 }
@@ -2288,16 +2347,18 @@ fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
     ) else {
         panic!("loaded");
     };
-    assert_eq!(
-        error.to_string(),
-        "keyboard.stop and keyboard.scope both bind enter"
+    assert!(
+        matches!(error.kind(), ErrorKind::KeyBoundTwice { key, first: "stop", second: "scope" }
+            if key == "enter"),
+        "{:?}",
+        error.kind()
     );
 }
 
 #[test]
 fn the_defaults_bind_no_key_twice() {
     let scene = with_keyboard("synth.input.keyboard()").unwrap();
-    assert_eq!(bound_twice(&scene), Vec::<String>::new());
+    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
     let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "]" } })"#).unwrap();
-    assert_eq!(bound_twice(&scene), Vec::<String>::new());
+    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
 }

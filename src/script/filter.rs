@@ -10,6 +10,7 @@ use crate::spec::{
 };
 
 use super::bake::{expect_only, lfo_clamped, spec_entry, spec_error, spec_table, FrequencyLfoSpec};
+use super::SpecProblem;
 use super::{field, Error};
 
 const WHAT: &str = "filter";
@@ -43,20 +44,19 @@ impl FilterSpec {
     fn report(&self, sample_rate: u32) -> FilterReport {
         let ceiling = f64::from(MAX_CUTOFF) * f64::from(sample_rate);
         let floor = f64::from(MIN_CUTOFF);
-        let range = |message: String| Diagnostic::new(DiagnosticKind::Range, message);
-        let mut diagnostics = Vec::new();
-        if self.cutoff > ceiling {
-            diagnostics.push(range(format!(
-                "cutoff {} Hz is above the {ceiling:.0} Hz ceiling at {sample_rate} Hz \
-                 and plays as {ceiling:.0} Hz",
-                self.cutoff
-            )));
-        } else if self.cutoff < floor {
-            diagnostics.push(range(format!(
-                "cutoff {} Hz is below the {floor} Hz floor and plays as {floor} Hz",
-                self.cutoff
-            )));
-        }
+        let cutoff = self.cutoff;
+        let found = if cutoff > ceiling {
+            Some(DiagnosticKind::CutoffAbove {
+                cutoff,
+                ceiling,
+                sample_rate,
+            })
+        } else if cutoff < floor {
+            Some(DiagnosticKind::CutoffBelow { cutoff, floor })
+        } else {
+            None
+        };
+        let diagnostics = found.into_iter().map(Diagnostic::new).collect();
         FilterReport {
             kind: self.name,
             cutoff: self.cutoff,
@@ -80,9 +80,9 @@ impl mlua::FromLua for FilterSpec {
             "low_shelf" => (Kind::LowShelf, "low_shelf", false, true),
             "high_shelf" => (Kind::HighShelf, "high_shelf", false, true),
             other => {
-                return Err(invalid(format!(
-                    "unknown kind `{other}`; build it with synth.filter"
-                )))
+                return Err(invalid(SpecProblem::FilterKind {
+                    kind: other.to_string(),
+                }))
             }
         };
 
@@ -97,15 +97,13 @@ impl mlua::FromLua for FilterSpec {
 
         let cutoff: f64 = spec_entry(&table, WHAT, field::CUTOFF, "number")?;
         if !(cutoff > 0.0 && cutoff.is_finite()) {
-            return Err(invalid(format!(
-                "`cutoff` must be positive Hz, got {cutoff}"
-            )));
+            return Err(invalid(SpecProblem::Cutoff { hz: cutoff }));
         }
 
         let resonance = if has_resonance {
             let r: f64 = spec_entry(&table, WHAT, field::RESONANCE, "number")?;
             if !(0.0..=1.0).contains(&r) {
-                return Err(invalid(format!("`resonance` must be 0 to 1, got {r}")));
+                return Err(invalid(SpecProblem::Resonance { value: r }));
             }
             Some(r)
         } else {
@@ -122,7 +120,7 @@ impl mlua::FromLua for FilterSpec {
         let gain = if has_gain {
             let db: f64 = spec_entry(&table, WHAT, field::GAIN, "number")?;
             if !db.is_finite() {
-                return Err(invalid(format!("`gain` must be finite dB, got {db}")));
+                return Err(invalid(SpecProblem::Gain { db }));
             }
             Some(db)
         } else {
@@ -151,6 +149,6 @@ impl mlua::FromLua for FilterSpec {
     }
 }
 
-fn invalid(message: String) -> mlua::Error {
-    spec_error("table", WHAT, message)
+fn invalid(problem: SpecProblem) -> mlua::Error {
+    spec_error("table", WHAT, problem)
 }

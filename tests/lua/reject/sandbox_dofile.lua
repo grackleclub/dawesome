@@ -1,2 +1,2 @@
--- expect: {file}:2: undefined variable 'dofile'
+-- expect: 2 ErrorKind::Runtime { message: "undefined variable 'dofile'", traceback: [] }
 return { dofile("/etc/passwd") }

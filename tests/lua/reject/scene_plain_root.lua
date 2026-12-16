@@ -1,3 +1,3 @@
--- expect: a file must return synth.scene({…}), got a plain table
+-- expect: - ErrorKind::RootPlainTable
 -- a file returns a constructed scene, not a plain table
 return {}

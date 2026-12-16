@@ -11,8 +11,10 @@ fn print_and_every_log_level_are_diagnostics() {
     let scene = synth::script::load(path, 48000, None, usize::MAX).unwrap();
     let logged =
         |severity, line: u32, message: &str, fields: Vec<(&str, serde_json::Value)>| Diagnostic {
-            kind: DiagnosticKind::Log(severity),
-            message: message.to_string(),
+            kind: DiagnosticKind::Log {
+                severity,
+                message: message.to_string(),
+            },
             at: Some(format!("{}:{line}", path.display())),
             fields: fields
                 .into_iter()

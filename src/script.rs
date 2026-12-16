@@ -29,7 +29,7 @@ pub use config::{
     rebuild as config_rebuild, report_path, settings_path, template as config_template, Luarc,
     SETTINGS,
 };
-pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
+pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
 use feed::Played;
 use keymap::keymap;
 
@@ -95,23 +95,21 @@ fn lua_register(
     let folders = folders::table(lua, home.clone())?;
 
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
+        let raise = |lua: &mlua::Lua, kind: ErrorKind| {
+            mlua::Error::external(Error::from(kind).made_at(user_site(lua).as_deref()))
+        };
         let Some(relative) = module_path(&name) else {
-            return Ok(mlua::Value::String(lua.create_string(format!(
-                "\n\t'{name}' is not a module name: use letters, digits, `_` and `-`, \
-                 separated by dots"
-            ))?));
+            return Err(raise(lua, ErrorKind::ModuleName { name }));
         };
         if name == module::ROOT || name.starts_with("synth.") {
-            return Ok(match MODULES.iter().find(|(module, _)| *module == name) {
-                Some((module, src)) => {
-                    mlua::Value::Function(lua.load(*src).set_name(*module).into_function()?)
-                }
-                None => mlua::Value::String(
-                    lua.create_string(format!("\n\tsynth has no module '{name}'"))?,
-                ),
-            });
+            return match MODULES.iter().find(|(module, _)| *module == name) {
+                Some((module, src)) => Ok(mlua::Value::Function(
+                    lua.load(*src).set_name(*module).into_function()?,
+                )),
+                None => Err(raise(lua, ErrorKind::NoBuiltIn { name })),
+            };
         }
-        let mut tried = String::new();
+        let mut tried = Vec::new();
         let mut found = match &dir {
             Some(dir) => find(dir, &relative, &mut tried)?,
             None => None,
@@ -154,9 +152,23 @@ fn lua_register(
                     source.to_string(),
                 )?));
             }
-            tried.push_str(&format!("\n\tno stock file '{file}'"));
+            return Err(raise(
+                lua,
+                ErrorKind::NoModule {
+                    name,
+                    tried,
+                    stock: Some(file),
+                },
+            ));
         }
-        Ok(mlua::Value::String(lua.create_string(tried)?))
+        Err(raise(
+            lua,
+            ErrorKind::NoModule {
+                name,
+                tried,
+                stock: None,
+            },
+        ))
     })?;
     lua.set_named_registry_value(LOADING, lua.create_table()?)?;
     // LuaJIT is Lua 5.1, where the searchers are `package.loaders`
@@ -553,21 +565,20 @@ pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<
 fn find(
     root: &std::path::Path,
     relative: &std::path::Path,
-    tried: &mut String,
+    tried: &mut Vec<std::path::PathBuf>,
 ) -> mlua::Result<Option<(std::path::PathBuf, String)>> {
     let file = root.join(relative).with_extension("lua");
     let init = root.join(relative).join("init.lua");
     for path in [file, init] {
         match std::fs::read_to_string(&path) {
             Ok(source) => return Ok(Some((path, source))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                tried.push_str(&format!("\n\tno file '{}'", path.display()));
-            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => tried.push(path),
             Err(error) => {
-                return Err(mlua::Error::external(format!(
-                    "reading {}: {error}",
-                    path.display()
-                )))
+                return Err(mlua::Error::external(Error::from(ErrorKind::Io {
+                    action: "reading",
+                    path,
+                    source: std::sync::Arc::new(error),
+                })))
             }
         }
     }
@@ -720,35 +731,28 @@ fn scene(
     let mut diagnostics = warnings;
     // bakes what `input` is connected to, once each, and warns when that
     // is nothing
-    let mut connect = |input: &mlua::Table, unconnected: &str| -> Result<Vec<usize>, Error> {
-        let targets = structure::connected(input)?;
-        if targets.is_empty() {
-            let mut warning = Diagnostic::new(DiagnosticKind::Build, unconnected);
-            warning.at = structure::made_at(input)?;
-            diagnostics.push(warning);
-        }
-        let mut instruments = Vec::new();
-        for target in targets {
-            let index = played.instrument(lua, target, sample_rate)?;
-            if !instruments.contains(&index) {
-                instruments.push(index);
+    let mut connect =
+        |input: &mlua::Table, unconnected: DiagnosticKind| -> Result<Vec<usize>, Error> {
+            let targets = structure::connected(input)?;
+            if targets.is_empty() {
+                let mut warning = Diagnostic::new(unconnected);
+                warning.at = structure::made_at(input)?;
+                diagnostics.push(warning);
             }
-        }
-        Ok(instruments)
-    };
+            let mut instruments = Vec::new();
+            for target in targets {
+                let index = played.instrument(lua, target, sample_rate)?;
+                if !instruments.contains(&index) {
+                    instruments.push(index);
+                }
+            }
+            Ok(instruments)
+        };
     if let Some(keyboard) = &keyboard {
-        keymap.instruments = connect(
-            keyboard,
-            "keyboard is connected to nothing, so its keys play no notes; \
-             route them with keys:connect(instrument)",
-        )?;
+        keymap.instruments = connect(keyboard, DiagnosticKind::KeyboardUnconnected)?;
     }
     for (input, table) in midi.iter_mut().zip(&midis) {
-        input.instruments = connect(
-            table,
-            "midi is connected to nothing, so its notes play nothing; \
-             route them with pads:connect(instrument)",
-        )?;
+        input.instruments = connect(table, DiagnosticKind::MidiUnconnected)?;
     }
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
@@ -824,15 +828,13 @@ fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnost
         .filter(|&note| freqs[note as usize] > nyquist)
         .collect();
     if let (Some(first), Some(last)) = (over.first(), over.last()) {
-        let notes = if first == last {
-            format!("note {first} is")
-        } else {
-            format!("{} notes from {first} to {last} are", over.len())
-        };
-        diagnostics.push(Diagnostic::new(
-            DiagnosticKind::Range,
-            format!("tuning: {notes} above Nyquist ({nyquist} Hz at {sample_rate} Hz) and fold to lower pitches"),
-        ));
+        diagnostics.push(Diagnostic::new(DiagnosticKind::AboveNyquist {
+            first: *first,
+            last: *last,
+            count: over.len(),
+            nyquist,
+            sample_rate,
+        }));
     }
     Ok((Freqs::new(freqs)?, diagnostics))
 }

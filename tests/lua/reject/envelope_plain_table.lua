@@ -1,4 +1,4 @@
--- expect: envelope: expected an envelope, got a plain table; build it with synth.envelope({…})
+-- expect: - ErrorKind::PlainTable { expected: "envelope" }
 local a = synth.instrument({
 	envelope = { attack = 5 },
 })

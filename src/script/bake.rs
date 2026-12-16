@@ -5,7 +5,7 @@ use tracing::{debug_span, instrument};
 use crate::spec::{Diagnostic, DiagnosticKind, Instrument, Lfo, Report, Segment, Unit, Wavetable};
 
 use super::error::PathSegment;
-use super::{field, schema, structure, Error, ErrorKind};
+use super::{field, schema, structure, Error, ErrorKind, SpecProblem};
 
 // points per waveform cycle: enough that every note above 23.4 Hz
 // advances at least one entry per sample, small enough that 8 KB
@@ -146,17 +146,16 @@ impl mlua::FromLua for OscSpec {
         let waveforms: Vec<mlua::Function> =
             spec_entry(&table, what, field::WAVEFORMS, "list of waveforms")?;
         if waveforms.is_empty() {
-            return Err(spec_error(
-                "table",
-                what,
-                "`waveforms` is empty; give at least one".into(),
-            ));
+            return Err(spec_error("table", what, SpecProblem::NoWaveforms));
         }
         if waveforms.len() > MAX_WAVES {
             return Err(spec_error(
                 "table",
                 what,
-                format!("`waveforms` holds {}; at most {MAX_WAVES}", waveforms.len()),
+                SpecProblem::TooManyWaveforms {
+                    count: waveforms.len(),
+                    most: MAX_WAVES,
+                },
             ));
         }
         Ok(Self {
@@ -188,22 +187,18 @@ impl mlua::FromLua for EnvelopeSpec {
     }
 }
 
-pub(super) fn spec_error(from: &'static str, what: &str, message: String) -> mlua::Error {
-    mlua::Error::FromLuaConversionError {
+pub(super) fn spec_error(from: &'static str, what: &str, problem: SpecProblem) -> mlua::Error {
+    mlua::Error::external(Error::from(ErrorKind::Spec {
         from,
         to: what.to_string(),
-        message: Some(message),
-    }
+        problem,
+    }))
 }
 
 pub(super) fn spec_table(value: mlua::Value, what: &str) -> mlua::Result<mlua::Table> {
     match value {
         mlua::Value::Table(table) => Ok(table),
-        other => Err(spec_error(
-            other.type_name(),
-            what,
-            "expected a table".into(),
-        )),
+        other => Err(spec_error(other.type_name(), what, SpecProblem::NotATable)),
     }
 }
 
@@ -212,20 +207,27 @@ pub(super) fn spec_entry<T: mlua::FromLua>(
     table: &mlua::Table,
     what: &str,
     name: &str,
-    kind: &str,
+    kind: &'static str,
 ) -> mlua::Result<T> {
     table.get(name).map_err(|_| {
         spec_error(
             "table",
             what,
-            format!("`{name}` is missing or not a {kind}"),
+            SpecProblem::Entry {
+                field: name.to_string(),
+                expected: kind,
+            },
         )
     })
 }
 
 // Lua constructors pass unknown fields through rather than discarding them,
 // so a misspelling arrives here and gets named instead of taking a default.
-pub(super) fn expect_only(table: &mlua::Table, what: &str, allowed: &[&str]) -> mlua::Result<()> {
+pub(super) fn expect_only(
+    table: &mlua::Table,
+    what: &str,
+    allowed: &[&'static str],
+) -> mlua::Result<()> {
     for pair in table.pairs::<mlua::Value, mlua::Value>() {
         let (key, _) = pair?;
         // non-string keys are array indices, which these tables never use
@@ -234,10 +236,10 @@ pub(super) fn expect_only(table: &mlua::Table, what: &str, allowed: &[&str]) -> 
                 return Err(spec_error(
                     "table",
                     what,
-                    format!(
-                        "unknown field `{name}`; expected one of {}",
-                        allowed.join(", ")
-                    ),
+                    SpecProblem::UnknownField {
+                        field: name.to_string(),
+                        expected: allowed.to_vec(),
+                    },
                 ));
             }
         }
@@ -367,23 +369,21 @@ pub(super) fn bake_instrument(
         report.diagnostics.extend(lfo_clamped(count));
     }
     for name in unused {
-        report.diagnostics.push(Diagnostic::new(
-            DiagnosticKind::Unused,
-            format!("osc has one waveform, so `{name}` does nothing"),
-        ));
+        report
+            .diagnostics
+            .push(Diagnostic::new(DiagnosticKind::OneWaveform { field: name }));
     }
     for (k, (_, count)) in slopes
         .iter()
         .enumerate()
         .filter(|(_, (_, count))| *count > 0)
     {
-        report.diagnostics.push(Diagnostic::new(
-            DiagnosticKind::Range,
-            format!(
-                "osc slopes[{}] left 0..1 at {count} points and was clamped",
-                k + 1
-            ),
-        ));
+        report
+            .diagnostics
+            .push(Diagnostic::new(DiagnosticKind::SlopeClamped {
+                index: k + 1,
+                points: *count,
+            }));
     }
     // each frame on its own, so every wave starts from rest and rising
     for k in 0..instrument.wave().frame_count() {
@@ -425,12 +425,7 @@ fn bake_lfo(wave: &mlua::Function, rate: f64, depth: f64) -> Result<(Lfo, usize)
 
 /// The warning for an LFO wave that left -1..1, if `count` points did.
 pub(super) fn lfo_clamped(count: usize) -> Option<Diagnostic> {
-    (count > 0).then(|| {
-        Diagnostic::new(
-            DiagnosticKind::Range,
-            format!("lfo wave exceeded -1.0..1.0 at {count} points and was flattened"),
-        )
-    })
+    (count > 0).then(|| Diagnostic::new(DiagnosticKind::LfoClamped { points: count }))
 }
 
 // A transition's slope, sampled like an envelope curve: the same points
@@ -498,11 +493,10 @@ pub(super) fn inspect(
     instrument: &Instrument,
     sample_rate: u32,
     clamped: &[usize],
-    curves: &[(&str, usize)],
+    curves: &[(&'static str, usize)],
 ) -> Report {
     let rate = f64::from(sample_rate);
     let count = instrument.wave().frame_count();
-    let shape = |message: String| Diagnostic::new(DiagnosticKind::Shape, message);
     let mut diagnostics = Vec::new();
     // the report's numbers describe the first wave; warnings cover every one
     let mut first = (0.0, 0.0, 0.0);
@@ -521,44 +515,36 @@ pub(super) fn inspect(
         if k == 0 {
             first = (peak, dc, seam);
         }
-        let named = |message: String| match count {
-            1 => shape(message),
-            _ => shape(format!("waves[{}]: {message}", k + 1)),
-        };
+        let index = (count > 1).then_some(k + 1);
         let clamped = clamped.get(k).copied().unwrap_or(0);
 
         if clamped > 0 {
-            diagnostics.push(named(format!(
-                "waveform exceeded -1.0..1.0 at {clamped} points and was flattened"
-            )));
+            diagnostics.push(DiagnosticKind::WaveClamped {
+                wave: index,
+                points: clamped,
+            });
         }
         if seam > expected_step * 4.0 && seam > steepest {
-            diagnostics.push(named(format!(
-                "waveform does not wrap smoothly (seam {seam:.4}); expect a buzz"
-            )));
+            diagnostics.push(DiagnosticKind::Seam { wave: index, seam });
         }
         if dc.abs() > 0.01 {
-            diagnostics.push(named(format!("waveform has a DC offset of {dc:.4}")));
+            diagnostics.push(DiagnosticKind::DcOffset { wave: index, dc });
         }
         if rising_zero(wave).is_none() {
-            diagnostics.push(named(
-                "waveform never rises through 0, so notes start at phase 0 as written".to_string(),
-            ));
+            diagnostics.push(DiagnosticKind::NoRisingZero { wave: index });
         }
         if peak < 0.5 {
-            diagnostics.push(named(format!("waveform peaks at only {peak:.3}")));
+            diagnostics.push(DiagnosticKind::LowPeak { wave: index, peak });
         }
     }
     for (name, count) in curves.iter().filter(|(_, count)| *count > 0) {
-        diagnostics.push(Diagnostic::new(
-            DiagnosticKind::Range,
-            format!("envelope.{name} left 0..1 at {count} points and was clamped"),
-        ));
+        diagnostics.push(DiagnosticKind::CurveClamped {
+            field: name,
+            points: *count,
+        });
     }
     if instrument.release().samples(rate) == 0 {
-        diagnostics.push(shape(
-            "release = 0 cuts the note mid-cycle and will click".to_string(),
-        ));
+        diagnostics.push(DiagnosticKind::ReleaseZero);
     }
 
     let (peak, dc, seam) = first;
@@ -572,6 +558,6 @@ pub(super) fn inspect(
         decay: instrument.decay().samples(rate),
         release: instrument.release().samples(rate),
         sustain_level: instrument.sustain_level(),
-        diagnostics,
+        diagnostics: diagnostics.into_iter().map(Diagnostic::new).collect(),
     }
 }

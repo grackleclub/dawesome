@@ -1,4 +1,4 @@
--- expect: osc slopes[1] returned a function, not a number
+-- expect: 2 ErrorKind::SlopeUncalled { index: 1 }
 local a = synth.instrument({
 	oscillator = synth.osc({
 		waveforms = { synth.wave.sine, synth.wave.saw },

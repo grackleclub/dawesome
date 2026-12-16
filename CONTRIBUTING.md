@@ -37,6 +37,12 @@ Everything (local, E2E, etc.):
 mise tests
 ```
 
+Tests compare variants and their values, never message or error text. A diagnostic or error's wording lives only in its `Display`.
+
+```rust
+assert_eq!(report.diagnostics[0].kind, DiagnosticKind::ReleaseZero);
+```
+
 ### lint
 ```sh
 mise lint

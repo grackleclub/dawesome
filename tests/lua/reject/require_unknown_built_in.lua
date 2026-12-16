@@ -1,2 +1,2 @@
--- expect: module 'synth.nope' not found
+-- expect: - ErrorKind::NoBuiltIn { name: "synth.nope" }
 return require("synth.nope")

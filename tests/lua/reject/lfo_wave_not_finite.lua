@@ -1,4 +1,4 @@
--- expect: lfo wave is NaN at phase 0; must be finite, -1 to 1
+-- expect: 2 ErrorKind::Instrument(Lfo { phase: 0.0, value: NaN })
 local a = synth.instrument({
 	oscillator = synth.osc({
 		waveforms = { synth.wave.sine, synth.wave.saw },
