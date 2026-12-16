@@ -156,12 +156,12 @@ enum Commands {
 #[derive(clap::Args)]
 struct LogArgs {
     /// keep reading as the logs grow
-    #[arg(long)]
-    tail: bool,
+    #[arg(short, long)]
+    follow: bool,
     /// start here, as 2026-12-15T10:00:00Z; default: the log's first event
     #[arg(long, value_name = "TIME", value_parser = time)]
     since: Option<i64>,
-    /// end here; default: the log's last event, or none with --tail
+    /// end here; default: the log's last event, or none with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
@@ -353,7 +353,7 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
 
 /// Writes the log as `synth log` reads it: to `report.jsonl` beside the
 /// log, printing its path, or to `args.out`, where `-` is stdout; with
-/// `--tail` and no `--out`, to stdout as each entry comes. JSON is one
+/// `--follow` and no `--out`, to stdout as each entry comes. JSON is one
 /// entry a line, TOML one `[[event]]` table each, and a terminal gets
 /// [`view::log::line`]s.
 fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
@@ -362,7 +362,7 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     let file = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
     let options = synth::log::read::Options {
-        tail: args.tail,
+        follow: args.follow,
         since: args.since,
         until: args.until,
         skip: synth::log::read::Skip {
@@ -376,7 +376,7 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
         match &args.out {
             Some(path) if path.as_os_str() == "-" => None,
             Some(path) => Some(path.clone()),
-            None if args.tail => None,
+            None if args.follow => None,
             None => Some(script::report_path().context(
                 "no report directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows",
             )?),
@@ -396,7 +396,7 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     let zone = jiff::tz::TimeZone::system();
     let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
     // the history is all read before it is shown, so its column fits the
-    // sources it has; a tail fits every source it may see
+    // sources it has; following fits every source it may see
     let mut history = Vec::new();
     let width = synth::log::read::names(options.skip)
         .iter()
@@ -406,7 +406,7 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     let read = synth::log::read::read(&file, &options, |entry| {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
-            (_, true) if !args.tail => {
+            (_, true) if !args.follow => {
                 history.push(entry.clone());
                 return Ok(());
             }
@@ -414,7 +414,7 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
             // --json is the default, so it changes nothing
             (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
-        match args.tail {
+        match args.follow {
             true => out.flush(),
             false => Ok(()),
         }

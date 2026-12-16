@@ -96,3 +96,18 @@ fn synth_log_draws_lines_only_on_a_terminal() {
     assert!(!pretty(Format::Pretty, false, true), "a file is JSON lines");
     assert!(!pretty(Format::Toml, true, true));
 }
+
+#[test]
+fn log_follows_with_f() {
+    for args in [["synth", "log", "-f"], ["synth", "log", "--follow"]] {
+        let Ok(Args {
+            command: super::Commands::Log(log),
+            ..
+        }) = Args::try_parse_from(args)
+        else {
+            panic!("{args:?} does not parse");
+        };
+        assert!(log.follow, "{args:?}");
+    }
+    assert!(Args::try_parse_from(["synth", "log", "--tail"]).is_err());
+}

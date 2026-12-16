@@ -46,17 +46,17 @@ pub struct Skip {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// keep reading as each source grows
-    pub tail: bool,
+    pub follow: bool,
     /// µs since the epoch; `None` is the first event in `log.jsonl`
     pub since: Option<i64>,
     /// µs since the epoch; `None` is the last event in `log.jsonl`, or no
-    /// end with `tail`
+    /// end with `follow`
     pub until: Option<i64>,
     pub skip: Skip,
 }
 
 /// Passes each entry of `file` and the OS logs `options` names to `out`,
-/// oldest first, then with `tail` each new one as it comes, until `out`
+/// oldest first, then with `follow` each new one as it comes, until `out`
 /// fails.
 pub fn read(
     file: &Path,
@@ -66,12 +66,12 @@ pub fn read(
     let (lines, end) = super::lines(file)?;
     let mut entries: Vec<Entry> = lines.iter().filter_map(|line| synth(line)).collect();
     let since = options.since.or(entries.iter().map(|e| e.time).min());
-    let until = match options.tail {
+    let until = match options.follow {
         true => options.until,
         false => options.until.or(entries.iter().map(|e| e.time).max()),
     };
-    // the history ends and the tail starts here, so neither repeats a line
-    let now = options.tail.then(|| micros(SystemTime::now()));
+    // the history ends and following starts here, so neither repeats a line
+    let now = options.follow.then(|| micros(SystemTime::now()));
     let history_until = match (until, now) {
         (Some(until), Some(now)) => Some(until.min(now)),
         (until, now) => until.or(now),
@@ -110,7 +110,7 @@ pub fn read(
     let synth_tx = tx.clone();
     let file = file.to_path_buf();
     std::thread::Builder::new()
-        .name("log tail".into())
+        .name("log follow".into())
         .spawn(move || {
             super::tail(&file, end, |line| match synth(line) {
                 Some(entry) => synth_tx.send(entry).map_err(io::Error::other),
