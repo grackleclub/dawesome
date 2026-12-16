@@ -70,7 +70,7 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         &name,
         sample_rate,
         channels,
-        format,
+        format.into(),
         frames(buffer),
     );
     let input = input::audio::negotiate(&device, &name, buffer_frames);

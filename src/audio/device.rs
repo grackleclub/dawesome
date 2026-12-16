@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
+use super::sample_type::SampleType;
 use crate::spec::StreamName;
 
 /// `buffer` as frames asked for; 0 is the platform's.
@@ -337,6 +338,17 @@ fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
         Cpal::RealtimeDenied => StreamKind::RealtimeDenied,
         Cpal::BackendError => StreamKind::Backend,
         _ => StreamKind::Other,
+    }
+}
+
+impl From<SampleFormat> for SampleType {
+    fn from(format: SampleFormat) -> Self {
+        match format {
+            SampleFormat::F32 => SampleType::F32,
+            SampleFormat::I16 => SampleType::I16,
+            SampleFormat::U16 => SampleType::U16,
+            _ => SampleType::Other,
+        }
     }
 }
 
