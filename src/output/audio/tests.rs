@@ -95,7 +95,7 @@ fn faults_never_allocate_whether_the_ring_has_room_or_is_full() {
     let info = allocation_counter::measure(|| {
         for _ in 0..room {
             account(&stats, &mut tx, &tally, 1500, 48_000);
-            stream_error(&stats, &mut tx, &error, Fault::OutputAudio);
+            stream_error(&stats, &mut tx, &error, StreamName::OutputAudio);
         }
     });
     assert_eq!(info.count_total, 0);
@@ -122,4 +122,26 @@ fn a_slot_a_callback_has_locked_is_not_taken() {
     assert_eq!(slot.take(), None);
     drop(held);
     assert_eq!(slot.take(), Some(7));
+}
+
+#[test]
+fn a_clean_callback_ends_an_underrun_streak() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let xrun = cpal::Error::new(cpal::ErrorKind::Xrun);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    assert_eq!(stats.streak.load(Ordering::Relaxed), 2);
+    account(&stats, &mut tx, &Tally::default(), 10, 48_000);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    faults.drain();
+    assert!(matches!(
+        faults.last(),
+        Some(Fault::Underrun {
+            streak: 1,
+            last_callback_us: 10,
+            ..
+        })
+    ));
 }

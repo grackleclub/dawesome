@@ -6,7 +6,9 @@ use std::fmt;
 use std::io;
 use std::time::Instant;
 
-use tracing::warn;
+use tracing::{error, warn};
+
+use crate::spec::StreamName;
 
 /// One fault, copied out of the thread it happened on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,6 +16,15 @@ use tracing::warn;
 pub enum Fault {
     /// the driver reported an error on the output.audio stream
     OutputAudio(StreamKind),
+    /// the driver reported an underrun, with what the counters said then
+    Underrun {
+        stream: StreamName,
+        /// frames in that stream's most recent callback
+        buffer: u32,
+        /// underruns since that stream's last clean callback, this one included
+        streak: u32,
+        last_callback_us: u32,
+    },
     /// an output.audio callback ran past its deadline
     Overrun { used_us: u32, budget_us: u32 },
     /// a live event found its ring full and was not played
@@ -47,6 +58,7 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::OutputAudio(kind) => write!(f, "output.audio: {kind}"),
+            Self::Underrun { stream, .. } => write!(f, "{} underrun", stream.name()),
             Self::Overrun { used_us, budget_us } => {
                 write!(f, "overrun {used_us} of {budget_us} µs")
             }
@@ -75,6 +87,23 @@ impl fmt::Display for StreamKind {
             Self::Backend => "backend error",
             Self::Other => "stream error",
         })
+    }
+}
+
+/// An underrun is an error: audible, and the user can change the buffer
+/// size that causes it. Everything else warns.
+fn log(fault: Fault) {
+    match fault {
+        Fault::Underrun {
+            stream,
+            buffer,
+            streak,
+            last_callback_us,
+        } => error!(
+            stream = stream.name(),
+            buffer, streak, last_callback_us, "{fault}"
+        ),
+        _ => warn!("{fault}"),
     }
 }
 
@@ -144,7 +173,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            warn!("{}", stamped.fault);
+            log(stamped.fault);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

@@ -603,7 +603,7 @@ fn fps_style(fps: usize, config: &TuiConfig) -> Style {
 /// The status counter a fault is counted in.
 fn counter(fault: Fault) -> &'static str {
     match fault {
-        Fault::OutputAudio(_) | Fault::InputAudio(_) => "errors",
+        Fault::OutputAudio(_) | Fault::InputAudio(_) | Fault::Underrun { .. } => "errors",
         Fault::Overrun { .. } => "overruns",
         Fault::Dropped => "dropped",
         Fault::OutputAudioTeeDropped { .. } | Fault::InputAudioTeeDropped { .. } => "tee dropped",

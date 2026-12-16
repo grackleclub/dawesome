@@ -6,12 +6,14 @@ use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Instant;
 use tracing::{debug, info};
 
 use crate::audio::device::{buffer_size, readable, stream_error};
 use crate::audio::render::push;
 use crate::audio::{Fault, Faults, Reporter, Stats};
 use crate::output;
+use crate::spec::StreamName;
 
 /// The input side of the output's device.
 pub struct Device {
@@ -83,7 +85,7 @@ pub fn stream(
         Ok(stream) => Some(stream),
         Err(error) => {
             debug!(%error, "input.audio stream");
-            stream_error(&stats, &mut faults.ring(), &error, Fault::InputAudio);
+            stream_error(&stats, &mut faults.ring(), &error, StreamName::InputAudio);
             None
         }
     }
@@ -158,11 +160,24 @@ where
     let stream = device.build_input_stream(
         config,
         move |data: &[T], _: &cpal::InputCallbackInfo| {
+            let start = Instant::now();
             let taken = take(data, channels, channel, &mut tee);
             account(&stats, &mut faults, &taken);
+            let frames = (data.len() / channels.max(1)) as u32;
+            stats.input_buffer_frames.store(frames, Ordering::Relaxed);
+            let used_us = start.elapsed().as_micros() as u32;
+            stats.input_callback_us.store(used_us, Ordering::Relaxed);
+            stats.input_streak.store(0, Ordering::Relaxed);
         },
         // as the output's: counted and kept as a kind, never printed
-        move |error| stream_error(&error_stats, &mut error_faults, &error, Fault::InputAudio),
+        move |error| {
+            stream_error(
+                &error_stats,
+                &mut error_faults,
+                &error,
+                StreamName::InputAudio,
+            )
+        },
         None,
     )?;
     stream.play()?;

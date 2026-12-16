@@ -16,18 +16,51 @@ fn a_stream_error_keeps_its_kind() {
     let stats = Stats::default();
     let mut faults = Faults::new(64);
     let mut tx = faults.ring();
-    stream_error(
-        &stats,
-        &mut tx,
-        &cpal::Error::new(cpal::ErrorKind::Xrun),
-        Fault::OutputAudio,
-    );
+    let error = cpal::Error::new(cpal::ErrorKind::DeviceChanged);
+    stream_error(&stats, &mut tx, &error, StreamName::OutputAudio);
     faults.drain();
     assert_eq!(
         faults.last(),
-        Some(Fault::OutputAudio(StreamKind::Underrun))
+        Some(Fault::OutputAudio(StreamKind::DeviceChanged))
     );
     assert_eq!(stats.snapshot().errors, 1);
+}
+
+#[test]
+fn an_underrun_carries_its_streams_counters() {
+    let stats = Stats::default();
+    stats.buffer_frames.store(64, Ordering::Relaxed);
+    stats.callback_us.store(3126, Ordering::Relaxed);
+    stats.input_buffer_frames.store(128, Ordering::Relaxed);
+    stats.input_callback_us.store(40, Ordering::Relaxed);
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let xrun = cpal::Error::new(cpal::ErrorKind::Xrun);
+    for _ in 0..3 {
+        stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    }
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::Underrun {
+            stream: StreamName::OutputAudio,
+            buffer: 64,
+            streak: 3,
+            last_callback_us: 3126,
+        })
+    );
+    stream_error(&stats, &mut tx, &xrun, StreamName::InputAudio);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::Underrun {
+            stream: StreamName::InputAudio,
+            buffer: 128,
+            streak: 1,
+            last_callback_us: 40,
+        })
+    );
+    assert_eq!(stats.snapshot().errors, 4);
 }
 
 #[test]
@@ -36,7 +69,7 @@ fn an_input_audio_error_is_counted_as_its_own() {
     let mut faults = Faults::new(64);
     let mut tx = faults.ring();
     let error = cpal::Error::new(cpal::ErrorKind::DeviceNotAvailable);
-    stream_error(&stats, &mut tx, &error, Fault::InputAudio);
+    stream_error(&stats, &mut tx, &error, StreamName::InputAudio);
     faults.drain();
     assert_eq!(
         faults.last(),

@@ -12,7 +12,7 @@ use crate::audio::device::{buffer_size, default_device, readable, stream_error};
 use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
-use crate::spec::WatchdogConfig;
+use crate::spec::{StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -287,6 +287,8 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
     }
 
     stats.callback_us_max.fetch_max(used_us, Ordering::Relaxed);
+    stats.callback_us.store(used_us, Ordering::Relaxed);
+    stats.streak.store(0, Ordering::Relaxed);
     stats.buffer_frames.store(tally.frames, Ordering::Relaxed);
 
     // the deadline comes from this callback's own frame count. the driver
@@ -369,7 +371,12 @@ where
                 let mut held = error_parts.0.try_lock();
                 match held.as_mut().ok().and_then(|held| held.as_mut()) {
                     Some(parts) => {
-                        stream_error(&error_stats, &mut parts.errors, &error, Fault::OutputAudio);
+                        stream_error(
+                            &error_stats,
+                            &mut parts.errors,
+                            &error,
+                            StreamName::OutputAudio,
+                        );
                     }
                     // the count is kept even when the record cannot be
                     None => {

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use super::fault::{Fault, Reporter, StreamKind};
+use crate::spec::StreamName;
 
 /// A running stream; audio stops when it drops. Named here so holders
 /// need not import cpal.
@@ -54,6 +55,14 @@ pub struct Stats {
     /// the most recent callback's `playback - callback`
     pub(crate) output_us: AtomicU32,
     pub(crate) callback_us_max: AtomicU32,
+    /// the most recent output.audio callback's duration
+    pub(crate) callback_us: AtomicU32,
+    /// output.audio underruns since its last clean callback
+    pub(crate) streak: AtomicU32,
+    /// the same three for input.audio
+    pub(crate) input_buffer_frames: AtomicU32,
+    pub(crate) input_callback_us: AtomicU32,
+    pub(crate) input_streak: AtomicU32,
     pub(crate) load_bits: AtomicU32,
 }
 
@@ -234,16 +243,35 @@ pub(crate) fn buffer_size(
     Ok(cpal::BufferSize::Fixed(frames))
 }
 
-/// Count a stream error and push its kind, as `fault` wraps it; the
-/// driver's message stays behind, since reading it means formatting.
+/// Count a stream error and push its kind; an underrun carries what the
+/// counters say of the moment. The driver's message stays behind, since
+/// reading it means formatting.
 pub(crate) fn stream_error(
     stats: &Stats,
     faults: &mut Reporter,
     error: &cpal::Error,
-    fault: fn(StreamKind) -> Fault,
+    stream: StreamName,
 ) {
     stats.errors.fetch_add(1, Ordering::Relaxed);
-    faults.push(fault(stream_kind(error.kind())));
+    let kind = stream_kind(error.kind());
+    let (buffer, callback_us, streak) = match stream {
+        StreamName::InputAudio => (
+            &stats.input_buffer_frames,
+            &stats.input_callback_us,
+            &stats.input_streak,
+        ),
+        _ => (&stats.buffer_frames, &stats.callback_us, &stats.streak),
+    };
+    faults.push(match (kind, stream) {
+        (StreamKind::Underrun, _) => Fault::Underrun {
+            stream,
+            buffer: buffer.load(Ordering::Relaxed),
+            streak: streak.fetch_add(1, Ordering::Relaxed) + 1,
+            last_callback_us: callback_us.load(Ordering::Relaxed),
+        },
+        (_, StreamName::InputAudio) => Fault::InputAudio(kind),
+        _ => Fault::OutputAudio(kind),
+    });
 }
 
 fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {

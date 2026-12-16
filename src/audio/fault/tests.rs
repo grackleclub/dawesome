@@ -101,3 +101,52 @@ fn a_fault_is_plain_data() {
     copy::<Fault>();
     copy::<Stamped>();
 }
+
+/// What draining `faults` logs.
+fn logged(faults: &[Fault]) -> Vec<crate::log::queue::Event> {
+    use tracing_subscriber::layer::SubscriberExt;
+    let (layer, mut events) = crate::log::queue::queue(16);
+    let mut drained = Faults::new(16);
+    let mut tx = drained.ring();
+    for &fault in faults {
+        tx.push(fault);
+    }
+    let subscriber = tracing_subscriber::registry().with(layer);
+    tracing::subscriber::with_default(subscriber, || drained.drain());
+    events.drain().collect()
+}
+
+#[test]
+fn an_underrun_is_an_error_with_what_synth_knew() {
+    let events = logged(&[Fault::Underrun {
+        stream: StreamName::OutputAudio,
+        buffer: 64,
+        streak: 3,
+        last_callback_us: 3126,
+    }]);
+    assert_eq!(events.len(), 1);
+    let event = &events[0];
+    assert_eq!(event.severity, crate::spec::Severity::Error);
+    assert_eq!(event.message, "output.audio underrun");
+    let field = |key: &str| {
+        event
+            .fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.trim_matches('"').to_string())
+    };
+    assert_eq!(field("stream").as_deref(), Some("output.audio"));
+    assert_eq!(field("buffer").as_deref(), Some("64"));
+    assert_eq!(field("streak").as_deref(), Some("3"));
+    assert_eq!(field("last_callback_us").as_deref(), Some("3126"));
+}
+
+#[test]
+fn an_overrun_warns() {
+    let events = logged(&[Fault::Overrun {
+        used_us: 1200,
+        budget_us: 1000,
+    }]);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].severity, crate::spec::Severity::Warn);
+}
