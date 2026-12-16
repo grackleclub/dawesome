@@ -1,5 +1,8 @@
-use super::{editor, pretty, Args, EditorSource, Format};
+use super::args::Args;
+use super::edit::{editor, EditorSource};
+use super::log::pretty;
 use clap::Parser;
+use synth::view::format::Format;
 
 #[test]
 fn doctor_takes_no_file() {

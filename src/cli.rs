@@ -1,0 +1,111 @@
+//! The command line: each command is a function in its own file, returning
+//! what [`run`] prints.
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use clap::Parser;
+
+use synth::input::Gating;
+use synth::view::format;
+use synth::view::report;
+use synth::{release, script, terminal};
+
+mod args;
+mod check;
+mod doctor;
+mod edit;
+mod install;
+mod log;
+mod logging;
+mod play;
+mod tui;
+mod update;
+
+use args::{Args, Commands};
+
+pub(crate) fn run() -> anyhow::Result<ExitCode> {
+    let args = Args::parse();
+    let format = args.format.format();
+    let queue = logging::init(&args);
+    match args.command {
+        Commands::Doctor => format::print(&doctor::doctor()?, format)?,
+        Commands::Check { path, rate } => {
+            let checked = check::check(&path, rate, args.verbose)?;
+            format::print(&checked.report, format)?;
+            if !checked.warnings.is_empty() {
+                format::note(checked.warnings.trim_end_matches('\n'));
+            }
+            if !checked.clean {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Commands::Play { path } => play::run(&path)?,
+        Commands::Tui { path } => tui::run(path.as_deref(), args.verbose, queue)?,
+        Commands::Edit {
+            restore: Some(name),
+            yes,
+            ..
+        } => format::print(&edit::restore(&name, yes)?, format)?,
+        Commands::Edit {
+            name,
+            path,
+            sync,
+            yes,
+            restore: None,
+        } => edit::edit(name.as_deref(), path, sync, yes, format)?,
+        Commands::Install { no_modify_path } => {
+            format::print(&install::install(no_modify_path)?, format)?;
+        }
+        Commands::Uninstall { purge, yes } => {
+            let removed = install::uninstall(purge, yes)?;
+            format::print(&removed, format)?;
+            if !removed.not_removed.is_empty() {
+                return Err(synth::install::Error::FoldersNotRemoved {
+                    failed: removed.not_removed.len(),
+                }
+                .into());
+            }
+        }
+        Commands::Update { channel, dry_run } => {
+            format::print(&update::update(channel.channel(), dry_run)?, format)?;
+        }
+        Commands::Version => format::print(
+            &report::Version {
+                version: release::VERSION,
+            },
+            format,
+        )?,
+        Commands::Log(log) => log::run(&log, format)?,
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// The terminal reports a capability; the keyboard decides the policy.
+/// Probing switches the terminal to raw mode, which stops the process when
+/// it runs in a background job, as under `mise run test:local`, so only the commands
+/// that need it ask.
+fn gating() -> Gating {
+    if terminal::reports_key_release() {
+        Gating::Held
+    } else {
+        Gating::Fixed
+    }
+}
+
+/// Readies the home folder, when there is one: the stock files when synth
+/// creates it, and `.meta.lua` for this build. Returns the stock files written, each
+/// logged.
+fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
+    let Some(home) = home else {
+        return Ok(Vec::new());
+    };
+    let wrote = script::home::ready(home)?;
+    for file in &wrote {
+        script::home::log::stock_written(file);
+    }
+    Ok(wrote)
+}
+
+#[cfg(test)]
+mod tests;
