@@ -136,9 +136,7 @@ pub(super) const CONFIG: Schema = Schema {
     fields: &[
         // a release, parsed once read
         optional(field::VERSION, Ty::Text, Bound::Any),
-        // 0 leaves it to the platform; the device decides the upper limit,
-        // checked when it opens
-        optional(field::BUFFER_FRAMES, Ty::Integer, Bound::AtLeast(0.0)),
+        optional(field::BUFFER, Ty::Table, Bound::Any),
         // fewer slots than a chord's worth of events would drop keys
         optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
         // 0 would warn on every scene that plays a note
@@ -148,7 +146,7 @@ pub(super) const CONFIG: Schema = Schema {
         // faster costs a folder listing each time; slower leaves completion stale
         optional(field::INDEX_POLL, Ty::Number, Bound::Between(50.0, 60000.0)),
         optional(field::INPUT, Ty::Table, Bound::Any),
-        optional(field::OUTPUT, Ty::Table, Bound::Any),
+        optional(field::WATCHDOG, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
     ],
@@ -168,18 +166,21 @@ pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
     ],
 };
 
-pub(super) const CONFIG_OUTPUT: Schema = Schema {
-    what: "settings.lua output",
-    fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
-};
-
-pub(super) const CONFIG_OUTPUT_AUDIO: Schema = Schema {
-    what: "settings.lua output.audio",
-    fields: &[optional(field::WATCHDOG, Ty::Table, Bound::Any)],
+pub(super) const CONFIG_BUFFER: Schema = Schema {
+    what: "settings.lua buffer",
+    fields: &[
+        // 0 leaves it to the platform; the device decides the upper limit,
+        // checked when it opens
+        optional(field::SIZE, Ty::Integer, Bound::AtLeast(0.0)),
+        optional(field::FIXED, Ty::Boolean, Bound::Any),
+        optional(field::MAX, Ty::Integer, Bound::Between(16.0, 16_384.0)),
+        // called once per size at load, each result checked then
+        optional(field::FALLBACK, Ty::Function, Bound::Any),
+    ],
 };
 
 pub(super) const CONFIG_WATCHDOG: Schema = Schema {
-    what: "settings.lua output.audio.watchdog",
+    what: "settings.lua watchdog",
     fields: &[
         // ms; shorter would reopen a stream that is only late
         optional(
@@ -194,14 +195,7 @@ pub(super) const CONFIG_WATCHDOG: Schema = Schema {
         ),
         optional(field::STRICT, Ty::Boolean, Bound::Any),
         // ms; shorter would hammer a device that is failing
-        optional(field::RETRY, Ty::Number, Bound::Between(10.0, 600_000.0)),
-        optional(field::BUFFER_STRICT, Ty::Boolean, Bound::Any),
-        // the device's own range caps it again when it opens
-        optional(
-            field::BUFFER_MAX,
-            Ty::Integer,
-            Bound::Between(16.0, 16_384.0),
-        ),
+        optional(field::RETRY_MS, Ty::Number, Bound::Between(10.0, 600_000.0)),
     ],
 };
 

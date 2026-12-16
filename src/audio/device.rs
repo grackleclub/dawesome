@@ -5,7 +5,7 @@
 
 use cpal::SampleFormat;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
 use crate::spec::StreamName;
@@ -62,7 +62,11 @@ pub struct Stats {
     pub(crate) callback_us: AtomicU32,
     /// output.audio underruns since its last clean callback
     pub(crate) streak: AtomicU32,
-    /// the same three for input.audio
+    /// input.audio frames read; the watchdog watches it as it does `frames`
+    pub(crate) input_frames: AtomicU64,
+    /// input.audio callbacks that ran past their deadline
+    pub(crate) input_overruns: AtomicU64,
+    /// the same three as for output.audio
     pub(crate) input_buffer_frames: AtomicU32,
     pub(crate) input_callback_us: AtomicU32,
     pub(crate) input_streak: AtomicU32,
@@ -118,6 +122,7 @@ impl Stats {
             clipped: self.clipped.load(Ordering::Relaxed),
             non_finite: self.non_finite.load(Ordering::Relaxed),
             overruns: self.overruns.load(Ordering::Relaxed),
+            input_overruns: self.input_overruns.load(Ordering::Relaxed),
             errors: self.errors.load(Ordering::Relaxed),
             stalls: self.stalls.load(Ordering::Relaxed),
             dropped: self.dropped.load(Ordering::Relaxed),
@@ -146,6 +151,7 @@ pub struct Snapshot {
     pub clipped: u64,
     pub non_finite: u64,
     pub overruns: u64,
+    pub input_overruns: u64,
     pub errors: u64,
     pub stalls: u64,
     pub dropped: u64,
@@ -190,7 +196,7 @@ pub enum Error {
     #[error("device has {channels} channels; at most {max} are wired up")]
     Channels { channels: u16, max: usize },
 
-    #[error("settings.lua: buffer_frames is {frames}; this device takes {min} to {max}")]
+    #[error("settings.lua: buffer.size is {frames}; this device takes {min} to {max}")]
     BufferFrames { frames: u32, min: u32, max: u32 },
 
     #[error("opening the output stream ({buffer:?})")]
@@ -206,6 +212,12 @@ pub enum Error {
         source: Arc<std::io::Error>,
     },
 
+    #[error("opening the input.audio stream")]
+    Input {
+        #[source]
+        source: cpal::Error,
+    },
+
     #[error("the output callback has the player locked")]
     Held,
 
@@ -214,6 +226,32 @@ pub enum Error {
         #[source]
         source: cpal::Error,
     },
+}
+
+/// A value shared with a callback that only ever `try_lock`s it, so the
+/// callback never waits and the owner can take the value back from a
+/// stream that has stopped calling it.
+pub(crate) struct Slot<T>(pub(crate) Arc<Mutex<Option<T>>>);
+
+impl<T> Slot<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(Arc::new(Mutex::new(Some(value))))
+    }
+
+    /// The value, unless it is locked or gone.
+    pub(crate) fn take(&self) -> Option<T> {
+        match self.0.try_lock() {
+            Ok(mut value) => value.take(),
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().take(),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+}
+
+impl<T> Clone for Slot<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
 }
 
 /// The default output device, which `input.audio` reads too.

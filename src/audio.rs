@@ -7,7 +7,7 @@
 //! [`crate::input::audio`].
 
 pub(crate) mod device;
-mod fault;
+pub(crate) mod fault;
 mod fx;
 pub(crate) mod render;
 pub(crate) mod timing;

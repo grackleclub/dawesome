@@ -10,10 +10,11 @@ fn each_fault_reads_as_text() {
         ),
         (
             Fault::Overrun {
+                stream: StreamName::OutputAudio,
                 used_us: 1200,
                 budget_us: 1000,
             },
-            "overrun 1200 of 1000 µs",
+            "output.audio overrun 1200 of 1000 µs",
         ),
         (Fault::Dropped, "event dropped, queue full"),
         (
@@ -138,7 +139,7 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
     assert_eq!(field("stream").as_deref(), Some("output.audio"));
     assert_eq!(field("buffer").as_deref(), Some("64"));
     assert_eq!(field("streak").as_deref(), Some("3"));
-    assert_eq!(field("last_callback_us").as_deref(), Some("3126"));
+    assert_eq!(field("last_callback_ms").as_deref(), Some("3.126"));
 }
 
 #[test]
@@ -151,8 +152,9 @@ fn each_fault_logs_at_its_level() {
         (Fault::TimingDropped { records: 4 }, Warn),
         (
             Fault::Overrun {
-                used_us: 1200,
-                budget_us: 1000,
+                stream: StreamName::InputAudio,
+                used_us: 900,
+                budget_us: 666,
             },
             Warn,
         ),
@@ -167,5 +169,9 @@ fn each_fault_logs_at_its_level() {
 #[test]
 fn timing_dropped_names_its_count() {
     let events = logged(&[Fault::TimingDropped { records: 4 }]);
-    assert_eq!(events[0].message, "timing dropped 4 records");
+    assert_eq!(events[0].message, "timing dropped");
+    assert!(events[0]
+        .fields
+        .iter()
+        .any(|(key, value)| key == "records" && value == "4"));
 }

@@ -386,7 +386,10 @@ mod field {
     pub(super) const PACKAGE: &str = "package";
 
     pub(super) const VERSION: &str = "version";
-    pub(super) const BUFFER_FRAMES: &str = "buffer_frames";
+    pub(super) const BUFFER: &str = "buffer";
+    pub(super) const FIXED: &str = "fixed";
+    pub(super) const MAX: &str = "max";
+    pub(super) const FALLBACK: &str = "fallback";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
     pub(super) const EDITOR: &str = "editor";
@@ -433,9 +436,7 @@ mod field {
     pub(super) const WATCHDOG: &str = "watchdog";
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
-    pub(super) const RETRY: &str = "retry";
-    pub(super) const BUFFER_STRICT: &str = "buffer_strict";
-    pub(super) const BUFFER_MAX: &str = "buffer_max";
+    pub(super) const RETRY_MS: &str = "retry_ms";
 }
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one

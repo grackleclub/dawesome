@@ -88,10 +88,21 @@ pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<m
         let key: String = option.get(1)?;
         match inner(&option)? {
             Some(inner) => table.set(key, defaults(lua, &inner)?)?,
+            None if code(&option)? => {
+                let source = format!("return {}", option.get::<String>(2)?);
+                let value: mlua::Value =
+                    super::super::sandbox::chunk(lua, &source, OPTIONS_NAME)?.eval()?;
+                table.set(key, value)?;
+            }
             None => table.set(key, option.get::<mlua::Value>(2)?)?,
         }
     }
     Ok(table)
+}
+
+/// Whether `option` holds its default as Lua source.
+fn code(option: &mlua::Table) -> mlua::Result<bool> {
+    Ok(option.get::<Option<bool>>("code")?.unwrap_or(false))
 }
 
 /// Everything `table` sets, as literals written by `lua`. `name` names the
@@ -256,6 +267,7 @@ fn block(
             (None, None) if depth == 1 && key == field::VERSION => {
                 format!("{key} = {},", written(literal, option.get(2)?, name)?)
             }
+            (_, None) if code(&option)? => format!("-- {key} = {},", option.get::<String>(2)?),
             (_, None) => format!("-- {key} = {},", written(literal, option.get(2)?, name)?),
         };
         let comment: String = option.get(4)?;

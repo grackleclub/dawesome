@@ -647,7 +647,7 @@ fn status(
     Line::from(vec![
         count("errors", snap.errors, Color::Red),
         count("stalls", snap.stalls, Color::Red),
-        count("overruns", snap.overruns, Color::Red),
+        count("overruns", snap.overruns + snap.input_overruns, Color::Red),
         count("dropped", snap.dropped, Color::Yellow),
         count(
             "tee dropped",

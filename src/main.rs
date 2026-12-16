@@ -1003,7 +1003,7 @@ fn lint(
 }
 
 fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<()> {
-    let output = output::audio::open(config.buffer_frames)?;
+    let output = output::audio::open(config.buffer.size)?;
     let sample_rate = output.sample_rate;
 
     let scene = script::load(
@@ -1037,11 +1037,13 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         Arc::clone(&stats),
         None,
         &mut faults,
-        config.output.audio.watchdog,
+        None,
+        config.watchdog,
+        config.buffer.clone(),
     )?;
 
     // the device event already gave the rate and channels
-    info!(events = notes, seconds, "playing");
+    info!(events = notes, length_ms = seconds * 1000.0, "playing");
     std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
 
     faults.drain();
@@ -1054,14 +1056,15 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         clipped = snap.clipped,
         non_finite = snap.non_finite,
         overruns = snap.overruns,
+        input_overruns = snap.input_overruns,
         errors = snap.errors,
         stalls = snap.stalls,
         dropped = snap.dropped,
         peak = snap.peak,
-        budget_us = snap.budget_us,
-        callback_us_max = snap.callback_us_max,
-        buffer_frames = snap.buffer_frames,
-        output_us = snap.output_us,
+        budget_ms = f64::from(snap.budget_us) / 1000.0,
+        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
+        buffer = snap.buffer_frames,
+        output_ms = f64::from(snap.output_us) / 1000.0,
         load = snap.load,
         "stream",
     );

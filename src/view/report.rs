@@ -303,7 +303,7 @@ impl ConfigReport {
         Self {
             file: path.map(Path::to_path_buf),
             file_exists: path.is_some_and(Path::exists),
-            buffer_frames: config.buffer_frames.unwrap_or(0),
+            buffer_frames: config.buffer.size.unwrap_or(0),
             queue: config.queue,
             custom: config.custom.clone(),
             editor: config.editor.join(" "),

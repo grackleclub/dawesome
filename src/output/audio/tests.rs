@@ -76,6 +76,7 @@ fn an_overrun_and_a_full_output_tee_are_faults() {
     assert_eq!(
         faults.last(),
         Some(Fault::Overrun {
+            stream: StreamName::OutputAudio,
             used_us: 1500,
             budget_us: 1000
         })

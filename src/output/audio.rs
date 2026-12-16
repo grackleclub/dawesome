@@ -4,15 +4,16 @@
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, TryLockError};
+use std::sync::Arc;
 use std::time::Instant;
-use tracing::info;
+use tracing::{debug, info};
 
-use crate::audio::device::{buffer_size, default_device, readable, stream_error};
+use crate::audio::device::{buffer_size, default_device, readable, stream_error, Slot};
 use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
-use crate::spec::{StreamName, WatchdogConfig};
+use crate::input::audio::Input;
+use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -72,15 +73,21 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 }
 
 /// Build and start a stream that drives `player`, reporting into `stats`
-/// and `faults`, and into `recorder` when one is given, on a thread that
-/// reopens it per `watchdog` when it stalls. Returns once it has opened.
+/// and `faults`, and into `recorder` when one is given, beside `input`
+/// when there is one, on a thread that reopens either per `watchdog` when
+/// it stalls, stepping both through `buffer`'s sizes. Returns once the
+/// output has opened; an input that cannot start is counted and pushed as
+/// a fault, and the output plays on without it.
+#[allow(clippy::too_many_arguments)]
 pub fn stream(
     output: &Device,
     player: Player,
     stats: Arc<Stats>,
     recorder: Option<Recorder>,
     faults: &mut Faults,
+    input: Option<Input>,
     watchdog: WatchdogConfig,
+    buffer: BufferConfig,
 ) -> Result<Running, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
@@ -99,15 +106,25 @@ pub fn stream(
             stream: None,
             stats,
             parts: Slot::new(parts),
+            input,
         };
         output.start()?;
+        if let Some(input) = &mut output.input {
+            if let Err(error) = input.start() {
+                debug!(%error, "input.audio stream");
+                if let Error::Input { source } = &error {
+                    input.failed(source);
+                }
+                output.input = None;
+            }
+        }
         Ok(output)
     };
-    crate::audio::watchdog::spawn(open, watched, watchdog, sample_rate)
+    crate::audio::watchdog::spawn(open, watched, watchdog, buffer, sample_rate)
 }
 
-/// A playing output.audio stream, which can be dropped and opened again
-/// with the same settings and the same player.
+/// A playing output.audio stream, and input.audio when there is one,
+/// which can each be dropped and opened again with the same parts.
 pub struct Output {
     settings: Settings,
     stream: Option<cpal::Stream>,
@@ -115,6 +132,7 @@ pub struct Output {
     /// shared with the stream's callbacks, so the player can be taken back
     /// from a stream that has stopped calling them
     parts: Slot<Parts>,
+    input: Option<Input>,
 }
 
 impl Output {
@@ -142,13 +160,25 @@ impl Output {
 impl Reopen for Output {
     type Stream = cpal::Stream;
 
-    fn take(&mut self) -> Option<cpal::Stream> {
-        self.stream.take()
+    fn input(&self) -> bool {
+        self.input.is_some()
+    }
+
+    fn take(&mut self, stream: StreamName) -> Option<cpal::Stream> {
+        match (stream, &mut self.input) {
+            (StreamName::InputAudio, Some(input)) => input.take(),
+            (StreamName::InputAudio, None) => None,
+            _ => self.stream.take(),
+        }
     }
 
     // `Error::Held` only while a callback has the parts locked
-    fn open(&mut self) -> Result<(), Error> {
-        self.start()
+    fn open(&mut self, stream: StreamName) -> Result<(), Error> {
+        match (stream, &mut self.input) {
+            (StreamName::InputAudio, Some(input)) => input.start(),
+            (StreamName::InputAudio, None) => Ok(()),
+            _ => self.start(),
+        }
     }
 
     fn device(&self) -> &str {
@@ -166,6 +196,9 @@ impl Reopen for Output {
         let frames = self.settings.most.map_or(frames, |most| frames.min(most));
         self.settings.buffer = cpal::BufferSize::Fixed(frames);
         self.settings.config.buffer_size = self.settings.buffer;
+        if let Some(input) = &mut self.input {
+            input.resize(frames);
+        }
         frames
     }
 }
@@ -215,32 +248,6 @@ struct Parts {
     faults: Reporter,
     /// the error callback's
     errors: Reporter,
-}
-
-/// A value shared with a callback that only ever `try_lock`s it, so the
-/// callback never waits and the owner can take the value back from a
-/// stream that has stopped calling it.
-struct Slot<T>(Arc<Mutex<Option<T>>>);
-
-impl<T> Slot<T> {
-    fn new(value: T) -> Self {
-        Self(Arc::new(Mutex::new(Some(value))))
-    }
-
-    /// The value, unless it is locked or gone.
-    fn take(&self) -> Option<T> {
-        match self.0.try_lock() {
-            Ok(mut value) => value.take(),
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().take(),
-            Err(TryLockError::WouldBlock) => None,
-        }
-    }
-}
-
-impl<T> Clone for Slot<T> {
-    fn clone(&self) -> Self {
-        Self(Arc::clone(&self.0))
-    }
 }
 
 /// Told how many events each render pass applied, by live ring.
@@ -326,6 +333,7 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
         if used_us as f32 > budget_us {
             stats.overruns.fetch_add(1, Ordering::Relaxed);
             faults.push(Fault::Overrun {
+                stream: StreamName::OutputAudio,
                 used_us,
                 budget_us: budget_us as u32,
             });

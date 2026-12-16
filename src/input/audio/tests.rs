@@ -83,3 +83,25 @@ fn the_input_audio_callback_never_allocates() {
     });
     assert_eq!(info.count_total, 0);
 }
+
+#[test]
+fn an_input_callback_over_its_budget_is_an_overrun() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(8);
+    let mut tx = faults.ring();
+    // 32 frames at 48 kHz is a 666 µs deadline
+    overran(&stats, &mut tx, 32, 500, 48_000);
+    assert_eq!(stats.snapshot().input_overruns, 0);
+    overran(&stats, &mut tx, 32, 900, 48_000);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::Overrun {
+            stream: StreamName::InputAudio,
+            used_us: 900,
+            budget_us: 666,
+        })
+    );
+    assert_eq!(stats.snapshot().input_overruns, 1);
+    assert_eq!(stats.snapshot().overruns, 0);
+}

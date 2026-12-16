@@ -7,8 +7,7 @@ use std::time::Duration;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Config {
-    /// Frames per device callback. `None` leaves it to the platform.
-    pub buffer_frames: Option<u32>,
+    pub buffer: BufferConfig,
     /// Events the input side can queue before the audio thread reads them.
     pub queue: usize,
     /// The home folder, where `require` looks after the scene's own
@@ -24,7 +23,7 @@ pub struct Config {
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
     pub input: InputConfig,
-    pub output: OutputConfig,
+    pub watchdog: WatchdogConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
 }
@@ -45,22 +44,23 @@ pub struct InputAudioConfig {
     pub channel: usize,
 }
 
-/// Outputs: `output.*` in `settings.lua`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The callback size: `buffer` in `settings.lua`.
+#[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
-pub struct OutputConfig {
-    pub audio: OutputAudioConfig,
+pub struct BufferConfig {
+    /// Frames per callback, for output and input. `None` leaves it to the
+    /// platform.
+    pub size: Option<u32>,
+    /// Never change the size, even when failing.
+    pub fixed: bool,
+    pub max: u32,
+    /// `size`, then each size `fallback` steps to, up to `max`; empty when
+    /// the platform picks the size.
+    pub ladder: Vec<u32>,
 }
 
-/// Hardware device output: `output.audio` in `settings.lua`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[non_exhaustive]
-pub struct OutputAudioConfig {
-    pub watchdog: WatchdogConfig,
-}
-
-/// Reopening output.audio when its callback stops without an error:
-/// `output.audio.watchdog` in `settings.lua`.
+/// Reopening a stream whose callback stops without an error: `watchdog`
+/// in `settings.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct WatchdogConfig {
@@ -72,10 +72,6 @@ pub struct WatchdogConfig {
     pub strict: bool,
     /// The wait between reopen attempts.
     pub retry: Duration,
-    /// true: never change the buffer; false: double it after two
-    /// failures at one size, up to `buffer_max` frames, for this session.
-    pub buffer_strict: bool,
-    pub buffer_max: u32,
 }
 
 /// Configure `log.jsonl` records and retention.
