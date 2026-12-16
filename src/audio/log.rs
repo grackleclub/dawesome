@@ -22,8 +22,9 @@ macro_rules! at_stream {
     };
 }
 
-/// `buffer` frames asked for; 0 is the platform's.
-pub(crate) fn opened(
+/// The stream's settings, before it is built; `buffer` frames asked
+/// for, 0 for the platform's.
+pub(crate) fn negotiated(
     stream: StreamName,
     device: &str,
     sample_rate: u32,
@@ -39,7 +40,7 @@ pub(crate) fn opened(
         channels,
         ?format,
         buffer,
-        "opened"
+        "negotiated"
     );
 }
 
@@ -118,6 +119,29 @@ pub(crate) fn reopen_failed(stream: StreamName, device: &str, error: &str, retry
     );
 }
 
+/// What a finished `play` counted on `device`; stderr shows the same.
+pub fn played(device: &str, snap: &super::Snapshot) {
+    info!(
+        target: "output.audio",
+        device,
+        frames = snap.frames,
+        clipped = snap.clipped,
+        non_finite = snap.non_finite,
+        overruns = snap.overruns,
+        input_overruns = snap.input_overruns,
+        errors = snap.errors,
+        stalls = snap.stalls,
+        dropped = snap.dropped,
+        peak = snap.peak,
+        budget_ms = f64::from(snap.budget_us) / 1000.0,
+        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
+        buffer = snap.buffer_frames,
+        output_ms = f64::from(snap.output_us) / 1000.0,
+        load = snap.load,
+        "played"
+    );
+}
+
 /// Every fault logs, unthrottled. An error is something heard, or our own
 /// callback over its budget: an underrun, an overrun, a lost event, or
 /// lost input that may feed the output.
@@ -151,7 +175,7 @@ pub(crate) fn fault(fault: Fault, device: &str) {
         ),
         Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
         Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
-        Fault::Dropped => error!(target: "output.audio", device, "event dropped, queue full"),
+        Fault::Dropped => error!(target: "input", queue = "live events", "dropped"),
         Fault::InputAudioTeeDropped { frames } => {
             error!(target: "input.audio", device, frames, "tee dropped");
         }

@@ -80,6 +80,12 @@ impl Pretty for crate::install::UninstallReport {
     }
 }
 
+impl Pretty for crate::update::Updated {
+    fn pretty(&self, color: bool) -> String {
+        self.outcome.pretty(color)
+    }
+}
+
 impl Pretty for crate::update::Outcome {
     fn pretty(&self, _color: bool) -> String {
         use crate::update::Outcome;

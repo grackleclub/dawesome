@@ -16,15 +16,17 @@ pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow:
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
     if script::config_outdated()? {
-        tracing::warn!(name: synth::log::CLI, target: "check", "{}", report::OUTDATED);
+        synth::log::notice::check_outdated();
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     let least = match verbose {
         true => Severity::Debug,
         false => Severity::Info,

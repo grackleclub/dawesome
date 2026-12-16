@@ -114,3 +114,30 @@ fn whether_the_input_opened_is_returned() {
     let running = spawn(open, Arc::new(Stats::default()), config(), buffer(), 48_000).unwrap();
     assert!(running.input);
 }
+
+#[test]
+fn a_reopen_is_heard_before_it_opens_and_its_result_after() {
+    let journal = Arc::new(Mutex::new(Vec::new()));
+    let fake = Fake {
+        journal: Arc::clone(&journal),
+        ..Fake::default()
+    };
+    let mut h = Harness::new(fake);
+    while h.fake().reopened == 0 {
+        let heard = Arc::clone(&journal);
+        let result = Arc::clone(&journal);
+        let next = step(
+            &mut h.dog,
+            move |action| {
+                if matches!(action, Action::Reopen { .. }) {
+                    heard.lock().unwrap().push("reopen");
+                }
+            },
+            move |_| result.lock().unwrap().push("reopened"),
+        );
+        if let Some(at) = next {
+            h.clock.set(at);
+        }
+    }
+    assert_eq!(*journal.lock().unwrap(), ["reopen", "open", "reopened"]);
+}

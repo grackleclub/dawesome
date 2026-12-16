@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+pub mod notice;
 pub mod queue;
 pub mod read;
 
@@ -57,10 +58,7 @@ where
     S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
     W: for<'w> MakeWriter<'w> + Send + Sync + 'static,
 {
-    tracing_subscriber::fmt::layer()
-        .json()
-        .with_writer(writer)
-        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+    tracing_subscriber::fmt::layer().json().with_writer(writer)
 }
 
 /// How much of the log is kept: `log` in `settings.lua`.

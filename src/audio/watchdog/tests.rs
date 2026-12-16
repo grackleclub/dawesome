@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{spawn, Action, Reopen, Reopened, Step, Watchdog};
+use super::{spawn, step, Action, Reopen, Reopened, Watchdog};
 use crate::audio::{Error, Stats};
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
@@ -58,6 +58,8 @@ struct Fake {
     sizes: Vec<u32>,
     /// the most frames the device takes
     most: Option<u32>,
+    /// each open, in order with what a test's step hears
+    journal: Arc<Mutex<Vec<&'static str>>>,
 }
 
 /// Its drop waits for a message, or for the sender to go.
@@ -85,6 +87,7 @@ impl Reopen for Fake {
     }
 
     fn open(&mut self, stream: StreamName) -> Result<(), Error> {
+        self.journal.lock().unwrap().push("open");
         self.sized.push((stream, self.buffer));
         if let Some(clock) = &self.clock {
             self.opens.push((stream, clock.now()));
@@ -209,17 +212,19 @@ impl Harness {
     /// Act on each decision, as the watchdog's thread does, until it
     /// would wait; returns until when.
     fn check(&mut self) -> Instant {
-        loop {
-            match self.dog.decide() {
-                Step::Wait(at) => return at,
-                Step::Act(action) => {
-                    self.events.push(Seen::Did(action.clone()));
-                    if let Some(reopened) = self.dog.act(action) {
-                        self.events.push(Seen::Got(reopened));
-                    }
-                }
+        let seen = std::cell::RefCell::new(Vec::new());
+        let at = loop {
+            let next = step(
+                &mut self.dog,
+                |action| seen.borrow_mut().push(Seen::Did(action.clone())),
+                |reopened| seen.borrow_mut().push(Seen::Got(reopened.clone())),
+            );
+            if let Some(at) = next {
+                break at;
             }
-        }
+        };
+        self.events.extend(seen.into_inner());
+        at
     }
 
     /// Check when the watchdog asks, until `done`.

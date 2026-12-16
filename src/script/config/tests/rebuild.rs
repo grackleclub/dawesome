@@ -96,7 +96,9 @@ fn a_value_with_no_option_is_not_written() {
 
 #[test]
 fn a_file_that_does_not_load_is_not_rebuilt() {
-    assert!(rebuild("return { queue = 8 }", "test").is_err());
+    assert!(rebuild("return { queue = 8 }", "test")
+        .and_then(|rebuilt| rebuilt.text)
+        .is_err());
 }
 
 #[test]
@@ -129,13 +131,22 @@ fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
     let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
                   output = { audio = { watchdog = { retry_min = 200 } } } }";
     let rebuilt = rebuild(source, "test").unwrap();
-    assert!(rebuilt.text.contains("\tqueue = 512,"), "{}", rebuilt.text);
-    assert!(!rebuilt.text.contains("buffer_frames"), "{}", rebuilt.text);
-    assert!(!rebuilt.text.contains("retry_min"), "{}", rebuilt.text);
+    let text = rebuilt.text.unwrap();
+    assert!(text.contains("\tqueue = 512,"), "{text}");
+    assert!(!text.contains("buffer_frames"), "{text}");
+    assert!(!text.contains("retry_min"), "{text}");
     assert_eq!(
         rebuilt.dropped,
         ["buffer_frames", "output.audio.watchdog.retry_min"]
     );
+}
+
+#[test]
+fn a_rebuild_that_fails_after_pruning_still_names_what_it_dropped() {
+    let source = "return { version = '0.0.1', queue = 8, buffer_frames = 64 }";
+    let rebuilt = rebuild(source, "test").unwrap();
+    assert_eq!(rebuilt.dropped, ["buffer_frames"]);
+    assert!(rebuilt.text.is_err());
 }
 
 #[test]

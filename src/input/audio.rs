@@ -55,7 +55,7 @@ pub(crate) fn negotiate(
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    log::opened(
+    log::negotiated(
         StreamName::InputAudio,
         name,
         sample_rate,

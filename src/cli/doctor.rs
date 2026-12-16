@@ -6,7 +6,7 @@ use synth::view::report;
 pub(super) fn doctor() -> anyhow::Result<report::Doctor> {
     let environment = report::Environment::now(super::gating());
     for warning in environment.warnings() {
-        tracing::warn!(name: synth::log::CLI, target: "doctor", "{warning}");
+        synth::log::notice::doctor_warning(warning);
     }
     let config_path = script::settings_path()?;
     let config = script::config()?;

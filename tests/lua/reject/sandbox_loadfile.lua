@@ -1,2 +1,2 @@
--- expect: 2 ErrorKind::Runtime { message: "undefined variable 'loadfile'", traceback: [] }
+-- expect: 2 ErrorKind::UndefinedVariable { name: "loadfile" }
 return { loadfile("/etc/passwd") }

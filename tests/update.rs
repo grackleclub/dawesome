@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use synth::update::Outcome;
+use synth::update::{Outcome, Sync, Updated};
 
 /// `exe {args}` in `dir`'s XDG folders; its stdout, once it succeeds.
 fn synth(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
@@ -25,8 +25,8 @@ fn synth(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
     out.stdout
 }
 
-/// `exe update {args} --json`, as its `Outcome`.
-fn update(exe: &Path, dir: &Path, args: &[&str]) -> Outcome {
+/// `exe update {args} --json`, as what it did.
+fn update(exe: &Path, dir: &Path, args: &[&str]) -> Updated {
     let out = synth(exe, dir, &[&["update", "--json"], args].concat());
     serde_json::from_slice(&out).expect("update --json")
 }
@@ -47,7 +47,9 @@ fn installed(dir: &Path) -> PathBuf {
 fn update_dry_run() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
-    let outcome = update(&exe, dir.path(), &["--dry-run"]);
+    let updated = update(&exe, dir.path(), &["--dry-run"]);
+    assert_eq!(updated.sync, None, "nothing installed, nothing synced");
+    let outcome = updated.outcome;
     let Outcome::Checked { to, .. } = &outcome else {
         panic!("{outcome:?}");
     };
@@ -60,16 +62,21 @@ fn update_dry_run() {
     );
 }
 
-/// The copy is replaced while it runs, and the new binary syncs the home
-/// folder's `.meta.lua`; a dev build's version carries `+sha`, so it is
-/// never this build's.
+/// The copy is replaced while it runs, and the new binary's sync of the
+/// home folder runs: it syncs, or a build from before `edit` fails to. A
+/// dev build's version carries `+sha`, so it is never this build's.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     synth(&exe, dir.path(), &["edit", "--sync"]);
-    let outcome = update(&exe, dir.path(), &["--dev"]);
+    let updated = update(&exe, dir.path(), &["--dev"]);
+    assert!(
+        matches!(updated.sync, Some(Sync::Synced | Sync::Failed { .. })),
+        "{updated:?}"
+    );
+    let outcome = updated.outcome;
     let Outcome::Installed { to, .. } = &outcome else {
         panic!("{outcome:?}");
     };

@@ -114,6 +114,6 @@ fn fields(error: &Error) -> Vec<&str> {
 
 fn rebuilt(source: &str) -> String {
     rebuild(source, "test")
+        .and_then(|rebuilt| rebuilt.text)
         .unwrap_or_else(|e| panic!("{source}: {e:#}"))
-        .text
 }

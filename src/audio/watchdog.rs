@@ -65,6 +65,27 @@ pub(crate) enum Step {
     Wait(Instant),
 }
 
+/// One decision: `action` hears it before it is done, so a reopen shows
+/// during a slow open and ahead of the open's own line, then `reopened`
+/// hears how a reopen went. Returns when to look again, once there is
+/// nothing to do.
+pub(crate) fn step<R: Reopen>(
+    dog: &mut Watchdog<R>,
+    mut action: impl FnMut(&Action),
+    mut reopened: impl FnMut(&Reopened),
+) -> Option<Instant> {
+    match dog.decide() {
+        Step::Act(next) => {
+            action(&next);
+            if let Some(result) = dog.act(next) {
+                reopened(&result);
+            }
+            None
+        }
+        Step::Wait(at) => Some(at),
+    }
+}
+
 fn report(action: &Action, device: &str) {
     match *action {
         Action::Measured { wanted, got } => log::measured(device, wanted, got),
@@ -153,31 +174,27 @@ where
             };
             let _ = tx.send(Ok(streams.input()));
             let clock = Box::new(Instant::now);
+            let device = streams.device().to_string();
             let mut dog = Watchdog::new(streams, stats, config, buffer, sample_rate, clock);
             while !stopped.load(Ordering::Relaxed) {
-                match dog.decide() {
-                    // logged before it is done, so a reopen shows during a
-                    // slow open and ahead of the open's own line
-                    Step::Act(action) => {
-                        let device = dog.streams.device().to_string();
-                        report(&action, &device);
-                        match dog.act(action) {
-                            Some(Reopened::Opened {
-                                stream,
-                                buffer,
-                                silent,
-                            }) => log::reopened(stream, &device, buffer, silent),
-                            Some(Reopened::Failed {
-                                stream,
-                                error,
-                                retry,
-                            }) => log::reopen_failed(stream, &device, &error, retry),
-                            None => {}
-                        }
-                    }
-                    Step::Wait(at) => {
-                        std::thread::park_timeout(at.saturating_duration_since(Instant::now()));
-                    }
+                let logged = step(
+                    &mut dog,
+                    |action| report(action, &device),
+                    |reopened| match reopened {
+                        Reopened::Opened {
+                            stream,
+                            buffer,
+                            silent,
+                        } => log::reopened(*stream, &device, *buffer, *silent),
+                        Reopened::Failed {
+                            stream,
+                            error,
+                            retry,
+                        } => log::reopen_failed(*stream, &device, error, *retry),
+                    },
+                );
+                if let Some(at) = logged {
+                    std::thread::park_timeout(at.saturating_duration_since(Instant::now()));
                 }
             }
         })
@@ -383,7 +400,7 @@ impl<R: Reopen> Watchdog<R> {
         self.watches
             .iter()
             .position(|watch| watch.stream == stream)
-            .unwrap_or(0)
+            .expect("an action names a stream the watchdog watches")
     }
 
     /// Take stream `i` down, to reopen `retry` after its last attempt, or

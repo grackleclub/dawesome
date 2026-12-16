@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::info;
 
 use synth::{audio, output, script};
 
@@ -18,12 +17,14 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let output = output::audio::open(config.buffer.size)?;
     let sample_rate = output.sample_rate;
 
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         sample_rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \
@@ -39,7 +40,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         sample_rate as f32,
     )
     .with_filter(scene.filter);
-    let seconds = player.total_samples() as f64 / sample_rate as f64;
+    let length = Duration::from_secs_f64(player.total_samples() as f64 / sample_rate as f64);
 
     let stats = Arc::new(audio::Stats::default());
     let mut faults = audio::Faults::new(config.tui.faults);
@@ -55,37 +56,11 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     )?;
 
     // the device event already gave the rate and channels
-    info!(
-        target: "play",
-        events = notes,
-        length_ms = seconds * 1000.0,
-        "playing"
-    );
-    std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
+    synth::log::notice::playing(notes, length);
+    std::thread::sleep(length + Duration::from_millis(300));
 
     faults.drain();
 
-    // structured fields rather than a preformatted string, so the log is
-    // queryable per counter; stderr shows the same event
-    let snap = stats.snapshot();
-    info!(
-        target: "output.audio",
-        device = output.name,
-        frames = snap.frames,
-        clipped = snap.clipped,
-        non_finite = snap.non_finite,
-        overruns = snap.overruns,
-        input_overruns = snap.input_overruns,
-        errors = snap.errors,
-        stalls = snap.stalls,
-        dropped = snap.dropped,
-        peak = snap.peak,
-        budget_ms = f64::from(snap.budget_us) / 1000.0,
-        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
-        buffer = snap.buffer_frames,
-        output_ms = f64::from(snap.output_us) / 1000.0,
-        load = snap.load,
-        "played",
-    );
+    audio::log::played(&output.name, &stats.snapshot());
     Ok(())
 }

@@ -135,7 +135,7 @@ pub(super) fn edit(
             if !rebuilt.dropped.is_empty() {
                 synth::edit::dropped(&name, &rebuilt.dropped);
             }
-            std::fs::write(&settings, rebuilt.text)
+            std::fs::write(&settings, rebuilt.text?)
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }

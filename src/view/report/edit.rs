@@ -41,7 +41,6 @@ pub struct Custom {
     /// `synth edit settings`: the settings the saved file gives
     pub settings: Option<ConfigReport>,
     /// `path` as the user would type it
-    #[serde(skip)]
     pub location: String,
 }
 

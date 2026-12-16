@@ -371,6 +371,7 @@ impl Session {
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
+        let started = std::time::Instant::now();
         let scene = match path {
             Some(path) => script::load(
                 path,
@@ -384,6 +385,8 @@ impl Session {
                 config.instruments_warn,
             )?,
         };
+        let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
+        script::log::loaded(shown, started.elapsed());
 
         let labels: Arc<[String]> = scene
             .reports

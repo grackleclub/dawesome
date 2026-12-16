@@ -176,8 +176,7 @@ fn within(time: i64, since: Option<i64>, until: Option<i64>) -> bool {
 /// The tag on `log.jsonl`'s lines.
 pub const SYNTH: &str = "synth";
 
-/// `line` of `log.jsonl`. A span's close reads as its path, outermost
-/// first, with `busy` and `idle` times.
+/// `line` of `log.jsonl`.
 pub fn synth(line: &str) -> Option<Entry> {
     let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line) else {
         return None;
@@ -188,17 +187,10 @@ pub fn synth(line: &str) -> Option<Entry> {
         Some(Value::Object(fields)) => fields.clone(),
         _ => Map::new(),
     };
-    let mut message = fields
+    let message = fields
         .shift_remove("message")
         .map(|m| shown(&m))
         .unwrap_or_default();
-    if let (Some(path), "close") = (span_path(&event), message.as_str()) {
-        message = path;
-        fields = fields
-            .into_iter()
-            .map(|(key, value)| (key.strip_prefix("time.").unwrap_or(&key).to_string(), value))
-            .collect();
-    }
     Some(Entry {
         time,
         level: text("level")?.to_string(),
@@ -207,22 +199,6 @@ pub fn synth(line: &str) -> Option<Entry> {
         message,
         fields,
     })
-}
-
-/// `outer > inner` for the span an event is in, its parents first.
-fn span_path(event: &Map<String, Value>) -> Option<String> {
-    let name = |span: &Value| span.get("name").and_then(Value::as_str).map(str::to_string);
-    let current = name(event.get("span")?)?;
-    let mut path: Vec<String> = event
-        .get("spans")
-        .and_then(Value::as_array)
-        .map(|spans| spans.iter().filter_map(name).collect())
-        .unwrap_or_default();
-    // some formatters list the current span among its parents
-    if path.last() != Some(&current) {
-        path.push(current);
-    }
-    Some(path.join(" > "))
 }
 
 /// A string as it is, anything else as JSON.
