@@ -230,7 +230,7 @@ impl<R: Reopen> Watchdog<R> {
         error!(
             device = self.streams.device(),
             stream = stream.name(),
-            buffer = self.stats.buffer_frames.load(Ordering::Relaxed),
+            buffer = self.size(stream),
             silent_ms = ms(silent),
             "{} stalled",
             stream.name(),
@@ -361,6 +361,19 @@ impl<R: Reopen> Watchdog<R> {
                     State::Playing => now,
                 }
             }
+        }
+    }
+
+    /// `stream`'s size: its last callback's, or the size it opened at
+    /// when no callback has run since.
+    fn size(&self, stream: StreamName) -> u32 {
+        let actual = match stream {
+            StreamName::InputAudio => &self.stats.input_buffer_frames,
+            _ => &self.stats.buffer_frames,
+        };
+        match actual.load(Ordering::Relaxed) {
+            0 => self.streams.buffer().unwrap_or(0),
+            frames => frames,
         }
     }
 

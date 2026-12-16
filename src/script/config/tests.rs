@@ -1077,3 +1077,40 @@ fn folders_include_synth_home_outside_them() {
     assert_eq!(folders_in(&moved("/h")), bases.map(abs));
     assert_eq!(folders_in(&moved("/")), bases.map(abs));
 }
+
+#[test]
+fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
+    use tracing_subscriber::layer::SubscriberExt;
+    let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
+                  output = { audio = { watchdog = { retry_min = 200 } } } }";
+    let (layer, mut events) = crate::log::queue::queue(16);
+    let subscriber = tracing_subscriber::registry().with(layer);
+    let rebuilt =
+        tracing::subscriber::with_default(subscriber, || rebuild(source, "test")).unwrap();
+    assert!(rebuilt.contains("\tqueue = 512,"), "{rebuilt}");
+    assert!(!rebuilt.contains("buffer_frames"), "{rebuilt}");
+    assert!(!rebuilt.contains("retry_min"), "{rebuilt}");
+    let warned: Vec<_> = events.drain().collect();
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert_eq!(warned[0].severity, crate::spec::Severity::Warn);
+    assert_eq!(
+        warned[0].message,
+        "test: dropped options this version no longer has"
+    );
+    let paths = &warned[0]
+        .fields
+        .iter()
+        .find(|(key, _)| key == "paths")
+        .unwrap()
+        .1;
+    assert_eq!(
+        paths,
+        r#"["buffer_frames", "output.audio.watchdog.retry_min"]"#
+    );
+}
+
+#[test]
+fn loading_an_old_file_with_an_unknown_option_still_fails() {
+    let error = chain(user("return { version = '0.0.1', buffer_frames = 64 }").unwrap_err());
+    assert!(error.contains("unknown field `buffer_frames`"), "{error}");
+}

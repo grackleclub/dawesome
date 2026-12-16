@@ -580,3 +580,25 @@ fn whether_the_input_opened_is_returned() {
     let running = spawn(open, Arc::new(Stats::default()), config(), buffer(), 48_000).unwrap();
     assert!(running.input);
 }
+
+#[test]
+fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
+    let fake = Fake {
+        buffer: Some(32),
+        ..Fake::default()
+    };
+    let mut h = Harness::new(fake);
+    let events = logged(|| h.until(|h| h.fake().opens.len() == 2));
+    let stalled = named(&events, "output.audio stalled");
+    let buffer = |event: &Event| {
+        event
+            .fields
+            .iter()
+            .find(|(key, _)| key == "buffer")
+            .map(|(_, value)| value.clone())
+    };
+    // the first callback's size, then, with no callback since the reopen,
+    // the size it opened at
+    assert_eq!(buffer(stalled[0]).as_deref(), Some("64"));
+    assert_eq!(buffer(stalled[1]).as_deref(), Some("32"));
+}

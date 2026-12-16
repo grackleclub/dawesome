@@ -80,6 +80,65 @@ fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     })
 }
 
+/// Removes from `table`, a user's settings, every key `options` does not
+/// hold, appending the path of each value removed, a table by its leaves.
+pub(super) fn prune(
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    dropped: &mut Vec<String>,
+) -> mlua::Result<()> {
+    let mut known = BTreeMap::new();
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        known.insert(option.get::<String>(1)?, inner(&option)?);
+    }
+    let mut gone = Vec::new();
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let Some(name) = key
+            .as_string()
+            .and_then(|s| s.to_str().ok())
+            .map(|s| s.to_string())
+        else {
+            continue;
+        };
+        let path = format!("{prefix}{name}");
+        match (known.get(&name), value) {
+            (None, value) => {
+                leaves(&value, &path, dropped)?;
+                gone.push(name);
+            }
+            (Some(Some(inner)), mlua::Value::Table(value)) if nested(&value) => {
+                prune(inner, &value, &format!("{path}."), dropped)?;
+            }
+            _ => {}
+        }
+    }
+    for name in gone {
+        table.set(name, mlua::Value::Nil)?;
+    }
+    Ok(())
+}
+
+/// The path of each value in `value`, a table by its leaves.
+fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Result<()> {
+    match value {
+        mlua::Value::Table(table) if nested(table) && !table.is_empty() => {
+            for pair in table.pairs::<mlua::Value, mlua::Value>() {
+                let (key, value) = pair?;
+                let key = match key.as_string().and_then(|s| s.to_str().ok()) {
+                    Some(key) => key.to_string(),
+                    None => key.to_string()?,
+                };
+                leaves(&value, &format!("{path}.{key}"), out)?;
+            }
+        }
+        _ => out.push(path.to_string()),
+    }
+    Ok(())
+}
+
 /// Each option set to its default, nested as `settings.lua` nests them.
 pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<mlua::Table> {
     let table = lua.create_table()?;

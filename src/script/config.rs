@@ -130,12 +130,23 @@ pub fn template() -> Result<String, Error> {
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
 /// in place of the default, carried through every rename since its
-/// `version`, and the template's `version`. Fails rather than return a
+/// `version`, and the template's `version`. Options this version no
+/// longer has are dropped, and named in one warning. Fails rather than return a
 /// file that would load differently from the renamed values.
 pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
     let since = since(&user, name)?;
+    let mut dropped = Vec::new();
+    write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
+    if !dropped.is_empty() {
+        dropped.sort();
+        tracing::warn!(
+            target: crate::log::CLI,
+            paths = ?dropped,
+            "{name}: dropped options this version no longer has",
+        );
+    }
     migrated(&lua, &user, since.as_ref())?;
     let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
