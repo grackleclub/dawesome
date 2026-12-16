@@ -1,2 +1,2 @@
--- expect: 2 ErrorKind::Runtime { message: "undefined variable 'os'", traceback: [] }
+-- expect: 2 ErrorKind::UndefinedVariable { name: "os" }
 return { os.execute("id") }

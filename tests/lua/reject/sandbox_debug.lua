@@ -1,2 +1,2 @@
--- expect: 2 ErrorKind::Runtime { message: "undefined variable 'debug'", traceback: [] }
+-- expect: 2 ErrorKind::UndefinedVariable { name: "debug" }
 return { debug.getregistry() }

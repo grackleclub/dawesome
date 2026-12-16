@@ -1,3 +1,3 @@
--- expect: 3 ErrorKind::Runtime { message: "undefined variable 'jit'", traceback: [] }
+-- expect: 3 ErrorKind::UndefinedVariable { name: "jit" }
 ---@diagnostic disable-next-line: undefined-global
 return { jit.off() }

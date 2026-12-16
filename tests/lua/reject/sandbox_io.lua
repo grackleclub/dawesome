@@ -1,2 +1,2 @@
--- expect: 2 ErrorKind::Runtime { message: "undefined variable 'io'", traceback: [] }
+-- expect: 2 ErrorKind::UndefinedVariable { name: "io" }
 return { io.popen("id") }

@@ -1,4 +1,4 @@
--- expect: 5 ErrorKind::Runtime { message: "undefined variable 'brigth'", traceback: [] }
+-- expect: 5 ErrorKind::UndefinedVariable { name: "brigth" }
 local bright = synth.instrument({})
 return synth.scene({
 	---@diagnostic disable-next-line: undefined-global

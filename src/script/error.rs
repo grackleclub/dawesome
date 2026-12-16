@@ -342,6 +342,12 @@ pub enum ErrorKind {
     #[error("'{name}' is not a module name: use letters, digits, `_` and `-`, separated by dots")]
     ModuleName { name: String },
 
+    #[error("undefined variable '{name}'")]
+    UndefinedVariable { name: String },
+
+    #[error("assigning global '{name}'; declare it with `local {name}`")]
+    AssigningGlobal { name: String },
+
     #[error("synth has no module '{name}'")]
     NoBuiltIn { name: String },
 
