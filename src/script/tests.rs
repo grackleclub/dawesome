@@ -1402,16 +1402,11 @@ fn missing(home: &TempDir, source: &str) -> Error {
         .expect("a stock file is missing")
 }
 
-/// Loads `source` as `scene.lua` in `home`, returning the result and the
-/// home folder's events meanwhile.
-fn logged_load(home: &TempDir, source: &str) -> (Result<Scene, Error>, Vec<home::Event>) {
+/// Loads `source` as `scene.lua` in `home`.
+fn loaded(home: &TempDir, source: &str) -> Result<Scene, Error> {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    let mut loaded = None;
-    let events = crate::log::captured(|| {
-        loaded = Some(load(&scene, 48000, Some(home), warn()));
-    });
-    (loaded.unwrap(), events)
+    load(&scene, 48000, Some(home), warn())
 }
 
 /// The files a built-in copy stood in for.
@@ -1428,12 +1423,13 @@ fn fell_back(events: &[home::Event]) -> Vec<&str> {
 #[test]
 fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
     let home = home_without("fallback-slope", "slopes/linear.lua");
-    let (loaded, lines) = logged_load(
+    let lines = loaded(
         &home,
         "local lead = synth.instrument({ envelope = synth.envelope({}) })\n\
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
-    );
-    loaded.unwrap();
+    )
+    .unwrap()
+    .home;
     let missing: Vec<_> = lines
         .iter()
         .filter(|event| matches!(event, home::Event::StockMissing { .. }))
@@ -1451,14 +1447,14 @@ fn a_default_uses_its_stock_file_when_present() {
     let home = TempDir::new("default-present");
     home::ready(&home).unwrap();
     std::fs::write(home.join("waves/square.lua"), "error('edited square')").unwrap();
-    let (loaded, lines) = logged_load(
+    let error = loaded(
         &home,
         "local lead = synth.instrument({})\n\
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
-    );
-    let error = loaded.err().expect("the edited file runs");
+    )
+    .err()
+    .expect("the edited file runs");
     assert!(error.to_string().contains("edited square"), "{error}");
-    assert!(fell_back(&lines).is_empty(), "{lines:#?}");
 }
 
 #[test]
@@ -1583,8 +1579,7 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
 #[test]
 fn a_scene_with_no_keyboard_gets_its_control_keys_without_qwerty() {
     let home = home_without("missing-qwerty", "keyboards/qwerty.lua");
-    let (loaded, lines) = logged_load(&home, "return synth.scene({})");
-    loaded.unwrap();
+    let lines = loaded(&home, "return synth.scene({})").unwrap().home;
     assert_eq!(fell_back(&lines), ["keyboards/qwerty.lua"], "{lines:#?}");
 }
 

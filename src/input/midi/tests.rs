@@ -318,14 +318,13 @@ fn a_note_names_its_input_and_instrument() {
         note: 60,
         velocity: 90,
     };
-    let events: Vec<Event> = crate::log::captured(|| note(&on, &labels, &keystep));
     assert_eq!(
-        events,
-        [Event::NoteOn {
+        note(&on, &labels, &keystep),
+        Some(Event::NoteOn {
             source: keystep,
             instrument: Some(Arc::from("lead")),
             note: 60,
             velocity: 90,
-        }]
+        })
     );
 }

@@ -23,6 +23,8 @@ pub struct Scene {
     pub tuning_diagnostics: Vec<Diagnostic>,
     /// what the scene passed to `print` and `synth.log`, in call order
     pub logged: Vec<Diagnostic>,
+    /// the home folder's events while loading, for the caller to emit
+    pub home: Vec<crate::script::home::Event>,
     /// warnings about the scene as a whole, such as too many instruments
     pub diagnostics: Vec<Diagnostic>,
     /// every table a constructor built, by where it sits in the scene

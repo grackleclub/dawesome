@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use super::fault::ms;
 use super::{Error, Stats};
-use crate::log::{emit, Log};
+use crate::log::Log;
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// What the watchdog saw and did, each on the device it names.
@@ -228,7 +228,8 @@ where
             };
             let _ = tx.send(Ok(streams.input()));
             let clock = Box::new(Instant::now);
-            let mut dog = Watchdog::new(streams, stats, config, buffer, sample_rate, clock);
+            let log = Box::new(crate::log::emit::<Event>);
+            let mut dog = Watchdog::new(streams, stats, config, buffer, sample_rate, clock, log);
             while !stopped.load(Ordering::Relaxed) {
                 let next = dog.check();
                 std::thread::park_timeout(next.saturating_duration_since(Instant::now()));
@@ -261,6 +262,8 @@ pub(crate) struct Watchdog<R: Reopen> {
     buffer: BufferConfig,
     sample_rate: u32,
     clock: Box<dyn Fn() -> Instant + Send>,
+    /// called as each event happens, so a reopen logs before the open's own
+    sink: Box<dyn FnMut(Event) + Send>,
     /// output.audio, then input.audio when there is one
     watches: Vec<Watch>,
     /// stalls and refused opens at the current size, of either stream,
@@ -311,6 +314,7 @@ impl<R: Reopen> Watchdog<R> {
         buffer: BufferConfig,
         sample_rate: u32,
         clock: Box<dyn Fn() -> Instant + Send>,
+        sink: Box<dyn FnMut(Event) + Send>,
     ) -> Self {
         let now = clock();
         let mut names = vec![StreamName::OutputAudio];
@@ -337,6 +341,7 @@ impl<R: Reopen> Watchdog<R> {
             buffer,
             sample_rate,
             clock,
+            sink,
             watches,
             failures: 0,
             unheard: true,
@@ -345,6 +350,10 @@ impl<R: Reopen> Watchdog<R> {
             ignored: None,
             told: false,
         }
+    }
+
+    fn log(&mut self, event: Event) {
+        (self.sink)(event);
     }
 
     /// Reopen each stream that has stalled, or retry a reopen that failed.
@@ -363,7 +372,7 @@ impl<R: Reopen> Watchdog<R> {
         if self.unheard && actual != 0 {
             self.unheard = false;
             let asked = self.streams.asked(StreamName::OutputAudio);
-            emit(Event::Measured {
+            self.log(Event::Measured {
                 device: self.streams.device().to_string(),
                 wanted: asked.unwrap_or(0),
                 got: actual,
@@ -395,7 +404,7 @@ impl<R: Reopen> Watchdog<R> {
         }
         let stream = watch.stream;
         self.stats.stalls.fetch_add(1, Ordering::Relaxed);
-        emit(Event::Stalled {
+        self.log(Event::Stalled {
             stream,
             device: self.streams.device().to_string(),
             buffer: self.size(stream),
@@ -438,7 +447,7 @@ impl<R: Reopen> Watchdog<R> {
         if let Some((asked, actual)) = self.ignored {
             if !self.told {
                 self.told = true;
-                emit(Event::Ignored {
+                self.log(Event::Ignored {
                     device: self.streams.device().to_string(),
                     wanted: asked,
                     got: actual,
@@ -458,7 +467,7 @@ impl<R: Reopen> Watchdog<R> {
             self.topped = true;
             return false;
         }
-        emit(Event::SteppedUp {
+        self.log(Event::SteppedUp {
             device: self.streams.device().to_string(),
             attempt: self.failures,
             current: now,
@@ -476,7 +485,7 @@ impl<R: Reopen> Watchdog<R> {
     // holds, and the buffer size that stresses it is the user's to change
     fn attempt(&mut self, i: usize) -> Instant {
         let stream = self.watches[i].stream;
-        emit(Event::Reopening {
+        self.log(Event::Reopening {
             stream,
             device: self.streams.device().to_string(),
         });
@@ -491,14 +500,15 @@ impl<R: Reopen> Watchdog<R> {
         match opened {
             Ok(()) => {
                 let after = self.after();
-                let watch = &mut self.watches[i];
+                let watch = &self.watches[i];
                 let since = watch.silent_since.unwrap_or(watch.moved);
-                emit(Event::Reopened {
+                self.log(Event::Reopened {
                     stream,
                     device: self.streams.device().to_string(),
                     buffer: self.streams.asked(stream).unwrap_or(0),
                     silent: now.saturating_duration_since(since),
                 });
+                let watch = &mut self.watches[i];
                 watch.tried = Some(now);
                 watch.frames = counter(&self.stats, stream).load(Ordering::Relaxed);
                 watch.moved = now;
@@ -516,7 +526,7 @@ impl<R: Reopen> Watchdog<R> {
             }
             Err(e) => {
                 self.watches[i].tried = Some(now);
-                emit(Event::ReopenFailed {
+                self.log(Event::ReopenFailed {
                     stream,
                     device: self.streams.device().to_string(),
                     error: format!("{:#}", anyhow::Error::new(e)),

@@ -242,7 +242,9 @@ impl Ring {
             self.dropped();
             return;
         }
-        input::note(&event, &self.labels, &self.from);
+        if let Some(note) = input::note(&event, &self.labels, &self.from) {
+            crate::log::emit(note);
+        }
     }
 
     fn dropped(&mut self) {
@@ -384,6 +386,7 @@ impl Session {
                 config.instruments_warn,
             )?,
         };
+        scene.home.iter().cloned().for_each(crate::log::emit);
 
         let labels: Arc<[Arc<str>]> = scene
             .reports

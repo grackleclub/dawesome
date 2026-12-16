@@ -48,7 +48,7 @@ mise lint
 - message: the event, a word or two; no subject, no numbers
 - fields: all data; times as `_ms` numbers to three decimals
 - events: one enum per subject; its `level()` is data, and `emit()` alone calls tracing
-- tests: `assert_eq` on the events a function returns or emits, and on `level()`; never capture log output or compare message text
+- tests: `assert_eq` on the events a function returns or hands its caller, and on `level()`; never capture log output or compare message text
 
 ```
 ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=200.079

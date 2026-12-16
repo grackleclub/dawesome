@@ -195,7 +195,14 @@ fn lua_register(
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
         let restore = error::restore(&file);
-        crate::log::emit(home::Event::StockMissing { file, why, restore });
+        if lua.app_data_ref::<FellBack>().is_none() {
+            lua.set_app_data(FellBack::default());
+        }
+        if let Some(mut fell_back) = lua.app_data_mut::<FellBack>() {
+            fell_back
+                .0
+                .push(home::Event::StockMissing { file, why, restore });
+        }
         Ok(value)
     })?;
     loaded.set(module::STOCK, stock)?;
@@ -214,6 +221,10 @@ const DEFAULT: &str = "synth.stock.default";
 
 /// The module the searcher last gave a built-in copy for.
 const FELL_BACK: &str = "synth.stock.fell_back";
+
+/// The built-in copies `synth.stock` stood in with, in load order.
+#[derive(Default)]
+struct FellBack(Vec<home::Event>);
 
 /// Built-in copies used as defaults, by module name.
 const BUILT_IN_COPIES: &str = "synth.stock.built_in";
@@ -762,6 +773,10 @@ fn scene(
         filter_report,
         tuning_diagnostics,
         logged: log::logged(lua),
+        home: lua
+            .remove_app_data::<FellBack>()
+            .map(|fell_back| fell_back.0)
+            .unwrap_or_default(),
         diagnostics,
         structure,
     };

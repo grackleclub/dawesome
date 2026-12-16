@@ -18,7 +18,7 @@ pub use keyboard::Gating;
 
 use std::sync::Arc;
 
-use crate::log::{emit, Log};
+use crate::log::Log;
 use crate::spec;
 
 /// Which input played a note.
@@ -132,26 +132,26 @@ impl Log for Event {
     }
 }
 
-/// Record a note `from` an input, naming its instrument by `labels`;
-/// anything else is not recorded.
-pub fn note(event: &spec::Event, labels: &[Arc<str>], from: &Source) {
+/// A note `from` an input, naming its instrument by `labels`; anything
+/// else is none.
+pub(crate) fn note(event: &spec::Event, labels: &[Arc<str>], from: &Source) -> Option<Event> {
     let label = |at: usize| labels.get(at).cloned();
     match *event {
         spec::Event::NoteOn {
             instrument,
             note,
             velocity,
-        } => emit(Event::NoteOn {
+        } => Some(Event::NoteOn {
             source: from.clone(),
             instrument: label(instrument),
             note,
             velocity,
         }),
-        spec::Event::NoteOff { instrument, note } => emit(Event::NoteOff {
+        spec::Event::NoteOff { instrument, note } => Some(Event::NoteOff {
             source: from.clone(),
             instrument: label(instrument),
             note,
         }),
-        _ => {}
+        _ => None,
     }
 }

@@ -159,6 +159,7 @@ struct Harness {
     dog: Watchdog<Fake>,
     stats: Arc<Stats>,
     clock: Clock,
+    events: Arc<Mutex<Vec<Event>>>,
 }
 
 impl Harness {
@@ -176,6 +177,8 @@ impl Harness {
             .buffer_frames
             .store(fake.buffer.unwrap_or(64), Ordering::Relaxed);
         let time = clock.clone();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
         let dog = Watchdog::new(
             fake,
             Arc::clone(&stats),
@@ -183,8 +186,14 @@ impl Harness {
             buffer,
             48_000,
             Box::new(move || time.now()),
+            Box::new(move |event| sink.lock().unwrap().push(event)),
         );
-        Self { dog, stats, clock }
+        Self {
+            dog,
+            stats,
+            clock,
+            events,
+        }
     }
 
     /// Check when the watchdog asks, until `done`.
@@ -228,9 +237,11 @@ impl Harness {
     }
 }
 
-/// Every event `run` emits.
-fn logged(run: impl FnOnce()) -> Vec<Event> {
-    crate::log::captured(run)
+/// Every event the watchdog logs while `run` runs.
+fn logged(h: &mut Harness, run: impl FnOnce(&mut Harness)) -> Vec<Event> {
+    h.events.lock().unwrap().clear();
+    run(h);
+    std::mem::take(&mut *h.events.lock().unwrap())
 }
 
 /// The events that log as errors.
@@ -281,7 +292,7 @@ fn ignored(events: &[Event]) -> Vec<&Event> {
 #[test]
 fn frames_that_stop_reopen_at_once_and_log_one_error() {
     let mut h = Harness::new(Fake::default());
-    let events = logged(|| h.until(|h| h.fake().reopened == 1));
+    let events = logged(&mut h, |h| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.stats.snapshot().stalls, 1);
     assert_eq!(errors(&events), 1, "{events:?}");
     assert_eq!(
@@ -300,7 +311,7 @@ fn frames_that_stop_reopen_at_once_and_log_one_error() {
 #[test]
 fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
     let mut h = Harness::new(Fake::default());
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         h.until(|h| h.fake().reopened == 1);
         h.stats.buffer_frames.store(96, Ordering::Relaxed);
         h.play();
@@ -331,7 +342,7 @@ fn frames_that_keep_advancing_never_reopen() {
         ..Fake::default()
     };
     let mut h = Harness::new(fake);
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         for _ in 0..100 {
             h.play();
             h.hear();
@@ -351,7 +362,7 @@ fn an_input_that_stalls_is_reopened_alone() {
         ..Fake::default()
     };
     let mut h = Harness::new(fake);
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         while h.opened(INPUT) == 0 {
             h.play();
             h.clock.advance(STALL / 4);
@@ -372,7 +383,7 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
         ..Fake::default()
     };
     let mut h = Harness::new(fake);
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         h.clock.advance(STALL);
         h.dog.check();
         assert_eq!(h.fake().reopened, 1);
@@ -401,7 +412,7 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
         ..buffer()
     };
     let mut h = Harness::configured(fake, config(), buffer);
-    let events = logged(|| h.until(|h| h.fake().reopened == 1));
+    let events = logged(&mut h, |h| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.fake().opens.len(), 10_001);
     assert!(h.gaps().iter().all(|&gap| gap == RETRY));
     assert_eq!(h.stats.snapshot().stalls, 1);
@@ -431,7 +442,7 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
 #[test]
 fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     let mut h = Harness::new(at48());
-    let events = logged(|| h.until(|h| h.fake().opens.len() == 5));
+    let events = logged(&mut h, |h| h.until(|h| h.fake().opens.len() == 5));
     // never sooner than `retry_ms` apart, however fast each one died
     assert!(h.gaps().iter().all(|&gap| gap == RETRY), "{:?}", h.gaps());
     // two stalls at each size
@@ -456,7 +467,7 @@ fn a_step_up_reopens_both_streams() {
         ..at48()
     };
     let mut h = Harness::new(fake);
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         // the input keeps hearing; only the output stalls
         while h.fake().sizes.is_empty() || h.opened(INPUT) == 0 {
             h.hear();
@@ -572,7 +583,7 @@ fn lenient_stalls_at_the_greater_threshold() {
 fn waiting_for_the_parts_is_not_an_error() {
     let fake = Fake { held: 3, ..at48() };
     let mut h = Harness::new(fake);
-    let events = logged(|| h.until(|h| h.fake().reopened == 1));
+    let events = logged(&mut h, |h| h.until(|h| h.fake().reopened == 1));
     // a callback at the asked size between looks
     let buffer = Duration::from_millis(1);
     assert_eq!(h.gaps(), [buffer, buffer, buffer]);
@@ -652,7 +663,7 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
         ..Fake::default()
     };
     let mut h = Harness::new(fake);
-    let events = logged(|| h.until(|h| h.fake().opens.len() == 2));
+    let events = logged(&mut h, |h| h.until(|h| h.fake().opens.len() == 2));
     let buffers: Vec<u32> = stalls(&events, OUTPUT)
         .iter()
         .filter_map(|event| match event {
@@ -674,7 +685,7 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
     };
     let buffer = doubling(Some(32), 1024);
     let mut h = Harness::configured(fake, config(), buffer);
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         // the input keeps hearing; only the output stalls
         while h.opened(INPUT) < 2 || h.opened(OUTPUT) < 4 {
             h.hear();
@@ -709,7 +720,7 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
 /// `got` frames, and which then stalls until `opens` opens.
 fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Event>) {
     let mut h = Harness::new(at48());
-    let events = logged(|| {
+    let events = logged(&mut h, |h| {
         h.until(|h| h.fake().reopened == 1);
         h.stats.buffer_frames.store(actual, Ordering::Relaxed);
         h.play();

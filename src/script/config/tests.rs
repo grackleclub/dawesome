@@ -273,7 +273,9 @@ fn a_bad_version_is_named() {
 }
 
 fn rebuilt(source: &str) -> String {
-    rebuild(source, "test").unwrap_or_else(|e| panic!("{source}: {e:#}"))
+    rebuild(source, "test")
+        .unwrap_or_else(|e| panic!("{source}: {e:#}"))
+        .0
 }
 
 #[test]
@@ -1083,22 +1085,19 @@ fn folders_include_synth_home_outside_them() {
 fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
     let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
                   output = { audio = { watchdog = { retry_min = 200 } } } }";
-    let mut rebuilt = None;
-    let events: Vec<crate::edit::Event> =
-        crate::log::captured(|| rebuilt = Some(rebuild(source, "test")));
-    let rebuilt = rebuilt.unwrap().unwrap();
+    let (rebuilt, dropped) = rebuild(source, "test").unwrap();
     assert!(rebuilt.contains("\tqueue = 512,"), "{rebuilt}");
     assert!(!rebuilt.contains("buffer_frames"), "{rebuilt}");
     assert!(!rebuilt.contains("retry_min"), "{rebuilt}");
     assert_eq!(
-        events,
-        [crate::edit::Event::Dropped {
+        dropped,
+        Some(crate::edit::Event::Dropped {
             file: "test".to_string(),
             paths: vec![
                 "buffer_frames".to_string(),
                 "output.audio.watchdog.retry_min".to_string(),
             ],
-        }]
+        })
     );
 }
 
