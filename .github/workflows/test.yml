@@ -49,7 +49,8 @@ jobs:
       - name: Check version
         if: github.event_name == 'pull_request'
         env:
-          VERSION_BASE: origin/${{ github.base_ref }}
+          VERSION_BASE: ${{ github.base_ref == 'main' && 'latest' || format('origin/{0}', github.base_ref) }}
+          VERSION_FLOOR: ${{ github.base_ref == 'main' && 'origin/main' || '' }}
         run: mise run version
 
       # the workflow's token lifts GitHub's API limit for `update`

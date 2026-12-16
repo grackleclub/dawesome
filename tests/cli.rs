@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
@@ -172,7 +172,7 @@ fn uninstall_purge() {
     let purged = run(&["uninstall", "--purge", "--yes", "--json"]);
     let purged: serde_json::Value = serde_json::from_str(&purged).expect(&purged);
     assert!(!exe.exists());
-    let removed: Vec<PathBuf> = serde_json::from_value(purged["folders"].clone()).unwrap();
+    let removed: Vec<std::path::PathBuf> = serde_json::from_value(purged["folders"].clone()).unwrap();
     for folder in folders[..2].iter().chain([&moved]) {
         assert!(!folder.exists());
         assert!(removed.contains(folder), "{purged}");
@@ -618,7 +618,7 @@ fn the_editor_starts_in_synth_home() {
         );
         let seen = std::fs::read_to_string(&out).unwrap();
         let mut lines = seen.lines();
-        let cwd = PathBuf::from(lines.next().unwrap());
+        let cwd = std::path::PathBuf::from(lines.next().unwrap());
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
