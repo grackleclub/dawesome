@@ -47,8 +47,9 @@ mise lint
 - target: the subject, set on every event: `output.audio`, `input.midi`, `script`, `edit`
 - message: the event, a word or two; no subject, no numbers
 - fields: all data; times as `_ms` numbers to three decimals
-- events: one enum per subject; its `level()` is data, and `emit()` alone calls tracing
-- tests: `assert_eq` on the events a function returns or hands the sink its caller passes, and on `level()`; never capture log output or compare message text
+- events: typed functions in each subsystem's `log.rs`, such as `audio::log::stalled(stream, device, buffer, silent)`; the level and wording live there
+- decisions: logic returns typed values, and its caller logs them
+- tests: assert results and decisions, never logs
 
 ```
 ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=200.079
