@@ -339,8 +339,9 @@ fn format_flags() {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// `log` writes a JSON array, oldest first, to report.json beside the log
-/// and prints its path; `--out` names another file, or `-` for stdout.
+/// `log` writes JSON lines, oldest first, to report.jsonl beside the log
+/// and prints its path; `--out` names another file, or `-` for stdout,
+/// in the same shape; `--json` changes nothing.
 #[test]
 fn log_writes_a_report() {
     let home = scratch("log-report");
@@ -369,31 +370,29 @@ fn log_writes_a_report() {
         out
     };
     let messages = |json: &str| -> Vec<String> {
-        let entries: Vec<serde_json::Value> = serde_json::from_str(json).expect(json);
-        entries
-            .iter()
+        json.lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect(line))
             .map(|entry| entry["message"].as_str().unwrap().to_string())
             .collect()
     };
 
-    let report = state.join("report.json");
+    let report = state.join("report.jsonl");
     assert_eq!(log(&[]), format!("{}\n", report.display()));
     let json = std::fs::read_to_string(&report).unwrap();
     assert_eq!(messages(&json), ["first", "second"]);
-    let entries: serde_json::Value = serde_json::from_str(&json).unwrap();
-    assert_eq!(entries[0]["time"], "2026-12-15T10:00:00.000000Z");
-    assert_eq!(entries[0]["source"], "synth");
-    assert_eq!(entries[0]["fields"]["frames"], 64);
+    let first: serde_json::Value = serde_json::from_str(json.lines().next().unwrap()).unwrap();
+    assert_eq!(first["time"], "2026-12-15T10:00:00.000000Z");
+    assert_eq!(first["source"], "synth");
+    assert_eq!(first["fields"]["frames"], 64);
 
-    let elsewhere = home.join("bug.json");
+    let elsewhere = home.join("bug.jsonl");
     let path = elsewhere.to_str().unwrap();
     assert_eq!(log(&["--out", path]), format!("{path}\n"));
-    assert_eq!(
-        messages(&std::fs::read_to_string(&elsewhere).unwrap()),
-        ["first", "second"]
-    );
+    assert_eq!(std::fs::read_to_string(&elsewhere).unwrap(), json);
 
-    assert_eq!(messages(&log(&["--out", "-"])), ["first", "second"]);
+    let stdout = log(&["--out", "-"]);
+    assert_eq!(stdout, json, "one shape everywhere");
+    assert_eq!(log(&["--out", "-", "--json"]), json);
     let toml: toml::Table = log(&["--out", "-", "--toml"]).parse().unwrap();
     assert_eq!(toml["event"].as_array().unwrap().len(), 2);
     std::fs::remove_dir_all(&home).unwrap();

@@ -148,7 +148,7 @@ enum Commands {
     /// Print the version, as --version does
     Version,
     /// Write synth's log interleaved with the OS audio log, oldest first, to
-    /// report.json beside the log
+    /// report.jsonl beside the log
     Log(LogArgs),
 }
 
@@ -176,7 +176,7 @@ struct LogArgs {
     /// leave out CoreAudio (macOS)
     #[arg(long)]
     no_coreaudio: bool,
-    /// write here instead of report.json beside the log; - is stdout
+    /// write here instead of report.jsonl beside the log; - is stdout
     #[arg(long, value_name = "PATH")]
     out: Option<PathBuf>,
 }
@@ -351,10 +351,10 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
-/// Writes the log as `synth log` reads it: to `report.json` beside the
-/// log, printing its path, or to `args.out`, where `-` is stdout. JSON is
-/// one array, or with `--tail` one entry a line on stdout as it comes;
-/// TOML is one `[[event]]` table each.
+/// Writes the log as `synth log` reads it: to `report.jsonl` beside the
+/// log, printing its path, or to `args.out`, where `-` is stdout; with
+/// `--tail` and no `--out`, to stdout as each entry comes. JSON is one
+/// entry a line, TOML one `[[event]]` table each.
 fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
@@ -392,23 +392,15 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
         }
         None => Box::new(std::io::stdout().lock()),
     };
-    let mut entries = Vec::new();
-    let read = synth::log::read::read(&file, &options, |entry| match (format, args.tail) {
-        (Format::Toml, _) => write!(out, "{}", view::log::toml(entry)).and_then(|()| out.flush()),
-        (_, true) => {
-            let line = serde_json::to_string(entry)?;
-            writeln!(out, "{line}").and_then(|()| out.flush())
+    let read = synth::log::read::read(&file, &options, |entry| {
+        match format {
+            Format::Toml => write!(out, "{}", view::log::toml(entry))?,
+            // --json is the default, so it changes nothing
+            Format::Json | Format::Pretty => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
-        (_, false) => {
-            entries.push(entry.clone());
-            Ok(())
-        }
-    })
-    .and_then(|()| match (format, args.tail) {
-        (Format::Toml, _) | (_, true) => Ok(()),
-        (_, false) => {
-            let text = serde_json::to_string_pretty(&entries)?;
-            writeln!(out, "{text}")
+        match args.tail {
+            true => out.flush(),
+            false => Ok(()),
         }
     })
     .and_then(|()| out.flush());

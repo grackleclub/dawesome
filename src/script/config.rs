@@ -23,7 +23,7 @@ const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
 /// What `synth log` writes, beside the log.
-const REPORT: [&str; 2] = ["synth", "report.json"];
+const REPORT: [&str; 2] = ["synth", "report.jsonl"];
 
 /// Where the home folder and the config, data, and state directories
 /// are, from the environment. The XDG
@@ -220,7 +220,7 @@ pub fn log_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &LOG))
 }
 
-/// Where `synth log` writes by default: `report.json` beside the log.
+/// Where `synth log` writes by default: `report.jsonl` beside the log.
 pub fn report_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &REPORT))
 }
