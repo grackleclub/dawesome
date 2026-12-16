@@ -1,5 +1,5 @@
 [tools]
-rust = { version = "1.98", components = "clippy,rustfmt" }
+rust = { version = "1.98", components = "clippy,rustfmt", targets = "x86_64-pc-windows-gnu" }
 yq = "4"
 lua-language-server = "3"
 neovim = "0.12"                                            # lint:lsp - hover and completion checks
@@ -7,6 +7,7 @@ jq = "1"
 stylua = "2"
 cargo-deny = "0.20"
 shellcheck = "0.11"
+zig = "0.17.1"                                             # lint:windows - C compiler for build scripts
 "github:EmbarkStudios/cargo-about" = "0.9"
 # runs benches/instructions.rs under Valgrind; 
 # must match the gungraun crate's version exactly. 
@@ -14,6 +15,11 @@ shellcheck = "0.11"
 "github:gungraun/gungraun" = { version = "0.20.0", filter_bins = "gungraun-runner", os = [
     "linux",
 ] }
+
+# lint:windows: the C in mlua and ring, built for Windows
+[env]
+CC_x86_64_pc_windows_gnu = "{{ config_root }}/tools/zig-cc"
+AR_x86_64_pc_windows_gnu = "zig ar"
 
 
 ### RUN ###
@@ -97,6 +103,7 @@ run = "cargo build && rm -rf \"$PWD/target/scene/home\" && SYNTH_HOME=\"$PWD/tar
 depends = [
     "lint:fmt",
     "lint:rust",
+    "lint:windows",
     "lint:pedantic",
     "lint:doc",
     "lint:lua",
@@ -116,6 +123,10 @@ run = "cargo fmt --check || { echo '::error title=lint:fmt::the crate is not for
 [tasks."lint:rust"]
 description = "clippy on every target; any warning fails"
 run = "cargo clippy --all-targets -- -D warnings || { echo '::error title=lint:rust::clippy found warnings'; exit 1; }"
+
+[tasks."lint:windows"]
+description = "clippy on every target, built for Windows; any warning fails"
+run = "cargo clippy --all-targets --target x86_64-pc-windows-gnu -- -D warnings || { echo '::error title=lint:windows::clippy found warnings for Windows'; exit 1; }"
 
 [tasks."lint:pedantic"]
 description = "clippy pedantic, for review; reports but never fails"

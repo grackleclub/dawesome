@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
@@ -596,7 +596,7 @@ fn the_editor_starts_in_synth_home() {
         );
         let seen = std::fs::read_to_string(&out).unwrap();
         let mut lines = seen.lines();
-        let cwd = PathBuf::from(lines.next().unwrap());
+        let cwd = std::path::PathBuf::from(lines.next().unwrap());
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
