@@ -2,13 +2,13 @@
 //! the target is the stream, the message names the event, and every
 //! value is a field.
 
-use std::fmt::Debug;
 use std::io;
 use std::time::Duration;
 
 use tracing::{debug, error, info, warn};
 
 use super::fault::{ms, us_ms, Fault};
+use super::sample_type::SampleType;
 use crate::spec::StreamName;
 
 /// `$level!` at `$stream`'s target; a callsite's target is fixed, so each
@@ -29,7 +29,7 @@ pub(crate) fn negotiated(
     device: &str,
     sample_rate: u32,
     channels: usize,
-    format: impl Debug,
+    sample_type: SampleType,
     buffer: u32,
 ) {
     at_stream!(
@@ -38,7 +38,7 @@ pub(crate) fn negotiated(
         device,
         sample_rate,
         channels,
-        ?format,
+        ?sample_type,
         buffer,
         "negotiated"
     );
@@ -48,8 +48,8 @@ pub(crate) fn no_input(device: &str, error: &str) {
     debug!(target: "input.audio", device, error, "none");
 }
 
-pub(crate) fn unreadable(device: &str, format: impl Debug, channels: u16) {
-    debug!(target: "input.audio", device, ?format, channels, "unreadable");
+pub(crate) fn unreadable(device: &str, sample_type: SampleType, channels: u16) {
+    debug!(target: "input.audio", device, ?sample_type, channels, "unreadable");
 }
 
 /// The output plays without the input.

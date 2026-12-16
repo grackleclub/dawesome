@@ -49,7 +49,7 @@ pub(crate) fn negotiate(
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        log::unreadable(name, format, config.channels());
+        log::unreadable(name, format.into(), config.channels());
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
@@ -60,7 +60,7 @@ pub(crate) fn negotiate(
         name,
         sample_rate,
         channels,
-        format,
+        format.into(),
         frames(buffer),
     );
     Some(Device {

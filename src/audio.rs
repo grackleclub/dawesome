@@ -11,6 +11,7 @@ pub(crate) mod fault;
 mod fx;
 pub mod log;
 pub(crate) mod render;
+pub(crate) mod sample_type;
 pub(crate) mod timing;
 pub(crate) mod watchdog;
 
