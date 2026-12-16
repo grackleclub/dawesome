@@ -339,11 +339,11 @@ fn format_flags() {
     std::fs::remove_dir_all(&home).unwrap();
 }
 
-/// `log --out` writes the log, oldest first and without colour, to the
-/// file, and nothing to stdout; `--json` there is one entry a line.
+/// `log` writes a JSON array, oldest first, to report.json beside the log
+/// and prints its path; `--out` names another file, or `-` for stdout.
 #[test]
-fn log_writes_to_out() {
-    let home = scratch("log-out");
+fn log_writes_a_report() {
+    let home = scratch("log-report");
     let state = home.join("state").join("synth");
     std::fs::create_dir_all(&state).unwrap();
     let event = |time: &str, message: &str| {
@@ -356,39 +356,46 @@ fn log_writes_to_out() {
         event("2026-12-15T10:00:00Z", "first"),
     ];
     std::fs::write(state.join("log.jsonl"), lines.join("\n") + "\n").unwrap();
-    let out = home.join("bug.log");
-    let path = out.to_str().unwrap();
-    let only = [
-        "log",
-        "--no-pipewire",
-        "--no-wireplumber",
-        "--no-kernel",
-        "--no-coreaudio",
-        "--out",
-        path,
-    ];
+    let log = |more: &[&str]| {
+        let only = [
+            "log",
+            "--no-pipewire",
+            "--no-wireplumber",
+            "--no-kernel",
+            "--no-coreaudio",
+        ];
+        let (ok, out, err) = synth_in(&home, None, &[&only[..], more].concat());
+        assert!(ok, "{more:?}: {err}");
+        out
+    };
+    let messages = |json: &str| -> Vec<String> {
+        let entries: Vec<serde_json::Value> = serde_json::from_str(json).expect(json);
+        entries
+            .iter()
+            .map(|entry| entry["message"].as_str().unwrap().to_string())
+            .collect()
+    };
 
-    let (ok, stdout, err) = synth_in(&home, None, &only);
-    assert!(ok, "{err}");
-    assert_eq!(stdout, "");
-    let text = std::fs::read_to_string(&out).unwrap();
-    assert_eq!(
-        text,
-        "10:00:00.000  WARN synth first frames=64\n\
-         10:00:01.000  WARN synth second frames=64\n"
-    );
-
-    let (ok, _, err) = synth_in(&home, None, &[&only[..], &["--json"]].concat());
-    assert!(ok, "{err}");
-    let text = std::fs::read_to_string(&out).unwrap();
-    let entries: Vec<serde_json::Value> = text
-        .lines()
-        .map(|line| serde_json::from_str(line).expect(line))
-        .collect();
-    assert_eq!(entries.len(), 2);
+    let report = state.join("report.json");
+    assert_eq!(log(&[]), format!("{}\n", report.display()));
+    let json = std::fs::read_to_string(&report).unwrap();
+    assert_eq!(messages(&json), ["first", "second"]);
+    let entries: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(entries[0]["time"], "2026-12-15T10:00:00.000000Z");
     assert_eq!(entries[0]["source"], "synth");
-    assert_eq!(entries[1]["message"], "second");
+    assert_eq!(entries[0]["fields"]["frames"], 64);
+
+    let elsewhere = home.join("bug.json");
+    let path = elsewhere.to_str().unwrap();
+    assert_eq!(log(&["--out", path]), format!("{path}\n"));
+    assert_eq!(
+        messages(&std::fs::read_to_string(&elsewhere).unwrap()),
+        ["first", "second"]
+    );
+
+    assert_eq!(messages(&log(&["--out", "-"])), ["first", "second"]);
+    let toml: toml::Table = log(&["--out", "-", "--toml"]).parse().unwrap();
+    assert_eq!(toml["event"].as_array().unwrap().len(), 2);
     std::fs::remove_dir_all(&home).unwrap();
 }
 

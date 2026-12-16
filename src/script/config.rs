@@ -22,6 +22,8 @@ pub const SETTINGS: &str = "settings.lua";
 const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
 const LOG: [&str; 2] = ["synth", "log.jsonl"];
+/// What `synth log` writes, beside the log.
+const REPORT: [&str; 2] = ["synth", "report.json"];
 
 /// Where the home folder and the config, data, and state directories
 /// are, from the environment. The XDG
@@ -216,6 +218,11 @@ pub fn settings_path() -> Result<Option<PathBuf>, Error> {
 /// Windows. `None` when the environment names none.
 pub fn log_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &LOG))
+}
+
+/// Where `synth log` writes by default: `report.json` beside the log.
+pub fn report_path() -> Option<PathBuf> {
+    Dirs::current().state().map(|dir| under(dir, &REPORT))
 }
 
 /// Every folder synth writes, each named once: `synth` under the config,

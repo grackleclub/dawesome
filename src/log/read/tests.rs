@@ -193,3 +193,22 @@ fn times_parse_with_any_offset_and_print_as_utc() {
         assert_eq!(parse_time(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn a_span_close_reads_as_its_path_and_times() {
+    // the innermost span closes first
+    let close = crate::view::log::tests::logged(|| {
+        let path = "scenes/lick.lua";
+        let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
+        let _instrument =
+            tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)
+                .entered();
+        let _wave =
+            tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
+    })
+    .remove(0);
+    let got = synth(&close).unwrap();
+    assert_eq!(got.message, "load > bake_instrument > bake_wave");
+    assert!(got.fields.contains_key("busy"), "{:?}", got.fields);
+    assert!(got.fields.contains_key("idle"), "{:?}", got.fields);
+}

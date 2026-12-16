@@ -147,7 +147,8 @@ enum Commands {
     },
     /// Print the version, as --version does
     Version,
-    /// Print synth's log interleaved with the OS audio log, oldest first
+    /// Write synth's log interleaved with the OS audio log, oldest first, to
+    /// report.json beside the log
     Log(LogArgs),
 }
 
@@ -175,7 +176,7 @@ struct LogArgs {
     /// leave out CoreAudio (macOS)
     #[arg(long)]
     no_coreaudio: bool,
-    /// write to PATH instead of stdout
+    /// write here instead of report.json beside the log; - is stdout
     #[arg(long, value_name = "PATH")]
     out: Option<PathBuf>,
 }
@@ -350,8 +351,10 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
-/// Prints the log as `synth log` reads it, to `args.out` or stdout, until
-/// that closes: JSON one entry a line, or TOML one `[[event]]` table each.
+/// Writes the log as `synth log` reads it: to `report.json` beside the
+/// log, printing its path, or to `args.out`, where `-` is stdout. JSON is
+/// one array, or with `--tail` one entry a line on stdout as it comes;
+/// TOML is one `[[event]]` table each.
 fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
@@ -368,41 +371,56 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
             coreaudio: args.no_coreaudio,
         },
     };
-    let (mut out, color, width): (Box<dyn Write>, bool, usize) = match &args.out {
+    let target =
+        match &args.out {
+            Some(path) if path.as_os_str() == "-" => None,
+            Some(path) => Some(path.clone()),
+            None if args.tail => None,
+            None => Some(script::report_path().context(
+                "no report directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows",
+            )?),
+        };
+    let mut out: Box<dyn Write> = match &target {
         Some(path) => {
+            if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+                std::fs::create_dir_all(dir)
+                    .with_context(|| format!("create {}", dir.display()))?;
+            }
             let made = std::fs::File::create(path)
                 .with_context(|| format!("create {}", path.display()))?;
-            (
-                Box::new(std::io::BufWriter::new(made)),
-                false,
-                view::log::WIDTH,
-            )
+            Box::new(std::io::BufWriter::new(made))
         }
-        // escape codes only for a terminal; crossterm also drops them for
-        // NO_COLOR
-        None => (
-            Box::new(std::io::stdout().lock()),
-            std::io::stdout().is_terminal(),
-            view::log::width(),
-        ),
+        None => Box::new(std::io::stdout().lock()),
     };
-    let read = synth::log::read::read(&file, &options, |entry| {
-        match format {
-            Format::Pretty => writeln!(out, "{}", view::log::line(entry, color, width))?,
-            Format::Json => writeln!(out, "{}", serde_json::to_string(entry)?)?,
-            Format::Toml => write!(out, "{}", view::log::toml(entry))?,
+    let mut entries = Vec::new();
+    let read = synth::log::read::read(&file, &options, |entry| match (format, args.tail) {
+        (Format::Toml, _) => write!(out, "{}", view::log::toml(entry)).and_then(|()| out.flush()),
+        (_, true) => {
+            let line = serde_json::to_string(entry)?;
+            writeln!(out, "{line}").and_then(|()| out.flush())
         }
-        match args.tail {
-            true => out.flush(),
-            false => Ok(()),
+        (_, false) => {
+            entries.push(entry.clone());
+            Ok(())
+        }
+    })
+    .and_then(|()| match (format, args.tail) {
+        (Format::Toml, _) | (_, true) => Ok(()),
+        (_, false) => {
+            let text = serde_json::to_string_pretty(&entries)?;
+            writeln!(out, "{text}")
         }
     })
     .and_then(|()| out.flush());
     match read {
         // `synth log | head` ends here
-        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        other => other.with_context(|| format!("read {}", file.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
+        other => other.with_context(|| format!("read {}", file.display()))?,
     }
+    if let Some(path) = target {
+        format::print_text(&format!("{}\n", path.display()))?;
+    }
+    Ok(())
 }
 
 fn run() -> anyhow::Result<ExitCode> {

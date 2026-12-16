@@ -26,7 +26,8 @@ use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
     config, custom_folder, folders, library_line, log_path, luarc, outdated as config_outdated,
-    rebuild as config_rebuild, settings_path, template as config_template, Luarc, SETTINGS,
+    rebuild as config_rebuild, report_path, settings_path, template as config_template, Luarc,
+    SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment};
 use feed::Played;
