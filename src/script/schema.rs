@@ -148,6 +148,7 @@ pub(super) const CONFIG: Schema = Schema {
         // faster costs a folder listing each time; slower leaves completion stale
         optional(field::INDEX_POLL, Ty::Number, Bound::Between(50.0, 60000.0)),
         optional(field::INPUT, Ty::Table, Bound::Any),
+        optional(field::OUTPUT, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
     ],
@@ -164,6 +165,26 @@ pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
         // 0 is every channel; the device's channel count is checked when
         // it opens
         optional(field::CHANNEL, Ty::Integer, Bound::Between(0.0, 64.0)),
+    ],
+};
+
+pub(super) const CONFIG_OUTPUT: Schema = Schema {
+    what: "settings.lua output",
+    fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_OUTPUT_AUDIO: Schema = Schema {
+    what: "settings.lua output.audio",
+    fields: &[
+        // ms; shorter would reopen a stream that is only late
+        optional(field::STALL, Ty::Number, Bound::Between(50.0, 60_000.0)),
+        optional(
+            field::STALL_BUFFERS,
+            Ty::Integer,
+            Bound::Between(1.0, 1024.0),
+        ),
+        // ms; attempts back off from the stall time up to this
+        optional(field::RETRY, Ty::Number, Bound::Between(50.0, 600_000.0)),
     ],
 };
 

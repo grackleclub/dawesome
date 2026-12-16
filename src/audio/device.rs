@@ -12,7 +12,8 @@ use super::fault::{Fault, Reporter, StreamKind};
 /// need not import cpal.
 pub use cpal::Stream;
 
-// written by the audio thread, except `dropped`, and read anywhere.
+// written by the audio thread, except `dropped` and `stalls`, and read
+// anywhere.
 // lock-free because the callback must never block, and Relaxed because
 // these are standalone counters, not gates on other memory.
 #[derive(Default)]
@@ -27,6 +28,9 @@ pub struct Stats {
     pub(crate) overruns: AtomicU64,
     /// errors the driver reported; each kind goes to a fault ring as well
     pub(crate) errors: AtomicU64,
+    /// times the callback went uncalled with no error, each of which
+    /// reopened the stream; written by the watchdog, not the audio thread
+    pub(crate) stalls: AtomicU64,
     /// events the UI thread could not push because the ring was full
     pub(crate) dropped: AtomicU64,
     /// output frames the callback could not push to the output tee because
@@ -103,6 +107,7 @@ impl Stats {
             non_finite: self.non_finite.load(Ordering::Relaxed),
             overruns: self.overruns.load(Ordering::Relaxed),
             errors: self.errors.load(Ordering::Relaxed),
+            stalls: self.stalls.load(Ordering::Relaxed),
             dropped: self.dropped.load(Ordering::Relaxed),
             output_tee_dropped: self.output_tee_dropped.load(Ordering::Relaxed),
             timing_dropped: self.timing_dropped.load(Ordering::Relaxed),
@@ -129,6 +134,7 @@ pub struct Snapshot {
     pub non_finite: u64,
     pub overruns: u64,
     pub errors: u64,
+    pub stalls: u64,
     pub dropped: u64,
     pub output_tee_dropped: u64,
     pub timing_dropped: u64,
@@ -178,6 +184,9 @@ pub enum Error {
         #[source]
         source: cpal::Error,
     },
+
+    #[error("the stalled output stream has not handed back its player")]
+    Held,
 
     #[error("starting the output stream")]
     Play {

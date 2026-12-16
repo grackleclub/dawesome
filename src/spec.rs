@@ -14,7 +14,10 @@ mod keymap;
 mod midi;
 mod scene;
 
-pub use config::{Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig};
+pub use config::{
+    Budget, Config, InputAudioConfig, InputConfig, LogConfig, OutputAudioConfig, OutputConfig,
+    StreamName, TuiConfig,
+};
 pub use diagnostic::{Diagnostic, DiagnosticKind, Severity};
 pub use filter::{
     CutoffMod, Filter, FilterReport, Kind, Unit, MAX_CUTOFF, MIN_CUTOFF, MIN_DAMPING,

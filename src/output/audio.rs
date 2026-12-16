@@ -10,7 +10,7 @@ use tracing::info;
 
 use crate::audio::device::{buffer_size, default_device, readable, stream_error};
 use crate::audio::render::{fill, Tally};
-use crate::audio::{Error, Fault, Faults, Player, Recorder, Reporter, Stats};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Stats};
 use crate::input;
 
 /// A negotiated output device, ready to build a stream on.
@@ -78,15 +78,138 @@ pub fn stream(
     stats: Arc<Stats>,
     recorder: Option<Recorder>,
     faults: &mut Faults,
-) -> Result<cpal::Stream, Error> {
+) -> Result<Output, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
-    let rings = (faults.ring(), faults.ring());
-    match output.config.sample_format() {
-        SampleFormat::I16 => build::<i16>(output, player, stats, recorder, rings, convert),
-        SampleFormat::I32 => build::<i32>(output, player, stats, recorder, rings, convert),
-        _ => build::<f32>(output, player, stats, recorder, rings, direct),
+    let parts = Parts {
+        player,
+        recorder,
+        faults: faults.ring(),
+    };
+    let mut output = Output {
+        settings: Settings::from(output),
+        stream: None,
+        stats,
+        back: returned(parts),
+        errors_back: returned(faults.ring()),
+    };
+    output.start()?;
+    Ok(output)
+}
+
+/// A playing output.audio stream, which can be dropped and opened again
+/// with the same settings and the same player.
+pub struct Output {
+    settings: Settings,
+    stream: Option<cpal::Stream>,
+    stats: Arc<Stats>,
+    /// where the callback's parts come back once its stream drops
+    back: rtrb::Consumer<Parts>,
+    errors_back: rtrb::Consumer<Reporter>,
+}
+
+impl Output {
+    fn start(&mut self) -> Result<(), Error> {
+        // checked together, so neither part is taken without the other
+        if self.back.slots() == 0 || self.errors_back.slots() == 0 {
+            return Err(Error::Held);
+        }
+        let (Ok(parts), Ok(errors)) = (self.back.pop(), self.errors_back.pop()) else {
+            return Err(Error::Held);
+        };
+        // a build that fails drops its callbacks, which hands these back
+        let (parts, back) = Lease::new(parts);
+        let (errors, errors_back) = Lease::new(errors);
+        self.back = back;
+        self.errors_back = errors_back;
+        let stats = Arc::clone(&self.stats);
+        let settings = &self.settings;
+        self.stream = Some(match settings.format {
+            SampleFormat::I16 => build::<i16>(settings, parts, errors, stats, convert),
+            SampleFormat::I32 => build::<i32>(settings, parts, errors, stats, convert),
+            _ => build::<f32>(settings, parts, errors, stats, direct),
+        }?);
+        Ok(())
     }
+}
+
+impl Reopen for Output {
+    fn reopen(&mut self) -> Result<(), Error> {
+        // cpal joins the callback's thread on drop, so its parts are back
+        // before this returns
+        self.stream = None;
+        self.start()
+    }
+
+    fn device(&self) -> &str {
+        &self.settings.name
+    }
+}
+
+/// What `build` needs of a [`Device`], kept to build again.
+struct Settings {
+    device: cpal::Device,
+    name: String,
+    config: cpal::StreamConfig,
+    format: SampleFormat,
+    channels: usize,
+    sample_rate: u32,
+    buffer: cpal::BufferSize,
+}
+
+impl From<&Device> for Settings {
+    fn from(output: &Device) -> Self {
+        Self {
+            device: output.device.clone(),
+            name: output
+                .device
+                .description()
+                .map(|description| description.name().to_string())
+                .unwrap_or_default(),
+            config: cpal::StreamConfig {
+                buffer_size: output.buffer,
+                ..output.config.config()
+            },
+            format: output.config.sample_format(),
+            channels: output.channels,
+            sample_rate: output.sample_rate,
+            buffer: output.buffer,
+        }
+    }
+}
+
+/// What the callback owns.
+struct Parts {
+    player: Player,
+    recorder: Option<Recorder>,
+    faults: Reporter,
+}
+
+/// Hands its value back through a ring when dropped, so what a callback
+/// owns outlives its stream. The ring is allocated beforehand, so a drop
+/// on the audio thread does not allocate.
+struct Lease<T>(Option<T>, rtrb::Producer<T>);
+
+impl<T> Lease<T> {
+    fn new(value: T) -> (Self, rtrb::Consumer<T>) {
+        let (home, back) = rtrb::RingBuffer::new(1);
+        (Self(Some(value), home), back)
+    }
+}
+
+impl<T> Drop for Lease<T> {
+    fn drop(&mut self) {
+        if let Some(value) = self.0.take() {
+            let _ = self.1.push(value);
+        }
+    }
+}
+
+/// A ring holding `value`, as a dropped lease leaves it.
+fn returned<T>(value: T) -> rtrb::Consumer<T> {
+    let (mut home, back) = rtrb::RingBuffer::new(1);
+    let _ = home.push(value);
+    back
 }
 
 /// Told how many events each render pass applied, by live ring.
@@ -178,38 +301,43 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
 }
 
 fn build<T>(
-    output: &Device,
-    mut player: Player,
+    settings: &Settings,
+    mut parts: Lease<Parts>,
+    mut errors: Lease<Reporter>,
     stats: Arc<Stats>,
-    mut recorder: Option<Recorder>,
-    (mut faults, mut error_faults): (Reporter, Reporter),
     render: fn(&mut [T], usize, &mut Player, &mut Applied) -> Tally,
 ) -> Result<cpal::Stream, Error>
 where
     T: SizedSample + 'static,
 {
-    let channels = output.channels;
-    let sample_rate = output.sample_rate;
+    let channels = settings.channels;
+    let sample_rate = settings.sample_rate;
     let error_stats = Arc::clone(&stats);
-    let config = cpal::StreamConfig {
-        buffer_size: output.buffer,
-        ..output.config.config()
-    };
-    let stream = output
+    let stream = settings
         .device
         .build_output_stream(
-            config,
+            settings.config,
             move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
+                let Some(Parts {
+                    player,
+                    recorder,
+                    faults,
+                }) = &mut parts.0
+                else {
+                    // unreachable: only the lease's drop takes them
+                    out.fill(T::EQUILIBRIUM);
+                    return;
+                };
                 let start = Instant::now();
                 let at = info.timestamp();
                 let output = at.playback.duration_since(at.callback);
                 let mut timing_dropped = 0;
-                let tally = render(out, channels, &mut player, &mut |events| {
-                    if let Some(recorder) = &mut recorder {
+                let tally = render(out, channels, player, &mut |events| {
+                    if let Some(recorder) = recorder {
                         timing_dropped += recorder.applied(events, start, output);
                     }
                 });
-                if let Some(recorder) = &mut recorder {
+                if let Some(recorder) = recorder {
                     timing_dropped += recorder.output(output);
                 }
                 stats
@@ -222,15 +350,19 @@ where
                 }
 
                 let used_us = start.elapsed().as_micros() as u32;
-                account(&stats, &mut faults, &tally, used_us, sample_rate);
+                account(&stats, faults, &tally, used_us, sample_rate);
             },
             // counted and kept as a kind, not printed: the tui owns the
             // screen, and this may run on the audio thread
-            move |error| stream_error(&error_stats, &mut error_faults, &error, Fault::OutputAudio),
+            move |error| {
+                if let Some(faults) = &mut errors.0 {
+                    stream_error(&error_stats, faults, &error, Fault::OutputAudio);
+                }
+            },
             None,
         )
         .map_err(|source| Error::Stream {
-            buffer: output.buffer,
+            buffer: settings.buffer,
             source,
         })?;
     stream.play().map_err(|source| Error::Play { source })?;

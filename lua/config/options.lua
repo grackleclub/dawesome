@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is synth.ConfigTuiSource.
 return {
-	{ "version", "0.31.0", "string", "the release that last changed this file" },
+	{ "version", "0.32.1", "string", "the release that last changed this file" },
 	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
@@ -41,6 +41,26 @@ return {
 			},
 		},
 		comment = "inputs",
+	},
+	{
+		"output",
+		{
+			{
+				"audio",
+				{
+					{
+						"stall",
+						200,
+						"number",
+						"ms without a callback before output.audio reopens, at least stall_buffers buffers",
+					},
+					{ "stall_buffers", 8, "integer", "callbacks' worth of time a stall waits at least" },
+					{ "retry", 5000, "number", "most ms between attempts to reopen" },
+				},
+				comment = "hardware device output",
+			},
+		},
+		comment = "outputs",
 	},
 	{
 		"tui",

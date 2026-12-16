@@ -11,7 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
+    Budget, Config, InputAudioConfig, InputConfig, LogConfig, OutputAudioConfig, OutputConfig,
+    StreamName, TuiConfig,
 };
 
 /// synth's folder under each base directory.
@@ -411,6 +412,12 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
             super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
         }
     }
+    if let Some(output) = table.get::<Option<mlua::Table>>(field::OUTPUT)? {
+        super::schema::CONFIG_OUTPUT.check(&output, None)?;
+        if let Some(audio) = output.get::<Option<mlua::Table>>(field::AUDIO)? {
+            super::schema::CONFIG_OUTPUT_AUDIO.check(&audio, None)?;
+        }
+    }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
@@ -561,6 +568,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let fps: mlua::Table = tui.get(field::METER_FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
     let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
+    let output_audio: mlua::Table = table.get::<mlua::Table>(field::OUTPUT)?.get(field::AUDIO)?;
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -591,6 +599,13 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         input: InputConfig {
             audio: InputAudioConfig {
                 channel: input_audio.get(field::CHANNEL)?,
+            },
+        },
+        output: OutputConfig {
+            audio: OutputAudioConfig {
+                stall: within(&output_audio, field::STALL)?,
+                stall_buffers: output_audio.get(field::STALL_BUFFERS)?,
+                retry: within(&output_audio, field::RETRY)?,
             },
         },
         tui: TuiConfig {

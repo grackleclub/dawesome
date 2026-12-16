@@ -4,7 +4,7 @@ use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::info;
 
 use synth::input::Gating;
@@ -961,11 +961,23 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
 
     let stats = Arc::new(audio::Stats::default());
     let mut faults = audio::Faults::new(config.tui.faults);
-    let _stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
+    let stream = output::audio::stream(&output, player, Arc::clone(&stats), None, &mut faults)?;
+    let mut watchdog = audio::Watchdog::new(
+        stream,
+        Arc::clone(&stats),
+        config.output.audio,
+        sample_rate,
+        Instant::now(),
+    );
 
     // the device event already gave the rate and channels
     info!(events = notes, seconds, "playing");
-    std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
+    let end = Instant::now() + Duration::from_secs_f64(seconds) + Duration::from_millis(300);
+    let mut now = Instant::now();
+    while now < end {
+        std::thread::sleep(watchdog.check(now).min(end).saturating_duration_since(now));
+        now = Instant::now();
+    }
 
     faults.drain();
 
@@ -978,6 +990,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         non_finite = snap.non_finite,
         overruns = snap.overruns,
         errors = snap.errors,
+        stalls = snap.stalls,
         dropped = snap.dropped,
         peak = snap.peak,
         budget_us = snap.budget_us,

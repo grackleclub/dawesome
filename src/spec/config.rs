@@ -24,6 +24,7 @@ pub struct Config {
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
     pub input: InputConfig,
+    pub output: OutputConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
 }
@@ -42,6 +43,25 @@ pub struct InputAudioConfig {
     /// Which device input channel the input.audio meter shows (1-indexed,
     /// 0: loudest).
     pub channel: usize,
+}
+
+/// Outputs: `output.*` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct OutputConfig {
+    pub audio: OutputAudioConfig,
+}
+
+/// Hardware device output: `output.audio` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct OutputAudioConfig {
+    /// How long the callback may go uncalled before the stream reopens,
+    /// unless `stall_buffers` callbacks take longer.
+    pub stall: Duration,
+    pub stall_buffers: u32,
+    /// The longest wait between attempts to reopen.
+    pub retry: Duration,
 }
 
 /// Configure `log.jsonl` records and retention.

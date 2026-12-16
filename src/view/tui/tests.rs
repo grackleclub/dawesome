@@ -94,16 +94,20 @@ fn the_latest_fault_shows_beside_its_count() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot {
         errors: 1,
+        stalls: 1,
         ..Snapshot::default()
     };
     let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
     let line = status(&snap, Some(underrun), None, 60, "", &config).to_string();
     assert!(
-        line.starts_with("errors 1 (last: output.audio: underrun)  overruns 0  "),
+        line.starts_with("errors 1 (last: output.audio: underrun)  stalls 1  overruns 0  "),
         "{line}"
     );
     let line = status(&snap, None, None, 60, "", &config).to_string();
-    assert!(line.starts_with("errors 1  overruns 0  "), "{line}");
+    assert!(
+        line.starts_with("errors 1  stalls 1  overruns 0  "),
+        "{line}"
+    );
 }
 
 #[test]

@@ -103,3 +103,11 @@ fn faults_never_allocate_whether_the_ring_has_room_or_is_full() {
     assert_eq!(stats.snapshot().overruns, room as u64);
     assert_eq!(stats.snapshot().errors, room as u64);
 }
+
+#[test]
+fn a_dropped_lease_hands_its_value_back() {
+    let (lease, mut back) = Lease::new(7);
+    assert!(back.pop().is_err());
+    drop(lease);
+    assert_eq!(back.pop(), Ok(7));
+}

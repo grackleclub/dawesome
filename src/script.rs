@@ -430,6 +430,9 @@ mod field {
     pub(super) const CPATH: &str = "cpath";
     pub(super) const LOADED: &str = "loaded";
     pub(super) const PATH: &str = "path";
+    pub(super) const STALL: &str = "stall";
+    pub(super) const STALL_BUFFERS: &str = "stall_buffers";
+    pub(super) const RETRY: &str = "retry";
 }
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one

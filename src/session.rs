@@ -14,7 +14,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::audio::{
+    self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats, Watchdog,
+};
 use crate::input::audio::Channel;
 use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
 use crate::script;
@@ -362,8 +364,8 @@ pub struct Session {
     pub(crate) diagnostics: Vec<(Severity, String)>,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
-    /// Kept only so the stream plays until the session drops.
-    _stream: audio::Stream,
+    /// Owns the stream, which plays until the session drops.
+    watchdog: Watchdog<output::audio::Output>,
     /// The same, for the input.audio stream when there is one.
     _input_audio: Option<audio::Stream>,
 }
@@ -450,6 +452,13 @@ impl Session {
             Some(recorder),
             &mut faults,
         )?;
+        let watchdog = Watchdog::new(
+            stream,
+            Arc::clone(&stats),
+            config.output.audio,
+            output.sample_rate,
+            Instant::now(),
+        );
 
         let mut input_audio = None;
         let heard = match &output.input {
@@ -527,7 +536,7 @@ impl Session {
             midi,
             diagnostics,
             _midi: connections,
-            _stream: stream,
+            watchdog,
             _input_audio: input_audio,
         })
     }
@@ -545,6 +554,7 @@ impl Session {
             stats: &self.stats,
             faults: &mut self.faults,
             sources: &mut self.sources,
+            watchdog: &mut self.watchdog,
         }
     }
 }
@@ -557,6 +567,7 @@ pub(crate) struct Split<'a> {
     pub(crate) stats: &'a Stats,
     pub(crate) faults: &'a mut Faults,
     pub(crate) sources: &'a mut Sources,
+    pub(crate) watchdog: &'a mut Watchdog<output::audio::Output>,
 }
 
 /// The source `settings.lua` starts the scope on, which must be one of
