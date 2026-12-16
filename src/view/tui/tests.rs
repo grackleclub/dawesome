@@ -74,9 +74,24 @@ fn reads(script: Script) -> anyhow::Result<()> {
 
 /// What the read loop made of `script` with the log section at `log_at`,
 /// and how far it asked the log to scroll.
-fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+fn scrolled(script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+    let (read, glance, _) = played(script, log_at, &Area::default());
+    (read, glance.scroll.lines)
+}
+
+/// What the read loop made of `script` with the log and picker panes at
+/// `log_at` and `picker_at`, and the instrument MIDI then plays.
+fn played(
+    mut script: Script,
+    log_at: &Area,
+    picker_at: &Area,
+) -> (anyhow::Result<()>, Glance, usize) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
+    let areas = Areas {
+        log: log_at,
+        picker: picker_at,
+    };
     let read = read(
         &mut input,
         &mut script,
@@ -84,9 +99,9 @@ fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-        log_at,
+        areas,
     );
-    (read, input.model().glance().scroll.lines)
+    (read, input.model().glance(), input.picked())
 }
 
 #[test]
@@ -249,6 +264,7 @@ fn help_lists_the_controls_and_no_notes() {
         "page down      pagedown",
         "scroll to top  home",
         "scroll to end  end",
+        "pick           enter",
         "help           ?",
         "quit           q",
         "quit now       ctrl-c or ctrl-d",
@@ -453,4 +469,62 @@ fn scroll_keys_page_the_log_before_any_mouse_event() {
     let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
     let (_, lines) = scrolled(Script(vec![Ok(vec![page, page])]), &log_at);
     assert_eq!(lines, 8);
+}
+
+#[test]
+fn a_click_on_an_entry_picks_it_and_one_elsewhere_does_not() {
+    let picker_at = Area::default();
+    // three rows inside the borders
+    picker_at.set(Rect::new(30, 0, 12, 5));
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![Ok(vec![click(31, 3), click(30, 1), click(31, 0)])]);
+    let (_, glance, midi) = played(script, &Area::default(), &picker_at);
+    assert_eq!((glance.picker.picked, glance.picker.cursor), (2, 2));
+    assert_eq!(midi, 2);
+}
+
+#[test]
+fn keys_move_the_picker_only_under_the_pointer() {
+    let log_at = Area::default();
+    log_at.set(Rect::new(0, 20, 40, 5));
+    let picker_at = Area::default();
+    picker_at.set(Rect::new(30, 0, 12, 5));
+    let key = |code| Read::Key(KeyEvent::from(code));
+    let at = |column, row| Read::Pointer { column, row };
+    let script = Script(vec![Ok(vec![
+        key(KeyCode::Down),
+        at(31, 2),
+        key(KeyCode::Down),
+        key(KeyCode::Enter),
+        at(10, 22),
+        key(KeyCode::Up),
+    ])]);
+    let (_, glance, midi) = played(script, &log_at, &picker_at);
+    assert_eq!((glance.picker.cursor, glance.picker.picked), (1, 1));
+    assert_eq!(glance.focus, Focus::Log);
+    // the log had the first down and the last up
+    assert_eq!(glance.scroll.lines, 0);
+    assert_eq!(midi, 1);
+}
+
+#[test]
+fn the_picker_keeps_its_cursor_in_view() {
+    assert_eq!(first(0, 3), 0);
+    assert_eq!(first(2, 3), 0);
+    assert_eq!(first(4, 3), 2);
+}
+
+#[test]
+fn the_picker_marks_the_picked_instrument() {
+    let names = ["morph", "lead", "sweep"].map(String::from);
+    let state = Picker {
+        count: 3,
+        cursor: 2,
+        picked: 1,
+    };
+    let text = drawn(12, 2, |frame| {
+        let area = frame.area();
+        frame.render_widget(picker(&names, &state, Focus::Picker, 2), area);
+    });
+    assert_eq!(text, "▸ lead      \n  sweep     ");
 }

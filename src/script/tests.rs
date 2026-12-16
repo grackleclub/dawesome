@@ -410,7 +410,7 @@ fn a_scene_playing_many_instruments_warns() {
         end
         return synth.scene({ play = { synth.sequence({ steps = steps }) } })
     "#;
-    let load = |most| load_in(source, "test", 48000, None, None, most).unwrap();
+    let load = |most| load_in(source, "test", 48000, None, None, most, false).unwrap();
     assert!(load(3).clean());
     let scene = load(2);
     assert_eq!(scene.diagnostics.len(), 1);
@@ -1304,7 +1304,7 @@ fn structure_records_every_constructed_table_by_path() {
 #[test]
 fn the_default_scene_loads_clean() {
     // what `synth tui` plays with no file; nothing else exercises it
-    let scene = load_default(48000, None, warn()).unwrap();
+    let scene = live(None, 48000, None, warn()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
@@ -1819,10 +1819,10 @@ fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
         }
         let scene = load(&home.join(path), 48000, Some(&home), warn()).unwrap();
         assert!(scene.clean(), "{path}: {:?}", scene.diagnostics);
-        let scene = load_in(source, path, 48000, None, None, warn()).unwrap();
+        let scene = load_in(source, path, 48000, None, None, warn(), false).unwrap();
         assert!(scene.clean(), "{path} from memory: {:?}", scene.diagnostics);
     }
-    assert!(load_default(48000, None, warn()).unwrap().clean());
+    assert!(live(None, 48000, None, warn()).unwrap().clean());
 }
 
 #[test]
@@ -2292,4 +2292,39 @@ fn the_defaults_bind_no_key_twice() {
     assert_eq!(bound_twice(&scene), Vec::<String>::new());
     let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "]" } })"#).unwrap();
     assert_eq!(bound_twice(&scene), Vec::<String>::new());
+}
+
+#[test]
+fn live_bakes_every_folder_instrument_after_the_scenes_own_once_each() {
+    let home = TempDir::new("live-candidates");
+    home::ready(&home).unwrap();
+    let instruments = home.join("instruments");
+    std::fs::write(instruments.join("broken.lua"), "return 3").unwrap();
+    let scene = home.join("song.lua");
+    std::fs::write(
+        &scene,
+        r#"
+local own = synth.instrument({ name = "own" })
+local keys = synth.input.keyboard()
+keys:connect(own)
+local midi = synth.input.midi()
+midi:connect(synth.instrument.sweep)
+return synth.scene({ input = { keys, midi } })
+"#,
+    )
+    .unwrap();
+    let loaded = live(Some(&scene), 48000, Some(&home), warn()).unwrap();
+    let labels: Vec<&str> = loaded.reports.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(labels, ["own", "sweep", "lead", "morph"]);
+    assert_eq!(loaded.timeline.instruments.len(), 4);
+    assert_eq!(loaded.keymap.instruments, [0]);
+    assert!(
+        loaded.diagnostics.iter().any(|d| d
+            .to_string()
+            .contains("instruments/broken.lua is left out of the picker")),
+        "{:?}",
+        loaded.diagnostics
+    );
+    let plain = load(&scene, 48000, Some(&home), warn()).unwrap();
+    assert_eq!(plain.reports.len(), 2);
 }

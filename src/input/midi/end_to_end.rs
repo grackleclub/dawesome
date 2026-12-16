@@ -66,7 +66,8 @@ fn play(plan: Plan) -> (Vec<Connection>, mpsc::Receiver<Event>) {
         .into_iter()
         .map(|port| {
             let tx = tx.clone();
-            open(port, move |event, _| tx.send(event).unwrap()).expect("open the port")
+            let pick = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            open(port, pick, move |event, _| tx.send(event).unwrap()).expect("open the port")
         })
         .collect();
     (connections, rx)

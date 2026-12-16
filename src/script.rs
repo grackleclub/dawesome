@@ -350,6 +350,7 @@ mod field {
     pub(super) const PAGE_DOWN: &str = "page_down";
     pub(super) const SCROLL_TOP: &str = "scroll_top";
     pub(super) const SCROLL_END: &str = "scroll_end";
+    pub(super) const PICK: &str = "pick";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";
@@ -432,33 +433,44 @@ mod field {
     pub(super) const PATH: &str = "path";
 }
 
-/// The default scene, `scenes/default.lua` in `home`, or the stock one
-/// without a home folder. `instruments_warn` is as for [`load`].
+/// The scene at `path`, or `scenes/default.lua` without one (the stock
+/// one without a home folder), as [`load`] gives it, with every file in
+/// `custom`'s `instruments/` baked after the scene's own, so a picker can
+/// offer each. A file that does not bake is a warning, and left out.
 #[instrument]
-pub(crate) fn load_default(
+pub(crate) fn live(
+    path: Option<&std::path::Path>,
     sample_rate: u32,
-    home: Option<&std::path::Path>,
+    custom: Option<&std::path::Path>,
     instruments_warn: usize,
 ) -> Result<Scene, Error> {
-    match home {
-        Some(home) => load(
-            &home.join(scenes::DEFAULT),
-            sample_rate,
-            Some(home),
-            instruments_warn,
+    let (source, name, dir) = match (path, custom) {
+        (Some(path), _) => (
+            std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?,
+            path.display().to_string(),
+            path.parent(),
         ),
-        None => {
-            let source = home::stock(scenes::DEFAULT).unwrap_or_default();
-            load_in(
-                source,
-                &format!("{STOCK}/{}", scenes::DEFAULT),
-                sample_rate,
-                None,
-                None,
-                instruments_warn,
-            )
+        (None, Some(home)) => {
+            let path = home.join(scenes::DEFAULT);
+            let source = std::fs::read_to_string(&path)
+                .map_err(|source| Error::io("reading", &path, source))?;
+            (source, path.display().to_string(), Some(home))
         }
-    }
+        (None, None) => (
+            home::stock(scenes::DEFAULT).unwrap_or_default().to_string(),
+            format!("{STOCK}/{}", scenes::DEFAULT),
+            None,
+        ),
+    };
+    load_in(
+        &source,
+        &name,
+        sample_rate,
+        dir,
+        custom,
+        instruments_warn,
+        true,
+    )
 }
 
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
@@ -480,6 +492,7 @@ pub fn load(
         path.parent(),
         custom,
         instruments_warn,
+        false,
     )
 }
 
@@ -488,7 +501,7 @@ pub fn load(
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
     let warn = config_defaults().instruments_warn;
-    load_in(source, name, sample_rate, None, None, warn)
+    load_in(source, name, sample_rate, None, None, warn, false)
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -539,6 +552,7 @@ fn load_in(
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
+    folder: bool,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     // a scene in the home folder requires from the home folder alone
@@ -548,11 +562,18 @@ fn load_in(
         dir.map(std::path::Path::to_path_buf),
         custom.map(std::path::Path::to_path_buf),
     )?;
-    scene(&lua, source, name, sample_rate, custom, instruments_warn).map_err(|error| {
-        match lua.app_data_ref::<chunks::Chunks>() {
-            Some(chunks) => error.resolved(|id| chunks.path(id)),
-            None => error,
-        }
+    scene(
+        &lua,
+        source,
+        name,
+        sample_rate,
+        custom,
+        instruments_warn,
+        folder,
+    )
+    .map_err(|error| match lua.app_data_ref::<chunks::Chunks>() {
+        Some(chunks) => error.resolved(|id| chunks.path(id)),
+        None => error,
     })
 }
 
@@ -563,6 +584,7 @@ fn scene(
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
+    folder: bool,
 ) -> Result<Scene, Error> {
     // eval to a Value first: a syntax error and a wrong return type both fail
     // this call, and they deserve different messages
@@ -687,8 +709,18 @@ fn scene(
         )?;
     }
     let total_samples = played.total_samples(sample_rate);
-    let reports = played.reports();
     diagnostics.extend(played.diagnostics(instruments_warn));
+    if folder {
+        for name in home::names(custom, "instruments") {
+            if let Err(error) = candidate(lua, &mut played, &name, sample_rate) {
+                diagnostics.push(Diagnostic::new(
+                    DiagnosticKind::Build,
+                    format!("instruments/{name}.lua is left out of the picker: {error}"),
+                ));
+            }
+        }
+    }
+    let reports = played.reports();
 
     let (filter, filter_report) = filter
         .map(|spec| spec.bake(sample_rate))
@@ -722,6 +754,48 @@ fn scene(
         feed::locate(&mut report.diagnostics, at);
     }
     Ok(scene)
+}
+
+/// Bakes `instruments/{name}.lua` into `played`, once however many times
+/// the scene reached it.
+fn candidate(
+    lua: &mlua::Lua,
+    played: &mut Played,
+    name: &str,
+    sample_rate: u32,
+) -> Result<usize, Error> {
+    let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
+    let folders: mlua::Table = require.call(module::FOLDERS)?;
+    let files: mlua::Table = folders.get(home::value("instruments"))?;
+    let table = match files.get::<mlua::Value>(name)? {
+        mlua::Value::Table(table) => table,
+        other => {
+            return Err(ErrorKind::NotATable {
+                expected: field::INSTRUMENT,
+                got: other.type_name(),
+            }
+            .into())
+        }
+    };
+    match structure::kind(&table)? {
+        Some(kind) if kind == field::INSTRUMENT => {}
+        Some(got) => {
+            let at = structure::made_at(&table)?.unwrap_or_default();
+            return Err(ErrorKind::WrongKind {
+                expected: field::INSTRUMENT,
+                got,
+                at,
+            }
+            .into());
+        }
+        None => {
+            return Err(ErrorKind::PlainTable {
+                expected: field::INSTRUMENT,
+            }
+            .into())
+        }
+    }
+    played.instrument(lua, table, sample_rate)
 }
 
 /// Hz for every MIDI note from the scene's tuning.
