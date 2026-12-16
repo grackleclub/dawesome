@@ -9,10 +9,12 @@ use crate::audio::{Error, Stats};
 use crate::log::queue::{queue, Event};
 use crate::spec::{OutputAudioConfig, Severity};
 
-/// A stream that fails its first `failures` reopens.
+/// A stream whose first `held` reopens wait on its player, and whose
+/// next `failures` fail.
 #[derive(Default)]
 struct Fake {
     reopened: u32,
+    held: u32,
     failures: u32,
     /// what `take` hands the watchdog to drop
     stalled: Option<Blocks>,
@@ -35,6 +37,10 @@ impl Reopen for Fake {
     }
 
     fn open(&mut self) -> Result<(), Error> {
+        if self.held > 0 {
+            self.held -= 1;
+            return Err(Error::Held);
+        }
         if self.failures > 0 {
             self.failures -= 1;
             return Err(Error::NoDevice);
@@ -174,4 +180,28 @@ fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
     let reopened = finished.recv_timeout(Duration::from_secs(5));
     let _ = release.send(());
     assert_eq!(reopened, Ok(1));
+}
+
+#[test]
+fn waiting_for_the_player_is_not_an_error() {
+    let start = Instant::now();
+    let fake = Fake {
+        held: 3,
+        ..Fake::default()
+    };
+    let (mut dog, _stats) = watchdog(fake, start);
+    let mut waits = Vec::new();
+    let events = logged(|| {
+        let mut at = start + STALL;
+        for _ in 0..4 {
+            let next = dog.check(at);
+            waits.push(next - at);
+            at = next;
+        }
+    });
+    assert_eq!(dog.stream.reopened, 1);
+    assert_eq!(errors(&events), 1, "{events:?}");
+    // one 64-frame buffer at 48 kHz between looks, then the stall window
+    let buffer = Duration::from_secs_f64(64.0 / 48_000.0);
+    assert_eq!(waits, [buffer, buffer, buffer, STALL]);
 }

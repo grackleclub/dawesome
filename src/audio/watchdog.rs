@@ -96,6 +96,12 @@ impl<R: Reopen> Watchdog<R> {
                 self.moved = now;
                 now + self.after()
             }
+            // waiting on the stalled stream's drop, not a failure
+            Err(Error::Held) => {
+                let at = now + self.buffer().min(wait);
+                self.retry = Some((at, wait));
+                at
+            }
             Err(e) => {
                 let e = anyhow::Error::new(e);
                 error!(
@@ -110,13 +116,16 @@ impl<R: Reopen> Watchdog<R> {
         }
     }
 
+    /// One callback's worth of time, at the last callback's size.
+    fn buffer(&self) -> Duration {
+        let frames = self.stats.buffer_frames.load(Ordering::Relaxed);
+        Duration::from_secs_f64(f64::from(frames) / f64::from(self.sample_rate.max(1)))
+    }
+
     /// How long the callback may go uncalled: `stall`, or `stall_buffers`
     /// of the last callback's size if that is longer.
     fn after(&self) -> Duration {
-        let frames = self.stats.buffer_frames.load(Ordering::Relaxed);
-        let buffers = f64::from(frames) * f64::from(self.config.stall_buffers);
-        let buffers = Duration::from_secs_f64(buffers / f64::from(self.sample_rate.max(1)));
-        buffers.max(self.config.stall)
+        (self.buffer() * self.config.stall_buffers).max(self.config.stall)
     }
 }
 
