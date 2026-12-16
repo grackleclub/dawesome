@@ -191,14 +191,8 @@ fn an_instrument_from_the_home_folder_is_labelled_by_its_file() {
 
 #[test]
 fn a_scene_playing_many_instruments_warns() {
-    let source = r#"
-        local steps = {}
-        for i = 1, 3 do
-            steps[i] = synth.instrument({}):note(60)
-        end
-        return synth.scene({ play = { synth.sequence({ steps = steps }) } })
-    "#;
-    let load = |most| load_in(source, "test", 48000, None, None, most).unwrap();
+    let source = case("a_scene_playing_many_instruments_warns");
+    let load = |most| load_in(&source, "test", 48000, None, None, most).unwrap();
     assert!(load(3).clean());
     let scene = load(2);
     assert_eq!(scene.diagnostics.len(), 1);
@@ -258,19 +252,8 @@ fn constructors_leave_the_callers_table_alone() {
 #[test]
 fn list_builds_from_a_function_body() {
     // the point of seq.list: a loop inline where its result is used
-    let scene = arranged(
-        r#"
-        chain = synth.sequence.list(function(add)
-            local x = synth.sequence.list(function(add)
-                for _ = 1, 3 do
-                    add(a:note(60))
-                    add(synth.rest, {})
-                end
-            end)
-            for _ = 1, 2 do add(x) end
-        end),
-        "#,
-    );
+    let source = case("list_builds_from_a_function_body");
+    let scene = load_source(&source, "test", 48000).unwrap();
 
     // 3 iterations × 3 steps = 9 per pattern, chained twice
     assert_eq!(scene.sequences[0].steps, 18);

@@ -71,23 +71,8 @@ fn connecting_twice_layers_both() {
 #[test]
 fn midi_inputs_keep_their_device_channel_and_connections() {
     use crate::spec::{Device, MidiInput};
-    let source = r#"
-        local a, b = synth.instrument({}), synth.instrument({})
-        local keys = synth.input.keyboard({})
-        local lower = synth.input.midi({
-            device = synth.input.midi.device({ name = "KeyStep" }),
-            channel = 2,
-        })
-        local pads = synth.input.midi({ channel = 10 })
-        local all = synth.input.midi()
-        keys:connect(a)
-        lower:connect(b)
-        pads:connect(a)
-        pads:connect(b)
-        all:connect(b)
-        return synth.scene({ input = { lower, keys, pads, all } })
-    "#;
-    let scene = load_source(source, "test", 48000).unwrap();
+    let source = case("midi_inputs_keep_their_device_channel_and_connections");
+    let scene = load_source(&source, "test", 48000).unwrap();
     assert_eq!(scene.keymap.instruments, vec![0]);
     assert_eq!(
         scene.midi,
@@ -171,16 +156,8 @@ fn the_default_layout_is_named() {
 
 #[test]
 fn the_grid_reads_keys_outside_ascii() {
-    let scene = with_keyboard(
-        r#"synth.input.keyboard({ layout = synth.input.keyboard.grid({
-            note = 60,
-            template = {
-                anchor = "ö", rows = { "äöü" }, shifted = { "ÄÖÜ" },
-                octave_up = {}, octave_down = {}, help = {},
-            },
-        }) })"#,
-    )
-    .unwrap();
+    let source = case("the_grid_reads_keys_outside_ascii");
+    let scene = load_source(&source, "test", 48000).unwrap();
     let notes = &scene.keymap.notes;
 
     assert_eq!(notes.get(&'ä'), Some(&59));
