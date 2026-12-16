@@ -60,7 +60,7 @@ return {
 								"true: a stall at the lesser of the two; false: at the greater",
 							},
 							{ "retry_min", 200, "number", "ms, first wait between reopen attempts" },
-							{ "retry_max", 5000, "number", "ms, the wait doubles up to this" },
+							{ "retry_max", 3000, "number", "ms, the wait doubles up to this" },
 						},
 						comment = "reopens output.audio when its callback stops without an error",
 					},
