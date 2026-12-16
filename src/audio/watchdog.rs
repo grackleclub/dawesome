@@ -30,6 +30,9 @@ pub trait Reopen {
     /// The frames per callback the next open asks for; `None` leaves it to
     /// the platform.
     fn buffer(&self) -> Option<u32>;
+    /// The frames `stream` asks for when it next opens, or asked when it
+    /// last did; `None` for the platform's.
+    fn asked(&self, stream: StreamName) -> Option<u32>;
     /// Ask for `frames` from each stream's next open on, as far as the
     /// device allows; returns what the output will ask.
     fn resize(&mut self, frames: u32) -> u32;
@@ -321,7 +324,7 @@ impl<R: Reopen> Watchdog<R> {
                 info!(
                     device = self.streams.device(),
                     stream = stream.name(),
-                    buffer = self.stats.asked_frames.load(Ordering::Relaxed),
+                    buffer = self.streams.asked(stream).unwrap_or(0),
                     silent_ms = ms(now.saturating_duration_since(since)),
                     "{} reopened",
                     stream.name(),
@@ -372,7 +375,7 @@ impl<R: Reopen> Watchdog<R> {
             _ => &self.stats.buffer_frames,
         };
         match actual.load(Ordering::Relaxed) {
-            0 => self.streams.buffer().unwrap_or(0),
+            0 => self.streams.asked(stream).unwrap_or(0),
             frames => frames,
         }
     }

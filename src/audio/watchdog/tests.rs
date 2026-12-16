@@ -41,6 +41,8 @@ struct Fake {
     taken: Vec<StreamName>,
     /// each open, and when it was called
     opens: Vec<(StreamName, Instant)>,
+    /// each open, and the size it asked for
+    sized: Vec<(StreamName, Option<u32>)>,
     /// opens that succeeded
     reopened: u32,
     /// how long each reopen takes on `clock`
@@ -82,6 +84,7 @@ impl Reopen for Fake {
     }
 
     fn open(&mut self, stream: StreamName) -> Result<(), Error> {
+        self.sized.push((stream, self.buffer));
         if let Some(clock) = &self.clock {
             self.opens.push((stream, clock.now()));
             clock.advance(self.takes);
@@ -104,6 +107,10 @@ impl Reopen for Fake {
     }
 
     fn buffer(&self) -> Option<u32> {
+        self.buffer
+    }
+
+    fn asked(&self, _: StreamName) -> Option<u32> {
         self.buffer
     }
 
@@ -601,4 +608,60 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     // the size it opened at
     assert_eq!(buffer(stalled[0]).as_deref(), Some("64"));
     assert_eq!(buffer(stalled[1]).as_deref(), Some("32"));
+}
+
+#[test]
+fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
+    let fake = Fake {
+        input: true,
+        buffer: Some(32),
+        ..Fake::default()
+    };
+    let buffer = BufferConfig {
+        size: Some(32),
+        ladder: vec![32, 64, 128, 256, 512, 1024],
+        ..buffer()
+    };
+    let mut h = Harness::configured(fake, config(), buffer);
+    let events = logged(|| {
+        // the input keeps hearing; only the output stalls
+        while h.opened(INPUT) < 2 || h.opened(OUTPUT) < 4 {
+            h.hear();
+            let next = h.dog.check();
+            h.clock.set(next);
+        }
+    });
+    assert_eq!(h.fake().sizes, [64, 128]);
+    let opened = |stream| -> Vec<_> {
+        h.fake()
+            .sized
+            .iter()
+            .filter(|(s, _)| *s == stream)
+            .map(|(_, size)| size.unwrap())
+            .collect()
+    };
+    // a failure at 32, a step to 64 for both, a failure at 64, a step to 128
+    assert_eq!(opened(OUTPUT), [32, 64, 64, 128]);
+    assert_eq!(opened(INPUT), [64, 128]);
+    let all: Vec<_> = h
+        .fake()
+        .sized
+        .iter()
+        .map(|(_, size)| size.unwrap())
+        .collect();
+    assert!(all.windows(2).all(|w| w[0] <= w[1]), "{all:?}");
+    let logged = |message| -> Vec<String> {
+        named(&events, message)
+            .iter()
+            .filter_map(|event| {
+                event
+                    .fields
+                    .iter()
+                    .find(|(key, _)| key == "buffer")
+                    .map(|(_, value)| value.clone())
+            })
+            .collect()
+    };
+    assert_eq!(logged("input.audio reopened"), ["64", "128"]);
+    assert_eq!(logged("output.audio reopened"), ["32", "64", "64", "128"]);
 }

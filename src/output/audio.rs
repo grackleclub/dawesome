@@ -192,8 +192,21 @@ impl Reopen for Output {
         }
     }
 
+    fn asked(&self, stream: StreamName) -> Option<u32> {
+        match (stream, &self.input) {
+            (StreamName::InputAudio, Some(input)) => input.asked(),
+            _ => self.buffer(),
+        }
+    }
+
+    // one size for both: the least of the device's maxima caps it, so the
+    // input is never left behind the output
     fn resize(&mut self, frames: u32) -> u32 {
-        let frames = self.settings.most.map_or(frames, |most| frames.min(most));
+        let most = [
+            self.settings.most,
+            self.input.as_ref().and_then(Input::most),
+        ];
+        let frames = most.into_iter().flatten().fold(frames, u32::min);
         self.settings.buffer = cpal::BufferSize::Fixed(frames);
         self.settings.config.buffer_size = self.settings.buffer;
         if let Some(input) = &mut self.input {
