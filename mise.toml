@@ -30,9 +30,10 @@ run = "cargo run -- edit"
 
 [tasks.log]
 description = "synth's log interleaved with the OS audio log"
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run --quiet -- log"
 
-# doctor, edit, play, and tui use target/home, written by the build that first
+# doctor, edit, log, play, and tui use target/home, written by the build that first
 # runs there, unless SYNTH_HOME is set.
 #
 # play and tui run the audio callback in real time. Debug by default: the
