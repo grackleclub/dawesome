@@ -25,21 +25,3 @@ pub mod spec;
 pub mod terminal;
 pub mod update;
 pub mod view;
-
-/// A spawned child holds a copy of every open descriptor until it execs,
-/// which keeps a socket alive past its close. A test that spawns holds
-/// this shared; a test that needs a close to take effect holds it alone.
-#[cfg(all(test, unix))]
-mod spawn {
-    use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
-
-    static LOCK: RwLock<()> = RwLock::new(());
-
-    pub(crate) fn spawning() -> RwLockReadGuard<'static, ()> {
-        LOCK.read().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(crate) fn closing() -> RwLockWriteGuard<'static, ()> {
-        LOCK.write().unwrap_or_else(PoisonError::into_inner)
-    }
-}

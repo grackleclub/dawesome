@@ -3,10 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use tracing_subscriber::layer::SubscriberExt;
 
-use super::{line, WIDTH};
-
-/// Wide enough that no test event wraps.
-const WIDE: usize = 200;
+use super::{line, local, toml, Pretty};
+use crate::log::read::{synth, Entry};
+use crossterm::style::Stylize;
+use jiff::tz::{Offset, TimeZone};
 
 /// Shared bytes the log layer writes into.
 #[derive(Clone, Default)]
@@ -24,7 +24,7 @@ impl io::Write for Written {
 }
 
 /// The lines `emit` writes through synth's own log layer.
-fn logged(emit: impl FnOnce()) -> Vec<String> {
+pub(crate) fn logged(emit: impl FnOnce()) -> Vec<String> {
     let written = Written::default();
     let writer = written.clone();
     let subscriber = tracing_subscriber::registry().with(crate::log::layer(move || writer.clone()));
@@ -34,75 +34,122 @@ fn logged(emit: impl FnOnce()) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-fn underrun() -> String {
-    logged(|| {
+fn underrun() -> Entry {
+    let logged = logged(|| {
         tracing::warn!(target: "synth::audio::fault", frames = 512, device = "hw:0", "underrun");
-    })
-    .remove(0)
+    });
+    synth(&logged[0]).unwrap()
 }
 
-/// `shown` past its `HH:MM:SS.mmm` time, which the clock sets.
-fn untimed(shown: &str) -> &str {
-    let (time, rest) = shown.split_at(12);
-    let shape = time.bytes().enumerate().all(|(at, byte)| match at {
-        2 | 5 => byte == b':',
-        8 => byte == b'.',
-        _ => byte.is_ascii_digit(),
-    });
-    assert!(shape, "{shown:?}");
-    rest
+fn pane() -> Pretty<'static> {
+    Pretty {
+        time: "10:00:00.000",
+        level: "WARN",
+        source: None,
+        message: "underrun",
+        fields: vec![("frames", "512"), ("device", "hw:0")],
+    }
+}
+
+fn text(pretty: &Pretty, wrap: bool) -> String {
+    pretty
+        .pieces(wrap)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect()
 }
 
 #[test]
 fn an_event_reads_as_time_level_message_then_fields() {
     assert_eq!(
-        untimed(&line(&underrun(), false, WIDE)),
-        "  WARN underrun frames=512 device=hw:0"
+        text(&pane(), false),
+        "10:00:00.000  WARN underrun frames=512 device=hw:0"
     );
 }
 
 #[test]
-fn long_fields_go_one_per_line() {
-    let narrow = 30;
+fn wrapped_fields_go_one_per_line() {
     assert_eq!(
-        untimed(&line(&underrun(), false, narrow)),
-        "  WARN underrun\n\
+        text(&pane(), true),
+        "10:00:00.000  WARN underrun\n\
          \x20                  frames=512\n\
          \x20                  device=hw:0"
     );
 }
 
 #[test]
-fn colour_adds_escapes_around_the_same_text() {
-    let coloured = line(&underrun(), true, WIDTH);
-    if std::env::var_os(crate::env::NO_COLOR).is_none_or(|v| v.is_empty()) {
-        assert!(coloured.contains('\x1b'), "{coloured:?}");
+fn toml_is_one_event_table_per_entry() {
+    let table = toml(&underrun());
+    assert!(table.starts_with("[[event]]\n"), "{table}");
+    let parsed: ::toml::Table = ::toml::from_str(&table).unwrap();
+    let event = &parsed["event"][0];
+    assert_eq!(event["source"].as_str(), Some("synth"));
+    assert_eq!(event["fields"]["frames"].as_integer(), Some(512));
+}
+
+fn entry(source: &str, level: &str) -> Entry {
+    let mut fields = serde_json::Map::new();
+    fields.insert("CODE_FUNC".to_string(), "get_avail".into());
+    Entry {
+        // 2026-12-15T19:20:55.715123Z
+        time: 1_797_362_455_715_123,
+        level: level.to_string(),
+        source: source.to_string(),
+        message: "underrun".to_string(),
+        fields,
     }
-    assert!(coloured.contains("underrun"));
+}
+
+fn plain(text: &str) -> String {
+    let mut plain = String::new();
+    let mut escape = false;
+    for c in text.chars() {
+        match (escape, c) {
+            (_, '\x1b') => escape = true,
+            (true, 'm') => escape = false,
+            (true, _) => {}
+            (false, c) => plain.push(c),
+        }
+    }
+    plain
 }
 
 #[test]
-fn a_span_close_reads_as_its_path_and_times() {
-    // the innermost span closes first
-    let close = logged(|| {
-        let path = "scenes/lick.lua";
-        let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
-        let _instrument =
-            tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)
-                .entered();
-        let _wave =
-            tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
-    })
-    .remove(0);
-    let shown = line(&close, false, WIDE);
-    let rest = untimed(&shown);
-    let path = " DEBUG load > bake_instrument > bake_wave busy=";
-    assert!(rest.starts_with(path), "{shown:?}");
-    assert!(rest.contains(" idle="), "{shown:?}");
+fn the_time_is_local_to_the_microsecond() {
+    let time = entry("synth", "INFO").time;
+    assert_eq!(local(time, &TimeZone::UTC), "19:20:55.715123");
+    let pacific = TimeZone::fixed(Offset::constant(-8));
+    assert_eq!(local(time, &pacific), "11:20:55.715123");
 }
 
 #[test]
-fn a_line_that_is_not_an_event_passes_through() {
-    assert_eq!(line("plain text", false, WIDTH), "plain text");
-    assert_eq!(line("[1, 2]", false, WIDTH), "[1, 2]");
+fn every_source_is_padded_to_the_column() {
+    let width = "pipewire-pulse".len();
+    let synth_line = plain(&line(&entry("synth", "INFO"), width, &TimeZone::UTC));
+    let kernel_line = plain(&line(&entry("kernel", "ERROR"), width, &TimeZone::UTC));
+    assert_eq!(
+        synth_line,
+        "19:20:55.715123  INFO synth          underrun CODE_FUNC=get_avail"
+    );
+    assert_eq!(
+        kernel_line, "19:20:55.715123 ERROR kernel         underrun",
+        "outside fields are JSON's"
+    );
+}
+
+#[test]
+fn synth_is_uncoloured_and_outside_sources_dim() {
+    let dim = |text: &str| format!("{}", text.with(crossterm::style::Color::DarkGrey));
+    if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let synth_line = line(&entry("synth", "INFO"), 8, &TimeZone::UTC);
+    assert!(synth_line.contains(" synth    underrun"), "{synth_line:?}");
+    let pipewire = line(&entry("pipewire", "ERROR"), 8, &TimeZone::UTC);
+    assert!(pipewire.contains(&dim(" pipewire")), "{pipewire:?}");
+    let red = format!("{}", "ERROR".with(crossterm::style::Color::Red));
+    assert!(
+        pipewire.contains(&red),
+        "a syslog error is red: {pipewire:?}"
+    );
 }
