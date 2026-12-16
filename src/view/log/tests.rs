@@ -3,8 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use tracing_subscriber::layer::SubscriberExt;
 
-use super::{toml, Pretty};
+use super::{line, local, toml, Pretty};
 use crate::log::read::{synth, Entry};
+use crossterm::style::Stylize;
+use jiff::tz::{Offset, TimeZone};
 
 /// Shared bytes the log layer writes into.
 #[derive(Clone, Default)]
@@ -43,6 +45,7 @@ fn pane() -> Pretty<'static> {
     Pretty {
         time: "10:00:00.000",
         level: "WARN",
+        source: None,
         message: "underrun",
         fields: vec![("frames", "512"), ("device", "hw:0")],
     }
@@ -82,4 +85,71 @@ fn toml_is_one_event_table_per_entry() {
     let event = &parsed["event"][0];
     assert_eq!(event["source"].as_str(), Some("synth"));
     assert_eq!(event["fields"]["frames"].as_integer(), Some(512));
+}
+
+fn entry(source: &str, level: &str) -> Entry {
+    let mut fields = serde_json::Map::new();
+    fields.insert("CODE_FUNC".to_string(), "get_avail".into());
+    Entry {
+        // 2026-12-15T19:20:55.715123Z
+        time: 1_797_362_455_715_123,
+        level: level.to_string(),
+        source: source.to_string(),
+        message: "underrun".to_string(),
+        fields,
+    }
+}
+
+fn plain(text: &str) -> String {
+    let mut plain = String::new();
+    let mut escape = false;
+    for c in text.chars() {
+        match (escape, c) {
+            (_, '\x1b') => escape = true,
+            (true, 'm') => escape = false,
+            (true, _) => {}
+            (false, c) => plain.push(c),
+        }
+    }
+    plain
+}
+
+#[test]
+fn the_time_is_local_to_the_microsecond() {
+    let time = entry("synth", "INFO").time;
+    assert_eq!(local(time, &TimeZone::UTC), "19:20:55.715123");
+    let pacific = TimeZone::fixed(Offset::constant(-8));
+    assert_eq!(local(time, &pacific), "11:20:55.715123");
+}
+
+#[test]
+fn every_source_is_padded_to_the_column() {
+    let width = "pipewire-pulse".len();
+    let synth_line = plain(&line(&entry("synth", "INFO"), width, &TimeZone::UTC));
+    let kernel_line = plain(&line(&entry("kernel", "ERROR"), width, &TimeZone::UTC));
+    assert_eq!(
+        synth_line,
+        "19:20:55.715123  INFO synth          underrun CODE_FUNC=get_avail"
+    );
+    assert_eq!(
+        kernel_line, "19:20:55.715123 ERROR kernel         underrun",
+        "outside fields are JSON's"
+    );
+}
+
+#[test]
+fn synth_is_uncoloured_and_outside_sources_dim() {
+    let dim = |text: &str| format!("{}", text.with(crossterm::style::Color::DarkGrey));
+    if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
+        return;
+    }
+    let synth_line = line(&entry("synth", "INFO"), 8, &TimeZone::UTC);
+    assert!(synth_line.contains(" synth    underrun"), "{synth_line:?}");
+    let pipewire = line(&entry("pipewire", "ERROR"), 8, &TimeZone::UTC);
+    assert!(pipewire.contains(&dim(" pipewire")), "{pipewire:?}");
+    let red = format!("{}", "ERROR".with(crossterm::style::Color::Red));
+    assert!(
+        pipewire.contains(&red),
+        "a syslog error is red: {pipewire:?}"
+    );
 }

@@ -256,12 +256,16 @@ fn journal_entry(event: &Map<String, Value>, source: &str) -> Option<Entry> {
         }
         _ => return None,
     };
+    // when the line was logged, else when journald received it
+    let time = text("_SOURCE_REALTIME_TIMESTAMP").or(text("__REALTIME_TIMESTAMP"))?;
+    let mut fields = event.clone();
+    fields.shift_remove("MESSAGE");
     Some(Entry {
-        time: text("__REALTIME_TIMESTAMP")?.parse().ok()?,
+        time: time.parse().ok()?,
         level: syslog_level(text("PRIORITY").and_then(|p| p.parse().ok()).unwrap_or(6)).to_string(),
         source: source.to_string(),
         message,
-        fields: Map::new(),
+        fields,
     })
 }
 
@@ -280,13 +284,16 @@ pub fn syslog_level(priority: u8) -> &'static str {
 pub fn coreaudio(line: &str) -> Option<Entry> {
     let event = journal_event(line)?;
     let text = |key: &str| event.get(key).and_then(Value::as_str);
-    Some(Entry {
+    let entry = Entry {
         time: parse_time(text("timestamp")?)?,
         level: message_type_level(text("messageType")?).to_string(),
         source: "coreaudio".to_string(),
         message: text("eventMessage")?.to_string(),
         fields: Map::new(),
-    })
+    };
+    let mut fields = event;
+    fields.shift_remove("eventMessage");
+    Some(Entry { fields, ..entry })
 }
 
 /// A macOS log message type as a tracing level.
@@ -296,6 +303,26 @@ pub fn message_type_level(kind: &str) -> &'static str {
         "Debug" => "DEBUG",
         _ => "INFO",
     }
+}
+
+/// The tags `skip` leaves on this platform, `synth` first.
+pub fn names(skip: Skip) -> Vec<&'static str> {
+    let mut names = vec![SYNTH];
+    if cfg!(target_os = "linux") {
+        if !skip.pipewire {
+            names.extend(["pipewire", "pipewire-pulse"]);
+        }
+        if !skip.wireplumber {
+            names.push("wireplumber");
+        }
+        if !skip.kernel {
+            names.push("kernel");
+        }
+    }
+    if cfg!(target_os = "macos") && !skip.coreaudio {
+        names.push("coreaudio");
+    }
+    names
 }
 
 /// An OS log, read from a child process.

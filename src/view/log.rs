@@ -1,15 +1,18 @@
 //! One log event as a line to read.
 
-use crossterm::style::Color;
+use crossterm::style::{Color, Stylize};
+use jiff::tz::TimeZone;
 
-use crate::log::read::Entry;
+use crate::log::read::{self, Entry};
 
-/// One event as the TUI's log pane draws it.
+/// One event as the TUI's log pane and `synth log` on a terminal draw it.
 pub struct Pretty<'a> {
-    /// as [`clock`] reads it
+    /// time of day, as [`clock`] or [`local`] gives it
     pub time: &'a str,
     /// as tracing names it: `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`
     pub level: &'a str,
+    /// where it came from, padded to a column this wide; the pane has none
+    pub source: Option<(&'a str, usize)>,
     pub message: &'a str,
     pub fields: Vec<(&'a str, &'a str)>,
 }
@@ -27,9 +30,15 @@ impl Pretty<'_> {
             (self.time.to_string(), dim),
             (" ".to_string(), None),
             (format!("{:>5}", self.level), Some(level_color(self.level))),
-            (format!(" {}", self.message), None),
         ];
-        let indent = format!("\n{}", " ".repeat(self.time.chars().count() + 7));
+        let mut head = self.time.chars().count() + 7;
+        if let Some((source, width)) = self.source {
+            let ink = (source != read::SYNTH).then_some(Color::DarkGrey);
+            pieces.push((format!(" {source:<width$}"), ink));
+            head += width.max(source.chars().count()) + 1;
+        }
+        pieces.push((format!(" {}", self.message), None));
+        let indent = format!("\n{}", " ".repeat(head));
         for &(key, field) in &self.fields {
             let gap = if wrap {
                 indent.clone()
@@ -52,6 +61,47 @@ pub fn clock(timestamp: &str) -> &str {
         .split_once('T')
         .map_or(timestamp, |(_, time)| time);
     time.get(..12).unwrap_or(time)
+}
+
+/// `time`, µs since the epoch, as its time of day in `zone`, to the µs.
+pub fn local(time: i64, zone: &TimeZone) -> String {
+    match jiff::Timestamp::from_microsecond(time) {
+        Ok(stamp) => stamp
+            .to_zoned_datetime(zone.clone())
+            .strftime("%H:%M:%S%.6f")
+            .to_string(),
+        Err(_) => read::timestamp(time),
+    }
+}
+
+/// `entry` as `synth log` prints it on a terminal: its source padded to
+/// `width`, its time in `zone`, and only synth's own fields, coloured.
+pub fn line(entry: &Entry, width: usize, zone: &TimeZone) -> String {
+    let time = local(entry.time, zone);
+    let fields: Vec<(&str, String)> = match entry.source == read::SYNTH {
+        true => entry
+            .fields
+            .iter()
+            .map(|(key, value)| (key.as_str(), read::shown(value)))
+            .collect(),
+        false => Vec::new(),
+    };
+    let pretty = Pretty {
+        time: &time,
+        level: &entry.level,
+        source: Some((&entry.source, width)),
+        message: &entry.message,
+        fields: fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
+    };
+    pretty
+        .pieces(false)
+        .into_iter()
+        .map(|(text, ink)| match ink {
+            // crossterm drops the escapes for NO_COLOR
+            Some(ink) => text.with(ink).to_string(),
+            None => text,
+        })
+        .collect()
 }
 
 fn level_color(level: &str) -> Color {

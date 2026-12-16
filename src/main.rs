@@ -354,7 +354,8 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
 /// Writes the log as `synth log` reads it: to `report.jsonl` beside the
 /// log, printing its path, or to `args.out`, where `-` is stdout; with
 /// `--tail` and no `--out`, to stdout as each entry comes. JSON is one
-/// entry a line, TOML one `[[event]]` table each.
+/// entry a line, TOML one `[[event]]` table each, and a terminal gets
+/// [`view::log::line`]s.
 fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
@@ -392,16 +393,41 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
         }
         None => Box::new(std::io::stdout().lock()),
     };
+    let zone = jiff::tz::TimeZone::system();
+    let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
+    // the history is all read before it is shown, so its column fits the
+    // sources it has; a tail fits every source it may see
+    let mut history = Vec::new();
+    let width = synth::log::read::names(options.skip)
+        .iter()
+        .map(|name| name.chars().count())
+        .max()
+        .unwrap_or(0);
     let read = synth::log::read::read(&file, &options, |entry| {
-        match format {
-            Format::Toml => write!(out, "{}", view::log::toml(entry))?,
+        match (format, shown) {
+            (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
+            (_, true) if !args.tail => {
+                history.push(entry.clone());
+                return Ok(());
+            }
+            (_, true) => writeln!(out, "{}", view::log::line(entry, width, &zone))?,
             // --json is the default, so it changes nothing
-            Format::Json | Format::Pretty => writeln!(out, "{}", serde_json::to_string(entry)?)?,
+            (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
         match args.tail {
             true => out.flush(),
             false => Ok(()),
         }
+    })
+    .and_then(|()| {
+        let width = history
+            .iter()
+            .map(|e| e.source.chars().count())
+            .max()
+            .unwrap_or(0);
+        history
+            .iter()
+            .try_for_each(|entry| writeln!(out, "{}", view::log::line(entry, width, &zone)))
     })
     .and_then(|()| out.flush());
     match read {
@@ -413,6 +439,12 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
         format::print_text(&format!("{}\n", path.display()))?;
     }
     Ok(())
+}
+
+/// Whether `synth log` draws lines: for a terminal on stdout, unless
+/// TOML is asked for.
+fn pretty(format: Format, stdout: bool, terminal: bool) -> bool {
+    format != Format::Toml && stdout && terminal
 }
 
 fn run() -> anyhow::Result<ExitCode> {

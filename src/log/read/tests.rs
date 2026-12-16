@@ -34,8 +34,11 @@ fn a_synth_line_keeps_its_level_message_and_fields() {
 fn a_journal_line_is_tagged_with_its_unit() {
     let got: Vec<Entry> = JOURNAL.lines().filter_map(journal).collect();
     assert_eq!(got.len(), 2);
-    assert_eq!(got[0].time, 1_797_377_887_715_125);
-    assert_eq!(timestamp(got[0].time), "2026-12-15T23:38:07.715125Z");
+    // when pipewire logged it, not when journald received it
+    assert_eq!(got[0].time, 1_797_377_887_715_056);
+    assert_eq!(timestamp(got[0].time), "2026-12-15T23:38:07.715056Z");
+    assert_eq!(got[0].fields["CODE_FUNC"], "get_avail");
+    assert!(!got[0].fields.contains_key("MESSAGE"));
     assert_eq!(
         (got[0].level.as_str(), got[0].source.as_str()),
         ("WARN", "pipewire")
@@ -71,6 +74,31 @@ fn a_coreaudio_line_is_read_in_its_offset() {
     );
     assert!(got[0].message.contains("skipping cycle due to overload"));
     assert_eq!(got[1].level, "INFO");
+    assert_eq!(got[0].fields["processID"], 321);
+    assert!(!got[0].fields.contains_key("eventMessage"));
+}
+
+#[test]
+fn journal_lines_sort_by_when_they_were_logged() {
+    let line = |logged: Option<&str>, received: &str, message: &str| {
+        let logged = logged.map_or(String::new(), |t| {
+            format!(r#""_SOURCE_REALTIME_TIMESTAMP":"{t}","#)
+        });
+        format!(
+            r#"{{{logged}"__REALTIME_TIMESTAMP":"{received}","PRIORITY":"6","_SYSTEMD_USER_UNIT":"pipewire.service","MESSAGE":"{message}"}}"#
+        )
+    };
+    // journald received the first one last
+    let lines = [
+        line(Some("100"), "400", "first"),
+        line(Some("200"), "300", "second"),
+        line(None, "250", "third"),
+    ];
+    let got: Vec<Entry> = lines.iter().filter_map(|l| journal(l)).collect();
+    assert_eq!(
+        messages(&merge(got, None, None)),
+        ["first", "second", "third"]
+    );
 }
 
 #[test]
