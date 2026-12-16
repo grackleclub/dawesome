@@ -131,8 +131,9 @@ pub fn template() -> Result<String, Error> {
 /// `source`, a user's file, rebuilt from the template: each value it sets
 /// in place of the default, carried through every rename since its
 /// `version`, and the template's `version`. Options this version no
-/// longer has are dropped, and named in `dropped`. Fails rather than
-/// return a file that would load differently from the renamed values.
+/// longer has are dropped, and named in `dropped` whether or not the
+/// rebuild then fails. It fails rather than return a file that would load
+/// differently from the renamed values.
 pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
@@ -140,27 +141,28 @@ pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
     let mut dropped = Vec::new();
     write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
     dropped.sort();
-    migrated(&lua, &user, since.as_ref())?;
-    let mut set = write::values(&lua, &user, name)?;
-    set.remove(field::VERSION);
-    let rebuilt = write::write(&lua, set, name)?;
-    let loaded = resolve(Some((&rebuilt, name)))?;
-    if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-        return Err(ErrorKind::ConfigRebuild {
-            name: name.to_string(),
+    let text = (|| {
+        migrated(&lua, &user, since.as_ref())?;
+        let mut set = write::values(&lua, &user, name)?;
+        set.remove(field::VERSION);
+        let rebuilt = write::write(&lua, set, name)?;
+        let loaded = resolve(Some((&rebuilt, name)))?;
+        if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
+            return Err(ErrorKind::ConfigRebuild {
+                name: name.to_string(),
+            }
+            .into());
         }
-        .into());
-    }
-    Ok(Rebuilt {
-        text: rebuilt,
-        dropped,
-    })
+        Ok(rebuilt)
+    })();
+    Ok(Rebuilt { text, dropped })
 }
 
 /// A user's file rebuilt from the template.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Rebuilt {
-    pub text: String,
+    /// the file, or why it could not be rebuilt
+    pub text: Result<String, Error>,
     /// options this version no longer has, by path, sorted
     pub dropped: Vec<String>,
 }
