@@ -26,27 +26,7 @@ const HEADER: [&str; 2] = [
 /// string, for a number the fewest digits that read back to it, and a
 /// constant by the path its metatable records. The schema has already rejected anything
 /// else, and any number that is not finite.
-const LITERAL: &str = r#"
-local value = ...
-local meta = type(value) == "table" and getmetatable(value)
-if meta and type(meta.constant) == "string" then
-	return meta.constant
-end
-if type(value) == "string" then
-	return string.format("%q", value)
-end
-if type(value) == "boolean" then
-	return tostring(value)
-end
-if type(value) == "number" then
-	for digits = 15, 17 do
-		local text = string.format("%." .. digits .. "g", value)
-		if tonumber(text) == value then
-			return text
-		end
-	end
-end
-"#;
+const LITERAL: &str = include_str!("../../../lua/config/literal.lua");
 
 /// What a user's file sets: literals, and tables of them.
 #[derive(Debug, PartialEq)]
