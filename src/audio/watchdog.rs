@@ -159,6 +159,44 @@ where
     R: Reopen,
     F: FnOnce() -> Result<R, Error> + Send + 'static,
 {
+    spawn_with(open, stats, config, buffer, sample_rate, Wall)
+}
+
+/// The time the watchdog reads and waits on.
+pub(crate) trait Clock: Clone + Send + 'static {
+    fn now(&self) -> Instant;
+    /// Wait until `at`, or less when the thread is unparked to stop.
+    fn wait_until(&self, at: Instant);
+}
+
+/// The wall clock.
+#[derive(Clone, Copy)]
+struct Wall;
+
+impl Clock for Wall {
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn wait_until(&self, at: Instant) {
+        std::thread::park_timeout(at.saturating_duration_since(Instant::now()));
+    }
+}
+
+/// [`spawn`] on `clock`.
+pub(crate) fn spawn_with<R, F, C>(
+    open: F,
+    stats: Arc<Stats>,
+    config: WatchdogConfig,
+    buffer: BufferConfig,
+    sample_rate: u32,
+    clock: C,
+) -> Result<Running, Error>
+where
+    R: Reopen,
+    F: FnOnce() -> Result<R, Error> + Send + 'static,
+    C: Clock,
+{
     let (tx, rx) = mpsc::sync_channel(1);
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = Arc::clone(&stop);
@@ -173,9 +211,16 @@ where
                 }
             };
             let _ = tx.send(Ok(streams.input()));
-            let clock = Box::new(Instant::now);
+            let now = clock.clone();
             let device = streams.device().to_string();
-            let mut dog = Watchdog::new(streams, stats, config, buffer, sample_rate, clock);
+            let mut dog = Watchdog::new(
+                streams,
+                stats,
+                config,
+                buffer,
+                sample_rate,
+                Box::new(move || now.now()),
+            );
             while !stopped.load(Ordering::Relaxed) {
                 let logged = step(
                     &mut dog,
@@ -194,7 +239,7 @@ where
                     },
                 );
                 if let Some(at) = logged {
-                    std::thread::park_timeout(at.saturating_duration_since(Instant::now()));
+                    clock.wait_until(at);
                 }
             }
         })

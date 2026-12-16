@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{spawn, step, Action, Reopen, Reopened, Watchdog};
+use super::{spawn, spawn_with, step, Action, Reopen, Reopened, Watchdog};
 use crate::audio::{Error, Stats};
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
@@ -13,9 +13,23 @@ mod stalls;
 const OUTPUT: StreamName = StreamName::OutputAudio;
 const INPUT: StreamName = StreamName::InputAudio;
 
-/// A clock the test moves by hand.
+/// A clock the test moves by hand. On the watchdog's own thread, waiting
+/// moves it straight to the time waited for.
 #[derive(Clone)]
 struct Clock(Arc<Mutex<Instant>>);
+
+impl super::Clock for Clock {
+    fn now(&self) -> Instant {
+        Clock::now(self)
+    }
+
+    fn wait_until(&self, at: Instant) {
+        let mut now = self.0.lock().unwrap();
+        *now = (*now).max(at);
+        drop(now);
+        std::thread::yield_now();
+    }
+}
 
 impl Clock {
     fn now(&self) -> Instant {
@@ -48,8 +62,9 @@ struct Fake {
     reopened: u32,
     /// how long each reopen takes on `clock`
     takes: Duration,
-    /// how long each reopen takes in real time
-    sleeps: Duration,
+    /// what each reopen waits on before it opens: a message, or the
+    /// sender going
+    gate: Option<mpsc::Receiver<()>>,
     clock: Option<Clock>,
     /// what taking the output hands the watchdog to drop
     stalled: Option<Blocks>,
@@ -93,7 +108,9 @@ impl Reopen for Fake {
             self.opens.push((stream, clock.now()));
             clock.advance(self.takes);
         }
-        std::thread::sleep(self.sleeps);
+        if let Some(gate) = &self.gate {
+            let _ = gate.recv();
+        }
         if self.held > 0 {
             self.held -= 1;
             return Err(Error::Held);

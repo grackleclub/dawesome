@@ -71,29 +71,29 @@ fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
 
 #[test]
 fn a_slow_reopen_never_blocks_the_thread_that_started_it() {
-    let config = WatchdogConfig {
-        threshold: Duration::from_millis(20),
-        ..config()
-    };
+    let (release, gate) = mpsc::channel::<()>();
+    let clock = Clock(Arc::new(Mutex::new(Instant::now())));
     let stats = Arc::new(Stats::default());
-    // every reopen takes a second
-    let open = || {
+    // every reopen waits on `release`
+    let open = move || {
         Ok(Fake {
-            sleeps: Duration::from_secs(1),
+            gate: Some(gate),
             ..Fake::default()
         })
     };
-    let begun = Instant::now();
-    let running = spawn(open, Arc::clone(&stats), config, buffer(), 48_000).unwrap();
-    // past the threshold, so the output thread is inside its slow reopen
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(stats.snapshot().stalls, 1);
-    drop(running);
-    assert!(
-        begun.elapsed() < Duration::from_millis(500),
-        "{:?}",
-        begun.elapsed()
-    );
+    let running = spawn_with(open, Arc::clone(&stats), config(), buffer(), 48_000, clock).unwrap();
+    // the clock runs ahead, so the output thread stalls and sits in its reopen
+    while stats.snapshot().stalls == 0 {
+        std::thread::yield_now();
+    }
+    let (done, dropped) = mpsc::channel();
+    std::thread::spawn(move || {
+        drop(running);
+        let _ = done.send(());
+    });
+    // a guard, so a blocking drop fails the test instead of hanging it
+    assert_eq!(dropped.recv_timeout(Duration::from_secs(5)), Ok(()));
+    let _ = release.send(());
 }
 
 #[test]
