@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# cc-rs for x86_64-pc-windows-gnu: zig rejects rustc's target triple, so
+# its --target is dropped in favour of zig's own.
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    --target=*) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec zig cc -target x86_64-windows-gnu "${args[@]}"
