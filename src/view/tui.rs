@@ -608,6 +608,8 @@ fn counter(fault: Fault) -> &'static str {
         Fault::Dropped => "dropped",
         Fault::OutputAudioTeeDropped { .. } | Fault::InputAudioTeeDropped { .. } => "tee dropped",
         Fault::InputKeyboard(_) => "input errors",
+        // no counter of its own on the status line
+        Fault::TimingDropped { .. } => "timing dropped",
     }
 }
 

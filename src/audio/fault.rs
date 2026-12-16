@@ -34,6 +34,8 @@ pub enum Fault {
     /// the driver reported an error on the input.audio stream, or could
     /// not open it, which leaves the session without one
     InputAudio(StreamKind),
+    /// timing records found their ring full
+    TimingDropped { records: u64 },
     /// input.audio frames found its tee full
     InputAudioTeeDropped { frames: u64 },
     /// reading input.keyboard failed, which ends the session
@@ -66,6 +68,7 @@ impl fmt::Display for Fault {
             Self::OutputAudioTeeDropped { frames } => {
                 write!(f, "output.audio tee dropped {frames} frames")
             }
+            Self::TimingDropped { records } => write!(f, "timing dropped {records} records"),
             Self::InputAudio(kind) => write!(f, "input.audio: {kind}"),
             Self::InputAudioTeeDropped { frames } => {
                 write!(f, "input.audio tee dropped {frames} frames")
@@ -90,8 +93,8 @@ impl fmt::Display for StreamKind {
     }
 }
 
-/// An underrun is an error: audible, and the user can change the buffer
-/// size that causes it. Everything else warns.
+/// Every fault logs, unthrottled. An error is something heard: an
+/// underrun, a lost event, or lost input that may feed the output.
 fn log(fault: Fault) {
     match fault {
         Fault::Underrun {
@@ -103,6 +106,7 @@ fn log(fault: Fault) {
             stream = stream.name(),
             buffer, streak, last_callback_us, "{fault}"
         ),
+        Fault::Dropped | Fault::InputAudioTeeDropped { .. } => error!("{fault}"),
         _ => warn!("{fault}"),
     }
 }

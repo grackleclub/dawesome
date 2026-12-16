@@ -360,6 +360,9 @@ where
                     stats
                         .timing_dropped
                         .fetch_add(timing_dropped, Ordering::Relaxed);
+                    faults.push(Fault::TimingDropped {
+                        records: timing_dropped,
+                    });
                 }
 
                 let used_us = start.elapsed().as_micros() as u32;

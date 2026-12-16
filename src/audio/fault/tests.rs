@@ -142,11 +142,30 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
 }
 
 #[test]
-fn an_overrun_warns() {
-    let events = logged(&[Fault::Overrun {
-        used_us: 1200,
-        budget_us: 1000,
-    }]);
-    assert_eq!(events.len(), 1);
-    assert_eq!(events[0].severity, crate::spec::Severity::Warn);
+fn each_fault_logs_at_its_level() {
+    use crate::spec::Severity::{Error, Warn};
+    let cases = [
+        (Fault::Dropped, Error),
+        (Fault::InputAudioTeeDropped { frames: 2 }, Error),
+        (Fault::OutputAudioTeeDropped { frames: 3 }, Warn),
+        (Fault::TimingDropped { records: 4 }, Warn),
+        (
+            Fault::Overrun {
+                used_us: 1200,
+                budget_us: 1000,
+            },
+            Warn,
+        ),
+    ];
+    for (fault, severity) in cases {
+        let events = logged(&[fault]);
+        assert_eq!(events.len(), 1, "{fault:?}");
+        assert_eq!(events[0].severity, severity, "{fault:?}");
+    }
+}
+
+#[test]
+fn timing_dropped_names_its_count() {
+    let events = logged(&[Fault::TimingDropped { records: 4 }]);
+    assert_eq!(events[0].message, "timing dropped 4 records");
 }
