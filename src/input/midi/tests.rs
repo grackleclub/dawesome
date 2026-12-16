@@ -284,3 +284,54 @@ fn a_device_opens_every_port_it_has() {
         assert_eq!(plan.statuses(&[Ok(()), Ok(())]), vec![status]);
     }
 }
+
+#[test]
+fn each_status_logs_at_input_midi_with_its_data() {
+    use crate::input::Event;
+    use crate::log::Log;
+    use crate::spec::Severity::{Info, Warn};
+    let cases = [
+        (
+            Status::Open("KeyStep".to_string()),
+            Info,
+            ("device", "KeyStep"),
+        ),
+        (Status::Ports(3), Info, ("ports", "3")),
+        (
+            Status::NotFound("pads".to_string()),
+            Warn,
+            ("device", "pads"),
+        ),
+        (Status::Failed("busy".to_string()), Warn, ("error", "busy")),
+    ];
+    for (status, severity, (key, value)) in cases {
+        let traced = crate::log::traced(|| Event::Midi(status.clone()).log());
+        assert_eq!(traced.len(), 1, "{status:?}");
+        assert_eq!(traced[0].target, "input.midi", "{status:?}");
+        assert_eq!(traced[0].severity, severity, "{status:?}");
+        assert_eq!(traced[0].field(key), Some(value), "{status:?}");
+    }
+}
+
+#[test]
+fn a_note_names_its_input_and_instrument() {
+    use crate::input::{note, Event, Source};
+    use std::sync::Arc;
+    let labels: [Arc<str>; 1] = [Arc::from("lead")];
+    let keystep = Source::Midi(Arc::from("KeyStep"));
+    let on = crate::spec::Event::NoteOn {
+        instrument: 0,
+        note: 60,
+        velocity: 90,
+    };
+    let events: Vec<Event> = crate::log::captured(|| note(&on, &labels, &keystep));
+    assert_eq!(
+        events,
+        [Event::NoteOn {
+            source: keystep,
+            instrument: Some(Arc::from("lead")),
+            note: 60,
+            velocity: 90,
+        }]
+    );
+}

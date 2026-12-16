@@ -16,64 +16,128 @@ pub mod midi;
 
 pub use keyboard::Gating;
 
-use crate::spec::Event;
+use std::sync::Arc;
+
+use crate::log::{emit, Log};
+use crate::spec;
 
 /// Which input played a note.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Source {
     Keyboard,
     /// the MIDI device, by name
-    Midi(String),
+    Midi(Arc<str>),
+}
+
+/// What an input did.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Event {
+    NoteOn {
+        source: Source,
+        /// the instrument's label, when the scene gave it one
+        instrument: Option<Arc<str>>,
+        note: u8,
+        velocity: u8,
+    },
+    NoteOff {
+        source: Source,
+        instrument: Option<Arc<str>>,
+        note: u8,
+    },
+    /// a MIDI port opened, by its name
+    PortOpened { port: String },
+    /// what became of a scene's MIDI device
+    Midi(midi::Status),
+}
+
+impl Log for Event {
+    fn log(&self) {
+        use tracing::{debug, info, warn};
+        // a callsite's target is fixed, so each input has its own
+        match self {
+            Self::NoteOn {
+                source: Source::Keyboard,
+                instrument,
+                note,
+                velocity,
+            } => debug!(
+                target: "input.keyboard",
+                note,
+                velocity,
+                instrument = instrument.as_deref().unwrap_or_default(),
+                "note on"
+            ),
+            Self::NoteOn {
+                source: Source::Midi(device),
+                instrument,
+                note,
+                velocity,
+            } => debug!(
+                target: "input.midi",
+                device = &**device,
+                note,
+                velocity,
+                instrument = instrument.as_deref().unwrap_or_default(),
+                "note on"
+            ),
+            Self::NoteOff {
+                source: Source::Keyboard,
+                instrument,
+                note,
+            } => debug!(
+                target: "input.keyboard",
+                note,
+                instrument = instrument.as_deref().unwrap_or_default(),
+                "note off"
+            ),
+            Self::NoteOff {
+                source: Source::Midi(device),
+                instrument,
+                note,
+            } => debug!(
+                target: "input.midi",
+                device = &**device,
+                note,
+                instrument = instrument.as_deref().unwrap_or_default(),
+                "note off"
+            ),
+            Self::PortOpened { port } => info!(target: "input.midi", port, "port opened"),
+            Self::Midi(midi::Status::Open(device)) => {
+                info!(target: "input.midi", device, "opened")
+            }
+            Self::Midi(midi::Status::Ports(ports)) => {
+                info!(target: "input.midi", ports, "opened")
+            }
+            Self::Midi(midi::Status::NotFound(device)) => {
+                warn!(target: "input.midi", device, "not found")
+            }
+            Self::Midi(midi::Status::Failed(error)) => {
+                warn!(target: "input.midi", error, "failed")
+            }
+        }
+    }
 }
 
 /// Record a note `from` an input, naming its instrument by `labels`;
 /// anything else is not recorded.
-pub fn note(event: &Event, labels: &[String], from: &Source) {
-    let label = |at: usize| labels.get(at).map_or("", String::as_str);
-    // a callsite's target is fixed, so each input has its own
-    match (*event, from) {
-        (
-            Event::NoteOn {
-                instrument,
-                note,
-                velocity,
-            },
-            Source::Keyboard,
-        ) => tracing::debug!(
-            target: "input.keyboard",
+pub fn note(event: &spec::Event, labels: &[Arc<str>], from: &Source) {
+    let label = |at: usize| labels.get(at).cloned();
+    match *event {
+        spec::Event::NoteOn {
+            instrument,
             note,
             velocity,
-            instrument = label(instrument),
-            "note on"
-        ),
-        (
-            Event::NoteOn {
-                instrument,
-                note,
-                velocity,
-            },
-            Source::Midi(device),
-        ) => tracing::debug!(
-            target: "input.midi",
-            device,
+        } => emit(Event::NoteOn {
+            source: from.clone(),
+            instrument: label(instrument),
             note,
             velocity,
-            instrument = label(instrument),
-            "note on"
-        ),
-        (Event::NoteOff { instrument, note }, Source::Keyboard) => tracing::debug!(
-            target: "input.keyboard",
+        }),
+        spec::Event::NoteOff { instrument, note } => emit(Event::NoteOff {
+            source: from.clone(),
+            instrument: label(instrument),
             note,
-            instrument = label(instrument),
-            "note off"
-        ),
-        (Event::NoteOff { instrument, note }, Source::Midi(device)) => tracing::debug!(
-            target: "input.midi",
-            device,
-            note,
-            instrument = label(instrument),
-            "note off"
-        ),
+        }),
         _ => {}
     }
 }

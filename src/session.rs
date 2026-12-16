@@ -220,7 +220,7 @@ pub(crate) struct Ring {
     stats: Arc<Stats>,
     faults: Reporter,
     /// each instrument's label, by index
-    labels: Arc<[String]>,
+    labels: Arc<[Arc<str>]>,
     /// the input whose events these are
     from: input::Source,
 }
@@ -385,10 +385,10 @@ impl Session {
             )?,
         };
 
-        let labels: Arc<[String]> = scene
+        let labels: Arc<[Arc<str>]> = scene
             .reports
             .iter()
-            .map(|(label, _)| label.clone())
+            .map(|(label, _)| Arc::from(label.as_str()))
             .collect();
         let diagnostics = scene
             .every()
@@ -493,12 +493,14 @@ impl Session {
             let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
-                tracing::info!(target: "input.midi", port = name, "port opened");
+                crate::log::emit(input::Event::PortOpened { port: name });
                 connections.push(connection);
             }));
         }
         let midi = plan.statuses(&opened);
-        midi.iter().for_each(input::midi::Status::log);
+        for status in &midi {
+            crate::log::emit(input::Event::Midi(status.clone()));
+        }
 
         Ok(Self {
             input: Input::new(
