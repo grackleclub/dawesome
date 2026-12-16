@@ -1,5 +1,5 @@
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use tracing_subscriber::layer::SubscriberExt;
@@ -14,10 +14,27 @@ use crate::spec::{OutputAudioConfig, Severity};
 struct Fake {
     reopened: u32,
     failures: u32,
+    /// what `take` hands the watchdog to drop
+    stalled: Option<Blocks>,
+}
+
+/// Its drop waits for a message, or for the sender to go.
+struct Blocks(mpsc::Receiver<()>);
+
+impl Drop for Blocks {
+    fn drop(&mut self) {
+        let _ = self.0.recv();
+    }
 }
 
 impl Reopen for Fake {
-    fn reopen(&mut self) -> Result<(), Error> {
+    type Stream = Option<Blocks>;
+
+    fn take(&mut self) -> Option<Option<Blocks>> {
+        Some(self.stalled.take())
+    }
+
+    fn open(&mut self) -> Result<(), Error> {
         if self.failures > 0 {
             self.failures -= 1;
             return Err(Error::NoDevice);
@@ -137,4 +154,24 @@ fn a_long_buffer_waits_longer_than_the_floor() {
     assert_eq!(dog.stream.reopened, 0);
     dog.check(start + Duration::from_millis(800));
     assert_eq!(dog.stream.reopened, 1);
+}
+
+#[test]
+fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
+    let (release, held) = mpsc::channel();
+    let fake = Fake {
+        stalled: Some(Blocks(held)),
+        ..Fake::default()
+    };
+    let (done, finished) = mpsc::channel();
+    // on its own thread, so a blocked drop fails the test instead of hanging it
+    std::thread::spawn(move || {
+        let start = Instant::now();
+        let (mut dog, _stats) = watchdog(fake, start);
+        dog.check(start + STALL);
+        let _ = done.send(dog.stream.reopened);
+    });
+    let reopened = finished.recv_timeout(Duration::from_secs(5));
+    let _ = release.send(());
+    assert_eq!(reopened, Ok(1));
 }

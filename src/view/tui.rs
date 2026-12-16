@@ -379,7 +379,6 @@ fn drive(
     let mut scrolled = glance.scroll;
 
     loop {
-        // here, on the thread that owns the stream, which need not be Send
         watchdog.check(Instant::now());
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture

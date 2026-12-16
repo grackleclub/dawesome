@@ -134,10 +134,15 @@ impl Output {
 }
 
 impl Reopen for Output {
-    fn reopen(&mut self) -> Result<(), Error> {
-        // cpal joins the callback's thread on drop, so its parts are back
-        // before this returns
-        self.stream = None;
+    type Stream = cpal::Stream;
+
+    fn take(&mut self) -> Option<cpal::Stream> {
+        self.stream.take()
+    }
+
+    // the parts come back once the taken stream finishes dropping; until
+    // then this is `Error::Held`, and the watchdog retries
+    fn open(&mut self) -> Result<(), Error> {
         self.start()
     }
 

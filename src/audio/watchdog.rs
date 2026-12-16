@@ -2,7 +2,7 @@
 //! error, which a driver stuck in an xrun loop can do.
 
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use tracing::{error, info};
@@ -12,16 +12,19 @@ use crate::spec::OutputAudioConfig;
 
 /// A stream the watchdog can restart.
 pub trait Reopen {
-    /// Drop the stream and open it again with the same settings.
-    fn reopen(&mut self) -> Result<(), Error>;
+    type Stream: Send + 'static;
+    /// Take the stream out, for the watchdog to drop elsewhere.
+    fn take(&mut self) -> Option<Self::Stream>;
+    /// Open the stream again with the same settings.
+    fn open(&mut self) -> Result<(), Error>;
     /// The device, as the log names it.
     fn device(&self) -> &str;
 }
 
-/// Watches `Stats::frames` from the thread that owns the stream, since a
-/// stream need not be `Send`.
-pub struct Watchdog<R> {
+/// Watches `Stats::frames` from the thread that owns the stream.
+pub struct Watchdog<R: Reopen> {
     stream: R,
+    dropper: Dropper<R::Stream>,
     stats: Arc<Stats>,
     config: OutputAudioConfig,
     sample_rate: u32,
@@ -43,6 +46,7 @@ impl<R: Reopen> Watchdog<R> {
         Self {
             frames: stats.frames.load(Ordering::Relaxed),
             stream,
+            dropper: Dropper(None),
             stats,
             config,
             sample_rate,
@@ -76,13 +80,16 @@ impl<R: Reopen> Watchdog<R> {
                     silent_ms = silent.as_millis() as u64,
                     "output.audio stalled; reopening",
                 );
+                if let Some(stalled) = self.stream.take() {
+                    self.dropper.hand(stalled);
+                }
                 self.attempt(now, after.min(self.config.retry))
             }
         }
     }
 
     fn attempt(&mut self, now: Instant, wait: Duration) -> Instant {
-        match self.stream.reopen() {
+        match self.stream.open() {
             Ok(()) => {
                 info!(device = self.stream.device(), "output.audio reopened");
                 self.retry = None;
@@ -110,6 +117,28 @@ impl<R: Reopen> Watchdog<R> {
         let buffers = f64::from(frames) * f64::from(self.config.stall_buffers);
         let buffers = Duration::from_secs_f64(buffers / f64::from(self.sample_rate.max(1)));
         buffers.max(self.config.stall)
+    }
+}
+
+/// Drops streams off the thread that owns them: a stalled stream's drop
+/// can block inside the driver for good, and then only this thread is lost.
+struct Dropper<S>(Option<mpsc::Sender<S>>);
+
+impl<S: Send + 'static> Dropper<S> {
+    fn hand(&mut self, stream: S) {
+        let tx = self.0.get_or_insert_with(|| {
+            let (tx, rx) = mpsc::channel::<S>();
+            // a failed spawn drops `rx`, so the send below fails
+            let _ = std::thread::Builder::new()
+                .name("stream drop".into())
+                .spawn(move || rx.into_iter().for_each(drop));
+            tx
+        });
+        // cpal 0.18's streams are Send on every host, so this leaks only
+        // when no thread could be spawned: a leak beats a hung session
+        if let Err(mpsc::SendError(stream)) = tx.send(stream) {
+            std::mem::forget(stream);
+        }
     }
 }
 
