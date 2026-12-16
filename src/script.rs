@@ -194,9 +194,9 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        let restore = error::restore(&file);
-        if let Some(mut sink) = lua.app_data_mut::<HomeSink>() {
-            (sink.0)(home::Event::StockMissing { file, why, restore });
+        home::log::stock_missing(&file, &why, &error::restore(&file));
+        if let Some(mut fallbacks) = lua.app_data_mut::<Fallbacks>() {
+            fallbacks.0.push(file);
         }
         Ok(value)
     })?;
@@ -217,8 +217,8 @@ const DEFAULT: &str = "synth.stock.default";
 /// The module the searcher last gave a built-in copy for.
 const FELL_BACK: &str = "synth.stock.fell_back";
 
-/// Where a scene load's home folder events go.
-struct HomeSink(crate::log::Sink<home::Event>);
+/// The stock files a built-in copy stood in for, in this load.
+struct Fallbacks(Vec<String>);
 
 /// Built-in copies used as defaults, by module name.
 const BUILT_IN_COPIES: &str = "synth.stock.built_in";
@@ -490,13 +490,12 @@ mod field {
 }
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one
-/// without a home folder. `instruments_warn` and `log` are as for [`load`].
-#[instrument(skip(log))]
+/// without a home folder. `instruments_warn` is as for [`load`].
+#[instrument]
 pub(crate) fn load_default(
     sample_rate: u32,
     home: Option<&std::path::Path>,
     instruments_warn: usize,
-    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     match home {
         Some(home) => load(
@@ -504,7 +503,6 @@ pub(crate) fn load_default(
             sample_rate,
             Some(home),
             instruments_warn,
-            log,
         ),
         None => {
             let source = home::stock(scenes::DEFAULT).unwrap_or_default();
@@ -515,7 +513,6 @@ pub(crate) fn load_default(
                 None,
                 None,
                 instruments_warn,
-                log,
             )
         }
     }
@@ -523,14 +520,13 @@ pub(crate) fn load_default(
 
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
 /// home folder. A scene playing more than `instruments_warn` instruments
-/// gets a warning. The home folder's events go to `log`.
-#[instrument(skip(log))]
+/// gets a warning.
+#[instrument]
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
@@ -541,7 +537,6 @@ pub fn load(
         path.parent(),
         custom,
         instruments_warn,
-        log,
     )
 }
 
@@ -550,7 +545,7 @@ pub fn load(
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
     let warn = config_defaults().instruments_warn;
-    load_in(source, name, sample_rate, None, None, warn, Box::new(drop))
+    load_in(source, name, sample_rate, None, None, warn)
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -601,10 +596,9 @@ fn load_in(
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
     instruments_warn: usize,
-    log: crate::log::Sink<home::Event>,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
-    lua.set_app_data(HomeSink(log));
+    lua.set_app_data(Fallbacks(Vec::new()));
     // a scene in the home folder requires from the home folder alone
     let dir = dir.filter(|dir| custom.is_none_or(|home| !dir.starts_with(home)));
     lua_register(
@@ -612,12 +606,18 @@ fn load_in(
         dir.map(std::path::Path::to_path_buf),
         custom.map(std::path::Path::to_path_buf),
     )?;
-    scene(&lua, source, name, sample_rate, custom, instruments_warn).map_err(|error| {
-        match lua.app_data_ref::<chunks::Chunks>() {
-            Some(chunks) => error.resolved(|id| chunks.path(id)),
-            None => error,
-        }
-    })
+    let mut scene =
+        scene(&lua, source, name, sample_rate, custom, instruments_warn).map_err(|error| {
+            match lua.app_data_ref::<chunks::Chunks>() {
+                Some(chunks) => error.resolved(|id| chunks.path(id)),
+                None => error,
+            }
+        })?;
+    scene.fallbacks = lua
+        .remove_app_data::<Fallbacks>()
+        .map(|fallbacks| fallbacks.0)
+        .unwrap_or_default();
+    Ok(scene)
 }
 
 fn scene(
@@ -775,6 +775,7 @@ fn scene(
         tuning_diagnostics,
         logged: log::logged(lua),
         diagnostics,
+        fallbacks: Vec::new(),
         structure,
     };
     if let Some(report) = &mut scene.filter_report {

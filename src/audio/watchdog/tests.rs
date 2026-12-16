@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{spawn, Event, Reopen, Watchdog};
+use super::{spawn, Action, Reopen, Reopened, Step, Watchdog};
 use crate::audio::{Error, Stats};
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
@@ -111,11 +111,13 @@ impl Reopen for Fake {
         self.buffer
     }
 
-    fn resize(&mut self, frames: u32) -> u32 {
-        let frames = self.most.map_or(frames, |most| frames.min(most));
+    fn fit(&self, frames: u32) -> u32 {
+        self.most.map_or(frames, |most| frames.min(most))
+    }
+
+    fn resize(&mut self, frames: u32) {
         self.buffer = Some(frames);
         self.sizes.push(frames);
-        frames
     }
 }
 
@@ -155,11 +157,18 @@ fn at48() -> Fake {
     }
 }
 
+/// What the watchdog decided, or how a reopen went, in order.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    Did(Action),
+    Got(Reopened),
+}
+
 struct Harness {
     dog: Watchdog<Fake>,
     stats: Arc<Stats>,
     clock: Clock,
-    events: Arc<Mutex<Vec<Event>>>,
+    events: Vec<Seen>,
 }
 
 impl Harness {
@@ -177,8 +186,6 @@ impl Harness {
             .buffer_frames
             .store(fake.buffer.unwrap_or(64), Ordering::Relaxed);
         let time = clock.clone();
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&events);
         let dog = Watchdog::new(
             fake,
             Arc::clone(&stats),
@@ -186,20 +193,35 @@ impl Harness {
             buffer,
             48_000,
             Box::new(move || time.now()),
-            Box::new(move |event| sink.lock().unwrap().push(event)),
         );
         Self {
             dog,
             stats,
             clock,
-            events,
+            events: Vec::new(),
+        }
+    }
+
+    /// Act on each decision, as the watchdog's thread does, until it
+    /// would wait; returns until when.
+    fn check(&mut self) -> Instant {
+        loop {
+            match self.dog.decide() {
+                Step::Wait(at) => return at,
+                Step::Act(action) => {
+                    self.events.push(Seen::Did(action.clone()));
+                    if let Some(reopened) = self.dog.act(action) {
+                        self.events.push(Seen::Got(reopened));
+                    }
+                }
+            }
         }
     }
 
     /// Check when the watchdog asks, until `done`.
     fn until(&mut self, mut done: impl FnMut(&Self) -> bool) {
         while !done(self) {
-            let next = self.dog.check();
+            let next = self.check();
             self.clock.set(next);
         }
     }
@@ -237,72 +259,72 @@ impl Harness {
     }
 }
 
-/// Every event the watchdog logs while `run` runs.
-fn logged(h: &mut Harness, run: impl FnOnce(&mut Harness)) -> Vec<Event> {
-    h.events.lock().unwrap().clear();
+/// What the watchdog decided while `run` runs.
+fn logged(h: &mut Harness, run: impl FnOnce(&mut Harness)) -> Vec<Seen> {
+    h.events.clear();
     run(h);
-    std::mem::take(&mut *h.events.lock().unwrap())
+    std::mem::take(&mut h.events)
 }
 
-/// The events that log as errors.
-fn errors(events: &[Event]) -> usize {
+/// The stalls, fall backs, and refused reopens.
+fn failures(events: &[Seen]) -> usize {
     events
         .iter()
         .filter(|event| {
             matches!(
                 event,
-                Event::Stalled { .. } | Event::SteppedUp { .. } | Event::ReopenFailed { .. }
+                Seen::Did(Action::Stalled { .. } | Action::FallBack { .. })
+                    | Seen::Got(Reopened::Failed { .. })
             )
         })
         .count()
 }
 
-fn stalls(events: &[Event], on: StreamName) -> Vec<&Event> {
+fn stalls(events: &[Seen], on: StreamName) -> Vec<&Seen> {
     events
         .iter()
-        .filter(|event| matches!(event, Event::Stalled { stream, .. } if *stream == on))
+        .filter(|event| matches!(event, Seen::Did(Action::Stalled { stream, .. }) if *stream == on))
         .collect()
 }
 
 /// Each size `on` reopened at.
-fn reopens(events: &[Event], on: StreamName) -> Vec<u32> {
+fn reopens(events: &[Seen], on: StreamName) -> Vec<u32> {
     events
         .iter()
         .filter_map(|event| match event {
-            Event::Reopened { stream, buffer, .. } if *stream == on => Some(*buffer),
+            Seen::Got(Reopened::Opened { stream, buffer, .. }) if *stream == on => Some(*buffer),
             _ => None,
         })
         .collect()
 }
 
-fn steps(events: &[Event]) -> Vec<&Event> {
+fn steps(events: &[Seen]) -> Vec<&Seen> {
     events
         .iter()
-        .filter(|event| matches!(event, Event::SteppedUp { .. }))
+        .filter(|event| matches!(event, Seen::Did(Action::FallBack { .. })))
         .collect()
 }
 
-fn ignored(events: &[Event]) -> Vec<&Event> {
+fn ignored(events: &[Seen]) -> Vec<&Seen> {
     events
         .iter()
-        .filter(|event| matches!(event, Event::Ignored { .. }))
+        .filter(|event| matches!(event, Seen::Did(Action::Ignored { .. })))
         .collect()
 }
 
 #[test]
-fn frames_that_stop_reopen_at_once_and_log_one_error() {
+fn frames_that_stop_reopen_at_once_with_one_failure() {
     let mut h = Harness::new(Fake::default());
     let events = logged(&mut h, |h| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.stats.snapshot().stalls, 1);
-    assert_eq!(errors(&events), 1, "{events:?}");
+    assert_eq!(failures(&events), 1, "{events:?}");
     assert_eq!(
         stalls(&events, OUTPUT),
-        [&Event::Stalled {
+        [&Seen::Did(Action::Stalled {
             stream: OUTPUT,
-            device: "fake".to_string(),
             buffer: 64,
             silent: STALL,
-        }]
+        })]
     );
     // logged on the open, before any frame
     assert_eq!(reopens(&events, OUTPUT), [0], "{events:?}");
@@ -315,23 +337,19 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
         h.until(|h| h.fake().reopened == 1);
         h.stats.buffer_frames.store(96, Ordering::Relaxed);
         h.play();
-        h.dog.check();
+        h.check();
         h.play();
-        h.dog.check();
+        h.check();
     });
     let measured: Vec<_> = events
         .iter()
-        .filter(|event| matches!(event, Event::Measured { .. }))
+        .filter(|event| matches!(event, Seen::Did(Action::Measured { .. })))
         .collect();
     // the first open's, then the reopen's
     assert_eq!(measured.len(), 2, "{events:?}");
     assert_eq!(
         measured[1],
-        &Event::Measured {
-            device: "fake".to_string(),
-            wanted: 0,
-            got: 96,
-        }
+        &Seen::Did(Action::Measured { wanted: 0, got: 96 })
     );
 }
 
@@ -347,12 +365,12 @@ fn frames_that_keep_advancing_never_reopen() {
             h.play();
             h.hear();
             h.clock.advance(STALL / 2);
-            h.dog.check();
+            h.check();
         }
     });
     assert!(h.fake().opens.is_empty());
     assert_eq!(h.stats.snapshot().stalls, 0);
-    assert_eq!(errors(&events), 0, "{events:?}");
+    assert_eq!(failures(&events), 0, "{events:?}");
 }
 
 #[test]
@@ -366,7 +384,7 @@ fn an_input_that_stalls_is_reopened_alone() {
         while h.opened(INPUT) == 0 {
             h.play();
             h.clock.advance(STALL / 4);
-            h.dog.check();
+            h.check();
         }
     });
     assert_eq!(h.opened(OUTPUT), 0);
@@ -385,20 +403,20 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
     let mut h = Harness::new(fake);
     let events = logged(&mut h, |h| {
         h.clock.advance(STALL);
-        h.dog.check();
+        h.check();
         assert_eq!(h.fake().reopened, 1);
         // frames start 100 ms after the open returned, then keep coming
         h.clock.advance(Duration::from_millis(100));
-        h.dog.check();
+        h.check();
         for _ in 0..100 {
             h.play();
             h.clock.advance(STALL / 2);
-            h.dog.check();
+            h.check();
         }
     });
     assert_eq!(h.fake().opens.len(), 1);
     assert_eq!(h.stats.snapshot().stalls, 1);
-    assert_eq!(errors(&events), 1, "{events:?}");
+    assert_eq!(failures(&events), 1, "{events:?}");
 }
 
 #[test]
@@ -417,23 +435,23 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
     assert!(h.gaps().iter().all(|&gap| gap == RETRY));
     assert_eq!(h.stats.snapshot().stalls, 1);
     // the stall and each refusal
-    assert_eq!(errors(&events), 10_001);
+    assert_eq!(failures(&events), 10_001);
     let attempts = events
         .iter()
-        .filter(|event| matches!(event, Event::Reopening { .. }))
+        .filter(|event| matches!(event, Seen::Did(Action::Reopen { .. })))
         .count();
     assert_eq!(attempts, 10_001);
     let refused = events
         .iter()
-        .find(|event| matches!(event, Event::ReopenFailed { .. }));
+        .find(|event| matches!(event, Seen::Got(Reopened::Failed { .. })));
     assert!(
         matches!(
             refused,
-            Some(Event::ReopenFailed {
+            Some(Seen::Got(Reopened::Failed {
                 stream: OUTPUT,
                 retry: RETRY,
                 ..
-            })
+            }))
         ),
         "{refused:?}"
     );
@@ -451,12 +469,11 @@ fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     assert_eq!(steps.len(), 2, "{events:?}");
     assert_eq!(
         steps[0],
-        &Event::SteppedUp {
-            device: "fake".to_string(),
+        &Seen::Did(Action::FallBack {
             attempt: 2,
             current: 48,
             next: 96,
-        }
+        })
     );
 }
 
@@ -471,7 +488,7 @@ fn a_step_up_reopens_both_streams() {
         // the input keeps hearing; only the output stalls
         while h.fake().sizes.is_empty() || h.opened(INPUT) == 0 {
             h.hear();
-            let next = h.dog.check();
+            let next = h.check();
             h.clock.set(next);
         }
     });
@@ -489,7 +506,7 @@ fn two_failures_at_a_size_step_up_however_far_apart() {
     for _ in 0..36_000 {
         h.play();
         h.clock.advance(Duration::from_millis(100));
-        h.dog.check();
+        h.check();
     }
     assert!(h.fake().sizes.is_empty());
     h.until(|h| h.fake().reopened == 2);
@@ -545,8 +562,8 @@ fn the_devices_own_most_caps_a_step() {
     };
     let mut h = Harness::new(fake);
     h.until(|h| h.fake().opens.len() == 10);
-    // the second asks again and finds the device's most
-    assert_eq!(h.fake().sizes, [64, 64]);
+    // the second step finds the device's most and asks for nothing more
+    assert_eq!(h.fake().sizes, [64]);
     assert_eq!(h.fake().buffer, Some(64));
 }
 
@@ -560,10 +577,10 @@ fn strict_stalls_at_the_lesser_threshold() {
     // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
     h.stats.buffer_frames.store(4800, Ordering::Relaxed);
     h.clock.advance(STALL - Duration::from_millis(1));
-    h.dog.check();
+    h.check();
     assert!(h.fake().opens.is_empty());
     h.clock.advance(Duration::from_millis(1));
-    h.dog.check();
+    h.check();
     assert_eq!(h.fake().opens.len(), 1);
 }
 
@@ -572,10 +589,10 @@ fn lenient_stalls_at_the_greater_threshold() {
     let mut h = Harness::new(Fake::default());
     h.stats.buffer_frames.store(4800, Ordering::Relaxed);
     h.clock.advance(Duration::from_millis(799));
-    h.dog.check();
+    h.check();
     assert!(h.fake().opens.is_empty());
     h.clock.advance(Duration::from_millis(1));
-    h.dog.check();
+    h.check();
     assert_eq!(h.fake().opens.len(), 1);
 }
 
@@ -587,7 +604,7 @@ fn waiting_for_the_parts_is_not_an_error() {
     // a callback at the asked size between looks
     let buffer = Duration::from_millis(1);
     assert_eq!(h.gaps(), [buffer, buffer, buffer]);
-    assert_eq!(errors(&events), 1, "{events:?}");
+    assert_eq!(failures(&events), 1, "{events:?}");
 }
 
 #[test]
@@ -602,7 +619,7 @@ fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
     std::thread::spawn(move || {
         let mut h = Harness::new(fake);
         h.clock.advance(STALL);
-        h.dog.check();
+        h.check();
         let _ = done.send(h.fake().reopened);
     });
     let reopened = finished.recv_timeout(Duration::from_secs(5));
@@ -667,7 +684,7 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     let buffers: Vec<u32> = stalls(&events, OUTPUT)
         .iter()
         .filter_map(|event| match event {
-            Event::Stalled { buffer, .. } => Some(*buffer),
+            Seen::Did(Action::Stalled { buffer, .. }) => Some(*buffer),
             _ => None,
         })
         .collect();
@@ -689,7 +706,7 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
         // the input keeps hearing; only the output stalls
         while h.opened(INPUT) < 2 || h.opened(OUTPUT) < 4 {
             h.hear();
-            let next = h.dog.check();
+            let next = h.check();
             h.clock.set(next);
         }
     });
@@ -718,13 +735,13 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
 
 /// A stream at 48 whose first callback after its first reopen has
 /// `got` frames, and which then stalls until `opens` opens.
-fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Event>) {
+fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Seen>) {
     let mut h = Harness::new(at48());
     let events = logged(&mut h, |h| {
         h.until(|h| h.fake().reopened == 1);
         h.stats.buffer_frames.store(actual, Ordering::Relaxed);
         h.play();
-        h.dog.check();
+        h.check();
         h.until(|h| h.fake().opens.len() == opens);
     });
     (h, events)
@@ -736,11 +753,10 @@ fn a_size_the_device_ignores_is_not_stepped_and_warns_once() {
     assert!(h.fake().sizes.is_empty());
     assert_eq!(
         ignored(&events),
-        [&Event::Ignored {
-            device: "fake".to_string(),
+        [&Seen::Did(Action::Ignored {
             wanted: 48,
             got: 480,
-        }]
+        })]
     );
 }
 
@@ -758,78 +774,7 @@ fn stepping_resumes_once_a_reopen_honours_the_size() {
     h.until(|h| h.fake().reopened == 7);
     h.stats.buffer_frames.store(48, Ordering::Relaxed);
     h.play();
-    h.dog.check();
+    h.check();
     h.until(|h| !h.fake().sizes.is_empty());
     assert_eq!(h.fake().sizes, [96]);
-}
-
-#[test]
-fn a_stall_and_what_fails_after_it_are_errors() {
-    use crate::log::Log;
-    use tracing::Level;
-    let device = || "fake".to_string();
-    let cases = [
-        (
-            Event::Stalled {
-                stream: INPUT,
-                device: device(),
-                buffer: 32,
-                silent: STALL,
-            },
-            Level::ERROR,
-        ),
-        (
-            Event::SteppedUp {
-                device: device(),
-                attempt: 2,
-                current: 32,
-                next: 64,
-            },
-            Level::ERROR,
-        ),
-        (
-            Event::ReopenFailed {
-                stream: OUTPUT,
-                device: device(),
-                error: String::new(),
-                retry: RETRY,
-            },
-            Level::ERROR,
-        ),
-        (
-            Event::Ignored {
-                device: device(),
-                wanted: 48,
-                got: 480,
-            },
-            Level::WARN,
-        ),
-        (
-            Event::Reopened {
-                stream: INPUT,
-                device: device(),
-                buffer: 128,
-                silent: STALL,
-            },
-            Level::INFO,
-        ),
-        (
-            Event::Measured {
-                device: device(),
-                wanted: 48,
-                got: 48,
-            },
-            Level::INFO,
-        ),
-        (
-            Event::Reopening {
-                stream: OUTPUT,
-                device: device(),
-            },
-            Level::DEBUG,
-        ),
-    ];
-    for (event, level) in cases {
-        assert_eq!(event.level(), level, "{event:?}");
-    }
 }

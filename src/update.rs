@@ -18,65 +18,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::install;
-use crate::log::{at, emit, Log, CLI};
 use crate::release::VERSION;
 
-/// `synth update`'s notices to the person running it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// none found where `looked` says, so requests go unauthenticated
-    NoToken {
-        looked: String,
-    },
-    TokenRejected,
-    /// the new binary's `edit --sync` exited with `status`
-    SyncFailed {
-        status: String,
-    },
-    SyncNotRun {
-        error: String,
-    },
-}
-
-impl Log for Event {
-    fn level(&self) -> tracing::Level {
-        tracing::Level::WARN
-    }
-
-    fn emit(&self) {
-        let level = self.level();
-        match self {
-            Self::NoToken { looked } => at!(
-                level,
-                name: CLI,
-                target: "update",
-                looked,
-                unauthenticated_per_hour = 60,
-                "no GitHub token; unauthenticated requests are limited"
-            ),
-            Self::TokenRejected => at!(
-                level,
-                name: CLI,
-                target: "update",
-                "GitHub rejected the token; retrying unauthenticated"
-            ),
-            Self::SyncFailed { status } => at!(
-                level,
-                name: CLI,
-                target: "update",
-                status,
-                "synth edit --sync failed; run it again"
-            ),
-            Self::SyncNotRun { error } => at!(
-                level,
-                name: CLI,
-                target: "update",
-                error,
-                "could not run synth edit --sync"
-            ),
-        }
-    }
-}
+pub mod log;
 
 const RELEASES: &str = "https://api.github.com/repos/turkosaurus/synth/releases";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
@@ -303,12 +247,10 @@ fn token() -> Option<String> {
 fn releases() -> Result<Vec<Release>, Error> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
-        emit(Event::NoToken {
-            looked: format!(
-                "{} or `{GH} auth token`",
-                crate::env::GITHUB_TOKENS.join(" or ")
-            ),
-        });
+        log::no_token(&format!(
+            "{} or `{GH} auth token`",
+            crate::env::GITHUB_TOKENS.join(" or ")
+        ));
     }
     let mut all = Vec::new();
     for page in 1..=PAGES {
@@ -319,7 +261,7 @@ fn releases() -> Result<Vec<Release>, Error> {
         }
         let body = match get(&url, &headers) {
             Err(e) if auth.is_some() && status(&e) == Some(UNAUTHORIZED) => {
-                emit(Event::TokenRejected);
+                log::token_rejected();
                 auth = None;
                 get(&url, &[("Accept", ACCEPT_JSON)])
             }

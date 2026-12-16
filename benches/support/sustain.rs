@@ -24,8 +24,7 @@ const WARM_UP: usize = 2 * RATE as usize / FRAMES;
 
 fn fixture(voices: usize) -> Scene {
     let fixture = format!("tests/lua/bench/voices_{voices}.lua");
-    script::load(Path::new(&fixture), RATE, None, usize::MAX, Box::new(drop))
-        .expect("bench fixture loads")
+    script::load(Path::new(&fixture), RATE, None, usize::MAX).expect("bench fixture loads")
 }
 
 pub(crate) fn player(voices: usize, filtered: bool) -> Player {

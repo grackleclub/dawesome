@@ -220,7 +220,7 @@ pub(crate) struct Ring {
     stats: Arc<Stats>,
     faults: Reporter,
     /// each instrument's label, by index
-    labels: Arc<[Arc<str>]>,
+    labels: Arc<[String]>,
     /// the input whose events these are
     from: input::Source,
 }
@@ -242,9 +242,7 @@ impl Ring {
             self.dropped();
             return;
         }
-        if let Some(note) = input::note(&event, &self.labels, &self.from) {
-            crate::log::emit(note);
-        }
+        input::note(&event, &self.labels, &self.from);
     }
 
     fn dropped(&mut self) {
@@ -379,20 +377,18 @@ impl Session {
                 output.sample_rate,
                 config.custom.as_deref(),
                 config.instruments_warn,
-                Box::new(crate::log::emit),
             )?,
             None => script::load_default(
                 output.sample_rate,
                 config.custom.as_deref(),
                 config.instruments_warn,
-                Box::new(crate::log::emit),
             )?,
         };
 
-        let labels: Arc<[Arc<str>]> = scene
+        let labels: Arc<[String]> = scene
             .reports
             .iter()
-            .map(|(label, _)| Arc::from(label.as_str()))
+            .map(|(label, _)| label.clone())
             .collect();
         let diagnostics = scene
             .every()
@@ -497,14 +493,12 @@ impl Session {
             let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
-                crate::log::emit(input::Event::PortOpened { port: name });
+                input::log::port_opened(&name);
                 connections.push(connection);
             }));
         }
         let midi = plan.statuses(&opened);
-        for status in &midi {
-            crate::log::emit(input::Event::Midi(status.clone()));
-        }
+        midi.iter().for_each(input::log::status);
 
         Ok(Self {
             input: Input::new(
@@ -574,14 +568,12 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                crate::log::emit(script::home::Event::DeviceWritten { file: file.clone() });
+                script::home::log::device_written(file);
             }
             wrote
         }
         Err(error) => {
-            crate::log::emit(script::home::Event::DeviceNotWritten {
-                error: format!("{error:#}"),
-            });
+            script::home::log::device_not_written(&format!("{error:#}"));
             Vec::new()
         }
     }

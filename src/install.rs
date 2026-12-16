@@ -19,51 +19,9 @@ pub(crate) const FILE: &str = "synth.exe";
 pub(crate) const FILE: &str = "synth";
 
 use crate::env::{HOME, PATH, SHELL, USERPROFILE, XDG_BIN_HOME, XDG_CONFIG_HOME};
-use crate::log::{at, emit, Log, CLI};
 
-/// `synth uninstall`'s notices to the person running it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// the PATH line install added stays, for this reason
-    PathNotRestored {
-        why: String,
-    },
-    NotRemoved {
-        folder: PathBuf,
-        error: String,
-    },
-    /// no terminal to ask, so no folder is removed
-    FoldersKept,
-}
+pub mod log;
 
-impl Log for Event {
-    fn level(&self) -> tracing::Level {
-        tracing::Level::WARN
-    }
-
-    fn emit(&self) {
-        let level = self.level();
-        match self {
-            Self::PathNotRestored { why } => {
-                at!(level, name: CLI, target: "install", why, "path not restored")
-            }
-            Self::NotRemoved { folder, error } => at!(
-                level,
-                name: CLI,
-                target: "install",
-                folder = %folder.display(),
-                error,
-                "not removed"
-            ),
-            Self::FoldersKept => at!(
-                level,
-                name: CLI,
-                target: "install",
-                "not a terminal, so nothing is removed; pass --yes to remove synth's folders"
-            ),
-        }
-    }
-}
 /// The XDG spec's user bin directory, under `$HOME`.
 const LOCAL_BIN: [&str; 2] = [".local", "bin"];
 
@@ -538,7 +496,7 @@ fn unpath() -> Option<Unpath> {
     let dir = match bin_dir_now() {
         Ok(dir) => dir,
         Err(e) => {
-            emit(Event::PathNotRestored { why: chain(&e) });
+            log::path_not_restored(&chain(&e));
             return None;
         }
     };
@@ -551,7 +509,7 @@ fn unpath() -> Option<Unpath> {
         }),
         Restore::Absent => None,
         Restore::Kept(reason) => {
-            emit(Event::PathNotRestored { why: reason });
+            log::path_not_restored(&reason);
             None
         }
     }
@@ -567,10 +525,7 @@ fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
             Ok(()) => removed.push(folder.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
-                emit(Event::NotRemoved {
-                    folder: folder.clone(),
-                    error: e.to_string(),
-                });
+                log::not_removed(folder, &e.to_string());
                 failed.push(folder.clone());
             }
         }

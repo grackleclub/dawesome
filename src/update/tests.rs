@@ -128,16 +128,3 @@ fn nothing_to_pick() {
     assert_eq!(picked(&["v0.3.4"], Channel::Dev(None)), None);
     assert_eq!(picked(&[], Channel::Stable), None);
 }
-
-#[test]
-fn every_update_notice_warns() {
-    use crate::log::Log;
-    for event in [
-        Event::TokenRejected,
-        Event::SyncNotRun {
-            error: String::new(),
-        },
-    ] {
-        assert_eq!(event.level(), tracing::Level::WARN, "{event:?}");
-    }
-}

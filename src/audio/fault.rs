@@ -97,78 +97,6 @@ impl fmt::Display for StreamKind {
     }
 }
 
-impl Fault {
-    /// An error is something heard, or our own callback over its budget:
-    /// an underrun, an overrun, a lost event, or lost input that may feed
-    /// the output.
-    pub fn level(&self) -> tracing::Level {
-        match self {
-            Self::Underrun { .. }
-            | Self::Overrun { .. }
-            | Self::Dropped
-            | Self::InputAudioTeeDropped { .. } => tracing::Level::ERROR,
-            Self::OutputAudio(_)
-            | Self::InputAudio(_)
-            | Self::OutputAudioTeeDropped { .. }
-            | Self::TimingDropped { .. }
-            | Self::InputKeyboard(_) => tracing::Level::WARN,
-        }
-    }
-}
-
-/// Every fault logs, unthrottled. Counts and times are fields, never in
-/// the message.
-fn emit(fault: Fault, device: &str) {
-    use crate::log::at;
-    let level = fault.level();
-    match fault {
-        Fault::Underrun {
-            stream,
-            buffer,
-            streak,
-            last_callback_us,
-        } => super::stream_event!(
-            level,
-            stream,
-            device,
-            buffer,
-            streak,
-            last_callback_ms = us_ms(last_callback_us),
-            "underrun",
-        ),
-        Fault::Overrun {
-            stream,
-            used_us,
-            budget_us,
-        } => super::stream_event!(
-            level,
-            stream,
-            device,
-            actual_ms = us_ms(used_us),
-            budget_ms = us_ms(budget_us),
-            "overrun",
-        ),
-        Fault::OutputAudio(kind) => at!(level, target: "output.audio", device, "{kind}"),
-        Fault::InputAudio(kind) => at!(level, target: "input.audio", device, "{kind}"),
-        Fault::Dropped => at!(level, target: "output.audio", device, "event dropped, queue full"),
-        Fault::InputAudioTeeDropped { frames } => {
-            at!(level, target: "input.audio", device, frames, "tee dropped")
-        }
-        Fault::OutputAudioTeeDropped { frames } => {
-            at!(level, target: "output.audio", device, frames, "tee dropped")
-        }
-        Fault::TimingDropped { records } => {
-            at!(level, target: "output.audio", device, records, "timing dropped")
-        }
-        Fault::InputKeyboard(kind) => at!(
-            level,
-            target: "input.keyboard",
-            error = %io::Error::from(kind),
-            "read failed"
-        ),
-    }
-}
-
 /// µs as ms, which a log field carries to three decimals.
 pub(crate) fn us_ms(us: u32) -> f64 {
     f64::from(us) / 1000.0
@@ -248,7 +176,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            emit(stamped.fault, &self.device);
+            super::log::fault(stamped.fault, &self.device);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

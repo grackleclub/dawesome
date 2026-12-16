@@ -1,20 +1,19 @@
 //! `output.audio`: the default output device and the stream the player
 //! renders into.
 
-use crate::audio::device::{
-    buffer_size, default_device, frames, readable, stream_error, Event, Slot,
-};
-use crate::audio::render::{fill, Tally};
-use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
-use crate::input;
-use crate::input::audio::Input;
-use crate::log::emit;
-use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
+
+use crate::audio::device::{buffer_size, default_device, frames, readable, stream_error, Slot};
+use crate::audio::log;
+use crate::audio::render::{fill, Tally};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
+use crate::input;
+use crate::input::audio::Input;
+use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -66,14 +65,14 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         .description()
         .map(|description| description.name().to_string())
         .unwrap_or_default();
-    emit(Event::Opened {
-        stream: StreamName::OutputAudio,
-        device: name.clone(),
+    log::opened(
+        StreamName::OutputAudio,
+        &name,
         sample_rate,
         channels,
         format,
-        buffer: frames(buffer),
-    });
+        frames(buffer),
+    );
     let input = input::audio::negotiate(&device, &name, buffer_frames);
 
     Ok(Device {
@@ -127,10 +126,7 @@ pub fn stream(
         output.start()?;
         if let Some(input) = &mut output.input {
             if let Err(error) = input.start() {
-                emit(Event::InputFailed {
-                    device: output.settings.name.clone(),
-                    error: error.to_string(),
-                });
+                log::input_failed(&output.settings.name, &error.to_string());
                 if let Error::Input { source } = &error {
                     input.failed(source);
                 }
@@ -220,18 +216,20 @@ impl Reopen for Output {
 
     // one size for both: the least of the device's maxima caps it, so the
     // input is never left behind the output
-    fn resize(&mut self, frames: u32) -> u32 {
+    fn fit(&self, frames: u32) -> u32 {
         let most = [
             self.settings.most,
             self.input.as_ref().and_then(Input::most),
         ];
-        let frames = most.into_iter().flatten().fold(frames, u32::min);
+        most.into_iter().flatten().fold(frames, u32::min)
+    }
+
+    fn resize(&mut self, frames: u32) {
         self.settings.buffer = cpal::BufferSize::Fixed(frames);
         self.settings.config.buffer_size = self.settings.buffer;
         if let Some(input) = &mut self.input {
             input.resize(frames);
         }
-        frames
     }
 }
 

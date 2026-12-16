@@ -10,76 +10,45 @@ use tracing_subscriber::fmt::MakeWriter;
 
 pub mod queue;
 pub mod read;
-mod typed;
 
-pub(crate) use typed::at;
-pub use typed::{emit, Log, Sink};
+use tracing::warn;
 
 /// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.
 /// The target stays the subject, so routing goes by name.
 pub const CLI: &str = "cli";
 
-/// What `synth log`, and opening the log, ran into.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    /// an OS log, `source`, read through `program`, is not shown
-    LeftOut {
-        source: &'static str,
-        program: &'static str,
-        why: read::Unread,
-    },
-    /// the log file did not open, so this command records nothing
-    Unlogged { error: String },
+/// An OS log, `source`, read through `program`, is not shown.
+pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
+    let reason = match why {
+        read::Unread::NotFound => "not found",
+        read::Unread::NoOutput => "gave no output",
+        read::Unread::NotStarted(_) => "did not start",
+        read::Unread::Failed { .. } => "failed",
+    };
+    match why {
+        read::Unread::NotFound | read::Unread::NoOutput => {
+            warn!(name: CLI, target: "log", source, program, reason, "left out");
+        }
+        read::Unread::NotStarted(error) => {
+            warn!(name: CLI, target: "log", source, program, reason, error, "left out");
+        }
+        read::Unread::Failed { status, error } => warn!(
+            name: CLI,
+            target: "log",
+            source,
+            program,
+            reason,
+            status,
+            error,
+            "left out"
+        ),
+    }
 }
 
-impl Log for Event {
-    fn level(&self) -> tracing::Level {
-        tracing::Level::WARN
-    }
-
-    fn emit(&self) {
-        let level = self.level();
-        match self {
-            Self::LeftOut {
-                source,
-                program,
-                why,
-            } => match why {
-                read::Unread::NotFound | read::Unread::NoOutput => {
-                    let reason = match why {
-                        read::Unread::NotFound => "not found",
-                        _ => "gave no output",
-                    };
-                    at!(level, name: CLI, target: "log", source, program, reason, "left out")
-                }
-                read::Unread::NotStarted(error) => at!(
-                    level,
-                    name: CLI,
-                    target: "log",
-                    source,
-                    program,
-                    reason = "did not start",
-                    error,
-                    "left out"
-                ),
-                read::Unread::Failed { status, error } => at!(
-                    level,
-                    name: CLI,
-                    target: "log",
-                    source,
-                    program,
-                    reason = "failed",
-                    status,
-                    error,
-                    "left out"
-                ),
-            },
-            Self::Unlogged { error } => {
-                at!(level, name: CLI, target: "log", error, "nothing is logged")
-            }
-        }
-    }
+/// The log file did not open, so this command records nothing.
+pub fn unlogged(error: &str) {
+    warn!(name: CLI, target: "log", error, "nothing is logged");
 }
 
 /// The JSON layer the file gets, writing to `writer`.

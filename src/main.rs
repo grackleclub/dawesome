@@ -324,9 +324,7 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         .with(cli())
         .init();
     if let Some(e) = unlogged {
-        synth::log::emit(synth::log::Event::Unlogged {
-            error: format!("{e:#}"),
-        });
+        synth::log::unlogged(&format!("{e:#}"));
     }
     queue
 }
@@ -577,7 +575,7 @@ fn gating() -> Gating {
 /// to answer is no.
 fn ask_rebuild() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
-        synth::log::emit(synth::edit::Event::SettingsKept);
+        synth::edit::settings_kept();
         return Ok(false);
     }
     Ok(view::prompt::confirm(
@@ -603,7 +601,7 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         return Ok(Some(folders));
     }
     if !std::io::stdin().is_terminal() {
-        synth::log::emit(synth::install::Event::FoldersKept);
+        synth::install::log::folders_kept();
         return Ok(None);
     }
     let chosen = view::prompt::uninstall(
@@ -654,10 +652,7 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
         // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             let error = anyhow::Error::new(error);
-            synth::log::emit(synth::edit::Event::LuarcUnreadable {
-                path: path.to_path_buf(),
-                error: format!("{error:#}"),
-            });
+            synth::edit::luarc_unreadable(path, &format!("{error:#}"));
             by_hand()
         }
     })
@@ -686,7 +681,7 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
     };
     let wrote = script::home::ready(home)?;
     for file in &wrote {
-        synth::log::emit(script::home::Event::StockWritten { file: file.clone() });
+        script::home::log::stock_written(file);
     }
     Ok(wrote)
 }
@@ -740,13 +735,16 @@ fn edit(
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
     } else if outdated && opens_settings {
-        synth::log::emit(synth::edit::Event::Outdated);
+        synth::edit::outdated();
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&settings)
                 .with_context(|| format!("read {}", settings.display()))?;
-            let source =
-                script::config_rebuild(&source, &settings.display().to_string(), synth::log::emit)?;
-            std::fs::write(&settings, source)
+            let name = settings.display().to_string();
+            let rebuilt = script::config_rebuild(&source, &name)?;
+            if !rebuilt.dropped.is_empty() {
+                synth::edit::dropped(&name, &rebuilt.dropped);
+            }
+            std::fs::write(&settings, rebuilt.text)
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }
@@ -813,9 +811,7 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
                 return true;
             }
             if !std::io::stdin().is_terminal() {
-                synth::log::emit(synth::edit::Event::FileKept {
-                    path: path.to_string(),
-                });
+                synth::edit::file_kept(path);
                 return false;
             }
             view::prompt::confirm(
@@ -870,12 +866,8 @@ fn sync_custom(exe: &std::path::Path) {
         });
     match ran {
         Ok(status) if status.success() => {}
-        Ok(status) => synth::log::emit(synth::update::Event::SyncFailed {
-            status: status.to_string(),
-        }),
-        Err(error) => synth::log::emit(synth::update::Event::SyncNotRun {
-            error: error.to_string(),
-        }),
+        Ok(status) => synth::update::log::sync_failed(&status.to_string()),
+        Err(error) => synth::update::log::sync_not_run(&error.to_string()),
     }
 }
 
@@ -897,10 +889,7 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     );
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
-    synth::log::emit(synth::edit::Event::Opening {
-        editor: shown.clone(),
-        reason: source.reason(),
-    });
+    synth::edit::opening(&shown, source.reason());
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
@@ -985,7 +974,6 @@ fn lint(
         rate,
         config.custom.as_deref(),
         config.instruments_warn,
-        Box::new(synth::log::emit),
     )?;
     let least = match verbose {
         true => Severity::Debug,
@@ -1012,7 +1000,6 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         sample_rate,
         config.custom.as_deref(),
         config.instruments_warn,
-        Box::new(synth::log::emit),
     )?;
     if scene.timeline.events.is_empty() {
         anyhow::bail!(

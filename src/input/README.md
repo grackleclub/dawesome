@@ -9,6 +9,7 @@ Keys are read on their own thread, never between redraws: the TUI lends the sess
 | [`keyboard.rs`](./keyboard.rs) | `input.keyboard`, `Keyboard`: key to `Event`, octave shift, control keys, gating |
 | [`midi.rs`](./midi.rs) | `input.midi`, the only place `midir` appears: device to port, note on and off to `Event` by channel |
 | [`audio.rs`](./audio.rs) | `input.audio`: hardware device input |
+| [`log.rs`](./log.rs) | what `input.keyboard` and `input.midi` log |
 
 ```mermaid
 flowchart LR

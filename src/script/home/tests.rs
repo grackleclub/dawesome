@@ -274,24 +274,3 @@ fn a_watch_rewrites_the_index_while_it_lives() {
         "a dropped watch writes nothing"
     );
 }
-
-#[test]
-fn a_file_written_is_news_and_one_missing_warns() {
-    use crate::log::Log;
-    use tracing::Level;
-    let written = Event::StockWritten {
-        file: "waves/sine.lua".to_string(),
-    };
-    let refreshed = Event::IndexRefreshed {
-        home: PathBuf::from("home"),
-    };
-    let missing = Event::StockMissing {
-        file: "slopes/linear.lua".to_string(),
-        why: String::new(),
-        restore: String::new(),
-    };
-    assert_eq!(
-        [written.level(), refreshed.level(), missing.level()],
-        [Level::INFO, Level::DEBUG, Level::WARN]
-    );
-}

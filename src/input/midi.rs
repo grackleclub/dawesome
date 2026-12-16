@@ -113,7 +113,7 @@ impl Port {
     /// The input this port is, as note events name it.
     pub(crate) fn source(&self) -> super::Source {
         let name = device(&self.name).unwrap_or_else(|| self.name.clone());
-        super::Source::Midi(std::sync::Arc::from(name))
+        super::Source::Midi(name)
     }
 }
 

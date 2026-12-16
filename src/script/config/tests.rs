@@ -226,7 +226,7 @@ fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
 #[test]
 fn a_file_from_a_newer_synth_is_not_rebuilt() {
     assert!(matches!(
-        rebuild(NEWER, "test", drop).as_ref().map_err(Error::kind),
+        rebuild(NEWER, "test").as_ref().map_err(Error::kind),
         Err(ErrorKind::ConfigNewer { .. })
     ));
 }
@@ -273,7 +273,9 @@ fn a_bad_version_is_named() {
 }
 
 fn rebuilt(source: &str) -> String {
-    rebuild(source, "test", drop).unwrap_or_else(|e| panic!("{source}: {e:#}"))
+    rebuild(source, "test")
+        .unwrap_or_else(|e| panic!("{source}: {e:#}"))
+        .text
 }
 
 #[test]
@@ -372,7 +374,7 @@ fn a_value_with_no_option_is_not_written() {
 
 #[test]
 fn a_file_that_does_not_load_is_not_rebuilt() {
-    assert!(rebuild("return { queue = 8 }", "test", drop).is_err());
+    assert!(rebuild("return { queue = 8 }", "test").is_err());
 }
 
 #[test]
@@ -1083,20 +1085,13 @@ fn folders_include_synth_home_outside_them() {
 fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
     let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
                   output = { audio = { watchdog = { retry_min = 200 } } } }";
-    let mut dropped = Vec::new();
-    let rebuilt = rebuild(source, "test", |event| dropped.push(event)).unwrap();
-    assert!(rebuilt.contains("\tqueue = 512,"), "{rebuilt}");
-    assert!(!rebuilt.contains("buffer_frames"), "{rebuilt}");
-    assert!(!rebuilt.contains("retry_min"), "{rebuilt}");
+    let rebuilt = rebuild(source, "test").unwrap();
+    assert!(rebuilt.text.contains("\tqueue = 512,"), "{}", rebuilt.text);
+    assert!(!rebuilt.text.contains("buffer_frames"), "{}", rebuilt.text);
+    assert!(!rebuilt.text.contains("retry_min"), "{}", rebuilt.text);
     assert_eq!(
-        dropped,
-        [crate::edit::Event::Dropped {
-            file: "test".to_string(),
-            paths: vec![
-                "buffer_frames".to_string(),
-                "output.audio.watchdog.retry_min".to_string(),
-            ],
-        }]
+        rebuilt.dropped,
+        ["buffer_frames", "output.audio.watchdog.retry_min"]
     );
 }
 

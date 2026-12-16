@@ -131,25 +131,15 @@ pub fn template() -> Result<String, Error> {
 /// `source`, a user's file, rebuilt from the template: each value it sets
 /// in place of the default, carried through every rename since its
 /// `version`, and the template's `version`. Options this version no
-/// longer has are dropped, and named in one event to `log`. Fails rather
-/// than return a file that would load differently from the renamed values.
-pub fn rebuild(
-    source: &str,
-    name: &str,
-    mut log: impl FnMut(crate::edit::Event),
-) -> Result<String, Error> {
+/// longer has are dropped, and named in `dropped`. Fails rather than
+/// return a file that would load differently from the renamed values.
+pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
     let since = since(&user, name)?;
     let mut dropped = Vec::new();
     write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
-    if !dropped.is_empty() {
-        dropped.sort();
-        log(crate::edit::Event::Dropped {
-            file: name.to_string(),
-            paths: dropped,
-        });
-    }
+    dropped.sort();
     migrated(&lua, &user, since.as_ref())?;
     let mut set = write::values(&lua, &user, name)?;
     set.remove(field::VERSION);
@@ -161,7 +151,18 @@ pub fn rebuild(
         }
         .into());
     }
-    Ok(rebuilt)
+    Ok(Rebuilt {
+        text: rebuilt,
+        dropped,
+    })
+}
+
+/// A user's file rebuilt from the template.
+#[derive(Debug, PartialEq)]
+pub struct Rebuilt {
+    pub text: String,
+    /// options this version no longer has, by path, sorted
+    pub dropped: Vec<String>,
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.

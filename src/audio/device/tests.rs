@@ -120,24 +120,3 @@ fn a_device_with_no_range_gets_the_request() {
         cpal::BufferSize::Fixed(32)
     );
 }
-
-#[test]
-fn an_open_is_news_and_a_missing_input_is_detail() {
-    use crate::log::Log;
-    let opened = Event::Opened {
-        stream: StreamName::InputAudio,
-        device: "pads".to_string(),
-        sample_rate: 48_000,
-        channels: 2,
-        format: SampleFormat::F32,
-        buffer: 128,
-    };
-    let none = Event::NoInput {
-        device: "pads".to_string(),
-        error: String::new(),
-    };
-    assert_eq!(
-        (opened.level(), none.level()),
-        (tracing::Level::INFO, tracing::Level::DEBUG)
-    );
-}

@@ -95,7 +95,7 @@ pub fn read(
         match start(&os, tx.clone()) {
             Ok(reader) => readers.push((os.name, reader)),
             Err(why) => {
-                left_out(&os, why);
+                super::left_out(os.name, os.program, &why);
                 failed.push(os.name);
             }
         }
@@ -135,7 +135,7 @@ pub fn read(
         }
         match start(&os, tx.clone()) {
             Ok((child, _)) => children.push(child),
-            Err(why) => left_out(&os, why),
+            Err(why) => super::left_out(os.name, os.program, &why),
         }
     }
     drop(tx);
@@ -434,7 +434,6 @@ fn os(skip: Skip, since: Option<i64>, until: Option<i64>, follow: bool) -> Vec<O
 /// ends false when the child failed.
 type Reader = (Arc<Mutex<Child>>, std::thread::JoinHandle<bool>);
 
-/// Says `os` is left out, and why.
 /// Why an OS log cannot be read.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unread {
@@ -447,14 +446,6 @@ pub enum Unread {
         status: String,
         error: String,
     },
-}
-
-fn left_out(os: &Os, why: Unread) {
-    super::emit(super::Event::LeftOut {
-        source: os.name,
-        program: os.program,
-        why,
-    });
 }
 
 /// Starts `os`, or says why it cannot be read.
@@ -500,14 +491,11 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, Unread> {
             match status {
                 Some(status) if !status.success() => {
                     let why = errors.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
-                    super::emit(super::Event::LeftOut {
-                        source: name,
-                        program,
-                        why: Unread::Failed {
-                            status: status.to_string(),
-                            error: why.to_string(),
-                        },
-                    });
+                    let why = Unread::Failed {
+                        status: status.to_string(),
+                        error: why.to_string(),
+                    };
+                    super::left_out(name, program, &why);
                     false
                 }
                 _ => true,
