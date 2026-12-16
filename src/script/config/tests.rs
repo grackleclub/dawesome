@@ -111,7 +111,7 @@ fn a_config_runs_in_the_sandbox() {
 fn the_defaults_are_the_built_in_file() {
     let config = resolve(None).unwrap();
     assert_eq!(config.buffer.size, None);
-    assert!(config.buffer.ladder.is_empty());
+    assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.queue, 256);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
@@ -404,7 +404,8 @@ fn a_nested_budget_changes_only_what_it_sets() {
 fn zero_leaves_the_buffer_to_the_platform() {
     let config = user("return { buffer = { size = 0 } }").unwrap();
     assert_eq!(config.buffer.size, None);
-    assert!(config.buffer.ladder.is_empty());
+    // the platform's size steps from whatever it turns out to be
+    assert_eq!(config.buffer.ladder(256), [256, 512, 1024]);
 }
 
 #[test]
@@ -421,9 +422,9 @@ fn the_buffer_size_is_read() {
 #[test]
 fn the_ladder_doubles_from_the_size_up_to_max() {
     let config = user("return { buffer = { size = 48 } }").unwrap();
-    assert_eq!(config.buffer.ladder, [48, 96, 192, 384, 768]);
+    assert_eq!(config.buffer.ladder(48), [48, 96, 192, 384, 768]);
     let config = user("return { buffer = { size = 64, max = 512 } }").unwrap();
-    assert_eq!(config.buffer.ladder, [64, 128, 256, 512]);
+    assert_eq!(config.buffer.ladder(64), [64, 128, 256, 512]);
 }
 
 #[test]
@@ -432,7 +433,7 @@ fn a_custom_fallback_builds_its_own_ladder() {
         "return { buffer = { size = 32, max = 200, fallback = function(n) return n + 48 end } }",
     )
     .unwrap();
-    assert_eq!(config.buffer.ladder, [32, 80, 128, 176]);
+    assert_eq!(config.buffer.ladder(32), [32, 80, 128, 176]);
 }
 
 #[test]
@@ -440,19 +441,19 @@ fn a_bad_fallback_fails_the_load_naming_it() {
     for (source, expected) in [
         (
             "return { buffer = { size = 48, fallback = function(n) return n end } }",
-            "buffer.fallback(48) is 48",
+            "buffer.fallback(1) is 1",
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) return n + 0.5 end } }",
-            "buffer.fallback(48) is 48.5",
+            "buffer.fallback(1) is 1.5",
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) return 'more' end } }",
-            "buffer.fallback(48) is",
+            "buffer.fallback(1) is",
         ),
         (
             "return { buffer = { size = 48, fallback = function(n) error('no') end } }",
-            "buffer.fallback(48) failed",
+            "buffer.fallback(1) failed",
         ),
         (
             "return { buffer = { size = 2048 } }",

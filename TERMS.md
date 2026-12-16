@@ -89,7 +89,7 @@
 | all sound off | MIDI CC 120 | every note on an instrument stops on the next sample, with no release; a double tap of `stop` |
 | double tap | | a second press of a key within `doubletap_threshold` ms of the first |
 | autorepeat | | presses the OS sends while a key is held: the first after a delay, then one per interval; without key release reporting, a press within `autorepeat_threshold` ms of the key's last is taken as one |
-| buffer | frames | frames the device asks for per callback; `buffer.size`, one for output and input; 0 is the system default, which never steps up |
+| buffer | frames | frames the device asks for per callback; `buffer.size`, one for output and input; 0 is the system default |
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |

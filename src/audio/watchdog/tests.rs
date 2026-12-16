@@ -136,11 +136,18 @@ fn config() -> WatchdogConfig {
 
 /// 48 frames, and the default doubling to 1024.
 fn buffer() -> BufferConfig {
+    doubling(Some(48), 1024)
+}
+
+/// Doubling from `size` up to `max`, as the default `fallback` bakes.
+fn doubling(size: Option<u32>, max: u32) -> BufferConfig {
     BufferConfig {
-        size: Some(48),
+        size,
         fixed: false,
-        max: 1024,
-        ladder: vec![48, 96, 192, 384, 768],
+        max,
+        steps: (0..=max)
+            .map(|n| if n > 0 && 2 * n <= max { 2 * n } else { 0 })
+            .collect(),
     }
 }
 
@@ -166,8 +173,11 @@ impl Harness {
         let clock = Clock(Arc::new(Mutex::new(Instant::now())));
         fake.clock = Some(clock.clone());
         let stats = Arc::new(Stats::default());
-        // 8 buffers of 64 frames at 48 kHz: about 11 ms
-        stats.buffer_frames.store(64, Ordering::Relaxed);
+        // the first callback got what was asked, or 64 for the platform;
+        // 8 such buffers at 48 kHz are well under the threshold
+        stats
+            .buffer_frames
+            .store(fake.buffer.unwrap_or(64), Ordering::Relaxed);
         let time = clock.clone();
         let dog = Watchdog::new(
             fake,
@@ -278,9 +288,14 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
         h.play();
         h.dog.check();
     });
+    // the first open's, then the reopen's
     let buffer = named(&events, OUTPUT.name(), "buffer measured");
-    assert_eq!(buffer.len(), 1, "{events:?}");
-    assert!(has(buffer[0], "wanted") && has(buffer[0], "got"));
+    assert_eq!(buffer.len(), 2, "{events:?}");
+    assert!(buffer[1]
+        .fields
+        .iter()
+        .any(|(key, value)| key == "got" && value == "96"));
+    assert!(has(buffer[1], "wanted"));
 }
 
 #[test]
@@ -460,11 +475,7 @@ fn fixed_never_steps() {
 
 #[test]
 fn steps_stop_at_the_top_of_the_ladder_and_never_go_down() {
-    let buffer = BufferConfig {
-        max: 128,
-        ladder: vec![48, 96],
-        ..buffer()
-    };
+    let buffer = doubling(Some(48), 128);
     let mut h = Harness::configured(at48(), config(), buffer);
     h.until(|h| h.fake().opens.len() == 20);
     assert_eq!(h.fake().sizes, [96]);
@@ -472,15 +483,23 @@ fn steps_stop_at_the_top_of_the_ladder_and_never_go_down() {
 }
 
 #[test]
-fn a_platform_size_has_no_ladder_to_step() {
+fn a_platform_size_steps_from_the_size_it_got() {
+    // no size asked; the first callback got 64
+    let mut h = Harness::configured(Fake::default(), config(), doubling(None, 1024));
+    h.until(|h| !h.fake().sizes.is_empty());
+    assert_eq!(h.fake().sizes, [128]);
+}
+
+#[test]
+fn a_fixed_platform_size_never_steps() {
     let buffer = BufferConfig {
-        size: None,
-        ladder: Vec::new(),
-        ..buffer()
+        fixed: true,
+        ..doubling(None, 1024)
     };
     let mut h = Harness::configured(Fake::default(), config(), buffer);
     h.until(|h| h.fake().opens.len() == 10);
     assert!(h.fake().sizes.is_empty());
+    assert_eq!(h.fake().buffer, None);
 }
 
 #[test]
@@ -619,8 +638,8 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
             .map(|(_, value)| value.clone())
     };
     // the first callback's size, then, with no callback since the reopen,
-    // the size it opened at
-    assert_eq!(buffer(stalled[0]).as_deref(), Some("64"));
+    // the size it opened at rather than 0
+    assert_eq!(buffer(stalled[0]).as_deref(), Some("32"));
     assert_eq!(buffer(stalled[1]).as_deref(), Some("32"));
 }
 
@@ -631,11 +650,7 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
         buffer: Some(32),
         ..Fake::default()
     };
-    let buffer = BufferConfig {
-        size: Some(32),
-        ladder: vec![32, 64, 128, 256, 512, 1024],
-        ..buffer()
-    };
+    let buffer = doubling(Some(32), 1024);
     let mut h = Harness::configured(fake, config(), buffer);
     let events = logged(|| {
         // the input keeps hearing; only the output stalls

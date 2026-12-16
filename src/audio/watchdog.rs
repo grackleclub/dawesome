@@ -109,10 +109,10 @@ pub(crate) struct Watchdog<R: Reopen> {
     dropper: Dropper<R::Stream>,
     stats: Arc<Stats>,
     config: WatchdogConfig,
-    /// never step the buffer up
+    /// never fall back to a larger size
     fixed: bool,
-    /// the sizes to step through, from `buffer.size`
-    ladder: Vec<u32>,
+    /// where to step from each size
+    buffer: BufferConfig,
     sample_rate: u32,
     clock: Box<dyn Fn() -> Instant + Send>,
     /// output.audio, then input.audio when there is one
@@ -120,8 +120,11 @@ pub(crate) struct Watchdog<R: Reopen> {
     /// stalls and refused opens at the current size, of either stream,
     /// all session
     failures: u32,
-    /// whether a reopened output's first callback size is yet to be logged
+    /// whether an opened output's first callback size is yet to be logged
     unheard: bool,
+    /// the output's last first-callback size, which a platform size steps
+    /// from
+    got: Option<u32>,
     /// whether the device would take no more frames
     topped: bool,
     /// the size the output last asked for and the one its first callback
@@ -185,12 +188,13 @@ impl<R: Reopen> Watchdog<R> {
             stats,
             config,
             fixed: buffer.fixed,
-            ladder: buffer.ladder,
+            buffer,
             sample_rate,
             clock,
             watches,
             failures: 0,
-            unheard: false,
+            unheard: true,
+            got: None,
             topped: false,
             ignored: None,
             told: false,
@@ -220,6 +224,7 @@ impl<R: Reopen> Watchdog<R> {
                 got = actual,
                 "buffer measured",
             );
+            self.got = Some(actual);
             // the platform's size has nothing to honour
             self.ignored = asked
                 .filter(|&asked| asked != actual)
@@ -281,7 +286,7 @@ impl<R: Reopen> Watchdog<R> {
     }
 
     /// Count a failure at the current size, and after two step every
-    /// stream up to the next size on the ladder, taking each down to reopen
+    /// stream up to the size `fallback` gives, taking each down to reopen
     /// at it. Never down, and never when `fixed`. Whether it stepped.
     fn failed(&mut self) -> bool {
         self.failures += 1;
@@ -301,11 +306,11 @@ impl<R: Reopen> Watchdog<R> {
             }
             return false;
         }
-        let now = match self.streams.buffer() {
-            Some(frames) => frames,
-            None => self.stats.buffer_frames.load(Ordering::Relaxed),
+        // a platform size steps from the size it turned out to be
+        let Some(now) = self.streams.buffer().or(self.got) else {
+            return false;
         };
-        let Some(&next) = self.ladder.iter().find(|&&rung| rung > now) else {
+        let Some(next) = self.buffer.next(now) else {
             return false;
         };
         let next = self.streams.resize(next);

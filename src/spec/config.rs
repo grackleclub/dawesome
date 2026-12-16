@@ -48,15 +48,29 @@ pub struct InputAudioConfig {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct BufferConfig {
-    /// Frames per callback, for output and input. `None` leaves it to the
-    /// platform.
+    /// Frames per callback to start at, for output and input. `None`
+    /// starts at the platform's.
     pub size: Option<u32>,
-    /// Never change the size, even when failing.
+    /// Never fall back to a larger size, even when failing.
     pub fixed: bool,
     pub max: u32,
-    /// `size`, then each size `fallback` steps to, up to `max`; empty when
-    /// the platform picks the size.
-    pub ladder: Vec<u32>,
+    /// The size `fallback` steps to from each size, by size; 0 past `max`.
+    pub steps: Vec<u32>,
+}
+
+impl BufferConfig {
+    /// The size `fallback` steps to from `frames`, if not past `max`.
+    pub fn next(&self, frames: u32) -> Option<u32> {
+        self.steps
+            .get(frames as usize)
+            .copied()
+            .filter(|&next| next > 0)
+    }
+
+    /// `from`, then each size it steps through, up to `max`.
+    pub fn ladder(&self, from: u32) -> Vec<u32> {
+        std::iter::successors(Some(from), |&at| self.next(at)).collect()
+    }
 }
 
 /// Reopening a stream whose callback stops without an error: `watchdog`
