@@ -3,6 +3,7 @@ use super::edit::{editor, EditorSource};
 use super::log::pretty;
 use clap::Parser;
 use synth::view::format::Format;
+use synth::view::report::{FileAction, FileChange};
 
 #[test]
 fn doctor_takes_no_file() {
@@ -113,4 +114,63 @@ fn log_follows_with_f() {
         assert!(log.follow, "{args:?}");
     }
     assert!(Args::try_parse_from(["synth", "log", "--tail"]).is_err());
+}
+
+/// What `edit --restore {name}` did in `dir`, answering `replace`.
+fn restored(dir: &std::path::Path, name: &str, replace: bool) -> Vec<FileChange> {
+    super::edit::restore(dir.to_path_buf(), String::new(), name, |_| replace)
+        .unwrap()
+        .files
+}
+
+fn change(path: &str, action: FileAction) -> FileChange {
+    FileChange {
+        path: path.to_string(),
+        action,
+    }
+}
+
+#[test]
+fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("synth");
+    synth::script::home::ready(&dir).unwrap();
+    let triangle = dir.join("waves/triangle.lua");
+    let stock = std::fs::read_to_string(&triangle).unwrap();
+    std::fs::remove_file(&triangle).unwrap();
+
+    let all = restored(&dir, "", false);
+    assert_eq!(all, [change("waves/triangle.lua", FileAction::Added)]);
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
+
+    std::fs::write(&triangle, "-- mine").unwrap();
+    let kept = restored(&dir, "waves/triangle", false);
+    assert_eq!(kept, [change("waves/triangle.lua", FileAction::Kept)]);
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
+
+    let replaced = restored(&dir, "waves/triangle", true);
+    assert_eq!(
+        replaced,
+        [change("waves/triangle.lua", FileAction::Updated)]
+    );
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
+
+    let unknown = super::edit::restore(dir.clone(), String::new(), "waves/none", |_| true);
+    assert!(unknown.is_err());
+    assert!(!dir.join("waves/none.lua").exists());
+}
+
+#[test]
+fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("synth");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
+    synth::script::home::ready(&dir).unwrap();
+    assert!(!dir.join("waves").exists());
+
+    let added = restored(&dir, "keyboards/qwerty", false);
+    assert_eq!(added, [change("keyboards/qwerty.lua", FileAction::Added)]);
+    assert!(dir.join("keyboards/qwerty.lua").is_file());
+    assert!(!dir.join("waves").exists(), "only the file named");
 }

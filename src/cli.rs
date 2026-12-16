@@ -4,6 +4,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
+use anyhow::Context;
 use clap::Parser;
 
 use synth::input::Gating;
@@ -46,7 +47,13 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             restore: Some(name),
             yes,
             ..
-        } => format::print(&edit::restore(&name, yes)?, format)?,
+        } => {
+            let dir = script::custom_folder()?.context(NO_HOME)?;
+            let location = synth::install::tilde(&dir);
+            let restored =
+                edit::restore(dir, location, &name, |path| edit::ask_replace(yes, path))?;
+            format::print(&restored, format)?;
+        }
         Commands::Edit {
             name,
             path,
@@ -80,6 +87,8 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     }
     Ok(ExitCode::SUCCESS)
 }
+
+const NO_HOME: &str = "no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows";
 
 /// The terminal reports a capability; the keyboard decides the policy.
 /// Probing switches the terminal to raw mode, which stops the process when

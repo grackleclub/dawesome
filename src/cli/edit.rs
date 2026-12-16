@@ -181,12 +181,16 @@ pub(super) fn edit(
 
 /// `synth edit --restore`: writes back the stock version of the file `name`
 /// names, asking before replacing one that differs, or every missing
-/// stock file when `name` is empty.
-pub(super) fn restore(name: &str, yes: bool) -> anyhow::Result<report::Custom> {
+/// stock file when `name` is empty, in the home folder `dir`, shown as
+/// `location`. `replace` says whether to replace a file that differs.
+pub(super) fn restore(
+    dir: PathBuf,
+    location: String,
+    name: &str,
+    mut replace: impl FnMut(&str) -> bool,
+) -> anyhow::Result<report::Custom> {
     use script::home::{self, Restored};
 
-    let dir = script::custom_folder()?
-        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let paths: Vec<&'static str> = match name {
         "" => home::STOCK
             .iter()
@@ -197,23 +201,7 @@ pub(super) fn restore(name: &str, yes: bool) -> anyhow::Result<report::Custom> {
     };
     let mut files = Vec::new();
     for path in paths {
-        let replace = || -> bool {
-            if yes {
-                return true;
-            }
-            if !std::io::stdin().is_terminal() {
-                synth::edit::file_kept(path);
-                return false;
-            }
-            view::prompt::confirm(
-                &view::prompt::restore(path),
-                false,
-                &mut std::io::stdin().lock(),
-                &mut std::io::stderr(),
-            )
-            .unwrap_or(false)
-        };
-        let change = match home::restore(&dir, path, replace)? {
+        let change = match home::restore(&dir, path, || replace(path))? {
             Some(Restored::Written) => report::FileChange::added(path.to_string()),
             Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
             Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
@@ -222,12 +210,31 @@ pub(super) fn restore(name: &str, yes: bool) -> anyhow::Result<report::Custom> {
         files.push(change);
     }
     Ok(report::Custom {
-        location: install::tilde(&dir),
+        location,
         path: dir,
         files,
         luarc: None,
         settings: None,
     })
+}
+
+/// Whether to replace the stock file at `path`: yes with `yes`, no off a
+/// terminal, else as the user answers.
+pub(super) fn ask_replace(yes: bool, path: &str) -> bool {
+    if yes {
+        return true;
+    }
+    if !std::io::stdin().is_terminal() {
+        synth::edit::file_kept(path);
+        return false;
+    }
+    view::prompt::confirm(
+        &view::prompt::restore(path),
+        false,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stderr(),
+    )
+    .unwrap_or(false)
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for

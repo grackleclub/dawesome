@@ -6,14 +6,19 @@ use synth::{install, script, view};
 /// `synth install`: copies this binary, and adds its folder to PATH
 /// unless told not to.
 pub(super) fn install(no_modify_path: bool) -> anyhow::Result<install::InstallReport> {
-    Ok(install::report(&install::install()?, !no_modify_path)?)
+    let env = install::Env::now()?;
+    Ok(install::report(
+        &install::install(&env)?,
+        !no_modify_path,
+        &env,
+    )?)
 }
 
 /// `synth uninstall`: removes this binary, its PATH line, and with
 /// `purge` the folders chosen.
 pub(super) fn uninstall(purge: bool, yes: bool) -> anyhow::Result<install::UninstallReport> {
     Ok(match purged(purge, yes)? {
-        Some(folders) => install::uninstall(&folders)?,
+        Some(folders) => install::uninstall(&folders, &install::Env::now()?)?,
         None => install::UninstallReport::default(),
     })
 }

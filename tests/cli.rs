@@ -5,7 +5,7 @@ use std::time::Duration;
 use synth::install::{InstallReport, UninstallReport};
 use synth::log::read::Entry;
 use synth::spec::Severity;
-use synth::view::report::{Check, Custom, Doctor, EditPath, FileAction, Luarc, Version};
+use synth::view::report::{Check, Custom, EditPath, FileAction, Luarc, Version};
 
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
@@ -40,24 +40,23 @@ fn version() {
     }
 }
 
-/// `install` copies the running binary to `XDG_BIN_HOME` and adds it to
-/// PATH, and the installed copy's `uninstall` removes both. The user
-/// PATH has no fake, so Windows skips it.
+/// `install --json` and `uninstall --json` read as their reports, and
+/// the installed copy's `uninstall` removes it; what they do to PATH is
+/// unit tested. The user PATH has no fake, so nothing touches it.
 #[test]
 fn install_then_uninstall() {
     let temp = scratch("install");
     let root = temp.path();
     let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
     std::fs::create_dir_all(&src).unwrap();
-    // synth.exe on Windows, which runs nothing without it
     let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
     let exe = src.join(&file);
     std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-
-    let run = |exe: &std::path::Path, args: &[&str]| {
+    let run = |exe: &Path, args: &[&str]| {
         let out = output(
             Command::new(exe)
                 .args(args)
+                .stdin(std::process::Stdio::null())
                 .env(synth::env::XDG_BIN_HOME, &bin)
                 .env(synth::env::HOME, &home)
                 .env(synth::env::USERPROFILE, &home)
@@ -68,120 +67,55 @@ fn install_then_uninstall() {
         );
         assert!(
             out.status.success(),
-            "{args:?} {}: {}",
-            out.status,
+            "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    let zshrc = home.join(".zshenv");
-    let before = "alias l=ls\n";
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(&zshrc, before).unwrap();
-    let install: &[&str] = match cfg!(windows) {
-        true => &["install", "--no-modify-path"],
-        false => &["install"],
-    };
-
-    let install = [install, &["--json"]].concat();
-    let report = |out: String| -> InstallReport { serde_json::from_str(&out).expect(&out) };
-
-    let installed = bin.join(&file);
-    let first = report(run(&exe, &install));
-    assert_eq!(first.path, installed);
-    assert!(installed.exists());
-    assert!(!first.on_path);
-    if cfg!(windows) {
-        assert!(first.fix.is_some(), "{first:?}");
-    } else {
-        assert!(first.added_to.is_some(), "{first:?}");
-        let profile = std::fs::read_to_string(&zshrc).unwrap();
-        assert!(profile.starts_with(before) && profile.len() > before.len());
-    }
-    let again = report(run(&installed, &install));
-    assert_eq!(again.path, installed);
-    assert_eq!((again.added_to, again.fix), (None, None));
-    // a full path off PATH
-    assert_eq!(again.launch, format!("{}/synth tui", bin.display()));
-    let out = run(&installed, &["uninstall", "--json"]);
+    let out = run(&exe, &["install", "--no-modify-path", "--json"]);
+    let installed: InstallReport = serde_json::from_str(&out).expect(&out);
+    let copy = bin.join(&file);
+    assert_eq!(installed.path, copy);
+    let canonical = copy.canonicalize().unwrap();
+    let out = run(&copy, &["uninstall", "--json"]);
     let removed: UninstallReport = serde_json::from_str(&out).expect(&out);
-    assert_eq!(removed.binary, Some(installed.clone()));
-    assert_eq!(removed.unpath.is_some(), !cfg!(windows), "{removed:?}");
-    assert_eq!(std::fs::read_to_string(&zshrc).unwrap(), before);
-    assert!(!installed.exists());
-    assert!(exe.exists(), "uninstall removes only the binary it runs as");
+    assert_eq!(removed.binary, Some(canonical));
+    assert!(!copy.exists());
 }
 
-/// `uninstall --purge` removes nothing when no one can answer, and the
-/// binary and each folder with `--yes`, the home folder `SYNTH_HOME`
-/// moved included. Every folder is under a fake HOME.
+/// `uninstall --purge` off a terminal, with no one to ask, removes
+/// nothing and says so in its report.
 #[test]
-fn uninstall_purge() {
+fn uninstall_purge_without_a_terminal_keeps_everything() {
     let temp = scratch("purge");
     let root = temp.path();
     let (bin, home) = (root.join("bin"), root.join("home"));
-    let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
-    let exe = bin.join(&file);
-    let base = |name: &str| home.join(name);
-    let folders: Vec<_> = ["data", "state", "config"]
-        .iter()
-        .map(|name| base(name).join("synth"))
-        .collect();
-    let moved = base("music");
-
-    let run = |args: &[&str]| {
-        std::fs::create_dir_all(&bin).unwrap();
-        // a new file each run: macOS kills a binary rewritten in place
-        // after it ran, as its cached code signature no longer matches
-        let _ = std::fs::remove_file(&exe);
-        std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-        let out = output(
-            Command::new(&exe)
-                .args(args)
-                .stdin(std::process::Stdio::null())
-                .env(synth::env::XDG_BIN_HOME, &bin)
-                .env(synth::env::HOME, &home)
-                .env(synth::env::USERPROFILE, &home)
-                .env(synth::env::APPDATA, base("appdata"))
-                .env(synth::env::XDG_CONFIG_HOME, base("config"))
-                .env(synth::env::XDG_DATA_HOME, base("data"))
-                .env(synth::env::XDG_STATE_HOME, base("state"))
-                .env(synth::env::SYNTH_HOME, &moved)
-                .env(synth::env::SHELL, "/bin/zsh"),
-        );
-        assert!(
-            out.status.success(),
-            "{args:?} {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-
-    for folder in &folders[..2] {
-        std::fs::create_dir_all(folder.join("custom")).unwrap();
-        std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
-    }
-    std::fs::create_dir_all(&moved).unwrap();
-    std::fs::write(moved.join("settings.lua"), "return {}").unwrap();
-    let report = |out: String| -> UninstallReport { serde_json::from_str(&out).expect(&out) };
-    let kept = report(run(&["uninstall", "--purge", "--json"]));
-    assert_eq!(kept, UninstallReport::default());
-    assert!(exe.exists(), "no terminal keeps the binary");
-    assert!(folders[..2].iter().all(|folder| folder.exists()));
-    assert!(moved.exists());
-
-    let purged = report(run(&["uninstall", "--purge", "--yes", "--json"]));
-    assert!(!exe.exists());
-    for folder in folders[..2].iter().chain([&moved]) {
-        assert!(!folder.exists());
-        assert!(purged.folders.contains(folder), "{purged:?}");
-    }
-    assert!(
-        !purged.folders.contains(&folders[2]),
-        "missing is silent: {purged:?}"
+    std::fs::create_dir_all(&bin).unwrap();
+    let exe = bin.join(format!("synth{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
+    let data = home.join("data").join("synth");
+    std::fs::create_dir_all(&data).unwrap();
+    let out = output(
+        Command::new(&exe)
+            .args(["uninstall", "--purge", "--json"])
+            .stdin(std::process::Stdio::null())
+            .env(synth::env::XDG_BIN_HOME, &bin)
+            .env(synth::env::HOME, &home)
+            .env(synth::env::USERPROFILE, &home)
+            .env(synth::env::XDG_DATA_HOME, home.join("data"))
+            .env(synth::env::XDG_STATE_HOME, home.join("state"))
+            .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
+            .env_remove(synth::env::SYNTH_HOME),
     );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let kept: UninstallReport = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(kept, UninstallReport::default());
+    assert!(exe.exists() && data.exists());
 }
 
 /// A command's stdout and stderr, run with `home` as every XDG folder
@@ -535,63 +469,6 @@ fn files(edit: &Custom, action: FileAction) -> Vec<&str> {
         .collect()
 }
 
-/// `synth_in` with no home override, parsing its `--json` result.
-fn edited(home: &Path, args: &[&str]) -> Custom {
-    let args = [args, &["--json"]].concat();
-    let (ok, out, err) = synth_in(home, None, &args);
-    assert!(ok, "{args:?}: {err}");
-    serde_json::from_str(&out).expect(&out)
-}
-
-/// `edit --restore` writes back a deleted stock file, keeps a changed one
-/// off a terminal until `--yes`, and `doctor` lists what is missing.
-#[test]
-fn restore_writes_back_stock_files() {
-    let temp = scratch("restore");
-    let home = temp.path();
-    let dir = home.join("data").join("synth");
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
-    assert!(ok, "{err}");
-    let triangle = dir.join("waves").join("triangle.lua");
-    let stock = std::fs::read_to_string(&triangle).unwrap();
-    std::fs::remove_file(&triangle).unwrap();
-
-    let (ok, out, err) = synth_in(home, None, &["doctor", "--json"]);
-    assert!(ok, "{err}");
-    let doctor: Doctor = serde_json::from_str(&out).expect(&out);
-    assert_eq!(doctor.missing[0].path, "waves/triangle.lua");
-    assert_eq!(
-        doctor.missing[0].restore,
-        "synth edit --restore waves/triangle"
-    );
-
-    let edit = edited(home, &["edit", "--restore"]);
-    assert_eq!(files(&edit, FileAction::Added), ["waves/triangle.lua"]);
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
-
-    std::fs::write(&triangle, "-- mine").unwrap();
-    let edit = edited(home, &["edit", "--restore", "waves/triangle"]);
-    assert_eq!(files(&edit, FileAction::Kept), ["waves/triangle.lua"]);
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
-
-    let (ok, out, err) = synth_in(
-        home,
-        None,
-        &["edit", "--restore", "waves/triangle", "--yes", "--json"],
-    );
-    assert!(ok, "{err}");
-    let restored: Custom = serde_json::from_str(&out).expect(&out);
-    assert_eq!(
-        files(&restored, FileAction::Updated),
-        ["waves/triangle.lua"]
-    );
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
-
-    let (ok, _, _) = synth_in(home, None, &["edit", "--restore", "waves/none"]);
-    assert!(!ok, "no stock file by that name");
-    assert!(!dir.join("waves").join("none.lua").exists());
-}
-
 /// `edit` runs the editor in SYNTH_HOME, for the folder and for a named
 /// file, whatever folder synth itself was run from.
 #[cfg(unix)]
@@ -639,39 +516,4 @@ fn the_editor_starts_in_synth_home() {
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
-}
-
-/// A folder synth did not create gets no stock file; `doctor` lists what
-/// it lacks, and `edit --restore` fetches one.
-#[test]
-fn an_existing_folder_is_never_written_unasked() {
-    let temp = scratch("existing");
-    let home = temp.path();
-    let dir = home.join("data").join("synth");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
-    let edit = edited(home, &["edit", "--sync"]);
-    assert!(
-        !files(&edit, FileAction::Added)
-            .iter()
-            .any(|path| path.starts_with("waves/")),
-        "{edit:?}"
-    );
-    assert!(!dir.join("waves").exists());
-
-    let (ok, out, err) = synth_in(home, None, &["doctor", "--toml"]);
-    assert!(ok, "{err}");
-    let doctor: Doctor = toml::from_str(&out).expect(&out);
-    assert!(
-        doctor
-            .missing
-            .iter()
-            .any(|file| file.path == "keyboards/qwerty.lua"),
-        "{doctor:?}"
-    );
-
-    let edit = edited(home, &["edit", "--restore", "keyboards/qwerty"]);
-    assert_eq!(files(&edit, FileAction::Added), ["keyboards/qwerty.lua"]);
-    assert!(dir.join("keyboards").join("qwerty.lua").is_file());
-    assert!(!dir.join("waves").exists(), "only the file named");
 }

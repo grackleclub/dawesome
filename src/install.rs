@@ -396,38 +396,83 @@ fn tell(
     })
 }
 
+/// What install and uninstall read from the machine, resolved once.
+#[derive(Debug, Clone)]
+pub struct Env {
+    /// the running binary
+    pub exe: PathBuf,
+    /// where the binary is installed; none without a home folder
+    pub bin: Option<PathBuf>,
+    pub home: Option<PathBuf>,
+    /// `XDG_CONFIG_HOME`, where fish keeps its profile
+    pub config: Option<PathBuf>,
+    shell: Shell,
+    macos: bool,
+    windows: bool,
+    /// the folders on PATH
+    pub path: Vec<PathBuf>,
+}
+
+impl Env {
+    /// This process's environment.
+    pub fn now() -> Result<Self, Error> {
+        let windows = cfg!(windows);
+        Ok(Self {
+            exe: exe()?,
+            bin: bin_dir_now().ok(),
+            home: absolute(HOME),
+            config: absolute(XDG_CONFIG_HOME),
+            shell: shell(env::var_os(SHELL).as_deref(), windows),
+            macos: cfg!(target_os = "macos"),
+            windows,
+            path: env::var_os(PATH)
+                .map(|path| env::split_paths(&path).collect())
+                .unwrap_or_default(),
+        })
+    }
+
+    /// A Unix machine whose shell is zsh, for tests.
+    #[cfg(test)]
+    pub(crate) fn zsh(exe: PathBuf, bin: PathBuf, home: PathBuf) -> Self {
+        Self {
+            exe,
+            bin: Some(bin),
+            home: Some(home),
+            config: None,
+            shell: Shell::Zsh,
+            macos: false,
+            windows: false,
+            path: Vec::new(),
+        }
+    }
+
+    /// `dir` as the user would type it, with `~` on Unix.
+    pub fn tilde(&self, dir: &Path) -> String {
+        location(dir, self.home.as_deref(), self.windows)
+    }
+
+    /// How install puts `dir` on PATH.
+    fn fix(&self, dir: &Path) -> Fix {
+        fix(
+            dir,
+            self.shell,
+            self.macos,
+            self.home.as_deref(),
+            self.config.as_deref(),
+        )
+    }
+}
+
 /// Adds the install folder to PATH if `modify`, and reports what happened.
-pub fn report(installed: &Installed, modify: bool) -> Result<InstallReport, Error> {
+pub fn report(installed: &Installed, modify: bool, env: &Env) -> Result<InstallReport, Error> {
     let (to, copied) = match installed {
         Installed::Already(to) => (to, false),
         Installed::Copied(to) => (to, true),
     };
     let dir = to.parent().unwrap_or(to);
-    let on_path = on_path(dir);
-    let fix = (copied && !on_path).then(|| fix_now(dir));
-    tell(
-        to,
-        &location(dir, absolute(HOME).as_deref(), cfg!(windows)),
-        on_path,
-        fix.as_ref(),
-        modify,
-    )
-}
-
-/// How install puts `dir` on PATH, from this process's environment.
-fn fix_now(dir: &Path) -> Fix {
-    fix(
-        dir,
-        shell(env::var_os(SHELL).as_deref(), cfg!(windows)),
-        cfg!(target_os = "macos"),
-        absolute(HOME).as_deref(),
-        absolute(XDG_CONFIG_HOME).as_deref(),
-    )
-}
-
-/// Whether `dir` is on this process's PATH.
-fn on_path(dir: &Path) -> bool {
-    env::var_os(PATH).is_some_and(|path| env::split_paths(&path).any(|d| d == dir))
+    let on_path = env.path.iter().any(|d| d == dir);
+    let fix = (copied && !on_path).then(|| env.fix(dir));
+    tell(to, &env.tilde(dir), on_path, fix.as_ref(), modify)
 }
 
 /// The running binary, resolved through symlinks,
@@ -470,15 +515,15 @@ fn bin_dir_now() -> Result<PathBuf, Error> {
 }
 
 /// Copies the running binary into the user's bin directory.
-pub fn install() -> Result<Installed, Error> {
-    let exe = exe()?;
-    let dir = bin_dir_now()?;
+pub fn install(env: &Env) -> Result<Installed, Error> {
+    let exe = &env.exe;
+    let dir = env.bin.as_ref().ok_or(Error::NoBinDir)?;
     let to = dir.join(FILE);
-    if fs::canonicalize(&to).is_ok_and(|installed| installed == exe) {
+    if fs::canonicalize(&to).is_ok_and(|installed| installed == *exe) {
         return Ok(Installed::Already(to));
     }
-    fs::create_dir_all(&dir).map_err(Error::io("create", &dir))?;
-    let binary = fs::read(&exe).map_err(Error::io("read", &exe))?;
+    fs::create_dir_all(dir).map_err(Error::io("create", dir))?;
+    let binary = fs::read(exe).map_err(Error::io("read", exe))?;
     place(&binary, &to)?;
     Ok(Installed::Copied(to))
 }
@@ -506,11 +551,11 @@ pub struct Unpath {
 }
 
 /// Removes this binary, its PATH line, and the folders in `purge`.
-pub fn uninstall(purge: &[PathBuf]) -> Result<UninstallReport, Error> {
-    let exe = exe()?;
+pub fn uninstall(purge: &[PathBuf], env: &Env) -> Result<UninstallReport, Error> {
+    let exe = env.exe.clone();
     remove_running(&exe).map_err(Error::io("remove", &exe))?;
     remove_old(&exe);
-    let unpath = unpath();
+    let unpath = unpath(env);
     let (folders, not_removed) = remove_folders(purge);
     Ok(UninstallReport {
         binary: Some(exe),
@@ -521,18 +566,15 @@ pub fn uninstall(purge: &[PathBuf]) -> Result<UninstallReport, Error> {
 }
 
 /// Undoes install's PATH change, or says why not.
-fn unpath() -> Option<Unpath> {
-    let dir = match bin_dir_now() {
-        Ok(dir) => dir,
-        Err(e) => {
-            log::path_not_restored(&chain(&e));
-            return None;
-        }
+fn unpath(env: &Env) -> Option<Unpath> {
+    let Some(dir) = env.bin.clone() else {
+        log::path_not_restored(&chain(&Error::NoBinDir));
+        return None;
     };
-    let fix = fix_now(&dir);
+    let fix = env.fix(&dir);
     match restore(&fix, &dir.display().to_string()) {
         Restore::Removed => Some(Unpath {
-            location: location(&dir, absolute(HOME).as_deref(), cfg!(windows)),
+            location: env.tilde(&dir),
             dir,
             profile: fix.name,
         }),
