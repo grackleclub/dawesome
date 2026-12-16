@@ -98,15 +98,16 @@ impl fmt::Display for StreamKind {
 }
 
 impl Fault {
-    /// An error is something heard: an underrun, a lost event, or lost
-    /// input that may feed the output.
+    /// An error is something heard, or our own callback over its budget:
+    /// an underrun, an overrun, a lost event, or lost input that may feed
+    /// the output.
     pub fn level(&self) -> tracing::Level {
         match self {
-            Self::Underrun { .. } | Self::Dropped | Self::InputAudioTeeDropped { .. } => {
-                tracing::Level::ERROR
-            }
-            Self::Overrun { .. }
-            | Self::OutputAudio(_)
+            Self::Underrun { .. }
+            | Self::Overrun { .. }
+            | Self::Dropped
+            | Self::InputAudioTeeDropped { .. } => tracing::Level::ERROR,
+            Self::OutputAudio(_)
             | Self::InputAudio(_)
             | Self::OutputAudioTeeDropped { .. }
             | Self::TimingDropped { .. }

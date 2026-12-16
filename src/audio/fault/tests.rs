@@ -66,7 +66,7 @@ fn a_fault_is_plain_data() {
 }
 
 #[test]
-fn what_is_heard_is_an_error() {
+fn what_is_heard_or_over_budget_is_an_error() {
     use tracing::Level;
     let input = StreamName::InputAudio;
     let cases = [
@@ -85,11 +85,19 @@ fn what_is_heard_is_an_error() {
         (Fault::TimingDropped { records: 4 }, Level::WARN),
         (
             Fault::Overrun {
+                stream: StreamName::OutputAudio,
+                used_us: 3126,
+                budget_us: 1333,
+            },
+            Level::ERROR,
+        ),
+        (
+            Fault::Overrun {
                 stream: input,
                 used_us: 900,
                 budget_us: 666,
             },
-            Level::WARN,
+            Level::ERROR,
         ),
         (Fault::OutputAudio(StreamKind::DeviceGone), Level::WARN),
         (Fault::InputKeyboard(io::ErrorKind::BrokenPipe), Level::WARN),
