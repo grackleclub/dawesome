@@ -551,19 +551,13 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
-/// The sizes `fallback` steps through from `size`, each above the last,
-/// up to `max`. Called here, once, so no Lua runs while playing. Size 0
-/// leaves the buffer to the platform, with no size to step from.
-fn ladder(size: u32, max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
-    if size == 0 {
-        return Ok(Vec::new());
-    }
-    if size > max {
-        return Err(ErrorKind::BufferSize { size, max }.into());
-    }
-    let mut ladder = vec![size];
-    let mut at = size;
-    loop {
+/// Where `fallback` steps from each size up to `max`, by size: 0 past
+/// `max`. Every size, since the platform's size, from which `size = 0`
+/// steps, is only known once a stream opens; called here, once, so no Lua
+/// runs while playing.
+fn steps(max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
+    let mut steps = vec![0; max as usize + 1];
+    for at in 1..=max {
         let next = match fallback.call::<mlua::Value>(at) {
             Ok(next) => next,
             Err(source) => {
@@ -583,15 +577,15 @@ fn ladder(size: u32, max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Er
             }
         };
         if number > f64::from(max) {
-            return Ok(ladder);
+            continue;
         }
         if number.fract() != 0.0 || number <= f64::from(at) {
             let got = number.to_string();
             return Err(ErrorKind::BufferFallback { at, got }.into());
         }
-        at = number as u32;
-        ladder.push(at);
+        steps[at as usize] = number as u32;
     }
+    Ok(steps)
 }
 
 /// The settings from a checked, complete table.
@@ -610,6 +604,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let buffer: mlua::Table = table.get(field::BUFFER)?;
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
+    if frames > max {
+        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+    }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -628,7 +625,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size: Some(frames).filter(|&frames| frames > 0),
             fixed: buffer.get(field::FIXED)?,
             max,
-            ladder: ladder(frames, max, &buffer.get(field::FALLBACK)?)?,
+            steps: steps(max, &buffer.get(field::FALLBACK)?)?,
         },
         queue: table.get(field::QUEUE)?,
         instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
