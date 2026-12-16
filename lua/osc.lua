@@ -9,7 +9,7 @@ local defaults, lfo_defaults -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
--- requires a stock module, saying why if it is missing
+-- requires a stock module, or its built-in copy when missing
 local stock = require("synth.stock")
 
 ---@class synth.osc
