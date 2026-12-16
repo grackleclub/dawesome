@@ -1,3 +1,33 @@
+/// What is wrong with a table converted to a spec.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum SpecProblem {
+    #[error("expected a table")]
+    NotATable,
+    #[error("`{field}` is missing or not a {expected}")]
+    Entry {
+        field: String,
+        expected: &'static str,
+    },
+    #[error("unknown field `{field}`; expected one of {}", .expected.join(", "))]
+    UnknownField {
+        field: String,
+        expected: Vec<&'static str>,
+    },
+    #[error("`waveforms` is empty; give at least one")]
+    NoWaveforms,
+    #[error("`waveforms` holds {count}; at most {most}")]
+    TooManyWaveforms { count: usize, most: usize },
+    #[error("unknown kind `{kind}`; build it with synth.filter")]
+    FilterKind { kind: String },
+    #[error("`cutoff` must be positive Hz, got {hz}")]
+    Cutoff { hz: f64 },
+    #[error("`resonance` must be 0 to 1, got {value}")]
+    Resonance { value: f64 },
+    #[error("`gain` must be finite dB, got {db}")]
+    Gain { db: f64 },
+}
+
 /// Why a scene failed to load, without where: [`Error`] holds the place.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
@@ -309,6 +339,29 @@ pub enum ErrorKind {
     #[error("{what} is not callable")]
     NotCallable { what: &'static str },
 
+    #[error("'{name}' is not a module name: use letters, digits, `_` and `-`, separated by dots")]
+    ModuleName { name: String },
+
+    #[error("synth has no module '{name}'")]
+    NoBuiltIn { name: String },
+
+    /// `tried` is each path looked for, and `stock` the stock file, when
+    /// there is no home folder and the binary has none by that name.
+    #[error("module '{name}' not found:{}{}", tried_text(.tried), stock_text(.stock))]
+    NoModule {
+        name: String,
+        tried: Vec<std::path::PathBuf>,
+        stock: Option<String>,
+    },
+
+    /// A table that does not convert to the spec `to`.
+    #[error("error converting Lua {from} to {to} ({problem})")]
+    Spec {
+        from: &'static str,
+        to: String,
+        problem: SpecProblem,
+    },
+
     /// Lua's own message already says what failed, so it is shown as is.
     #[error(transparent)]
     Lua(mlua::Error),
@@ -508,6 +561,20 @@ impl ErrorKind {
             _ => None,
         }
     }
+}
+
+fn tried_text(tried: &[std::path::PathBuf]) -> String {
+    tried
+        .iter()
+        .map(|path| format!("\n\tno file '{}'", path.display()))
+        .collect()
+}
+
+fn stock_text(stock: &Option<String>) -> String {
+    stock
+        .as_ref()
+        .map(|file| format!("\n\tno stock file '{file}'"))
+        .unwrap_or_default()
 }
 
 /// The command that writes the stock file `file` back.

@@ -145,9 +145,10 @@ fn an_input_error_keeps_its_kind() {
 
 #[test]
 fn an_input_error_ends_the_read_loop() {
-    let script = Script(vec![Ok(vec![]), Err(anyhow::anyhow!("eof"))]);
+    let eof = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+    let script = Script(vec![Ok(vec![]), Err(eof.into())]);
     let err = reads(script).unwrap_err();
-    assert_eq!(err.to_string(), "eof");
+    assert_eq!(io_kind(&err), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[test]

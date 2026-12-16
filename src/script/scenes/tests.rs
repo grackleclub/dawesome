@@ -52,16 +52,19 @@ fn an_existing_path_wins() {
 fn an_unknown_name_lists_the_scenes() {
     let dir = home("unknown");
     let error = resolve(Path::new("lik"), Some(&dir)).unwrap_err();
-    assert_eq!(
-        error.to_string(),
-        format!(
-            "no file lik, and no scene lik in {}; have lick, night",
-            dir.join("scenes").display()
-        )
+    assert!(
+        matches!(error.kind(), ErrorKind::NoScene { name, custom, have }
+            if name == "lik" && *custom == dir.join("scenes") && *have == ["lick", "night"]),
+        "{:?}",
+        error.kind()
     );
     let empty = TempDir::new("scenes-empty");
     let error = resolve(Path::new("lick"), Some(&empty)).unwrap_err();
-    assert!(error.to_string().ends_with("; have none"), "{error}");
+    assert!(
+        matches!(error.kind(), ErrorKind::NoScene { have, .. } if have.is_empty()),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]

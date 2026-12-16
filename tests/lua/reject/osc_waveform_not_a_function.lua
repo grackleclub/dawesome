@@ -1,4 +1,4 @@
--- expect: `waveforms` is missing or not a list of waveforms
+-- expect: 2 ErrorKind::Spec { from: "table", to: "osc", problem: Entry { field: "waveforms", expected: "list of waveforms" } }
 local a = synth.instrument({
 	oscillator = synth.osc({ waveforms = { 3 } }),
 })

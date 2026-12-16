@@ -1,2 +1,2 @@
--- expect: {file}:2: undefined variable 'io'
+-- expect: 2 ErrorKind::Runtime { message: "undefined variable 'io'", traceback: [] }
 return { io.popen("id") }

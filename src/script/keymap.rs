@@ -115,7 +115,7 @@ pub(super) fn keymap(
     ];
     let set = super::structure::set(table)?;
     for warning in once_each(&mut controls, |what| set.contains(what))? {
-        let mut warning = Diagnostic::new(DiagnosticKind::Build, warning);
+        let mut warning = Diagnostic::new(warning);
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
@@ -201,7 +201,7 @@ pub(super) fn keymap(
 fn once_each<const N: usize>(
     controls: &mut [(&'static str, Vec<Key>); N],
     set: impl Fn(&str) -> bool,
-) -> Result<Vec<String>, Error> {
+) -> Result<Vec<DiagnosticKind>, Error> {
     let mut warnings = Vec::new();
     for first in 0..N {
         for second in first + 1..N {
@@ -226,22 +226,13 @@ fn once_each<const N: usize>(
                 };
                 let loses = &mut controls[default].1;
                 loses.retain(|bound| *bound != key);
-                let left = match loses.as_slice() {
-                    [] => "has no key".to_string(),
-                    keys => format!(
-                        "keeps {}",
-                        keys.iter()
-                            .map(|key| key.name())
-                            .collect::<Vec<_>>()
-                            .join(" and ")
-                    ),
-                };
-                warnings.push(format!(
-                    "keyboard: {} is {} here, so {} {left}",
-                    key.name(),
-                    controls[written].0,
-                    controls[default].0
-                ));
+                let left = loses.iter().map(|key| key.name()).collect();
+                warnings.push(DiagnosticKind::KeyTaken {
+                    key: key.name(),
+                    written: controls[written].0,
+                    default: controls[default].0,
+                    left,
+                });
             }
         }
     }

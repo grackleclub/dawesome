@@ -1,4 +1,4 @@
--- expect: envelope.release_curve must return a number from 0 to 1, got string
+-- expect: 2 ErrorKind::CurveType { field: "release_curve", got: "string" }
 local a = synth.instrument({
 	envelope = synth.envelope({
 		release_curve = function()

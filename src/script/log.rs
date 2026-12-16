@@ -201,7 +201,7 @@ fn record(
     // level 0 is the Rust function, 1 whoever called it
     let at = super::at(lua, 1);
     emit(severity, &message, at.as_deref(), fields.as_ref());
-    let mut diagnostic = Diagnostic::new(DiagnosticKind::Log(severity), message);
+    let mut diagnostic = Diagnostic::new(DiagnosticKind::Log { severity, message });
     diagnostic.at = at;
     if let Some(serde_json::Value::Object(map)) = fields {
         diagnostic.fields = map.into_iter().collect();

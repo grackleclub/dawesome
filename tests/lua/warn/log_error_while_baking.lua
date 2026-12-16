@@ -1,4 +1,4 @@
--- expect: log(error) 6 phase phase=0
+-- expect: 6 Log { severity: Error, message: "phase" }
 local logged = false
 local function wave(phase)
 	if not logged then

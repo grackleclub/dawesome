@@ -296,7 +296,10 @@ fn install_then_restore_leaves_the_profile_as_it_was() {
         tell(&home.join(BIN), "~/.local/bin", false, Some(&fix), true).unwrap();
         assert_ne!(fs::read_to_string(&rc).unwrap(), before);
         let dir = home.join(".local/bin").display().to_string();
-        assert_eq!(restore(&fix, &dir), Restore::Removed, "{before:?}");
+        assert!(
+            matches!(restore(&fix, &dir), Restore::Removed),
+            "{before:?}"
+        );
         assert_eq!(fs::read_to_string(&rc).unwrap(), before, "{before:?}");
     }
 }
@@ -306,18 +309,24 @@ fn restore_without_the_line_changes_nothing() {
     let home = scratch("restore-absent");
     let fix = zsh(&home);
     let dir = home.join(".local/bin").display().to_string();
-    assert_eq!(restore(&fix, &dir), Restore::Absent, "no profile");
+    assert!(matches!(restore(&fix, &dir), Restore::Absent), "no profile");
 
     let rc = home.join(".zshenv");
     fs::write(&rc, "alias l=ls\n").unwrap();
-    assert_eq!(restore(&fix, &dir), Restore::Absent, "never added");
+    assert!(
+        matches!(restore(&fix, &dir), Restore::Absent),
+        "never added"
+    );
 
     let mine = format!("export PATH=\"$PATH:{dir}\"\n");
     fs::write(&rc, &mine).unwrap();
     let Restore::Kept(reason) = restore(&fix, &dir) else {
         panic!("a line naming the folder that synth did not write");
     };
-    assert!(reason.contains("did not write"), "{reason}");
+    assert!(
+        matches!(&reason, Kept::NotWritten { file, dir: named } if file == "~/.zshenv" && *named == dir),
+        "{reason:?}"
+    );
     assert_eq!(fs::read_to_string(&rc).unwrap(), mine);
 }
 
@@ -328,7 +337,7 @@ fn restore_warns_when_it_cannot_try() {
     let other = fix(&dir, Shell::Other, false, Some(&home), None);
     let shown = dir.display().to_string();
     assert!(
-        matches!(restore(&other, &shown), Restore::Kept(_)),
+        matches!(restore(&other, &shown), Restore::Kept(Kept::NoProfile)),
         "unknown shell"
     );
 
@@ -336,7 +345,10 @@ fn restore_warns_when_it_cannot_try() {
     let Restore::Kept(reason) = restore(&zsh(&home), &shown) else {
         panic!("a profile that cannot be read");
     };
-    assert!(reason.starts_with("cannot read ~/.zshenv"), "{reason}");
+    assert!(
+        matches!(&reason, Kept::Read { file, .. } if file == "~/.zshenv"),
+        "{reason:?}"
+    );
 }
 
 #[test]

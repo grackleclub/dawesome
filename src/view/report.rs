@@ -634,8 +634,8 @@ impl From<&Diagnostic> for DiagnosticReport {
     fn from(diagnostic: &Diagnostic) -> Self {
         Self {
             severity: diagnostic.severity(),
-            kind: diagnostic.kind.label(),
-            message: diagnostic.message.clone(),
+            kind: diagnostic.kind.category().label(),
+            message: diagnostic.kind.to_string(),
             at: diagnostic.at.clone(),
             fields: diagnostic.fields.iter().cloned().collect(),
         }

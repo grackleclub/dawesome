@@ -1,5 +1,4 @@
--- expect: keyboard.layout.notes['a'] is 128; must be a whole number 0 to 127
--- expect-variant: ErrorKind::NoteRange { key: "a", value: 128.0 }
+-- expect: - ErrorKind::NoteRange { key: "a", value: 128.0 }
 return synth.scene({
 	input = {
 		synth.input.keyboard({

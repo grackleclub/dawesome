@@ -1,4 +1,4 @@
--- expect: unknown field `depth_hz`; expected one of wave, rate, depth
+-- expect: 5 ErrorKind::UnknownField { field: "depth_hz", expected: ["wave", "rate", "depth"] }
 local a = synth.instrument({
 	oscillator = synth.osc({
 		waveforms = { synth.wave.sine, synth.wave.saw },

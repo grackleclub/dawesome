@@ -1,3 +1,3 @@
--- expect: input[1].device: expected a device, got a plain table; build it with synth.input.midi.device({ name = … })
+-- expect: - ErrorKind::PlainTable { expected: "device" }
 local pads = synth.input.midi({ device = { name = "KeyStep" } })
 return synth.scene({ input = { pads } })
