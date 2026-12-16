@@ -246,7 +246,8 @@ fn releases() -> Result<Vec<Release>, Error> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
         tracing::warn!(
-            target: crate::log::CLI,
+            name: crate::log::CLI,
+            target: "update",
             looked = format!("{} or `{GH} auth token`", crate::env::GITHUB_TOKENS.join(" or ")),
             "no GitHub token; unauthenticated requests are limited to 60 an hour"
         );
@@ -261,7 +262,8 @@ fn releases() -> Result<Vec<Release>, Error> {
         let body = match get(&url, &headers) {
             Err(e) if auth.is_some() && status(&e) == Some(UNAUTHORIZED) => {
                 tracing::warn!(
-                    target: crate::log::CLI,
+                    name: crate::log::CLI,
+                    target: "update",
                     "GitHub rejected the token; retrying unauthenticated"
                 );
                 auth = None;

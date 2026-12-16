@@ -222,7 +222,7 @@ pub(crate) struct Ring {
     /// each instrument's label, by index
     labels: Arc<[String]>,
     /// the input whose events these are
-    from: String,
+    from: input::Source,
 }
 
 impl Ring {
@@ -317,7 +317,7 @@ impl Input {
                 stats: Arc::new(Stats::default()),
                 faults: Faults::new(1).ring(),
                 labels: Arc::from([]),
-                from: String::new(),
+                from: input::Source::Keyboard,
             },
         )
     }
@@ -471,8 +471,8 @@ impl Session {
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
-        let froms = std::iter::once("keyboard".to_string())
-            .chain(plan.ports.iter().map(input::midi::Port::from));
+        let froms = std::iter::once(input::Source::Keyboard)
+            .chain(plan.ports.iter().map(input::midi::Port::source));
         let mut rings: Vec<Ring> = txs
             .into_iter()
             .zip(stamps)
@@ -493,7 +493,7 @@ impl Session {
             let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
-                tracing::info!(port = name, "input.midi");
+                tracing::info!(target: "input.midi", port = name, "port opened");
                 connections.push(connection);
             }));
         }
@@ -568,12 +568,12 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                tracing::info!(file, "device file written");
+                tracing::info!(target: "home", file, "device file written");
             }
             wrote
         }
         Err(error) => {
-            tracing::warn!(error = format!("{error:#}"), "no device file written");
+            tracing::warn!(target: "home", error = format!("{error:#}"), "no device file written");
             Vec::new()
         }
     }

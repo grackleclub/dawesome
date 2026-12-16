@@ -99,6 +99,7 @@ pub fn run(
     for (severity, text) in &session.diagnostics {
         log.push(Event {
             severity: *severity,
+            target: "script".to_string(),
             message: text.clone(),
             fields: Vec::new(),
             timestamp: timestamp.clone(),
@@ -1047,11 +1048,21 @@ fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
         rows.saturating_sub(shown.len()),
         shown.len().saturating_sub(rows),
     );
+    let width = log
+        .shown()
+        .skip(scrolled)
+        .map(|event| event.target.chars().count())
+        .max()
+        .unwrap_or(0);
     let events = shown.skip(scrolled).map(|event| {
         let pretty = super::log::Pretty {
             time: super::log::clock(&event.timestamp),
             level: event.severity.label(),
-            source: None,
+            source: Some(super::log::Column {
+                name: &event.target,
+                width,
+                outside: false,
+            }),
             message: &event.message,
             fields: event
                 .fields

@@ -1093,10 +1093,14 @@ fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
     let warned: Vec<_> = events.drain().collect();
     assert_eq!(warned.len(), 1, "{warned:?}");
     assert_eq!(warned[0].severity, crate::spec::Severity::Warn);
+    assert_eq!(warned[0].target, "edit");
     assert_eq!(
         warned[0].message,
-        "test: dropped options this version no longer has"
+        "dropped options this version no longer has"
     );
+    assert!(warned[0]
+        .fields
+        .contains(&("file".to_string(), "test".to_string())));
     let paths = &warned[0]
         .fields
         .iter()

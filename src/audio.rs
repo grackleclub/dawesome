@@ -6,6 +6,22 @@
 //! The device's streams: [`crate::output::audio`] and
 //! [`crate::input::audio`].
 
+/// A tracing event at `stream`'s target, `output.audio` or `input.audio`;
+/// a callsite's target is fixed, so each stream has its own.
+macro_rules! stream_event {
+    ($level:ident, $stream:expr, $($rest:tt)+) => {
+        match $stream {
+            $crate::spec::StreamName::OutputAudio => {
+                tracing::$level!(target: "output.audio", $($rest)+)
+            }
+            $crate::spec::StreamName::InputAudio => {
+                tracing::$level!(target: "input.audio", $($rest)+)
+            }
+        }
+    };
+}
+pub(crate) use stream_event;
+
 pub(crate) mod device;
 pub(crate) mod fault;
 mod fx;

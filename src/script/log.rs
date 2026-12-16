@@ -5,7 +5,7 @@ use mlua::{Lua, MultiValue, Table, Value};
 
 use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
-const TARGET: &str = "synth::scene";
+const TARGET: &str = "script";
 
 const SEVERITIES: [Severity; 4] = [
     Severity::Debug,

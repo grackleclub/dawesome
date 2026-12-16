@@ -296,7 +296,10 @@ fn every_command_prints_each_format() {
         err.contains("not a terminal, so settings.lua is left"),
         "{err}"
     );
-    assert!(err.contains("opening with true (VISUAL)"), "{err}");
+    assert!(
+        err.contains("opening editor=\"true\" reason=\"VISUAL\""),
+        "{err}"
+    );
     let edit: toml::Table = out.parse().expect(&out);
     assert!(!rebuilt(&edit), "{out}");
     assert!(edit["settings"]["file"].as_str().is_some(), "{out}");
@@ -538,7 +541,10 @@ fn restore_writes_back_stock_files() {
     assert!(ok, "{err}");
     assert!(out.contains("\n  kept     waves/triangle.lua\n"), "{out}");
     assert!(
-        err.contains("not a terminal, so waves/triangle.lua is kept; pass --yes to replace it"),
+        err.contains(
+            "not a terminal, so the file is kept; pass --yes to replace it \
+             path=\"waves/triangle.lua\""
+        ),
         "{err}"
     );
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");

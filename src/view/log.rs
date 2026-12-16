@@ -11,10 +11,19 @@ pub struct Pretty<'a> {
     pub time: &'a str,
     /// as tracing names it: `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`
     pub level: &'a str,
-    /// where it came from, padded to a column this wide; the pane has none
-    pub source: Option<(&'a str, usize)>,
+    /// where it came from; `None` draws no column
+    pub source: Option<Column<'a>>,
     pub message: &'a str,
     pub fields: Vec<(&'a str, &'a str)>,
+}
+
+/// The source column: synth's target, or an outside source, dimmed.
+#[derive(Clone, Copy, Debug)]
+pub struct Column<'a> {
+    pub name: &'a str,
+    /// padded to this many characters
+    pub width: usize,
+    pub outside: bool,
 }
 
 /// A piece of a drawn event, and its colour; `None` is the terminal's own.
@@ -32,10 +41,17 @@ impl Pretty<'_> {
             (format!("{:>5}", self.level), Some(level_color(self.level))),
         ];
         let mut head = self.time.chars().count() + 7;
-        if let Some((source, width)) = self.source {
-            let ink = (source != read::SYNTH).then_some(Color::DarkGrey);
-            pieces.push((format!(" {source:<width$}"), ink));
-            head += width.max(source.chars().count()) + 1;
+        if let Some(Column {
+            name,
+            width,
+            outside,
+        }) = self.source
+        {
+            pieces.push((
+                format!(" {name:<width$}"),
+                outside.then_some(Color::DarkGrey),
+            ));
+            head += width.max(name.chars().count()) + 1;
         }
         pieces.push((format!(" {}", self.message), None));
         let indent = format!("\n{}", " ".repeat(head));
@@ -74,8 +90,8 @@ pub fn local(time: i64, zone: &TimeZone) -> String {
     }
 }
 
-/// `entry` as `synth log` prints it on a terminal: its source padded to
-/// `width`, its time in `zone`, and only synth's own fields, coloured.
+/// `entry` as `synth log` prints it on a terminal: its [`Entry::name`]
+/// padded to `width`, its time in `zone`, and only synth's own fields, coloured.
 pub fn line(entry: &Entry, width: usize, zone: &TimeZone) -> String {
     let time = local(entry.time, zone);
     let fields: Vec<(&str, String)> = match entry.source == read::SYNTH {
@@ -89,7 +105,11 @@ pub fn line(entry: &Entry, width: usize, zone: &TimeZone) -> String {
     let pretty = Pretty {
         time: &time,
         level: &entry.level,
-        source: Some((&entry.source, width)),
+        source: Some(Column {
+            name: entry.name(),
+            width,
+            outside: entry.source != read::SYNTH,
+        }),
         message: &entry.message,
         fields: fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
     };

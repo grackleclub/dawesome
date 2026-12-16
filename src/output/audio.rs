@@ -18,6 +18,8 @@ use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
     pub(crate) device: cpal::Device,
+    /// as the platform describes it; empty when it does not
+    pub name: String,
     pub(crate) config: cpal::SupportedStreamConfig,
     pub(crate) buffer: cpal::BufferSize,
     pub sample_rate: u32,
@@ -59,11 +61,24 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
-    let input = input::audio::negotiate(&device, buffer_frames);
+    let name = device
+        .description()
+        .map(|description| description.name().to_string())
+        .unwrap_or_default();
+    info!(
+        target: "output.audio",
+        device = name,
+        sample_rate,
+        channels,
+        format = ?config.sample_format(),
+        buffer = buffer_frames.unwrap_or(0),
+        "opened"
+    );
+    let input = input::audio::negotiate(&device, &name, buffer_frames);
 
     Ok(Device {
         device,
+        name,
         config,
         buffer,
         sample_rate,
@@ -97,6 +112,7 @@ pub fn stream(
         faults: faults.ring(),
         errors: faults.ring(),
     };
+    faults.device.clone_from(&output.name);
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
@@ -111,7 +127,12 @@ pub fn stream(
         output.start()?;
         if let Some(input) = &mut output.input {
             if let Err(error) = input.start() {
-                debug!(%error, "input.audio stream");
+                debug!(
+                    target: "input.audio",
+                    device = output.settings.name,
+                    %error,
+                    "start failed"
+                );
                 if let Error::Input { source } = &error {
                     input.failed(source);
                 }
@@ -220,11 +241,7 @@ impl From<&Device> for Settings {
     fn from(output: &Device) -> Self {
         Self {
             device: output.device.clone(),
-            name: output
-                .device
-                .description()
-                .map(|description| description.name().to_string())
-                .unwrap_or_default(),
+            name: output.name.clone(),
             config: cpal::StreamConfig {
                 buffer_size: output.buffer,
                 ..output.config.config()

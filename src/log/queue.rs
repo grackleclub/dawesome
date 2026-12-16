@@ -19,6 +19,8 @@ use crate::spec::Severity;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub severity: Severity,
+    /// the subject: which part of synth spoke, as `output.audio`
+    pub target: String,
     pub message: String,
     /// `key`, then the value as the JSON log writes it
     pub fields: Vec<(String, String)>,
@@ -69,6 +71,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
         event.record(&mut text);
         let event = Event {
             severity: severity(*event.metadata().level()),
+            target: event.metadata().target().to_string(),
             message: text.message,
             fields: text.fields,
             timestamp: timestamp(),

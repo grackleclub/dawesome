@@ -9,6 +9,7 @@ fn entry(time: i64, source: &str, message: &str) -> Entry {
         time,
         level: "INFO".to_string(),
         source: source.to_string(),
+        target: None,
         message: message.to_string(),
         fields: Map::new(),
     }
@@ -20,11 +21,12 @@ fn messages(entries: &[Entry]) -> Vec<&str> {
 
 #[test]
 fn a_synth_line_keeps_its_level_message_and_fields() {
-    let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"synth::audio::fault"}"#;
+    let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"output.audio"}"#;
     let got = synth(line).unwrap();
     assert_eq!(timestamp(got.time), "2026-12-15T23:38:07.715000Z");
     assert_eq!((got.level.as_str(), got.source.as_str()), ("WARN", "synth"));
     assert_eq!(got.message, "underrun");
+    assert_eq!(got.target.as_deref(), Some("output.audio"));
     assert_eq!(got.fields["frames"], 512);
     assert!(!got.fields.contains_key("message"));
     assert_eq!(synth("plain text"), None);
@@ -198,10 +200,16 @@ fn a_missing_tool_is_named_with_what_it_leaves_out() {
         parse: journal,
     };
     let (tx, _rx) = mpsc::channel();
-    let Err(notice) = start(&os, tx) else {
+    let Err(error) = start(&os, tx) else {
         panic!("a missing program starts");
     };
-    assert_eq!(notice, "synth-no-such-tool not found; pipewire left out");
+    let logged = crate::view::log::tests::logged(|| left_out(&os, &error));
+    let event: Value = serde_json::from_str(&logged[0]).unwrap();
+    assert_eq!(event["target"], "log");
+    assert_eq!(event["fields"]["message"], "left out");
+    assert_eq!(event["fields"]["source"], "pipewire");
+    assert_eq!(event["fields"]["program"], "synth-no-such-tool");
+    assert_eq!(event["fields"]["error"], "not found");
 }
 
 #[test]

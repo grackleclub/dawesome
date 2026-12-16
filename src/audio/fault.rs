@@ -102,37 +102,49 @@ impl fmt::Display for StreamKind {
 /// Every fault logs, unthrottled. An error is something heard: an
 /// underrun, a lost event, or lost input that may feed the output. Counts
 /// and times are fields, never in the message.
-fn log(fault: Fault) {
+fn log(fault: Fault, device: &str) {
     match fault {
         Fault::Underrun {
             stream,
             buffer,
             streak,
             last_callback_us,
-        } => error!(
-            stream = stream.name(),
+        } => super::stream_event!(
+            error,
+            stream,
+            device,
             buffer,
             streak,
             last_callback_ms = us_ms(last_callback_us),
-            "{} underrun",
-            stream.name(),
+            "underrun",
         ),
         Fault::Overrun {
             stream,
             used_us,
             budget_us,
-        } => warn!(
-            stream = stream.name(),
+        } => super::stream_event!(
+            warn,
+            stream,
+            device,
             actual_ms = us_ms(used_us),
             budget_ms = us_ms(budget_us),
-            "{} overrun",
-            stream.name(),
+            "overrun",
         ),
-        Fault::Dropped => error!("event dropped, queue full"),
-        Fault::InputAudioTeeDropped { frames } => error!(frames, "input.audio tee dropped"),
-        Fault::OutputAudioTeeDropped { frames } => warn!(frames, "output.audio tee dropped"),
-        Fault::TimingDropped { records } => warn!(records, "timing dropped"),
-        _ => warn!("{fault}"),
+        Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
+        Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
+        Fault::Dropped => error!(target: "output.audio", device, "event dropped, queue full"),
+        Fault::InputAudioTeeDropped { frames } => {
+            error!(target: "input.audio", device, frames, "tee dropped")
+        }
+        Fault::OutputAudioTeeDropped { frames } => {
+            warn!(target: "output.audio", device, frames, "tee dropped")
+        }
+        Fault::TimingDropped { records } => {
+            warn!(target: "output.audio", device, records, "timing dropped")
+        }
+        Fault::InputKeyboard(kind) => {
+            warn!(target: "input.keyboard", error = %io::Error::from(kind), "read failed")
+        }
     }
 }
 
@@ -176,6 +188,8 @@ impl Reporter {
 /// The reading end of every fault ring, for the thread that logs them.
 pub struct Faults {
     capacity: usize,
+    /// the audio device, which each audio fault names
+    pub(crate) device: String,
     rings: Vec<rtrb::Consumer<Stamped>>,
     /// faults from every ring, sorted before they are logged
     drained: Vec<Stamped>,
@@ -187,6 +201,7 @@ impl Faults {
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity,
+            device: String::new(),
             rings: Vec::new(),
             drained: Vec::new(),
             last: None,
@@ -212,7 +227,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            log(stamped.fault);
+            log(stamped.fault, &self.device);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

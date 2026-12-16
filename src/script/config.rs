@@ -142,9 +142,11 @@ pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     if !dropped.is_empty() {
         dropped.sort();
         tracing::warn!(
-            target: crate::log::CLI,
+            name: crate::log::CLI,
+            target: "edit",
+            file = name,
             paths = ?dropped,
-            "{name}: dropped options this version no longer has",
+            "dropped options this version no longer has",
         );
     }
     migrated(&lua, &user, since.as_ref())?;

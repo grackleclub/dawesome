@@ -108,6 +108,7 @@ fn logged(faults: &[Fault]) -> Vec<crate::log::queue::Event> {
     use tracing_subscriber::layer::SubscriberExt;
     let (layer, mut events) = crate::log::queue::queue(16);
     let mut drained = Faults::new(16);
+    drained.device = "pads".to_string();
     let mut tx = drained.ring();
     for &fault in faults {
         tx.push(fault);
@@ -128,7 +129,8 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
     assert_eq!(events.len(), 1);
     let event = &events[0];
     assert_eq!(event.severity, crate::spec::Severity::Error);
-    assert_eq!(event.message, "output.audio underrun");
+    assert_eq!(event.target, "output.audio");
+    assert_eq!(event.message, "underrun");
     let field = |key: &str| {
         event
             .fields
@@ -136,7 +138,8 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
             .find(|(k, _)| k == key)
             .map(|(_, v)| v.trim_matches('"').to_string())
     };
-    assert_eq!(field("stream").as_deref(), Some("output.audio"));
+    assert_eq!(field("device").as_deref(), Some("pads"));
+    assert_eq!(field("stream"), None, "the target names it");
     assert_eq!(field("buffer").as_deref(), Some("64"));
     assert_eq!(field("streak").as_deref(), Some("3"));
     assert_eq!(field("last_callback_ms").as_deref(), Some("3.126"));
@@ -146,10 +149,18 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
 fn each_fault_logs_at_its_level() {
     use crate::spec::Severity::{Error, Warn};
     let cases = [
-        (Fault::Dropped, Error),
-        (Fault::InputAudioTeeDropped { frames: 2 }, Error),
-        (Fault::OutputAudioTeeDropped { frames: 3 }, Warn),
-        (Fault::TimingDropped { records: 4 }, Warn),
+        (Fault::Dropped, Error, "output.audio"),
+        (
+            Fault::InputAudioTeeDropped { frames: 2 },
+            Error,
+            "input.audio",
+        ),
+        (
+            Fault::OutputAudioTeeDropped { frames: 3 },
+            Warn,
+            "output.audio",
+        ),
+        (Fault::TimingDropped { records: 4 }, Warn, "output.audio"),
         (
             Fault::Overrun {
                 stream: StreamName::InputAudio,
@@ -157,12 +168,24 @@ fn each_fault_logs_at_its_level() {
                 budget_us: 666,
             },
             Warn,
+            "input.audio",
+        ),
+        (
+            Fault::OutputAudio(StreamKind::DeviceGone),
+            Warn,
+            "output.audio",
+        ),
+        (
+            Fault::InputKeyboard(std::io::ErrorKind::BrokenPipe),
+            Warn,
+            "input.keyboard",
         ),
     ];
-    for (fault, severity) in cases {
+    for (fault, severity, target) in cases {
         let events = logged(&[fault]);
         assert_eq!(events.len(), 1, "{fault:?}");
         assert_eq!(events[0].severity, severity, "{fault:?}");
+        assert_eq!(events[0].target, target, "{fault:?}");
     }
 }
 

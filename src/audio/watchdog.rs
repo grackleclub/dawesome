@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use tracing::{debug, error, info};
+use tracing::{error, info};
 
 use super::fault::ms;
 use super::{Error, Stats};
@@ -202,8 +202,11 @@ impl<R: Reopen> Watchdog<R> {
         if self.unheard && actual != 0 {
             self.unheard = false;
             info!(
+                target: "output.audio",
+                device = self.streams.device(),
                 asked = self.stats.asked_frames.load(Ordering::Relaxed),
-                actual, "output.audio buffer",
+                actual,
+                "buffer measured",
             );
         }
         let mut next = now + self.after();
@@ -227,13 +230,13 @@ impl<R: Reopen> Watchdog<R> {
         }
         let stream = watch.stream;
         self.stats.stalls.fetch_add(1, Ordering::Relaxed);
-        error!(
+        super::stream_event!(
+            error,
+            stream,
             device = self.streams.device(),
-            stream = stream.name(),
             buffer = self.size(stream),
             silent_ms = ms(silent),
-            "{} stalled",
-            stream.name(),
+            "stalled",
         );
         let watch = &mut self.watches[i];
         watch.silent_since.get_or_insert(watch.moved);
@@ -282,6 +285,7 @@ impl<R: Reopen> Watchdog<R> {
             return false;
         }
         error!(
+            target: "output.audio",
             device = self.streams.device(),
             attempt = self.failures,
             buffer_current = now,
@@ -300,11 +304,7 @@ impl<R: Reopen> Watchdog<R> {
     // holds, and the buffer size that stresses it is the user's to change
     fn attempt(&mut self, i: usize) -> Instant {
         let stream = self.watches[i].stream;
-        debug!(
-            device = self.streams.device(),
-            stream = stream.name(),
-            "reopening"
-        );
+        super::stream_event!(debug, stream, device = self.streams.device(), "reopening");
         // the size the new stream's first callback reports, not the old one's
         match stream {
             StreamName::InputAudio => self.stats.input_buffer_frames.store(0, Ordering::Relaxed),
@@ -318,13 +318,13 @@ impl<R: Reopen> Watchdog<R> {
                 let after = self.after();
                 let watch = &mut self.watches[i];
                 let since = watch.silent_since.unwrap_or(watch.moved);
-                info!(
+                super::stream_event!(
+                    info,
+                    stream,
                     device = self.streams.device(),
-                    stream = stream.name(),
                     buffer = self.stats.asked_frames.load(Ordering::Relaxed),
                     silent_ms = ms(now.saturating_duration_since(since)),
-                    "{} reopened",
-                    stream.name(),
+                    "reopened",
                 );
                 watch.tried = Some(now);
                 watch.frames = counter(&self.stats, stream).load(Ordering::Relaxed);
@@ -343,13 +343,13 @@ impl<R: Reopen> Watchdog<R> {
             }
             Err(e) => {
                 self.watches[i].tried = Some(now);
-                error!(
+                super::stream_event!(
+                    error,
+                    stream,
                     device = self.streams.device(),
-                    stream = stream.name(),
                     error = format!("{:#}", anyhow::Error::new(e)),
                     retry_ms = ms(self.config.retry),
-                    "reopening {} failed",
-                    stream.name(),
+                    "reopen failed",
                 );
                 if !self.failed() {
                     self.watches[i].state = State::Down {

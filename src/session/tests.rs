@@ -218,7 +218,7 @@ fn never_allocates(model: Model) {
             stats: Arc::clone(&stats),
             faults: faults.ring(),
             labels: Arc::from([]),
-            from: String::new(),
+            from: crate::input::Source::Keyboard,
         },
     );
     let release = Msg::Key(
@@ -333,7 +333,7 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         stats: Arc::clone(&stats),
         faults: faults.ring(),
         labels: Arc::from([]),
-        from: String::new(),
+        from: crate::input::Source::Keyboard,
     };
     let on = Event::NoteOn {
         instrument: 0,

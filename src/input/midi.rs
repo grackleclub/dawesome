@@ -107,10 +107,10 @@ impl Status {
     /// unplayed is probably not what the scene meant.
     pub(crate) fn log(&self) {
         match self {
-            Self::Open(name) => tracing::info!(device = %name, "midi"),
-            Self::Ports(ports) => tracing::info!(ports, "midi"),
-            Self::NotFound(device) => tracing::warn!(%device, "midi device not found"),
-            Self::Failed(why) => tracing::warn!("midi: {why}"),
+            Self::Open(name) => tracing::info!(target: "input.midi", device = %name, "opened"),
+            Self::Ports(ports) => tracing::info!(target: "input.midi", ports, "opened"),
+            Self::NotFound(device) => tracing::warn!(target: "input.midi", %device, "not found"),
+            Self::Failed(why) => tracing::warn!(target: "input.midi", error = %why, "failed"),
         }
     }
 }
@@ -124,11 +124,8 @@ pub(crate) struct Port {
 
 impl Port {
     /// The input this port is, as note events name it.
-    pub(crate) fn from(&self) -> String {
-        format!(
-            "midi {}",
-            device(&self.name).unwrap_or_else(|| self.name.clone())
-        )
+    pub(crate) fn source(&self) -> super::Source {
+        super::Source::Midi(device(&self.name).unwrap_or_else(|| self.name.clone()))
     }
 }
 

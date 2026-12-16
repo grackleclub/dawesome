@@ -35,23 +35,44 @@ pub enum Channel {
 /// `device`'s default input, if it has one in a format synth reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
-pub(crate) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Device> {
+pub(crate) fn negotiate(
+    device: &cpal::Device,
+    name: &str,
+    buffer_frames: Option<u32>,
+) -> Option<Device> {
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            debug!(%error, "no input.audio");
+            debug!(target: "input.audio", device = name, %error, "none");
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        debug!(?format, channels = config.channels(), "input.audio unread");
+        debug!(
+            target: "input.audio",
+            device = name,
+            ?format,
+            channels = config.channels(),
+            "unreadable"
+        );
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(sample_rate, channels, ?format, ?buffer, "input.audio");
+    info!(
+        target: "input.audio",
+        device = name,
+        sample_rate,
+        channels,
+        ?format,
+        buffer = match buffer {
+            cpal::BufferSize::Fixed(frames) => frames,
+            cpal::BufferSize::Default => 0,
+        },
+        "opened"
+    );
     Some(Device {
         config,
         buffer,

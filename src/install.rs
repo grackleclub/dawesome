@@ -493,7 +493,12 @@ fn unpath() -> Option<Unpath> {
     let dir = match bin_dir_now() {
         Ok(dir) => dir,
         Err(e) => {
-            tracing::warn!(target: crate::log::CLI, error = chain(&e), "path not restored");
+            tracing::warn!(
+                name: crate::log::CLI,
+                target: "install",
+                error = chain(&e),
+                "path not restored"
+            );
             return None;
         }
     };
@@ -506,7 +511,7 @@ fn unpath() -> Option<Unpath> {
         }),
         Restore::Absent => None,
         Restore::Kept(reason) => {
-            tracing::warn!(target: crate::log::CLI, %reason, "path not restored");
+            tracing::warn!(name: crate::log::CLI, target: "install", %reason, "path not restored");
             None
         }
     }
@@ -523,7 +528,8 @@ fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
                 tracing::warn!(
-                    target: crate::log::CLI,
+                    name: crate::log::CLI,
+                    target: "install",
                     folder = %folder.display(),
                     error = %e,
                     "not removed"

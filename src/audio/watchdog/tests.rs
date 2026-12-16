@@ -232,10 +232,11 @@ fn has(event: &Event, field: &str) -> bool {
     event.fields.iter().any(|(key, _)| key == field)
 }
 
-fn named<'a>(events: &'a [Event], message: &str) -> Vec<&'a Event> {
+/// The events at `target` whose message is `message`.
+fn named<'a>(events: &'a [Event], target: &str, message: &str) -> Vec<&'a Event> {
     events
         .iter()
-        .filter(|event| event.message == message)
+        .filter(|event| event.target == target && event.message == message)
         .collect()
 }
 
@@ -245,15 +246,16 @@ fn frames_that_stop_reopen_at_once_and_log_one_error() {
     let events = logged(|| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.stats.snapshot().stalls, 1);
     assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
-    let stalled = named(&events, "output.audio stalled");
+    let stalled = named(&events, OUTPUT.name(), "stalled");
     assert_eq!(stalled.len(), 1, "{events:?}");
-    for field in ["device", "stream", "buffer", "silent_ms"] {
+    for field in ["device", "buffer", "silent_ms"] {
         assert!(has(stalled[0], field), "{:?}", stalled[0]);
     }
+    assert!(!has(stalled[0], "stream"), "the target names it");
     // logged on the open, before any frame
-    let reopened = named(&events, "output.audio reopened");
+    let reopened = named(&events, OUTPUT.name(), "reopened");
     assert_eq!(reopened.len(), 1, "{events:?}");
-    for field in ["buffer", "silent_ms"] {
+    for field in ["device", "buffer", "silent_ms"] {
         assert!(has(reopened[0], field), "{:?}", reopened[0]);
     }
 }
@@ -269,7 +271,7 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
         h.play();
         h.dog.check();
     });
-    let buffer = named(&events, "output.audio buffer");
+    let buffer = named(&events, OUTPUT.name(), "buffer measured");
     assert_eq!(buffer.len(), 1, "{events:?}");
     assert!(has(buffer[0], "asked") && has(buffer[0], "actual"));
 }
@@ -310,9 +312,13 @@ fn an_input_that_stalls_is_reopened_alone() {
     });
     assert_eq!(h.opened(OUTPUT), 0);
     assert_eq!(h.fake().taken, [INPUT]);
-    assert_eq!(named(&events, "input.audio stalled").len(), 1, "{events:?}");
     assert_eq!(
-        named(&events, "input.audio reopened").len(),
+        named(&events, INPUT.name(), "stalled").len(),
+        1,
+        "{events:?}"
+    );
+    assert_eq!(
+        named(&events, INPUT.name(), "reopened").len(),
         1,
         "{events:?}"
     );
@@ -361,7 +367,7 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
     // the stall and each refusal
     assert_eq!(count(&events, Severity::Error), 10_001);
     assert_eq!(count(&events, Severity::Debug), 10_001);
-    let refused = named(&events, "reopening output.audio failed");
+    let refused = named(&events, OUTPUT.name(), "reopen failed");
     assert!(has(refused[0], "retry_ms"), "{:?}", refused[0]);
 }
 
@@ -373,7 +379,11 @@ fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     assert!(h.gaps().iter().all(|&gap| gap == RETRY), "{:?}", h.gaps());
     // two stalls at each size
     assert_eq!(h.fake().sizes, [96, 192]);
-    let steps = named(&events, "buffer failed, falling back to larger");
+    let steps = named(
+        &events,
+        OUTPUT.name(),
+        "buffer failed, falling back to larger",
+    );
     assert_eq!(steps.len(), 2, "{events:?}");
     assert_eq!(steps[0].severity, Severity::Error);
     let field = |key: &str| {
@@ -406,7 +416,11 @@ fn a_step_up_reopens_both_streams() {
     assert_eq!(h.fake().sizes, [96]);
     assert!(h.fake().taken.contains(&INPUT));
     assert_eq!(h.opened(INPUT), 1);
-    let steps = named(&events, "buffer failed, falling back to larger");
+    let steps = named(
+        &events,
+        OUTPUT.name(),
+        "buffer failed, falling back to larger",
+    );
     assert_eq!(steps.len(), 1, "{events:?}");
 }
 
@@ -589,7 +603,7 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     };
     let mut h = Harness::new(fake);
     let events = logged(|| h.until(|h| h.fake().opens.len() == 2));
-    let stalled = named(&events, "output.audio stalled");
+    let stalled = named(&events, OUTPUT.name(), "stalled");
     let buffer = |event: &Event| {
         event
             .fields

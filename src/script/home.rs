@@ -261,9 +261,13 @@ impl Watch {
                         continue;
                     }
                     match refresh(&home) {
-                        Ok(_) => tracing::debug!(home = %home.display(), "index refreshed"),
+                        Ok(_) => tracing::debug!(target: "home", home = %home.display(), "index refreshed"),
                         Err(error) => {
-                            tracing::warn!(error = format!("{error:#}"), "index not refreshed")
+                            tracing::warn!(
+                                target: "home",
+                                error = format!("{error:#}"),
+                                "index not refreshed"
+                            )
                         }
                     }
                 }

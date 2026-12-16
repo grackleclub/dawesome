@@ -21,8 +21,9 @@ fn pane(shown: &str) -> Vec<(Severity, String)> {
             instrument: 0,
             note: 60,
         };
-        synth::input::note(&on, &labels, "midi KeyStep");
-        synth::input::note(&off, &labels, "keyboard");
+        let keystep = synth::input::Source::Midi("KeyStep".to_string());
+        synth::input::note(&on, &labels, &keystep);
+        synth::input::note(&off, &labels, &synth::input::Source::Keyboard);
     });
     queue
         .drain()
@@ -31,24 +32,25 @@ fn pane(shown: &str) -> Vec<(Severity, String)> {
                 .fields
                 .iter()
                 .map(|(key, value)| format!(" {key}={value}"));
-            (event.severity, event.message + &fields.collect::<String>())
+            let line = format!("{} {}", event.target, event.message);
+            (event.severity, line + &fields.collect::<String>())
         })
         .collect()
 }
 
 #[test]
 fn notes_reach_the_pane_with_verbose_only() {
-    assert_eq!(pane("info,synth::scene=off,synth::cli=off"), []);
+    assert_eq!(pane("info,script=off"), []);
     assert_eq!(
-        pane("debug,synth::scene=off,synth::cli=off"),
+        pane("debug,script=off"),
         [
             (
                 Severity::Debug,
-                "note on note=60 velocity=90 instrument=lead from=midi KeyStep".to_string()
+                "input.midi note on device=KeyStep note=60 velocity=90 instrument=lead".to_string()
             ),
             (
                 Severity::Debug,
-                "note off note=60 instrument=lead from=keyboard".to_string()
+                "input.keyboard note off note=60 instrument=lead".to_string()
             ),
         ]
     );

@@ -22,8 +22,19 @@ pub struct Entry {
     /// `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`, synth's only
     pub level: String,
     pub source: String,
+    /// the subject, on synth's own lines: `output.audio`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     pub message: String,
     pub fields: Map<String, Value>,
+}
+
+impl Entry {
+    /// What the source column shows: the target on synth's lines, else
+    /// the source.
+    pub fn name(&self) -> &str {
+        self.target.as_deref().unwrap_or(&self.source)
+    }
 }
 
 fn serialize_time<S: serde::Serializer>(time: &i64, serializer: S) -> Result<S::Ok, S::Error> {
@@ -83,8 +94,8 @@ pub fn read(
     for os in os(options.skip, since, history_until, false) {
         match start(&os, tx.clone()) {
             Ok(reader) => readers.push((os.name, reader)),
-            Err(notice) => {
-                tracing::warn!(target: super::CLI, "{notice}");
+            Err(error) => {
+                left_out(&os, &error);
                 failed.push(os.name);
             }
         }
@@ -124,7 +135,7 @@ pub fn read(
         }
         match start(&os, tx.clone()) {
             Ok((child, _)) => children.push(child),
-            Err(notice) => tracing::warn!(target: super::CLI, "{notice}"),
+            Err(error) => left_out(&os, &error),
         }
     }
     drop(tx);
@@ -184,6 +195,7 @@ pub fn synth(line: &str) -> Option<Entry> {
         time,
         level: text("level")?.to_string(),
         source: SYNTH.to_string(),
+        target: text("target").map(str::to_string),
         message,
         fields,
     })
@@ -264,6 +276,7 @@ fn journal_entry(event: &Map<String, Value>, source: &str) -> Option<Entry> {
         time: time.parse().ok()?,
         level: syslog_level(text("PRIORITY").and_then(|p| p.parse().ok()).unwrap_or(6)).to_string(),
         source: source.to_string(),
+        target: None,
         message,
         fields,
     })
@@ -288,6 +301,7 @@ pub fn coreaudio(line: &str) -> Option<Entry> {
         time: parse_time(text("timestamp")?)?,
         level: message_type_level(text("messageType")?).to_string(),
         source: "coreaudio".to_string(),
+        target: None,
         message: text("eventMessage")?.to_string(),
         fields: Map::new(),
     };
@@ -420,6 +434,18 @@ fn os(skip: Skip, since: Option<i64>, until: Option<i64>, follow: bool) -> Vec<O
 /// ends false when the child failed.
 type Reader = (Arc<Mutex<Child>>, std::thread::JoinHandle<bool>);
 
+/// Says `os` is left out, and why.
+fn left_out(os: &Os, error: &str) {
+    tracing::warn!(
+        name: super::CLI,
+        target: "log",
+        source = os.name,
+        program = os.program,
+        error,
+        "left out"
+    );
+}
+
 /// Starts `os`, or says why it cannot be read.
 pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
     let spawned = Command::new(os.program)
@@ -431,21 +457,13 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
     let mut child = match spawned {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Err(format!("{} not found; {} left out", os.program, os.name));
+            return Err("not found".to_string());
         }
-        Err(e) => {
-            return Err(format!(
-                "{} did not start ({e}); {} left out",
-                os.program, os.name
-            ))
-        }
+        Err(e) => return Err(format!("did not start: {e}")),
     };
     let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
-        return Err(format!(
-            "{} gave no output; {} left out",
-            os.program, os.name
-        ));
+        return Err("gave no output".to_string());
     };
     let child = Arc::new(Mutex::new(child));
     let (waited, parse, program, name) = (child.clone(), os.parse, os.program, os.name);
@@ -471,13 +489,21 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
             match status {
                 Some(status) if !status.success() => {
                     let why = errors.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
-                    tracing::warn!(target: super::CLI, "{program} failed ({status}): {why}; {name} left out");
+                    tracing::warn!(
+                        name: super::CLI,
+                        target: "log",
+                        source = name,
+                        program,
+                        %status,
+                        error = why,
+                        "left out"
+                    );
                     false
                 }
                 _ => true,
             }
         })
-        .map_err(|e| format!("{} left out: {e}", os.name))?;
+        .map_err(|e| e.to_string())?;
     Ok((child, thread))
 }
 

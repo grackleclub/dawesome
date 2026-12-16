@@ -36,7 +36,7 @@ pub(crate) fn logged(emit: impl FnOnce()) -> Vec<String> {
 
 fn underrun() -> Entry {
     let logged = logged(|| {
-        tracing::warn!(target: "synth::audio::fault", frames = 512, device = "hw:0", "underrun");
+        tracing::warn!(target: "output.audio", frames = 512, device = "hw:0", "underrun");
     });
     synth(&logged[0]).unwrap()
 }
@@ -84,9 +84,11 @@ fn toml_is_one_event_table_per_entry() {
     let parsed: ::toml::Table = ::toml::from_str(&table).unwrap();
     let event = &parsed["event"][0];
     assert_eq!(event["source"].as_str(), Some("synth"));
+    assert_eq!(event["target"].as_str(), Some("output.audio"));
     assert_eq!(event["fields"]["frames"].as_integer(), Some(512));
 }
 
+/// An entry from `source`; synth's carry the target `output.audio`.
 fn entry(source: &str, level: &str) -> Entry {
     let mut fields = serde_json::Map::new();
     fields.insert("CODE_FUNC".to_string(), "get_avail".into());
@@ -95,6 +97,7 @@ fn entry(source: &str, level: &str) -> Entry {
         time: 1_797_362_455_715_123,
         level: level.to_string(),
         source: source.to_string(),
+        target: (source == "synth").then(|| "output.audio".to_string()),
         message: "underrun".to_string(),
         fields,
     }
@@ -129,7 +132,7 @@ fn every_source_is_padded_to_the_column() {
     let kernel_line = plain(&line(&entry("kernel", "ERROR"), width, &TimeZone::UTC));
     assert_eq!(
         synth_line,
-        "19:20:55.715123  INFO synth          underrun CODE_FUNC=get_avail"
+        "19:20:55.715123  INFO output.audio   underrun CODE_FUNC=get_avail"
     );
     assert_eq!(
         kernel_line, "19:20:55.715123 ERROR kernel         underrun",
@@ -138,13 +141,16 @@ fn every_source_is_padded_to_the_column() {
 }
 
 #[test]
-fn synth_is_uncoloured_and_outside_sources_dim() {
+fn synth_targets_are_uncoloured_and_outside_sources_dim() {
     let dim = |text: &str| format!("{}", text.with(crossterm::style::Color::DarkGrey));
     if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
         return;
     }
-    let synth_line = line(&entry("synth", "INFO"), 8, &TimeZone::UTC);
-    assert!(synth_line.contains(" synth    underrun"), "{synth_line:?}");
+    let synth_line = line(&entry("synth", "INFO"), 12, &TimeZone::UTC);
+    assert!(
+        synth_line.contains(" output.audio underrun"),
+        "{synth_line:?}"
+    );
     let pipewire = line(&entry("pipewire", "ERROR"), 8, &TimeZone::UTC);
     assert!(pipewire.contains(&dim(" pipewire")), "{pipewire:?}");
     let red = format!("{}", "ERROR".with(crossterm::style::Color::Red));
@@ -152,4 +158,24 @@ fn synth_is_uncoloured_and_outside_sources_dim() {
         pipewire.contains(&red),
         "a syslog error is red: {pipewire:?}"
     );
+}
+
+#[test]
+fn a_synth_line_from_before_targets_shows_synth() {
+    let mut old = entry("synth", "INFO");
+    old.target = None;
+    let shown = plain(&line(&old, 5, &TimeZone::UTC));
+    assert_eq!(
+        shown,
+        "19:20:55.715123  INFO synth underrun CODE_FUNC=get_avail"
+    );
+}
+
+#[test]
+fn json_has_the_target_on_synth_lines_only() {
+    let json = serde_json::to_value(underrun()).unwrap();
+    assert_eq!(json["source"], "synth");
+    assert_eq!(json["target"], "output.audio");
+    let kernel = serde_json::to_value(entry("kernel", "ERROR")).unwrap();
+    assert!(kernel.get("target").is_none(), "{kernel}");
 }

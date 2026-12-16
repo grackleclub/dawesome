@@ -40,7 +40,7 @@ fn print_and_every_log_level_reach_the_log() {
     let events: Vec<String> = captured
         .lines()
         .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
-        .filter(|event| event["target"] == "synth::scene")
+        .filter(|event| event["target"] == "script")
         .map(|event| {
             let fields = &event["fields"];
             format!(

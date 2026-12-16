@@ -11,9 +11,10 @@ use tracing_subscriber::fmt::MakeWriter;
 pub mod queue;
 pub mod read;
 
-/// The target of notices a command raises for the person running it,
+/// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.
-pub const CLI: &str = "synth::cli";
+/// The target stays the subject, so routing goes by name.
+pub const CLI: &str = "cli";
 
 /// The JSON layer the file gets, writing to `writer`.
 pub fn layer<S, W>(writer: W) -> impl tracing_subscriber::Layer<S>
