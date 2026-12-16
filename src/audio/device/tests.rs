@@ -120,3 +120,33 @@ fn a_device_with_no_range_gets_the_request() {
         cpal::BufferSize::Fixed(32)
     );
 }
+
+#[test]
+fn an_open_logs_at_its_stream_with_its_settings() {
+    use crate::log::Log;
+    let event = Event::Opened {
+        stream: StreamName::InputAudio,
+        device: "pads".to_string(),
+        sample_rate: 48_000,
+        channels: 2,
+        format: SampleFormat::F32,
+        buffer: 128,
+    };
+    let traced = crate::log::traced(|| event.log());
+    assert_eq!(traced[0].target, "input.audio");
+    assert_eq!(traced[0].severity, crate::spec::Severity::Info);
+    let got: Vec<_> = ["device", "sample_rate", "channels", "format", "buffer"]
+        .iter()
+        .map(|key| traced[0].field(key))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            Some("pads"),
+            Some("48000"),
+            Some("2"),
+            Some("F32"),
+            Some("128")
+        ]
+    );
+}

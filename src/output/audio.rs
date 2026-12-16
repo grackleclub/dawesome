@@ -1,19 +1,20 @@
 //! `output.audio`: the default output device and the stream the player
 //! renders into.
 
+use crate::audio::device::{
+    buffer_size, default_device, frames, readable, stream_error, Event, Slot,
+};
+use crate::audio::render::{fill, Tally};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
+use crate::input;
+use crate::input::audio::Input;
+use crate::log::emit;
+use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::{debug, info};
-
-use crate::audio::device::{buffer_size, default_device, readable, stream_error, Slot};
-use crate::audio::render::{fill, Tally};
-use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
-use crate::input;
-use crate::input::audio::Input;
-use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -65,15 +66,14 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         .description()
         .map(|description| description.name().to_string())
         .unwrap_or_default();
-    info!(
-        target: "output.audio",
-        device = name,
+    emit(Event::Opened {
+        stream: StreamName::OutputAudio,
+        device: name.clone(),
         sample_rate,
         channels,
-        format = ?config.sample_format(),
-        buffer = buffer_frames.unwrap_or(0),
-        "opened"
-    );
+        format,
+        buffer: frames(buffer),
+    });
     let input = input::audio::negotiate(&device, &name, buffer_frames);
 
     Ok(Device {
@@ -127,12 +127,10 @@ pub fn stream(
         output.start()?;
         if let Some(input) = &mut output.input {
             if let Err(error) = input.start() {
-                debug!(
-                    target: "input.audio",
-                    device = output.settings.name,
-                    %error,
-                    "start failed"
-                );
+                emit(Event::InputFailed {
+                    device: output.settings.name.clone(),
+                    error: error.to_string(),
+                });
                 if let Error::Input { source } = &error {
                     input.failed(source);
                 }

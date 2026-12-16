@@ -28,6 +28,17 @@ pub struct Event {
     pub timestamp: String,
 }
 
+impl Event {
+    /// The value of field `key`, as the JSON log writes it; a string
+    /// without its quotes.
+    pub fn field(&self, key: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, value)| value.trim_matches('"'))
+    }
+}
+
 /// The layer's end: forwards each event it is given.
 pub struct Layer {
     tx: SyncSender<Event>,

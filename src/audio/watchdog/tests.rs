@@ -2,11 +2,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tracing_subscriber::layer::SubscriberExt;
-
-use super::{spawn, Reopen, Watchdog};
+use super::{spawn, Event, Reopen, Watchdog};
 use crate::audio::{Error, Stats};
-use crate::log::queue::{queue, Event};
 use crate::spec::{BufferConfig, Severity, StreamName, WatchdogConfig};
 
 const OUTPUT: StreamName = StreamName::OutputAudio;
@@ -231,29 +228,53 @@ impl Harness {
     }
 }
 
-/// Every event `run` logs.
+/// Every event `run` emits.
 fn logged(run: impl FnOnce()) -> Vec<Event> {
-    let (layer, mut events) = queue(65_536);
-    tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), run);
-    events.drain().collect()
+    crate::log::captured(run)
 }
 
-fn count(events: &[Event], severity: Severity) -> usize {
+/// The events that log as errors.
+fn errors(events: &[Event]) -> usize {
     events
         .iter()
-        .filter(|event| event.severity == severity)
+        .filter(|event| {
+            matches!(
+                event,
+                Event::Stalled { .. } | Event::SteppedUp { .. } | Event::ReopenFailed { .. }
+            )
+        })
         .count()
 }
 
-fn has(event: &Event, field: &str) -> bool {
-    event.fields.iter().any(|(key, _)| key == field)
-}
-
-/// The events at `target` whose message is `message`.
-fn named<'a>(events: &'a [Event], target: &str, message: &str) -> Vec<&'a Event> {
+fn stalls(events: &[Event], on: StreamName) -> Vec<&Event> {
     events
         .iter()
-        .filter(|event| event.target == target && event.message == message)
+        .filter(|event| matches!(event, Event::Stalled { stream, .. } if *stream == on))
+        .collect()
+}
+
+/// Each size `on` reopened at.
+fn reopens(events: &[Event], on: StreamName) -> Vec<u32> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Reopened { stream, buffer, .. } if *stream == on => Some(*buffer),
+            _ => None,
+        })
+        .collect()
+}
+
+fn steps(events: &[Event]) -> Vec<&Event> {
+    events
+        .iter()
+        .filter(|event| matches!(event, Event::SteppedUp { .. }))
+        .collect()
+}
+
+fn ignored(events: &[Event]) -> Vec<&Event> {
+    events
+        .iter()
+        .filter(|event| matches!(event, Event::Ignored { .. }))
         .collect()
 }
 
@@ -262,19 +283,18 @@ fn frames_that_stop_reopen_at_once_and_log_one_error() {
     let mut h = Harness::new(Fake::default());
     let events = logged(|| h.until(|h| h.fake().reopened == 1));
     assert_eq!(h.stats.snapshot().stalls, 1);
-    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
-    let stalled = named(&events, OUTPUT.name(), "stalled");
-    assert_eq!(stalled.len(), 1, "{events:?}");
-    for field in ["device", "buffer", "silent_ms"] {
-        assert!(has(stalled[0], field), "{:?}", stalled[0]);
-    }
-    assert!(!has(stalled[0], "stream"), "the target names it");
+    assert_eq!(errors(&events), 1, "{events:?}");
+    assert_eq!(
+        stalls(&events, OUTPUT),
+        [&Event::Stalled {
+            stream: OUTPUT,
+            device: "fake".to_string(),
+            buffer: 64,
+            silent: STALL,
+        }]
+    );
     // logged on the open, before any frame
-    let reopened = named(&events, OUTPUT.name(), "reopened");
-    assert_eq!(reopened.len(), 1, "{events:?}");
-    for field in ["device", "buffer", "silent_ms"] {
-        assert!(has(reopened[0], field), "{:?}", reopened[0]);
-    }
+    assert_eq!(reopens(&events, OUTPUT), [0], "{events:?}");
 }
 
 #[test]
@@ -288,14 +308,20 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
         h.play();
         h.dog.check();
     });
-    // the first open's, then the reopen's
-    let buffer = named(&events, OUTPUT.name(), "buffer measured");
-    assert_eq!(buffer.len(), 2, "{events:?}");
-    assert!(buffer[1]
-        .fields
+    let measured: Vec<_> = events
         .iter()
-        .any(|(key, value)| key == "got" && value == "96"));
-    assert!(has(buffer[1], "wanted"));
+        .filter(|event| matches!(event, Event::Measured { .. }))
+        .collect();
+    // the first open's, then the reopen's
+    assert_eq!(measured.len(), 2, "{events:?}");
+    assert_eq!(
+        measured[1],
+        &Event::Measured {
+            device: "fake".to_string(),
+            wanted: 0,
+            got: 96,
+        }
+    );
 }
 
 #[test]
@@ -315,7 +341,7 @@ fn frames_that_keep_advancing_never_reopen() {
     });
     assert!(h.fake().opens.is_empty());
     assert_eq!(h.stats.snapshot().stalls, 0);
-    assert_eq!(count(&events, Severity::Error), 0, "{events:?}");
+    assert_eq!(errors(&events), 0, "{events:?}");
 }
 
 #[test]
@@ -334,16 +360,9 @@ fn an_input_that_stalls_is_reopened_alone() {
     });
     assert_eq!(h.opened(OUTPUT), 0);
     assert_eq!(h.fake().taken, [INPUT]);
-    assert_eq!(
-        named(&events, INPUT.name(), "stalled").len(),
-        1,
-        "{events:?}"
-    );
-    assert_eq!(
-        named(&events, INPUT.name(), "reopened").len(),
-        1,
-        "{events:?}"
-    );
+    assert_eq!(stalls(&events, INPUT).len(), 1, "{events:?}");
+    assert_eq!(reopens(&events, INPUT).len(), 1, "{events:?}");
+    assert!(stalls(&events, OUTPUT).is_empty(), "{events:?}");
 }
 
 #[test]
@@ -368,7 +387,7 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
     });
     assert_eq!(h.fake().opens.len(), 1);
     assert_eq!(h.stats.snapshot().stalls, 1);
-    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
+    assert_eq!(errors(&events), 1, "{events:?}");
 }
 
 #[test]
@@ -387,10 +406,26 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
     assert!(h.gaps().iter().all(|&gap| gap == RETRY));
     assert_eq!(h.stats.snapshot().stalls, 1);
     // the stall and each refusal
-    assert_eq!(count(&events, Severity::Error), 10_001);
-    assert_eq!(count(&events, Severity::Debug), 10_001);
-    let refused = named(&events, OUTPUT.name(), "reopen failed");
-    assert!(has(refused[0], "retry_ms"), "{:?}", refused[0]);
+    assert_eq!(errors(&events), 10_001);
+    let attempts = events
+        .iter()
+        .filter(|event| matches!(event, Event::Reopening { .. }))
+        .count();
+    assert_eq!(attempts, 10_001);
+    let refused = events
+        .iter()
+        .find(|event| matches!(event, Event::ReopenFailed { .. }));
+    assert!(
+        matches!(
+            refused,
+            Some(Event::ReopenFailed {
+                stream: OUTPUT,
+                retry: RETRY,
+                ..
+            })
+        ),
+        "{refused:?}"
+    );
 }
 
 #[test]
@@ -401,23 +436,17 @@ fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     assert!(h.gaps().iter().all(|&gap| gap == RETRY), "{:?}", h.gaps());
     // two stalls at each size
     assert_eq!(h.fake().sizes, [96, 192]);
-    let steps = named(
-        &events,
-        OUTPUT.name(),
-        "buffer failed, falling back to larger",
-    );
+    let steps = steps(&events);
     assert_eq!(steps.len(), 2, "{events:?}");
-    assert_eq!(steps[0].severity, Severity::Error);
-    let field = |key: &str| {
-        steps[0]
-            .fields
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-    };
-    assert_eq!(field("attempt").as_deref(), Some("2"));
-    assert_eq!(field("buffer_current").as_deref(), Some("48"));
-    assert_eq!(field("buffer_next").as_deref(), Some("96"));
+    assert_eq!(
+        steps[0],
+        &Event::SteppedUp {
+            device: "fake".to_string(),
+            attempt: 2,
+            current: 48,
+            next: 96,
+        }
+    );
 }
 
 #[test]
@@ -438,12 +467,7 @@ fn a_step_up_reopens_both_streams() {
     assert_eq!(h.fake().sizes, [96]);
     assert!(h.fake().taken.contains(&INPUT));
     assert_eq!(h.opened(INPUT), 1);
-    let steps = named(
-        &events,
-        OUTPUT.name(),
-        "buffer failed, falling back to larger",
-    );
-    assert_eq!(steps.len(), 1, "{events:?}");
+    assert_eq!(steps(&events).len(), 1, "{events:?}");
 }
 
 #[test]
@@ -552,7 +576,7 @@ fn waiting_for_the_parts_is_not_an_error() {
     // a callback at the asked size between looks
     let buffer = Duration::from_millis(1);
     assert_eq!(h.gaps(), [buffer, buffer, buffer]);
-    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
+    assert_eq!(errors(&events), 1, "{events:?}");
 }
 
 #[test]
@@ -629,18 +653,16 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     };
     let mut h = Harness::new(fake);
     let events = logged(|| h.until(|h| h.fake().opens.len() == 2));
-    let stalled = named(&events, OUTPUT.name(), "stalled");
-    let buffer = |event: &Event| {
-        event
-            .fields
-            .iter()
-            .find(|(key, _)| key == "buffer")
-            .map(|(_, value)| value.clone())
-    };
+    let buffers: Vec<u32> = stalls(&events, OUTPUT)
+        .iter()
+        .filter_map(|event| match event {
+            Event::Stalled { buffer, .. } => Some(*buffer),
+            _ => None,
+        })
+        .collect();
     // the first callback's size, then, with no callback since the reopen,
     // the size it opened at rather than 0
-    assert_eq!(buffer(stalled[0]).as_deref(), Some("32"));
-    assert_eq!(buffer(stalled[1]).as_deref(), Some("32"));
+    assert_eq!(buffers, [32, 32]);
 }
 
 #[test]
@@ -679,20 +701,8 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
         .map(|(_, size)| size.unwrap())
         .collect();
     assert!(all.windows(2).all(|w| w[0] <= w[1]), "{all:?}");
-    let logged = |stream: StreamName| -> Vec<String> {
-        named(&events, stream.name(), "reopened")
-            .iter()
-            .filter_map(|event| {
-                event
-                    .fields
-                    .iter()
-                    .find(|(key, _)| key == "buffer")
-                    .map(|(_, value)| value.clone())
-            })
-            .collect()
-    };
-    assert_eq!(logged(INPUT), ["64", "128"]);
-    assert_eq!(logged(OUTPUT), ["32", "64", "64", "128"]);
+    assert_eq!(reopens(&events, INPUT), [64, 128]);
+    assert_eq!(reopens(&events, OUTPUT), [32, 64, 64, 128]);
 }
 
 /// A stream at 48 whose first callback after its first reopen has
@@ -713,34 +723,21 @@ fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Event>) {
 fn a_size_the_device_ignores_is_not_stepped_and_warns_once() {
     let (h, events) = first_callback_has(480, 12);
     assert!(h.fake().sizes.is_empty());
-    let ignored = named(
-        &events,
-        OUTPUT.name(),
-        "buffer size ignored by the device; not stepping",
+    assert_eq!(
+        ignored(&events),
+        [&Event::Ignored {
+            device: "fake".to_string(),
+            wanted: 48,
+            got: 480,
+        }]
     );
-    assert_eq!(ignored.len(), 1, "{events:?}");
-    assert_eq!(ignored[0].severity, Severity::Warn);
-    let field = |key: &str| {
-        ignored[0]
-            .fields
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
-    };
-    assert_eq!(field("wanted").as_deref(), Some("48"));
-    assert_eq!(field("got").as_deref(), Some("480"));
 }
 
 #[test]
 fn a_size_the_device_honours_steps_as_before() {
     let (h, events) = first_callback_has(48, 6);
     assert_eq!(h.fake().sizes[0], 96);
-    assert!(named(
-        &events,
-        OUTPUT.name(),
-        "buffer size ignored by the device; not stepping",
-    )
-    .is_empty());
+    assert!(ignored(&events).is_empty(), "{events:?}");
 }
 
 #[test]
@@ -753,4 +750,101 @@ fn stepping_resumes_once_a_reopen_honours_the_size() {
     h.dog.check();
     h.until(|h| !h.fake().sizes.is_empty());
     assert_eq!(h.fake().sizes, [96]);
+}
+
+#[test]
+fn each_event_logs_at_its_level_and_stream() {
+    let device = || "fake".to_string();
+    let cases = [
+        (
+            Event::Stalled {
+                stream: INPUT,
+                device: device(),
+                buffer: 32,
+                silent: Duration::from_micros(200_079),
+            },
+            Severity::Error,
+            "input.audio",
+            vec![
+                ("device", "fake"),
+                ("buffer", "32"),
+                ("silent_ms", "200.079"),
+            ],
+        ),
+        (
+            Event::SteppedUp {
+                device: device(),
+                attempt: 2,
+                current: 32,
+                next: 64,
+            },
+            Severity::Error,
+            "output.audio",
+            vec![
+                ("device", "fake"),
+                ("attempt", "2"),
+                ("buffer_current", "32"),
+                ("buffer_next", "64"),
+            ],
+        ),
+        (
+            Event::Ignored {
+                device: device(),
+                wanted: 48,
+                got: 480,
+            },
+            Severity::Warn,
+            "output.audio",
+            vec![("device", "fake"), ("wanted", "48"), ("got", "480")],
+        ),
+        (
+            Event::Reopening {
+                stream: OUTPUT,
+                device: device(),
+            },
+            Severity::Debug,
+            "output.audio",
+            vec![("device", "fake")],
+        ),
+        (
+            Event::Reopened {
+                stream: INPUT,
+                device: device(),
+                buffer: 128,
+                silent: Duration::from_millis(223),
+            },
+            Severity::Info,
+            "input.audio",
+            vec![
+                ("device", "fake"),
+                ("buffer", "128"),
+                ("silent_ms", "223.0"),
+            ],
+        ),
+        (
+            Event::ReopenFailed {
+                stream: OUTPUT,
+                device: device(),
+                error: "gone".to_string(),
+                retry: RETRY,
+            },
+            Severity::Error,
+            "output.audio",
+            vec![("device", "fake"), ("error", "gone"), ("retry_ms", "500.0")],
+        ),
+    ];
+    for (event, severity, target, fields) in cases {
+        let traced = crate::log::traced(|| crate::log::Log::log(&event));
+        assert_eq!(traced.len(), 1, "{event:?}");
+        assert_eq!(
+            (traced[0].severity, traced[0].target.as_str()),
+            (severity, target)
+        );
+        let got: Vec<(&str, &str)> = traced[0]
+            .fields
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.trim_matches('"')))
+            .collect();
+        assert_eq!(got, fields, "{event:?}");
+    }
 }

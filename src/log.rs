@@ -10,6 +10,9 @@ use tracing_subscriber::fmt::MakeWriter;
 
 pub mod queue;
 pub mod read;
+mod typed;
+
+pub use typed::{captured, emit, traced, Log};
 
 /// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.

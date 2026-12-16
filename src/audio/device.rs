@@ -10,6 +10,80 @@ use std::sync::{Arc, Mutex, TryLockError};
 use super::fault::{Fault, Reporter, StreamKind};
 use crate::spec::StreamName;
 
+/// What opening `output.audio` and `input.audio` found, on `device`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Event {
+    /// `buffer` frames asked for; 0 is the platform's
+    Opened {
+        stream: StreamName,
+        device: String,
+        sample_rate: u32,
+        channels: usize,
+        format: SampleFormat,
+        buffer: u32,
+    },
+    /// the device has no input
+    NoInput { device: String, error: String },
+    /// an input in a format synth does not read
+    Unreadable {
+        device: String,
+        format: SampleFormat,
+        channels: u16,
+    },
+    /// the input did not start, so the output plays without it
+    InputFailed { device: String, error: String },
+}
+
+impl crate::log::Log for Event {
+    fn log(&self) {
+        use tracing::debug;
+        match self {
+            Self::Opened {
+                stream,
+                device,
+                sample_rate,
+                channels,
+                format,
+                buffer,
+            } => super::stream_event!(
+                info,
+                *stream,
+                device,
+                sample_rate,
+                channels,
+                ?format,
+                buffer,
+                "opened"
+            ),
+            Self::NoInput { device, error } => {
+                debug!(target: "input.audio", device, error, "none")
+            }
+            Self::Unreadable {
+                device,
+                format,
+                channels,
+            } => debug!(
+                target: "input.audio",
+                device,
+                ?format,
+                channels,
+                "unreadable"
+            ),
+            Self::InputFailed { device, error } => {
+                debug!(target: "input.audio", device, error, "start failed")
+            }
+        }
+    }
+}
+
+/// `buffer` as frames asked for; 0 is the platform's.
+pub(crate) fn frames(buffer: cpal::BufferSize) -> u32 {
+    match buffer {
+        cpal::BufferSize::Fixed(frames) => frames,
+        cpal::BufferSize::Default => 0,
+    }
+}
+
 /// A running stream; audio stops when it drops. Named here so holders
 /// need not import cpal.
 pub use cpal::Stream;

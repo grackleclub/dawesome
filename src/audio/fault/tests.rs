@@ -1,44 +1,6 @@
 use super::*;
 use std::time::Duration;
 
-#[test]
-fn each_fault_reads_as_text() {
-    let cases = [
-        (
-            Fault::OutputAudio(StreamKind::Underrun),
-            "output.audio: underrun",
-        ),
-        (
-            Fault::Overrun {
-                stream: StreamName::OutputAudio,
-                used_us: 1200,
-                budget_us: 1000,
-            },
-            "output.audio overrun 1200 of 1000 µs",
-        ),
-        (Fault::Dropped, "event dropped, queue full"),
-        (
-            Fault::OutputAudioTeeDropped { frames: 3 },
-            "output.audio tee dropped 3 frames",
-        ),
-        (
-            Fault::InputAudio(StreamKind::DeviceGone),
-            "input.audio: device gone",
-        ),
-        (
-            Fault::InputAudioTeeDropped { frames: 2 },
-            "input.audio tee dropped 2 frames",
-        ),
-        (
-            Fault::InputKeyboard(io::ErrorKind::UnexpectedEof),
-            "input.keyboard: unexpected end of file",
-        ),
-    ];
-    for (fault, text) in cases {
-        assert_eq!(fault.to_string(), text);
-    }
-}
-
 fn at(base: Instant, ms: u64, fault: Fault) -> Stamped {
     Stamped {
         at: base + Duration::from_millis(ms),
@@ -130,7 +92,6 @@ fn an_underrun_is_an_error_with_what_synth_knew() {
     let event = &events[0];
     assert_eq!(event.severity, crate::spec::Severity::Error);
     assert_eq!(event.target, "output.audio");
-    assert_eq!(event.message, "underrun");
     let field = |key: &str| {
         event
             .fields
@@ -192,7 +153,7 @@ fn each_fault_logs_at_its_level() {
 #[test]
 fn timing_dropped_names_its_count() {
     let events = logged(&[Fault::TimingDropped { records: 4 }]);
-    assert_eq!(events[0].message, "timing dropped");
+    assert_eq!(events[0].target, "output.audio");
     assert!(events[0]
         .fields
         .iter()

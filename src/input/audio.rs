@@ -2,18 +2,17 @@
 //! and metered. Only the same device: it shares the output's clock, so
 //! the two cannot drift apart.
 
+use crate::audio::device::{buffer_size, frames, readable, stream_error, Event, Slot};
+use crate::audio::render::push;
+use crate::audio::{Error, Fault, Faults, Reporter, Stats};
+use crate::log::emit;
+use crate::output;
+use crate::spec::StreamName;
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::{debug, info};
-
-use crate::audio::device::{buffer_size, readable, stream_error, Slot};
-use crate::audio::render::push;
-use crate::audio::{Error, Fault, Faults, Reporter, Stats};
-use crate::output;
-use crate::spec::StreamName;
 
 /// The input side of the output's device.
 pub struct Device {
@@ -43,36 +42,33 @@ pub(crate) fn negotiate(
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            debug!(target: "input.audio", device = name, %error, "none");
+            emit(Event::NoInput {
+                device: name.to_string(),
+                error: error.to_string(),
+            });
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        debug!(
-            target: "input.audio",
-            device = name,
-            ?format,
-            channels = config.channels(),
-            "unreadable"
-        );
+        emit(Event::Unreadable {
+            device: name.to_string(),
+            format,
+            channels: config.channels(),
+        });
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(
-        target: "input.audio",
-        device = name,
+    emit(Event::Opened {
+        stream: StreamName::InputAudio,
+        device: name.to_string(),
         sample_rate,
         channels,
-        ?format,
-        buffer = match buffer {
-            cpal::BufferSize::Fixed(frames) => frames,
-            cpal::BufferSize::Default => 0,
-        },
-        "opened"
-    );
+        format,
+        buffer: frames(buffer),
+    });
     Some(Device {
         config,
         buffer,
