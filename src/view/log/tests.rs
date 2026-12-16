@@ -3,7 +3,8 @@ use std::sync::{Arc, Mutex};
 
 use tracing_subscriber::layer::SubscriberExt;
 
-use super::{line, WIDTH};
+use super::{line, toml, WIDTH};
+use crate::log::read::{synth, Entry};
 
 /// Wide enough that no test event wraps.
 const WIDE: usize = 200;
@@ -34,11 +35,11 @@ fn logged(emit: impl FnOnce()) -> Vec<String> {
     text.lines().map(str::to_string).collect()
 }
 
-fn underrun() -> String {
-    logged(|| {
+fn underrun() -> Entry {
+    let logged = logged(|| {
         tracing::warn!(target: "synth::audio::fault", frames = 512, device = "hw:0", "underrun");
-    })
-    .remove(0)
+    });
+    synth(&logged[0]).unwrap()
 }
 
 /// `shown` past its `HH:MM:SS.mmm` time, which the clock sets.
@@ -57,7 +58,7 @@ fn untimed(shown: &str) -> &str {
 fn an_event_reads_as_time_level_message_then_fields() {
     assert_eq!(
         untimed(&line(&underrun(), false, WIDE)),
-        "  WARN underrun frames=512 device=hw:0"
+        "  WARN synth underrun frames=512 device=hw:0"
     );
 }
 
@@ -66,9 +67,9 @@ fn long_fields_go_one_per_line() {
     let narrow = 30;
     assert_eq!(
         untimed(&line(&underrun(), false, narrow)),
-        "  WARN underrun\n\
-         \x20                  frames=512\n\
-         \x20                  device=hw:0"
+        "  WARN synth underrun\n\
+         \x20                        frames=512\n\
+         \x20                        device=hw:0"
     );
 }
 
@@ -94,15 +95,19 @@ fn a_span_close_reads_as_its_path_and_times() {
             tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
     })
     .remove(0);
-    let shown = line(&close, false, WIDE);
+    let shown = line(&synth(&close).unwrap(), false, WIDE);
     let rest = untimed(&shown);
-    let path = " DEBUG load > bake_instrument > bake_wave busy=";
+    let path = " DEBUG synth load > bake_instrument > bake_wave busy=";
     assert!(rest.starts_with(path), "{shown:?}");
     assert!(rest.contains(" idle="), "{shown:?}");
 }
 
 #[test]
-fn a_line_that_is_not_an_event_passes_through() {
-    assert_eq!(line("plain text", false, WIDTH), "plain text");
-    assert_eq!(line("[1, 2]", false, WIDTH), "[1, 2]");
+fn toml_is_one_event_table_per_entry() {
+    let table = toml(&underrun());
+    assert!(table.starts_with("[[event]]\n"), "{table}");
+    let parsed: ::toml::Table = ::toml::from_str(&table).unwrap();
+    let event = &parsed["event"][0];
+    assert_eq!(event["source"].as_str(), Some("synth"));
+    assert_eq!(event["fields"]["frames"].as_integer(), Some(512));
 }

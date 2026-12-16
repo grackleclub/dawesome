@@ -23,7 +23,7 @@ description = "report terminal capabilities and gating mode"
 run = "cargo run -- doctor"
 
 [tasks.log]
-description = "follow the log in colour; pair with a TUI in another pane"
+description = "synth's log interleaved with the OS audio log"
 run = "cargo run --quiet -- log"
 
 # play and tui run the audio callback in real time. Debug by default: the

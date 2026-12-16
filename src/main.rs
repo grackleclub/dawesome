@@ -128,8 +128,8 @@ enum Commands {
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove synth's config, data, state, and runtime folders:
-        /// SYNTH_HOME wherever it is, the log, and the live log.
+        /// also remove synth's config, data, and state folders:
+        /// SYNTH_HOME wherever it is, and the log.
         /// Asks first; declined, it asks whether to remove the binary alone
         #[arg(long)]
         purge: bool,
@@ -147,8 +147,42 @@ enum Commands {
     },
     /// Print the version, as --version does
     Version,
-    /// Follow the log in colour: live while synth runs, else from log.jsonl and the files it rotated to
-    Log,
+    /// Print synth's log interleaved with the OS audio log, oldest first
+    Log(LogArgs),
+}
+
+/// What `synth log` reads, and where it writes.
+#[derive(clap::Args)]
+struct LogArgs {
+    /// keep reading as the logs grow
+    #[arg(long)]
+    tail: bool,
+    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event
+    #[arg(long, value_name = "TIME", value_parser = time)]
+    since: Option<i64>,
+    /// end here; default: the log's last event, or none with --tail
+    #[arg(long, value_name = "TIME", value_parser = time)]
+    until: Option<i64>,
+    /// leave out PipeWire and pipewire-pulse (Linux)
+    #[arg(long)]
+    no_pipewire: bool,
+    /// leave out WirePlumber (Linux)
+    #[arg(long)]
+    no_wireplumber: bool,
+    /// leave out the kernel's sound lines (Linux)
+    #[arg(long)]
+    no_kernel: bool,
+    /// leave out CoreAudio (macOS)
+    #[arg(long)]
+    no_coreaudio: bool,
+    /// write to PATH instead of stdout
+    #[arg(long, value_name = "PATH")]
+    out: Option<PathBuf>,
+}
+
+fn time(text: &str) -> Result<i64, String> {
+    synth::log::read::parse_time(text)
+        .ok_or_else(|| "expected RFC 3339 with an offset, as 2026-12-15T10:00:00Z".to_string())
 }
 
 /// At most one channel; none means stable.
@@ -211,14 +245,8 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
 // never opens it for writing; the TUI draws over stderr, so it shows the
 // same on its log pane, through the queue returned, and on stderr only CLI
 // notices, none of which is raised while it draws.
-fn tracing_init(
-    args: &Args,
-) -> anyhow::Result<(
-    Option<synth::log::Listening>,
-    Option<synth::log::queue::Queue>,
-)> {
+fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
     use tracing_subscriber::filter::Targets;
-    use tracing_subscriber::fmt::writer::MakeWriterExt;
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::{EnvFilter, Layer};
@@ -235,12 +263,11 @@ fn tracing_init(
             .with_target(false)
             .with_filter(Targets::new().with_target(synth::log::CLI, tracing::Level::INFO))
     }
-    if matches!(command, Commands::Log) {
+    if matches!(command, Commands::Log(_)) {
         tracing_subscriber::registry().with(cli()).init();
-        return Ok((None, None));
+        return None;
     }
     let tui = matches!(command, Commands::Tui { .. });
-    let streams = matches!(command, Commands::Play { .. }) || tui;
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
@@ -271,12 +298,7 @@ fn tracing_init(
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let socket = synth::log::Socket::default();
-    let live = match file.is_some() && streams {
-        true => live_log(&socket),
-        false => Ok(None),
-    };
-    let file = file.map(|file| synth::log::layer(file.and(socket)).with_filter(recorded));
+    let file = file.map(|file| synth::log::layer(file).with_filter(recorded));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
@@ -300,13 +322,7 @@ fn tracing_init(
     if let Some(e) = unlogged {
         tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "nothing is logged");
     }
-    match live {
-        Ok(listening) => Ok((listening, queue)),
-        Err(e) => {
-            tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "no live log");
-            Ok((None, queue))
-        }
-    }
+    queue
 }
 
 /// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
@@ -334,53 +350,65 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
-/// Starts the live log at `$XDG_RUNTIME_DIR/synth/log.sock`, or says why
-/// there is none; the file is written either way. `None` on Windows.
-fn live_log(socket: &synth::log::Socket) -> anyhow::Result<Option<synth::log::Listening>> {
-    #[cfg(unix)]
-    {
-        let Some(path) = script::socket_path() else {
-            anyhow::bail!("no runtime directory: set XDG_RUNTIME_DIR, XDG_STATE_HOME, or HOME");
-        };
-        Ok(Some(synth::log::listen(&path, socket)?))
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = socket;
-        Ok(None)
-    }
-}
-
-/// Prints the log as `synth log` reads it, until stdout closes: JSON as
-/// the file holds it, one event a line, or TOML, one `[[event]]` table
-/// each.
-fn follow_log(format: Format) -> anyhow::Result<()> {
+/// Prints the log as `synth log` reads it, to `args.out` or stdout, until
+/// that closes: JSON one entry a line, or TOML one `[[event]]` table each.
+fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
     let file = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
-    let socket = script::socket_path();
-    // escape codes only for a terminal; crossterm also drops them for
-    // NO_COLOR
-    let color = std::io::stdout().is_terminal();
-    let width = view::log::width();
-    let mut out = std::io::stdout().lock();
-    let followed = synth::log::follow(socket.as_deref(), &file, |event| match format {
-        Format::Pretty => writeln!(out, "{}", view::log::line(event, color, width)),
-        Format::Json => writeln!(out, "{event}"),
-        Format::Toml => write!(out, "{}", view::log::toml(event)),
-    });
-    match followed {
+    let options = synth::log::read::Options {
+        tail: args.tail,
+        since: args.since,
+        until: args.until,
+        skip: synth::log::read::Skip {
+            pipewire: args.no_pipewire,
+            wireplumber: args.no_wireplumber,
+            kernel: args.no_kernel,
+            coreaudio: args.no_coreaudio,
+        },
+    };
+    let (mut out, color, width): (Box<dyn Write>, bool, usize) = match &args.out {
+        Some(path) => {
+            let made = std::fs::File::create(path)
+                .with_context(|| format!("create {}", path.display()))?;
+            (
+                Box::new(std::io::BufWriter::new(made)),
+                false,
+                view::log::WIDTH,
+            )
+        }
+        // escape codes only for a terminal; crossterm also drops them for
+        // NO_COLOR
+        None => (
+            Box::new(std::io::stdout().lock()),
+            std::io::stdout().is_terminal(),
+            view::log::width(),
+        ),
+    };
+    let read = synth::log::read::read(&file, &options, |entry| {
+        match format {
+            Format::Pretty => writeln!(out, "{}", view::log::line(entry, color, width))?,
+            Format::Json => writeln!(out, "{}", serde_json::to_string(entry)?)?,
+            Format::Toml => write!(out, "{}", view::log::toml(entry))?,
+        }
+        match args.tail {
+            true => out.flush(),
+            false => Ok(()),
+        }
+    })
+    .and_then(|()| out.flush());
+    match read {
         // `synth log | head` ends here
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => Ok(()),
-        other => other.with_context(|| format!("follow {}", file.display())),
+        other => other.with_context(|| format!("read {}", file.display())),
     }
 }
 
 fn run() -> anyhow::Result<ExitCode> {
     let args = Args::parse();
     let format = args.format.format();
-    let (_live_log, queue) = tracing_init(&args)?;
+    let queue = tracing_init(&args);
     match args.command {
         Commands::Doctor => {
             let environment = report::Environment::now(gating());
@@ -477,7 +505,7 @@ fn run() -> anyhow::Result<ExitCode> {
             };
             format::print(&version, format)?;
         }
-        Commands::Log => follow_log(format)?,
+        Commands::Log(log) => read_log(&log, format)?,
     }
     Ok(ExitCode::SUCCESS)
 }

@@ -121,7 +121,7 @@ fn uninstall_purge() {
     let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
     let exe = bin.join(&file);
     let base = |name: &str| home.join(name);
-    let folders: Vec<_> = ["config", "data", "state", "runtime"]
+    let folders: Vec<_> = ["data", "state", "config"]
         .iter()
         .map(|name| base(name).join("synth"))
         .collect();
@@ -144,7 +144,6 @@ fn uninstall_purge() {
                 .env(synth::env::XDG_CONFIG_HOME, base("config"))
                 .env(synth::env::XDG_DATA_HOME, base("data"))
                 .env(synth::env::XDG_STATE_HOME, base("state"))
-                .env(synth::env::XDG_RUNTIME_DIR, base("runtime"))
                 .env(synth::env::SYNTH_HOME, &moved)
                 .env(synth::env::SHELL, "/bin/zsh"),
         );
@@ -157,7 +156,7 @@ fn uninstall_purge() {
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    for folder in &folders[..3] {
+    for folder in &folders[..2] {
         std::fs::create_dir_all(folder.join("custom")).unwrap();
         std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
     }
@@ -169,12 +168,12 @@ fn uninstall_purge() {
     let kept: serde_json::Value = serde_json::from_str(&kept).expect(&kept);
     assert_eq!(kept["binary"], serde_json::Value::Null);
     assert!(exe.exists(), "no terminal keeps the binary");
-    assert!(folders[..3].iter().all(|folder| folder.exists()));
+    assert!(folders[..2].iter().all(|folder| folder.exists()));
     assert!(moved.exists());
 
     let purged = run(&["uninstall", "--purge", "--yes"]);
     assert!(!exe.exists());
-    for folder in folders[..3].iter().chain([&moved]) {
+    for folder in folders[..2].iter().chain([&moved]) {
         assert!(!folder.exists());
         assert!(
             purged.contains(&format!("removed {}\n", folder.display())),
@@ -182,7 +181,7 @@ fn uninstall_purge() {
         );
     }
     assert!(
-        !purged.contains(&folders[3].display().to_string()),
+        !purged.contains(&folders[2].display().to_string()),
         "missing is silent: {purged}"
     );
 
@@ -219,7 +218,6 @@ fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String,
         .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
         .env(synth::env::XDG_DATA_HOME, home.join("data"))
         .env(synth::env::XDG_STATE_HOME, home.join("state"))
-        .env(synth::env::XDG_RUNTIME_DIR, home.join("runtime"))
         .env(synth::env::VISUAL, "true")
         .env_remove(synth::env::RUST_LOG)
         .output()
@@ -338,6 +336,59 @@ fn format_flags() {
     );
     assert!(ok, "{err}");
     out.parse::<toml::Table>().expect(&out);
+    std::fs::remove_dir_all(&home).unwrap();
+}
+
+/// `log --out` writes the log, oldest first and without colour, to the
+/// file, and nothing to stdout; `--json` there is one entry a line.
+#[test]
+fn log_writes_to_out() {
+    let home = scratch("log-out");
+    let state = home.join("state").join("synth");
+    std::fs::create_dir_all(&state).unwrap();
+    let event = |time: &str, message: &str| {
+        format!(
+            r#"{{"timestamp":"{time}","level":"WARN","fields":{{"message":"{message}","frames":64}}}}"#
+        )
+    };
+    let lines = [
+        event("2026-12-15T10:00:01Z", "second"),
+        event("2026-12-15T10:00:00Z", "first"),
+    ];
+    std::fs::write(state.join("log.jsonl"), lines.join("\n") + "\n").unwrap();
+    let out = home.join("bug.log");
+    let path = out.to_str().unwrap();
+    let only = [
+        "log",
+        "--no-pipewire",
+        "--no-wireplumber",
+        "--no-kernel",
+        "--no-coreaudio",
+        "--out",
+        path,
+    ];
+
+    let (ok, stdout, err) = synth_in(&home, None, &only);
+    assert!(ok, "{err}");
+    assert_eq!(stdout, "");
+    let text = std::fs::read_to_string(&out).unwrap();
+    assert_eq!(
+        text,
+        "10:00:00.000  WARN synth first frames=64\n\
+         10:00:01.000  WARN synth second frames=64\n"
+    );
+
+    let (ok, _, err) = synth_in(&home, None, &[&only[..], &["--json"]].concat());
+    assert!(ok, "{err}");
+    let text = std::fs::read_to_string(&out).unwrap();
+    let entries: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).expect(line))
+        .collect();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["time"], "2026-12-15T10:00:00.000000Z");
+    assert_eq!(entries[0]["source"], "synth");
+    assert_eq!(entries[1]["message"], "second");
     std::fs::remove_dir_all(&home).unwrap();
 }
 
@@ -531,7 +582,6 @@ fn the_editor_starts_in_synth_home() {
             .env("HOME", &home)
             .env("XDG_DATA_HOME", home.join("data"))
             .env("XDG_STATE_HOME", home.join("state"))
-            .env("XDG_RUNTIME_DIR", home.join("runtime"))
             .env("VISUAL", &editor)
             .env("SEEN", &out)
             .env_remove("SYNTH_HOME")
