@@ -6,7 +6,9 @@ use std::fmt;
 use std::io;
 use std::time::Instant;
 
-use tracing::warn;
+use tracing::{error, warn};
+
+use crate::spec::StreamName;
 
 /// One fault, copied out of the thread it happened on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,8 +16,21 @@ use tracing::warn;
 pub enum Fault {
     /// the driver reported an error on the output.audio stream
     OutputAudio(StreamKind),
-    /// an output.audio callback ran past its deadline
-    Overrun { used_us: u32, budget_us: u32 },
+    /// the driver reported an underrun, with what the counters said then
+    Underrun {
+        stream: StreamName,
+        /// frames in that stream's most recent callback
+        buffer: u32,
+        /// underruns since that stream's last clean callback, this one included
+        streak: u32,
+        last_callback_us: u32,
+    },
+    /// a callback ran past its deadline
+    Overrun {
+        stream: StreamName,
+        used_us: u32,
+        budget_us: u32,
+    },
     /// a live event found its ring full and was not played
     Dropped,
     /// output.audio frames found its tee full
@@ -23,6 +38,8 @@ pub enum Fault {
     /// the driver reported an error on the input.audio stream, or could
     /// not open it, which leaves the session without one
     InputAudio(StreamKind),
+    /// timing records found their ring full
+    TimingDropped { records: u64 },
     /// input.audio frames found its tee full
     InputAudioTeeDropped { frames: u64 },
     /// reading input.keyboard failed, which ends the session
@@ -47,13 +64,17 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
             Self::OutputAudio(kind) => write!(f, "output.audio: {kind}"),
-            Self::Overrun { used_us, budget_us } => {
-                write!(f, "overrun {used_us} of {budget_us} µs")
-            }
+            Self::Underrun { stream, .. } => write!(f, "{} underrun", stream.name()),
+            Self::Overrun {
+                stream,
+                used_us,
+                budget_us,
+            } => write!(f, "{} overrun {used_us} of {budget_us} µs", stream.name()),
             Self::Dropped => f.write_str("event dropped, queue full"),
             Self::OutputAudioTeeDropped { frames } => {
                 write!(f, "output.audio tee dropped {frames} frames")
             }
+            Self::TimingDropped { records } => write!(f, "timing dropped {records} records"),
             Self::InputAudio(kind) => write!(f, "input.audio: {kind}"),
             Self::InputAudioTeeDropped { frames } => {
                 write!(f, "input.audio tee dropped {frames} frames")
@@ -76,6 +97,54 @@ impl fmt::Display for StreamKind {
             Self::Other => "stream error",
         })
     }
+}
+
+/// Every fault logs, unthrottled. An error is something heard, or our own
+/// callback over its budget: an underrun, an overrun, a lost event, or
+/// lost input that may feed the output.
+/// Counts and times are fields, never in the message.
+fn log(fault: Fault) {
+    match fault {
+        Fault::Underrun {
+            stream,
+            buffer,
+            streak,
+            last_callback_us,
+        } => error!(
+            stream = stream.name(),
+            buffer,
+            streak,
+            last_callback_ms = us_ms(last_callback_us),
+            "{} underrun",
+            stream.name(),
+        ),
+        Fault::Overrun {
+            stream,
+            used_us,
+            budget_us,
+        } => error!(
+            stream = stream.name(),
+            actual_ms = us_ms(used_us),
+            budget_ms = us_ms(budget_us),
+            "{} overrun",
+            stream.name(),
+        ),
+        Fault::Dropped => error!("event dropped, queue full"),
+        Fault::InputAudioTeeDropped { frames } => error!(frames, "input.audio tee dropped"),
+        Fault::OutputAudioTeeDropped { frames } => warn!(frames, "output.audio tee dropped"),
+        Fault::TimingDropped { records } => warn!(records, "timing dropped"),
+        _ => warn!("{fault}"),
+    }
+}
+
+/// µs as ms, which a log field carries to three decimals.
+pub(crate) fn us_ms(us: u32) -> f64 {
+    f64::from(us) / 1000.0
+}
+
+/// A duration as ms, to the µs.
+pub(crate) fn ms(duration: std::time::Duration) -> f64 {
+    duration.as_micros() as f64 / 1000.0
 }
 
 /// A fault and when it was pushed, so faults from different rings can be
@@ -144,7 +213,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            warn!("{}", stamped.fault);
+            log(stamped.fault);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

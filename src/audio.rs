@@ -7,15 +7,17 @@
 //! [`crate::input::audio`].
 
 pub(crate) mod device;
-mod fault;
+pub(crate) mod fault;
 mod fx;
 pub(crate) mod render;
 pub(crate) mod timing;
+pub(crate) mod watchdog;
 
 pub use device::{Error, Snapshot, Stats, Stream};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
 pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};
+pub use watchdog::{Reopen, Running};
 
 /// The callback's render step, for `benches/` only: a bench links the
 /// crate from outside, so it sees only what is public.

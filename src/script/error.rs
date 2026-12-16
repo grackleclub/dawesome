@@ -282,6 +282,21 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
+    #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
+    BufferSize { size: u32, max: u32 },
+
+    #[error(
+        "settings.lua: buffer.fallback({at}) is {got}; each size must be a whole number above the last"
+    )]
+    BufferFallback { at: u32, got: String },
+
+    #[error("settings.lua: buffer.fallback({at}) failed")]
+    BufferFallbackRun {
+        at: u32,
+        #[source]
+        source: mlua::Error,
+    },
+
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 

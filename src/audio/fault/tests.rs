@@ -10,10 +10,11 @@ fn each_fault_reads_as_text() {
         ),
         (
             Fault::Overrun {
+                stream: StreamName::OutputAudio,
                 used_us: 1200,
                 budget_us: 1000,
             },
-            "overrun 1200 of 1000 µs",
+            "output.audio overrun 1200 of 1000 µs",
         ),
         (Fault::Dropped, "event dropped, queue full"),
         (
@@ -100,4 +101,85 @@ fn a_fault_is_plain_data() {
     fn copy<T: Copy + Send>() {}
     copy::<Fault>();
     copy::<Stamped>();
+}
+
+/// What draining `faults` logs.
+fn logged(faults: &[Fault]) -> Vec<crate::log::queue::Event> {
+    use tracing_subscriber::layer::SubscriberExt;
+    let (layer, mut events) = crate::log::queue::queue(16);
+    let mut drained = Faults::new(16);
+    let mut tx = drained.ring();
+    for &fault in faults {
+        tx.push(fault);
+    }
+    let subscriber = tracing_subscriber::registry().with(layer);
+    tracing::subscriber::with_default(subscriber, || drained.drain());
+    events.drain().collect()
+}
+
+#[test]
+fn an_underrun_is_an_error_with_what_synth_knew() {
+    let events = logged(&[Fault::Underrun {
+        stream: StreamName::OutputAudio,
+        buffer: 64,
+        streak: 3,
+        last_callback_us: 3126,
+    }]);
+    assert_eq!(events.len(), 1);
+    let event = &events[0];
+    assert_eq!(event.severity, crate::spec::Severity::Error);
+    assert_eq!(event.message, "output.audio underrun");
+    let field = |key: &str| {
+        event
+            .fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.trim_matches('"').to_string())
+    };
+    assert_eq!(field("stream").as_deref(), Some("output.audio"));
+    assert_eq!(field("buffer").as_deref(), Some("64"));
+    assert_eq!(field("streak").as_deref(), Some("3"));
+    assert_eq!(field("last_callback_ms").as_deref(), Some("3.126"));
+}
+
+#[test]
+fn each_fault_logs_at_its_level() {
+    use crate::spec::Severity::{Error, Warn};
+    let cases = [
+        (Fault::Dropped, Error),
+        (Fault::InputAudioTeeDropped { frames: 2 }, Error),
+        (Fault::OutputAudioTeeDropped { frames: 3 }, Warn),
+        (Fault::TimingDropped { records: 4 }, Warn),
+        (
+            Fault::Overrun {
+                stream: StreamName::OutputAudio,
+                used_us: 3126,
+                budget_us: 1333,
+            },
+            Error,
+        ),
+        (
+            Fault::Overrun {
+                stream: StreamName::InputAudio,
+                used_us: 900,
+                budget_us: 666,
+            },
+            Error,
+        ),
+    ];
+    for (fault, severity) in cases {
+        let events = logged(&[fault]);
+        assert_eq!(events.len(), 1, "{fault:?}");
+        assert_eq!(events[0].severity, severity, "{fault:?}");
+    }
+}
+
+#[test]
+fn timing_dropped_names_its_count() {
+    let events = logged(&[Fault::TimingDropped { records: 4 }]);
+    assert_eq!(events[0].message, "timing dropped");
+    assert!(events[0]
+        .fields
+        .iter()
+        .any(|(key, value)| key == "records" && value == "4"));
 }

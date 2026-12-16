@@ -110,7 +110,8 @@ fn a_config_runs_in_the_sandbox() {
 #[test]
 fn the_defaults_are_the_built_in_file() {
     let config = resolve(None).unwrap();
-    assert_eq!(config.buffer_frames, None);
+    assert_eq!(config.buffer.size, None);
+    assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.queue, 256);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
@@ -284,7 +285,7 @@ fn an_empty_file_rebuilds_as_the_template() {
 fn a_rebuilt_file_loads_as_the_user_file_did() {
     for source in [
         "return { queue = 512 }",
-        "return { version = '0.0.1', buffer_frames = 128 }",
+        "return { version = '0.0.1', buffer = { size = 128 } }",
         "return { tui = { meter_floor = -90, poll = 8.5 } }",
         "return { tui = { meter_latency = { render = { warn = 6 }, ceil = 50 } } }",
         "return { tui = { meter_fps = { danger = 12 } } }",
@@ -326,7 +327,7 @@ fn a_rebuilt_file_writes_values_in_place() {
         "{rebuilt}"
     );
     assert!(
-        rebuilt.contains("\t-- buffer_frames = 0, -- audio callback frames"),
+        rebuilt.contains("\t\t-- size = 0, -- frames per callback"),
         "{rebuilt}"
     );
     assert!(
@@ -384,7 +385,7 @@ fn a_file_changes_only_what_it_sets() {
     // the rest of `tui` is merged, not replaced
     assert_eq!(config.tui.poll, defaults.tui.poll);
     assert_eq!(config.tui.meter_hold, defaults.tui.meter_hold);
-    assert_eq!(config.buffer_frames, defaults.buffer_frames);
+    assert_eq!(config.buffer, defaults.buffer);
 }
 
 #[test]
@@ -401,20 +402,71 @@ fn a_nested_budget_changes_only_what_it_sets() {
 
 #[test]
 fn zero_leaves_the_buffer_to_the_platform() {
+    let config = user("return { buffer = { size = 0 } }").unwrap();
+    assert_eq!(config.buffer.size, None);
+    // the platform's size steps from whatever it turns out to be
+    assert_eq!(config.buffer.ladder(256), [256, 512, 1024]);
+}
+
+#[test]
+fn the_buffer_size_is_read() {
     assert_eq!(
-        user("return { buffer_frames = 0 }").unwrap().buffer_frames,
-        None
+        user("return { buffer = { size = 128 } }")
+            .unwrap()
+            .buffer
+            .size,
+        Some(128)
     );
 }
 
 #[test]
-fn buffer_frames_is_read() {
-    assert_eq!(
-        user("return { buffer_frames = 128 }")
-            .unwrap()
-            .buffer_frames,
-        Some(128)
-    );
+fn the_ladder_doubles_from_the_size_up_to_max() {
+    let config = user("return { buffer = { size = 48 } }").unwrap();
+    assert_eq!(config.buffer.ladder(48), [48, 96, 192, 384, 768]);
+    let config = user("return { buffer = { size = 64, max = 512 } }").unwrap();
+    assert_eq!(config.buffer.ladder(64), [64, 128, 256, 512]);
+}
+
+#[test]
+fn a_custom_fallback_builds_its_own_ladder() {
+    let config = user(
+        "return { buffer = { size = 32, max = 200, fallback = function(n) return n + 48 end } }",
+    )
+    .unwrap();
+    assert_eq!(config.buffer.ladder(32), [32, 80, 128, 176]);
+}
+
+#[test]
+fn a_bad_fallback_fails_the_load_naming_it() {
+    for (source, expected) in [
+        (
+            "return { buffer = { size = 48, fallback = function(n) return n end } }",
+            "buffer.fallback(1) is 1",
+        ),
+        (
+            "return { buffer = { size = 48, fallback = function(n) return n + 0.5 end } }",
+            "buffer.fallback(1) is 1.5",
+        ),
+        (
+            "return { buffer = { size = 48, fallback = function(n) return 'more' end } }",
+            "buffer.fallback(1) is",
+        ),
+        (
+            "return { buffer = { size = 48, fallback = function(n) error('no') end } }",
+            "buffer.fallback(1) failed",
+        ),
+        (
+            "return { buffer = { size = 2048 } }",
+            "buffer.size is 2048; must be at most buffer.max, 1024",
+        ),
+        (
+            "return { buffer = { fallback = 2 } }",
+            "fallback must be a function",
+        ),
+    ] {
+        let error = chain(user(source).expect_err(source));
+        assert!(error.contains(expected), "{source}: {error}");
+    }
 }
 
 /// The home folder with `SYNTH_HOME` at `synth_home`, an absolute one
@@ -516,18 +568,18 @@ fn a_relative_synth_home_is_named() {
 #[test]
 fn a_bad_value_is_named() {
     for (source, expected) in [
-        ("return { buffer_frames = -1 }", "buffer_frames is -1"),
+        ("return { buffer = { size = -1 } }", "buffer.size is -1"),
         (
-            "return { buffer_frames = 2.5 }",
-            "buffer_frames must be a whole number",
+            "return { buffer = { size = 2.5 } }",
+            "size must be a whole number",
         ),
         (
-            "return { buffer_frames = '256' }",
-            "buffer_frames must be a whole number",
+            "return { buffer = { size = '256' } }",
+            "size must be a whole number",
         ),
         (
-            "return { bufer_frames = 256 }",
-            "unknown field `bufer_frames`",
+            "return { buffer_frames = 256 }",
+            "unknown field `buffer_frames`",
         ),
         ("return { queue = 8 }", "queue is 8; must be at least 16"),
         ("return { editor = 5 }", "editor must be a string"),
@@ -1025,4 +1077,41 @@ fn folders_include_synth_home_outside_them() {
     // purging these would take the home folder with them
     assert_eq!(folders_in(&moved("/h")), bases.map(abs));
     assert_eq!(folders_in(&moved("/")), bases.map(abs));
+}
+
+#[test]
+fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
+    use tracing_subscriber::layer::SubscriberExt;
+    let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
+                  output = { audio = { watchdog = { retry_min = 200 } } } }";
+    let (layer, mut events) = crate::log::queue::queue(16);
+    let subscriber = tracing_subscriber::registry().with(layer);
+    let rebuilt =
+        tracing::subscriber::with_default(subscriber, || rebuild(source, "test")).unwrap();
+    assert!(rebuilt.contains("\tqueue = 512,"), "{rebuilt}");
+    assert!(!rebuilt.contains("buffer_frames"), "{rebuilt}");
+    assert!(!rebuilt.contains("retry_min"), "{rebuilt}");
+    let warned: Vec<_> = events.drain().collect();
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    assert_eq!(warned[0].severity, crate::spec::Severity::Warn);
+    assert_eq!(
+        warned[0].message,
+        "test: dropped options this version no longer has"
+    );
+    let paths = &warned[0]
+        .fields
+        .iter()
+        .find(|(key, _)| key == "paths")
+        .unwrap()
+        .1;
+    assert_eq!(
+        paths,
+        r#"["buffer_frames", "output.audio.watchdog.retry_min"]"#
+    );
+}
+
+#[test]
+fn loading_an_old_file_with_an_unknown_option_still_fails() {
+    let error = chain(user("return { version = '0.0.1', buffer_frames = 64 }").unwrap_err());
+    assert!(error.contains("unknown field `buffer_frames`"), "{error}");
 }

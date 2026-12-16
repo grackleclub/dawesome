@@ -427,7 +427,10 @@ fn drive(
             floor_db: config.meter_floor_db,
             latency: &latency,
             fps,
-            requested: timing.requested,
+            requested: match snap.asked_frames {
+                0 => timing.requested,
+                asked => Some(asked),
+            },
             config,
             notice: still.notice,
             midi: &still.midi,
@@ -603,11 +606,13 @@ fn fps_style(fps: usize, config: &TuiConfig) -> Style {
 /// The status counter a fault is counted in.
 fn counter(fault: Fault) -> &'static str {
     match fault {
-        Fault::OutputAudio(_) | Fault::InputAudio(_) => "errors",
+        Fault::OutputAudio(_) | Fault::InputAudio(_) | Fault::Underrun { .. } => "errors",
         Fault::Overrun { .. } => "overruns",
         Fault::Dropped => "dropped",
         Fault::OutputAudioTeeDropped { .. } | Fault::InputAudioTeeDropped { .. } => "tee dropped",
         Fault::InputKeyboard(_) => "input errors",
+        // no counter of its own on the status line
+        Fault::TimingDropped { .. } => "timing dropped",
     }
 }
 
@@ -641,7 +646,8 @@ fn status(
     };
     Line::from(vec![
         count("errors", snap.errors, Color::Red),
-        count("overruns", snap.overruns, Color::Red),
+        count("stalls", snap.stalls, Color::Red),
+        count("overruns", snap.overruns + snap.input_overruns, Color::Red),
         count("dropped", snap.dropped, Color::Yellow),
         count(
             "tee dropped",
