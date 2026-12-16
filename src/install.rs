@@ -7,7 +7,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The binary's name, without the platform's executable suffix.
 pub(crate) const BIN: &str = "synth";
@@ -343,7 +343,7 @@ fn without(text: &str, line: &str) -> Option<String> {
 }
 
 /// What `install` did, as `synth install` prints it.
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct InstallReport {
     /// the installed binary
     pub path: PathBuf,
@@ -484,7 +484,7 @@ pub fn install() -> Result<Installed, Error> {
 }
 
 /// What `uninstall` removed, as `synth uninstall` prints it.
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UninstallReport {
     /// `None` when nothing was removed
     pub binary: Option<PathBuf>,
@@ -496,7 +496,7 @@ pub struct UninstallReport {
 }
 
 /// The install folder taken off PATH, and where.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Unpath {
     pub dir: PathBuf,
     pub profile: String,

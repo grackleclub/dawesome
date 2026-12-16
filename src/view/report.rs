@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::input::keyboard::Gating;
 use crate::spec::{Config, Device, Diagnostic, Scene, Severity};
@@ -14,9 +14,9 @@ use super::table;
 
 /// `synth version`: the release, which also versions every other
 /// command's fields.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
-    pub version: &'static str,
+    pub version: String,
 }
 
 impl Pretty for Version {
@@ -26,7 +26,7 @@ impl Pretty for Version {
 }
 
 /// The terminal synth runs in, and how it gates keyboard notes.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Environment {
     pub terminal: String,
     pub tmux: bool,
@@ -34,7 +34,7 @@ pub struct Environment {
     pub gating: GatingName,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GatingName {
     Held,
@@ -99,7 +99,7 @@ impl Pretty for Environment {
 
 /// `synth doctor`: environment, MIDI ports, settings, and missing stock
 /// files
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Doctor {
     pub environment: Environment,
     pub midi: Midi,
@@ -108,7 +108,7 @@ pub struct Doctor {
 }
 
 /// A stock file the home folder lacks: deleted, or new since it was made.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct MissingStock {
     pub path: String,
     /// the command that writes it back
@@ -146,13 +146,13 @@ impl Pretty for Doctor {
 }
 
 /// Every MIDI port the system lists, or why it could not list them.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Midi {
     pub error: Option<String>,
     pub ports: Vec<MidiPort>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct MidiPort {
     pub name: String,
     pub pass_through: bool,
@@ -216,7 +216,7 @@ pub const OUTDATED: &str = "settings.lua is old; `synth edit settings` adds newe
 
 /// Where `settings.lua` is looked for, and the settings in effect, by the
 /// names `settings.lua` gives them; times are in ms.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct ConfigReport {
     /// `None` when there is no folder to look in
     pub file: Option<PathBuf>,
@@ -235,18 +235,18 @@ pub struct ConfigReport {
     pub log: LogReport,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct InputReport {
     pub audio: InputAudioReport,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct InputAudioReport {
     /// 0 is the loudest
     pub channel: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct TuiReport {
     pub poll: f64,
     pub meter_hold: f64,
@@ -257,7 +257,7 @@ pub struct TuiReport {
     pub faults: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct LatencyReport {
     pub window: f64,
     pub records: usize,
@@ -271,13 +271,13 @@ pub struct LatencyReport {
 }
 
 /// Where a reading turns yellow, then red.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Limits {
     pub warn: f32,
     pub danger: f32,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct LogReport {
     /// the least severe event recorded
     pub level: Severity,
@@ -420,7 +420,7 @@ impl Pretty for ConfigReport {
 
 /// What `edit` did to the `.luarc.json` at `path` so the
 /// language server loads synth's definitions.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Luarc {
     /// it already does
@@ -450,7 +450,7 @@ impl Pretty for Luarc {
 }
 
 /// `synth edit`: what it changed in the home folder at `path`.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Custom {
     pub path: PathBuf,
     /// each file written or left behind, by its path in the folder
@@ -464,14 +464,14 @@ pub struct Custom {
 }
 
 /// One file in the home folder and what `synth edit` did to it.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FileChange {
     /// relative to the home folder, `/`-separated
     pub path: String,
     pub action: FileAction,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FileAction {
     /// a new file
@@ -547,7 +547,7 @@ impl Pretty for Custom {
 }
 
 /// `synth edit --path`: the home folder, or the file named.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditPath {
     pub path: PathBuf,
 }
@@ -560,7 +560,7 @@ impl Pretty for EditPath {
 
 /// `synth check`: everything known about a baked scene. Computes nothing:
 /// every figure is already a field on [`Scene`] or its reports.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Check {
     pub path: PathBuf,
     /// Hz the scene was baked at
@@ -577,11 +577,15 @@ pub struct Check {
     /// nothing at `warn` or above
     pub ok: bool,
     /// the least severe diagnostic the human format shows
-    #[serde(skip)]
+    #[serde(skip, default = "info")]
     pub least: Severity,
 }
 
-#[derive(Serialize)]
+fn info() -> Severity {
+    Severity::Info
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct SequenceReport {
     pub division: f32,
     pub step_ms: f32,
@@ -590,7 +594,7 @@ pub struct SequenceReport {
     pub steps: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct InstrumentReport {
     pub name: String,
     pub frames: usize,
@@ -602,7 +606,7 @@ pub struct InstrumentReport {
     pub diagnostics: Vec<DiagnosticReport>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnvelopeReport {
     pub attack_samples: usize,
     pub decay_samples: usize,
@@ -610,19 +614,19 @@ pub struct EnvelopeReport {
     pub release_samples: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FilterReport {
-    pub kind: &'static str,
+    pub kind: String,
     pub cutoff: f64,
     pub resonance: Option<f64>,
     pub gain: Option<f64>,
     pub diagnostics: Vec<DiagnosticReport>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct DiagnosticReport {
     pub severity: Severity,
-    pub kind: &'static str,
+    pub kind: String,
     pub message: String,
     /// `file:line` of the constructor that built the value it is about
     pub at: Option<String>,
@@ -634,7 +638,7 @@ impl From<&Diagnostic> for DiagnosticReport {
     fn from(diagnostic: &Diagnostic) -> Self {
         Self {
             severity: diagnostic.severity(),
-            kind: diagnostic.kind.category().label(),
+            kind: diagnostic.kind.category().label().to_string(),
             message: diagnostic.kind.to_string(),
             at: diagnostic.at.clone(),
             fields: diagnostic.fields.iter().cloned().collect(),
@@ -657,7 +661,7 @@ impl std::fmt::Display for DiagnosticReport {
 
 /// One table a constructor built: where it sits, which constructor, and
 /// the `file:line` that called it.
-#[derive(Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct NodeReport {
     pub path: String,
     pub kind: String,
@@ -707,7 +711,7 @@ impl Check {
                 })
                 .collect(),
             filter: scene.filter_report.as_ref().map(|report| FilterReport {
-                kind: report.kind,
+                kind: report.kind.to_string(),
                 cutoff: report.cutoff,
                 resonance: report.resonance,
                 gain: report.gain,

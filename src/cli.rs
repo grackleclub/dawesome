@@ -72,7 +72,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         }
         Commands::Version => format::print(
             &report::Version {
-                version: release::VERSION,
+                version: release::VERSION.to_string(),
             },
             format,
         )?,

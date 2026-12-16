@@ -16,7 +16,9 @@ fn formats<T: Serialize + Pretty>(result: &T) -> (String, serde_json::Value, tom
 
 #[test]
 fn version_names_the_release() {
-    let (pretty, json, toml) = formats(&Version { version: "1.2.3" });
+    let (pretty, json, toml) = formats(&Version {
+        version: "1.2.3".to_string(),
+    });
     assert_eq!(pretty, "synth 1.2.3\n");
     assert_eq!(json, serde_json::json!({"version": "1.2.3"}));
     assert_eq!(toml["version"].as_str(), Some("1.2.3"));
