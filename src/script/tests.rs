@@ -2,37 +2,36 @@ use crate::spec::{Instrument, Key};
 
 use super::bake::{inspect, rising_zero};
 use super::*;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-/// A folder under the system temp dir, removed on drop so a panicking test
-/// cleans up too.
-pub(crate) struct TempDir(PathBuf);
+/// A scratch folder, removed on drop so a panicking test cleans up too.
+pub(crate) struct TempDir(tempfile::TempDir);
 
 impl TempDir {
     pub(crate) fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("synth-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(scratch(name))
     }
+}
+
+/// Named `synth-{name}-*` so leftovers from a killed run stay recognisable.
+pub(crate) fn scratch(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("synth-{name}-"))
+        .tempdir()
+        .unwrap()
 }
 
 impl std::ops::Deref for TempDir {
     type Target = Path;
 
     fn deref(&self) -> &Path {
-        &self.0
+        self.0.path()
     }
 }
 
 impl AsRef<Path> for TempDir {
     fn as_ref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path()
     }
 }
 

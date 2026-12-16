@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::tests::TempDir;
 
 #[test]
 fn a_span_covers_one_line_without_its_ending() {
@@ -11,8 +12,7 @@ fn a_span_covers_one_line_without_its_ending() {
 
 #[test]
 fn a_warning_is_drawn_under_the_line_it_names() {
-    let dir = std::env::temp_dir().join(format!("synth-snippet-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("warning");
     let file = dir.join("scene.lua");
     std::fs::write(&file, "local a = 1\nlocal pad = synth.instrument({})\n").unwrap();
     let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
@@ -35,8 +35,7 @@ fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
 
 #[test]
 fn a_logged_warning_shows_its_fields_where_it_was_logged() {
-    let dir = std::env::temp_dir().join(format!("synth-snippet-log-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("log");
     let file = dir.join("scene.lua");
     std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
     let kind = spec::DiagnosticKind::Log(Severity::Warn);
@@ -50,8 +49,7 @@ fn a_logged_warning_shows_its_fields_where_it_was_logged() {
 
 #[test]
 fn an_error_draws_each_file_it_names() {
-    let dir = std::env::temp_dir().join(format!("synth-snippet-files-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("files");
     std::fs::write(
         dir.join("lead.lua"),
         // not a tail call, which would drop this file's frame
@@ -81,10 +79,8 @@ fn an_error_draws_each_file_it_names() {
 }
 
 /// A scratch folder outside the working one, so files show relative to it.
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-snippet-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("snippet-{name}"))
 }
 
 #[test]
@@ -132,7 +128,8 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
 
 #[test]
 fn a_file_deep_in_the_home_folder_gets_its_snippet() {
-    let custom = scratch("deep").join("a-home-folder-whose-path-runs-well-past-sixty-bytes/home");
+    let deep = scratch("deep");
+    let custom = deep.join("a-home-folder-whose-path-runs-well-past-sixty-bytes/home");
     let patterns = custom.join("patterns");
     std::fs::create_dir_all(&patterns).unwrap();
     assert!(patterns.display().to_string().len() > 60);
@@ -141,7 +138,8 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
         "local x = 1\nerror(\"broken pattern\")\n",
     )
     .unwrap();
-    let scene = scratch("deep-scene").join("scene.lua");
+    let beside = scratch("deep-scene");
+    let scene = beside.join("scene.lua");
     std::fs::write(
         &scene,
         "local broken = synth.pattern.broken\nreturn synth.scene({})\n",
