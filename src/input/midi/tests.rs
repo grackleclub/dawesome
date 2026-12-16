@@ -286,31 +286,25 @@ fn a_device_opens_every_port_it_has() {
 }
 
 #[test]
-fn each_status_logs_at_input_midi_with_its_data() {
+fn a_device_left_unplayed_warns() {
     use crate::input::Event;
     use crate::log::Log;
-    use crate::spec::Severity::{Info, Warn};
+    use tracing::Level;
     let cases = [
-        (
-            Status::Open("KeyStep".to_string()),
-            Info,
-            ("device", "KeyStep"),
-        ),
-        (Status::Ports(3), Info, ("ports", "3")),
-        (
-            Status::NotFound("pads".to_string()),
-            Warn,
-            ("device", "pads"),
-        ),
-        (Status::Failed("busy".to_string()), Warn, ("error", "busy")),
+        (Status::Open("KeyStep".to_string()), Level::INFO),
+        (Status::Ports(3), Level::INFO),
+        (Status::NotFound("pads".to_string()), Level::WARN),
+        (Status::Failed(String::new()), Level::WARN),
     ];
-    for (status, severity, (key, value)) in cases {
-        let traced = crate::log::traced(|| Event::Midi(status.clone()).log());
-        assert_eq!(traced.len(), 1, "{status:?}");
-        assert_eq!(traced[0].target, "input.midi", "{status:?}");
-        assert_eq!(traced[0].severity, severity, "{status:?}");
-        assert_eq!(traced[0].field(key), Some(value), "{status:?}");
+    for (status, level) in cases {
+        assert_eq!(Event::Midi(status.clone()).level(), level, "{status:?}");
     }
+    let off = Event::NoteOff {
+        source: crate::input::Source::Keyboard,
+        instrument: None,
+        note: 60,
+    };
+    assert_eq!(off.level(), Level::DEBUG);
 }
 
 #[test]

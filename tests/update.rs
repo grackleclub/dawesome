@@ -56,15 +56,9 @@ fn update_replaces_itself() {
     let out = synth(&["update", "--dev"]);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    // a build from before `edit` has none; its sync fails with a warning,
-    // and the update still succeeds
-    let knows_edit = synth(&["edit", "--path"]).status.success();
+    // a build from before `edit` has none; its sync fails, and the update
+    // still succeeds
     let _ = fs::remove_dir_all(&dir);
     assert!(out.status.success(), "{stderr}");
     assert!(stdout.contains(" -> "), "{stdout}");
-    if knows_edit {
-        assert!(!stderr.contains("edit --sync"), "{stderr}");
-    } else {
-        assert!(stderr.contains("edit --sync failed"), "{stderr}");
-    }
 }

@@ -6,8 +6,6 @@ use std::fmt;
 use std::io;
 use std::time::Instant;
 
-use tracing::{error, warn};
-
 use crate::spec::StreamName;
 
 /// One fault, copied out of the thread it happened on.
@@ -99,10 +97,29 @@ impl fmt::Display for StreamKind {
     }
 }
 
-/// Every fault logs, unthrottled. An error is something heard: an
-/// underrun, a lost event, or lost input that may feed the output.
-/// Counts and times are fields, never in the message.
-fn log(fault: Fault, device: &str) {
+impl Fault {
+    /// An error is something heard: an underrun, a lost event, or lost
+    /// input that may feed the output.
+    pub fn level(&self) -> tracing::Level {
+        match self {
+            Self::Underrun { .. } | Self::Dropped | Self::InputAudioTeeDropped { .. } => {
+                tracing::Level::ERROR
+            }
+            Self::Overrun { .. }
+            | Self::OutputAudio(_)
+            | Self::InputAudio(_)
+            | Self::OutputAudioTeeDropped { .. }
+            | Self::TimingDropped { .. }
+            | Self::InputKeyboard(_) => tracing::Level::WARN,
+        }
+    }
+}
+
+/// Every fault logs, unthrottled. Counts and times are fields, never in
+/// the message.
+fn emit(fault: Fault, device: &str) {
+    use crate::log::at;
+    let level = fault.level();
     match fault {
         Fault::Underrun {
             stream,
@@ -110,7 +127,7 @@ fn log(fault: Fault, device: &str) {
             streak,
             last_callback_us,
         } => super::stream_event!(
-            error,
+            level,
             stream,
             device,
             buffer,
@@ -123,28 +140,31 @@ fn log(fault: Fault, device: &str) {
             used_us,
             budget_us,
         } => super::stream_event!(
-            warn,
+            level,
             stream,
             device,
             actual_ms = us_ms(used_us),
             budget_ms = us_ms(budget_us),
             "overrun",
         ),
-        Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
-        Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
-        Fault::Dropped => error!(target: "output.audio", device, "event dropped, queue full"),
+        Fault::OutputAudio(kind) => at!(level, target: "output.audio", device, "{kind}"),
+        Fault::InputAudio(kind) => at!(level, target: "input.audio", device, "{kind}"),
+        Fault::Dropped => at!(level, target: "output.audio", device, "event dropped, queue full"),
         Fault::InputAudioTeeDropped { frames } => {
-            error!(target: "input.audio", device, frames, "tee dropped")
+            at!(level, target: "input.audio", device, frames, "tee dropped")
         }
         Fault::OutputAudioTeeDropped { frames } => {
-            warn!(target: "output.audio", device, frames, "tee dropped")
+            at!(level, target: "output.audio", device, frames, "tee dropped")
         }
         Fault::TimingDropped { records } => {
-            warn!(target: "output.audio", device, records, "timing dropped")
+            at!(level, target: "output.audio", device, records, "timing dropped")
         }
-        Fault::InputKeyboard(kind) => {
-            warn!(target: "input.keyboard", error = %io::Error::from(kind), "read failed")
-        }
+        Fault::InputKeyboard(kind) => at!(
+            level,
+            target: "input.keyboard",
+            error = %io::Error::from(kind),
+            "read failed"
+        ),
     }
 }
 
@@ -227,7 +247,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            log(stamped.fault, &self.device);
+            emit(stamped.fault, &self.device);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

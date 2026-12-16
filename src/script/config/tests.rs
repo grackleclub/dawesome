@@ -1081,36 +1081,24 @@ fn folders_include_synth_home_outside_them() {
 
 #[test]
 fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
-    use tracing_subscriber::layer::SubscriberExt;
     let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
                   output = { audio = { watchdog = { retry_min = 200 } } } }";
-    let (layer, mut events) = crate::log::queue::queue(16);
-    let subscriber = tracing_subscriber::registry().with(layer);
-    let rebuilt =
-        tracing::subscriber::with_default(subscriber, || rebuild(source, "test")).unwrap();
+    let mut rebuilt = None;
+    let events: Vec<crate::edit::Event> =
+        crate::log::captured(|| rebuilt = Some(rebuild(source, "test")));
+    let rebuilt = rebuilt.unwrap().unwrap();
     assert!(rebuilt.contains("\tqueue = 512,"), "{rebuilt}");
     assert!(!rebuilt.contains("buffer_frames"), "{rebuilt}");
     assert!(!rebuilt.contains("retry_min"), "{rebuilt}");
-    let warned: Vec<_> = events.drain().collect();
-    assert_eq!(warned.len(), 1, "{warned:?}");
-    assert_eq!(warned[0].severity, crate::spec::Severity::Warn);
-    assert_eq!(warned[0].target, "edit");
     assert_eq!(
-        warned[0].message,
-        "dropped options this version no longer has"
-    );
-    assert!(warned[0]
-        .fields
-        .contains(&("file".to_string(), "test".to_string())));
-    let paths = &warned[0]
-        .fields
-        .iter()
-        .find(|(key, _)| key == "paths")
-        .unwrap()
-        .1;
-    assert_eq!(
-        paths,
-        r#"["buffer_frames", "output.audio.watchdog.retry_min"]"#
+        events,
+        [crate::edit::Event::Dropped {
+            file: "test".to_string(),
+            paths: vec![
+                "buffer_frames".to_string(),
+                "output.audio.watchdog.retry_min".to_string(),
+            ],
+        }]
     );
 }
 

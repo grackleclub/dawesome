@@ -94,8 +94,8 @@ pub fn read(
     for os in os(options.skip, since, history_until, false) {
         match start(&os, tx.clone()) {
             Ok(reader) => readers.push((os.name, reader)),
-            Err(error) => {
-                left_out(&os, &error);
+            Err(why) => {
+                left_out(&os, why);
                 failed.push(os.name);
             }
         }
@@ -135,7 +135,7 @@ pub fn read(
         }
         match start(&os, tx.clone()) {
             Ok((child, _)) => children.push(child),
-            Err(error) => left_out(&os, &error),
+            Err(why) => left_out(&os, why),
         }
     }
     drop(tx);
@@ -435,19 +435,30 @@ fn os(skip: Skip, since: Option<i64>, until: Option<i64>, follow: bool) -> Vec<O
 type Reader = (Arc<Mutex<Child>>, std::thread::JoinHandle<bool>);
 
 /// Says `os` is left out, and why.
-fn left_out(os: &Os, error: &str) {
-    tracing::warn!(
-        name: super::CLI,
-        target: "log",
-        source = os.name,
-        program = os.program,
-        error,
-        "left out"
-    );
+/// Why an OS log cannot be read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unread {
+    /// its program is not installed
+    NotFound,
+    NotStarted(String),
+    NoOutput,
+    /// its program exited unsuccessfully, saying `error` last
+    Failed {
+        status: String,
+        error: String,
+    },
+}
+
+fn left_out(os: &Os, why: Unread) {
+    super::emit(super::Event::LeftOut {
+        source: os.name,
+        program: os.program,
+        why,
+    });
 }
 
 /// Starts `os`, or says why it cannot be read.
-pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
+pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, Unread> {
     let spawned = Command::new(os.program)
         .args(&os.args)
         .stdin(Stdio::null())
@@ -457,13 +468,13 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
     let mut child = match spawned {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Err("not found".to_string());
+            return Err(Unread::NotFound);
         }
-        Err(e) => return Err(format!("did not start: {e}")),
+        Err(e) => return Err(Unread::NotStarted(e.to_string())),
     };
     let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
-        return Err("gave no output".to_string());
+        return Err(Unread::NoOutput);
     };
     let child = Arc::new(Mutex::new(child));
     let (waited, parse, program, name) = (child.clone(), os.parse, os.program, os.name);
@@ -489,21 +500,20 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
             match status {
                 Some(status) if !status.success() => {
                     let why = errors.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
-                    tracing::warn!(
-                        name: super::CLI,
-                        target: "log",
-                        source = name,
+                    super::emit(super::Event::LeftOut {
+                        source: name,
                         program,
-                        %status,
-                        error = why,
-                        "left out"
-                    );
+                        why: Unread::Failed {
+                            status: status.to_string(),
+                            error: why.to_string(),
+                        },
+                    });
                     false
                 }
                 _ => true,
             }
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| Unread::NotStarted(e.to_string()))?;
     Ok((child, thread))
 }
 

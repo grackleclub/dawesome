@@ -1,44 +1,13 @@
-use std::io;
-use std::sync::{Arc, Mutex};
-
-use tracing_subscriber::layer::SubscriberExt;
-
 use super::{line, local, toml, Pretty};
 use crate::log::read::{synth, Entry};
 use crossterm::style::Stylize;
 use jiff::tz::{Offset, TimeZone};
 
-/// Shared bytes the log layer writes into.
-#[derive(Clone, Default)]
-struct Written(Arc<Mutex<Vec<u8>>>);
-
-impl io::Write for Written {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// The lines `emit` writes through synth's own log layer.
-pub(crate) fn logged(emit: impl FnOnce()) -> Vec<String> {
-    let written = Written::default();
-    let writer = written.clone();
-    let subscriber = tracing_subscriber::registry().with(crate::log::layer(move || writer.clone()));
-    tracing::subscriber::with_default(subscriber, emit);
-    let bytes = written.0.lock().unwrap().clone();
-    let text = String::from_utf8(bytes).unwrap();
-    text.lines().map(str::to_string).collect()
-}
+/// One line of `log.jsonl`, as the JSON layer writes it.
+const UNDERRUN: &str = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512,"device":"hw:0"},"target":"output.audio"}"#;
 
 fn underrun() -> Entry {
-    let logged = logged(|| {
-        tracing::warn!(target: "output.audio", frames = 512, device = "hw:0", "underrun");
-    });
-    synth(&logged[0]).unwrap()
+    synth(UNDERRUN).unwrap()
 }
 
 fn pane() -> Pretty<'static> {

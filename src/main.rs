@@ -324,12 +324,9 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         .with(cli())
         .init();
     if let Some(e) = unlogged {
-        tracing::warn!(
-            name: synth::log::CLI,
-            target: "log",
-            error = format!("{e:#}"),
-            "nothing is logged"
-        );
+        synth::log::emit(synth::log::Event::Unlogged {
+            error: format!("{e:#}"),
+        });
     }
     queue
 }
@@ -580,11 +577,7 @@ fn gating() -> Gating {
 /// to answer is no.
 fn ask_rebuild() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
-        tracing::warn!(
-            name: synth::log::CLI,
-            target: "edit",
-            "not a terminal, so settings.lua is left as it is; pass --yes to rebuild it"
-        );
+        synth::log::emit(synth::edit::Event::SettingsKept);
         return Ok(false);
     }
     Ok(view::prompt::confirm(
@@ -610,11 +603,7 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         return Ok(Some(folders));
     }
     if !std::io::stdin().is_terminal() {
-        tracing::warn!(
-            name: synth::log::CLI,
-            target: "install",
-            "not a terminal, so nothing is removed; pass --yes to remove synth's folders"
-        );
+        synth::log::emit(synth::install::Event::FoldersKept);
         return Ok(None);
     }
     let chosen = view::prompt::uninstall(
@@ -665,13 +654,10 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
         // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             let error = anyhow::Error::new(error);
-            tracing::warn!(
-                name: synth::log::CLI,
-                target: "edit",
-                path = %path.display(),
-                error = format!("{error:#}"),
-                "cannot read .luarc.json"
-            );
+            synth::log::emit(synth::edit::Event::LuarcUnreadable {
+                path: path.to_path_buf(),
+                error: format!("{error:#}"),
+            });
             by_hand()
         }
     })
@@ -700,7 +686,7 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
     };
     let wrote = script::home::ready(home)?;
     for file in &wrote {
-        info!(target: "home", file, "stock file written");
+        synth::log::emit(script::home::Event::StockWritten { file: file.clone() });
     }
     Ok(wrote)
 }
@@ -754,7 +740,7 @@ fn edit(
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
     } else if outdated && opens_settings {
-        tracing::warn!(name: synth::log::CLI, target: "edit", "{}", report::OUTDATED);
+        synth::log::emit(synth::edit::Event::Outdated);
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&settings)
                 .with_context(|| format!("read {}", settings.display()))?;
@@ -826,12 +812,9 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
                 return true;
             }
             if !std::io::stdin().is_terminal() {
-                tracing::warn!(
-                    name: synth::log::CLI,
-                    target: "edit",
-                    path,
-                    "not a terminal, so the file is kept; pass --yes to replace it"
-                );
+                synth::log::emit(synth::edit::Event::FileKept {
+                    path: path.to_string(),
+                });
                 return false;
             }
             view::prompt::confirm(
@@ -886,18 +869,12 @@ fn sync_custom(exe: &std::path::Path) {
         });
     match ran {
         Ok(status) if status.success() => {}
-        Ok(status) => tracing::warn!(
-            name: synth::log::CLI,
-            target: "update",
-            %status,
-            "synth edit --sync failed; run it again"
-        ),
-        Err(error) => tracing::warn!(
-            name: synth::log::CLI,
-            target: "update",
-            %error,
-            "could not run synth edit --sync"
-        ),
+        Ok(status) => synth::log::emit(synth::update::Event::SyncFailed {
+            status: status.to_string(),
+        }),
+        Err(error) => synth::log::emit(synth::update::Event::SyncNotRun {
+            error: error.to_string(),
+        }),
     }
 }
 
@@ -919,13 +896,10 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     );
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
-    tracing::info!(
-        name: synth::log::CLI,
-        target: "edit",
-        editor = shown,
-        reason = source.reason(),
-        "opening"
-    );
+    synth::log::emit(synth::edit::Event::Opening {
+        editor: shown.clone(),
+        reason: source.reason(),
+    });
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)

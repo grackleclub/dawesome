@@ -6,9 +6,78 @@
 
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{Error, MODULES};
+use crate::log::{emit, Log};
+
+/// What became of the home folder's files.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    StockWritten {
+        file: String,
+    },
+    DeviceWritten {
+        file: String,
+    },
+    /// the session plays without a device file
+    DeviceNotWritten {
+        error: String,
+    },
+    IndexRefreshed {
+        home: PathBuf,
+    },
+    IndexNotRefreshed {
+        error: String,
+    },
+    /// a default needed `file`, which is gone, so the built-in copy stood in
+    StockMissing {
+        file: String,
+        why: String,
+        /// the command that puts it back
+        restore: String,
+    },
+}
+
+impl Log for Event {
+    fn level(&self) -> tracing::Level {
+        match self {
+            Self::StockWritten { .. } | Self::DeviceWritten { .. } => tracing::Level::INFO,
+            Self::IndexRefreshed { .. } => tracing::Level::DEBUG,
+            Self::DeviceNotWritten { .. }
+            | Self::IndexNotRefreshed { .. }
+            | Self::StockMissing { .. } => tracing::Level::WARN,
+        }
+    }
+
+    fn emit(&self) {
+        use crate::log::at;
+        let level = self.level();
+        match self {
+            Self::StockWritten { file } => at!(level, target: "home", file, "stock file written"),
+            Self::DeviceWritten { file } => {
+                at!(level, target: "home", file, "device file written")
+            }
+            Self::DeviceNotWritten { error } => {
+                at!(level, target: "home", error, "no device file written")
+            }
+            Self::IndexRefreshed { home } => {
+                at!(level, target: "home", home = %home.display(), "index refreshed")
+            }
+            Self::IndexNotRefreshed { error } => {
+                at!(level, target: "home", error, "index not refreshed")
+            }
+            Self::StockMissing { file, why, restore } => at!(
+                level,
+                target: "home",
+                file,
+                why,
+                restore,
+                "stock file missing; using the built-in copy"
+            ),
+        }
+    }
+}
 
 /// The folder per kind of module, created in every home folder.
 pub const KINDS: [&str; 9] = [
@@ -261,14 +330,10 @@ impl Watch {
                         continue;
                     }
                     match refresh(&home) {
-                        Ok(_) => tracing::debug!(target: "home", home = %home.display(), "index refreshed"),
-                        Err(error) => {
-                            tracing::warn!(
-                                target: "home",
-                                error = format!("{error:#}"),
-                                "index not refreshed"
-                            )
-                        }
+                        Ok(_) => emit(Event::IndexRefreshed { home: home.clone() }),
+                        Err(error) => emit(Event::IndexNotRefreshed {
+                            error: format!("{error:#}"),
+                        }),
                     }
                 }
             })

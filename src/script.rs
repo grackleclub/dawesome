@@ -194,13 +194,8 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        tracing::warn!(
-            target: "home",
-            file,
-            why,
-            restore = error::restore(&file),
-            "stock file missing; using the built-in copy"
-        );
+        let restore = error::restore(&file);
+        crate::log::emit(home::Event::StockMissing { file, why, restore });
         Ok(value)
     })?;
     loaded.set(module::STOCK, stock)?;

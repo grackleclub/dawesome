@@ -1404,38 +1404,25 @@ fn missing(home: &TempDir, source: &str) -> Error {
 }
 
 /// Loads `source` as `scene.lua` in `home`, returning the result and the
-/// log lines written meanwhile.
-fn logged_load(home: &TempDir, source: &str) -> (Result<Scene, Error>, Vec<String>) {
-    #[derive(Clone, Default)]
-    struct Written(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
-    impl std::io::Write for Written {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().unwrap().extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
+/// home folder's events meanwhile.
+fn logged_load(home: &TempDir, source: &str) -> (Result<Scene, Error>, Vec<home::Event>) {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    let written = Written::default();
-    let writer = written.clone();
-    let subscriber = tracing_subscriber::fmt()
-        .with_writer(move || writer.clone())
-        .with_ansi(false)
-        .finish();
-    let loaded =
-        tracing::subscriber::with_default(subscriber, || load(&scene, 48000, Some(home), warn()));
-    let text = String::from_utf8(written.0.lock().unwrap().clone()).unwrap();
-    (loaded, text.lines().map(str::to_string).collect())
+    let mut loaded = None;
+    let events = crate::log::captured(|| {
+        loaded = Some(load(&scene, 48000, Some(home), warn()));
+    });
+    (loaded.unwrap(), events)
 }
 
-/// The log lines that say a built-in copy stood in.
-fn fell_back(lines: &[String]) -> Vec<&String> {
-    lines
+/// The files a built-in copy stood in for.
+fn fell_back(events: &[home::Event]) -> Vec<&str> {
+    events
         .iter()
-        .filter(|line| line.contains("using the built-in copy"))
+        .filter_map(|event| match event {
+            home::Event::StockMissing { file, .. } => Some(file.as_str()),
+            _ => None,
+        })
         .collect()
 }
 
@@ -1448,19 +1435,16 @@ fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
     );
     loaded.unwrap();
-    let events = fell_back(&lines);
-    assert_eq!(events.len(), 1, "{lines:#?}");
-    assert!(events[0].contains(" WARN "), "{}", events[0]);
-    assert!(
-        events[0].contains("file=\"slopes/linear.lua\""),
-        "{}",
-        events[0]
-    );
-    assert!(
-        events[0].contains("restore=\"synth edit --restore slopes/linear\""),
-        "{}",
-        events[0]
-    );
+    let missing: Vec<_> = lines
+        .iter()
+        .filter(|event| matches!(event, home::Event::StockMissing { .. }))
+        .collect();
+    assert_eq!(missing.len(), 1, "{lines:#?}");
+    let home::Event::StockMissing { file, restore, .. } = missing[0] else {
+        unreachable!();
+    };
+    assert_eq!(file, "slopes/linear.lua");
+    assert_eq!(restore, &error::restore("slopes/linear.lua"));
 }
 
 #[test]
@@ -1602,9 +1586,7 @@ fn a_scene_with_no_keyboard_gets_its_control_keys_without_qwerty() {
     let home = home_without("missing-qwerty", "keyboards/qwerty.lua");
     let (loaded, lines) = logged_load(&home, "return synth.scene({})");
     loaded.unwrap();
-    let events = fell_back(&lines);
-    assert_eq!(events.len(), 1, "{lines:#?}");
-    assert!(events[0].contains("keyboards/qwerty.lua"), "{}", events[0]);
+    assert_eq!(fell_back(&lines), ["keyboards/qwerty.lua"], "{lines:#?}");
 }
 
 #[test]

@@ -570,12 +570,14 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                tracing::info!(target: "home", file, "device file written");
+                crate::log::emit(script::home::Event::DeviceWritten { file: file.clone() });
             }
             wrote
         }
         Err(error) => {
-            tracing::warn!(target: "home", error = format!("{error:#}"), "no device file written");
+            crate::log::emit(script::home::Event::DeviceNotWritten {
+                error: format!("{error:#}"),
+            });
             Vec::new()
         }
     }

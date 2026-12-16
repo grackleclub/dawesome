@@ -1,31 +1,50 @@
-//! Typed log events: each subject's events are an enum, and its [`Log`]
-//! impl is the one place a value becomes a target, level, message, and
-//! fields. Tests compare the values [`captured`] keeps, never the text.
+//! Typed log events: each subject's events are an enum. Its [`Log::level`]
+//! is plain data, which tests compare; its [`Log::emit`] is the only place
+//! a value becomes a tracing event, with its target, message, and fields.
 
 use std::any::Any;
 use std::cell::RefCell;
 
 /// A value that logs itself.
 pub trait Log: Clone + std::fmt::Debug + Send + 'static {
-    /// One tracing event: this value's target, level, message, and fields.
-    fn log(&self);
+    fn level(&self) -> tracing::Level;
+    /// One tracing event at [`Log::level`]: the target, message, and
+    /// fields this value reads as.
+    fn emit(&self);
 }
+
+/// A tracing event at a level known only at run time; tracing's macros
+/// need it constant.
+macro_rules! at {
+    ($level:expr, $($rest:tt)+) => {
+        match $level {
+            tracing::Level::ERROR => tracing::error!($($rest)+),
+            tracing::Level::WARN => tracing::warn!($($rest)+),
+            tracing::Level::INFO => tracing::info!($($rest)+),
+            tracing::Level::DEBUG => tracing::debug!($($rest)+),
+            _ => tracing::trace!($($rest)+),
+        }
+    };
+}
+pub(crate) use at;
 
 thread_local! {
     static KEPT: RefCell<Option<Vec<Box<dyn Any + Send>>>> = const { RefCell::new(None) };
 }
 
-/// Logs `event`, keeping a copy while [`captured`] runs on this thread.
+/// Emits `event`, keeping the value itself while [`captured`] runs on
+/// this thread.
 pub fn emit<E: Log>(event: E) {
     KEPT.with(|kept| {
         if let Some(kept) = kept.borrow_mut().as_mut() {
             kept.push(Box::new(event.clone()));
         }
     });
-    event.log();
+    event.emit();
 }
 
-/// Each `E` that `run` emits on this thread, in order.
+/// Each `E` value that `run` emits on this thread, in order; the values,
+/// never what tracing makes of them.
 #[doc(hidden)]
 pub fn captured<E: Log>(run: impl FnOnce()) -> Vec<E> {
     let outer = KEPT.with(|kept| kept.borrow_mut().replace(Vec::new()));
@@ -43,14 +62,4 @@ pub fn captured<E: Log>(run: impl FnOnce()) -> Vec<E> {
         }
     });
     found
-}
-
-/// Each tracing event `run` raises on this thread, as the TUI's pane
-/// gets it: for tests of a [`Log`] impl's target, level, and fields.
-#[doc(hidden)]
-pub fn traced(run: impl FnOnce()) -> Vec<super::queue::Event> {
-    use tracing_subscriber::layer::SubscriberExt;
-    let (layer, mut queue) = super::queue::queue(65_536);
-    tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), run);
-    queue.drain().collect()
 }

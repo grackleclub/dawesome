@@ -8,8 +8,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use tracing::{error, info, warn};
-
 use super::fault::ms;
 use super::{Error, Stats};
 use crate::log::{emit, Log};
@@ -64,13 +62,26 @@ pub(crate) enum Event {
 }
 
 impl Log for Event {
-    fn log(&self) {
+    fn level(&self) -> tracing::Level {
+        match self {
+            Self::Stalled { .. } | Self::SteppedUp { .. } | Self::ReopenFailed { .. } => {
+                tracing::Level::ERROR
+            }
+            Self::Ignored { .. } => tracing::Level::WARN,
+            Self::Measured { .. } | Self::Reopened { .. } => tracing::Level::INFO,
+            Self::Reopening { .. } => tracing::Level::DEBUG,
+        }
+    }
+
+    fn emit(&self) {
+        let level = self.level();
         match self {
             Self::Measured {
                 device,
                 wanted,
                 got,
-            } => info!(
+            } => crate::log::at!(
+                level,
                 target: "output.audio",
                 device,
                 wanted,
@@ -83,7 +94,7 @@ impl Log for Event {
                 buffer,
                 silent,
             } => super::stream_event!(
-                error,
+                level,
                 *stream,
                 device,
                 buffer,
@@ -94,7 +105,8 @@ impl Log for Event {
                 device,
                 wanted,
                 got,
-            } => warn!(
+            } => crate::log::at!(
+                level,
                 target: "output.audio",
                 device,
                 wanted,
@@ -106,7 +118,8 @@ impl Log for Event {
                 attempt,
                 current,
                 next,
-            } => error!(
+            } => crate::log::at!(
+                level,
                 target: "output.audio",
                 device,
                 attempt,
@@ -115,7 +128,7 @@ impl Log for Event {
                 "buffer failed, falling back to larger"
             ),
             Self::Reopening { stream, device } => {
-                super::stream_event!(debug, *stream, device, "reopening")
+                super::stream_event!(level, *stream, device, "reopening")
             }
             Self::Reopened {
                 stream,
@@ -123,7 +136,7 @@ impl Log for Event {
                 buffer,
                 silent,
             } => super::stream_event!(
-                info,
+                level,
                 *stream,
                 device,
                 buffer,
@@ -136,7 +149,7 @@ impl Log for Event {
                 error,
                 retry,
             } => super::stream_event!(
-                error,
+                level,
                 *stream,
                 device,
                 error,

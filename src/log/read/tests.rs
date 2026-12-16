@@ -20,15 +20,21 @@ fn messages(entries: &[Entry]) -> Vec<&str> {
 }
 
 #[test]
-fn a_synth_line_keeps_its_level_message_and_fields() {
+fn a_synth_line_keeps_its_level_target_message_and_fields() {
     let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"output.audio"}"#;
-    let got = synth(line).unwrap();
-    assert_eq!(timestamp(got.time), "2026-12-15T23:38:07.715000Z");
-    assert_eq!((got.level.as_str(), got.source.as_str()), ("WARN", "synth"));
-    assert_eq!(got.message, "underrun");
-    assert_eq!(got.target.as_deref(), Some("output.audio"));
-    assert_eq!(got.fields["frames"], 512);
-    assert!(!got.fields.contains_key("message"));
+    let mut fields = Map::new();
+    fields.insert("frames".to_string(), 512.into());
+    assert_eq!(
+        synth(line),
+        Some(Entry {
+            time: parse_time("2026-12-15T23:38:07.715000Z").unwrap(),
+            level: "WARN".to_string(),
+            source: SYNTH.to_string(),
+            target: Some("output.audio".to_string()),
+            message: "underrun".to_string(),
+            fields,
+        })
+    );
     assert_eq!(synth("plain text"), None);
 }
 
@@ -192,7 +198,7 @@ fn the_reader_bounds_the_log_by_since_and_until() {
 }
 
 #[test]
-fn a_missing_tool_is_named_with_what_it_leaves_out() {
+fn a_missing_tool_is_not_found() {
     let os = Os {
         name: "pipewire",
         program: "synth-no-such-tool",
@@ -200,16 +206,7 @@ fn a_missing_tool_is_named_with_what_it_leaves_out() {
         parse: journal,
     };
     let (tx, _rx) = mpsc::channel();
-    let Err(error) = start(&os, tx) else {
-        panic!("a missing program starts");
-    };
-    let logged = crate::view::log::tests::logged(|| left_out(&os, &error));
-    let event: Value = serde_json::from_str(&logged[0]).unwrap();
-    assert_eq!(event["target"], "log");
-    assert_eq!(event["fields"]["message"], "left out");
-    assert_eq!(event["fields"]["source"], "pipewire");
-    assert_eq!(event["fields"]["program"], "synth-no-such-tool");
-    assert_eq!(event["fields"]["error"], "not found");
+    assert!(matches!(start(&os, tx), Err(Unread::NotFound)));
 }
 
 #[test]
@@ -232,19 +229,20 @@ fn times_parse_with_any_offset_and_print_as_utc() {
 
 #[test]
 fn a_span_close_reads_as_its_path_and_times() {
-    // the innermost span closes first
-    let close = crate::view::log::tests::logged(|| {
-        let path = "scenes/lick.lua";
-        let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
-        let _instrument =
-            tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)
-                .entered();
-        let _wave =
-            tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
-    })
-    .remove(0);
-    let got = synth(&close).unwrap();
-    assert_eq!(got.message, "load > bake_instrument > bake_wave");
-    assert!(got.fields.contains_key("busy"), "{:?}", got.fields);
-    assert!(got.fields.contains_key("idle"), "{:?}", got.fields);
+    // as the JSON layer writes the innermost of three spans closing
+    let close = r#"{"timestamp":"2026-12-16T06:39:16.287283Z","level":"DEBUG","fields":{"message":"close","time.busy":"10.9µs","time.idle":"11.1µs"},"target":"synth::script::bake","span":{"points":2048,"name":"bake_wave"},"spans":[{"path":"\"scenes/lick.lua\"","name":"load"},{"sample_rate":48000,"name":"bake_instrument"}]}"#;
+    let mut fields = Map::new();
+    fields.insert("busy".to_string(), "10.9µs".into());
+    fields.insert("idle".to_string(), "11.1µs".into());
+    assert_eq!(
+        synth(close),
+        Some(Entry {
+            time: parse_time("2026-12-16T06:39:16.287283Z").unwrap(),
+            level: "DEBUG".to_string(),
+            source: SYNTH.to_string(),
+            target: Some("synth::script::bake".to_string()),
+            message: "load > bake_instrument > bake_wave".to_string(),
+            fields,
+        })
+    );
 }

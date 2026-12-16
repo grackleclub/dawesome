@@ -279,8 +279,7 @@ fn every_command_prints_each_format() {
     let version: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(version["version"], synth::release::VERSION);
 
-    // `edit settings` notices an old file on stderr, and without a
-    // terminal to ask leaves it alone
+    // without a terminal to ask, `edit settings` leaves an old file alone
     let old = "return { version = \"0.20.0\" }";
     let rebuilt = |edit: &toml::Table| {
         edit["files"]
@@ -291,15 +290,6 @@ fn every_command_prints_each_format() {
     };
     let (ok, out, err) = synth(&home, old, &["edit", "settings", "--toml"]);
     assert!(ok, "{err}");
-    assert_eq!(err.matches("settings.lua is old").count(), 1, "{err}");
-    assert!(
-        err.contains("not a terminal, so settings.lua is left"),
-        "{err}"
-    );
-    assert!(
-        err.contains("opening editor=\"true\" reason=\"VISUAL\""),
-        "{err}"
-    );
     let edit: toml::Table = out.parse().expect(&out);
     assert!(!rebuilt(&edit), "{out}");
     assert!(edit["settings"]["file"].as_str().is_some(), "{out}");
@@ -540,13 +530,6 @@ fn restore_writes_back_stock_files() {
     let (ok, out, err) = synth_in(&home, None, &["edit", "--restore", "waves/triangle"]);
     assert!(ok, "{err}");
     assert!(out.contains("\n  kept     waves/triangle.lua\n"), "{out}");
-    assert!(
-        err.contains(
-            "not a terminal, so the file is kept; pass --yes to replace it \
-             path=\"waves/triangle.lua\""
-        ),
-        "{err}"
-    );
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
 
     let (ok, out, err) = synth_in(

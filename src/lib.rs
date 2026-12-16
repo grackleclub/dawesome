@@ -13,6 +13,7 @@ extern crate alloc;
 
 mod approx;
 pub mod audio;
+pub mod edit;
 pub mod env;
 pub mod input;
 pub mod install;

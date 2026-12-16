@@ -35,8 +35,18 @@ pub(crate) enum Event {
 }
 
 impl crate::log::Log for Event {
-    fn log(&self) {
-        use tracing::debug;
+    fn level(&self) -> tracing::Level {
+        match self {
+            Self::Opened { .. } => tracing::Level::INFO,
+            Self::NoInput { .. } | Self::Unreadable { .. } | Self::InputFailed { .. } => {
+                tracing::Level::DEBUG
+            }
+        }
+    }
+
+    fn emit(&self) {
+        use crate::log::at;
+        let level = self.level();
         match self {
             Self::Opened {
                 stream,
@@ -46,7 +56,7 @@ impl crate::log::Log for Event {
                 format,
                 buffer,
             } => super::stream_event!(
-                info,
+                level,
                 *stream,
                 device,
                 sample_rate,
@@ -56,13 +66,14 @@ impl crate::log::Log for Event {
                 "opened"
             ),
             Self::NoInput { device, error } => {
-                debug!(target: "input.audio", device, error, "none")
+                at!(level, target: "input.audio", device, error, "none")
             }
             Self::Unreadable {
                 device,
                 format,
                 channels,
-            } => debug!(
+            } => at!(
+                level,
                 target: "input.audio",
                 device,
                 ?format,
@@ -70,7 +81,7 @@ impl crate::log::Log for Event {
                 "unreadable"
             ),
             Self::InputFailed { device, error } => {
-                debug!(target: "input.audio", device, error, "start failed")
+                at!(level, target: "input.audio", device, error, "start failed")
             }
         }
     }

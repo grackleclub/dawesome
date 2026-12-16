@@ -141,13 +141,10 @@ pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
     write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
     if !dropped.is_empty() {
         dropped.sort();
-        tracing::warn!(
-            name: crate::log::CLI,
-            target: "edit",
-            file = name,
-            paths = ?dropped,
-            "dropped options this version no longer has",
-        );
+        crate::log::emit(crate::edit::Event::Dropped {
+            file: name.to_string(),
+            paths: dropped,
+        });
     }
     migrated(&lua, &user, since.as_ref())?;
     let mut set = write::values(&lua, &user, name)?;

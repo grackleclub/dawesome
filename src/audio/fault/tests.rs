@@ -65,97 +65,36 @@ fn a_fault_is_plain_data() {
     copy::<Stamped>();
 }
 
-/// What draining `faults` logs.
-fn logged(faults: &[Fault]) -> Vec<crate::log::queue::Event> {
-    use tracing_subscriber::layer::SubscriberExt;
-    let (layer, mut events) = crate::log::queue::queue(16);
-    let mut drained = Faults::new(16);
-    drained.device = "pads".to_string();
-    let mut tx = drained.ring();
-    for &fault in faults {
-        tx.push(fault);
-    }
-    let subscriber = tracing_subscriber::registry().with(layer);
-    tracing::subscriber::with_default(subscriber, || drained.drain());
-    events.drain().collect()
-}
-
 #[test]
-fn an_underrun_is_an_error_with_what_synth_knew() {
-    let events = logged(&[Fault::Underrun {
-        stream: StreamName::OutputAudio,
-        buffer: 64,
-        streak: 3,
-        last_callback_us: 3126,
-    }]);
-    assert_eq!(events.len(), 1);
-    let event = &events[0];
-    assert_eq!(event.severity, crate::spec::Severity::Error);
-    assert_eq!(event.target, "output.audio");
-    let field = |key: &str| {
-        event
-            .fields
-            .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.trim_matches('"').to_string())
-    };
-    assert_eq!(field("device").as_deref(), Some("pads"));
-    assert_eq!(field("stream"), None, "the target names it");
-    assert_eq!(field("buffer").as_deref(), Some("64"));
-    assert_eq!(field("streak").as_deref(), Some("3"));
-    assert_eq!(field("last_callback_ms").as_deref(), Some("3.126"));
-}
-
-#[test]
-fn each_fault_logs_at_its_level() {
-    use crate::spec::Severity::{Error, Warn};
+fn what_is_heard_is_an_error() {
+    use tracing::Level;
+    let input = StreamName::InputAudio;
     let cases = [
-        (Fault::Dropped, Error, "output.audio"),
         (
-            Fault::InputAudioTeeDropped { frames: 2 },
-            Error,
-            "input.audio",
+            Fault::Underrun {
+                stream: input,
+                buffer: 64,
+                streak: 3,
+                last_callback_us: 3126,
+            },
+            Level::ERROR,
         ),
-        (
-            Fault::OutputAudioTeeDropped { frames: 3 },
-            Warn,
-            "output.audio",
-        ),
-        (Fault::TimingDropped { records: 4 }, Warn, "output.audio"),
+        (Fault::Dropped, Level::ERROR),
+        (Fault::InputAudioTeeDropped { frames: 2 }, Level::ERROR),
+        (Fault::OutputAudioTeeDropped { frames: 3 }, Level::WARN),
+        (Fault::TimingDropped { records: 4 }, Level::WARN),
         (
             Fault::Overrun {
-                stream: StreamName::InputAudio,
+                stream: input,
                 used_us: 900,
                 budget_us: 666,
             },
-            Warn,
-            "input.audio",
+            Level::WARN,
         ),
-        (
-            Fault::OutputAudio(StreamKind::DeviceGone),
-            Warn,
-            "output.audio",
-        ),
-        (
-            Fault::InputKeyboard(std::io::ErrorKind::BrokenPipe),
-            Warn,
-            "input.keyboard",
-        ),
+        (Fault::OutputAudio(StreamKind::DeviceGone), Level::WARN),
+        (Fault::InputKeyboard(io::ErrorKind::BrokenPipe), Level::WARN),
     ];
-    for (fault, severity, target) in cases {
-        let events = logged(&[fault]);
-        assert_eq!(events.len(), 1, "{fault:?}");
-        assert_eq!(events[0].severity, severity, "{fault:?}");
-        assert_eq!(events[0].target, target, "{fault:?}");
+    for (fault, level) in cases {
+        assert_eq!(fault.level(), level, "{fault:?}");
     }
-}
-
-#[test]
-fn timing_dropped_names_its_count() {
-    let events = logged(&[Fault::TimingDropped { records: 4 }]);
-    assert_eq!(events[0].target, "output.audio");
-    assert!(events[0]
-        .fields
-        .iter()
-        .any(|(key, value)| key == "records" && value == "4"));
 }

@@ -181,3 +181,13 @@ fn the_tail_starts_where_the_reader_ended() {
     assert_eq!(got, ["new"]);
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn a_source_left_out_warns() {
+    let event = Event::LeftOut {
+        source: "pipewire",
+        program: "journalctl",
+        why: read::Unread::NotFound,
+    };
+    assert_eq!(event.level(), tracing::Level::WARN);
+}

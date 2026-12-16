@@ -51,8 +51,18 @@ pub(crate) enum Event {
 }
 
 impl Log for Event {
-    fn log(&self) {
-        use tracing::{debug, info, warn};
+    fn level(&self) -> tracing::Level {
+        match self {
+            Self::NoteOn { .. } | Self::NoteOff { .. } => tracing::Level::DEBUG,
+            Self::PortOpened { .. }
+            | Self::Midi(midi::Status::Open(_) | midi::Status::Ports(_)) => tracing::Level::INFO,
+            Self::Midi(midi::Status::NotFound(_) | midi::Status::Failed(_)) => tracing::Level::WARN,
+        }
+    }
+
+    fn emit(&self) {
+        use crate::log::at;
+        let level = self.level();
         // a callsite's target is fixed, so each input has its own
         match self {
             Self::NoteOn {
@@ -60,7 +70,8 @@ impl Log for Event {
                 instrument,
                 note,
                 velocity,
-            } => debug!(
+            } => at!(
+                level,
                 target: "input.keyboard",
                 note,
                 velocity,
@@ -72,7 +83,8 @@ impl Log for Event {
                 instrument,
                 note,
                 velocity,
-            } => debug!(
+            } => at!(
+                level,
                 target: "input.midi",
                 device = &**device,
                 note,
@@ -84,7 +96,8 @@ impl Log for Event {
                 source: Source::Keyboard,
                 instrument,
                 note,
-            } => debug!(
+            } => at!(
+                level,
                 target: "input.keyboard",
                 note,
                 instrument = instrument.as_deref().unwrap_or_default(),
@@ -94,25 +107,26 @@ impl Log for Event {
                 source: Source::Midi(device),
                 instrument,
                 note,
-            } => debug!(
+            } => at!(
+                level,
                 target: "input.midi",
                 device = &**device,
                 note,
                 instrument = instrument.as_deref().unwrap_or_default(),
                 "note off"
             ),
-            Self::PortOpened { port } => info!(target: "input.midi", port, "port opened"),
+            Self::PortOpened { port } => at!(level, target: "input.midi", port, "port opened"),
             Self::Midi(midi::Status::Open(device)) => {
-                info!(target: "input.midi", device, "opened")
+                at!(level, target: "input.midi", device, "opened")
             }
             Self::Midi(midi::Status::Ports(ports)) => {
-                info!(target: "input.midi", ports, "opened")
+                at!(level, target: "input.midi", ports, "opened")
             }
             Self::Midi(midi::Status::NotFound(device)) => {
-                warn!(target: "input.midi", device, "not found")
+                at!(level, target: "input.midi", device, "not found")
             }
             Self::Midi(midi::Status::Failed(error)) => {
-                warn!(target: "input.midi", error, "failed")
+                at!(level, target: "input.midi", error, "failed")
             }
         }
     }

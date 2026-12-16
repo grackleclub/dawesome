@@ -466,3 +466,14 @@ fn purge_removes_each_folder_and_skips_a_missing_one() {
     assert!(!config.exists() && !data.exists());
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn every_uninstall_notice_warns() {
+    use crate::log::Log;
+    for event in [
+        Event::PathNotRestored { why: String::new() },
+        Event::FoldersKept,
+    ] {
+        assert_eq!(event.level(), tracing::Level::WARN, "{event:?}");
+    }
+}

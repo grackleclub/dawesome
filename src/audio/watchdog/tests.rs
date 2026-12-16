@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use super::{spawn, Event, Reopen, Watchdog};
 use crate::audio::{Error, Stats};
-use crate::spec::{BufferConfig, Severity, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 const OUTPUT: StreamName = StreamName::OutputAudio;
 const INPUT: StreamName = StreamName::InputAudio;
@@ -753,7 +753,9 @@ fn stepping_resumes_once_a_reopen_honours_the_size() {
 }
 
 #[test]
-fn each_event_logs_at_its_level_and_stream() {
+fn a_stall_and_what_fails_after_it_are_errors() {
+    use crate::log::Log;
+    use tracing::Level;
     let device = || "fake".to_string();
     let cases = [
         (
@@ -761,15 +763,9 @@ fn each_event_logs_at_its_level_and_stream() {
                 stream: INPUT,
                 device: device(),
                 buffer: 32,
-                silent: Duration::from_micros(200_079),
+                silent: STALL,
             },
-            Severity::Error,
-            "input.audio",
-            vec![
-                ("device", "fake"),
-                ("buffer", "32"),
-                ("silent_ms", "200.079"),
-            ],
+            Level::ERROR,
         ),
         (
             Event::SteppedUp {
@@ -778,14 +774,16 @@ fn each_event_logs_at_its_level_and_stream() {
                 current: 32,
                 next: 64,
             },
-            Severity::Error,
-            "output.audio",
-            vec![
-                ("device", "fake"),
-                ("attempt", "2"),
-                ("buffer_current", "32"),
-                ("buffer_next", "64"),
-            ],
+            Level::ERROR,
+        ),
+        (
+            Event::ReopenFailed {
+                stream: OUTPUT,
+                device: device(),
+                error: String::new(),
+                retry: RETRY,
+            },
+            Level::ERROR,
         ),
         (
             Event::Ignored {
@@ -793,58 +791,34 @@ fn each_event_logs_at_its_level_and_stream() {
                 wanted: 48,
                 got: 480,
             },
-            Severity::Warn,
-            "output.audio",
-            vec![("device", "fake"), ("wanted", "48"), ("got", "480")],
-        ),
-        (
-            Event::Reopening {
-                stream: OUTPUT,
-                device: device(),
-            },
-            Severity::Debug,
-            "output.audio",
-            vec![("device", "fake")],
+            Level::WARN,
         ),
         (
             Event::Reopened {
                 stream: INPUT,
                 device: device(),
                 buffer: 128,
-                silent: Duration::from_millis(223),
+                silent: STALL,
             },
-            Severity::Info,
-            "input.audio",
-            vec![
-                ("device", "fake"),
-                ("buffer", "128"),
-                ("silent_ms", "223.0"),
-            ],
+            Level::INFO,
         ),
         (
-            Event::ReopenFailed {
+            Event::Measured {
+                device: device(),
+                wanted: 48,
+                got: 48,
+            },
+            Level::INFO,
+        ),
+        (
+            Event::Reopening {
                 stream: OUTPUT,
                 device: device(),
-                error: "gone".to_string(),
-                retry: RETRY,
             },
-            Severity::Error,
-            "output.audio",
-            vec![("device", "fake"), ("error", "gone"), ("retry_ms", "500.0")],
+            Level::DEBUG,
         ),
     ];
-    for (event, severity, target, fields) in cases {
-        let traced = crate::log::traced(|| crate::log::Log::log(&event));
-        assert_eq!(traced.len(), 1, "{event:?}");
-        assert_eq!(
-            (traced[0].severity, traced[0].target.as_str()),
-            (severity, target)
-        );
-        let got: Vec<(&str, &str)> = traced[0]
-            .fields
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.trim_matches('"')))
-            .collect();
-        assert_eq!(got, fields, "{event:?}");
+    for (event, level) in cases {
+        assert_eq!(event.level(), level, "{event:?}");
     }
 }

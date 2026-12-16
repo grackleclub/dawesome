@@ -12,12 +12,75 @@ pub mod queue;
 pub mod read;
 mod typed;
 
-pub use typed::{captured, emit, traced, Log};
+pub(crate) use typed::at;
+pub use typed::{captured, emit, Log};
 
 /// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.
 /// The target stays the subject, so routing goes by name.
 pub const CLI: &str = "cli";
+
+/// What `synth log`, and opening the log, ran into.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// an OS log, `source`, read through `program`, is not shown
+    LeftOut {
+        source: &'static str,
+        program: &'static str,
+        why: read::Unread,
+    },
+    /// the log file did not open, so this command records nothing
+    Unlogged { error: String },
+}
+
+impl Log for Event {
+    fn level(&self) -> tracing::Level {
+        tracing::Level::WARN
+    }
+
+    fn emit(&self) {
+        let level = self.level();
+        match self {
+            Self::LeftOut {
+                source,
+                program,
+                why,
+            } => match why {
+                read::Unread::NotFound | read::Unread::NoOutput => {
+                    let reason = match why {
+                        read::Unread::NotFound => "not found",
+                        _ => "gave no output",
+                    };
+                    at!(level, name: CLI, target: "log", source, program, reason, "left out")
+                }
+                read::Unread::NotStarted(error) => at!(
+                    level,
+                    name: CLI,
+                    target: "log",
+                    source,
+                    program,
+                    reason = "did not start",
+                    error,
+                    "left out"
+                ),
+                read::Unread::Failed { status, error } => at!(
+                    level,
+                    name: CLI,
+                    target: "log",
+                    source,
+                    program,
+                    reason = "failed",
+                    status,
+                    error,
+                    "left out"
+                ),
+            },
+            Self::Unlogged { error } => {
+                at!(level, name: CLI, target: "log", error, "nothing is logged")
+            }
+        }
+    }
+}
 
 /// The JSON layer the file gets, writing to `writer`.
 pub fn layer<S, W>(writer: W) -> impl tracing_subscriber::Layer<S>
