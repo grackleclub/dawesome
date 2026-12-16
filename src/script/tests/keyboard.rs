@@ -1,0 +1,383 @@
+use super::*;
+
+#[test]
+fn the_anchor_key_lands_on_its_note() {
+    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    let notes = &scene.keymap.notes;
+
+    assert_eq!(notes.get(&'a'), Some(&69)); // concert A
+    assert_eq!(notes.get(&'s'), Some(&70)); // chromatic along the row
+    assert_eq!(notes.get(&'z'), Some(&64)); // one row down is a 4th below
+    assert_eq!(notes.get(&'q'), Some(&74)); // one row up is a 4th above
+    assert_eq!(notes.get(&'A'), Some(&81)); // shifted is an octave up
+    assert_eq!(notes.get(&'!'), Some(&91)); // and works on the number row
+}
+
+#[test]
+fn changing_offset_keeps_the_anchor_on_pitch() {
+    // a mandolin layout: rows a 5th apart instead of a 4th
+    let scene = load_source(
+        &case("changing_offset_keeps_the_anchor_on_pitch"),
+        "test",
+        48000,
+    )
+    .unwrap();
+
+    assert_eq!(scene.keymap.notes.get(&'a'), Some(&69), "anchor holds");
+    assert_eq!(scene.keymap.notes.get(&'q'), Some(&76), "a 5th above");
+}
+
+/// Loads a scene with instruments `a` and `b`, playing `a` once, whose
+/// keyboard keys is wired by `wiring`, a Lua statement.
+fn wired(wiring: &str) -> Scene {
+    let source = format!(
+        r#"
+        local a, b = synth.instrument({{}}), synth.instrument({{}})
+        local keys = synth.input.keyboard({{}})
+        {wiring}
+        return synth.scene({{
+            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
+            input = {{ keys }},
+        }})
+        "#
+    );
+    load_source(&source, "test", 48000).unwrap()
+}
+
+#[test]
+fn the_keyboard_plays_the_instrument_it_is_connected_to() {
+    let scene = wired("keys:connect(b)");
+    assert_eq!(
+        scene.timeline.instruments.len(),
+        2,
+        "b is baked for the keys"
+    );
+    assert_eq!(scene.keymap.instruments, vec![1]);
+    assert!(scene.clean());
+}
+
+#[test]
+fn connecting_twice_layers_both() {
+    assert_eq!(
+        wired("keys:connect(b) keys:connect(a)").keymap.instruments,
+        vec![1, 0]
+    );
+    assert_eq!(
+        wired("keys:connect(a) keys:connect(a)").keymap.instruments,
+        vec![0]
+    );
+}
+
+#[test]
+fn midi_inputs_keep_their_device_channel_and_connections() {
+    use crate::spec::{Device, MidiInput};
+    let source = r#"
+        local a, b = synth.instrument({}), synth.instrument({})
+        local keys = synth.input.keyboard({})
+        local lower = synth.input.midi({
+            device = synth.input.midi.device({ name = "KeyStep" }),
+            channel = 2,
+        })
+        local pads = synth.input.midi({ channel = 10 })
+        local all = synth.input.midi()
+        keys:connect(a)
+        lower:connect(b)
+        pads:connect(a)
+        pads:connect(b)
+        all:connect(b)
+        return synth.scene({ input = { lower, keys, pads, all } })
+    "#;
+    let scene = load_source(source, "test", 48000).unwrap();
+    assert_eq!(scene.keymap.instruments, vec![0]);
+    assert_eq!(
+        scene.midi,
+        vec![
+            MidiInput {
+                device: Device::Named("KeyStep".to_string()),
+                channel: Some(2),
+                instruments: vec![1],
+            },
+            MidiInput {
+                device: Device::Auto,
+                channel: Some(10),
+                instruments: vec![0, 1],
+            },
+            MidiInput {
+                device: Device::Auto,
+                channel: None,
+                instruments: vec![1],
+            },
+        ]
+    );
+    assert!(scene.clean());
+}
+
+#[test]
+fn a_scene_with_no_input_plays_no_keys_but_keeps_its_controls() {
+    let scene = one_instrument(10, 48000);
+    assert!(scene.keymap.notes.is_empty());
+    assert!(scene.keymap.instruments.is_empty());
+    assert!(!scene.keymap.stop.is_empty());
+    assert!(!scene.keymap.quit_now.is_empty());
+}
+
+#[test]
+fn structure_records_an_instrument_only_the_keys_reach() {
+    let scene = wired("keys:connect(b)");
+    let found: Vec<(&str, &str)> = scene
+        .structure
+        .iter()
+        .filter(|node| node.kind == "instrument" || node.kind == "keyboard")
+        .map(|node| (node.path.as_str(), node.kind.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            ("input[1]", "keyboard"),
+            ("input[1].connected[1]", "instrument"),
+            ("play[1].steps[1][1].instrument", "instrument"),
+        ]
+    );
+}
+
+#[test]
+fn a_scene_can_write_its_own_notes() {
+    let scene = with_keyboard(
+        r#"synth.input.keyboard({ layout = {
+            notes = { a = 60, ["é"] = 62 }, octave_up = {}, octave_down = {}, help = {},
+        } })"#,
+    )
+    .unwrap();
+
+    assert_eq!(scene.keymap.notes.len(), 2);
+    assert_eq!(scene.keymap.notes.get(&'a'), Some(&60));
+    assert_eq!(scene.keymap.notes.get(&'é'), Some(&62));
+    assert_eq!(scene.keymap.name, None, "unnamed notes read as custom");
+}
+
+#[test]
+fn a_scene_with_no_play_has_no_sequences_or_events() {
+    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    assert!(scene.timeline.instruments.is_empty());
+    assert!(scene.timeline.events.is_empty());
+    assert!(scene.sequences.is_empty());
+}
+
+#[test]
+fn the_default_layout_is_named() {
+    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    assert_eq!(scene.keymap.name.as_deref(), Some("qwerty"));
+}
+
+#[test]
+fn the_grid_reads_keys_outside_ascii() {
+    let scene = with_keyboard(
+        r#"synth.input.keyboard({ layout = synth.input.keyboard.grid({
+            note = 60,
+            template = {
+                anchor = "ö", rows = { "äöü" }, shifted = { "ÄÖÜ" },
+                octave_up = {}, octave_down = {}, help = {},
+            },
+        }) })"#,
+    )
+    .unwrap();
+    let notes = &scene.keymap.notes;
+
+    assert_eq!(notes.get(&'ä'), Some(&59));
+    assert_eq!(notes.get(&'ü'), Some(&61));
+    assert_eq!(notes.get(&'Ö'), Some(&72));
+}
+
+#[test]
+fn every_built_in_layout_loads_with_a4_on_its_anchor() {
+    for (layout, anchor) in [
+        ("qwerty", 'a'),
+        ("qwertz", 'a'),
+        ("azerty", 'q'),
+        ("dvorak", 'a'),
+        ("colemak", 'a'),
+    ] {
+        let scene = with_keyboard(&format!(
+            "synth.input.keyboard({{ layout = synth.keyboard.{layout} }})"
+        ))
+        .unwrap_or_else(|error| panic!("{layout}: {error:#}"));
+        let keymap = &scene.keymap;
+        assert_eq!(keymap.name.as_deref(), Some(layout));
+        assert_eq!(keymap.notes.get(&anchor), Some(&69), "{layout}");
+    }
+}
+
+#[test]
+fn a_position_plays_the_same_note_in_every_layout() {
+    // the top row's fourth key: r on qwerty, p on dvorak, r on azerty
+    for (layout, key) in [
+        ("qwerty", 'r'),
+        ("dvorak", 'p'),
+        ("azerty", 'r'),
+        ("colemak", 'p'),
+    ] {
+        let scene = with_keyboard(&format!(
+            "synth.input.keyboard({{ layout = synth.keyboard.{layout} }})"
+        ))
+        .unwrap();
+        assert_eq!(scene.keymap.notes.get(&key), Some(&77), "{layout}");
+    }
+}
+
+#[test]
+fn a_layout_brings_its_own_control_keys() {
+    // qwerty's octave and help characters are notes on qwertz
+    let scene = with_keyboard("synth.input.keyboard({ layout = synth.keyboard.qwertz })").unwrap();
+    let keymap = &scene.keymap;
+
+    assert!(keymap.notes.contains_key(&'='), "shift 0 plays");
+    assert!(keymap.notes.contains_key(&'/'), "shift 7 plays");
+    assert_eq!(keymap.octave_down, vec![Key::Char('ß'), Key::Char('?')]);
+    assert_eq!(keymap.help, vec![Key::Char('-'), Key::Char('_')]);
+}
+
+#[test]
+fn a_keyboard_control_replaces_the_layouts() {
+    let keymap = load_source(
+        &case("a_keyboard_control_replaces_the_layouts"),
+        "test",
+        48000,
+    )
+    .unwrap()
+    .keymap;
+
+    assert_eq!(keymap.octave_up, vec![Key::Char(']')]);
+    assert_eq!(keymap.octave_down, vec![Key::Char('-'), Key::Char('_')]);
+    assert_eq!(keymap.name.as_deref(), Some("qwerty"));
+}
+
+#[test]
+fn the_keyboard_starts_an_octave_down_by_default() {
+    let keymap = with_keyboard("synth.input.keyboard({})").unwrap().keymap;
+    assert_eq!(
+        (keymap.octave, keymap.octave_low, keymap.octave_high),
+        (-1, 2, 3)
+    );
+}
+
+#[test]
+fn octave_limits_are_set_separately() {
+    let keymap =
+        with_keyboard("synth.input.keyboard({ octave = 0, octave_low = 3, octave_high = 4 })")
+            .unwrap()
+            .keymap;
+    assert_eq!(
+        (keymap.octave, keymap.octave_low, keymap.octave_high),
+        (0, 3, 4)
+    );
+}
+
+#[test]
+fn an_octave_out_of_bounds_is_named() {
+    for (field, expected) in [
+        (
+            "octave = 11",
+            r#"OutOfRange { value: 11.0, bound: "-10 to 10" }"#,
+        ),
+        (
+            "octave_low = -1",
+            r#"OutOfRange { value: -1.0, bound: "0 to 10" }"#,
+        ),
+        (
+            "octave_high = 1.5",
+            r#"WrongType { expected: "a whole number", .. }"#,
+        ),
+        (
+            "octave_range = 4",
+            r#"UnknownField { field: "octave_range", .. }"#,
+        ),
+    ] {
+        let error = with_keyboard(&format!("synth.input.keyboard({{ {field} }})"))
+            .err()
+            .expect(field);
+        let got = format!("{:?}", error.kind());
+        assert!(matches_debug(&got, expected), "{field}: {got}");
+    }
+}
+
+#[test]
+fn a_note_outside_midi_is_named() {
+    for (note, value) in [("128", 128.0), ("-1", -1.0), ("60.5", 60.5)] {
+        let error = with_keyboard(&format!(
+            "synth.input.keyboard({{ layout = {{
+                notes = {{ a = {note} }}, octave_up = {{}}, octave_down = {{}}, help = {{}},
+            }} }})"
+        ))
+        .err()
+        .expect("not a MIDI note");
+        assert!(
+            matches!(error.kind(), ErrorKind::NoteRange { key, value: got }
+                if key == "a" && *got == value),
+            "{:?}",
+            error.kind()
+        );
+    }
+}
+
+/// What the scene warned about keys bound twice.
+fn bound_twice(scene: &Scene) -> Vec<&DiagnosticKind> {
+    scene
+        .diagnostics
+        .iter()
+        .map(|d| &d.kind)
+        .filter(|kind| matches!(kind, DiagnosticKind::KeyTaken { .. }))
+        .collect()
+}
+
+fn taken(key: &str, written: &'static str, default: &'static str, left: &[&str]) -> DiagnosticKind {
+    DiagnosticKind::KeyTaken {
+        key: key.to_string(),
+        written,
+        default,
+        left: left.iter().map(|key| key.to_string()).collect(),
+    }
+}
+
+#[test]
+fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
+    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
+    assert_eq!(
+        bound_twice(&scene),
+        [&taken("pageup", "octave_up", "page_up", &[])]
+    );
+    assert_eq!(scene.keymap.octave_up, [Key::PageUp]);
+    assert!(scene.keymap.page_up.is_empty());
+}
+
+#[test]
+fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
+    let scene = with_keyboard(r#"synth.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
+    assert_eq!(
+        bound_twice(&scene),
+        [&taken("ctrl-d", "scope", "quit_now", &["ctrl-c"])]
+    );
+    assert_eq!(scene.keymap.quit_now, [Key::Ctrl('c')]);
+}
+
+#[test]
+fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
+    let Err(error) = with_keyboard(
+        r#"synth.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
+    ) else {
+        panic!("loaded");
+    };
+    assert!(
+        matches!(error.kind(), ErrorKind::KeyBoundTwice { key, first: "stop", second: "scope" }
+            if key == "enter"),
+        "{:?}",
+        error.kind()
+    );
+}
+
+#[test]
+fn the_defaults_bind_no_key_twice() {
+    let scene = with_keyboard("synth.input.keyboard()").unwrap();
+    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
+    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "]" } })"#).unwrap();
+    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
+}
