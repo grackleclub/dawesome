@@ -83,7 +83,7 @@ pub enum Channel {
 }
 
 /// What `update` did.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The installed build is already the channel's.
@@ -101,7 +101,7 @@ pub enum Outcome {
 }
 
 #[derive(Debug, Deserialize)]
-struct Release {
+pub(crate) struct Release {
     tag_name: String,
     created_at: String,
     #[serde(default)]
@@ -110,7 +110,7 @@ struct Release {
 }
 
 #[derive(Debug, Deserialize)]
-struct Asset {
+pub(crate) struct Asset {
     name: String,
     browser_download_url: String,
     /// `sha256:<hex>`, computed by GitHub on upload.
@@ -172,16 +172,46 @@ fn pick<'a>(releases: &'a [Release], channel: &Channel) -> Option<&'a Release> {
     }
 }
 
+/// Where `update` finds releases and downloads builds.
+pub(crate) trait Source {
+    /// Every published release, newest first.
+    fn releases(&mut self) -> Result<Vec<Release>, Error>;
+    fn download(&mut self, url: &str) -> Result<Vec<u8>, Error>;
+}
+
+/// The releases on GitHub.
+struct GitHub;
+
+impl Source for GitHub {
+    fn releases(&mut self) -> Result<Vec<Release>, Error> {
+        releases()
+    }
+
+    fn download(&mut self, url: &str) -> Result<Vec<u8>, Error> {
+        get(url, &[])
+    }
+}
+
 /// Installs the channel's build over the running binary,
 /// unless it is the installed one already.
 /// A dry run downloads, verifies, and unpacks it even then, and stops there.
 pub fn run(channel: &Channel, dry_run: bool) -> Result<Outcome, Error> {
+    update(&mut GitHub, channel, dry_run, || Ok(install::exe()?))
+}
+
+/// [`run`] from `source`, over the binary `exe` names.
+pub(crate) fn update(
+    source: &mut impl Source,
+    channel: &Channel,
+    dry_run: bool,
+    exe: impl FnOnce() -> Result<PathBuf, Error>,
+) -> Result<Outcome, Error> {
     let Some(target) = TARGET else {
         return Err(Error::NoTarget);
     };
     let asset_name = format!("{ASSET_PREFIX}{target}{ASSET_SUFFIX}");
 
-    let releases = releases()?;
+    let releases = source.releases()?;
     let Some(release) = pick(&releases, channel) else {
         return Err(Error::NoRelease {
             channel: channel.clone(),
@@ -200,11 +230,13 @@ pub fn run(channel: &Channel, dry_run: bool) -> Result<Outcome, Error> {
             tag: release.tag_name.clone(),
             asset: asset_name.clone(),
         })?;
-    let exe = install::exe()?;
-    let archive = get(&asset.browser_download_url, &[]).map_err(|source| Error::Download {
-        asset: asset.name.clone(),
-        source: Box::new(source),
-    })?;
+    let exe = exe()?;
+    let archive = source
+        .download(&asset.browser_download_url)
+        .map_err(|source| Error::Download {
+            asset: asset.name.clone(),
+            source: Box::new(source),
+        })?;
     verify(asset, &archive)?;
     let binary = unpack(&archive).map_err(|source| Error::Unpack {
         asset: asset.name.clone(),
