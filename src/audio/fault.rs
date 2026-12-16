@@ -100,8 +100,8 @@ impl fmt::Display for StreamKind {
 }
 
 /// Every fault logs, unthrottled. An error is something heard: an
-/// underrun, a lost event, or lost input that may feed the output. Counts
-/// and times are fields, never in the message.
+/// underrun, a lost event, or lost input that may feed the output.
+/// Counts and times are fields, never in the message.
 fn log(fault: Fault, device: &str) {
     match fault {
         Fault::Underrun {

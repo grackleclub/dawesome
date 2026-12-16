@@ -105,3 +105,12 @@ fn an_input_callback_over_its_budget_is_an_overrun() {
     assert_eq!(stats.snapshot().input_overruns, 1);
     assert_eq!(stats.snapshot().overruns, 0);
 }
+
+#[test]
+fn a_step_is_brought_within_the_sizes_the_input_takes() {
+    let range = cpal::SupportedBufferSize::Range { min: 64, max: 512 };
+    assert_eq!(within(128, &range), 128);
+    assert_eq!(within(32, &range), 64);
+    assert_eq!(within(1024, &range), 512);
+    assert_eq!(within(96, &cpal::SupportedBufferSize::Unknown), 96);
+}

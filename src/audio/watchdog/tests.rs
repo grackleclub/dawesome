@@ -41,6 +41,8 @@ struct Fake {
     taken: Vec<StreamName>,
     /// each open, and when it was called
     opens: Vec<(StreamName, Instant)>,
+    /// each open, and the size it asked for
+    sized: Vec<(StreamName, Option<u32>)>,
     /// opens that succeeded
     reopened: u32,
     /// how long each reopen takes on `clock`
@@ -82,6 +84,7 @@ impl Reopen for Fake {
     }
 
     fn open(&mut self, stream: StreamName) -> Result<(), Error> {
+        self.sized.push((stream, self.buffer));
         if let Some(clock) = &self.clock {
             self.opens.push((stream, clock.now()));
             clock.advance(self.takes);
@@ -104,6 +107,10 @@ impl Reopen for Fake {
     }
 
     fn buffer(&self) -> Option<u32> {
+        self.buffer
+    }
+
+    fn asked(&self, _: StreamName) -> Option<u32> {
         self.buffer
     }
 
@@ -273,7 +280,7 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
     });
     let buffer = named(&events, OUTPUT.name(), "buffer measured");
     assert_eq!(buffer.len(), 1, "{events:?}");
-    assert!(has(buffer[0], "asked") && has(buffer[0], "actual"));
+    assert!(has(buffer[0], "wanted") && has(buffer[0], "got"));
 }
 
 #[test]
@@ -615,4 +622,120 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     // the size it opened at
     assert_eq!(buffer(stalled[0]).as_deref(), Some("64"));
     assert_eq!(buffer(stalled[1]).as_deref(), Some("32"));
+}
+
+#[test]
+fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
+    let fake = Fake {
+        input: true,
+        buffer: Some(32),
+        ..Fake::default()
+    };
+    let buffer = BufferConfig {
+        size: Some(32),
+        ladder: vec![32, 64, 128, 256, 512, 1024],
+        ..buffer()
+    };
+    let mut h = Harness::configured(fake, config(), buffer);
+    let events = logged(|| {
+        // the input keeps hearing; only the output stalls
+        while h.opened(INPUT) < 2 || h.opened(OUTPUT) < 4 {
+            h.hear();
+            let next = h.dog.check();
+            h.clock.set(next);
+        }
+    });
+    assert_eq!(h.fake().sizes, [64, 128]);
+    let opened = |stream| -> Vec<_> {
+        h.fake()
+            .sized
+            .iter()
+            .filter(|(s, _)| *s == stream)
+            .map(|(_, size)| size.unwrap())
+            .collect()
+    };
+    // a failure at 32, a step to 64 for both, a failure at 64, a step to 128
+    assert_eq!(opened(OUTPUT), [32, 64, 64, 128]);
+    assert_eq!(opened(INPUT), [64, 128]);
+    let all: Vec<_> = h
+        .fake()
+        .sized
+        .iter()
+        .map(|(_, size)| size.unwrap())
+        .collect();
+    assert!(all.windows(2).all(|w| w[0] <= w[1]), "{all:?}");
+    let logged = |stream: StreamName| -> Vec<String> {
+        named(&events, stream.name(), "reopened")
+            .iter()
+            .filter_map(|event| {
+                event
+                    .fields
+                    .iter()
+                    .find(|(key, _)| key == "buffer")
+                    .map(|(_, value)| value.clone())
+            })
+            .collect()
+    };
+    assert_eq!(logged(INPUT), ["64", "128"]);
+    assert_eq!(logged(OUTPUT), ["32", "64", "64", "128"]);
+}
+
+/// A stream at 48 whose first callback after its first reopen has
+/// `got` frames, and which then stalls until `opens` opens.
+fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Event>) {
+    let mut h = Harness::new(at48());
+    let events = logged(|| {
+        h.until(|h| h.fake().reopened == 1);
+        h.stats.buffer_frames.store(actual, Ordering::Relaxed);
+        h.play();
+        h.dog.check();
+        h.until(|h| h.fake().opens.len() == opens);
+    });
+    (h, events)
+}
+
+#[test]
+fn a_size_the_device_ignores_is_not_stepped_and_warns_once() {
+    let (h, events) = first_callback_has(480, 12);
+    assert!(h.fake().sizes.is_empty());
+    let ignored = named(
+        &events,
+        OUTPUT.name(),
+        "buffer size ignored by the device; not stepping",
+    );
+    assert_eq!(ignored.len(), 1, "{events:?}");
+    assert_eq!(ignored[0].severity, Severity::Warn);
+    let field = |key: &str| {
+        ignored[0]
+            .fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(field("wanted").as_deref(), Some("48"));
+    assert_eq!(field("got").as_deref(), Some("480"));
+}
+
+#[test]
+fn a_size_the_device_honours_steps_as_before() {
+    let (h, events) = first_callback_has(48, 6);
+    assert_eq!(h.fake().sizes[0], 96);
+    assert!(named(
+        &events,
+        OUTPUT.name(),
+        "buffer size ignored by the device; not stepping",
+    )
+    .is_empty());
+}
+
+#[test]
+fn stepping_resumes_once_a_reopen_honours_the_size() {
+    let (mut h, _) = first_callback_has(480, 6);
+    assert!(h.fake().sizes.is_empty());
+    h.until(|h| h.fake().reopened == 7);
+    h.stats.buffer_frames.store(48, Ordering::Relaxed);
+    h.play();
+    h.dog.check();
+    h.until(|h| !h.fake().sizes.is_empty());
+    assert_eq!(h.fake().sizes, [96]);
 }

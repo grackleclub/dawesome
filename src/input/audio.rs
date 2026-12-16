@@ -114,6 +114,14 @@ pub(crate) fn prepare(
     })
 }
 
+/// `frames`, brought within `range`.
+fn within(frames: u32, range: &cpal::SupportedBufferSize) -> u32 {
+    match *range {
+        cpal::SupportedBufferSize::Range { min, max } => frames.clamp(min, max),
+        cpal::SupportedBufferSize::Unknown => frames,
+    }
+}
+
 /// What the input callbacks own.
 struct Parts {
     tee: rtrb::Producer<f32>,
@@ -178,8 +186,27 @@ impl Input {
 
     /// Ask for `frames` from the next start on, or the platform's size when
     /// the device takes no such size.
+    /// Ask for `frames` from the next start on, within the sizes the
+    /// device takes, so a step never leaves the input at the platform's
+    /// size while the output moves.
     pub(crate) fn resize(&mut self, frames: u32) {
-        self.config.buffer_size = buffer_size(Some(frames), &self.range).unwrap_or_default();
+        self.config.buffer_size = cpal::BufferSize::Fixed(within(frames, &self.range));
+    }
+
+    /// The most frames the device takes, when it says.
+    pub(crate) fn most(&self) -> Option<u32> {
+        match self.range {
+            cpal::SupportedBufferSize::Range { max, .. } => Some(max),
+            cpal::SupportedBufferSize::Unknown => None,
+        }
+    }
+
+    /// The frames the stream last asked for; `None` for the platform's.
+    pub(crate) fn asked(&self) -> Option<u32> {
+        match self.config.buffer_size {
+            cpal::BufferSize::Fixed(frames) => Some(frames),
+            cpal::BufferSize::Default => None,
+        }
     }
 }
 

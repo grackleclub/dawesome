@@ -123,6 +123,20 @@ fn lua_register(
             return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
         }
         let file = format!("{}.lua", name.replace('.', "/"));
+        let defaulted: Option<String> = lua.named_registry_value(DEFAULT)?;
+        if let (Some(_), Some(source), true) = (
+            &home,
+            home::stock(&file),
+            defaulted.as_deref() == Some(&name),
+        ) {
+            lua.set_named_registry_value(FELL_BACK, name.as_str())?;
+            let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
+            return Ok(mlua::Value::Function(wrapped(
+                lua,
+                &path,
+                source.to_string(),
+            )?));
+        }
         if home.is_some() && home::stock(&file).is_some() {
             let why: Option<String> = lua.named_registry_value(WHY)?;
             let why = why.unwrap_or_else(|| format!("needed by require(\"{name}\")"));
@@ -156,12 +170,38 @@ fn lua_register(
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
+    lua.set_named_registry_value(BUILT_IN_COPIES, lua.create_table()?)?;
     let stock = lua.create_function(|lua, (name, why): (String, String)| {
-        lua.set_named_registry_value(WHY, why)?;
+        let copies: mlua::Table = lua.named_registry_value(BUILT_IN_COPIES)?;
+        if let Some(value) = copies.get::<Option<mlua::Value>>(name.as_str())? {
+            return Ok(value);
+        }
+        lua.set_named_registry_value(WHY, why.as_str())?;
+        lua.set_named_registry_value(DEFAULT, name.as_str())?;
         let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
-        let required = require.call::<mlua::Value>(name);
+        let required = require.call::<mlua::Value>(name.as_str());
         lua.unset_named_registry_value(WHY)?;
-        required
+        lua.unset_named_registry_value(DEFAULT)?;
+        let fell_back: Option<String> = lua.named_registry_value(FELL_BACK)?;
+        if fell_back.as_deref() != Some(name.as_str()) {
+            return required;
+        }
+        lua.unset_named_registry_value(FELL_BACK)?;
+        let value = required?;
+        // kept apart, so a by-name use of the missing file still fails
+        let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+        let loaded: mlua::Table = package.get(field::LOADED)?;
+        loaded.set(name.as_str(), mlua::Value::Nil)?;
+        copies.set(name.as_str(), value.clone())?;
+        let file = format!("{}.lua", name.replace('.', "/"));
+        tracing::warn!(
+            target: "home",
+            file,
+            why,
+            restore = error::restore(&file),
+            "stock file missing; using the built-in copy"
+        );
+        Ok(value)
     })?;
     loaded.set(module::STOCK, stock)?;
     loaded.set(module::FOLDERS, folders)?;
@@ -172,6 +212,16 @@ fn lua_register(
 /// Why a stock file is being required, set by `synth.stock` for the
 /// searcher to name when the file is missing.
 const WHY: &str = "synth.stock.why";
+
+/// The module `synth.stock` is requiring as a language default, which
+/// falls back to the built-in copy when missing from the home folder.
+const DEFAULT: &str = "synth.stock.default";
+
+/// The module the searcher last gave a built-in copy for.
+const FELL_BACK: &str = "synth.stock.fell_back";
+
+/// Built-in copies used as defaults, by module name.
+const BUILT_IN_COPIES: &str = "synth.stock.built_in";
 
 /// `file:line` of the innermost user file on the stack: the line a
 /// missing module was needed by.
@@ -294,7 +344,7 @@ mod module {
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
     /// a Rust function, set straight into `package.loaded`: requires a
-    /// stock module, naming why when it is missing
+    /// stock module as a default, or its built-in copy when missing
     pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
     /// `SYNTH_HOME` by the name it shares, as `wave` for `waves/`

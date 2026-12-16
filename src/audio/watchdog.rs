@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use super::fault::ms;
 use super::{Error, Stats};
@@ -30,6 +30,9 @@ pub trait Reopen {
     /// The frames per callback the next open asks for; `None` leaves it to
     /// the platform.
     fn buffer(&self) -> Option<u32>;
+    /// The frames `stream` asks for when it next opens, or asked when it
+    /// last did; `None` for the platform's.
+    fn asked(&self, stream: StreamName) -> Option<u32>;
     /// Ask for `frames` from each stream's next open on, as far as the
     /// device allows; returns what the output will ask.
     fn resize(&mut self, frames: u32) -> u32;
@@ -121,6 +124,12 @@ pub(crate) struct Watchdog<R: Reopen> {
     unheard: bool,
     /// whether the device would take no more frames
     topped: bool,
+    /// the size the output last asked for and the one its first callback
+    /// had, when they differ: a device that ignores the size cannot be
+    /// helped by a larger one
+    ignored: Option<(u32, u32)>,
+    /// whether `ignored` has been logged this session
+    told: bool,
 }
 
 /// One stream's watch.
@@ -183,6 +192,8 @@ impl<R: Reopen> Watchdog<R> {
             failures: 0,
             unheard: false,
             topped: false,
+            ignored: None,
+            told: false,
         }
     }
 
@@ -201,13 +212,18 @@ impl<R: Reopen> Watchdog<R> {
         let actual = self.stats.buffer_frames.load(Ordering::Relaxed);
         if self.unheard && actual != 0 {
             self.unheard = false;
+            let asked = self.streams.asked(StreamName::OutputAudio);
             info!(
                 target: "output.audio",
                 device = self.streams.device(),
-                asked = self.stats.asked_frames.load(Ordering::Relaxed),
-                actual,
+                wanted = asked.unwrap_or(0),
+                got = actual,
                 "buffer measured",
             );
+            // the platform's size has nothing to honour
+            self.ignored = asked
+                .filter(|&asked| asked != actual)
+                .map(|asked| (asked, actual));
         }
         let mut next = now + self.after();
         for i in 0..self.watches.len() {
@@ -272,6 +288,19 @@ impl<R: Reopen> Watchdog<R> {
         if self.fixed || self.topped || self.failures < 2 {
             return false;
         }
+        if let Some((asked, actual)) = self.ignored {
+            if !self.told {
+                self.told = true;
+                warn!(
+                    target: "output.audio",
+                    device = self.streams.device(),
+                    wanted = asked,
+                    got = actual,
+                    "buffer size ignored by the device; not stepping"
+                );
+            }
+            return false;
+        }
         let now = match self.streams.buffer() {
             Some(frames) => frames,
             None => self.stats.buffer_frames.load(Ordering::Relaxed),
@@ -322,7 +351,7 @@ impl<R: Reopen> Watchdog<R> {
                     info,
                     stream,
                     device = self.streams.device(),
-                    buffer = self.stats.asked_frames.load(Ordering::Relaxed),
+                    buffer = self.streams.asked(stream).unwrap_or(0),
                     silent_ms = ms(now.saturating_duration_since(since)),
                     "reopened",
                 );
@@ -372,7 +401,7 @@ impl<R: Reopen> Watchdog<R> {
             _ => &self.stats.buffer_frames,
         };
         match actual.load(Ordering::Relaxed) {
-            0 => self.streams.buffer().unwrap_or(0),
+            0 => self.streams.asked(stream).unwrap_or(0),
             frames => frames,
         }
     }
