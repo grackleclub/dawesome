@@ -172,7 +172,8 @@ fn uninstall_purge() {
     let purged = run(&["uninstall", "--purge", "--yes", "--json"]);
     let purged: serde_json::Value = serde_json::from_str(&purged).expect(&purged);
     assert!(!exe.exists());
-    let removed: Vec<std::path::PathBuf> = serde_json::from_value(purged["folders"].clone()).unwrap();
+    let removed: Vec<std::path::PathBuf> =
+        serde_json::from_value(purged["folders"].clone()).unwrap();
     for folder in folders[..2].iter().chain([&moved]) {
         assert!(!folder.exists());
         assert!(removed.contains(folder), "{purged}");
