@@ -489,13 +489,18 @@ impl ErrorKind {
             Self::StockMissing { file, .. }
             | Self::NoFile {
                 stock: Some(file), ..
-            } => Some(format!(
-                "it's a stock file; restore it: synth edit --restore {}",
-                file.strip_suffix(".lua").unwrap_or(file)
-            )),
+            } => Some(format!("it's a stock file; restore it: {}", restore(file))),
             _ => None,
         }
     }
+}
+
+/// The command that writes the stock file `file` back.
+pub(super) fn restore(file: &str) -> String {
+    format!(
+        "synth edit --restore {}",
+        file.strip_suffix(".lua").unwrap_or(file)
+    )
 }
 
 impl From<ErrorKind> for Error {
