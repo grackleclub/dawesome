@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use super::fault::ms;
 use super::{Error, Stats};
@@ -124,6 +124,12 @@ pub(crate) struct Watchdog<R: Reopen> {
     unheard: bool,
     /// whether the device would take no more frames
     topped: bool,
+    /// the size the output last asked for and the one its first callback
+    /// had, when they differ: a device that ignores the size cannot be
+    /// helped by a larger one
+    ignored: Option<(u32, u32)>,
+    /// whether `ignored` has been logged this session
+    told: bool,
 }
 
 /// One stream's watch.
@@ -186,6 +192,8 @@ impl<R: Reopen> Watchdog<R> {
             failures: 0,
             unheard: false,
             topped: false,
+            ignored: None,
+            told: false,
         }
     }
 
@@ -204,10 +212,16 @@ impl<R: Reopen> Watchdog<R> {
         let actual = self.stats.buffer_frames.load(Ordering::Relaxed);
         if self.unheard && actual != 0 {
             self.unheard = false;
+            let asked = self.streams.asked(StreamName::OutputAudio);
             info!(
-                asked = self.stats.asked_frames.load(Ordering::Relaxed),
-                actual, "output.audio buffer",
+                wanted = asked.unwrap_or(0),
+                got = actual,
+                "output.audio buffer"
             );
+            // the platform's size has nothing to honour
+            self.ignored = asked
+                .filter(|&asked| asked != actual)
+                .map(|asked| (asked, actual));
         }
         let mut next = now + self.after();
         for i in 0..self.watches.len() {
@@ -270,6 +284,17 @@ impl<R: Reopen> Watchdog<R> {
     fn failed(&mut self) -> bool {
         self.failures += 1;
         if self.fixed || self.topped || self.failures < 2 {
+            return false;
+        }
+        if let Some((asked, actual)) = self.ignored {
+            if !self.told {
+                self.told = true;
+                warn!(
+                    wanted = asked,
+                    got = actual,
+                    "buffer size ignored by the device; not stepping"
+                );
+            }
             return false;
         }
         let now = match self.streams.buffer() {
