@@ -23,11 +23,17 @@ description = "report terminal capabilities and gating mode"
 env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- doctor"
 
+[tasks.edit]
+description = "open SYNTH_HOME, settings.lua, or a scene in your editor; arguments pass through"
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+run = "cargo run -- edit"
+
 [tasks.log]
-description = "follow the log in colour; pair with a TUI in another pane"
+description = "synth's log interleaved with the OS audio log"
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run --quiet -- log"
 
-# doctor, play, and tui use target/home, written by the build that first
+# doctor, edit, log, play, and tui use target/home, written by the build that first
 # runs there, unless SYNTH_HOME is set.
 #
 # play and tui run the audio callback in real time. Debug by default: the

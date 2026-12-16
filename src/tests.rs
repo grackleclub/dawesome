@@ -1,4 +1,4 @@
-use super::{editor, Args, EditorSource};
+use super::{editor, pretty, Args, EditorSource, Format};
 use clap::Parser;
 
 #[test]
@@ -86,4 +86,28 @@ fn vs_code_then_the_platform_follow_the_setting() {
 fn the_reason_names_where_the_editor_came_from() {
     assert_eq!(EditorSource::Visual.reason(), synth::env::VISUAL);
     assert_eq!(EditorSource::Fallback.reason(), "VISUAL and EDITOR unset");
+}
+
+#[test]
+fn synth_log_draws_lines_only_on_a_terminal() {
+    assert!(pretty(Format::Pretty, true, true));
+    assert!(pretty(Format::Json, true, true), "--json changes nothing");
+    assert!(!pretty(Format::Pretty, true, false), "piped is JSON lines");
+    assert!(!pretty(Format::Pretty, false, true), "a file is JSON lines");
+    assert!(!pretty(Format::Toml, true, true));
+}
+
+#[test]
+fn log_follows_with_f() {
+    for args in [["synth", "log", "-f"], ["synth", "log", "--follow"]] {
+        let Ok(Args {
+            command: super::Commands::Log(log),
+            ..
+        }) = Args::try_parse_from(args)
+        else {
+            panic!("{args:?} does not parse");
+        };
+        assert!(log.follow, "{args:?}");
+    }
+    assert!(Args::try_parse_from(["synth", "log", "--tail"]).is_err());
 }
