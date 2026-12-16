@@ -373,12 +373,19 @@ fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     assert!(h.gaps().iter().all(|&gap| gap == RETRY), "{:?}", h.gaps());
     // two stalls at each size
     assert_eq!(h.fake().sizes, [96, 192]);
-    let steps = named(
-        &events,
-        "buffer failed twice; reopening output.audio at the next size",
-    );
+    let steps = named(&events, "buffer failed, falling back to larger");
     assert_eq!(steps.len(), 2, "{events:?}");
-    assert!(has(steps[0], "buffer") && has(steps[0], "next"));
+    assert_eq!(steps[0].severity, Severity::Error);
+    let field = |key: &str| {
+        steps[0]
+            .fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(field("attempt").as_deref(), Some("2"));
+    assert_eq!(field("buffer_current").as_deref(), Some("48"));
+    assert_eq!(field("buffer_next").as_deref(), Some("96"));
 }
 
 #[test]
@@ -399,10 +406,7 @@ fn a_step_up_reopens_both_streams() {
     assert_eq!(h.fake().sizes, [96]);
     assert!(h.fake().taken.contains(&INPUT));
     assert_eq!(h.opened(INPUT), 1);
-    let steps = named(
-        &events,
-        "buffer failed twice; reopening output.audio and input.audio at the next size",
-    );
+    let steps = named(&events, "buffer failed, falling back to larger");
     assert_eq!(steps.len(), 1, "{events:?}");
 }
 

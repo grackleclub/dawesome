@@ -281,15 +281,14 @@ impl<R: Reopen> Watchdog<R> {
             self.topped = true;
             return false;
         }
-        self.failures = 0;
-        let names: Vec<_> = self.watches.iter().map(|w| w.stream.name()).collect();
-        let streams = names.join(" and ");
         error!(
             device = self.streams.device(),
-            buffer = now,
-            next,
-            "buffer failed twice; reopening {streams} at the next size",
+            attempt = self.failures,
+            buffer_current = now,
+            buffer_next = next,
+            "buffer failed, falling back to larger",
         );
+        self.failures = 0;
         let at = (self.clock)();
         for i in 0..self.watches.len() {
             self.down(i, at);

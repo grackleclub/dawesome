@@ -8,7 +8,7 @@ return {
 	{
 		"buffer",
 		{
-			{ "size", 0, "integer", "frames per callback, for output and input (0: system default)" },
+			{ "size", 0, "integer", "frames per callback, for output and input (0: system default, never stepped)" },
 			{ "fixed", false, "boolean", "true: never change size, even when failing" },
 			{ "max", 1024, "integer", "frames, the largest size fallback may step to" },
 			{
