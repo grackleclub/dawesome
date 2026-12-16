@@ -28,8 +28,11 @@ fn update_dry_run() {
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {
-    let dir = std::env::temp_dir().join(format!("synth-update-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let temp = tempfile::Builder::new()
+        .prefix("synth-update-")
+        .tempdir()
+        .expect("scratch folder");
+    let dir = temp.path();
     let bin = dir.join("bin");
     fs::create_dir_all(&bin).expect("create bin");
     let exe = bin.join(format!("synth{}", std::env::consts::EXE_SUFFIX));
@@ -58,7 +61,6 @@ fn update_replaces_itself() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     // a build from before `edit` has none; its sync fails, and the update
     // still succeeds
-    let _ = fs::remove_dir_all(&dir);
     assert!(out.status.success(), "{stderr}");
     assert!(stdout.contains(" -> "), "{stdout}");
 }

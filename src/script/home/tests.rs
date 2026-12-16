@@ -178,7 +178,8 @@ fn a_stock_path_takes_its_name_without_lua() {
 
 #[test]
 fn missing_lists_every_stock_file_the_folder_lacks() {
-    let dir = home("missing");
+    let scratch = home("missing");
+    let dir = scratch.join("home");
     assert!(missing(&dir).is_empty(), "no folder yet");
     ready(&dir).unwrap();
     assert!(missing(&dir).is_empty());

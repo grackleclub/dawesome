@@ -1,11 +1,12 @@
 use super::*;
+use crate::script::tests::TempDir;
 use std::io::Write;
 
-fn scratch(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-log-{test}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir.join("log.jsonl")
+/// A log file path in a fresh folder, removed when the folder drops.
+fn scratch(test: &str) -> (TempDir, std::path::PathBuf) {
+    let dir = TempDir::new(&format!("log-{test}"));
+    let path = dir.join("log.jsonl");
+    (dir, path)
 }
 
 /// Keeps everything: nothing is full or old enough.
@@ -41,24 +42,22 @@ fn names(path: &Path) -> Vec<String> {
 
 #[test]
 fn a_session_appends() {
-    let path = scratch("appends");
+    let (_dir, path) = scratch("appends");
     fs::write(&path, "one\n").unwrap();
     writeln!(open(&path, &ALL).unwrap(), "two").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "one\ntwo\n");
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_missing_log_is_created() {
-    let path = scratch("missing");
+    let (_dir, path) = scratch("missing");
     open(&path, &ALL).unwrap();
     assert!(path.exists());
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_full_log_is_renamed_aside_and_a_fresh_one_started() {
-    let path = scratch("rotates");
+    let (_dir, path) = scratch("rotates");
     fs::write(&path, "first\nsecond\n").unwrap();
     let keep = Keep { size: 13, ..ALL };
     open_at(&path, &keep, at(1)).unwrap();
@@ -66,44 +65,39 @@ fn a_full_log_is_renamed_aside_and_a_fresh_one_started() {
     assert_eq!(names(&path), ["log.0000000001000.jsonl"]);
     let aside = path.with_file_name("log.0000000001000.jsonl");
     assert_eq!(fs::read_to_string(aside).unwrap(), "first\nsecond\n");
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_log_below_its_size_is_not_rotated() {
-    let path = scratch("below");
+    let (_dir, path) = scratch("below");
     fs::write(&path, "first\nsecond\n").unwrap();
     let keep = Keep { size: 14, ..ALL };
     open_at(&path, &keep, at(1)).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "first\nsecond\n");
     assert!(rotated(&path).is_empty());
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn a_rotation_whose_name_is_taken_waits_for_the_next_start() {
-    let path = scratch("taken");
+    let (_dir, path) = scratch("taken");
     fs::write(&path, "new\n").unwrap();
     let taken = rotated_at(&path, 1, "old\n");
     let keep = Keep { size: 1, ..ALL };
     open_at(&path, &keep, at(1)).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
     assert_eq!(fs::read_to_string(&taken).unwrap(), "old\n");
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 /// Three rotated files of 4 bytes beside an empty log, written at
 /// `seconds`, then pruned at `now` with `keep`; the names left.
 fn pruned(test: &str, seconds: [u64; 3], now: u64, keep: Keep) -> Vec<String> {
-    let path = scratch(test);
+    let (_dir, path) = scratch(test);
     fs::write(&path, "").unwrap();
     for second in seconds {
         rotated_at(&path, second, "abc\n");
     }
     open_at(&path, &keep, at(now)).unwrap();
-    let left = names(&path);
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
-    left
+    names(&path)
 }
 
 const HOUR: u64 = 3600;
@@ -156,7 +150,7 @@ fn strict_pruning_removes_the_oldest_past_the_size() {
 
 #[test]
 fn the_reader_passes_the_rotated_files_oldest_first_then_the_log() {
-    let path = scratch("history");
+    let (_dir, path) = scratch("history");
     rotated_at(&path, 2, "second\n");
     rotated_at(&path, 1, "first\n");
     fs::write(&path, "third\nfour").unwrap();
@@ -165,12 +159,11 @@ fn the_reader_passes_the_rotated_files_oldest_first_then_the_log() {
     let (lines, end) = lines(&path).unwrap();
     assert_eq!(lines, ["first", "second", "third"]);
     assert_eq!(end, 6, "a line still being written is the tail's");
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]
 fn the_tail_starts_where_the_reader_ended() {
-    let path = scratch("tail");
+    let (_dir, path) = scratch("tail");
     fs::write(&path, "seen\nnew\n").unwrap();
     let mut got = Vec::new();
     let stopped = tail(&path, 5, |line| {
@@ -179,7 +172,6 @@ fn the_tail_starts_where_the_reader_ended() {
     });
     assert!(stopped.is_err());
     assert_eq!(got, ["new"]);
-    fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
 #[test]

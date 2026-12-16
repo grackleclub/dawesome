@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::tests::TempDir;
 
 const JOURNAL: &str = include_str!("journal.jsonl");
 const KERNEL: &str = include_str!("kernel.jsonl");
@@ -146,11 +147,11 @@ fn since_and_until_bound_the_merge_inclusively() {
     assert_eq!(messages(&merge(all, None, Some(1))), ["1"]);
 }
 
-fn scratch(test: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-read-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join("log.jsonl")
+/// A log file path in a fresh folder, removed when the folder drops.
+fn scratch(test: &str) -> (TempDir, std::path::PathBuf) {
+    let dir = TempDir::new(&format!("read-{test}"));
+    let path = dir.join("log.jsonl");
+    (dir, path)
 }
 
 fn event(time: &str, message: &str) -> String {
@@ -176,7 +177,7 @@ fn read_all(file: &Path, options: &Options) -> Vec<String> {
 
 #[test]
 fn the_reader_bounds_the_log_by_since_and_until() {
-    let file = scratch("bounds");
+    let (_dir, file) = scratch("bounds");
     let lines = [
         event("2026-12-15T10:00:00Z", "one"),
         event("2026-12-15T10:00:02Z", "three"),
@@ -194,7 +195,6 @@ fn the_reader_bounds_the_log_by_since_and_until() {
         ..options
     };
     assert_eq!(read_all(&file, &bounded), ["two"]);
-    std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
 }
 
 #[test]
