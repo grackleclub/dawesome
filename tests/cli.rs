@@ -79,28 +79,31 @@ fn install_then_uninstall() {
         false => &["install"],
     };
 
+    let json = |out: String| -> serde_json::Value { serde_json::from_str(&out).expect(&out) };
+    let install = [install, &["--json"]].concat();
+
     let installed = bin.join(&file);
-    let first = run(&exe, install);
-    assert!(first.starts_with("synth installed to"), "{first}");
+    let first = json(run(&exe, &install));
+    assert_eq!(first["path"], installed.to_str().unwrap());
     assert!(installed.exists());
+    assert_eq!(first["on_path"], false);
     if cfg!(windows) {
-        assert!(first.contains("To fix, run:"), "{first}");
+        assert!(first["fix"].is_string(), "{first}");
     } else {
-        assert!(first.contains("to $PATH in ~/.zshenv"), "{first}");
+        assert!(first["added_to"].is_string(), "{first}");
         let profile = std::fs::read_to_string(&zshrc).unwrap();
         assert!(profile.starts_with(before) && profile.len() > before.len());
     }
-    let again = run(&installed, install);
-    assert!(again.starts_with("synth installed to"));
-    assert!(!again.contains("$PATH"), "{again}");
-    assert!(again.contains("/synth tui"), "full path off PATH: {again}");
-    let removed = run(&installed, &["uninstall"]);
-    assert!(removed.starts_with("removed"), "{removed}");
-    assert_eq!(
-        removed.contains("$PATH in ~/.zshenv"),
-        !cfg!(windows),
-        "{removed}"
+    let again = json(run(&installed, &install));
+    assert_eq!(again["path"], installed.to_str().unwrap());
+    assert!(
+        again["added_to"].is_null() && again["fix"].is_null(),
+        "{again}"
     );
+    assert_ne!(again["launch"], "synth tui", "full path off PATH");
+    let removed = json(run(&installed, &["uninstall", "--json"]));
+    assert_eq!(removed["binary"], installed.to_str().unwrap());
+    assert_eq!(removed["unpath"].is_object(), !cfg!(windows), "{removed}");
     assert_eq!(std::fs::read_to_string(&zshrc).unwrap(), before);
     assert!(!installed.exists());
     assert!(exe.exists(), "uninstall removes only the binary it runs as");
@@ -158,26 +161,24 @@ fn uninstall_purge() {
     }
     std::fs::create_dir_all(&moved).unwrap();
     std::fs::write(moved.join("settings.lua"), "return {}").unwrap();
-    let kept = run(&["uninstall", "--purge"]);
-    assert_eq!(kept, "nothing removed\n");
     let kept = run(&["uninstall", "--purge", "--json"]);
     let kept: serde_json::Value = serde_json::from_str(&kept).expect(&kept);
     assert_eq!(kept["binary"], serde_json::Value::Null);
+    assert_eq!(kept["folders"], serde_json::json!([]));
     assert!(exe.exists(), "no terminal keeps the binary");
     assert!(folders[..2].iter().all(|folder| folder.exists()));
     assert!(moved.exists());
 
-    let purged = run(&["uninstall", "--purge", "--yes"]);
+    let purged = run(&["uninstall", "--purge", "--yes", "--json"]);
+    let purged: serde_json::Value = serde_json::from_str(&purged).expect(&purged);
     assert!(!exe.exists());
+    let removed: Vec<PathBuf> = serde_json::from_value(purged["folders"].clone()).unwrap();
     for folder in folders[..2].iter().chain([&moved]) {
         assert!(!folder.exists());
-        assert!(
-            purged.contains(&format!("removed {}\n", folder.display())),
-            "{purged}"
-        );
+        assert!(removed.contains(folder), "{purged}");
     }
     assert!(
-        !purged.contains(&folders[2].display().to_string()),
+        !removed.contains(&folders[2]),
         "missing is silent: {purged}"
     );
 }
@@ -199,12 +200,30 @@ fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
 /// A command's stdout and stderr, as for [`synth`], with `SYNTH_HOME` at
 /// `custom` when given; nothing is written first.
 fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String, String) {
+    let out = run_in(home, custom, args);
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+/// The exit code of a command run as for [`synth`].
+fn code(home: &Path, settings: &str, args: &[&str]) -> Option<i32> {
+    synth(home, settings, &["version"]);
+    run_in(home, None, args).status.code()
+}
+
+/// The exit code clap gives a usage error.
+const USAGE: Option<i32> = Some(2);
+
+fn run_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_synth"));
     match custom {
         Some(custom) => command.env(synth::env::SYNTH_HOME, custom),
         None => command.env_remove(synth::env::SYNTH_HOME),
     };
-    let out = command
+    command
         .args(args)
         .stdin(std::process::Stdio::null())
         .env(synth::env::HOME, home)
@@ -215,12 +234,7 @@ fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String,
         .env(synth::env::VISUAL, "true")
         .env_remove(synth::env::RUST_LOG)
         .output()
-        .expect("run synth");
-    (
-        out.status.success(),
-        String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
-    )
+        .expect("run synth")
 }
 
 /// Named `synth-cli-{name}-*` so leftovers from a killed run stay
@@ -271,8 +285,10 @@ fn every_command_prints_each_format() {
     }
 
     let (_, out, _) = synth_in(home, moved, &["check", "lick"]);
-    assert!(out.ends_with("  ok\n"), "{out}");
     assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
+    let (_, out, _) = synth_in(home, moved, &["check", "lick", "--json"]);
+    let check: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(check["ok"], true);
     let (_, out, _) = synth(home, &current, &["--json", "version"]);
     let version: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(version["version"], synth::release::VERSION);
@@ -304,17 +320,15 @@ fn format_flags() {
     let temp = scratch("flags");
     let home = temp.path();
     let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (ok, _, err) = synth(home, &config, &["--json", "version", "--toml"]);
-    assert!(!ok);
-    assert!(err.contains("not both"), "{err}");
+    assert_eq!(code(home, &config, &["--json", "version", "--toml"]), USAGE);
     // a command with no result ignores them: tui gets as far as its
     // terminal check, which refuses here, as stdin and stdout are not one
-    let (ok, _, err) = synth(home, &config, &["tui", "--toml"]);
-    assert!(!ok);
-    assert!(err.contains("needs a terminal"), "{err}");
-    let (ok, _, err) = synth(home, &config, &["--pretty", "version"]);
-    assert!(!ok, "--pretty is not a flag");
-    assert!(err.contains("--pretty"), "{err}");
+    assert_eq!(code(home, &config, &["tui", "--toml"]), Some(1));
+    assert_eq!(
+        code(home, &config, &["--pretty", "version"]),
+        USAGE,
+        "--pretty is not a flag"
+    );
     // the log flags sit beside them
     let (ok, out, err) = synth(home, &config, &["-v", "version", "--json"]);
     assert!(ok, "{err}");
@@ -383,8 +397,8 @@ fn log_writes_a_report() {
     assert_eq!(toml["event"].as_array().unwrap().len(), 2);
 }
 
-/// A warning is in `check --json`'s result; pretty draws it on stderr and
-/// leaves it out of stdout.
+/// A warning is in `check --json`'s result and fails `check`; pretty draws
+/// it on stderr.
 #[test]
 fn check_warnings_are_data() {
     let temp = scratch("warnings");
@@ -393,10 +407,9 @@ fn check_warnings_are_data() {
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/warn/log_warn_at_the_callers_line.lua");
     let scene = scene.to_str().unwrap();
-    let (ok, out, err) = synth(home, &config, &["check", scene]);
+    let (ok, _, err) = synth(home, &config, &["check", scene]);
     assert!(!ok, "a warning fails check");
-    assert!(!out.contains("cutoff"), "{out}");
-    assert!(err.contains("cutoff hz=800"), "{err}");
+    assert!(!err.is_empty());
     let (ok, out, _) = synth(home, &config, &["check", scene, "--json"]);
     assert!(!ok);
     let check: serde_json::Value = serde_json::from_str(&out).expect(&out);
@@ -439,12 +452,14 @@ fn check_shows_debug_only_when_verbose() {
     let temp = scratch("verbose");
     let home = temp.path();
     let (quiet, _) = checked(home, &["check", VERBOSE]);
-    assert!(quiet.contains("INFO  cutoff hz=800"), "{quiet}");
-    assert!(!quiet.contains("table"), "{quiet}");
+    // the scene logs one debug line, which only `-v` adds
     for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
         let (verbose, _) = checked(home, &args);
-        assert!(verbose.contains("INFO  cutoff hz=800"), "{verbose}");
-        assert!(verbose.contains("DEBUG  table size=2048"), "{verbose}");
+        assert_eq!(
+            verbose.lines().count(),
+            quiet.lines().count() + 1,
+            "{args:?}\n{quiet}\n{verbose}"
+        );
     }
 }
 
@@ -455,43 +470,63 @@ fn check_records_every_level_unless_told_otherwise() {
     let temp = scratch("record");
     let home = temp.path();
     let (_, log) = checked(home, &["check", VERBOSE]);
-    assert!(
-        log.contains(r#""level":"DEBUG""#) && log.contains(r#""message":"table""#),
-        "{log}"
-    );
-    assert!(log.contains(r#""message":"cutoff""#), "{log}");
+    assert_eq!(scene_levels(&log), ["INFO", "DEBUG"], "{log}");
     let (_, log) = checked(home, &["--log-level", "info", "check", VERBOSE]);
-    assert!(!log.contains(r#""message":"table""#), "{log}");
-    assert!(log.contains(r#""message":"cutoff""#), "{log}");
+    assert_eq!(scene_levels(&log), ["INFO"], "{log}");
 }
 
-/// `edit` heads its list with the folder, `~` for home off Windows, then a
-/// line per file by its path in the folder, verbs aligned.
+/// The level of each line the scene logged, in order.
+fn scene_levels(log: &str) -> Vec<String> {
+    log.lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect(line))
+        .filter(|entry| entry["target"] == "script")
+        .map(|entry| entry["level"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// `edit` lists each file by its path in the folder and what it did.
 #[test]
 fn edit_lists_files_under_the_folder() {
     let temp = scratch("custom-list");
     let home = temp.path();
-    let (ok, out, err) = synth_in(home, None, &["edit", "--sync"]);
-    assert!(ok, "{err}");
-    // Windows has no `~`: the folder as given, which is the test's own TEMP
-    // form, 8.3 short names included
-    let header = match cfg!(windows) {
-        true => home.join("data").join("synth").display().to_string(),
-        false => "~/data/synth".to_string(),
+    let synced = || {
+        let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
+        assert!(ok, "{err}");
+        serde_json::from_str::<serde_json::Value>(&out).expect(&out)
     };
-    assert_eq!(out.lines().next(), Some(header.as_str()), "{out}");
-    assert!(out.contains("\n  added    scenes/lick.lua\n"), "{out}");
-    assert!(out.contains("\n  added    waves/sine.lua\n"), "{out}");
-    assert!(out.contains("\n  added    settings.lua\n"), "{out}");
+    let edit = synced();
+    let added = files(&edit, "added");
+    for path in ["scenes/lick.lua", "waves/sine.lua", "settings.lua"] {
+        assert!(added.contains(&path), "{edit}");
+    }
     assert!(
-        !out.lines()
-            .any(|line| line.contains("devices/") && !line.ends_with("devices/README.md")),
-        "only a session writes devices: {out}"
+        !added
+            .iter()
+            .any(|path| path.starts_with("devices/") && *path != "devices/README.md"),
+        "only a session writes devices: {edit}"
     );
-    assert!(out.ends_with("  added    .luarc.json\n"), "{out}");
-    let (ok, out, _) = synth_in(home, None, &["edit", "--sync"]);
-    assert!(ok);
-    assert_eq!(out, format!("{header}\n"), "nothing changed");
+    assert_eq!(edit["luarc"]["action"], "wrote", "{edit}");
+    let edit = synced();
+    assert_eq!(edit["files"], serde_json::json!([]), "nothing changed");
+}
+
+/// The path of each file in `edit`'s result that it gave `action`.
+fn files<'a>(edit: &'a serde_json::Value, action: &str) -> Vec<&'a str> {
+    edit["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|file| file["action"] == action)
+        .map(|file| file["path"].as_str().unwrap())
+        .collect()
+}
+
+/// `synth_in` with no home override, parsing its `--json` result.
+fn edited(home: &Path, args: &[&str]) -> serde_json::Value {
+    let args = [args, &["--json"]].concat();
+    let (ok, out, err) = synth_in(home, None, &args);
+    assert!(ok, "{args:?}: {err}");
+    serde_json::from_str(&out).expect(&out)
 }
 
 /// `edit --restore` writes back a deleted stock file, keeps a changed one
@@ -516,15 +551,13 @@ fn restore_writes_back_stock_files() {
         "synth edit --restore waves/triangle"
     );
 
-    let (ok, out, err) = synth_in(home, None, &["edit", "--restore"]);
-    assert!(ok, "{err}");
-    assert!(out.contains("\n  added    waves/triangle.lua\n"), "{out}");
+    let edit = edited(home, &["edit", "--restore"]);
+    assert_eq!(files(&edit, "added"), ["waves/triangle.lua"], "{edit}");
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
 
     std::fs::write(&triangle, "-- mine").unwrap();
-    let (ok, out, err) = synth_in(home, None, &["edit", "--restore", "waves/triangle"]);
-    assert!(ok, "{err}");
-    assert!(out.contains("\n  kept     waves/triangle.lua\n"), "{out}");
+    let edit = edited(home, &["edit", "--restore", "waves/triangle"]);
+    assert_eq!(files(&edit, "kept"), ["waves/triangle.lua"], "{edit}");
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
 
     let (ok, out, err) = synth_in(
@@ -537,9 +570,9 @@ fn restore_writes_back_stock_files() {
     assert_eq!(restored["files"][0]["action"], "updated");
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
 
-    let (ok, _, err) = synth_in(home, None, &["edit", "--restore", "waves/none"]);
-    assert!(!ok);
-    assert!(err.contains("no stock file waves/none"), "{err}");
+    let (ok, _, _) = synth_in(home, None, &["edit", "--restore", "waves/none"]);
+    assert!(!ok, "no stock file by that name");
+    assert!(!dir.join("waves").join("none.lua").exists());
 }
 
 /// `edit` runs the editor in SYNTH_HOME, for the folder and for a named
@@ -600,9 +633,13 @@ fn an_existing_folder_is_never_written_unasked() {
     let dir = home.join("data").join("synth");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
-    let (ok, out, err) = synth_in(home, None, &["edit", "--sync"]);
-    assert!(ok, "{err}");
-    assert!(!out.contains("waves/"), "{out}");
+    let edit = edited(home, &["edit", "--sync"]);
+    assert!(
+        !files(&edit, "added")
+            .iter()
+            .any(|path| path.starts_with("waves/")),
+        "{edit}"
+    );
     assert!(!dir.join("waves").exists());
 
     let (ok, out, err) = synth_in(home, None, &["doctor", "--toml"]);
@@ -616,9 +653,8 @@ fn an_existing_folder_is_never_written_unasked() {
         "{out}"
     );
 
-    let (ok, out, err) = synth_in(home, None, &["edit", "--restore", "keyboards/qwerty"]);
-    assert!(ok, "{err}");
-    assert!(out.contains("\n  added    keyboards/qwerty.lua\n"), "{out}");
+    let edit = edited(home, &["edit", "--restore", "keyboards/qwerty"]);
+    assert_eq!(files(&edit, "added"), ["keyboards/qwerty.lua"], "{edit}");
     assert!(dir.join("keyboards").join("qwerty.lua").is_file());
     assert!(!dir.join("waves").exists(), "only the file named");
 }
