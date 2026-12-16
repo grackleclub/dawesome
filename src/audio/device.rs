@@ -12,8 +12,7 @@ use super::fault::{Fault, Reporter, StreamKind};
 /// need not import cpal.
 pub use cpal::Stream;
 
-// written by the audio thread, except `dropped` and `stalls`, and read
-// anywhere.
+// written by the audio thread, except `dropped` and `stalls`, and read anywhere.
 // lock-free because the callback must never block, and Relaxed because
 // these are standalone counters, not gates on other memory.
 #[derive(Default)]

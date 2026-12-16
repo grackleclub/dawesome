@@ -55,7 +55,7 @@ impl Reopen for Fake {
 }
 
 const STALL: Duration = Duration::from_millis(200);
-const RETRY_MAX: Duration = Duration::from_secs(5);
+const RETRY_MAX: Duration = Duration::from_secs(3);
 
 fn config() -> WatchdogConfig {
     WatchdogConfig {
@@ -166,7 +166,7 @@ fn backoff_doubles_from_retry_min_and_caps_at_retry_max() {
             ms(400),
             ms(800),
             ms(1600),
-            ms(3200),
+            RETRY_MAX,
             RETRY_MAX,
             RETRY_MAX,
             RETRY_MAX,
