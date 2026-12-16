@@ -100,7 +100,8 @@ fn install_then_uninstall() {
         again["added_to"].is_null() && again["fix"].is_null(),
         "{again}"
     );
-    assert_ne!(again["launch"], "synth tui", "full path off PATH");
+    // a full path off PATH
+    assert_eq!(again["launch"], format!("{}/synth tui", bin.display()));
     let removed = json(run(&installed, &["uninstall", "--json"]));
     assert_eq!(removed["binary"], installed.to_str().unwrap());
     assert_eq!(removed["unpath"].is_object(), !cfg!(windows), "{removed}");
@@ -507,6 +508,12 @@ fn edit_lists_files_under_the_folder() {
         "only a session writes devices: {edit}"
     );
     assert_eq!(edit["luarc"]["action"], "wrote", "{edit}");
+    // the folder as the user would type it: `~` for HOME, off Windows
+    let location = match cfg!(windows) {
+        true => home.join("data").join("synth").display().to_string(),
+        false => "~/data/synth".to_string(),
+    };
+    assert_eq!(edit["location"], location, "{edit}");
     let edit = synced();
     assert_eq!(edit["files"], serde_json::json!([]), "nothing changed");
 }

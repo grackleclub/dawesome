@@ -226,23 +226,3 @@ fn times_parse_with_any_offset_and_print_as_utc() {
         assert_eq!(parse_time(bad), None, "{bad}");
     }
 }
-
-#[test]
-fn a_span_close_reads_as_its_path_and_times() {
-    // as the JSON layer writes the innermost of three spans closing
-    let close = r#"{"timestamp":"2026-12-16T06:39:16.287283Z","level":"DEBUG","fields":{"message":"close","time.busy":"10.9µs","time.idle":"11.1µs"},"target":"synth::script::bake","span":{"points":2048,"name":"bake_wave"},"spans":[{"path":"\"scenes/lick.lua\"","name":"load"},{"sample_rate":48000,"name":"bake_instrument"}]}"#;
-    let mut fields = Map::new();
-    fields.insert("busy".to_string(), "10.9µs".into());
-    fields.insert("idle".to_string(), "11.1µs".into());
-    assert_eq!(
-        synth(close),
-        Some(Entry {
-            time: parse_time("2026-12-16T06:39:16.287283Z").unwrap(),
-            level: "DEBUG".to_string(),
-            source: SYNTH.to_string(),
-            target: Some("synth::script::bake".to_string()),
-            message: "load > bake_instrument > bake_wave".to_string(),
-            fields,
-        })
-    );
-}

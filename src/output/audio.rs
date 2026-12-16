@@ -65,7 +65,7 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         .description()
         .map(|description| description.name().to_string())
         .unwrap_or_default();
-    log::opened(
+    log::negotiated(
         StreamName::OutputAudio,
         &name,
         sample_rate,

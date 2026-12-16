@@ -69,9 +69,18 @@ fn update_replaces_itself() {
     );
 
     // a dev build's version carries +sha, so it is never this build's;
-    // a build from before `edit` has none, so its sync fails, and the
-    // update still succeeds
+    // the new binary syncs the home folder, or a build from before
+    // `edit` fails to, and the update still succeeds
     let installed = outcome(&synth(&["update", "--dev", "--json"]));
+    let sync: synth::update::Sync =
+        serde_json::from_value(installed["sync"].clone()).expect("a sync ran");
+    assert!(
+        matches!(
+            sync,
+            synth::update::Sync::Synced | synth::update::Sync::Failed { .. }
+        ),
+        "{sync:?}"
+    );
     assert_eq!(installed["outcome"], "installed");
     assert_ne!(installed["from"], installed["to"]);
     assert_eq!(installed["path"], canonical(&exe));

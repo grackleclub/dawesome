@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::info;
 
 use synth::input::Gating;
 use synth::session::Session;
@@ -462,7 +461,7 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Doctor => {
             let environment = report::Environment::now(gating());
             for warning in environment.warnings() {
-                tracing::warn!(name: synth::log::CLI, target: "doctor", "{warning}");
+                synth::log::notice::doctor_warning(warning);
             }
             // a config that does not load is reported as the error it is
             let config_path = script::settings_path()?;
@@ -543,10 +542,11 @@ fn run() -> anyhow::Result<ExitCode> {
         }
         Commands::Update { channel, dry_run } => {
             let outcome = update::run(&channel.channel(), dry_run)?;
-            format::print(&outcome, format)?;
-            if let update::Outcome::Installed { path, .. } = &outcome {
-                sync_custom(path);
-            }
+            let sync = match &outcome {
+                update::Outcome::Installed { path, .. } => sync_custom(path),
+                _ => None,
+            };
+            format::print(&update::Updated { outcome, sync }, format)?;
         }
         Commands::Version => {
             let version = report::Version {
@@ -744,7 +744,7 @@ fn edit(
             if !rebuilt.dropped.is_empty() {
                 synth::edit::dropped(&name, &rebuilt.dropped);
             }
-            std::fs::write(&settings, rebuilt.text)
+            std::fs::write(&settings, rebuilt.text?)
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }
@@ -845,12 +845,12 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
 /// since stdout holds the update's result. Only for a home folder that
 /// exists; a failure here is reported, but the update itself has
 /// succeeded.
-fn sync_custom(exe: &std::path::Path) {
+fn sync_custom(exe: &std::path::Path) -> Option<update::Sync> {
     let Ok(Some(dir)) = script::custom_folder() else {
-        return;
+        return None;
     };
     if !dir.is_dir() {
-        return;
+        return None;
     }
     // current_exe would name the replaced binary, which Linux reports as
     // deleted
@@ -864,11 +864,19 @@ fn sync_custom(exe: &std::path::Path) {
             }
             child.wait()
         });
-    match ran {
-        Ok(status) if status.success() => {}
-        Ok(status) => synth::update::log::sync_failed(&status.to_string()),
-        Err(error) => synth::update::log::sync_not_run(&error.to_string()),
-    }
+    Some(match ran {
+        Ok(status) if status.success() => update::Sync::Synced,
+        Ok(status) => {
+            let status = status.to_string();
+            synth::update::log::sync_failed(&status);
+            update::Sync::Failed { status }
+        }
+        Err(error) => {
+            let error = error.to_string();
+            synth::update::log::sync_not_run(&error);
+            update::Sync::NotRun { error }
+        }
+    })
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for
@@ -966,15 +974,17 @@ fn lint(
     let config = script::config()?;
     ready(config.custom.as_deref())?;
     if script::config_outdated()? {
-        tracing::warn!(name: synth::log::CLI, target: "check", "{}", report::OUTDATED);
+        synth::log::notice::check_outdated();
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     let least = match verbose {
         true => Severity::Debug,
         false => Severity::Info,
@@ -995,12 +1005,14 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let output = output::audio::open(config.buffer.size)?;
     let sample_rate = output.sample_rate;
 
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         sample_rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \
@@ -1016,7 +1028,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         sample_rate as f32,
     )
     .with_filter(scene.filter);
-    let seconds = player.total_samples() as f64 / sample_rate as f64;
+    let length = Duration::from_secs_f64(player.total_samples() as f64 / sample_rate as f64);
 
     let stats = Arc::new(audio::Stats::default());
     let mut faults = audio::Faults::new(config.tui.faults);
@@ -1032,38 +1044,12 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     )?;
 
     // the device event already gave the rate and channels
-    info!(
-        target: "play",
-        events = notes,
-        length_ms = seconds * 1000.0,
-        "playing"
-    );
-    std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
+    synth::log::notice::playing(notes, length);
+    std::thread::sleep(length + Duration::from_millis(300));
 
     faults.drain();
 
-    // structured fields rather than a preformatted string, so the log is
-    // queryable per counter; stderr shows the same event
-    let snap = stats.snapshot();
-    info!(
-        target: "output.audio",
-        device = output.name,
-        frames = snap.frames,
-        clipped = snap.clipped,
-        non_finite = snap.non_finite,
-        overruns = snap.overruns,
-        input_overruns = snap.input_overruns,
-        errors = snap.errors,
-        stalls = snap.stalls,
-        dropped = snap.dropped,
-        peak = snap.peak,
-        budget_ms = f64::from(snap.budget_us) / 1000.0,
-        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
-        buffer = snap.buffer_frames,
-        output_ms = f64::from(snap.output_us) / 1000.0,
-        load = snap.load,
-        "played",
-    );
+    audio::log::played(&output.name, &stats.snapshot());
     Ok(())
 }
 

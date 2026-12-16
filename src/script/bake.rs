@@ -1,7 +1,5 @@
 use std::ops::RangeInclusive;
 
-use tracing::{debug_span, instrument};
-
 use crate::spec::{Diagnostic, DiagnosticKind, Instrument, Lfo, Report, Segment, Unit, Wavetable};
 
 use super::error::PathSegment;
@@ -247,7 +245,6 @@ pub(super) fn expect_only(
     Ok(())
 }
 
-#[instrument(level = "debug", skip(spec))]
 pub(super) fn bake_instrument(
     spec: InstrumentSpec,
     sample_rate: u32,
@@ -278,7 +275,6 @@ pub(super) fn bake_instrument(
     let mut frames = Vec::with_capacity(waves.len() * TABLE_SIZE);
     let mut clamped = Vec::with_capacity(waves.len());
     {
-        let _span = debug_span!("bake_wave", points = TABLE_SIZE, waves = waves.len()).entered();
         for (k, waveform) in waves.iter().enumerate() {
             let (cycle, count) = bake_cycle(waveform, |source| match tabled {
                 true => ErrorKind::Wave {
@@ -335,7 +331,6 @@ pub(super) fn bake_instrument(
     };
 
     let ((attack, attack_clamped), (decay, decay_clamped), (release, release_clamped)) = {
-        let _span = debug_span!("bake_envelope", points = CURVE_POINTS + 1).entered();
         (
             curve(env.attack_ms, &env.attack_func, field::ATTACK_CURVE)?,
             curve(env.decay_ms, &env.decay_func, field::DECAY_CURVE)?,

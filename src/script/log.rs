@@ -7,6 +7,17 @@ use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
 const TARGET: &str = "script";
 
+/// The scene at `path` loaded and baked in `took`. Its target is the
+/// scene, not `script`, which is the scene's own logging.
+pub fn loaded(path: &std::path::Path, took: std::time::Duration) {
+    tracing::debug!(
+        target: "scene",
+        path = %path.display(),
+        load_ms = took.as_micros() as f64 / 1000.0,
+        "loaded"
+    );
+}
+
 const SEVERITIES: [Severity; 4] = [
     Severity::Debug,
     Severity::Info,

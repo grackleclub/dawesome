@@ -83,7 +83,7 @@ pub enum Channel {
 }
 
 /// What `update` did.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The installed build is already the channel's.
@@ -98,6 +98,29 @@ pub enum Outcome {
     /// and would replace `path`.
     #[serde(rename = "verified")]
     Checked { to: String, path: PathBuf },
+}
+
+/// `update`'s result, with the sync that followed an install.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Updated {
+    #[serde(flatten)]
+    pub outcome: Outcome,
+    /// none without an install, or without a home folder to sync
+    pub sync: Option<Sync>,
+}
+
+/// What the new binary's `edit --sync` did to the home folder.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Sync {
+    Synced,
+    /// it ran and exited with `status`
+    Failed {
+        status: String,
+    },
+    NotRun {
+        error: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]

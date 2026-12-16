@@ -2,8 +2,6 @@
 //! checks it, and bakes it into [`crate::spec`] data; Lua is dropped once
 //! the scene is returned.
 
-use tracing::instrument;
-
 mod bake;
 mod chunks;
 mod config;
@@ -14,7 +12,7 @@ mod filter;
 mod folders;
 pub mod home;
 mod keymap;
-mod log;
+pub mod log;
 mod midi;
 mod sandbox;
 pub mod scenes;
@@ -503,7 +501,6 @@ mod field {
 
 /// The default scene, `scenes/default.lua` in `home`, or the stock one
 /// without a home folder. `instruments_warn` is as for [`load`].
-#[instrument]
 pub(crate) fn load_default(
     sample_rate: u32,
     home: Option<&std::path::Path>,
@@ -533,7 +530,6 @@ pub(crate) fn load_default(
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
 /// home folder. A scene playing more than `instruments_warn` instruments
 /// gets a warning.
-#[instrument]
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
