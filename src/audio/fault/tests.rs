@@ -152,11 +152,19 @@ fn each_fault_logs_at_its_level() {
         (Fault::TimingDropped { records: 4 }, Warn),
         (
             Fault::Overrun {
+                stream: StreamName::OutputAudio,
+                used_us: 3126,
+                budget_us: 1333,
+            },
+            Error,
+        ),
+        (
+            Fault::Overrun {
                 stream: StreamName::InputAudio,
                 used_us: 900,
                 budget_us: 666,
             },
-            Warn,
+            Error,
         ),
     ];
     for (fault, severity) in cases {

@@ -99,8 +99,9 @@ impl fmt::Display for StreamKind {
     }
 }
 
-/// Every fault logs, unthrottled. An error is something heard: an
-/// underrun, a lost event, or lost input that may feed the output.
+/// Every fault logs, unthrottled. An error is something heard, or our own
+/// callback over its budget: an underrun, an overrun, a lost event, or
+/// lost input that may feed the output.
 /// Counts and times are fields, never in the message.
 fn log(fault: Fault) {
     match fault {
@@ -121,7 +122,7 @@ fn log(fault: Fault) {
             stream,
             used_us,
             budget_us,
-        } => warn!(
+        } => error!(
             stream = stream.name(),
             actual_ms = us_ms(used_us),
             budget_ms = us_ms(budget_us),
