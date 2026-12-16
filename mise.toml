@@ -20,12 +20,16 @@ shellcheck = "0.11"
 
 [tasks.doctor]
 description = "report terminal capabilities and gating mode"
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- doctor"
 
 [tasks.log]
 description = "synth's log interleaved with the OS audio log"
 run = "cargo run --quiet -- log"
 
+# doctor, play, and tui use target/home, written by the build that first
+# runs there, unless SYNTH_HOME is set.
+#
 # play and tui run the audio callback in real time. Debug by default: the
 # slowest render loop, a worst case to compare against. --release builds
 # optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
@@ -33,8 +37,8 @@ run = "cargo run --quiet -- log"
 [tasks.play]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
-# a fresh scratch SYNTH_HOME, so it holds this build's stock files
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && rm -rf "$PWD/target/scene/home" && SYNTH_HOME="$PWD/target/scene/home" "target/$profile/synth" -v play lick'
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/synth" -v play lick'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -42,6 +46,7 @@ usage = '''
 flag "--release" help="build optimized, as releases are"
 arg "[scene]" help="the scene to play; the default scene without one"
 '''
+env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
 run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
 
 
