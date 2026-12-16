@@ -1,21 +1,47 @@
 use std::sync::atomic::Ordering;
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tracing_subscriber::layer::SubscriberExt;
 
-use super::{Reopen, Watchdog};
+use super::{spawn, Reopen, Watchdog};
 use crate::audio::{Error, Stats};
 use crate::log::queue::{queue, Event};
 use crate::spec::{Severity, WatchdogConfig};
+
+/// A clock the test moves by hand.
+#[derive(Clone)]
+struct Clock(Arc<Mutex<Instant>>);
+
+impl Clock {
+    fn now(&self) -> Instant {
+        *self.0.lock().unwrap()
+    }
+
+    fn set(&self, at: Instant) {
+        *self.0.lock().unwrap() = at;
+    }
+
+    fn advance(&self, by: Duration) {
+        *self.0.lock().unwrap() += by;
+    }
+}
 
 /// A stream whose first `held` reopens wait on its player, and whose
 /// next `failures` fail.
 #[derive(Default)]
 struct Fake {
+    /// opens that succeeded
     reopened: u32,
     held: u32,
     failures: u64,
+    /// when each open was called
+    opens: Vec<Instant>,
+    /// how long each reopen takes on `clock`
+    takes: Duration,
+    /// how long each reopen takes in real time
+    sleeps: Duration,
+    clock: Option<Clock>,
     /// what `take` hands the watchdog to drop
     stalled: Option<Blocks>,
 }
@@ -37,6 +63,11 @@ impl Reopen for Fake {
     }
 
     fn open(&mut self) -> Result<(), Error> {
+        if let Some(clock) = &self.clock {
+            self.opens.push(clock.now());
+            clock.advance(self.takes);
+        }
+        std::thread::sleep(self.sleeps);
         if self.held > 0 {
             self.held -= 1;
             return Err(Error::Held);
@@ -67,21 +98,64 @@ fn config() -> WatchdogConfig {
     }
 }
 
-fn watchdog(fake: Fake, start: Instant) -> (Watchdog<Fake>, Arc<Stats>) {
-    configured(fake, start, config())
+struct Harness {
+    dog: Watchdog<Fake>,
+    stats: Arc<Stats>,
+    clock: Clock,
 }
 
-fn configured(fake: Fake, start: Instant, config: WatchdogConfig) -> (Watchdog<Fake>, Arc<Stats>) {
-    let stats = Arc::new(Stats::default());
-    // 8 buffers of 64 frames at 48 kHz: about 11 ms
-    stats.buffer_frames.store(64, Ordering::Relaxed);
-    let watchdog = Watchdog::new(fake, Arc::clone(&stats), config, 48_000, start);
-    (watchdog, stats)
+impl Harness {
+    fn new(fake: Fake) -> Self {
+        Self::configured(fake, config())
+    }
+
+    fn configured(mut fake: Fake, config: WatchdogConfig) -> Self {
+        let clock = Clock(Arc::new(Mutex::new(Instant::now())));
+        fake.clock = Some(clock.clone());
+        let stats = Arc::new(Stats::default());
+        // 8 buffers of 64 frames at 48 kHz: about 11 ms
+        stats.buffer_frames.store(64, Ordering::Relaxed);
+        let time = clock.clone();
+        let dog = Watchdog::new(
+            fake,
+            Arc::clone(&stats),
+            config,
+            48_000,
+            Box::new(move || time.now()),
+        );
+        Self { dog, stats, clock }
+    }
+
+    /// Check when the watchdog asks, until `done`.
+    fn until(&mut self, mut done: impl FnMut(&Self) -> bool) {
+        while !done(self) {
+            let next = self.dog.check();
+            self.clock.set(next);
+        }
+    }
+
+    fn at(&mut self, by: Duration) {
+        let start = self.clock.now();
+        self.until(|h| h.clock.now() >= start + by);
+    }
+
+    fn play(&self) {
+        self.stats.frames.fetch_add(64, Ordering::Relaxed);
+    }
+
+    fn fake(&self) -> &Fake {
+        &self.dog.stream
+    }
+
+    /// The time between each open and the next.
+    fn gaps(&self) -> Vec<Duration> {
+        self.fake().opens.windows(2).map(|w| w[1] - w[0]).collect()
+    }
 }
 
 /// Every event `run` logs.
 fn logged(run: impl FnOnce()) -> Vec<Event> {
-    let (layer, mut events) = queue(32_768);
+    let (layer, mut events) = queue(65_536);
     tracing::subscriber::with_default(tracing_subscriber::registry().with(layer), run);
     events.drain().collect()
 }
@@ -93,74 +167,108 @@ fn count(events: &[Event], severity: Severity) -> usize {
         .count()
 }
 
-/// The wait after each of `checks` checks from `at`, each made when the
-/// one before asked.
-fn waits(dog: &mut Watchdog<Fake>, mut at: Instant, checks: usize) -> Vec<Duration> {
-    (0..checks)
-        .map(|_| {
-            let next = dog.check(at);
-            let wait = next - at;
-            at = next;
-            wait
-        })
-        .collect()
+fn has(event: &Event, field: &str) -> bool {
+    event.fields.iter().any(|(key, _)| key == field)
 }
 
 #[test]
 fn frames_that_stop_reopen_once_and_log_one_error() {
-    let start = Instant::now();
-    let (mut dog, stats) = watchdog(Fake::default(), start);
-    stats.frames.store(64, Ordering::Relaxed);
+    let mut h = Harness::new(Fake::default());
     let events = logged(|| {
-        dog.check(start);
-        dog.check(start + STALL / 2);
-        dog.check(start + STALL);
-        // inside the next window
-        dog.check(start + STALL + STALL / 2);
+        h.until(|h| h.fake().reopened == 1);
+        h.play();
+        h.dog.check();
     });
-    assert_eq!(dog.stream.reopened, 1);
-    assert_eq!(stats.snapshot().stalls, 1);
+    assert_eq!(h.stats.snapshot().stalls, 1);
     assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
-    let error = events
+    let stalled = events
         .iter()
         .find(|event| event.severity == Severity::Error)
         .unwrap();
     for field in ["device", "buffer_frames", "silent_ms"] {
-        assert!(
-            error.fields.iter().any(|(key, _)| key == field),
-            "{error:?}"
-        );
+        assert!(has(stalled, field), "{stalled:?}");
     }
+    let reopened: Vec<_> = events
+        .iter()
+        .filter(|event| event.severity == Severity::Info)
+        .collect();
+    assert_eq!(reopened.len(), 1, "{events:?}");
+    assert!(has(reopened[0], "silent_ms"), "{:?}", reopened[0]);
 }
 
 #[test]
 fn frames_that_keep_advancing_never_reopen() {
-    let start = Instant::now();
-    let (mut dog, stats) = watchdog(Fake::default(), start);
+    let mut h = Harness::new(Fake::default());
     let events = logged(|| {
-        for tick in 1..100u32 {
-            stats.frames.fetch_add(64, Ordering::Relaxed);
-            dog.check(start + STALL / 2 * tick);
+        for _ in 0..100 {
+            h.play();
+            h.clock.advance(STALL / 2);
+            h.dog.check();
         }
     });
-    assert_eq!(dog.stream.reopened, 0);
-    assert_eq!(stats.snapshot().stalls, 0);
+    assert!(h.fake().opens.is_empty());
+    assert_eq!(h.stats.snapshot().stalls, 0);
     assert_eq!(count(&events, Severity::Error), 0, "{events:?}");
 }
 
 #[test]
+fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
+    let fake = Fake {
+        takes: Duration::from_millis(230),
+        ..Fake::default()
+    };
+    let mut h = Harness::new(fake);
+    let events = logged(|| {
+        h.until(|h| h.fake().reopened == 1);
+        // frames start 100 ms after the open returned, then keep coming
+        h.at(Duration::from_millis(100));
+        for _ in 0..100 {
+            h.play();
+            h.clock.advance(STALL / 2);
+            h.dog.check();
+        }
+    });
+    assert_eq!(h.fake().opens.len(), 1);
+    assert_eq!(h.stats.snapshot().stalls, 1);
+    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
+    assert_eq!(count(&events, Severity::Info), 1, "{events:?}");
+}
+
+#[test]
+fn a_reopen_that_never_produces_frames_backs_off() {
+    let mut h = Harness::new(Fake::default());
+    let events = logged(|| h.until(|h| h.fake().opens.len() == 8));
+    let ms = Duration::from_millis;
+    // each trial's threshold, then the doubling wait
+    assert_eq!(
+        h.gaps(),
+        [
+            STALL + ms(200),
+            STALL + ms(400),
+            STALL + ms(800),
+            STALL + ms(1600),
+            STALL + RETRY_MAX,
+            STALL + RETRY_MAX,
+            STALL + RETRY_MAX,
+        ]
+    );
+    assert_eq!(h.stats.snapshot().stalls, 1);
+    // the stall, then each trial that produced nothing
+    assert_eq!(count(&events, Severity::Error), 8, "{events:?}");
+    assert_eq!(count(&events, Severity::Info), 0, "{events:?}");
+}
+
+#[test]
 fn backoff_doubles_from_retry_min_and_caps_at_retry_max() {
-    let start = Instant::now();
     let fake = Fake {
         failures: 8,
         ..Fake::default()
     };
-    let (mut dog, _stats) = watchdog(fake, start);
-    let waits = waits(&mut dog, start + STALL, 9);
-    let ms = |ms| Duration::from_millis(ms);
-    // the stall, eight failures, then the reopen that holds
+    let mut h = Harness::new(fake);
+    h.until(|h| h.fake().reopened == 1);
+    let ms = Duration::from_millis;
     assert_eq!(
-        waits,
+        h.gaps(),
         [
             ms(200),
             ms(400),
@@ -170,83 +278,70 @@ fn backoff_doubles_from_retry_min_and_caps_at_retry_max() {
             RETRY_MAX,
             RETRY_MAX,
             RETRY_MAX,
-            STALL,
         ]
     );
-    assert_eq!(dog.stream.reopened, 1);
 }
 
 #[test]
 fn retries_never_give_up_and_log_every_failure() {
-    let start = Instant::now();
     let fake = Fake {
         failures: 10_000,
         ..Fake::default()
     };
-    let (mut dog, stats) = watchdog(fake, start);
+    let mut h = Harness::new(fake);
     let events = logged(|| {
-        waits(&mut dog, start + STALL, 10_001);
+        h.until(|h| h.fake().reopened == 1);
+        h.play();
+        h.dog.check();
     });
-    assert_eq!(dog.stream.failures, 0);
-    assert_eq!(dog.stream.reopened, 1);
-    assert_eq!(stats.snapshot().stalls, 1);
+    assert_eq!(h.fake().opens.len(), 10_001);
+    assert_eq!(h.stats.snapshot().stalls, 1);
     // the stall and each failure are errors; each attempt is debug
     assert_eq!(count(&events, Severity::Error), 10_001);
     assert_eq!(count(&events, Severity::Debug), 10_001);
-    let reopened: Vec<_> = events
-        .iter()
-        .filter(|event| event.severity == Severity::Info)
-        .collect();
-    assert_eq!(reopened.len(), 1);
-    assert!(
-        reopened[0].fields.iter().any(|(key, _)| key == "silent_ms"),
-        "{:?}",
-        reopened[0]
-    );
+    assert_eq!(count(&events, Severity::Info), 1);
 }
 
 #[test]
 fn strict_stalls_at_the_lesser_threshold() {
-    let start = Instant::now();
     let config = WatchdogConfig {
         strict: true,
         ..config()
     };
-    let (mut dog, stats) = configured(Fake::default(), start, config);
+    let mut h = Harness::configured(Fake::default(), config);
     // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
-    stats.buffer_frames.store(4800, Ordering::Relaxed);
-    dog.check(start + STALL - Duration::from_millis(1));
-    assert_eq!(dog.stream.reopened, 0);
-    dog.check(start + STALL);
-    assert_eq!(dog.stream.reopened, 1);
+    h.stats.buffer_frames.store(4800, Ordering::Relaxed);
+    h.clock.advance(STALL - Duration::from_millis(1));
+    h.dog.check();
+    assert!(h.fake().opens.is_empty());
+    h.clock.advance(Duration::from_millis(1));
+    h.dog.check();
+    assert_eq!(h.fake().opens.len(), 1);
 }
 
 #[test]
 fn lenient_stalls_at_the_greater_threshold() {
-    let start = Instant::now();
-    let (mut dog, stats) = watchdog(Fake::default(), start);
-    stats.buffer_frames.store(4800, Ordering::Relaxed);
-    dog.check(start + Duration::from_millis(799));
-    assert_eq!(dog.stream.reopened, 0);
-    dog.check(start + Duration::from_millis(800));
-    assert_eq!(dog.stream.reopened, 1);
+    let mut h = Harness::new(Fake::default());
+    h.stats.buffer_frames.store(4800, Ordering::Relaxed);
+    h.clock.advance(Duration::from_millis(799));
+    h.dog.check();
+    assert!(h.fake().opens.is_empty());
+    h.clock.advance(Duration::from_millis(1));
+    h.dog.check();
+    assert_eq!(h.fake().opens.len(), 1);
 }
 
 #[test]
 fn waiting_for_the_player_is_not_an_error() {
-    let start = Instant::now();
     let fake = Fake {
         held: 3,
         ..Fake::default()
     };
-    let (mut dog, _stats) = watchdog(fake, start);
-    let mut seen = Vec::new();
-    let events = logged(|| seen = waits(&mut dog, start + STALL, 4));
-    assert_eq!(dog.stream.reopened, 1);
-    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
-    // a buffer between looks, then the stall window
+    let mut h = Harness::new(fake);
+    let events = logged(|| h.until(|h| h.fake().reopened == 1));
     let buffer = Duration::from_secs_f64(64.0 / 48_000.0);
-    assert_eq!(seen, [buffer, buffer, buffer, STALL]);
+    assert_eq!(h.gaps(), [buffer, buffer, buffer]);
+    assert_eq!(count(&events, Severity::Error), 1, "{events:?}");
 }
 
 #[test]
@@ -259,12 +354,46 @@ fn a_stalled_stream_whose_drop_blocks_does_not_block_the_reopen() {
     let (done, finished) = mpsc::channel();
     // on its own thread, so a blocked drop fails the test instead of hanging it
     std::thread::spawn(move || {
-        let start = Instant::now();
-        let (mut dog, _stats) = watchdog(fake, start);
-        dog.check(start + STALL);
-        let _ = done.send(dog.stream.reopened);
+        let mut h = Harness::new(fake);
+        h.clock.advance(STALL);
+        h.dog.check();
+        let _ = done.send(h.fake().reopened);
     });
     let reopened = finished.recv_timeout(Duration::from_secs(5));
     let _ = release.send(());
     assert_eq!(reopened, Ok(1));
+}
+
+#[test]
+fn a_slow_reopen_never_blocks_the_thread_that_started_it() {
+    let config = WatchdogConfig {
+        threshold: Duration::from_millis(20),
+        ..config()
+    };
+    let stats = Arc::new(Stats::default());
+    // every reopen takes a second
+    let open = || {
+        Ok(Fake {
+            sleeps: Duration::from_secs(1),
+            ..Fake::default()
+        })
+    };
+    let begun = Instant::now();
+    let running = spawn(open, Arc::clone(&stats), config, 48_000).unwrap();
+    // past the threshold, so the output thread is inside its slow reopen
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(stats.snapshot().stalls, 1);
+    drop(running);
+    assert!(
+        begun.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        begun.elapsed()
+    );
+}
+
+#[test]
+fn a_first_open_that_fails_is_returned() {
+    let open = || Err::<Fake, _>(Error::NoDevice);
+    let opened = spawn(open, Arc::new(Stats::default()), config(), 48_000);
+    assert!(matches!(opened, Err(Error::NoDevice)));
 }

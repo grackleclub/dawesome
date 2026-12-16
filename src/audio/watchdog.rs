@@ -1,7 +1,10 @@
 //! Reopens output.audio when its callback stops being called without an
 //! error, which a driver stuck in an xrun loop can do.
+//!
+//! The watchdog runs on its own thread, which owns the stream from its
+//! first open, so a slow open or drop never holds up the session or view.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -22,63 +25,158 @@ pub trait Reopen {
     fn device(&self) -> &str;
 }
 
+/// The output thread, which stops once this drops. It is not joined: a
+/// driver that blocks the final drop must not hold up the session.
+pub struct Running {
+    stop: Arc<AtomicBool>,
+    thread: std::thread::Thread,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.thread.unpark();
+    }
+}
+
+/// Open a stream with `open` on a new thread, then watch it there until
+/// the returned [`Running`] drops. Returns once the first open has.
+pub(crate) fn spawn<R, F>(
+    open: F,
+    stats: Arc<Stats>,
+    config: WatchdogConfig,
+    sample_rate: u32,
+) -> Result<Running, Error>
+where
+    R: Reopen,
+    F: FnOnce() -> Result<R, Error> + Send + 'static,
+{
+    let (tx, rx) = mpsc::sync_channel(1);
+    let stop = Arc::new(AtomicBool::new(false));
+    let stopped = Arc::clone(&stop);
+    let handle = std::thread::Builder::new()
+        .name("output.audio".into())
+        .spawn(move || {
+            let stream = match open() {
+                Ok(stream) => stream,
+                Err(e) => {
+                    let _ = tx.send(Err(e));
+                    return;
+                }
+            };
+            let _ = tx.send(Ok(()));
+            let mut dog = Watchdog::new(stream, stats, config, sample_rate, Box::new(Instant::now));
+            while !stopped.load(Ordering::Relaxed) {
+                let next = dog.check();
+                std::thread::park_timeout(next.saturating_duration_since(Instant::now()));
+            }
+        })
+        .map_err(|e| Error::Thread {
+            source: Arc::new(e),
+        })?;
+    match rx.recv() {
+        Ok(opened) => opened.map(|()| Running {
+            stop,
+            thread: handle.thread().clone(),
+        }),
+        Err(_) => Err(Error::Thread {
+            source: Arc::new(std::io::Error::other("ended before the stream opened")),
+        }),
+    }
+}
+
 /// Watches `Stats::frames` from the thread that owns the stream.
-pub struct Watchdog<R: Reopen> {
+pub(crate) struct Watchdog<R: Reopen> {
     stream: R,
     dropper: Dropper<R::Stream>,
     stats: Arc<Stats>,
     config: WatchdogConfig,
     sample_rate: u32,
+    clock: Box<dyn Fn() -> Instant + Send>,
     frames: u64,
     /// when `frames` last moved or the stream last opened
     moved: Instant,
-    retry: Option<Retry>,
+    state: State,
 }
 
-/// A stall not yet reopened.
+#[derive(Clone, Copy)]
+enum State {
+    Playing,
+    /// down, reopening at `at`
+    Down {
+        at: Instant,
+        retry: Retry,
+    },
+    /// reopened, and not recovered until frames move, by `until`
+    Trial {
+        until: Instant,
+        retry: Retry,
+    },
+}
+
+/// One stall, from when frames stopped until they move again.
 #[derive(Clone, Copy)]
 struct Retry {
-    at: Instant,
     /// the wait after a failed attempt, doubling up to `retry_max`
     wait: Duration,
     failures: u64,
+    /// the last frame before the stall
+    since: Instant,
 }
 
 impl<R: Reopen> Watchdog<R> {
-    pub fn new(
+    pub(crate) fn new(
         stream: R,
         stats: Arc<Stats>,
         config: WatchdogConfig,
         sample_rate: u32,
-        now: Instant,
+        clock: Box<dyn Fn() -> Instant + Send>,
     ) -> Self {
         Self {
             frames: stats.frames.load(Ordering::Relaxed),
+            moved: clock(),
             stream,
             dropper: Dropper(None),
             stats,
             config,
             sample_rate,
-            moved: now,
-            retry: None,
+            clock,
+            state: State::Playing,
         }
     }
 
-    /// Reopen the stream if it has stalled, or retry a reopen that failed.
-    /// Returns when it next needs a look.
-    pub fn check(&mut self, now: Instant) -> Instant {
+    /// Reopen the stream if it has stalled, retry a reopen that failed, or
+    /// see whether one has recovered. Returns when it next needs a look.
+    pub(crate) fn check(&mut self) -> Instant {
+        let now = (self.clock)();
         let frames = self.stats.frames.load(Ordering::Relaxed);
-        if frames != self.frames {
+        let advanced = frames != self.frames;
+        if advanced {
             self.frames = frames;
             self.moved = now;
-            self.retry = None;
         }
-        if let Some(retry) = self.retry {
-            return match now < retry.at {
-                true => retry.at,
-                false => self.attempt(now, retry),
-            };
+        match self.state {
+            State::Playing => self.watch(now),
+            State::Down { at, .. } if now < at => at,
+            State::Down { retry, .. } => self.attempt(retry),
+            State::Trial { retry, .. } if advanced => {
+                info!(
+                    device = self.stream.device(),
+                    silent_ms = now.saturating_duration_since(retry.since).as_millis() as u64,
+                    "output.audio reopened",
+                );
+                self.state = State::Playing;
+                now + self.after()
+            }
+            State::Trial { until, .. } if now < until => self.poll(now).min(until),
+            State::Trial { retry, .. } => {
+                let e = "the reopened stream produced no frames";
+                self.failed(now, retry, e)
+            }
         }
+    }
+
+    fn watch(&mut self, now: Instant) -> Instant {
         let after = self.after();
         let silent = now.saturating_duration_since(self.moved);
         if silent < after {
@@ -91,55 +189,68 @@ impl<R: Reopen> Watchdog<R> {
             silent_ms = silent.as_millis() as u64,
             "output.audio stalled; reopening",
         );
-        if let Some(stalled) = self.stream.take() {
-            self.dropper.hand(stalled);
-        }
-        let retry = Retry {
-            at: now,
+        self.attempt(Retry {
             wait: self.config.retry_min,
             failures: 0,
-        };
-        self.attempt(now, retry)
+            since: self.moved,
+        })
     }
 
     // logged every time, unthrottled: output is dead until a reopen holds,
     // and the buffer size that stresses it is the user's to change
-    fn attempt(&mut self, now: Instant, mut retry: Retry) -> Instant {
+    fn attempt(&mut self, retry: Retry) -> Instant {
+        if let Some(stalled) = self.stream.take() {
+            self.dropper.hand(stalled);
+        }
         debug!(
             device = self.stream.device(),
             failures = retry.failures,
             "reopening output.audio"
         );
-        match self.stream.open() {
+        let opened = self.stream.open();
+        // an open can be slow, and the new stream's time starts after it
+        let now = (self.clock)();
+        match opened {
             Ok(()) => {
-                info!(
-                    device = self.stream.device(),
-                    silent_ms = now.saturating_duration_since(self.moved).as_millis() as u64,
-                    "output.audio reopened",
-                );
-                self.retry = None;
+                self.frames = self.stats.frames.load(Ordering::Relaxed);
                 self.moved = now;
-                return now + self.after();
+                let until = now + self.after();
+                self.state = State::Trial { until, retry };
+                self.poll(now).min(until)
             }
             // a callback has the player for a moment: not a failure
             Err(Error::Held) => {
-                let buffer = self.buffer();
-                retry.at = now + if buffer.is_zero() { retry.wait } else { buffer };
+                let at = self.poll(now);
+                self.state = State::Down { at, retry };
+                at
             }
-            Err(e) => {
-                retry.failures += 1;
-                error!(
-                    error = format!("{:#}", anyhow::Error::new(e)),
-                    failures = retry.failures,
-                    retry_ms = retry.wait.as_millis() as u64,
-                    "reopening output.audio failed",
-                );
-                retry.at = now + retry.wait;
-                retry.wait = (retry.wait * 2).min(self.config.retry_max);
-            }
+            Err(e) => self.failed(now, retry, &format!("{:#}", anyhow::Error::new(e))),
         }
-        self.retry = Some(retry);
-        retry.at
+    }
+
+    fn failed(&mut self, now: Instant, mut retry: Retry, e: &str) -> Instant {
+        retry.failures += 1;
+        error!(
+            device = self.stream.device(),
+            error = e,
+            failures = retry.failures,
+            retry_ms = retry.wait.as_millis() as u64,
+            "reopening output.audio failed",
+        );
+        let at = now + retry.wait;
+        retry.wait = (retry.wait * 2).min(self.config.retry_max);
+        self.state = State::Down { at, retry };
+        at
+    }
+
+    /// The next look while waiting on a callback: a buffer from `now`.
+    fn poll(&self, now: Instant) -> Instant {
+        let buffer = self.buffer();
+        now + if buffer.is_zero() {
+            self.after()
+        } else {
+            buffer
+        }
     }
 
     /// One callback's worth of time, at the last callback's size.

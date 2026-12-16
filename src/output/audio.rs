@@ -10,8 +10,9 @@ use tracing::info;
 
 use crate::audio::device::{buffer_size, default_device, readable, stream_error};
 use crate::audio::render::{fill, Tally};
-use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Stats};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
+use crate::spec::WatchdogConfig;
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -71,14 +72,16 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 }
 
 /// Build and start a stream that drives `player`, reporting into `stats`
-/// and `faults`, and into `recorder` when one is given.
+/// and `faults`, and into `recorder` when one is given, on a thread that
+/// reopens it per `watchdog` when it stalls. Returns once it has opened.
 pub fn stream(
     output: &Device,
     player: Player,
     stats: Arc<Stats>,
     recorder: Option<Recorder>,
     faults: &mut Faults,
-) -> Result<Output, Error> {
+    watchdog: WatchdogConfig,
+) -> Result<Running, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
     let parts = Parts {
@@ -87,14 +90,20 @@ pub fn stream(
         faults: faults.ring(),
         errors: faults.ring(),
     };
-    let mut output = Output {
-        settings: Settings::from(output),
-        stream: None,
-        stats,
-        parts: Slot::new(parts),
+    let settings = Settings::from(output);
+    let sample_rate = settings.sample_rate;
+    let watched = Arc::clone(&stats);
+    let open = move || {
+        let mut output = Output {
+            settings,
+            stream: None,
+            stats,
+            parts: Slot::new(parts),
+        };
+        output.start()?;
+        Ok(output)
     };
-    output.start()?;
-    Ok(output)
+    crate::audio::watchdog::spawn(open, watched, watchdog, sample_rate)
 }
 
 /// A playing output.audio stream, which can be dropped and opened again

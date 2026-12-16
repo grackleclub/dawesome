@@ -18,10 +18,9 @@ use ratatui::widgets::{
 };
 use ratatui::{Frame, Terminal};
 
-use crate::audio::{Fault, Faults, Snapshot, Stats, Watchdog};
+use crate::audio::{Fault, Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Event, Queue};
-use crate::output::audio::Output;
 use crate::session::{
     Glance, Input, Jump, Latency, Msg, Scroll, Session, Sources, Split, Spread, Timing, Window,
 };
@@ -111,14 +110,12 @@ pub fn run(
         stats,
         faults,
         sources,
-        watchdog,
     } = session.split();
     let lent = Lent {
         stats,
         timing,
         faults,
         sources,
-        watchdog,
         log,
         queue,
     };
@@ -338,7 +335,6 @@ struct Lent<'a> {
     timing: &'a mut Timing,
     faults: &'a mut Faults,
     sources: &'a mut Sources,
-    watchdog: &'a mut Watchdog<Output>,
     log: Log,
     /// `None` when nothing feeds the log pane but the scene
     queue: Option<Queue>,
@@ -358,7 +354,6 @@ fn drive(
         timing,
         faults,
         sources,
-        watchdog,
         mut log,
         mut queue,
     } = lent;
@@ -379,7 +374,6 @@ fn drive(
     let mut scrolled = glance.scroll;
 
     loop {
-        watchdog.check(Instant::now());
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture
         let snap = stats.snapshot();

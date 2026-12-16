@@ -5,6 +5,7 @@
 
 use cpal::SampleFormat;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
 
 use super::fault::{Fault, Reporter, StreamKind};
 
@@ -182,6 +183,12 @@ pub enum Error {
         buffer: cpal::BufferSize,
         #[source]
         source: cpal::Error,
+    },
+
+    #[error("starting the output.audio thread")]
+    Thread {
+        #[source]
+        source: Arc<std::io::Error>,
     },
 
     #[error("the output callback has the player locked")]
