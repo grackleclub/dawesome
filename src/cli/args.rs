@@ -7,10 +7,20 @@ use synth::{release, update};
 
 /// synth | rust+luaJIT terminal synthesizer
 #[derive(Parser)]
-#[command(version = release::VERSION)]
+#[command(
+    version = release::VERSION,
+    disable_help_flag = true,
+    disable_version_flag = true
+)]
 pub(super) struct Args {
     #[command(subcommand)]
     pub(super) command: Commands,
+    /// print help
+    #[arg(short, long, global = true, action = clap::ArgAction::Help)]
+    help: Option<bool>,
+    /// print the version
+    #[arg(short = 'V', long, action = clap::ArgAction::Version)]
+    version: Option<bool>,
     #[command(flatten)]
     pub(super) format: FormatArgs,
     /// also show debug: in reports and on stderr

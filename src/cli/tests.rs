@@ -174,3 +174,32 @@ fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
     assert!(dir.join("keyboards/qwerty.lua").is_file());
     assert!(!dir.join("waves").exists(), "only the file named");
 }
+
+/// Our own -h and -V, so their help is lowercase as every other flag's is.
+#[test]
+fn help_and_version_are_our_own_lowercase_flags() {
+    use clap::{ArgAction, CommandFactory};
+
+    let mut command = Args::command();
+    command.build();
+    let action = |command: &clap::Command, id: &str| {
+        command
+            .get_arguments()
+            .find(|arg| arg.get_id() == id)
+            .map(|arg| arg.get_action().clone())
+    };
+    assert!(matches!(action(&command, "help"), Some(ArgAction::Help)));
+    assert!(matches!(
+        action(&command, "version"),
+        Some(ArgAction::Version)
+    ));
+    let log = command.find_subcommand("log").unwrap();
+    assert!(matches!(action(log, "help"), Some(ArgAction::Help)));
+    let commands = std::iter::once(&command).chain(command.get_subcommands());
+    for command in commands {
+        for arg in command.get_arguments() {
+            let help = arg.get_help().map(ToString::to_string).unwrap_or_default();
+            assert!(!help.starts_with(char::is_uppercase), "{}", arg.get_id());
+        }
+    }
+}
