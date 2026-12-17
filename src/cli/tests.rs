@@ -95,7 +95,7 @@ fn the_reason_names_where_the_editor_came_from() {
 #[test]
 fn synth_log_draws_lines_only_on_a_terminal() {
     assert!(pretty(Format::Pretty, true, true));
-    assert!(pretty(Format::Json, true, true), "--json changes nothing");
+    assert!(!pretty(Format::Json, true, true));
     assert!(!pretty(Format::Pretty, true, false), "piped is JSON lines");
     assert!(!pretty(Format::Pretty, false, true), "a file is JSON lines");
     assert!(!pretty(Format::Toml, true, true));
