@@ -159,12 +159,12 @@ pub(super) struct LogArgs {
     /// stream new events (with --since: history first)
     #[arg(short, long)]
     pub(super) follow: bool,
-    /// start: 3h, 1h30m, 2d, or 2026-12-15T10:00:00Z
-    /// (default: first event; with --follow, now)
+    /// start: 3h, 1h30m, 2d, or RFC 3339
+    /// (default: all, --follow: now)
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,
-    /// end: 10m or 2026-12-15T10:00:00Z
-    /// (default: last event; with --follow, none)
+    /// end: 10m or RFC 3339
+    /// (default: all, --follow: none)
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
