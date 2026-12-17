@@ -45,7 +45,7 @@ use self::keys::{label, stroke};
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log, Look};
 use self::meters::{bar, health, level_label};
-use self::picker::{first, picker};
+use self::picker::{first, picker, picker_state};
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;

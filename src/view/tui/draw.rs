@@ -225,14 +225,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let picker_block = pane().title(" instrument ");
     let picker_inner = picker_block.inner(picker_area);
     frame.render_widget(picker_block, picker_area);
-    frame.render_widget(
-        picker(
-            instruments,
-            &glance.picker,
-            glance.focus,
-            picker_inner.height,
-        ),
+    frame.render_stateful_widget(
+        picker(instruments, &glance.picker, glance.focus),
         picker_inner,
+        &mut picker_state(&glance.picker, picker_inner.height),
     );
     picker_at.set(picker_area);
     // bound so its inner area can be split: the gauges and the sparkline sit

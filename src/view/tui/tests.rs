@@ -1,7 +1,7 @@
 use super::draw::{buffer, fps_style, help, pane, popup, status};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
-use super::picker::{first, picker};
+use super::picker::{first, picker, picker_state};
 use super::*;
 use crate::view::log::{padded, COLUMN};
 
@@ -528,19 +528,48 @@ fn the_picker_keeps_its_cursor_in_view() {
     assert_eq!(first(4, 3), 2);
 }
 
-#[test]
-fn the_picker_marks_the_picked_instrument() {
+/// The picker over three instruments, cursor on the last and the middle
+/// one picked, drawn two rows tall with `focus`.
+fn painted(focus: Focus) -> ratatui::buffer::Buffer {
+    use ratatui::widgets::StatefulWidget;
     let names = ["morph", "lead", "sweep"].map(String::from);
-    let state = Picker {
+    let model = Picker {
         count: 3,
         cursor: 2,
         picked: 1,
     };
-    let text = drawn(12, 2, |frame| {
-        let area = frame.area();
-        frame.render_widget(picker(&names, &state, Focus::Picker, 2), area);
-    });
-    assert_eq!(text, "▸ lead      \n  sweep     ");
+    let area = Rect::new(0, 0, 12, 2);
+    let mut buffer = ratatui::buffer::Buffer::empty(area);
+    let mut state = picker_state(&model, area.height);
+    picker(&names, &model, focus).render(area, &mut buffer, &mut state);
+    buffer
+}
+
+#[test]
+fn the_picker_state_is_built_from_the_session() {
+    let model = Picker {
+        count: 5,
+        cursor: 4,
+        picked: 0,
+    };
+    let state = picker_state(&model, 3);
+    assert_eq!((state.selected(), state.offset()), (Some(4), 2));
+}
+
+#[test]
+fn the_picked_row_is_green_and_the_cursor_reversed_only_with_focus() {
+    let reversed = |buffer: &ratatui::buffer::Buffer, row| {
+        buffer[(2, row)].modifier.contains(Modifier::REVERSED)
+    };
+    let focused = painted(Focus::Picker);
+    // the first row shown is the picked one, the second the cursor's
+    assert_eq!(focused[(2, 0)].fg, Color::Green);
+    assert_eq!(focused[(2, 1)].fg, Color::Reset);
+    assert!(!reversed(&focused, 0));
+    assert!(reversed(&focused, 1));
+    let unfocused = painted(Focus::Log);
+    assert_eq!(unfocused[(2, 0)].fg, Color::Green);
+    assert!(!reversed(&unfocused, 1));
 }
 
 #[test]
