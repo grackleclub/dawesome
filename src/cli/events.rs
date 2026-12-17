@@ -4,10 +4,13 @@ use tracing::info;
 
 use synth::release;
 
+/// [`started`]'s target.
+pub(super) const TARGET: &str = "run";
+
 /// A run of `command` began.
 pub(super) fn started(command: &str) {
     info!(
-        target: "run",
+        target: TARGET,
         version = release::VERSION,
         command,
         os = std::env::consts::OS,
