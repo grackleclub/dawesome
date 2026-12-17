@@ -1,6 +1,6 @@
 use super::super::tests::case;
 use super::super::*;
-use super::{Gone, LuaFault};
+use super::LuaFault;
 
 /// The error `source`, loaded as `f.lua`, fails with. A one-line
 /// expression is evaluated as a `return`, a tail call that drops its line.
@@ -23,7 +23,7 @@ fn line(error: &Error) -> Option<(&str, Option<u32>)> {
 type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
-const KINDS: [Kind; 20] = [
+const KINDS: [Kind; 18] = [
     ("connect_with_dot", "synth.input.keyboard().connect(synth.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
@@ -66,12 +66,6 @@ const KINDS: [Kind; 20] = [
         "synth.input.keyboard.grid({ template = { rows = { 'a' }, shifted = { 'A' }, anchor = 'z' } })",
         |f| matches!(f, LuaFault::GridAnchor { anchor } if anchor == "z"),
     ),
-    ("sequence_scene_field", "synth.sequence({ tuning = 1 })", |f| {
-        matches!(f, LuaFault::SequenceSceneField { field } if field == "tuning")
-    }),
-    ("sequence_field_gone", "synth.sequence({ patterns = {} })", |f| {
-        *f == LuaFault::SequenceFieldGone { field: Gone::Patterns }
-    }),
     ("sequence_unknown_field", "synth.sequence({ stesp = {} })", |f| {
         matches!(f, LuaFault::SequenceUnknownField { field } if field == "stesp")
     }),
@@ -149,7 +143,7 @@ fn a_fault_through_a_stock_helper_is_placed_at_the_scene_line() {
 #[test]
 fn a_fault_in_a_sequence_constructor_is_placed_at_the_scene_line() {
     // `new` is called by the constructor's `__call`, itself stock Lua
-    let error = failed("local a = 1\nsynth.sequence({ bpm = 90 })");
+    let error = failed("local a = 1\nsynth.sequence({ stesp = {} })");
     assert_eq!(line(&error), Some(("f.lua", Some(2))));
 }
 

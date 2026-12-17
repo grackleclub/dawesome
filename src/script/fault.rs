@@ -43,12 +43,6 @@ pub enum LuaFault {
     #[error("keyboard.grid: anchor key '{anchor}' does not appear in the template")]
     GridAnchor { anchor: String },
 
-    #[error("sequence: `{field}` belongs on synth.scene")]
-    SequenceSceneField { field: String },
-
-    #[error("sequence: no `{field}`; {}", field.instead())]
-    SequenceFieldGone { field: Gone },
-
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
 
@@ -92,34 +86,6 @@ pub enum LuaFault {
         step: usize,
         got: String,
     },
-}
-
-/// A field a sequence once held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Gone {
-    Instrument,
-    Instruments,
-    Patterns,
-}
-
-impl Gone {
-    fn instead(self) -> &'static str {
-        match self {
-            Self::Instrument | Self::Instruments => "each note names its instrument: lead:note(60)",
-            Self::Patterns => "`chain` takes the patterns themselves: chain = { riff, riff }",
-        }
-    }
-}
-
-impl std::fmt::Display for Gone {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Instrument => "instrument",
-            Self::Instruments => "instruments",
-            Self::Patterns => "patterns",
-        })
-    }
 }
 
 const STEP: &str = "a step is a note, a chord, synth.rest, or a list of these";

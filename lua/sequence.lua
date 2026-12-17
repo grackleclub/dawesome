@@ -113,30 +113,11 @@ local known = {
 	steps = true,
 }
 
--- fields a sequence once held, now the whole scene's
-local scene_fields = {
-	bpm = true,
-	input = true,
-	tuning = true,
-	filter = true,
-}
-
--- fields a sequence once held, now said by the notes themselves
-local gone = {
-	instrument = true,
-	instruments = true,
-	patterns = true,
-}
-
 -- `opts` is the stamped table construct built.
 -- Every step resolved to the notes it starts, so Rust reads one shape.
 new = function(opts)
 	for key in pairs(opts) do
-		if scene_fields[key] then
-			fail("sequence_scene_field", { field = key })
-		elseif gone[key] then
-			fail("sequence_field_gone", { field = key })
-		elseif not known[key] then
+		if not known[key] then
 			fail("sequence_unknown_field", { field = tostring(key) })
 		end
 	end

@@ -29,7 +29,7 @@ pub use config::{
     SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
-pub use fault::{Gone, LuaFault};
+pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
 
