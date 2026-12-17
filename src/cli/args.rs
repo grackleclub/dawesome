@@ -5,7 +5,7 @@ use synth::spec::Severity;
 use synth::view::format::Format;
 use synth::{release, update};
 
-/// synth | rust+luaJIT terminal synthesizer
+/// synth | rust+luaJIT audio workstation
 #[derive(Parser)]
 #[command(
     version = release::VERSION,
@@ -15,21 +15,20 @@ use synth::{release, update};
 pub(super) struct Args {
     #[command(subcommand)]
     pub(super) command: Commands,
+    /// include debug diagnostics
+    #[arg(short, long, global = true)]
+    pub(super) verbose: bool,
+    /// debug, info, warn, error
+    #[arg(long, global = true, value_parser = severity)]
+    pub(super) log_level: Option<Severity>,
+    #[command(flatten)]
+    pub(super) format: FormatArgs,
+    /// print version
+    #[arg(short = 'V', long, action = clap::ArgAction::Version)]
+    version: Option<bool>,
     /// print help
     #[arg(short, long, global = true, action = clap::ArgAction::Help)]
     help: Option<bool>,
-    /// print the version
-    #[arg(short = 'V', long, action = clap::ArgAction::Version)]
-    version: Option<bool>,
-    #[command(flatten)]
-    pub(super) format: FormatArgs,
-    /// also show debug: in reports and on stderr
-    #[arg(short, long, global = true)]
-    pub(super) verbose: bool,
-    /// sets minimum level: debug, info, warn, or error.
-    /// precedence: --log-level, RUST_LOG, settings.lua::log.level
-    #[arg(long, global = true, value_parser = severity)]
-    pub(super) log_level: Option<Severity>,
 }
 
 fn severity(text: &str) -> Result<Severity, String> {
@@ -50,10 +49,10 @@ fn severity(text: &str) -> Result<Severity, String> {
 /// conflict between a global arg given before the command and one after it.
 #[derive(clap::Args)]
 pub(super) struct FormatArgs {
-    /// print the result as JSON
+    /// output JSON
     #[arg(long, global = true)]
     json: bool,
-    /// print the result as TOML
+    /// output TOML
     #[arg(long, global = true)]
     toml: bool,
 }
@@ -78,24 +77,21 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
-    /// Diagnose the environment, settings, and stock files
+    /// Diagnose environment, settings, and files
     Doctor,
-    /// Lint a scene without touching the terminal, for scripts and CI
+    /// Lint a scene file (scripts and CI)
     Check {
-        /// scene to lint: a file, or the name of one in SYNTH_HOME's scenes/
+        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scenes/
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
-    /// Play a scene's sequences through the default output device; a name
-    /// with no file is a scene in SYNTH_HOME's scenes/
+    /// Play a scene sequence, then exit
     Play { path: PathBuf },
-    /// Play live from the keyboard; without a path, scenes/default.lua; a
-    /// name with no file is a scene in SYNTH_HOME's scenes/
+    /// Run and live play a scene in Terminal User Interface
     Tui { path: Option<PathBuf> },
-    /// Open SYNTH_HOME, settings.lua, or a scene in your editor; first
-    /// creates SYNTH_HOME with the stock files, or settings.lua, if missing
+    /// Open and edit files to customize anything
     Edit {
         /// `settings`, or a scene; none opens the folder
         name: Option<PathBuf>,
@@ -121,6 +117,8 @@ pub(super) enum Commands {
         #[arg(long)]
         yes: bool,
     },
+    /// Write report.jsonl, including application and OS logs
+    Log(LogArgs),
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
         /// leave PATH alone; print how to add it
@@ -138,7 +136,7 @@ pub(super) enum Commands {
         #[arg(long, requires = "purge")]
         yes: bool,
     },
-    /// Install the latest build of a release channel from GitHub
+    /// Update from GitHub
     Update {
         #[command(flatten)]
         channel: ChannelArgs,
@@ -146,11 +144,8 @@ pub(super) enum Commands {
         #[arg(long)]
         dry_run: bool,
     },
-    /// Print the version, as --version does
+    /// Print version
     Version,
-    /// Write synth's log interleaved with the OS audio log, oldest first, to
-    /// report.jsonl beside the log
-    Log(LogArgs),
 }
 
 /// What `synth log` reads, and where it writes.
