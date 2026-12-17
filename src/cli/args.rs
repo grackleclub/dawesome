@@ -119,8 +119,8 @@ pub(super) enum Commands {
     Check {
         /// scene file, or a name in $SYNTH_HOME/scene/
         path: PathBuf,
-        /// bake sample rate, sets envelope lengths (default: 48000)
-        #[arg(long, default_value_t = 48000, hide_default_value = true)]
+        /// bake sample rate, sets envelope lengths
+        #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
     /// Write report.jsonl, including application and OS logs
