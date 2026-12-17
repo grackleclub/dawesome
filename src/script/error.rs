@@ -224,19 +224,18 @@ pub enum ErrorKind {
     /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
     #[error(
-        "no {kind} '{name}' in {folder}/; have {}",
+        "no {kind} '{name}' in {kind}/; have {}",
         match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
     )]
     NoFile {
         kind: String,
         name: String,
-        folder: String,
         have: Vec<String>,
         stock: Option<String>,
     },
 
     /// A file in a folder whose name a builder's own field takes, as
-    /// `tunings/equal.lua` behind `synth.tuning.equal`.
+    /// `tuning/equal.lua` behind `synth.tuning.equal`.
     #[error("{file} is never read: synth.{value}.{name} is the builder's; rename the file")]
     ShadowedFile {
         file: String,

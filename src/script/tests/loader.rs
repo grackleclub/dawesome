@@ -42,21 +42,21 @@ fn load_home(home: &TempDir, source: &str) -> Result<Scene, Error> {
 
 #[test]
 fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
-    let home = home_without("fallback-slope", "slopes/linear.lua");
+    let home = home_without("fallback-slope", "slope/linear.lua");
     let scene = load_home(
         &home,
         "local lead = synth.instrument({ envelope = synth.envelope({}) })\n\
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
     )
     .unwrap();
-    assert_eq!(scene.fallbacks, ["slopes/linear.lua"]);
+    assert_eq!(scene.fallbacks, ["slope/linear.lua"]);
 }
 
 #[test]
 fn a_default_uses_its_stock_file_when_present() {
     let home = TempDir::new("default-present");
     home::ready(&home).unwrap();
-    std::fs::write(home.join("waves/square.lua"), "error('edited square')").unwrap();
+    std::fs::write(home.join("wave/square.lua"), "error('edited square')").unwrap();
     let loaded = load_home(
         &home,
         "local lead = synth.instrument({})\n\
@@ -71,28 +71,28 @@ fn a_default_uses_its_stock_file_when_present() {
 
 #[test]
 fn a_missing_stock_file_used_by_name_fails_after_a_default_fell_back() {
-    let home = home_without("fallback-then-name", "slopes/linear.lua");
+    let home = home_without("fallback-then-name", "slope/linear.lua");
     let error = missing(
         &home,
         "synth.envelope({})\nlocal linear = synth.slope.linear\nreturn synth.scene({})",
     );
     assert_eq!(
         error.kind().help().as_deref(),
-        Some("it's a stock file; restore it: synth edit --restore slopes/linear")
+        Some("it's a stock file; restore it: synth edit --restore slope/linear")
     );
     assert_eq!(error.at().and_then(|at| at.line), Some(2));
 }
 
 #[test]
 fn a_deleted_module_names_the_require_that_needed_it() {
-    let home = home_without("missing-require", "waves/saw.lua");
+    let home = home_without("missing-require", "wave/saw.lua");
     let error = missing(
         &home,
-        "local saw = require(\"waves.saw\")\nreturn synth.scene({})",
+        "local saw = require(\"wave.saw\")\nreturn synth.scene({})",
     );
     assert!(
         matches!(error.kind(), ErrorKind::StockMissing { file, why }
-            if file == "waves/saw.lua" && why == "needed by require(\"waves.saw\")"),
+            if file == "wave/saw.lua" && why == "needed by require(\"wave.saw\")"),
         "{error}"
     );
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
@@ -103,7 +103,7 @@ fn a_folder_file_is_a_value_by_its_path() {
     let home = TempDir::new("by-path");
     home::ready(&home).unwrap();
     std::fs::write(
-        home.join("instruments/bass.lua"),
+        home.join("instrument/bass.lua"),
         "return synth.instrument({ voice_count = 2 })",
     )
     .unwrap();
@@ -112,7 +112,7 @@ fn a_folder_file_is_a_value_by_its_path() {
         &scene,
         "local bass = synth.instrument.bass\n\
          assert(rawequal(bass, synth.instrument.bass), 'run once')\n\
-         assert(rawequal(bass, require('instruments.bass')), 'one module')\n\
+         assert(rawequal(bass, require('instrument.bass')), 'one module')\n\
          return synth.scene({ play = { synth.sequence({ steps = { bass:note(40) } }) } })",
     )
     .unwrap();
@@ -125,7 +125,7 @@ fn an_unknown_name_lists_the_files_there_are() {
     let home = TempDir::new("unknown-name");
     home::ready(&home).unwrap();
     std::fs::write(
-        home.join("instruments/bass.lua"),
+        home.join("instrument/bass.lua"),
         "return synth.instrument({})",
     )
     .unwrap();
@@ -134,8 +134,8 @@ fn an_unknown_name_lists_the_files_there_are() {
         "local bas = synth.instrument.bas\nreturn synth.scene({})",
     );
     assert!(
-        matches!(error.kind(), ErrorKind::NoFile { kind, name, folder, have, stock: None }
-            if kind == "instrument" && name == "bas" && folder == "instruments"
+        matches!(error.kind(), ErrorKind::NoFile { kind, name, have, stock: None }
+            if kind == "instrument" && name == "bas"
                 && *have == ["bass", "lead", "morph", "sweep"]),
         "{:?}",
         error.kind()
@@ -148,11 +148,11 @@ fn an_unknown_name_lists_the_files_there_are() {
 fn a_file_a_builder_hides_fails_naming_it() {
     let home = TempDir::new("shadowed");
     home::ready(&home).unwrap();
-    std::fs::write(home.join("tunings/equal.lua"), "return function() end").unwrap();
+    std::fs::write(home.join("tuning/equal.lua"), "return function() end").unwrap();
     let error = missing(&home, "return synth.scene({})");
     assert!(
         matches!(error.kind(), ErrorKind::ShadowedFile { file, value, name }
-            if file == "tunings/equal.lua" && value == "tuning" && name == "equal"),
+            if file == "tuning/equal.lua" && value == "tuning" && name == "equal"),
         "{:?}",
         error.kind()
     );
@@ -166,12 +166,12 @@ fn a_builder_is_callable_and_reads_its_folder() {
 
 #[test]
 fn a_deleted_stock_value_says_how_to_restore_it() {
-    let home = home_without("missing-value", "waves/saw.lua");
+    let home = home_without("missing-value", "wave/saw.lua");
     let error = missing(&home, "local saw = synth.wave.saw\nreturn synth.scene({})");
     assert!(
         matches!(error.kind(), ErrorKind::NoFile { kind, name, have, stock: Some(stock), .. }
             if kind == "wave" && name == "saw" && *have == ["sine", "square", "triangle"]
-                && stock == "waves/saw.lua"),
+                && stock == "wave/saw.lua"),
         "{:?}",
         error.kind()
     );
@@ -196,9 +196,9 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
 
 #[test]
 fn a_scene_with_no_keyboard_gets_its_control_keys_without_qwerty() {
-    let home = home_without("missing-qwerty", "keyboards/qwerty.lua");
+    let home = home_without("missing-qwerty", "keyboard/qwerty.lua");
     let scene = load_home(&home, "return synth.scene({})").unwrap();
-    assert_eq!(scene.fallbacks, ["keyboards/qwerty.lua"]);
+    assert_eq!(scene.fallbacks, ["keyboard/qwerty.lua"]);
 }
 
 #[test]

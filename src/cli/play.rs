@@ -5,7 +5,7 @@ use std::time::Duration;
 use synth::{audio, output, script};
 
 /// `synth play`: plays the scene at `path`, or one named in the home
-/// folder's scenes/, through the default output.
+/// folder's scene/, through the default output.
 pub(super) fn run(path: &Path) -> anyhow::Result<()> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;

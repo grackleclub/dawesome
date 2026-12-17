@@ -440,13 +440,13 @@ fn edit_lists_files_under_the_folder() {
     };
     let edit = synced();
     let added = files(&edit, FileAction::Added);
-    for path in ["scenes/lick.lua", "waves/sine.lua", "settings.lua"] {
+    for path in ["scene/lick.lua", "wave/sine.lua", "settings.lua"] {
         assert!(added.contains(&path), "{edit:?}");
     }
     assert!(
         !added
             .iter()
-            .any(|path| path.starts_with("devices/") && *path != "devices/README.md"),
+            .any(|path| path.starts_with("device/") && *path != "device/README.md"),
         "only a session writes devices: {edit:?}"
     );
     assert!(matches!(edit.luarc, Some(Luarc::Wrote { .. })), "{edit:?}");
@@ -505,10 +505,10 @@ fn the_editor_starts_in_synth_home() {
     };
     for (args, opened) in [
         (&["edit"][..], dir.clone()),
-        (&["edit", "lick"][..], dir.join("scenes").join("lick.lua")),
+        (&["edit", "lick"][..], dir.join("scene").join("lick.lua")),
         (
-            &["edit", "waves/triangle"][..],
-            dir.join("waves").join("triangle.lua"),
+            &["edit", "wave/triangle"][..],
+            dir.join("wave").join("triangle.lua"),
         ),
     ] {
         let run = edit(args);
@@ -525,6 +525,6 @@ fn the_editor_starts_in_synth_home() {
     }
     // a name with no file is an error, never a new file
     std::fs::remove_file(&out).unwrap();
-    assert!(!edit(&["edit", "instruments/none"]).status.success());
+    assert!(!edit(&["edit", "instrument/none"]).status.success());
     assert!(!out.exists(), "editor ran");
 }

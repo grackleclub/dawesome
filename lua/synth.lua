@@ -1,7 +1,7 @@
 -- The language: every constructor, as the global `synth`.
 
 -- `values` with a folder's files behind its own fields: `synth.tuning.equal`
--- is the builder, `synth.tuning.a440_12tet` is tunings/a440_12tet.lua.
+-- is the builder, `synth.tuning.a440_12tet` is tuning/a440_12tet.lua.
 ---@generic T
 ---@param values? T
 ---@param folder table
@@ -29,7 +29,7 @@ local synth = {
 	tuning = require("synth.tuning"),
 }
 
--- every folder of SYNTH_HOME joins the name it shares: waves/ is synth.wave
+-- every folder of SYNTH_HOME joins the name it shares: wave/ is synth.wave
 for name, folder in pairs(require("synth.folders")) do
 	synth[name] = files(synth[name], folder)
 end

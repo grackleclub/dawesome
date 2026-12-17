@@ -1,4 +1,4 @@
-//! Device files: `devices/<slug>.lua` in the home folder, one per MIDI
+//! Device files: `device/<slug>.lua` in the home folder, one per MIDI
 //! device seen, so a scene names a device by value,
 //! `synth.device.keystep`, never by the string it reports.
 
@@ -8,11 +8,11 @@ use std::path::Path;
 use super::Error;
 
 /// The kind folder device files go in.
-const DIR: &str = "devices";
+const DIR: &str = "device";
 
 /// Writes a file for each of the device `names` that has none, leaving
 /// every existing file alone. Returns what it wrote, as
-/// `devices/<slug>.lua`.
+/// `device/<slug>.lua`.
 pub fn capture(custom: &Path, names: &[String]) -> Result<Vec<String>, Error> {
     let dir = custom.join(DIR);
     let mut wrote = Vec::new();

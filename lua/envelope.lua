@@ -19,7 +19,7 @@ local envelope = setmetatable({}, {
 		local out = construct("envelope", site(), opts, defaults)
 		for _, field in ipairs(curves) do
 			if out[field] == nil then
-				out[field] = stock("slopes.linear", "the default curve for an envelope with no " .. field)
+				out[field] = stock("slope.linear", "the default curve for an envelope with no " .. field)
 			end
 		end
 		return out

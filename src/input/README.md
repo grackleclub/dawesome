@@ -22,7 +22,7 @@ flowchart LR
 
 ## layouts
 
-[`lua/stock/keyboards/`](../../lua/stock/keyboards) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
+[`lua/stock/keyboard/`](../../lua/stock/keyboard) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
 
 ## gating
 

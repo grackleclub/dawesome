@@ -18,7 +18,7 @@ local osc = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("osc", site(), opts, defaults)
 		if out.waveforms == nil then
-			out.waveforms = { stock("waves.square", "the default wave for an osc with no waveforms") }
+			out.waveforms = { stock("wave.square", "the default wave for an osc with no waveforms") }
 		end
 		for field, fill in pairs(lfo_defaults) do
 			local lfo = out[field]
@@ -46,7 +46,7 @@ local osc = setmetatable({}, {
 ---@field position? number 0 to 1: where between the first and last waveform a note sounds
 ---@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to 0.25
 
--- waveforms: waves/square.lua when none are given
+-- waveforms: wave/square.lua when none are given
 defaults = {
 	slopes = {},
 	position = 0,

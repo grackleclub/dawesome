@@ -368,7 +368,7 @@ mod module {
     /// stock module as a default, or its built-in copy when missing
     pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
-    /// `SYNTH_HOME` by the name it shares, as `wave` for `waves/`
+    /// `SYNTH_HOME` by the name it shares, as `wave` for `wave/`
     pub(super) const FOLDERS: &str = "synth.folders";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
@@ -510,7 +510,7 @@ mod field {
     pub(super) const RETRY_MS: &str = "retry_ms";
 }
 
-/// The default scene, `scenes/default.lua` in `home`, or the stock one
+/// The default scene, `scene/default.lua` in `home`, or the stock one
 /// without a home folder. `instruments_warn` is as for [`load`].
 pub(crate) fn load_default(
     sample_rate: u32,
@@ -715,7 +715,7 @@ fn scene(
                 .get(field::CALL)?;
             let stock: mlua::Function = require.call(module::STOCK)?;
             let layout: mlua::Value = stock.call((
-                "keyboards.qwerty",
+                "keyboard.qwerty",
                 "the control keys of a scene with no keyboard",
             ))?;
             let opts = lua.create_table()?;
