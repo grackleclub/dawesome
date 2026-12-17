@@ -52,31 +52,38 @@ synth uninstall --purge
 
 ```mermaid
 flowchart LR
-    lua[(lua)] --> script
-    terminal([terminal]) <-->|keys, draw| view
+    subgraph in
+        lua[(lua)]
+        keys([keyboard])
+        midi([MIDI])
+        mic([audio in])
+    end
     subgraph rust
         subgraph load
             script -->|validate| spec
         end
-        subgraph main [main thread]
+        subgraph main
             view <-->|msg, model| session
         end
-        subgraph input [input threads]
-            midi([MIDI])
-            mic([audio in])
-        end
-        subgraph audio ["audio thread (output::audio)"]
+        subgraph callback
             feed[rings, timeline] --> render
         end
-        log[(log.jsonl)]
     end
-    render --> out([audio out])
+    subgraph out
+        display([display])
+        speakers([audio out])
+        logs[(log.jsonl)]
+    end
+    lua --> script
+    keys --> view
+    midi -->|own ring| feed
+    mic -->|tee| session
     spec -->|keymap, config| session
     spec -->|timeline| feed
     session -->|keyboard ring| feed
-    midi -->|own ring| feed
-    mic -->|tee| session
-    log -->|queue| view
+    view --> display
+    render --> speakers
+    rust -->|log| logs
 ```
 
 ### directories
