@@ -129,20 +129,19 @@ pub fn template() -> Result<String, Error> {
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, carried through every rename since its
-/// `version`, and the template's `version`. Options this version no
-/// longer has are dropped, and named in `dropped` whether or not the
-/// rebuild then fails. It fails rather than return a file that would load
-/// differently from the renamed values.
+/// in place of the default, and the template's `version`. Options this
+/// version no longer has are dropped, and named in `dropped` whether or
+/// not the rebuild then fails. It fails rather than return a file that
+/// would load differently.
 pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
-    let since = since(&user, name)?;
+    since(&user, name)?;
     let mut dropped = Vec::new();
     write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
     dropped.sort();
     let text = (|| {
-        migrated(&lua, &user, since.as_ref())?;
+        check(&user)?;
         let mut set = write::values(&lua, &user, name)?;
         set.remove(field::VERSION);
         let rebuilt = write::write(&lua, set, name)?;
@@ -169,9 +168,6 @@ pub struct Rebuilt {
 
 /// Reads `settings.lua` from the home folder over the defaults.
 /// A missing file, or no folder to look in, is the defaults alone.
-/// A file older than the built-in `version` is carried through the
-/// changes since in memory first, so it loads until `synth edit settings`
-/// rebuilds it.
 pub fn config() -> Result<Config, Error> {
     config_in(&Dirs::current())
 }
@@ -307,7 +303,7 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     };
     let over = run(&lua, source, name)?;
     let since = since(&over, name)?;
-    let loaded = migrated(&lua, &over, since.as_ref()).and_then(|()| overlaid(&lua, &over));
+    let loaded = check(&over).and_then(|()| overlaid(&lua, &over));
     match loaded {
         Err(error) if older(&lua, since.as_ref())? => Err(ErrorKind::ConfigOutdated {
             name: name.to_string(),
@@ -316,17 +312,6 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
         .into()),
         loaded => loaded,
     }
-}
-
-/// Carries a user's run file through the changes since `since`, then
-/// checks it, so an older file loads as its rebuild would.
-fn migrated(
-    lua: &mlua::Lua,
-    table: &mlua::Table,
-    since: Option<&semver::Version>,
-) -> Result<(), Error> {
-    migrate::apply(lua, &migrate::list(lua)?, table, since)?;
-    check(table)
 }
 
 /// The defaults with `over`, a checked user table, laid over them.
@@ -386,9 +371,9 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
     }
 }
 
-/// Runs a config file for the table it returns, unchecked: an older file
-/// is checked once migrated. Every field is optional, so a user's file is
-/// checked on its own terms and names its own mistakes.
+/// Runs a config file for the table it returns, unchecked. Every field is
+/// optional, so a user's file is checked on its own terms and names its
+/// own mistakes.
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
@@ -695,7 +680,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod luarc;
-mod migrate;
 #[cfg(test)]
 mod tests;
 mod write;

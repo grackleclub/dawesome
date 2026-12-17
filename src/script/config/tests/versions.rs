@@ -69,18 +69,15 @@ fn a_file_from_a_newer_synth_is_not_rebuilt() {
 }
 
 #[test]
-fn an_older_file_still_migrates() {
-    let old = "return { version = '0.20.0', tui = { source = { stream = 'output' } } }";
-    assert_eq!(
-        user(old).unwrap().tui.source_stream,
-        StreamName::OutputAudio
-    );
-}
-
-#[test]
-fn trim_size_kb_moves_to_log_size() {
+fn an_old_option_is_unknown_on_load_and_dropped_on_rebuild() {
     let old = "return { version = '0.25.0', log = { trim_size_kb = 512 } }";
-    assert_eq!(user(old).unwrap().log.size_kb, 512);
+    let error = inner(user(old).unwrap_err());
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "trim_size_kb"),
+        "{:?}",
+        error.kind()
+    );
+    assert_eq!(rebuild(old, "test").unwrap().dropped, ["log.trim_size_kb"]);
 }
 
 #[test]

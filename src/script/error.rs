@@ -277,19 +277,12 @@ pub enum ErrorKind {
     #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },
 
-    /// An older file that fails even once migrated.
+    /// An older file that fails to load.
     #[error("{name} is out of date; `synth edit settings` rebuilds it")]
     ConfigOutdated {
         name: String,
         #[source]
         source: Box<Error>,
-    },
-
-    /// An entry in the built-in list of config changes that cannot apply.
-    #[error("config/migrations.lua {release}: {reason}")]
-    Migration {
-        release: String,
-        reason: &'static str,
     },
 
     /// Two settings each in bounds, but in the wrong order.
