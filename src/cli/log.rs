@@ -9,7 +9,7 @@ use synth::{script, view};
 /// log, printing its path, or to `args.out`, where `-` is stdout; with
 /// `--follow` and no `--out`, to stdout as each entry comes. JSON is one
 /// entry a line, TOML one `[[event]]` table each, and a terminal gets
-/// [`view::log::line`]s.
+/// [`view::log::line`]s unless `--json` or `--toml` is given.
 pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     use std::io::Write;
 
@@ -53,7 +53,6 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
             (_, true) => writeln!(out, "{}", view::log::line(entry, &zone))?,
-            // --json is the default, so it changes nothing
             (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
         match args.follow {
@@ -74,7 +73,7 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
 }
 
 /// Whether `synth log` draws lines: for a terminal on stdout, unless
-/// TOML is asked for.
+/// JSON or TOML is asked for.
 pub(super) fn pretty(format: Format, stdout: bool, terminal: bool) -> bool {
-    format != Format::Toml && stdout && terminal
+    format == Format::Pretty && stdout && terminal
 }

@@ -521,58 +521,23 @@ fn log_show_time(time: i64) -> String {
 /// RFC 3339, as `2026-12-15T10:00:00Z` or `2026-12-15 10:00:00.5-0800`,
 /// as µs since the epoch. The offset is required.
 pub fn parse_time(text: &str) -> Option<i64> {
-    let number = |range: std::ops::Range<usize>| -> Option<i64> {
-        let digits = text.get(range)?;
-        digits
-            .bytes()
-            .all(|b| b.is_ascii_digit())
-            .then(|| digits.parse().ok())?
-    };
-    let at = |index: usize| text.as_bytes().get(index).copied();
-    let dashes = at(4) == Some(b'-') && at(7) == Some(b'-');
-    let colons = at(13) == Some(b':') && at(16) == Some(b':');
-    if !dashes || !colons || !matches!(at(10), Some(b'T' | b't' | b' ')) {
-        return None;
+    text.parse::<jiff::Timestamp>()
+        .ok()
+        .map(jiff::Timestamp::as_microsecond)
+}
+
+/// `text` as µs since the epoch: RFC 3339, or a duration before `now`,
+/// as `3h`, `1h30m`, or `2w`. A day is 24h; months and years are refused.
+pub fn bound(text: &str, now: i64) -> Option<i64> {
+    if let Some(time) = parse_time(text) {
+        return Some(time);
     }
-    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
-    let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
-    if !(1..=12).contains(&month)
-        || !(1..=31).contains(&day)
-        || hour > 23
-        || minute > 59
-        || second > 60
-    {
-        return None;
-    }
-    let mut rest = text.get(19..)?;
-    let mut micros = 0;
-    if let Some(fraction) = rest.strip_prefix('.') {
-        let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
-        if digits == 0 {
-            return None;
-        }
-        let shown = &fraction[..digits.min(6)];
-        micros = shown.parse::<i64>().ok()? * 10_i64.pow(6 - shown.len() as u32);
-        rest = &fraction[digits..];
-    }
-    let offset = match rest {
-        "Z" | "z" => 0,
-        _ => {
-            let sign = match rest.as_bytes().first()? {
-                b'+' => 1,
-                b'-' => -1,
-                _ => return None,
-            };
-            let zone = rest[1..].replace(':', "");
-            if zone.len() != 4 || !zone.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            let (hours, minutes): (i64, i64) = (zone[..2].parse().ok()?, zone[2..].parse().ok()?);
-            sign * (hours * 3600 + minutes * 60)
-        }
-    };
-    let seconds = days(year, month, day) * 86_400 + hour * 3600 + minute * 60 + second - offset;
-    Some(seconds * 1_000_000 + micros)
+    let ago = text
+        .parse::<jiff::Span>()
+        .ok()?
+        .to_duration(jiff::SpanRelativeTo::days_are_24_hours())
+        .ok()?;
+    now.checked_sub(i64::try_from(ago.as_micros()).ok()?)
 }
 
 fn micros(time: SystemTime) -> i64 {
@@ -580,16 +545,6 @@ fn micros(time: SystemTime) -> i64 {
         Ok(since) => since.as_micros() as i64,
         Err(before) => -(before.duration().as_micros() as i64),
     }
-}
-
-/// Days since 1970-01-01 of a proleptic Gregorian date.
-fn days(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let of_era = year - era * 400;
-    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
-    era * 146_097 + of_era_days - 719_468
 }
 
 /// The date `days` after 1970-01-01.

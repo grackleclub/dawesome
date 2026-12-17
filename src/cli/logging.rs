@@ -3,6 +3,7 @@ use std::io::IsTerminal;
 use std::time::Duration;
 
 use super::args::{Args, Commands};
+use super::events;
 use synth::script;
 use synth::spec::Severity;
 
@@ -31,24 +32,6 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
                 meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
             }))
     }
-    // other crates only at warn and above, unless a directive names them
-    fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
-    where
-        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
-    {
-        let named = synth::log::named(directives);
-        let filter = EnvFilter::new(directives);
-        let requested = filter
-            .max_level_hint()
-            .and_then(|hint| hint.into_level())
-            .unwrap_or(tracing::Level::ERROR);
-        filter.and(filter_fn(move |meta| {
-            named
-                .iter()
-                .any(|target| meta.target().starts_with(target.as_str()))
-                || synth::log::kept(meta.module_path(), *meta.level(), requested)
-        }))
-    }
     if matches!(command, Commands::Log(_)) {
         tracing_subscriber::registry().with(cli()).init();
         return None;
@@ -70,18 +53,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
             .name()
             .to_string(),
     };
-    let shown = match args.verbose {
-        true => Severity::Debug,
-        false => Severity::Info,
-    };
-    // `check` and the TUI show a scene's logging as its diagnostics; CLI
-    // notices have a separate layer
-    let shown = match command {
-        Commands::Check { .. } | Commands::Tui { .. } => {
-            format!("{},script=off", shown.name())
-        }
-        _ => shown.name().to_string(),
-    };
+    let shown = shown(args.verbose, command);
     let unnamed = || filter_fn(|meta| meta.name() != synth::log::CLI);
     let (file, unlogged) = match log_file(config) {
         Ok(file) => (Some(file), None),
@@ -115,6 +87,43 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     queue
 }
 
+/// What stderr and the TUI's pane show, as `RUST_LOG` directives.
+fn shown(verbose: bool, command: &Commands) -> String {
+    // the run's start is for the log, not the screen
+    let mut shown = match verbose {
+        true => Severity::Debug.name().to_string(),
+        false => format!("{},{}=off", Severity::Info.name(), events::TARGET),
+    };
+    // `check` and the TUI show a scene's logging as its diagnostics; CLI
+    // notices have a separate layer
+    if matches!(command, Commands::Check { .. } | Commands::Tui { .. }) {
+        shown.push_str(",script=off");
+    }
+    shown
+}
+
+/// Events at `directives`, with other crates only at warn and above unless
+/// a directive names them.
+fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    use tracing_subscriber::filter::{filter_fn, FilterExt};
+
+    let named = synth::log::named(directives);
+    let filter = tracing_subscriber::EnvFilter::new(directives);
+    let requested = filter
+        .max_level_hint()
+        .and_then(|hint| hint.into_level())
+        .unwrap_or(tracing::Level::ERROR);
+    filter.and(filter_fn(move |meta| {
+        named
+            .iter()
+            .any(|target| meta.target().starts_with(target.as_str()))
+            || synth::log::kept(meta.module_path(), *meta.level(), requested)
+    }))
+}
+
 /// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
 /// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
 /// `config` keeps it, and opened to append.
@@ -139,3 +148,6 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     };
     synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
+
+#[cfg(test)]
+mod tests;
