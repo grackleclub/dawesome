@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use crate::install;
 use crate::release::VERSION;
 
-pub mod log;
+pub mod events;
 
 const RELEASES: &str = "https://api.github.com/repos/turkosaurus/synth/releases";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
@@ -302,7 +302,7 @@ fn token() -> Option<String> {
 fn releases() -> Result<Vec<Release>, Error> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
-        log::no_token(&format!(
+        events::no_token(&format!(
             "{} or `{GH} auth token`",
             crate::env::GITHUB_TOKENS.join(" or ")
         ));
@@ -316,7 +316,7 @@ fn releases() -> Result<Vec<Release>, Error> {
         }
         let body = match get(&url, &headers) {
             Err(e) if auth.is_some() && status(&e) == Some(UNAUTHORIZED) => {
-                log::token_rejected();
+                events::token_rejected();
                 auth = None;
                 get(&url, &[("Accept", ACCEPT_JSON)])
             }

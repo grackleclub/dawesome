@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use super::{log, Error, Stats};
+use super::{events, Error, Stats};
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// What the watchdog decided, for its caller to log and then do.
@@ -88,19 +88,19 @@ pub(crate) fn step<R: Reopen>(
 
 fn report(action: &Action, device: &str) {
     match *action {
-        Action::Measured { wanted, got } => log::measured(device, wanted, got),
+        Action::Measured { wanted, got } => events::measured(device, wanted, got),
         Action::Stalled {
             stream,
             buffer,
             silent,
-        } => log::stalled(stream, device, buffer, silent),
-        Action::Ignored { wanted, got } => log::ignored(device, wanted, got),
+        } => events::stalled(stream, device, buffer, silent),
+        Action::Ignored { wanted, got } => events::ignored(device, wanted, got),
         Action::FallBack {
             attempt,
             current,
             next,
-        } => log::fell_back(device, attempt, current, next),
-        Action::Reopen { stream } => log::reopening(stream, device),
+        } => events::fell_back(device, attempt, current, next),
+        Action::Reopen { stream } => events::reopening(stream, device),
     }
 }
 
@@ -230,12 +230,12 @@ where
                             stream,
                             buffer,
                             silent,
-                        } => log::reopened(*stream, &device, *buffer, *silent),
+                        } => events::reopened(*stream, &device, *buffer, *silent),
                         Reopened::Failed {
                             stream,
                             error,
                             retry,
-                        } => log::reopen_failed(*stream, &device, error, *retry),
+                        } => events::reopen_failed(*stream, &device, error, *retry),
                     },
                 );
                 if let Some(at) = logged {

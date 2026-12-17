@@ -39,12 +39,12 @@ fn sync_custom(exe: &std::path::Path) -> Option<update::Sync> {
         Ok(status) if status.success() => update::Sync::Synced,
         Ok(status) => {
             let status = status.to_string();
-            update::log::sync_failed(&status);
+            update::events::sync_failed(&status);
             update::Sync::Failed { status }
         }
         Err(error) => {
             let error = error.to_string();
-            update::log::sync_not_run(&error);
+            update::events::sync_not_run(&error);
             update::Sync::NotRun { error }
         }
     })

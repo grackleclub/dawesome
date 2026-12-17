@@ -38,7 +38,7 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         return Ok(Some(folders));
     }
     if !std::io::stdin().is_terminal() {
-        synth::install::log::folders_kept();
+        synth::install::events::folders_kept();
         return Ok(None);
     }
     let chosen = view::prompt::uninstall(

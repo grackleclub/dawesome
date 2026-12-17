@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::device::{buffer_size, default_device, frames, readable, stream_error, Slot};
-use crate::audio::log;
+use crate::audio::events;
 use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
@@ -65,7 +65,7 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         .description()
         .map(|description| description.name().to_string())
         .unwrap_or_default();
-    log::negotiated(
+    events::negotiated(
         StreamName::OutputAudio,
         &name,
         sample_rate,
@@ -126,7 +126,7 @@ pub fn stream(
         output.start()?;
         if let Some(input) = &mut output.input {
             if let Err(error) = input.start() {
-                log::input_failed(&output.settings.name, &error.to_string());
+                events::input_failed(&output.settings.name, &error.to_string());
                 if let Error::Input { source } = &error {
                     input.failed(source);
                 }

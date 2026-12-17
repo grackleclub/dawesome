@@ -189,7 +189,7 @@ fn a_library_is_kept_only_at_warn_and_above() {
 #[test]
 fn synth_is_kept_at_the_level_asked() {
     use tracing::Level;
-    for path in ["synth", "synth::audio::log"] {
+    for path in ["synth", "synth::audio::events"] {
         assert!(kept(Some(path), Level::DEBUG, Level::DEBUG));
         assert!(kept(Some(path), Level::INFO, Level::DEBUG));
         assert!(!kept(Some(path), Level::DEBUG, Level::INFO));

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::device::{buffer_size, frames, readable, stream_error, Slot};
-use crate::audio::log;
+use crate::audio::events;
 use crate::audio::render::push;
 use crate::audio::{Error, Fault, Faults, Reporter, Stats};
 use crate::output;
@@ -43,19 +43,19 @@ pub(crate) fn negotiate(
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            log::no_input(name, &error.to_string());
+            events::no_input(name, &error.to_string());
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        log::unreadable(name, format.into(), config.channels());
+        events::unreadable(name, format.into(), config.channels());
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    log::negotiated(
+    events::negotiated(
         StreamName::InputAudio,
         name,
         sample_rate,

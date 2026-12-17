@@ -111,7 +111,7 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
     };
     let wrote = script::home::ready(home)?;
     for file in &wrote {
-        script::home::log::stock_written(file);
+        script::home::events::stock_written(file);
     }
     Ok(wrote)
 }

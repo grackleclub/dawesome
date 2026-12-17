@@ -20,7 +20,7 @@ pub(crate) const FILE: &str = "synth";
 
 use crate::env::{HOME, PATH, SHELL, USERPROFILE, XDG_BIN_HOME, XDG_CONFIG_HOME};
 
-pub mod log;
+pub mod events;
 
 /// The XDG spec's user bin directory, under `$HOME`.
 const LOCAL_BIN: [&str; 2] = [".local", "bin"];
@@ -568,7 +568,7 @@ pub fn uninstall(purge: &[PathBuf], env: &Env) -> Result<UninstallReport, Error>
 /// Undoes install's PATH change, or says why not.
 fn unpath(env: &Env) -> Option<Unpath> {
     let Some(dir) = env.bin.clone() else {
-        log::path_not_restored(&chain(&Error::NoBinDir));
+        events::path_not_restored(&chain(&Error::NoBinDir));
         return None;
     };
     let fix = env.fix(&dir);
@@ -580,7 +580,7 @@ fn unpath(env: &Env) -> Option<Unpath> {
         }),
         Restore::Absent => None,
         Restore::Kept(reason) => {
-            log::path_not_restored(&reason.to_string());
+            events::path_not_restored(&reason.to_string());
             None
         }
     }
@@ -596,7 +596,7 @@ fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
             Ok(()) => removed.push(folder.clone()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => {
-                log::not_removed(folder, &e.to_string());
+                events::not_removed(folder, &e.to_string());
                 failed.push(folder.clone());
             }
         }

@@ -204,7 +204,7 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        home::log::stock_missing(&file, &why, &error::restore(&file));
+        home::events::stock_missing(&file, &why, &error::restore(&file));
         if let Some(mut fallbacks) = lua.app_data_mut::<Fallbacks>() {
             fallbacks.0.push(file);
         }
