@@ -16,9 +16,8 @@ pub(super) struct Args {
     /// also show debug: in reports and on stderr
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
-    /// the least severe event the log records: debug, info, warn, or error;
-    /// over RUST_LOG, which is over settings.lua's log.level. Other crates
-    /// log only warn and above unless a RUST_LOG directive names them.
+    /// sets minimum level: debug, info, warn, or error.
+    /// precedence: --log-level/--verbose, RUST_LOG, settings.lua::log.level
     #[arg(long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
 }
@@ -50,8 +49,8 @@ pub(super) struct FormatArgs {
 }
 
 impl FormatArgs {
-    /// The format given, or `Pretty` for none; both exit as any other
-    /// usage error does.
+    /// The format given, or `Pretty` for none;
+    /// both exit as any other usage error does.
     pub(super) fn format(&self) -> Format {
         match (self.json, self.toml) {
             (false, false) => Format::Pretty,
@@ -151,7 +150,7 @@ pub(super) struct LogArgs {
     /// from then
     #[arg(short, long)]
     pub(super) follow: bool,
-    /// start here: 3h, 1h30m, or 2026-12-15T10:00:00Z; default: the log's
+    /// start here: 3h, 1h30m, 2d, or 2026-12-15T10:00:00Z; default: the log's
     /// first event, or now with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,

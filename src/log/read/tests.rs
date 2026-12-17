@@ -234,12 +234,14 @@ fn bounds_are_rfc_3339_or_a_duration_ago() {
     assert_eq!(bound("3h", now), Some(now - 3 * hour));
     assert_eq!(bound("90m", now), Some(now - 3 * hour / 2));
     assert_eq!(bound("1h30m", now), Some(now - 3 * hour / 2));
+    assert_eq!(bound("3d", now), Some(now - 72 * hour));
+    assert_eq!(bound("2w", now), Some(now - 336 * hour));
     assert_eq!(bound("2026-12-16T09:00:00Z", now), Some(now - 3 * hour));
     assert_eq!(
         bound("2026-12-16T01:00:00-08:00", now),
         Some(now - 3 * hour)
     );
-    for bad in ["", "3", "yesterday", "2026-12-16T09:00:00"] {
+    for bad in ["", "3", "yesterday", "2026-12-16T09:00:00", "1mo"] {
         assert_eq!(bound(bad, now), None, "{bad}");
     }
 }

@@ -527,12 +527,16 @@ pub fn parse_time(text: &str) -> Option<i64> {
 }
 
 /// `text` as µs since the epoch: RFC 3339, or a duration before `now`,
-/// as `3h` or `1h30m`.
+/// as `3h`, `1h30m`, or `2w`. A day is 24h; months and years are refused.
 pub fn bound(text: &str, now: i64) -> Option<i64> {
     if let Some(time) = parse_time(text) {
         return Some(time);
     }
-    let ago = text.parse::<jiff::SignedDuration>().ok()?;
+    let ago = text
+        .parse::<jiff::Span>()
+        .ok()?
+        .to_duration(jiff::SpanRelativeTo::days_are_24_hours())
+        .ok()?;
     now.checked_sub(i64::try_from(ago.as_micros()).ok()?)
 }
 
