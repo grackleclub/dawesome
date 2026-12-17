@@ -52,29 +52,56 @@ synth uninstall --purge
 
 ```mermaid
 flowchart LR
-    lua[(lua)] --> script
     subgraph rust
+        subgraph input
+            keyboard
+            midi
+            mic[audio]
+        end
+        subgraph output ["output::audio"]
+            subgraph audio-thread
+                live["Feed::Live (rings)"] --> render
+                timeline[Feed::Timeline] --> render
+            end
+        end
         script -->|validate| spec
-        spec -->|keymap| input
-        spec --> |config| session
-        input -->|event| session
+        script -->|"sequence (feed.rs)"| timeline
+        spec -->|keymap| keyboard
+        spec -->|config| session
         view -->|msg| session
         view -->|read| session
-        session -->|play| events
-        spec -->|sequence| events
-        subgraph audio-thread
-            events --> render
-        end
+        session <-->|"stroke, event"| keyboard
+        session -->|keyboard ring| live
+        midi -->|own ring| live
+        mic -->|tee| session
+        log -->|queue| view
     end
     subgraph hardware
-        controller["controller (keyboard, MIDI)"]
-        output
+        keys[keyboard]
+        midi_in[MIDI]
+        audio_in[audio in]
+        audio_out[audio out]
         display
     end
-    controller --> input
+    lua[(lua)] --> script
+    keys --> view
+    midi_in --> midi
+    audio_in --> mic
     view -->|draw| display
-    render --> output
+    render --> audio_out
+    log --> file[(log.jsonl)]
 ```
 
-details: [`lua`](./lua), [`script`](./src/script), [`spec`](./src/spec), [`input`](./src/input), [`output`](./src/output.rs), [`session`](./src/session.rs), [`audio`](./src/audio), [`view`](./src/view), or [`src`](./src)
+### directories
 
+```
+.
+├── lua/          Lua API: instruments, sequences, scenes, settings
+├── src/          Rust crate: engine, CLI, TUI
+├── tests/        integration tests and their Lua fixtures
+├── benches/      render-path cost: instructions and time
+├── mise-tasks/   tests, lints, benches, release chores
+└── tools/        zig cc wrapper for Windows cross-builds
+```
+
+[`lua/`](./lua/README.md), [`src/`](./src/README.md), [`tests/`](./tests/), [`benches/`](./benches/README.md), [`mise-tasks/`](./mise-tasks/README.md), [`tools/`](./tools/)
