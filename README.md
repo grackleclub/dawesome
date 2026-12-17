@@ -67,7 +67,7 @@ flowchart LR
             view -->|msg|session
         end
         subgraph callback
-            feed[rings, timeline] --> render
+            feed[timeline] --> render
         end
     end
     subgraph out
