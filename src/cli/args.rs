@@ -151,11 +151,12 @@ pub(super) struct LogArgs {
     /// from then
     #[arg(short, long)]
     pub(super) follow: bool,
-    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event,
-    /// or now with --follow
+    /// start here: 3h, 1h30m, or 2026-12-15T10:00:00Z; default: the log's
+    /// first event, or now with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,
-    /// end here; default: the log's last event, or none with --follow
+    /// end here: 10m, or 2026-12-15T10:00:00Z; default: the log's last
+    /// event, or none with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
@@ -176,8 +177,10 @@ pub(super) struct LogArgs {
 }
 
 fn time(text: &str) -> Result<i64, String> {
-    synth::log::read::parse_time(text)
-        .ok_or_else(|| "expected RFC 3339 with an offset, as 2026-12-15T10:00:00Z".to_string())
+    let now = jiff::Timestamp::now().as_microsecond();
+    synth::log::read::bound(text, now).ok_or_else(|| {
+        "expected a duration ago, as 3h, or RFC 3339, as 2026-12-15T10:00:00Z".into()
+    })
 }
 
 /// At most one channel; none means stable.

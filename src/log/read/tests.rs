@@ -228,6 +228,23 @@ fn times_parse_with_any_offset_and_print_as_utc() {
 }
 
 #[test]
+fn bounds_are_rfc_3339_or_a_duration_ago() {
+    let now = parse_time("2026-12-16T12:00:00Z").unwrap();
+    let hour = 3_600_000_000;
+    assert_eq!(bound("3h", now), Some(now - 3 * hour));
+    assert_eq!(bound("90m", now), Some(now - 3 * hour / 2));
+    assert_eq!(bound("1h30m", now), Some(now - 3 * hour / 2));
+    assert_eq!(bound("2026-12-16T09:00:00Z", now), Some(now - 3 * hour));
+    assert_eq!(
+        bound("2026-12-16T01:00:00-08:00", now),
+        Some(now - 3 * hour)
+    );
+    for bad in ["", "3", "yesterday", "2026-12-16T09:00:00"] {
+        assert_eq!(bound(bad, now), None, "{bad}");
+    }
+}
+
+#[test]
 fn following_starts_now_unless_since_is_given() {
     assert_eq!(begin(true, None), Begin::Now);
     assert_eq!(begin(true, Some(5)), Begin::At(5));
