@@ -4,7 +4,7 @@
 -- its path: `tui.source` is synth.ConfigTuiSource. A setting with
 -- `code = true` holds its default as Lua source, for a function.
 return {
-	{ "version", "0.34.0", "string", "the release that last changed this file" },
+	{ "version", "0.36.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -205,5 +205,39 @@ return {
 				"true: prune past either age or size (embedded); false: only past both (desktop)",
 			},
 		},
+	},
+	{
+		"defaults",
+		{
+			{ "scene", { { "bpm", 120, "number", "beats per minute" } } },
+			{ "instrument", { { "voice_count", 32, "integer", "notes it can sound at once; 1 is mono" } } },
+			{
+				"note",
+				{
+					{ "duration", 0.5, "number", "steps to sound; may exceed 1" },
+					{ "velocity", 127, "integer", "1 to 127" },
+				},
+			},
+			{
+				"sequence",
+				{
+					{ "division", 1, "number", "steps per beat; 4 = sixteenths" },
+					{ "loop", 1, "integer", "times to play the chain" },
+				},
+			},
+			{ "lfo", { { "rate", 1, "number", "Hz" } } },
+			{
+				"osc",
+				{ { "position_mod", { { "depth", 0.25, "number", "0 to 1, either side of position" } } } },
+			},
+			{
+				"filter",
+				{
+					{ "resonance", 0, "number", "0 (flat) to 1 (rings hard); not on shelves" },
+					{ "gain", 0, "number", "dB; only on bell and shelves" },
+				},
+			},
+		},
+		comment = "what a scene's constructors fill in for a field it leaves out",
 	},
 }

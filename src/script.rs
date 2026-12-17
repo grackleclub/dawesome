@@ -24,9 +24,9 @@ use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, custom_folder, folders, library_line, log_path, luarc, outdated as config_outdated,
-    rebuild as config_rebuild, report_path, settings_path, template as config_template, Luarc,
-    SETTINGS,
+    built_in_config, config, custom_folder, folders, library_line, log_path, luarc,
+    outdated as config_outdated, rebuild as config_rebuild, report_path, settings_path,
+    template as config_template, Luarc, SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
 pub use fault::LuaFault;
@@ -372,6 +372,9 @@ mod module {
     pub(super) const FOLDERS: &str = "synth.folders";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
+    /// a Rust table, set straight into `package.loaded`: `defaults` from
+    /// `settings.lua`, read by each constructor when called
+    pub(super) const DEFAULTS: &str = "synth.defaults";
 }
 
 mod field {
@@ -508,22 +511,22 @@ mod field {
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
     pub(super) const RETRY_MS: &str = "retry_ms";
+    pub(super) const DEFAULTS: &str = "defaults";
+    pub(super) const SCENE: &str = "scene";
+    pub(super) const SEQUENCE: &str = "sequence";
+    pub(super) const LFO: &str = "lfo";
+    pub(super) const OSC: &str = "osc";
 }
 
 /// The default scene, `scene/default.lua` in `home`, or the stock one
-/// without a home folder. `instruments_warn` is as for [`load`].
+/// without a home folder. `config` is as for [`load`].
 pub(crate) fn load_default(
     sample_rate: u32,
     home: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     match home {
-        Some(home) => load(
-            &home.join(scenes::DEFAULT),
-            sample_rate,
-            Some(home),
-            instruments_warn,
-        ),
+        Some(home) => load(&home.join(scenes::DEFAULT), sample_rate, Some(home), config),
         None => {
             let source = home::stock(scenes::DEFAULT).unwrap_or_default();
             load_in(
@@ -532,20 +535,20 @@ pub(crate) fn load_default(
                 sample_rate,
                 None,
                 None,
-                instruments_warn,
+                config,
             )
         }
     }
 }
 
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
-/// home folder. A scene playing more than `instruments_warn` instruments
-/// gets a warning.
+/// home folder. Constructors fill in `config.defaults`, and a scene playing
+/// more than `config.instruments_warn` instruments gets a warning.
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     let source =
         std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
@@ -555,7 +558,7 @@ pub fn load(
         sample_rate,
         path.parent(),
         custom,
-        instruments_warn,
+        config,
     )
 }
 
@@ -563,8 +566,7 @@ pub fn load(
 /// fixture files on disk.
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
-    let warn = config_defaults().instruments_warn;
-    load_in(source, name, sample_rate, None, None, warn)
+    load_in(source, name, sample_rate, None, None, &config_defaults())
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -613,7 +615,7 @@ fn load_in(
     sample_rate: u32,
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     lua.set_app_data(Fallbacks(Vec::new()));
@@ -624,18 +626,89 @@ fn load_in(
         dir.map(std::path::Path::to_path_buf),
         custom.map(std::path::Path::to_path_buf),
     )?;
+    set_defaults(&lua, &config.defaults)?;
+    let warn = config.instruments_warn;
     let mut scene =
-        scene(&lua, source, name, sample_rate, custom, instruments_warn).map_err(|error| {
-            match lua.app_data_ref::<chunks::Chunks>() {
-                Some(chunks) => error.resolved(|id| chunks.path(id)),
-                None => error,
-            }
+        scene(&lua, source, name, sample_rate, custom, warn).map_err(|error| match lua
+            .app_data_ref::<chunks::Chunks>(
+        ) {
+            Some(chunks) => error.resolved(|id| chunks.path(id)),
+            None => error,
         })?;
     scene.fallbacks = lua
         .remove_app_data::<Fallbacks>()
         .map(|fallbacks| fallbacks.0)
         .unwrap_or_default();
     Ok(scene)
+}
+
+/// Sets `synth.defaults`, which every constructor reads when called.
+fn set_defaults(lua: &mlua::Lua, defaults: &crate::spec::DefaultsConfig) -> mlua::Result<()> {
+    let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+    let loaded: mlua::Table = package.get(field::LOADED)?;
+    loaded.set(module::DEFAULTS, defaults_table(lua, defaults)?)
+}
+
+/// `defaults` in the shape `settings.lua` gives it.
+fn defaults_table(
+    lua: &mlua::Lua,
+    defaults: &crate::spec::DefaultsConfig,
+) -> mlua::Result<mlua::Table> {
+    let group = |pairs: &[(&str, mlua::Value)]| -> mlua::Result<mlua::Table> {
+        let table = lua.create_table()?;
+        for (key, value) in pairs {
+            table.set(*key, value.clone())?;
+        }
+        Ok(table)
+    };
+    let number = mlua::Value::Number;
+    let integer = |n: u32| mlua::Value::Integer(n.into());
+    let position_mod = group(&[(field::DEPTH, number(defaults.position_mod_depth))])?;
+    group(&[
+        (
+            field::SCENE,
+            mlua::Value::Table(group(&[(field::BPM, number(defaults.bpm))])?),
+        ),
+        (
+            field::INSTRUMENT,
+            mlua::Value::Table(group(&[(
+                field::VOICE_COUNT,
+                integer(defaults.voice_count),
+            )])?),
+        ),
+        (
+            field::NOTE,
+            mlua::Value::Table(group(&[
+                (field::DURATION, number(defaults.note_duration)),
+                (field::VELOCITY, integer(defaults.note_velocity.into())),
+            ])?),
+        ),
+        (
+            field::SEQUENCE,
+            mlua::Value::Table(group(&[
+                (field::DIVISION, number(defaults.sequence_division)),
+                (field::LOOP, integer(defaults.sequence_loop)),
+            ])?),
+        ),
+        (
+            field::LFO,
+            mlua::Value::Table(group(&[(field::RATE, number(defaults.lfo_rate))])?),
+        ),
+        (
+            field::OSC,
+            mlua::Value::Table(group(&[(
+                field::POSITION_MOD,
+                mlua::Value::Table(position_mod),
+            )])?),
+        ),
+        (
+            field::FILTER,
+            mlua::Value::Table(group(&[
+                (field::RESONANCE, number(defaults.filter_resonance)),
+                (field::GAIN, number(defaults.filter_gain)),
+            ])?),
+        ),
+    ])
 }
 
 fn scene(

@@ -134,6 +134,46 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "1 to 10000" }"#,
         ),
         (
+            "return { defaults = { scene = { bpm = 0 } } }",
+            "defaults.scene.bpm",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
+        ),
+        (
+            "return { defaults = { instrument = { voice_count = 0 } } }",
+            "defaults.instrument.voice_count",
+            r#"OutOfRange { value: 0.0, bound: "at least 1" }"#,
+        ),
+        (
+            "return { defaults = { note = { velocity = 128 } } }",
+            "defaults.note.velocity",
+            r#"OutOfRange { value: 128.0, bound: "1 to 127" }"#,
+        ),
+        (
+            "return { defaults = { sequence = { loop = 1.5 } } }",
+            "defaults.sequence.loop",
+            r#"WrongType { expected: "a whole number", got: "1.5" }"#,
+        ),
+        (
+            "return { defaults = { lfo = { rate = -1 } } }",
+            "defaults.lfo.rate",
+            r#"OutOfRange { value: -1.0, bound: "at least 0" }"#,
+        ),
+        (
+            "return { defaults = { osc = { position_mod = { depth = 2 } } } }",
+            "defaults.osc.position_mod.depth",
+            r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
+        ),
+        (
+            "return { defaults = { filter = { resonance = 2 } } }",
+            "defaults.filter.resonance",
+            r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
+        ),
+        (
+            "return { defaults = { envelope = {} } }",
+            "defaults",
+            r#"UnknownField { field: "envelope", .. }"#,
+        ),
+        (
             "return { tui = { spectrum = { size = 128 } } }",
             "tui.spectrum.size",
             r#"OutOfRange { value: 128.0, bound: "256 to 32768" }"#,

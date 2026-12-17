@@ -4,7 +4,7 @@ local osc = require("synth.osc")
 local envelope = require("synth.envelope")
 local construct = require("synth.construct")
 
-local defaults, note_defaults, methods -- defined below
+local methods -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
@@ -13,7 +13,7 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.InstrumentOpts): synth.Instrument
 local instrument = setmetatable({}, {
 	__call = function(_, opts)
-		local made = construct("instrument", site(), opts, defaults)
+		local made = construct("instrument", site(), opts, require("synth.defaults").instrument)
 		if made.oscillator == nil then
 			made.oscillator = osc()
 		end
@@ -47,15 +47,6 @@ local Instrument = {}
 ---@field velocity integer
 
 -- oscillator and envelope: synth.osc() and synth.envelope() when none is given
-defaults = {
-	-- notes this instrument can sound at once; 1 is mono
-	voice_count = 32,
-}
-
-note_defaults = {
-	duration = 0.5, -- steps to sound; may exceed 1
-	velocity = 127, -- 1 to 127
-}
 
 -- `at` is read by the public method, so a chord's notes share its line.
 local function play(self, n, opts, at)
@@ -75,7 +66,7 @@ local function play(self, n, opts, at)
 	end
 	fields.note = n
 	fields.instrument = self
-	return construct("note", at, fields, note_defaults)
+	return construct("note", at, fields, require("synth.defaults").note)
 end
 
 -- One note played by this instrument.

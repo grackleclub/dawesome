@@ -56,6 +56,33 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.output_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.total_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.fps, budget(30.0, 24.0));
+    let defaults = config.defaults;
+    assert_eq!(defaults.bpm, 120.0);
+    assert_eq!(defaults.voice_count, 32);
+    assert_eq!(defaults.note_duration, 0.5);
+    assert_eq!(defaults.note_velocity, 127);
+    assert_eq!(defaults.sequence_division, 1.0);
+    assert_eq!(defaults.sequence_loop, 1);
+    assert_eq!(defaults.lfo_rate, 1.0);
+    assert_eq!(defaults.position_mod_depth, 0.25);
+    assert_eq!(defaults.filter_resonance, 0.0);
+    assert_eq!(defaults.filter_gain, 0.0);
+}
+
+#[test]
+fn a_constructor_default_overrides_alone() {
+    let source =
+        "return { defaults = { scene = { bpm = 90 }, osc = { position_mod = { depth = 0.5 } } } }";
+    let config = resolve(Some((source, "test"))).unwrap();
+    let built_in = resolve(None).unwrap().defaults;
+    assert_eq!(
+        config.defaults,
+        DefaultsConfig {
+            bpm: 90.0,
+            position_mod_depth: 0.5,
+            ..built_in
+        }
+    );
 }
 
 #[test]

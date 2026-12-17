@@ -8,8 +8,6 @@
 -- or `depth_octaves`, one of them, and no plain `depth`.
 local construct = require("synth.construct")
 
-local defaults -- defined below
-
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
 -- requires a stock module, or its built-in copy when missing
@@ -19,7 +17,7 @@ local stock = require("synth.stock")
 ---@overload fun(opts?: synth.Lfo): synth.Lfo
 local lfo = setmetatable({}, {
 	__call = function(_, opts)
-		local out = construct("lfo", site(), opts, defaults)
+		local out = construct("lfo", site(), opts, require("synth.defaults").lfo)
 		if out.wave == nil then
 			out.wave = stock("wave.sine", "the default wave for an lfo with no wave")
 		end
@@ -35,8 +33,5 @@ local lfo = setmetatable({}, {
 ---@field depth_octaves? number on a frequency: how far either side it moves, in octaves
 
 -- wave: wave/sine.lua when none is given
-defaults = {
-	rate = 1, -- Hz
-}
 
 return lfo

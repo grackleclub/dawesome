@@ -185,14 +185,20 @@ fn two_instruments_with_one_name_show_their_lines() {
 #[test]
 fn an_instrument_from_the_home_folder_is_labelled_by_its_file() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let scene = load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
+    let scene = load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
     assert_eq!(scene.reports[0].0, "lead");
 }
 
 #[test]
 fn a_scene_playing_many_instruments_warns() {
     let source = case("a_scene_playing_many_instruments_warns");
-    let load = |most| load_in(&source, "test", 48000, None, None, most).unwrap();
+    let load = |most| {
+        let config = crate::spec::Config {
+            instruments_warn: most,
+            ..settings()
+        };
+        load_in(&source, "test", 48000, None, None, &config).unwrap()
+    };
     assert!(load(3).clean());
     let scene = load(2);
     assert_eq!(scene.diagnostics.len(), 1);

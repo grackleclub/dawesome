@@ -1,7 +1,5 @@
 local construct = require("synth.construct")
 
-local defaults -- defined below
-
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
 
@@ -9,7 +7,7 @@ local site = require("synth.site")
 ---@overload fun(opts?: synth.Scene): synth.Scene
 local scene = setmetatable({}, {
 	__call = function(_, opts)
-		return construct("scene", site(), opts, defaults)
+		return construct("scene", site(), opts, require("synth.defaults").scene)
 	end,
 })
 
@@ -20,9 +18,5 @@ local scene = setmetatable({}, {
 ---@field input? synth.Input[] inputs, e.g. the keyboard
 ---@field tuning? synth.Tuning
 ---@field filter? synth.Filter runs on the summed output
-
-defaults = {
-	bpm = 120,
-}
 
 return scene
