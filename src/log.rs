@@ -11,6 +11,7 @@ use tracing_subscriber::fmt::MakeWriter;
 pub mod notice;
 pub mod queue;
 pub mod read;
+pub mod stderr;
 
 use tracing::warn;
 

@@ -12,7 +12,7 @@ fn underrun() -> Entry {
 
 fn pane() -> Pretty<'static> {
     Pretty {
-        time: "10:00:00.000",
+        time: Some("10:00:00.000"),
         level: "WARN",
         source: None,
         message: "underrun",
