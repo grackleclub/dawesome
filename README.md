@@ -65,7 +65,7 @@ flowchart LR
             end
         end
         script -->|validate| spec
-        script -->|"sequence (feed.rs)"| timeline
+        spec -->|timeline| timeline
         spec -->|keymap| keyboard
         spec -->|config| session
         view -->|msg| session
