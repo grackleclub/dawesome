@@ -43,6 +43,26 @@ synth edit settings
 > Try specifying the lowest value that runs without error (`128` is often ideal) to reduce latency to acceptable responsiveness (<10ms).
 > Re-establish crashed devices with a larger buffer when `buffer.fallback` is true.
 
+Edit instruments:
+```sh
+synth edit instrument/morph
+```
+```lua
+local function rise_and_fall(phase)
+	return (1 - math.cos(2 * math.pi * phase)) / 2
+end
+
+return synth.instrument({
+	name = "morph",
+	oscillator = synth.osc({
+		waveforms = { synth.wave.saw, synth.wave.sine },
+		position = 0,
+		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
+	}),
+	envelope = synth.envelope({ attack = 10, release = 400 }),
+})
+```
+
 Uninstall and purge:
 ```sh
 synth uninstall --purge
