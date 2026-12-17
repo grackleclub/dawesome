@@ -380,6 +380,14 @@ pub enum ErrorKind {
         message: String,
         traceback: Vec<Frame>,
     },
+
+    /// Raised by stock Lua, placed at the scene line that called it.
+    /// `traceback` is as [`ErrorKind::Runtime`]'s.
+    #[error("{fault}")]
+    Fault {
+        fault: super::LuaFault,
+        traceback: Vec<Frame>,
+    },
 }
 
 /// Why a scene failed to load, and where: [`Error::kind`] is what a
@@ -540,7 +548,9 @@ impl Error {
         };
         self.at.iter_mut().for_each(whole);
         self.made.iter_mut().flatten().for_each(whole);
-        if let ErrorKind::Runtime { traceback, .. } = &mut *self.kind {
+        if let ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. } =
+            &mut *self.kind
+        {
             traceback.iter_mut().for_each(|frame| whole(&mut frame.at));
         }
         self
@@ -684,7 +694,9 @@ impl Error {
             kind => write!(f, "{place}: {kind}"),
         }?;
         match &*self.kind {
-            ErrorKind::Runtime { traceback, .. } if placed && !traceback.is_empty() => {
+            ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. }
+                if placed && !traceback.is_empty() =>
+            {
                 write!(f, "\n{TRACEBACK}")?;
                 for frame in traceback {
                     write!(f, "\n\t{}: {}", frame.at, frame.function)?;
@@ -719,7 +731,7 @@ impl From<mlua::Error> for Error {
     /// a callback's traceback is part of its message.
     fn from(error: mlua::Error) -> Self {
         if let Some(inner) = external(&error) {
-            return inner.clone();
+            return with_traceback(inner.clone(), &error);
         }
         let error = trimmed(error);
         match runtime(&error) {
@@ -740,6 +752,33 @@ fn external(error: &mlua::Error) -> Option<&Error> {
         mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {
             external(cause)
         }
+        _ => None,
+    }
+}
+
+/// A fault with the scene frames of the callback traceback it crossed,
+/// as a runtime error keeps them; any other error as it is.
+fn with_traceback(mut inner: Error, error: &mlua::Error) -> Error {
+    let at = inner.at.clone();
+    if let ErrorKind::Fault { traceback, .. } = &mut *inner.kind {
+        if let Some(text) = callback_traceback(error) {
+            *traceback = trim(text)
+                .lines()
+                .filter_map(frame)
+                .filter(|frame| Some(&frame.at) != at.as_ref())
+                .collect();
+        }
+    }
+    inner
+}
+
+/// The traceback of the callback that raised an external error.
+fn callback_traceback(error: &mlua::Error) -> Option<&str> {
+    match error {
+        mlua::Error::CallbackError { traceback, cause } => {
+            callback_traceback(cause).or(Some(traceback.as_str()))
+        }
+        mlua::Error::WithContext { cause, .. } => callback_traceback(cause),
         _ => None,
     }
 }

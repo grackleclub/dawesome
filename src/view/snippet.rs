@@ -31,7 +31,7 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
     if let Some(at) = error.at() {
         if !places.iter().any(|place| place.at == *at) {
             places.push(match error.kind() {
-                ErrorKind::Runtime { .. } => Place {
+                ErrorKind::Runtime { .. } | ErrorKind::Fault { .. } => Place {
                     at: at.clone(),
                     label: "failed here".to_string(),
                     note: Note::Failed,
@@ -51,7 +51,8 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
             });
         }
     }
-    if let ErrorKind::Runtime { traceback, .. } = error.kind() {
+    if let ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. } = error.kind()
+    {
         places.extend(traceback.iter().map(|frame| Place {
             at: frame.at.clone(),
             label: frame.function.clone(),

@@ -1,3 +1,5 @@
+local fail = ...
+
 local construct = require("synth.construct")
 
 local new, defaults -- defined below
@@ -46,15 +48,13 @@ end
 local function shown(value)
 	local k = kind(value)
 	if k then
-		return "a synth." .. k
+		return "synth." .. k
 	end
-	return "a " .. type(value)
+	return type(value)
 end
 
-local SHAPE = "a step is a note, a chord, synth.rest, or a list of these"
-
 -- Adds the notes `value` starts to `into`. A list nests once, so a step
--- can hold chords, and no deeper.
+-- can hold chords, and no deeper. `where` places the step for a fault.
 local function collect(value, into, where, depth)
 	local k = kind(value)
 	if k == "note" then
@@ -64,26 +64,26 @@ local function collect(value, into, where, depth)
 	elseif k == nil and type(value) == "table" and depth < 2 then
 		for key in pairs(value) do
 			if type(key) ~= "number" then
-				error(where .. ": " .. SHAPE .. "; got a table with `" .. tostring(key) .. "`", 0)
+				fail("step_key", { at = where.at, chain = where.chain, step = where.step, key = tostring(key) })
 			end
 		end
 		for i = 1, #value do
 			collect(value[i], into, where, depth + 1)
 		end
 	else
-		error(where .. ": " .. SHAPE .. "; got " .. shown(value), 0)
+		fail("step_not_a_step", { at = where.at, chain = where.chain, step = where.step, got = shown(value) })
 	end
 end
 
--- `name` is the pattern as an error shows it; `steps` names no step's pattern.
-local function resolve(pattern, into, made, name)
+-- `at` is where the sequence was made; `chain` is the pattern's place in
+-- the chain, nil for `steps`.
+local function resolve(pattern, into, at, chain)
 	if kind(pattern) ~= nil or type(pattern) ~= "table" then
-		error(made .. name .. " is " .. shown(pattern) .. "; a pattern is a list of steps", 0)
+		fail("pattern_not_a_list", { at = at, chain = chain, got = shown(pattern) })
 	end
-	local where = made .. (name == "`steps`" and "" or name .. " ")
 	for i = 1, #pattern do
 		local notes = {}
-		collect(pattern[i], notes, where .. "step " .. i, 0)
+		collect(pattern[i], notes, { at = at, chain = chain, step = i }, 0)
 		into[#into + 1] = notes
 	end
 end
@@ -123,9 +123,9 @@ local scene_fields = {
 
 -- fields a sequence once held, now said by the notes themselves
 local gone = {
-	instrument = "each note names its instrument: lead:note(60)",
-	instruments = "each note names its instrument: lead:note(60)",
-	patterns = "`chain` takes the patterns themselves: chain = { riff, riff }",
+	instrument = true,
+	instruments = true,
+	patterns = true,
 }
 
 -- `opts` is the stamped table construct built.
@@ -133,31 +133,31 @@ local gone = {
 new = function(opts)
 	for key in pairs(opts) do
 		if scene_fields[key] then
-			error("sequence: `" .. key .. "` belongs on synth.scene", 2)
+			fail("sequence_scene_field", { field = key })
 		elseif gone[key] then
-			error("sequence: no `" .. key .. "`; " .. gone[key], 2)
+			fail("sequence_field_gone", { field = key })
 		elseif not known[key] then
-			error("sequence: unknown field '" .. tostring(key) .. "'", 2)
+			fail("sequence_unknown_field", { field = tostring(key) })
 		end
 	end
 	if opts.steps ~= nil and opts.chain ~= nil then
-		error("sequence: give `steps` or `chain`, not both", 2)
+		fail("sequence_steps_and_chain")
 	end
 
-	local made = "sequence made at " .. tostring(getmetatable(opts).at) .. ": "
+	local at = tostring(getmetatable(opts).at)
 	local steps = {}
 	local chain = opts.chain or {}
 	if type(chain) ~= "table" then
-		error(made .. "`chain` is " .. shown(chain) .. "; it lists patterns", 0)
+		fail("chain_not_a_list", { at = at, got = shown(chain) })
 	end
 	if opts.chain ~= nil then
 		for _ = 1, opts.loop do
 			for i, pattern in ipairs(chain) do
-				resolve(pattern, steps, made, "chain[" .. i .. "]")
+				resolve(pattern, steps, at, i)
 			end
 		end
 	else
-		resolve(opts.steps or {}, steps, made, "`steps`")
+		resolve(opts.steps or {}, steps, at, nil)
 	end
 
 	return {

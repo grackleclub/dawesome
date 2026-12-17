@@ -1,4 +1,4 @@
--- expect: - ErrorKind::Runtime { message: "sequence: no `instruments`; each note names its instrument: lead:note(60)", .. }
+-- expect: 3 ErrorKind::Fault { fault: SequenceFieldGone { field: Instruments }, .. }
 return synth.scene({
 	play = { synth.sequence({ instruments = { a = synth.instrument({}) } }) },
 })

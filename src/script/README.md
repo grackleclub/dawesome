@@ -8,6 +8,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`schema.rs`](./schema.rs) | what values are valid, declared once |
 | [`chunks.rs`](./chunks.rs) | short chunk names within Lua's 60-byte limit, mapped back to paths |
 | [`error.rs`](./error.rs) | `Error`: why a scene failed (`kind`) and where (`path`, `at`) |
+| [`fault.rs`](./fault.rs) | `LuaFault`: errors stock Lua raises with `fail(kind, data)` |
 | [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `synth` as a global, every other global strict |
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |

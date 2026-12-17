@@ -1,3 +1,5 @@
+local fail = ...
+
 local osc = require("synth.osc")
 local envelope = require("synth.envelope")
 local construct = require("synth.construct")
@@ -59,17 +61,17 @@ note_defaults = {
 local function play(self, n, opts, at)
 	local meta = getmetatable(self)
 	if type(meta) ~= "table" or meta.kind ~= "instrument" then
-		error("call it on an instrument with a colon: lead:note(60)", 3)
+		fail("note_with_dot")
 	end
 	if opts ~= nil and type(opts) ~= "table" then
-		error("a note's options are a table: { duration = 1, velocity = 100 }", 3)
+		fail("note_options_not_a_table")
 	end
 	local fields = {}
 	for key, value in pairs(opts or {}) do
 		fields[key] = value
 	end
 	if fields.note ~= nil or fields.instrument ~= nil then
-		error("a note's options take `duration` and `velocity`", 3)
+		fail("note_option_field")
 	end
 	fields.note = n
 	fields.instrument = self
@@ -81,9 +83,7 @@ end
 ---@param opts? synth.NoteOpts
 ---@return synth.Note
 function Instrument:note(n, opts)
-	-- not a tail call, which would drop this frame and misplace play's error
-	local made = play(self, n, opts, site())
-	return made
+	return play(self, n, opts, site())
 end
 
 -- A chord: every note at once, with the same options.
@@ -93,7 +93,7 @@ end
 function Instrument:notes(ns, opts)
 	local at = site()
 	if type(ns) ~= "table" then
-		error("notes takes a list of MIDI notes: lead:notes({ 60, 64, 67 })", 2)
+		fail("notes_not_a_list")
 	end
 	local out = {}
 	for i, n in ipairs(ns) do
