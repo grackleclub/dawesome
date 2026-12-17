@@ -226,3 +226,11 @@ fn times_parse_with_any_offset_and_print_as_utc() {
         assert_eq!(parse_time(bad), None, "{bad}");
     }
 }
+
+#[test]
+fn following_starts_now_unless_since_is_given() {
+    assert_eq!(begin(true, None), Begin::Now);
+    assert_eq!(begin(true, Some(5)), Begin::At(5));
+    assert_eq!(begin(false, None), Begin::First);
+    assert_eq!(begin(false, Some(5)), Begin::At(5));
+}
