@@ -18,7 +18,7 @@ pub(super) struct Args {
     /// include debug diagnostics
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
-    /// debug, info, warn, error
+    /// debug, info, warn, error (also: RUST_LOG, settings.lua)
     #[arg(long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
     #[command(flatten)]
@@ -77,20 +77,10 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
-    /// Diagnose environment, settings, and files
-    Doctor,
-    /// Lint a scene file (scripts and CI)
-    Check {
-        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scenes/
-        path: PathBuf,
-        /// sample rate to bake at; envelope lengths depend on it
-        #[arg(long, default_value_t = 48000)]
-        rate: u32,
-    },
-    /// Play a scene sequence, then exit
-    Play { path: PathBuf },
     /// Run and live play a scene in Terminal User Interface
     Tui { path: Option<PathBuf> },
+    /// Play a scene sequence, then exit
+    Play { path: PathBuf },
     /// Open and edit files to customize anything
     Edit {
         /// `settings`, or a scene; none opens the folder
@@ -116,6 +106,16 @@ pub(super) enum Commands {
         /// file `--restore` names, without asking
         #[arg(long)]
         yes: bool,
+    },
+    /// Diagnose environment, settings, and files
+    Doctor,
+    /// Lint a scene file (scripts and CI)
+    Check {
+        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scenes/
+        path: PathBuf,
+        /// sample rate to bake at; envelope lengths depend on it
+        #[arg(long, default_value_t = 48000)]
+        rate: u32,
     },
     /// Write report.jsonl, including application and OS logs
     Log(LogArgs),
