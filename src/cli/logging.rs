@@ -1,0 +1,141 @@
+use anyhow::Context;
+use std::io::IsTerminal;
+use std::time::Duration;
+
+use super::args::{Args, Commands};
+use synth::script;
+use synth::spec::Severity;
+
+// The log records every source at one level; what reaches stderr is
+// shown, info and above, or debug with -v. `log` reads the file, so it
+// never opens it for writing; the TUI draws over stderr, so it shows the
+// same on its log pane, through the queue returned, and on stderr only CLI
+// notices, none of which is raised while it draws.
+pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
+    use tracing_subscriber::filter::{filter_fn, FilterExt};
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::{EnvFilter, Layer};
+
+    let command = &args.command;
+    fn cli<S>() -> impl Layer<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_ansi(std::io::stderr().is_terminal())
+            .without_time()
+            .with_target(false)
+            .with_filter(filter_fn(|meta| {
+                meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
+            }))
+    }
+    // other crates only at warn and above, unless a directive names them
+    fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        let named = synth::log::named(directives);
+        let filter = EnvFilter::new(directives);
+        let requested = filter
+            .max_level_hint()
+            .and_then(|hint| hint.into_level())
+            .unwrap_or(tracing::Level::ERROR);
+        filter.and(filter_fn(move |meta| {
+            named
+                .iter()
+                .any(|target| meta.target().starts_with(target.as_str()))
+                || synth::log::kept(meta.module_path(), *meta.level(), requested)
+        }))
+    }
+    if matches!(command, Commands::Log(_)) {
+        tracing_subscriber::registry().with(cli()).init();
+        return None;
+    }
+    let tui = matches!(command, Commands::Tui { .. });
+    let config = script::config().ok();
+    let queue = config.as_ref().map(|config| config.tui.log_queue);
+    let config = config.map(|config| config.log);
+    let env = std::env::var(synth::env::RUST_LOG)
+        .ok()
+        .filter(|env| EnvFilter::try_new(env).is_ok());
+    let recorded = match (args.log_level, env) {
+        (Some(level), _) => level.name().to_string(),
+        (None, Some(env)) => env,
+        // a settings.lua that does not load records everything; the command
+        // reports that error itself
+        (None, None) => config
+            .map_or(Severity::Debug, |c| c.level)
+            .name()
+            .to_string(),
+    };
+    let shown = match args.verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    // `check` and the TUI show a scene's logging as its diagnostics; CLI
+    // notices have a separate layer
+    let shown = match command {
+        Commands::Check { .. } | Commands::Tui { .. } => {
+            format!("{},script=off", shown.name())
+        }
+        _ => shown.name().to_string(),
+    };
+    let unnamed = || filter_fn(|meta| meta.name() != synth::log::CLI);
+    let (file, unlogged) = match log_file(config) {
+        Ok(file) => (Some(file), None),
+        Err(e) => (None, Some(e)),
+    };
+    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
+    // a settings.lua that does not load stops the TUI before it draws
+    let (pane, queue) = match queue.filter(|_| tui) {
+        Some(capacity) => {
+            let (layer, queue) = synth::log::queue::queue(capacity);
+            let filter = leveled(&shown).and(unnamed());
+            (Some(layer.with_filter(filter)), Some(queue))
+        }
+        None => (None, None),
+    };
+    let stderr = (!tui).then(|| {
+        tracing_subscriber::fmt::layer()
+            .with_writer(std::io::stderr)
+            .with_ansi(std::io::stderr().is_terminal())
+            .with_filter(leveled(&shown).and(unnamed()))
+    });
+    tracing_subscriber::registry()
+        .with(file)
+        .with(stderr)
+        .with(pane)
+        .with(cli())
+        .init();
+    if let Some(e) = unlogged {
+        synth::log::unlogged(&format!("{e:#}"));
+    }
+    queue
+}
+
+/// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
+/// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
+/// `config` keeps it, and opened to append.
+fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
+    let path = script::log_path()
+        .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+    // a settings.lua that does not load leaves the log as it is
+    let keep = match config {
+        Some(config) => synth::log::Keep {
+            size: config.size_kb * 1024,
+            age: Duration::from_secs(config.age_hours * 3600),
+            strict: config.strict,
+        },
+        None => synth::log::Keep {
+            size: u64::MAX,
+            age: Duration::MAX,
+            strict: false,
+        },
+    };
+    synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
+}

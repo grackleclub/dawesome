@@ -1,0 +1,323 @@
+use anyhow::Context;
+use std::io::IsTerminal;
+use std::path::{Path, PathBuf};
+
+use synth::view::format::{self, Format};
+use synth::view::report;
+use synth::{install, script, view};
+
+/// Whether to rebuild an out-of-date settings.lua. No one at a terminal
+/// to answer is no.
+fn ask_rebuild() -> anyhow::Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        synth::edit::settings_kept();
+        return Ok(false);
+    }
+    Ok(view::prompt::confirm(
+        view::prompt::REBUILD,
+        false,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stderr(),
+    )?)
+}
+
+/// Writes the `.luarc.json` at `path` so the language server loads the
+/// definition files in `folder`, or adds `folder` to one there if the user
+/// agrees, or `yes` is set. Otherwise the user is given the line to add.
+fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<report::Luarc> {
+    let write = |source: String| {
+        std::fs::write(path, source).with_context(|| format!("write {}", path.display()))
+    };
+    let path_buf = path.to_path_buf();
+    let by_hand = || report::Luarc::ByHand {
+        path: path_buf.clone(),
+        line: script::library_line(folder),
+    };
+    Ok(match script::luarc(path, folder) {
+        Ok(script::Luarc::Loads) => report::Luarc::Loads {
+            path: path_buf.clone(),
+        },
+        Ok(script::Luarc::Missing(source)) => {
+            write(source)?;
+            report::Luarc::Wrote {
+                path: path_buf.clone(),
+            }
+        }
+        Ok(script::Luarc::Lacks(source)) => {
+            if yes || ask_luarc()? {
+                write(source)?;
+                report::Luarc::Added {
+                    path: path_buf.clone(),
+                    folder: folder.to_path_buf(),
+                }
+            } else {
+                by_hand()
+            }
+        }
+        // the file is the user's to fix; the rest of the command goes on
+        Err(error) => {
+            let error = anyhow::Error::new(error);
+            synth::edit::luarc_unreadable(path, &format!("{error:#}"));
+            by_hand()
+        }
+    })
+}
+
+/// Whether to add the definitions folder to `.luarc.json`. No one at a
+/// terminal to answer is no.
+fn ask_luarc() -> anyhow::Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        return Ok(false);
+    }
+    Ok(view::prompt::confirm(
+        view::prompt::LUARC,
+        false,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stderr(),
+    )?)
+}
+
+/// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
+/// the folder and opens one of them in the user's editor. The folder gets
+/// the stock files when synth creates it, settings.lua, and a `.luarc.json`
+/// that loads `.meta.lua`. `settings` is rebuilt first when out of date, if
+/// the user agrees or `yes` is set, and its settings reported once saved.
+pub(super) fn edit(
+    name: Option<&Path>,
+    print_path: bool,
+    sync: bool,
+    yes: bool,
+    format: Format,
+) -> anyhow::Result<()> {
+    let dir = script::custom_folder()?
+        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
+    let settings = dir.join(script::SETTINGS);
+    let opens_settings =
+        name.is_some_and(|name| name.with_extension("lua") == Path::new(script::SETTINGS));
+    let target = |dir: &Path| -> anyhow::Result<PathBuf> {
+        Ok(match name {
+            None => dir.to_path_buf(),
+            Some(_) if opens_settings => settings.clone(),
+            Some(name) => script::scenes::resolve(name, Some(dir))?,
+        })
+    };
+    if print_path {
+        return format::print(
+            &report::EditPath {
+                path: target(&dir)?,
+            },
+            format,
+        );
+    }
+    // a file from a newer synth is left as it is, not opened or rebuilt
+    let outdated = match script::config_outdated() {
+        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
+            return Err(error.into())
+        }
+        outdated => outdated.is_ok_and(|outdated| outdated),
+    };
+    let mut files: Vec<_> = script::home::ready(&dir)?
+        .into_iter()
+        .map(report::FileChange::added)
+        .collect();
+    let target = target(&dir)?;
+    if !settings.exists() {
+        std::fs::write(&settings, script::config_template()?)
+            .with_context(|| format!("write {}", settings.display()))?;
+        files.push(report::FileChange::added(script::SETTINGS.to_string()));
+    } else if outdated && opens_settings {
+        synth::edit::outdated();
+        if yes || ask_rebuild()? {
+            let source = std::fs::read_to_string(&settings)
+                .with_context(|| format!("read {}", settings.display()))?;
+            let name = settings.display().to_string();
+            let rebuilt = script::config_rebuild(&source, &name)?;
+            if !rebuilt.dropped.is_empty() {
+                synth::edit::dropped(&name, &rebuilt.dropped);
+            }
+            std::fs::write(&settings, rebuilt.text?)
+                .with_context(|| format!("write {}", settings.display()))?;
+            files.push(report::FileChange::updated(script::SETTINGS.to_string()));
+        }
+    }
+    let mut custom = report::Custom {
+        location: install::tilde(&dir),
+        path: dir,
+        files,
+        luarc: None,
+        settings: None,
+    };
+    // the list comes first, so the question after it reads on its own
+    if format == Format::Pretty {
+        format::print(&custom, format)?;
+    }
+    let meta = Path::new(script::home::META);
+    custom.luarc = Some(load_definitions(
+        &custom.path.join(".luarc.json"),
+        meta,
+        false,
+    )?);
+    if let (Format::Pretty, Some(luarc)) = (format, &custom.luarc) {
+        format::print_text(&luarc.file_line())?;
+    }
+    if !sync {
+        // a settings.lua that does not load opens all the same, unwatched
+        let _watch = script::config()
+            .ok()
+            .map(|config| script::home::Watch::start(custom.path.clone(), config.index_poll));
+        open_in_editor(&target, &custom.path)?;
+    }
+    if opens_settings {
+        // saved as written; the next start reports the same error
+        let config = script::config()?;
+        custom.settings = Some(report::ConfigReport::new(Some(&settings), &config));
+    }
+    match (format, &custom.settings) {
+        (Format::Pretty, Some(settings)) => format::print(settings, format),
+        (Format::Pretty, None) => Ok(()),
+        _ => format::print(&custom, format),
+    }
+}
+
+/// `synth edit --restore`: writes back the stock version of the file `name`
+/// names, asking before replacing one that differs, or every missing
+/// stock file when `name` is empty, in the home folder `dir`, shown as
+/// `location`. `replace` says whether to replace a file that differs.
+pub(super) fn restore(
+    dir: PathBuf,
+    location: String,
+    name: &str,
+    mut replace: impl FnMut(&str) -> bool,
+) -> anyhow::Result<report::Custom> {
+    use script::home::{self, Restored};
+
+    let paths: Vec<&'static str> = match name {
+        "" => home::STOCK
+            .iter()
+            .map(|(path, _)| *path)
+            .filter(|path| dir.join(path).symlink_metadata().is_err())
+            .collect(),
+        name => vec![home::stock_path(name).with_context(|| format!("no stock file {name}"))?],
+    };
+    let mut files = Vec::new();
+    for path in paths {
+        let change = match home::restore(&dir, path, || replace(path))? {
+            Some(Restored::Written) => report::FileChange::added(path.to_string()),
+            Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
+            Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
+            None => continue,
+        };
+        files.push(change);
+    }
+    Ok(report::Custom {
+        location,
+        path: dir,
+        files,
+        luarc: None,
+        settings: None,
+    })
+}
+
+/// Whether to replace the stock file at `path`: yes with `yes`, no off a
+/// terminal, else as the user answers.
+pub(super) fn ask_replace(yes: bool, path: &str) -> bool {
+    if yes {
+        return true;
+    }
+    if !std::io::stdin().is_terminal() {
+        synth::edit::file_kept(path);
+        return false;
+    }
+    view::prompt::confirm(
+        &view::prompt::restore(path),
+        false,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stderr(),
+    )
+    .unwrap_or(false)
+}
+
+/// Opens `path`, a file or a folder, in the user's editor and waits for
+/// it, first saying which editor and why. The editor runs in `dir`, so its
+/// relative paths, file finders, and shell commands start there.
+fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
+    let var = |name: &str| std::env::var(name).ok();
+    // a settings.lua that does not load still opens, in the next editor
+    let setting = script::config()
+        .map(|config| config.editor)
+        .unwrap_or_default();
+    let (command, source) = editor(
+        var(synth::env::VISUAL),
+        var(synth::env::EDITOR),
+        setting,
+        var(synth::env::TERM_PROGRAM),
+        cfg!(windows),
+    );
+    let (program, args) = command.split_first().context("empty editor command")?;
+    let shown = command.join(" ");
+    synth::edit::opening(&shown, source.reason());
+    let status = std::process::Command::new(program)
+        .args(args)
+        .arg(path)
+        .current_dir(dir)
+        .status()
+        .with_context(|| format!("run {shown}"))?;
+    anyhow::ensure!(status.success(), "{shown} exited with {status}");
+    Ok(())
+}
+
+/// Where the editor command came from.
+#[derive(Debug, PartialEq)]
+pub(super) enum EditorSource {
+    Visual,
+    Editor,
+    Setting,
+    VsCode,
+    Fallback,
+}
+
+impl EditorSource {
+    pub(super) fn reason(&self) -> &'static str {
+        match self {
+            Self::Visual => synth::env::VISUAL,
+            Self::Editor => synth::env::EDITOR,
+            Self::Setting => "editor in settings.lua",
+            Self::VsCode => "TERM_PROGRAM=vscode",
+            Self::Fallback => "VISUAL and EDITOR unset",
+        }
+    }
+}
+
+/// `$VISUAL`, else `$EDITOR`, else settings.lua's `editor`, else
+/// `code --wait` in VS Code's terminal, which sets neither variable, else
+/// `notepad` on Windows, which has no `vi`, else `vi`. Each is split on
+/// whitespace so a value like `code --wait` passes its flag. An empty
+/// value counts as unset.
+pub(super) fn editor(
+    visual: Option<String>,
+    editor: Option<String>,
+    setting: Vec<String>,
+    term_program: Option<String>,
+    windows: bool,
+) -> (Vec<String>, EditorSource) {
+    let split =
+        |value: &str| -> Vec<String> { value.split_whitespace().map(str::to_string).collect() };
+    let from_env = [
+        (visual, EditorSource::Visual),
+        (editor, EditorSource::Editor),
+    ]
+    .into_iter()
+    .filter_map(|(value, source)| Some((split(&value?), source)))
+    .find(|(command, _)| !command.is_empty());
+    if let Some(found) = from_env {
+        return found;
+    }
+    if !setting.is_empty() {
+        return (setting, EditorSource::Setting);
+    }
+    if term_program.as_deref() == Some("vscode") {
+        return (split("code --wait"), EditorSource::VsCode);
+    }
+    let fallback = if windows { "notepad" } else { "vi" };
+    (split(fallback), EditorSource::Fallback)
+}

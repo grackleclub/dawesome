@@ -10,7 +10,7 @@ use std::path::Path;
 
 use super::{Error, MODULES};
 
-pub mod log;
+pub mod events;
 
 /// The folder per kind of module, created in every home folder.
 pub const KINDS: [&str; 9] = [
@@ -263,8 +263,8 @@ impl Watch {
                         continue;
                     }
                     match refresh(&home) {
-                        Ok(_) => log::index_refreshed(&home),
-                        Err(error) => log::index_not_refreshed(&format!("{error:#}")),
+                        Ok(_) => events::index_refreshed(&home),
+                        Err(error) => events::index_not_refreshed(&format!("{error:#}")),
                     }
                 }
             })

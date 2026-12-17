@@ -463,3 +463,100 @@ fn purge_removes_each_folder_and_skips_a_missing_one() {
     assert!(failed.is_empty());
     assert!(!config.exists() && !data.exists());
 }
+
+/// A machine in `root`: a binary in `src/`, an empty `bin/`, and a home
+/// folder whose `.zshenv` holds `before`.
+fn machine(root: &Path, before: &str) -> Env {
+    let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
+    fs::create_dir_all(&src).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    fs::write(src.join(FILE), b"binary").unwrap();
+    fs::write(home.join(".zshenv"), before).unwrap();
+    Env::zsh(src.join(FILE).canonicalize().unwrap(), bin, home)
+}
+
+#[test]
+fn install_copies_the_binary_and_adds_its_folder_to_the_profile() {
+    let temp = scratch("install");
+    let before = "alias l=ls\n";
+    let env = machine(&temp, before);
+    let bin = env.bin.clone().unwrap();
+    let installed = install(&env).unwrap();
+    let to = bin.join(FILE);
+    assert!(matches!(&installed, Installed::Copied(path) if *path == to));
+    assert_eq!(fs::read(&to).unwrap(), b"binary");
+    let report = report(&installed, true, &env).unwrap();
+    assert_eq!(
+        report,
+        InstallReport {
+            path: to.clone(),
+            on_path: false,
+            added_to: Some("~/.zshenv".to_string()),
+            fix: None,
+            launch: format!("{}/{BIN} tui", env.tilde(&bin)),
+            location: env.tilde(&bin),
+        }
+    );
+    let profile = fs::read_to_string(temp.join("home/.zshenv")).unwrap();
+    assert!(profile.starts_with(before) && profile.len() > before.len());
+}
+
+#[test]
+fn the_installed_copy_installs_nothing_more() {
+    let temp = scratch("installed");
+    let env = machine(&temp, "");
+    install(&env).unwrap();
+    let to = env.bin.clone().unwrap().join(FILE);
+    let installed = Env {
+        exe: to.canonicalize().unwrap(),
+        ..env
+    };
+    let again = install(&installed).unwrap();
+    assert!(matches!(&again, Installed::Already(path) if *path == to));
+    let report = report(&again, true, &installed).unwrap();
+    assert_eq!((report.added_to, report.fix), (None, None));
+}
+
+#[test]
+fn uninstall_removes_the_binary_and_only_the_line_install_added() {
+    let temp = scratch("uninstall");
+    let before = "alias l=ls\n";
+    let env = machine(&temp, before);
+    let installed = install(&env).unwrap();
+    report(&installed, true, &env).unwrap();
+    let to = env.bin.clone().unwrap().join(FILE);
+    let copy = Env {
+        exe: to.canonicalize().unwrap(),
+        ..env.clone()
+    };
+    let removed = uninstall(&[], &copy).unwrap();
+    assert_eq!(removed.binary, Some(copy.exe.clone()));
+    assert_eq!(
+        removed.unpath.map(|unpath| unpath.profile),
+        Some("~/.zshenv".to_string())
+    );
+    assert_eq!(
+        fs::read_to_string(temp.join("home/.zshenv")).unwrap(),
+        before
+    );
+    assert!(!to.exists());
+    assert!(env.exe.exists(), "only the binary it runs as");
+}
+
+#[test]
+fn uninstall_removes_each_folder_it_is_given_and_skips_a_missing_one() {
+    let temp = scratch("purge");
+    let env = machine(&temp, "");
+    let folders: Vec<PathBuf> = ["data", "state", "music"]
+        .iter()
+        .map(|name| temp.join(name).join("synth"))
+        .collect();
+    for folder in &folders[..2] {
+        fs::create_dir_all(folder.join("custom")).unwrap();
+        fs::write(folder.join("custom/mine.lua"), "return {}").unwrap();
+    }
+    let removed = uninstall(&folders, &env).unwrap();
+    assert_eq!(removed.folders, folders[..2]);
+    assert_eq!(removed.not_removed, Vec::<PathBuf>::new());
+    assert!(folders.iter().all(|folder| !folder.exists()));
+}

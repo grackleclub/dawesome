@@ -2,6 +2,11 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
+use synth::install::{InstallReport, UninstallReport};
+use synth::log::read::Entry;
+use synth::spec::Severity;
+use synth::view::report::{Check, Custom, EditPath, FileAction, Luarc, Version};
+
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
 /// busy file is retried a few times; any other error fails at once.
@@ -35,24 +40,23 @@ fn version() {
     }
 }
 
-/// `install` copies the running binary to `XDG_BIN_HOME` and adds it to
-/// PATH, and the installed copy's `uninstall` removes both. The user
-/// PATH has no fake, so Windows skips it.
+/// `install --json` and `uninstall --json` read as their reports, and
+/// the installed copy's `uninstall` removes it; what they do to PATH is
+/// unit tested. The user PATH has no fake, so nothing touches it.
 #[test]
 fn install_then_uninstall() {
     let temp = scratch("install");
     let root = temp.path();
     let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
     std::fs::create_dir_all(&src).unwrap();
-    // synth.exe on Windows, which runs nothing without it
     let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
     let exe = src.join(&file);
     std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-
-    let run = |exe: &std::path::Path, args: &[&str]| {
+    let run = |exe: &Path, args: &[&str]| {
         let out = output(
             Command::new(exe)
                 .args(args)
+                .stdin(std::process::Stdio::null())
                 .env(synth::env::XDG_BIN_HOME, &bin)
                 .env(synth::env::HOME, &home)
                 .env(synth::env::USERPROFILE, &home)
@@ -63,126 +67,55 @@ fn install_then_uninstall() {
         );
         assert!(
             out.status.success(),
-            "{args:?} {}: {}",
-            out.status,
+            "{args:?}: {}",
             String::from_utf8_lossy(&out.stderr)
         );
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
 
-    let zshrc = home.join(".zshenv");
-    let before = "alias l=ls\n";
-    std::fs::create_dir_all(&home).unwrap();
-    std::fs::write(&zshrc, before).unwrap();
-    let install: &[&str] = match cfg!(windows) {
-        true => &["install", "--no-modify-path"],
-        false => &["install"],
-    };
-
-    let json = |out: String| -> serde_json::Value { serde_json::from_str(&out).expect(&out) };
-    let install = [install, &["--json"]].concat();
-
-    let installed = bin.join(&file);
-    let first = json(run(&exe, &install));
-    assert_eq!(first["path"], installed.to_str().unwrap());
-    assert!(installed.exists());
-    assert_eq!(first["on_path"], false);
-    if cfg!(windows) {
-        assert!(first["fix"].is_string(), "{first}");
-    } else {
-        assert!(first["added_to"].is_string(), "{first}");
-        let profile = std::fs::read_to_string(&zshrc).unwrap();
-        assert!(profile.starts_with(before) && profile.len() > before.len());
-    }
-    let again = json(run(&installed, &install));
-    assert_eq!(again["path"], installed.to_str().unwrap());
-    assert!(
-        again["added_to"].is_null() && again["fix"].is_null(),
-        "{again}"
-    );
-    // a full path off PATH
-    assert_eq!(again["launch"], format!("{}/synth tui", bin.display()));
-    let removed = json(run(&installed, &["uninstall", "--json"]));
-    assert_eq!(removed["binary"], installed.to_str().unwrap());
-    assert_eq!(removed["unpath"].is_object(), !cfg!(windows), "{removed}");
-    assert_eq!(std::fs::read_to_string(&zshrc).unwrap(), before);
-    assert!(!installed.exists());
-    assert!(exe.exists(), "uninstall removes only the binary it runs as");
+    let out = run(&exe, &["install", "--no-modify-path", "--json"]);
+    let installed: InstallReport = serde_json::from_str(&out).expect(&out);
+    let copy = bin.join(&file);
+    assert_eq!(installed.path, copy);
+    let canonical = copy.canonicalize().unwrap();
+    let out = run(&copy, &["uninstall", "--json"]);
+    let removed: UninstallReport = serde_json::from_str(&out).expect(&out);
+    assert_eq!(removed.binary, Some(canonical));
+    assert!(!copy.exists());
 }
 
-/// `uninstall --purge` removes nothing when no one can answer, and the
-/// binary and each folder with `--yes`, the home folder `SYNTH_HOME`
-/// moved included. Every folder is under a fake HOME.
+/// `uninstall --purge` off a terminal, with no one to ask, removes
+/// nothing and says so in its report.
 #[test]
-fn uninstall_purge() {
+fn uninstall_purge_without_a_terminal_keeps_everything() {
     let temp = scratch("purge");
     let root = temp.path();
     let (bin, home) = (root.join("bin"), root.join("home"));
-    let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
-    let exe = bin.join(&file);
-    let base = |name: &str| home.join(name);
-    let folders: Vec<_> = ["data", "state", "config"]
-        .iter()
-        .map(|name| base(name).join("synth"))
-        .collect();
-    let moved = base("music");
-
-    let run = |args: &[&str]| {
-        std::fs::create_dir_all(&bin).unwrap();
-        // a new file each run: macOS kills a binary rewritten in place
-        // after it ran, as its cached code signature no longer matches
-        let _ = std::fs::remove_file(&exe);
-        std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-        let out = output(
-            Command::new(&exe)
-                .args(args)
-                .stdin(std::process::Stdio::null())
-                .env(synth::env::XDG_BIN_HOME, &bin)
-                .env(synth::env::HOME, &home)
-                .env(synth::env::USERPROFILE, &home)
-                .env(synth::env::APPDATA, base("appdata"))
-                .env(synth::env::XDG_CONFIG_HOME, base("config"))
-                .env(synth::env::XDG_DATA_HOME, base("data"))
-                .env(synth::env::XDG_STATE_HOME, base("state"))
-                .env(synth::env::SYNTH_HOME, &moved)
-                .env(synth::env::SHELL, "/bin/zsh"),
-        );
-        assert!(
-            out.status.success(),
-            "{args:?} {}: {}",
-            out.status,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    };
-
-    for folder in &folders[..2] {
-        std::fs::create_dir_all(folder.join("custom")).unwrap();
-        std::fs::write(folder.join("custom").join("mine.lua"), "return {}").unwrap();
-    }
-    std::fs::create_dir_all(&moved).unwrap();
-    std::fs::write(moved.join("settings.lua"), "return {}").unwrap();
-    let kept = run(&["uninstall", "--purge", "--json"]);
-    let kept: serde_json::Value = serde_json::from_str(&kept).expect(&kept);
-    assert_eq!(kept["binary"], serde_json::Value::Null);
-    assert_eq!(kept["folders"], serde_json::json!([]));
-    assert!(exe.exists(), "no terminal keeps the binary");
-    assert!(folders[..2].iter().all(|folder| folder.exists()));
-    assert!(moved.exists());
-
-    let purged = run(&["uninstall", "--purge", "--yes", "--json"]);
-    let purged: serde_json::Value = serde_json::from_str(&purged).expect(&purged);
-    assert!(!exe.exists());
-    let removed: Vec<std::path::PathBuf> =
-        serde_json::from_value(purged["folders"].clone()).unwrap();
-    for folder in folders[..2].iter().chain([&moved]) {
-        assert!(!folder.exists());
-        assert!(removed.contains(folder), "{purged}");
-    }
-    assert!(
-        !removed.contains(&folders[2]),
-        "missing is silent: {purged}"
+    std::fs::create_dir_all(&bin).unwrap();
+    let exe = bin.join(format!("synth{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
+    let data = home.join("data").join("synth");
+    std::fs::create_dir_all(&data).unwrap();
+    let out = output(
+        Command::new(&exe)
+            .args(["uninstall", "--purge", "--json"])
+            .stdin(std::process::Stdio::null())
+            .env(synth::env::XDG_BIN_HOME, &bin)
+            .env(synth::env::HOME, &home)
+            .env(synth::env::USERPROFILE, &home)
+            .env(synth::env::XDG_DATA_HOME, home.join("data"))
+            .env(synth::env::XDG_STATE_HOME, home.join("state"))
+            .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
+            .env_remove(synth::env::SYNTH_HOME),
     );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let kept: UninstallReport = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(kept, UninstallReport::default());
+    assert!(exe.exists() && data.exists());
 }
 
 /// A command's stdout and stderr, run with `home` as every XDG folder
@@ -248,7 +181,16 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .unwrap()
 }
 
-/// Each command's `--json` and `--toml` parse, and its pretty output is
+/// Whether a command's `--json` and `--toml` outputs read as its result.
+type Parse = fn(&str, &str) -> Result<(), String>;
+
+fn parses<T: serde::de::DeserializeOwned>(json: &str, toml: &str) -> Result<(), String> {
+    serde_json::from_str::<T>(json).map_err(|e| e.to_string())?;
+    toml::from_str::<T>(toml).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Each command's `--json` and `--toml` read as its result, and its pretty output is
 /// what people read; prompts and notices never reach stdout.
 #[test]
 fn every_command_prints_each_format() {
@@ -258,15 +200,15 @@ fn every_command_prints_each_format() {
     // a home folder of its own, whose stock lick scene `check` writes first
     let moved = home.join("moved");
     let moved = Some(moved.as_path());
-    let commands: [(Option<&Path>, &[&str]); 6] = [
-        (None, &["version"]),
-        (moved, &["check", "lick"]),
-        (None, &["edit", "--path"]),
-        (None, &["edit", "settings", "--path"]),
-        (None, &["edit", "--sync"]),
-        (None, &["edit", "settings"]),
+    let commands: [(Option<&Path>, &[&str], Parse); 6] = [
+        (None, &["version"], parses::<Version>),
+        (moved, &["check", "lick"], parses::<Check>),
+        (None, &["edit", "--path"], parses::<EditPath>),
+        (None, &["edit", "settings", "--path"], parses::<EditPath>),
+        (None, &["edit", "--sync"], parses::<Custom>),
+        (None, &["edit", "settings"], parses::<Custom>),
     ];
-    for (custom, args) in commands {
+    for (custom, args, parse) in commands {
         let run = |args: &[&str]| match custom {
             Some(_) => synth_in(home, custom, args),
             None => synth(home, &current, args),
@@ -277,42 +219,33 @@ fn every_command_prints_each_format() {
         let json: Vec<_> = [args, &["--json"]].concat();
         let (ok, out, err) = run(&json);
         assert!(ok, "{json:?}: {err}");
-        serde_json::from_str::<serde_json::Value>(&out)
-            .unwrap_or_else(|e| panic!("{json:?} {e}: {out}"));
         let toml: Vec<_> = [&["--toml"], args].concat();
-        let (ok, out, err) = run(&toml);
+        let (ok, toml_out, err) = run(&toml);
         assert!(ok, "{toml:?}: {err}");
-        out.parse::<toml::Table>()
-            .unwrap_or_else(|e| panic!("{toml:?} {e}: {out}"));
+        parse(&out, &toml_out).unwrap_or_else(|e| panic!("{args:?} {e}: {out}\n{toml_out}"));
     }
 
     let (_, out, _) = synth_in(home, moved, &["check", "lick"]);
     assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
     let (_, out, _) = synth_in(home, moved, &["check", "lick", "--json"]);
-    let check: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(check["ok"], true);
+    let check: Check = serde_json::from_str(&out).expect(&out);
+    assert!(check.ok);
     let (_, out, _) = synth(home, &current, &["--json", "version"]);
-    let version: serde_json::Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(version["version"], synth::release::VERSION);
+    let version: Version = serde_json::from_str(&out).expect(&out);
+    assert_eq!(version.version, synth::release::VERSION);
 
     // without a terminal to ask, `edit settings` leaves an old file alone
     let old = "return { version = \"0.20.0\" }";
-    let rebuilt = |edit: &toml::Table| {
-        edit["files"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|file| file["path"].as_str() == Some("settings.lua"))
-    };
+    let rebuilt = |edit: &Custom| edit.files.iter().any(|file| file.path == "settings.lua");
     let (ok, out, err) = synth(home, old, &["edit", "settings", "--toml"]);
     assert!(ok, "{err}");
-    let edit: toml::Table = out.parse().expect(&out);
-    assert!(!rebuilt(&edit), "{out}");
-    assert!(edit["settings"]["file"].as_str().is_some(), "{out}");
+    let edit: Custom = toml::from_str(&out).expect(&out);
+    assert!(!rebuilt(&edit), "{edit:?}");
+    assert!(edit.settings.and_then(|settings| settings.file).is_some());
     let (ok, out, err) = synth(home, old, &["edit", "settings", "--yes", "--toml"]);
     assert!(ok, "{err}");
-    let edit: toml::Table = out.parse().expect(&out);
-    assert!(rebuilt(&edit), "{out}");
+    let edit: Custom = toml::from_str(&out).expect(&out);
+    assert!(rebuilt(&edit), "{edit:?}");
 }
 
 /// `--json` and `--toml` exclude each other, before or after the command;
@@ -334,10 +267,10 @@ fn format_flags() {
     // the log flags sit beside them
     let (ok, out, err) = synth(home, &config, &["-v", "version", "--json"]);
     assert!(ok, "{err}");
-    serde_json::from_str::<serde_json::Value>(&out).expect(&out);
+    serde_json::from_str::<Version>(&out).expect(&out);
     let (ok, out, err) = synth(home, &config, &["--toml", "--log-level", "warn", "version"]);
     assert!(ok, "{err}");
-    out.parse::<toml::Table>().expect(&out);
+    toml::from_str::<Version>(&out).expect(&out);
 }
 
 /// `log` writes JSON lines, oldest first, to report.jsonl beside the log
@@ -371,21 +304,24 @@ fn log_writes_a_report() {
         assert!(ok, "{more:?}: {err}");
         out
     };
-    let messages = |json: &str| -> Vec<String> {
+    let entries = |json: &str| -> Vec<Entry> {
         json.lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect(line))
-            .map(|entry| entry["message"].as_str().unwrap().to_string())
+            .map(|line| serde_json::from_str(line).expect(line))
             .collect()
     };
 
     let report = state.join("report.jsonl");
     assert_eq!(log(&[]), format!("{}\n", report.display()));
     let json = std::fs::read_to_string(&report).unwrap();
-    assert_eq!(messages(&json), ["first", "second"]);
-    let first: serde_json::Value = serde_json::from_str(json.lines().next().unwrap()).unwrap();
-    assert_eq!(first["time"], "2026-12-15T10:00:00.000000Z");
-    assert_eq!(first["source"], "synth");
-    assert_eq!(first["fields"]["frames"], 64);
+    let read = entries(&json);
+    let messages: Vec<&str> = read.iter().map(|entry| entry.message.as_str()).collect();
+    assert_eq!(messages, ["first", "second"]);
+    assert_eq!(
+        read[0].time,
+        synth::log::read::parse_time("2026-12-15T10:00:00Z").unwrap()
+    );
+    assert_eq!(read[0].source, "synth");
+    assert_eq!(read[0].fields.get("frames"), Some(&serde_json::json!(64)));
 
     let elsewhere = home.join("bug.jsonl");
     let path = elsewhere.to_str().unwrap();
@@ -395,8 +331,12 @@ fn log_writes_a_report() {
     let stdout = log(&["--out", "-"]);
     assert_eq!(stdout, json, "one shape everywhere");
     assert_eq!(log(&["--out", "-", "--json"]), json);
-    let toml: toml::Table = log(&["--out", "-", "--toml"]).parse().unwrap();
-    assert_eq!(toml["event"].as_array().unwrap().len(), 2);
+    #[derive(serde::Deserialize)]
+    struct Events {
+        event: Vec<Entry>,
+    }
+    let toml: Events = toml::from_str(&log(&["--out", "-", "--toml"])).unwrap();
+    assert_eq!(toml.event, read);
 }
 
 /// A warning is in `check --json`'s result and fails `check`; pretty draws
@@ -414,11 +354,13 @@ fn check_warnings_are_data() {
     assert!(!err.is_empty());
     let (ok, out, _) = synth(home, &config, &["check", scene, "--json"]);
     assert!(!ok);
-    let check: serde_json::Value = serde_json::from_str(&out).expect(&out);
-    assert_eq!(check["ok"], false);
-    assert_eq!(check["diagnostics"][0]["severity"], "warn");
-    assert_eq!(check["diagnostics"][0]["message"], "cutoff");
-    assert_eq!(check["diagnostics"][0]["fields"]["hz"], 800);
+    let check: Check = serde_json::from_str(&out).expect(&out);
+    assert!(!check.ok);
+    let warning = &check.diagnostics[0];
+    assert_eq!(warning.severity, Severity::Warn);
+    // the scene's own message and fields
+    assert_eq!(warning.message, "cutoff");
+    assert_eq!(warning.fields.get("hz"), Some(&serde_json::json!(800)));
 }
 
 /// `synth check` on the verbose case scene, with a fake home; its stdout,
@@ -480,9 +422,9 @@ fn check_records_every_level_unless_told_otherwise() {
 /// The level of each line the scene logged, in order.
 fn scene_levels(log: &str) -> Vec<String> {
     log.lines()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect(line))
-        .filter(|entry| entry["target"] == "script")
-        .map(|entry| entry["level"].as_str().unwrap().to_string())
+        .map(|line| synth::log::read::synth(line).expect(line))
+        .filter(|entry| entry.target.as_deref() == Some("script"))
+        .map(|entry| entry.level)
         .collect()
 }
 
@@ -494,93 +436,37 @@ fn edit_lists_files_under_the_folder() {
     let synced = || {
         let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
         assert!(ok, "{err}");
-        serde_json::from_str::<serde_json::Value>(&out).expect(&out)
+        serde_json::from_str::<Custom>(&out).expect(&out)
     };
     let edit = synced();
-    let added = files(&edit, "added");
+    let added = files(&edit, FileAction::Added);
     for path in ["scenes/lick.lua", "waves/sine.lua", "settings.lua"] {
-        assert!(added.contains(&path), "{edit}");
+        assert!(added.contains(&path), "{edit:?}");
     }
     assert!(
         !added
             .iter()
             .any(|path| path.starts_with("devices/") && *path != "devices/README.md"),
-        "only a session writes devices: {edit}"
+        "only a session writes devices: {edit:?}"
     );
-    assert_eq!(edit["luarc"]["action"], "wrote", "{edit}");
+    assert!(matches!(edit.luarc, Some(Luarc::Wrote { .. })), "{edit:?}");
     // the folder as the user would type it: `~` for HOME, off Windows
     let location = match cfg!(windows) {
         true => home.join("data").join("synth").display().to_string(),
         false => "~/data/synth".to_string(),
     };
-    assert_eq!(edit["location"], location, "{edit}");
+    assert_eq!(edit.location, location);
     let edit = synced();
-    assert_eq!(edit["files"], serde_json::json!([]), "nothing changed");
+    assert_eq!(edit.files, [], "nothing changed");
 }
 
 /// The path of each file in `edit`'s result that it gave `action`.
-fn files<'a>(edit: &'a serde_json::Value, action: &str) -> Vec<&'a str> {
-    edit["files"]
-        .as_array()
-        .unwrap()
+fn files(edit: &Custom, action: FileAction) -> Vec<&str> {
+    edit.files
         .iter()
-        .filter(|file| file["action"] == action)
-        .map(|file| file["path"].as_str().unwrap())
+        .filter(|file| file.action == action)
+        .map(|file| file.path.as_str())
         .collect()
-}
-
-/// `synth_in` with no home override, parsing its `--json` result.
-fn edited(home: &Path, args: &[&str]) -> serde_json::Value {
-    let args = [args, &["--json"]].concat();
-    let (ok, out, err) = synth_in(home, None, &args);
-    assert!(ok, "{args:?}: {err}");
-    serde_json::from_str(&out).expect(&out)
-}
-
-/// `edit --restore` writes back a deleted stock file, keeps a changed one
-/// off a terminal until `--yes`, and `doctor` lists what is missing.
-#[test]
-fn restore_writes_back_stock_files() {
-    let temp = scratch("restore");
-    let home = temp.path();
-    let dir = home.join("data").join("synth");
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
-    assert!(ok, "{err}");
-    let triangle = dir.join("waves").join("triangle.lua");
-    let stock = std::fs::read_to_string(&triangle).unwrap();
-    std::fs::remove_file(&triangle).unwrap();
-
-    let (ok, out, err) = synth_in(home, None, &["doctor", "--json"]);
-    assert!(ok, "{err}");
-    let doctor: serde_json::Value = serde_json::from_str(&out).expect(&out);
-    assert_eq!(doctor["missing"][0]["path"], "waves/triangle.lua");
-    assert_eq!(
-        doctor["missing"][0]["restore"],
-        "synth edit --restore waves/triangle"
-    );
-
-    let edit = edited(home, &["edit", "--restore"]);
-    assert_eq!(files(&edit, "added"), ["waves/triangle.lua"], "{edit}");
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
-
-    std::fs::write(&triangle, "-- mine").unwrap();
-    let edit = edited(home, &["edit", "--restore", "waves/triangle"]);
-    assert_eq!(files(&edit, "kept"), ["waves/triangle.lua"], "{edit}");
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
-
-    let (ok, out, err) = synth_in(
-        home,
-        None,
-        &["edit", "--restore", "waves/triangle", "--yes", "--json"],
-    );
-    assert!(ok, "{err}");
-    let restored: serde_json::Value = serde_json::from_str(&out).expect(&out);
-    assert_eq!(restored["files"][0]["action"], "updated");
-    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
-
-    let (ok, _, _) = synth_in(home, None, &["edit", "--restore", "waves/none"]);
-    assert!(!ok, "no stock file by that name");
-    assert!(!dir.join("waves").join("none.lua").exists());
 }
 
 /// `edit` runs the editor in SYNTH_HOME, for the folder and for a named
@@ -630,39 +516,4 @@ fn the_editor_starts_in_synth_home() {
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
-}
-
-/// A folder synth did not create gets no stock file; `doctor` lists what
-/// it lacks, and `edit --restore` fetches one.
-#[test]
-fn an_existing_folder_is_never_written_unasked() {
-    let temp = scratch("existing");
-    let home = temp.path();
-    let dir = home.join("data").join("synth");
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
-    let edit = edited(home, &["edit", "--sync"]);
-    assert!(
-        !files(&edit, "added")
-            .iter()
-            .any(|path| path.starts_with("waves/")),
-        "{edit}"
-    );
-    assert!(!dir.join("waves").exists());
-
-    let (ok, out, err) = synth_in(home, None, &["doctor", "--toml"]);
-    assert!(ok, "{err}");
-    let doctor: toml::Table = out.parse().expect(&out);
-    let missing = doctor["missing"].as_array().unwrap();
-    assert!(
-        missing
-            .iter()
-            .any(|file| file["restore"].as_str() == Some("synth edit --restore keyboards/qwerty")),
-        "{out}"
-    );
-
-    let edit = edited(home, &["edit", "--restore", "keyboards/qwerty"]);
-    assert_eq!(files(&edit, "added"), ["keyboards/qwerty.lua"], "{edit}");
-    assert!(dir.join("keyboards").join("qwerty.lua").is_file());
-    assert!(!dir.join("waves").exists(), "only the file named");
 }

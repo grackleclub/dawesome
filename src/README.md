@@ -2,7 +2,8 @@
 
 | module | purpose |
 | --- | --- |
-| [`main.rs`](./main.rs) | CLI: parses a command and dispatches it |
+| [`main.rs`](./main.rs) | prints a failed command's error |
+| [`cli.rs`](./cli.rs) | parses a command, runs it, and prints its result; one file per command in [`cli/`](./cli) |
 | [`script`](./script) | Lua in, `spec` out |
 | [`spec`](./spec) | plain data every module shares; names nothing else in the crate |
 | [`audio`](./audio) | the realtime path: render and device |

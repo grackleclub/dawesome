@@ -53,12 +53,12 @@ mise lint
 - target: the subject, set on every event: `output.audio`, `input.midi`, `script`, `edit`
 - message: the event, a word or two; no subject, no numbers
 - fields: all data; times as `_ms` numbers to three decimals
-- events: typed functions in each subsystem's `log.rs`, such as `audio::log::stalled(stream, device, buffer, silent)`; the level and wording live there
+- events: typed functions in each subsystem's `events.rs`, such as `events::stalled(stream, device, buffer, silent)`; the level and wording live there
 - decisions: logic returns typed values, and its caller logs them
-- tests: assert results and decisions, never logs
+- tests: assert results and decisions, never logs; only the log queue tests its own events
 
 ```rust
-// src/audio/log.rs
+// src/audio/events.rs
 pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Duration) {
     at_stream!(
         error,

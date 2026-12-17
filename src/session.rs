@@ -496,12 +496,12 @@ impl Session {
             let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
-                input::log::port_opened(&name);
+                input::events::port_opened(&name);
                 connections.push(connection);
             }));
         }
         let midi = plan.statuses(&opened);
-        midi.iter().for_each(input::log::status);
+        midi.iter().for_each(input::events::status);
 
         Ok(Self {
             input: Input::new(
@@ -571,12 +571,12 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                script::home::log::device_written(file);
+                script::home::events::device_written(file);
             }
             wrote
         }
         Err(error) => {
-            script::home::log::device_not_written(&format!("{error:#}"));
+            script::home::events::device_not_written(&format!("{error:#}"));
             Vec::new()
         }
     }

@@ -11,8 +11,8 @@
 //! [`audio`] is hardware device input.
 
 pub mod audio;
+pub(crate) mod events;
 pub(crate) mod keyboard;
-pub(crate) mod log;
 pub mod midi;
 
 pub use keyboard::Gating;
@@ -36,8 +36,8 @@ pub fn note(event: &Event, labels: &[String], from: &Source) {
             instrument,
             note,
             velocity,
-        } => log::note_on(from, label(instrument), note, velocity),
-        Event::NoteOff { instrument, note } => log::note_off(from, label(instrument), note),
+        } => events::note_on(from, label(instrument), note, velocity),
+        Event::NoteOff { instrument, note } => events::note_off(from, label(instrument), note),
         _ => {}
     }
 }

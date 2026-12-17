@@ -1,3 +1,6 @@
+use super::draw::{buffer, fps_style, help, pane, popup, status};
+use super::keys::{code, key};
+use super::log_pane::{log_tail, log_title};
 use super::*;
 use crate::view::log::{padded, COLUMN};
 

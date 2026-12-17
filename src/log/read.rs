@@ -10,20 +10,23 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 /// One line of any source.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     /// µs since the epoch, written as RFC 3339 UTC
-    #[serde(serialize_with = "serialize_time")]
+    #[serde(
+        serialize_with = "serialize_time",
+        deserialize_with = "deserialize_time"
+    )]
     pub time: i64,
     /// `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`, synth's only
     pub level: String,
     pub source: String,
     /// the subject, on synth's own lines: `output.audio`
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub message: String,
     pub fields: Map<String, Value>,
@@ -39,6 +42,11 @@ impl Entry {
 
 fn serialize_time<S: serde::Serializer>(time: &i64, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(&timestamp(*time))
+}
+
+fn deserialize_time<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    parse_time(&text).ok_or_else(|| serde::de::Error::custom("expected RFC 3339"))
 }
 
 /// The sources besides `log.jsonl` to leave out. Each is read only where
