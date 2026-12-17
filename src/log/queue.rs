@@ -135,3 +135,6 @@ impl Visit for Text {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
