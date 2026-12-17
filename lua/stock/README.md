@@ -10,15 +10,15 @@ SYNTH_HOME/
 ├── .luarc.json      lua-language-server setup
 ├── .meta.lua        editor types, rewritten by synth
 ├── .gitignore       hides .meta.lua
-├── scenes/          scenes to play
-├── instruments/     sound sources
-├── waves/           waveforms
-├── slopes/          curves
-├── keyboards/       key layouts
-├── tunings/         note to Hz
-├── patterns/        reusable steps
-├── effects/         output filters
-└── devices/         MIDI devices
+├── scene/           scenes to play
+├── instrument/      sound sources
+├── wave/            waveforms
+├── slope/           curves
+├── keyboard/        key layouts
+├── tuning/          note to Hz
+├── pattern/         reusable steps
+├── effect/          output filters
+└── device/          MIDI devices
 ```
 
 `SYNTH_HOME` defaults to `$XDG_DATA_HOME/synth` (or `%APPDATA%\synth`) when unset. `synth edit --path` prints it.
@@ -28,10 +28,10 @@ SYNTH_HOME/
 ```sh
 synth edit            # this folder
 synth edit settings   # settings.lua
-synth edit lick       # scenes/lick.lua
+synth edit lick       # scene/lick.lua
 synth edit instrument/morph   # instrument/morph.lua
 synth edit --path     # print the path instead of opening it
-synth edit --restore waves/triangle   # the stock version, back
+synth edit --restore wave/triangle   # the stock version, back
 ```
 
 `settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.
@@ -44,7 +44,7 @@ Every file synth runs, scenes, `settings.lua`, and the files here, sees `synth` 
 
 ## synth.wave, synth.instrument, …
 
-Each file here is a value: `instruments/bass.lua` is `synth.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instruments/; have bass`. Scenes are played, never values. A builder's own fields come first: `synth.tuning.equal` is the builder, and a `tunings/equal.lua` fails to load, named.
+Each file here is a value: `instrument/bass.lua` is `synth.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instrument/; have bass`. Scenes are played, never values. A builder's own fields come first: `synth.tuning.equal` is the builder, and a `tuning/equal.lua` fails to load, named.
 
 `.meta.lua` holds editor definitions for these files: `synth.device.` completes, and a misspelled name is flagged. synth rewrites it when a file is added or removed.
 

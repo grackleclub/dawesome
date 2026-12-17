@@ -135,29 +135,26 @@ fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().join("synth");
     synth::script::home::ready(&dir).unwrap();
-    let triangle = dir.join("waves/triangle.lua");
+    let triangle = dir.join("wave/triangle.lua");
     let stock = std::fs::read_to_string(&triangle).unwrap();
     std::fs::remove_file(&triangle).unwrap();
 
     let all = restored(&dir, "", false);
-    assert_eq!(all, [change("waves/triangle.lua", FileAction::Added)]);
+    assert_eq!(all, [change("wave/triangle.lua", FileAction::Added)]);
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
 
     std::fs::write(&triangle, "-- mine").unwrap();
-    let kept = restored(&dir, "waves/triangle", false);
-    assert_eq!(kept, [change("waves/triangle.lua", FileAction::Kept)]);
+    let kept = restored(&dir, "wave/triangle", false);
+    assert_eq!(kept, [change("wave/triangle.lua", FileAction::Kept)]);
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
 
-    let replaced = restored(&dir, "waves/triangle", true);
-    assert_eq!(
-        replaced,
-        [change("waves/triangle.lua", FileAction::Updated)]
-    );
+    let replaced = restored(&dir, "wave/triangle", true);
+    assert_eq!(replaced, [change("wave/triangle.lua", FileAction::Updated)]);
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
 
-    let unknown = super::edit::restore(dir.clone(), String::new(), "waves/none", |_| true);
+    let unknown = super::edit::restore(dir.clone(), String::new(), "wave/none", |_| true);
     assert!(unknown.is_err());
-    assert!(!dir.join("waves/none.lua").exists());
+    assert!(!dir.join("wave/none.lua").exists());
 }
 
 #[test]
@@ -167,12 +164,12 @@ fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
     synth::script::home::ready(&dir).unwrap();
-    assert!(!dir.join("waves").exists());
+    assert!(!dir.join("wave").exists());
 
-    let added = restored(&dir, "keyboards/qwerty", false);
-    assert_eq!(added, [change("keyboards/qwerty.lua", FileAction::Added)]);
-    assert!(dir.join("keyboards/qwerty.lua").is_file());
-    assert!(!dir.join("waves").exists(), "only the file named");
+    let added = restored(&dir, "keyboard/qwerty", false);
+    assert_eq!(added, [change("keyboard/qwerty.lua", FileAction::Added)]);
+    assert!(dir.join("keyboard/qwerty.lua").is_file());
+    assert!(!dir.join("wave").exists(), "only the file named");
 }
 
 /// Our own -h and -V, so their help is lowercase as every other flag's is.

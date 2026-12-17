@@ -27,9 +27,9 @@ if ! sync; then
   fail "synth edit --sync failed"
 fi
 # a device file as a session writes one, since CI has no MIDI device
-devices="$scratch/data/synth/devices"
-if ! echo 'return synth.input.midi.device({ name = "KeyStep" })' >"$devices/keystep.lua"; then
-  fail "cannot write $devices/keystep.lua"
+device="$scratch/data/synth/device"
+if ! echo 'return synth.input.midi.device({ name = "KeyStep" })' >"$device/keystep.lua"; then
+  fail "cannot write $device/keystep.lua"
 fi
 # again, so .meta.lua indexes the device
 if ! sync; then

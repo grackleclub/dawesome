@@ -94,7 +94,7 @@ run = "cargo test --test update -- --ignored || { echo '::error title=test:updat
 description = "synth check the stock lick scene in a fresh scratch SYNTH_HOME; nonzero exit on warnings"
 # the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
 # recorded in the user's log, would also move mise's own state
-run = "cargo build && rm -rf \"$PWD/target/scene/home\" && SYNTH_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lick || { echo '::error file=lua/stock/scenes/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+run = "cargo build && rm -rf \"$PWD/target/scene/home\" && SYNTH_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
 
 
 ### LINT ###

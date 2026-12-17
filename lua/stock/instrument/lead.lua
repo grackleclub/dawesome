@@ -4,7 +4,7 @@
 -- Copy this file to start another; its file name is its name.
 
 return synth.instrument({
-	oscillator = synth.osc({ waveforms = { synth.wave.sine } }), -- waves/ has more
+	oscillator = synth.osc({ waveforms = { synth.wave.sine } }), -- wave/ has more
 	envelope = synth.envelope({
 		attack = 5, -- ms
 		release = 200, -- ms

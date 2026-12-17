@@ -1,4 +1,4 @@
--- slope defines exponential slopes (slopes/linear.lua is linear),
+-- slope defines exponential slopes (slope/linear.lua is linear),
 -- composed into waves, envelopes, and other time-varying values.
 --
 -- A curve is a shape;

@@ -6,7 +6,7 @@ use synth::script::{self, ErrorKind};
 #[test]
 fn the_stock_lick_scene_bakes_clean() {
     let scene = script::load(
-        Path::new("lua/stock/scenes/lick.lua"),
+        Path::new("lua/stock/scene/lick.lua"),
         48000,
         // no home folder: the stock files it requires come from the binary
         None,

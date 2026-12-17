@@ -1,18 +1,18 @@
 use super::*;
 use crate::script::tests::TempDir;
 
-/// A home folder with `lick.lua` and `night.lua` in `scenes/`, and a
+/// A home folder with `lick.lua` and `night.lua` in `scene/`, and a
 /// file at the root that is no scene.
 fn home(test: &str) -> TempDir {
     let dir = TempDir::new(&format!("scenes-{test}"));
-    std::fs::create_dir_all(dir.join("scenes")).unwrap();
-    std::fs::create_dir_all(dir.join("patterns")).unwrap();
+    std::fs::create_dir_all(dir.join("scene")).unwrap();
+    std::fs::create_dir_all(dir.join("pattern")).unwrap();
     for file in [
-        "scenes/lick.lua",
-        "scenes/night.lua",
+        "scene/lick.lua",
+        "scene/night.lua",
         "settings.lua",
         "root.lua",
-        "patterns/riff.lua",
+        "pattern/riff.lua",
     ] {
         std::fs::write(dir.join(file), "return {}").unwrap();
     }
@@ -22,7 +22,7 @@ fn home(test: &str) -> TempDir {
 #[test]
 fn a_name_is_a_scene_in_scenes() {
     let dir = home("name");
-    let scenes = dir.join("scenes");
+    let scenes = dir.join("scene");
     assert_eq!(
         resolve(Path::new("lick"), Some(&dir)).unwrap(),
         scenes.join("lick.lua")
@@ -33,14 +33,14 @@ fn a_name_is_a_scene_in_scenes() {
     );
     assert!(
         resolve(Path::new("root"), Some(&dir)).is_err(),
-        "only scenes/"
+        "only scene/"
     );
 }
 
 #[test]
 fn an_existing_path_wins() {
     let dir = home("path");
-    let here = dir.join("patterns").join("riff.lua");
+    let here = dir.join("pattern").join("riff.lua");
     assert_eq!(resolve(&here, Some(&dir)).unwrap(), here);
     // a path with folders is never looked up by name
     let missing = Path::new("nowhere/lick");
@@ -54,7 +54,7 @@ fn an_unknown_name_lists_the_scenes() {
     let error = resolve(Path::new("lik"), Some(&dir)).unwrap_err();
     assert!(
         matches!(error.kind(), ErrorKind::NoScene { name, custom, have }
-            if name == "lik" && *custom == dir.join("scenes") && *have == ["lick", "night"]),
+            if name == "lik" && *custom == dir.join("scene") && *have == ["lick", "night"]),
         "{:?}",
         error.kind()
     );
