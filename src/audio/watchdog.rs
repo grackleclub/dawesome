@@ -4,7 +4,7 @@
 //! The watchdog runs on its own thread, which owns the streams from their
 //! first open, so a slow open or drop never holds up the session or view.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
@@ -58,6 +58,14 @@ pub(crate) enum Reopened {
     },
 }
 
+/// What doing an action led to.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Acted {
+    pub(crate) reopened: Option<Reopened>,
+    /// an action that follows from it, done before the next look
+    pub(crate) then: Option<Action>,
+}
+
 /// The watchdog's next step: an action, or when to look again.
 #[derive(Debug, PartialEq)]
 pub(crate) enum Step {
@@ -65,25 +73,56 @@ pub(crate) enum Step {
     Wait(Instant),
 }
 
-/// One decision: `action` hears it before it is done, so a reopen shows
-/// during a slow open and ahead of the open's own line, then `reopened`
-/// hears how a reopen went. Returns when to look again, once there is
-/// nothing to do.
+/// What one look read: the time, and each stream's counters.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Seen {
+    pub(crate) now: Instant,
+    pub(crate) output: Counters,
+    pub(crate) input: Counters,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Counters {
+    pub(crate) frames: u64,
+    /// its last callback's size; 0 when none has run since it opened
+    pub(crate) buffer: u32,
+    /// the size it asks for when it next opens, or asked when it last did
+    pub(crate) asked: Option<u32>,
+}
+
+impl Seen {
+    fn of(&self, stream: StreamName) -> &Counters {
+        match stream {
+            StreamName::InputAudio => &self.input,
+            _ => &self.output,
+        }
+    }
+}
+
+/// One look: `action` hears each action before it is done, so a reopen
+/// shows during a slow open and ahead of the open's own line, then
+/// `reopened` hears how a reopen went. Returns when to look again, once
+/// there is nothing to do.
 pub(crate) fn step<R: Reopen>(
     dog: &mut Watchdog<R>,
     mut action: impl FnMut(&Action),
     mut reopened: impl FnMut(&Reopened),
 ) -> Option<Instant> {
-    match dog.decide() {
-        Step::Act(next) => {
-            action(&next);
-            if let Some(result) = dog.act(next) {
-                reopened(&result);
-            }
-            None
+    let seen = dog.seen();
+    dog.observe(&seen);
+    let mut next = match dog.decide(&seen) {
+        Step::Act(next) => Some(next),
+        Step::Wait(at) => return Some(at),
+    };
+    while let Some(todo) = next.take() {
+        action(&todo);
+        let acted = dog.act(todo);
+        if let Some(result) = &acted.reopened {
+            reopened(result);
         }
-        Step::Wait(at) => Some(at),
+        next = acted.then;
     }
+    None
 }
 
 fn report(action: &Action, device: &str) {
@@ -270,8 +309,6 @@ pub(crate) struct Watchdog<R: Reopen> {
     buffer: BufferConfig,
     sample_rate: u32,
     clock: Box<dyn Fn() -> Instant + Send>,
-    /// what an action decided next, done before anything new is looked at
-    queued: std::collections::VecDeque<Action>,
     /// output.audio, then input.audio when there is one
     watches: Vec<Watch>,
     /// stalls and refused opens at the current size, of either stream,
@@ -348,7 +385,6 @@ impl<R: Reopen> Watchdog<R> {
             buffer,
             sample_rate,
             clock,
-            queued: std::collections::VecDeque::new(),
             watches,
             failures: 0,
             unheard: true,
@@ -359,37 +395,45 @@ impl<R: Reopen> Watchdog<R> {
         }
     }
 
-    /// What to do next: measure the output's first callback, take down a
-    /// stream that has stalled, or reopen one that is due; else when to
-    /// look again.
-    pub(crate) fn decide(&mut self) -> Step {
-        if let Some(action) = self.queued.pop_front() {
-            return Step::Act(action);
+    /// Read the clock and the shared counters.
+    pub(crate) fn seen(&self) -> Seen {
+        let counters = |stream| Counters {
+            frames: counter(&self.stats, stream).load(Ordering::Relaxed),
+            buffer: buffer_frames(&self.stats, stream).load(Ordering::Relaxed),
+            asked: self.streams.asked(stream),
+        };
+        Seen {
+            now: (self.clock)(),
+            output: counters(StreamName::OutputAudio),
+            input: counters(StreamName::InputAudio),
         }
-        let now = (self.clock)();
+    }
+
+    /// Note which streams' frames moved since the last look.
+    pub(crate) fn observe(&mut self, seen: &Seen) {
         for watch in &mut self.watches {
-            let frames = counter(&self.stats, watch.stream).load(Ordering::Relaxed);
+            let frames = seen.of(watch.stream).frames;
             if frames != watch.frames {
                 watch.frames = frames;
-                watch.moved = now;
+                watch.moved = seen.now;
                 watch.silent_since = None;
             }
         }
-        let actual = self.stats.buffer_frames.load(Ordering::Relaxed);
+    }
+
+    /// What to do next: measure the output's first callback, take down a
+    /// stream that has stalled, or reopen one that is due; else when to
+    /// look again.
+    pub(crate) fn decide(&self, seen: &Seen) -> Step {
+        let now = seen.now;
+        let actual = seen.output.buffer;
         if self.unheard && actual != 0 {
-            self.unheard = false;
-            let asked = self.streams.asked(StreamName::OutputAudio);
-            self.got = Some(actual);
-            // the platform's size has nothing to honour
-            self.ignored = asked
-                .filter(|&asked| asked != actual)
-                .map(|asked| (asked, actual));
             return Step::Act(Action::Measured {
-                wanted: asked.unwrap_or(0),
+                wanted: seen.output.asked.unwrap_or(0),
                 got: actual,
             });
         }
-        let after = self.after();
+        let after = self.after(actual);
         let mut next = now + after;
         for watch in &self.watches {
             let at = match watch.state {
@@ -404,7 +448,7 @@ impl<R: Reopen> Watchdog<R> {
             return Step::Act(match watch.state {
                 State::Playing => Action::Stalled {
                     stream,
-                    buffer: self.size(stream),
+                    buffer: size(seen.of(stream)),
                     silent: now.saturating_duration_since(watch.moved),
                 },
                 State::Down { .. } => Action::Reopen { stream },
@@ -413,20 +457,31 @@ impl<R: Reopen> Watchdog<R> {
         Step::Wait(next)
     }
 
-    /// Do `action`; a reopen returns how it went.
-    pub(crate) fn act(&mut self, action: Action) -> Option<Reopened> {
+    /// Do `action`.
+    pub(crate) fn act(&mut self, action: Action) -> Acted {
         match action {
-            Action::Measured { .. } | Action::Ignored { .. } => None,
+            Action::Measured { wanted, got } => {
+                self.unheard = false;
+                self.got = Some(got);
+                // the platform's size has nothing to honour
+                self.ignored = (wanted != 0 && wanted != got).then_some((wanted, got));
+                Acted::default()
+            }
+            Action::Ignored { .. } => Acted::default(),
             Action::Stalled { stream, .. } => {
                 self.stats.stalls.fetch_add(1, Ordering::Relaxed);
                 let i = self.index(stream);
                 let watch = &mut self.watches[i];
                 watch.silent_since.get_or_insert(watch.moved);
+                let then = self.failed();
                 // a fall back takes every stream down; otherwise only this one
-                if !self.failed() {
+                if !matches!(then, Some(Action::FallBack { .. })) {
                     self.down(i, (self.clock)());
                 }
-                None
+                Acted {
+                    reopened: None,
+                    then,
+                }
             }
             Action::FallBack { next, .. } => {
                 self.streams.resize(next);
@@ -435,7 +490,7 @@ impl<R: Reopen> Watchdog<R> {
                 for i in 0..self.watches.len() {
                     self.down(i, at);
                 }
-                None
+                Acted::default()
             }
             Action::Reopen { stream } => self.attempt(self.index(stream)),
         }
@@ -461,50 +516,41 @@ impl<R: Reopen> Watchdog<R> {
         watch.state = State::Down { at };
     }
 
-    /// Count a failure at the current size, and after two queue a fall
-    /// back to the size `fallback` gives. Never down, and never when
-    /// `fixed`. Whether it queued one.
-    fn failed(&mut self) -> bool {
+    /// Count a failure at the current size, and after two return a fall
+    /// back to the size `fallback` gives, or the first time the device
+    /// ignored the size, that. Never down, and never when `fixed`.
+    fn failed(&mut self) -> Option<Action> {
         self.failures += 1;
         if self.fixed || self.topped || self.failures < 2 {
-            return false;
+            return None;
         }
         if let Some((wanted, got)) = self.ignored {
-            if !self.told {
-                self.told = true;
-                self.queued.push_back(Action::Ignored { wanted, got });
+            if self.told {
+                return None;
             }
-            return false;
+            self.told = true;
+            return Some(Action::Ignored { wanted, got });
         }
         // a platform size steps from the size it turned out to be
-        let Some(current) = self.streams.buffer().or(self.got) else {
-            return false;
-        };
-        let Some(next) = self.buffer.next(current) else {
-            return false;
-        };
-        let next = self.streams.fit(next);
+        let current = self.streams.buffer().or(self.got)?;
+        let next = self.streams.fit(self.buffer.next(current)?);
         if next <= current {
             self.topped = true;
-            return false;
+            return None;
         }
-        self.queued.push_back(Action::FallBack {
+        Some(Action::FallBack {
             attempt: self.failures,
             current,
             next,
-        });
-        true
+        })
     }
 
     // every attempt is returned, unthrottled: a stream is dead until a
     // reopen holds, and the buffer size that stresses it is the user's
-    fn attempt(&mut self, i: usize) -> Option<Reopened> {
+    fn attempt(&mut self, i: usize) -> Acted {
         let stream = self.watches[i].stream;
         // the size the new stream's first callback reports, not the old one's
-        match stream {
-            StreamName::InputAudio => self.stats.input_buffer_frames.store(0, Ordering::Relaxed),
-            _ => self.stats.buffer_frames.store(0, Ordering::Relaxed),
-        }
+        buffer_frames(&self.stats, stream).store(0, Ordering::Relaxed);
         let opened = self.streams.open(stream);
         // an open can be slow, and the new stream's time starts after it
         let now = (self.clock)();
@@ -519,44 +565,38 @@ impl<R: Reopen> Watchdog<R> {
                 if stream == StreamName::OutputAudio {
                     self.unheard = true;
                 }
-                Some(Reopened::Opened {
-                    stream,
-                    buffer: self.streams.asked(stream).unwrap_or(0),
-                    silent: now.saturating_duration_since(since),
-                })
+                Acted {
+                    reopened: Some(Reopened::Opened {
+                        stream,
+                        buffer: self.streams.asked(stream).unwrap_or(0),
+                        silent: now.saturating_duration_since(since),
+                    }),
+                    then: None,
+                }
             }
             // a callback has the parts for a moment: not an attempt
             Err(Error::Held) => {
                 let at = self.poll(now);
                 self.watches[i].state = State::Down { at };
-                None
+                Acted::default()
             }
             Err(e) => {
                 self.watches[i].tried = Some(now);
-                if !self.failed() {
+                let then = self.failed();
+                if !matches!(then, Some(Action::FallBack { .. })) {
                     self.watches[i].state = State::Down {
                         at: now + self.config.retry,
                     };
                 }
-                Some(Reopened::Failed {
-                    stream,
-                    error: format!("{:#}", anyhow::Error::new(e)),
-                    retry: self.config.retry,
-                })
+                Acted {
+                    reopened: Some(Reopened::Failed {
+                        stream,
+                        error: format!("{:#}", anyhow::Error::new(e)),
+                        retry: self.config.retry,
+                    }),
+                    then,
+                }
             }
-        }
-    }
-
-    /// `stream`'s size: its last callback's, or the size it opened at
-    /// when no callback has run since.
-    fn size(&self, stream: StreamName) -> u32 {
-        let actual = match stream {
-            StreamName::InputAudio => &self.stats.input_buffer_frames,
-            _ => &self.stats.buffer_frames,
-        };
-        match actual.load(Ordering::Relaxed) {
-            0 => self.streams.asked(stream).unwrap_or(0),
-            frames => frames,
         }
     }
 
@@ -567,23 +607,20 @@ impl<R: Reopen> Watchdog<R> {
         let buffer =
             Duration::from_secs_f64(f64::from(frames) / f64::from(self.sample_rate.max(1)));
         now + if buffer.is_zero() {
-            self.after()
+            self.after(self.stats.buffer_frames.load(Ordering::Relaxed))
         } else {
             buffer
         }
     }
 
-    /// One callback's worth of time, at the last callback's size.
-    fn buffer(&self) -> Duration {
-        let frames = self.stats.buffer_frames.load(Ordering::Relaxed);
-        Duration::from_secs_f64(f64::from(frames) / f64::from(self.sample_rate.max(1)))
-    }
-
-    /// How long the callback may go uncalled: the lesser of the two
-    /// thresholds when strict, else the greater. Before any callback the
-    /// buffer is unknown, and `threshold` stands alone.
-    fn after(&self) -> Duration {
-        let buffers = self.buffer() * self.config.threshold_buffers;
+    /// How long the callback may go uncalled, at `frames` per callback:
+    /// the lesser of the two thresholds when strict, else the greater.
+    /// Before any callback the buffer is unknown, and `threshold` stands
+    /// alone.
+    fn after(&self, frames: u32) -> Duration {
+        let buffer =
+            Duration::from_secs_f64(f64::from(frames) / f64::from(self.sample_rate.max(1)));
+        let buffers = buffer * self.config.threshold_buffers;
         match (buffers.is_zero(), self.config.strict) {
             (true, _) => self.config.threshold,
             (false, true) => buffers.min(self.config.threshold),
@@ -619,6 +656,23 @@ fn counter(stats: &Stats, stream: StreamName) -> &AtomicU64 {
     match stream {
         StreamName::InputAudio => &stats.input_frames,
         _ => &stats.frames,
+    }
+}
+
+/// `stream`'s last callback size.
+fn buffer_frames(stats: &Stats, stream: StreamName) -> &AtomicU32 {
+    match stream {
+        StreamName::InputAudio => &stats.input_buffer_frames,
+        _ => &stats.buffer_frames,
+    }
+}
+
+/// A stream's size: its last callback's, or the size it opened at when no
+/// callback has run since.
+fn size(counters: &Counters) -> u32 {
+    match counters.buffer {
+        0 => counters.asked.unwrap_or(0),
+        frames => frames,
     }
 }
 

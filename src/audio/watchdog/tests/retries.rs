@@ -19,16 +19,16 @@ fn refused_opens_retry_at_a_fixed_interval_forever() {
     assert_eq!(failures(&events), 10_001);
     let attempts = events
         .iter()
-        .filter(|event| matches!(event, Seen::Did(Action::Reopen { .. })))
+        .filter(|event| matches!(event, Event::Did(Action::Reopen { .. })))
         .count();
     assert_eq!(attempts, 10_001);
     let refused = events
         .iter()
-        .find(|event| matches!(event, Seen::Got(Reopened::Failed { .. })));
+        .find(|event| matches!(event, Event::Got(Reopened::Failed { .. })));
     assert!(
         matches!(
             refused,
-            Some(Seen::Got(Reopened::Failed {
+            Some(Event::Got(Reopened::Failed {
                 stream: OUTPUT,
                 retry: RETRY,
                 ..

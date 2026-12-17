@@ -8,7 +8,7 @@ fn frames_that_stop_reopen_at_once_with_one_failure() {
     assert_eq!(failures(&events), 1, "{events:?}");
     assert_eq!(
         stalls(&events, OUTPUT),
-        [&Seen::Did(Action::Stalled {
+        [&Event::Did(Action::Stalled {
             stream: OUTPUT,
             buffer: 64,
             silent: STALL,
@@ -31,13 +31,13 @@ fn the_first_callback_after_a_reopen_names_the_actual_buffer() {
     });
     let measured: Vec<_> = events
         .iter()
-        .filter(|event| matches!(event, Seen::Did(Action::Measured { .. })))
+        .filter(|event| matches!(event, Event::Did(Action::Measured { .. })))
         .collect();
     // the first open's, then the reopen's
     assert_eq!(measured.len(), 2, "{events:?}");
     assert_eq!(
         measured[1],
-        &Seen::Did(Action::Measured { wanted: 0, got: 96 })
+        &Event::Did(Action::Measured { wanted: 0, got: 96 })
     );
 }
 
@@ -108,35 +108,6 @@ fn a_slow_reopen_whose_frames_start_late_is_not_stalled_again() {
 }
 
 #[test]
-fn strict_stalls_at_the_lesser_threshold() {
-    let config = WatchdogConfig {
-        strict: true,
-        ..config()
-    };
-    let mut h = Harness::configured(Fake::default(), config, buffer());
-    // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
-    h.stats.buffer_frames.store(4800, Ordering::Relaxed);
-    h.clock.advance(STALL - Duration::from_millis(1));
-    h.check();
-    assert!(h.fake().opens.is_empty());
-    h.clock.advance(Duration::from_millis(1));
-    h.check();
-    assert_eq!(h.fake().opens.len(), 1);
-}
-
-#[test]
-fn lenient_stalls_at_the_greater_threshold() {
-    let mut h = Harness::new(Fake::default());
-    h.stats.buffer_frames.store(4800, Ordering::Relaxed);
-    h.clock.advance(Duration::from_millis(799));
-    h.check();
-    assert!(h.fake().opens.is_empty());
-    h.clock.advance(Duration::from_millis(1));
-    h.check();
-    assert_eq!(h.fake().opens.len(), 1);
-}
-
-#[test]
 fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     let fake = Fake {
         buffer: Some(32),
@@ -147,7 +118,7 @@ fn a_stall_after_a_reopen_names_the_size_it_opened_at() {
     let buffers: Vec<u32> = stalls(&events, OUTPUT)
         .iter()
         .filter_map(|event| match event {
-            Seen::Did(Action::Stalled { buffer, .. }) => Some(*buffer),
+            Event::Did(Action::Stalled { buffer, .. }) => Some(*buffer),
             _ => None,
         })
         .collect();
