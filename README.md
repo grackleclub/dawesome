@@ -6,38 +6,46 @@ _Lua-defined, Rust-driven synthesizer and sequencer_
 
 ## about
 
-A real-time Rust digital instrument and audio workstation configured and driven by Lua functions and tables.
+A real-time Rust digital instrument and audio workstation configured and composed with Lua.
 - Design principles: [`RULES.md`](RULES.md)
-- Development process: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Roadmap: [project](https://github.com/users/turkosaurus/projects/4/views/1)
 
-## install
+## installation
 
-### Linux[^requires]/MacOS
-
-[`install.sh`](./install.sh) downloads and verifies the latest stable release, installing it to `$XDG_BIN_HOME`, or `~/.local/bin`[^manager]. Adds folder to PATH unless `--no-modify-path`; removed by `synth uninstall [--purge]`.
-
+Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
 ```sh
 curl -fsSL https://raw.githubusercontent.com/turkosaurus/synth/main/install.sh | bash
 ```
-
-### Windows
-
-[`install.ps1`](./install.ps1) does the same from PowerShell, installing to `$env:XDG_BIN_HOME`, or `%USERPROFILE%\.local\bin`[^manager].
-
+Windows auto-install: [`install.ps1`](./install.ps1)
 ```powershell
 irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
 ```
 
-[^manager]: `update` and `uninstall` act on the binary being run; defer to package manager if installed through one.
-
 [^requires]: requires `GLIBC_2.34+`
 
 
-## run
+## usage
 
-### tui
+Open TUI from the terminal:
 ```sh
 synth tui
+```
+
+Edit settings:
+```sh
+synth edit settings
+```
+
+> [!TIP]
+> Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default).
+>
+> Try specifying the lowest value that runs without error (`128` is often ideal) to reduce latency to acceptable responsiveness (<10ms).
+> Re-establish crashed devices with a larger buffer when `buffer.fallback` is true.
+
+Uninstall and purge:
+```sh
+synth uninstall --purge
 ```
 
 ### components
@@ -70,9 +78,3 @@ flowchart LR
 
 details: [`lua`](./lua), [`script`](./src/script), [`spec`](./src/spec), [`input`](./src/input), [`output`](./src/output.rs), [`session`](./src/session.rs), [`audio`](./src/audio), [`view`](./src/view), or [`src`](./src)
 
-## contributing
-- see [`CONTRIBUTING.md`](CONTRIBUTING.md)
-
-### roadmap
-- [v1.0 issues](https://github.com/turkosaurus/synth/milestone/1)
-- [kanban](https://github.com/users/turkosaurus/projects/4/views/2)
