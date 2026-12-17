@@ -52,9 +52,8 @@ synth uninstall --purge
 
 ```mermaid
 flowchart LR
-    lua[(lua)]
-    logs[(log.jsonl)]
     subgraph in
+        lua[(lua)]
         keys([keyboard])
         midi([MIDI])
         mic([audio in])
@@ -64,7 +63,8 @@ flowchart LR
             script -->|validate| spec
         end
         subgraph main
-            view <-->|msg, model| session
+            session -->|model|view
+            view -->|msg|session
         end
         subgraph callback
             feed[rings, timeline] --> render
@@ -73,14 +73,15 @@ flowchart LR
     subgraph out
         display([display])
         speakers([audio out])
+        logs[(log.jsonl)]
     end
     lua --> script
     keys --> view
-    midi -->|own ring| feed
+    midi -->|rtrb| feed
     mic -->|tee| session
     spec -->|keymap, config| session
     spec -->|timeline| feed
-    session -->|keyboard ring| feed
+    session -->|rtrb| feed
     view --> display
     render --> speakers
     rust -->|log| logs
