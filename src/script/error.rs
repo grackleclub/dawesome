@@ -1,3 +1,33 @@
+/// What is wrong with a table converted to a spec.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+#[non_exhaustive]
+pub enum SpecProblem {
+    #[error("expected a table")]
+    NotATable,
+    #[error("`{field}` is missing or not a {expected}")]
+    Entry {
+        field: String,
+        expected: &'static str,
+    },
+    #[error("unknown field `{field}`; expected one of {}", .expected.join(", "))]
+    UnknownField {
+        field: String,
+        expected: Vec<&'static str>,
+    },
+    #[error("`waveforms` is empty; give at least one")]
+    NoWaveforms,
+    #[error("`waveforms` holds {count}; at most {most}")]
+    TooManyWaveforms { count: usize, most: usize },
+    #[error("unknown kind `{kind}`; build it with synth.filter")]
+    FilterKind { kind: String },
+    #[error("`cutoff` must be positive Hz, got {hz}")]
+    Cutoff { hz: f64 },
+    #[error("`resonance` must be 0 to 1, got {value}")]
+    Resonance { value: f64 },
+    #[error("`gain` must be finite dB, got {db}")]
+    Gain { db: f64 },
+}
+
 /// Why a scene failed to load, without where: [`Error`] holds the place.
 #[derive(Debug, Clone, thiserror::Error)]
 #[non_exhaustive]
@@ -247,19 +277,12 @@ pub enum ErrorKind {
     #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },
 
-    /// An older file that fails even once migrated.
+    /// An older file that fails to load.
     #[error("{name} is out of date; `synth edit settings` rebuilds it")]
     ConfigOutdated {
         name: String,
         #[source]
         source: Box<Error>,
-    },
-
-    /// An entry in the built-in list of config changes that cannot apply.
-    #[error("config/migrations.lua {release}: {reason}")]
-    Migration {
-        release: String,
-        reason: &'static str,
     },
 
     /// Two settings each in bounds, but in the wrong order.
@@ -282,6 +305,21 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
+    #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
+    BufferSize { size: u32, max: u32 },
+
+    #[error(
+        "settings.lua: buffer.fallback({at}) is {got}; each size must be a whole number above the last"
+    )]
+    BufferFallback { at: u32, got: String },
+
+    #[error("settings.lua: buffer.fallback({at}) failed")]
+    BufferFallbackRun {
+        at: u32,
+        #[source]
+        source: mlua::Error,
+    },
+
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
@@ -294,6 +332,35 @@ pub enum ErrorKind {
     #[error("{what} is not callable")]
     NotCallable { what: &'static str },
 
+    #[error("'{name}' is not a module name: use letters, digits, `_` and `-`, separated by dots")]
+    ModuleName { name: String },
+
+    #[error("undefined variable '{name}'")]
+    UndefinedVariable { name: String },
+
+    #[error("assigning global '{name}'; declare it with `local {name}`")]
+    AssigningGlobal { name: String },
+
+    #[error("synth has no module '{name}'")]
+    NoBuiltIn { name: String },
+
+    /// `tried` is each path looked for, and `stock` the stock file, when
+    /// there is no home folder and the binary has none by that name.
+    #[error("module '{name}' not found:{}{}", tried_text(.tried), stock_text(.stock))]
+    NoModule {
+        name: String,
+        tried: Vec<std::path::PathBuf>,
+        stock: Option<String>,
+    },
+
+    /// A table that does not convert to the spec `to`.
+    #[error("error converting Lua {from} to {to} ({problem})")]
+    Spec {
+        from: &'static str,
+        to: String,
+        problem: SpecProblem,
+    },
+
     /// Lua's own message already says what failed, so it is shown as is.
     #[error(transparent)]
     Lua(mlua::Error),
@@ -304,6 +371,14 @@ pub enum ErrorKind {
     #[error("{message}")]
     Runtime {
         message: String,
+        traceback: Vec<Frame>,
+    },
+
+    /// Raised by stock Lua, placed at the scene line that called it.
+    /// `traceback` is as [`ErrorKind::Runtime`]'s.
+    #[error("{fault}")]
+    Fault {
+        fault: super::LuaFault,
         traceback: Vec<Frame>,
     },
 }
@@ -466,7 +541,9 @@ impl Error {
         };
         self.at.iter_mut().for_each(whole);
         self.made.iter_mut().flatten().for_each(whole);
-        if let ErrorKind::Runtime { traceback, .. } = &mut *self.kind {
+        if let ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. } =
+            &mut *self.kind
+        {
             traceback.iter_mut().for_each(|frame| whole(&mut frame.at));
         }
         self
@@ -493,6 +570,20 @@ impl ErrorKind {
             _ => None,
         }
     }
+}
+
+fn tried_text(tried: &[std::path::PathBuf]) -> String {
+    tried
+        .iter()
+        .map(|path| format!("\n\tno file '{}'", path.display()))
+        .collect()
+}
+
+fn stock_text(stock: &Option<String>) -> String {
+    stock
+        .as_ref()
+        .map(|file| format!("\n\tno stock file '{file}'"))
+        .unwrap_or_default()
 }
 
 /// The command that writes the stock file `file` back.
@@ -596,7 +687,9 @@ impl Error {
             kind => write!(f, "{place}: {kind}"),
         }?;
         match &*self.kind {
-            ErrorKind::Runtime { traceback, .. } if placed && !traceback.is_empty() => {
+            ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. }
+                if placed && !traceback.is_empty() =>
+            {
                 write!(f, "\n{TRACEBACK}")?;
                 for frame in traceback {
                     write!(f, "\n\t{}: {}", frame.at, frame.function)?;
@@ -631,7 +724,7 @@ impl From<mlua::Error> for Error {
     /// a callback's traceback is part of its message.
     fn from(error: mlua::Error) -> Self {
         if let Some(inner) = external(&error) {
-            return inner.clone();
+            return with_traceback(inner.clone(), &error);
         }
         let error = trimmed(error);
         match runtime(&error) {
@@ -652,6 +745,33 @@ fn external(error: &mlua::Error) -> Option<&Error> {
         mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {
             external(cause)
         }
+        _ => None,
+    }
+}
+
+/// A fault with the scene frames of the callback traceback it crossed,
+/// as a runtime error keeps them; any other error as it is.
+fn with_traceback(mut inner: Error, error: &mlua::Error) -> Error {
+    let at = inner.at.clone();
+    if let ErrorKind::Fault { traceback, .. } = &mut *inner.kind {
+        if let Some(text) = callback_traceback(error) {
+            *traceback = trim(text)
+                .lines()
+                .filter_map(frame)
+                .filter(|frame| Some(&frame.at) != at.as_ref())
+                .collect();
+        }
+    }
+    inner
+}
+
+/// The traceback of the callback that raised an external error.
+fn callback_traceback(error: &mlua::Error) -> Option<&str> {
+    match error {
+        mlua::Error::CallbackError { traceback, cause } => {
+            callback_traceback(cause).or(Some(traceback.as_str()))
+        }
+        mlua::Error::WithContext { cause, .. } => callback_traceback(cause),
         _ => None,
     }
 }

@@ -6,16 +6,20 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::info;
 
-use crate::audio::device::{buffer_size, default_device, readable, stream_error};
+use crate::audio::device::{buffer_size, default_device, frames, readable, stream_error, Slot};
+use crate::audio::events;
 use crate::audio::render::{fill, Tally};
-use crate::audio::{Error, Fault, Faults, Player, Recorder, Reporter, Stats};
+use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
+use crate::input::audio::Input;
+use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
     pub(crate) device: cpal::Device,
+    /// as the platform describes it; empty when it does not
+    pub name: String,
     pub(crate) config: cpal::SupportedStreamConfig,
     pub(crate) buffer: cpal::BufferSize,
     pub sample_rate: u32,
@@ -57,11 +61,23 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(sample_rate, channels, format = ?config.sample_format(), ?buffer, "device");
-    let input = input::audio::negotiate(&device, buffer_frames);
+    let name = device
+        .description()
+        .map(|description| description.name().to_string())
+        .unwrap_or_default();
+    events::negotiated(
+        StreamName::OutputAudio,
+        &name,
+        sample_rate,
+        channels,
+        format.into(),
+        frames(buffer),
+    );
+    let input = input::audio::negotiate(&device, &name, buffer_frames);
 
     Ok(Device {
         device,
+        name,
         config,
         buffer,
         sample_rate,
@@ -71,22 +87,193 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
 }
 
 /// Build and start a stream that drives `player`, reporting into `stats`
-/// and `faults`, and into `recorder` when one is given.
+/// and `faults`, and into `recorder` when one is given, beside `input`
+/// when there is one, on a thread that reopens either per `watchdog` when
+/// it stalls, stepping both through `buffer`'s sizes. Returns once the
+/// output has opened; an input that cannot start is counted and pushed as
+/// a fault, and the output plays on without it.
+#[allow(clippy::too_many_arguments)]
 pub fn stream(
     output: &Device,
     player: Player,
     stats: Arc<Stats>,
     recorder: Option<Recorder>,
     faults: &mut Faults,
-) -> Result<cpal::Stream, Error> {
+    input: Option<Input>,
+    watchdog: WatchdogConfig,
+    buffer: BufferConfig,
+) -> Result<Running, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
-    let rings = (faults.ring(), faults.ring());
-    match output.config.sample_format() {
-        SampleFormat::I16 => build::<i16>(output, player, stats, recorder, rings, convert),
-        SampleFormat::I32 => build::<i32>(output, player, stats, recorder, rings, convert),
-        _ => build::<f32>(output, player, stats, recorder, rings, direct),
+    let parts = Parts {
+        player,
+        recorder,
+        faults: faults.ring(),
+        errors: faults.ring(),
+    };
+    faults.device.clone_from(&output.name);
+    let settings = Settings::from(output);
+    let sample_rate = settings.sample_rate;
+    let watched = Arc::clone(&stats);
+    let open = move || {
+        let mut output = Output {
+            settings,
+            stream: None,
+            stats,
+            parts: Slot::new(parts),
+            input,
+        };
+        output.start()?;
+        if let Some(input) = &mut output.input {
+            if let Err(error) = input.start() {
+                events::input_failed(&output.settings.name, &error.to_string());
+                if let Error::Input { source } = &error {
+                    input.failed(source);
+                }
+                output.input = None;
+            }
+        }
+        Ok(output)
+    };
+    crate::audio::watchdog::spawn(open, watched, watchdog, buffer, sample_rate)
+}
+
+/// A playing output.audio stream, and input.audio when there is one,
+/// which can each be dropped and opened again with the same parts.
+pub struct Output {
+    settings: Settings,
+    stream: Option<cpal::Stream>,
+    stats: Arc<Stats>,
+    /// shared with the stream's callbacks, so the player can be taken back
+    /// from a stream that has stopped calling them
+    parts: Slot<Parts>,
+    input: Option<Input>,
+}
+
+impl Output {
+    fn start(&mut self) -> Result<(), Error> {
+        let asked = match self.settings.buffer {
+            cpal::BufferSize::Fixed(frames) => frames,
+            cpal::BufferSize::Default => 0,
+        };
+        self.stats.asked_frames.store(asked, Ordering::Relaxed);
+        let parts = self.parts.take().ok_or(Error::Held)?;
+        // a new slot, so the old callbacks find theirs empty if they wake
+        self.parts = Slot::new(parts);
+        let parts = self.parts.clone();
+        let stats = Arc::clone(&self.stats);
+        let settings = &self.settings;
+        self.stream = Some(match settings.format {
+            SampleFormat::I16 => build::<i16>(settings, parts, stats, convert),
+            SampleFormat::I32 => build::<i32>(settings, parts, stats, convert),
+            _ => build::<f32>(settings, parts, stats, direct),
+        }?);
+        Ok(())
     }
+}
+
+impl Reopen for Output {
+    type Stream = cpal::Stream;
+
+    fn input(&self) -> bool {
+        self.input.is_some()
+    }
+
+    fn take(&mut self, stream: StreamName) -> Option<cpal::Stream> {
+        match (stream, &mut self.input) {
+            (StreamName::InputAudio, Some(input)) => input.take(),
+            (StreamName::InputAudio, None) => None,
+            _ => self.stream.take(),
+        }
+    }
+
+    // `Error::Held` only while a callback has the parts locked
+    fn open(&mut self, stream: StreamName) -> Result<(), Error> {
+        match (stream, &mut self.input) {
+            (StreamName::InputAudio, Some(input)) => input.start(),
+            (StreamName::InputAudio, None) => Ok(()),
+            _ => self.start(),
+        }
+    }
+
+    fn device(&self) -> &str {
+        &self.settings.name
+    }
+
+    fn buffer(&self) -> Option<u32> {
+        match self.settings.buffer {
+            cpal::BufferSize::Fixed(frames) => Some(frames),
+            cpal::BufferSize::Default => None,
+        }
+    }
+
+    fn asked(&self, stream: StreamName) -> Option<u32> {
+        match (stream, &self.input) {
+            (StreamName::InputAudio, Some(input)) => input.asked(),
+            _ => self.buffer(),
+        }
+    }
+
+    // one size for both: the least of the device's maxima caps it, so the
+    // input is never left behind the output
+    fn fit(&self, frames: u32) -> u32 {
+        let most = [
+            self.settings.most,
+            self.input.as_ref().and_then(Input::most),
+        ];
+        most.into_iter().flatten().fold(frames, u32::min)
+    }
+
+    fn resize(&mut self, frames: u32) {
+        self.settings.buffer = cpal::BufferSize::Fixed(frames);
+        self.settings.config.buffer_size = self.settings.buffer;
+        if let Some(input) = &mut self.input {
+            input.resize(frames);
+        }
+    }
+}
+
+/// What `build` needs of a [`Device`], kept to build again.
+struct Settings {
+    device: cpal::Device,
+    name: String,
+    config: cpal::StreamConfig,
+    format: SampleFormat,
+    channels: usize,
+    sample_rate: u32,
+    buffer: cpal::BufferSize,
+    /// the most frames the device takes, when it says
+    most: Option<u32>,
+}
+
+impl From<&Device> for Settings {
+    fn from(output: &Device) -> Self {
+        Self {
+            device: output.device.clone(),
+            name: output.name.clone(),
+            config: cpal::StreamConfig {
+                buffer_size: output.buffer,
+                ..output.config.config()
+            },
+            format: output.config.sample_format(),
+            channels: output.channels,
+            sample_rate: output.sample_rate,
+            buffer: output.buffer,
+            most: match *output.config.buffer_size() {
+                cpal::SupportedBufferSize::Range { max, .. } => Some(max),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// What the callbacks own.
+struct Parts {
+    player: Player,
+    recorder: Option<Recorder>,
+    faults: Reporter,
+    /// the error callback's
+    errors: Reporter,
 }
 
 /// Told how many events each render pass applied, by live ring.
@@ -158,6 +345,8 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
     }
 
     stats.callback_us_max.fetch_max(used_us, Ordering::Relaxed);
+    stats.callback_us.store(used_us, Ordering::Relaxed);
+    stats.streak.store(0, Ordering::Relaxed);
     stats.buffer_frames.store(tally.frames, Ordering::Relaxed);
 
     // the deadline comes from this callback's own frame count. the driver
@@ -170,6 +359,7 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
         if used_us as f32 > budget_us {
             stats.overruns.fetch_add(1, Ordering::Relaxed);
             faults.push(Fault::Overrun {
+                stream: StreamName::OutputAudio,
                 used_us,
                 budget_us: budget_us as u32,
             });
@@ -178,38 +368,48 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
 }
 
 fn build<T>(
-    output: &Device,
-    mut player: Player,
+    settings: &Settings,
+    parts: Slot<Parts>,
     stats: Arc<Stats>,
-    mut recorder: Option<Recorder>,
-    (mut faults, mut error_faults): (Reporter, Reporter),
     render: fn(&mut [T], usize, &mut Player, &mut Applied) -> Tally,
 ) -> Result<cpal::Stream, Error>
 where
     T: SizedSample + 'static,
 {
-    let channels = output.channels;
-    let sample_rate = output.sample_rate;
+    let channels = settings.channels;
+    let sample_rate = settings.sample_rate;
     let error_stats = Arc::clone(&stats);
-    let config = cpal::StreamConfig {
-        buffer_size: output.buffer,
-        ..output.config.config()
-    };
-    let stream = output
+    let error_parts = parts.clone();
+    let stream = settings
         .device
         .build_output_stream(
-            config,
+            settings.config,
             move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
+                // locked only while the watchdog takes them back
+                let Ok(mut held) = parts.0.try_lock() else {
+                    out.fill(T::EQUILIBRIUM);
+                    return;
+                };
+                let Some(Parts {
+                    player,
+                    recorder,
+                    faults,
+                    ..
+                }) = held.as_mut()
+                else {
+                    out.fill(T::EQUILIBRIUM);
+                    return;
+                };
                 let start = Instant::now();
                 let at = info.timestamp();
                 let output = at.playback.duration_since(at.callback);
                 let mut timing_dropped = 0;
-                let tally = render(out, channels, &mut player, &mut |events| {
-                    if let Some(recorder) = &mut recorder {
+                let tally = render(out, channels, player, &mut |events| {
+                    if let Some(recorder) = recorder {
                         timing_dropped += recorder.applied(events, start, output);
                     }
                 });
-                if let Some(recorder) = &mut recorder {
+                if let Some(recorder) = recorder {
                     timing_dropped += recorder.output(output);
                 }
                 stats
@@ -219,18 +419,37 @@ where
                     stats
                         .timing_dropped
                         .fetch_add(timing_dropped, Ordering::Relaxed);
+                    faults.push(Fault::TimingDropped {
+                        records: timing_dropped,
+                    });
                 }
 
                 let used_us = start.elapsed().as_micros() as u32;
-                account(&stats, &mut faults, &tally, used_us, sample_rate);
+                account(&stats, faults, &tally, used_us, sample_rate);
             },
             // counted and kept as a kind, not printed: the tui owns the
             // screen, and this may run on the audio thread
-            move |error| stream_error(&error_stats, &mut error_faults, &error, Fault::OutputAudio),
+            move |error| {
+                let mut held = error_parts.0.try_lock();
+                match held.as_mut().ok().and_then(|held| held.as_mut()) {
+                    Some(parts) => {
+                        stream_error(
+                            &error_stats,
+                            &mut parts.errors,
+                            &error,
+                            StreamName::OutputAudio,
+                        );
+                    }
+                    // the count is kept even when the record cannot be
+                    None => {
+                        error_stats.errors.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            },
             None,
         )
         .map_err(|source| Error::Stream {
-            buffer: output.buffer,
+            buffer: settings.buffer,
             source,
         })?;
     stream.play().map_err(|source| Error::Play { source })?;

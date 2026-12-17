@@ -5,14 +5,25 @@
 
 use cpal::SampleFormat;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
+use super::sample_type::SampleType;
+use crate::spec::StreamName;
+
+/// `buffer` as frames asked for; 0 is the platform's.
+pub(crate) fn frames(buffer: cpal::BufferSize) -> u32 {
+    match buffer {
+        cpal::BufferSize::Fixed(frames) => frames,
+        cpal::BufferSize::Default => 0,
+    }
+}
 
 /// A running stream; audio stops when it drops. Named here so holders
 /// need not import cpal.
 pub use cpal::Stream;
 
-// written by the audio thread, except `dropped`, and read anywhere.
+// written by the audio thread, except `dropped` and `stalls`, and read anywhere.
 // lock-free because the callback must never block, and Relaxed because
 // these are standalone counters, not gates on other memory.
 #[derive(Default)]
@@ -27,6 +38,9 @@ pub struct Stats {
     pub(crate) overruns: AtomicU64,
     /// errors the driver reported; each kind goes to a fault ring as well
     pub(crate) errors: AtomicU64,
+    /// times the callback went uncalled with no error, each of which
+    /// reopened the stream; written by the watchdog, not the audio thread
+    pub(crate) stalls: AtomicU64,
     /// events the UI thread could not push because the ring was full
     pub(crate) dropped: AtomicU64,
     /// output frames the callback could not push to the output tee because
@@ -47,9 +61,24 @@ pub struct Stats {
     pub(crate) budget_us: AtomicU32,
     /// the most recent callback's frames, which the driver may vary
     pub(crate) buffer_frames: AtomicU32,
+    /// the frames output.audio last asked for, 0 for the platform's
+    /// default; written when it opens, which the watchdog may step up
+    pub(crate) asked_frames: AtomicU32,
     /// the most recent callback's `playback - callback`
     pub(crate) output_us: AtomicU32,
     pub(crate) callback_us_max: AtomicU32,
+    /// the most recent output.audio callback's duration
+    pub(crate) callback_us: AtomicU32,
+    /// output.audio underruns since its last clean callback
+    pub(crate) streak: AtomicU32,
+    /// input.audio frames read; the watchdog watches it as it does `frames`
+    pub(crate) input_frames: AtomicU64,
+    /// input.audio callbacks that ran past their deadline
+    pub(crate) input_overruns: AtomicU64,
+    /// the same three as for output.audio
+    pub(crate) input_buffer_frames: AtomicU32,
+    pub(crate) input_callback_us: AtomicU32,
+    pub(crate) input_streak: AtomicU32,
     pub(crate) load_bits: AtomicU32,
 }
 
@@ -102,7 +131,9 @@ impl Stats {
             clipped: self.clipped.load(Ordering::Relaxed),
             non_finite: self.non_finite.load(Ordering::Relaxed),
             overruns: self.overruns.load(Ordering::Relaxed),
+            input_overruns: self.input_overruns.load(Ordering::Relaxed),
             errors: self.errors.load(Ordering::Relaxed),
+            stalls: self.stalls.load(Ordering::Relaxed),
             dropped: self.dropped.load(Ordering::Relaxed),
             output_tee_dropped: self.output_tee_dropped.load(Ordering::Relaxed),
             timing_dropped: self.timing_dropped.load(Ordering::Relaxed),
@@ -112,6 +143,7 @@ impl Stats {
             input_audio_peak: f32::from_bits(self.input_audio_peak_bits.swap(0, Ordering::Relaxed)),
             budget_us: self.budget_us(),
             buffer_frames: self.buffer_frames.load(Ordering::Relaxed),
+            asked_frames: self.asked_frames.load(Ordering::Relaxed),
             output_us: self.output_us.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
@@ -128,7 +160,9 @@ pub struct Snapshot {
     pub clipped: u64,
     pub non_finite: u64,
     pub overruns: u64,
+    pub input_overruns: u64,
     pub errors: u64,
+    pub stalls: u64,
     pub dropped: u64,
     pub output_tee_dropped: u64,
     pub timing_dropped: u64,
@@ -141,6 +175,8 @@ pub struct Snapshot {
     pub budget_us: u32,
     /// frames the most recent callback was handed; 0 before the first
     pub buffer_frames: u32,
+    /// frames output.audio last asked for; 0 for the platform's default
+    pub asked_frames: u32,
     /// the most recent callback's `playback - callback`, as the driver
     /// reports it
     pub output_us: u32,
@@ -169,7 +205,7 @@ pub enum Error {
     #[error("device has {channels} channels; at most {max} are wired up")]
     Channels { channels: u16, max: usize },
 
-    #[error("settings.lua: buffer_frames is {frames}; this device takes {min} to {max}")]
+    #[error("settings.lua: buffer.size is {frames}; this device takes {min} to {max}")]
     BufferFrames { frames: u32, min: u32, max: u32 },
 
     #[error("opening the output stream ({buffer:?})")]
@@ -179,11 +215,52 @@ pub enum Error {
         source: cpal::Error,
     },
 
+    #[error("starting the output.audio thread")]
+    Thread {
+        #[source]
+        source: Arc<std::io::Error>,
+    },
+
+    #[error("opening the input.audio stream")]
+    Input {
+        #[source]
+        source: cpal::Error,
+    },
+
+    #[error("the output callback has the player locked")]
+    Held,
+
     #[error("starting the output stream")]
     Play {
         #[source]
         source: cpal::Error,
     },
+}
+
+/// A value shared with a callback that only ever `try_lock`s it, so the
+/// callback never waits and the owner can take the value back from a
+/// stream that has stopped calling it.
+pub(crate) struct Slot<T>(pub(crate) Arc<Mutex<Option<T>>>);
+
+impl<T> Slot<T> {
+    pub(crate) fn new(value: T) -> Self {
+        Self(Arc::new(Mutex::new(Some(value))))
+    }
+
+    /// The value, unless it is locked or gone.
+    pub(crate) fn take(&self) -> Option<T> {
+        match self.0.try_lock() {
+            Ok(mut value) => value.take(),
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().take(),
+            Err(TryLockError::WouldBlock) => None,
+        }
+    }
+}
+
+impl<T> Clone for Slot<T> {
+    fn clone(&self) -> Self {
+        Self(Arc::clone(&self.0))
+    }
 }
 
 /// The default output device, which `input.audio` reads too.
@@ -219,16 +296,35 @@ pub(crate) fn buffer_size(
     Ok(cpal::BufferSize::Fixed(frames))
 }
 
-/// Count a stream error and push its kind, as `fault` wraps it; the
-/// driver's message stays behind, since reading it means formatting.
+/// Count a stream error and push its kind; an underrun carries what the
+/// counters say of the moment. The driver's message stays behind, since
+/// reading it means formatting.
 pub(crate) fn stream_error(
     stats: &Stats,
     faults: &mut Reporter,
     error: &cpal::Error,
-    fault: fn(StreamKind) -> Fault,
+    stream: StreamName,
 ) {
     stats.errors.fetch_add(1, Ordering::Relaxed);
-    faults.push(fault(stream_kind(error.kind())));
+    let kind = stream_kind(error.kind());
+    let (buffer, callback_us, streak) = match stream {
+        StreamName::InputAudio => (
+            &stats.input_buffer_frames,
+            &stats.input_callback_us,
+            &stats.input_streak,
+        ),
+        _ => (&stats.buffer_frames, &stats.callback_us, &stats.streak),
+    };
+    faults.push(match (kind, stream) {
+        (StreamKind::Underrun, _) => Fault::Underrun {
+            stream,
+            buffer: buffer.load(Ordering::Relaxed),
+            streak: streak.fetch_add(1, Ordering::Relaxed) + 1,
+            last_callback_us: callback_us.load(Ordering::Relaxed),
+        },
+        (_, StreamName::InputAudio) => Fault::InputAudio(kind),
+        _ => Fault::OutputAudio(kind),
+    });
 }
 
 fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
@@ -242,6 +338,17 @@ fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
         Cpal::RealtimeDenied => StreamKind::RealtimeDenied,
         Cpal::BackendError => StreamKind::Backend,
         _ => StreamKind::Other,
+    }
+}
+
+impl From<SampleFormat> for SampleType {
+    fn from(format: SampleFormat) -> Self {
+        match format {
+            SampleFormat::F32 => SampleType::F32,
+            SampleFormat::I16 => SampleType::I16,
+            SampleFormat::U16 => SampleType::U16,
+            _ => SampleType::Other,
+        }
     }
 }
 

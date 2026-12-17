@@ -76,6 +76,7 @@ fn an_overrun_and_a_full_output_tee_are_faults() {
     assert_eq!(
         faults.last(),
         Some(Fault::Overrun {
+            stream: StreamName::OutputAudio,
             used_us: 1500,
             budget_us: 1000
         })
@@ -95,11 +96,53 @@ fn faults_never_allocate_whether_the_ring_has_room_or_is_full() {
     let info = allocation_counter::measure(|| {
         for _ in 0..room {
             account(&stats, &mut tx, &tally, 1500, 48_000);
-            stream_error(&stats, &mut tx, &error, Fault::OutputAudio);
+            stream_error(&stats, &mut tx, &error, StreamName::OutputAudio);
         }
     });
     assert_eq!(info.count_total, 0);
     assert_eq!(tx.slots(), 0);
     assert_eq!(stats.snapshot().overruns, room as u64);
     assert_eq!(stats.snapshot().errors, room as u64);
+}
+
+#[test]
+fn a_slot_is_taken_back_from_a_callback_that_stopped() {
+    let slot = Slot::new(7);
+    // the stalled stream's callback, holding its clone but never called
+    let stalled = slot.clone();
+    assert_eq!(slot.take(), Some(7));
+    // were it called again, it would find nothing to render
+    assert!(stalled.0.try_lock().unwrap().is_none());
+}
+
+#[test]
+fn a_slot_a_callback_has_locked_is_not_taken() {
+    let slot = Slot::new(7);
+    let callback = slot.clone();
+    let held = callback.0.try_lock().unwrap();
+    assert_eq!(slot.take(), None);
+    drop(held);
+    assert_eq!(slot.take(), Some(7));
+}
+
+#[test]
+fn a_clean_callback_ends_an_underrun_streak() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let xrun = cpal::Error::new(cpal::ErrorKind::Xrun);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    assert_eq!(stats.streak.load(Ordering::Relaxed), 2);
+    account(&stats, &mut tx, &Tally::default(), 10, 48_000);
+    stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
+    faults.drain();
+    assert!(matches!(
+        faults.last(),
+        Some(Fault::Underrun {
+            streak: 1,
+            last_callback_us: 10,
+            ..
+        })
+    ));
 }

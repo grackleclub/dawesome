@@ -1,4 +1,4 @@
--- expect: play[1].steps[1][1].instrument: expected an instrument, got an envelope made at {file}:4
+-- expect: - ErrorKind::WrongKind { expected: "instrument", got: "envelope", at: "note_instrument_wrong_kind.lua:4" }
 local lead = synth.instrument({})
 local note = lead:note(60)
 note.instrument = synth.envelope({})

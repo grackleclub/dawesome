@@ -6,73 +6,114 @@ _Lua-defined, Rust-driven synthesizer and sequencer_
 
 ## about
 
-A real-time Rust digital instrument and audio workstation configured and driven by Lua functions and tables.
+A real-time Rust digital instrument and audio workstation configured and composed with Lua.
 - Design principles: [`RULES.md`](RULES.md)
-- Development process: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Roadmap: [project](https://github.com/users/turkosaurus/projects/4/views/1)
 
-## install
+## installation
 
-### Linux[^requires]/MacOS
-
-[`install.sh`](./install.sh) downloads and verifies the latest stable release, installing it to `$XDG_BIN_HOME`, or `~/.local/bin`[^manager]. Adds folder to PATH unless `--no-modify-path`; removed by `synth uninstall [--purge]`.
-
+Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
 ```sh
 curl -fsSL https://raw.githubusercontent.com/turkosaurus/synth/main/install.sh | bash
 ```
-
-### Windows
-
-[`install.ps1`](./install.ps1) does the same from PowerShell, installing to `$env:XDG_BIN_HOME`, or `%USERPROFILE%\.local\bin`[^manager].
-
+Windows auto-install: [`install.ps1`](./install.ps1)
 ```powershell
 irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
 ```
 
-[^manager]: `update` and `uninstall` act on the binary being run; defer to package manager if installed through one.
-
 [^requires]: requires `GLIBC_2.34+`
 
 
-## run
+## usage
 
-### tui
+Open TUI from the terminal:
 ```sh
 synth tui
+```
+
+Edit settings:
+```sh
+synth edit settings
+```
+
+> [!TIP]
+> Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default).
+>
+> Try specifying the lowest value that runs without error (`128` is often ideal) to reduce latency to acceptable responsiveness (<10ms).
+> Re-establish crashed devices with a larger buffer when `buffer.fallback` is true.
+
+Edit instruments:
+```sh
+synth edit instruments/morph
+```
+```lua
+local function rise_and_fall(phase)
+	return (1 - math.cos(2 * math.pi * phase)) / 2
+end
+
+return synth.instrument({
+	name = "morph",
+	oscillator = synth.osc({
+		waveforms = { synth.wave.saw, synth.wave.sine },
+		position = 0,
+		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
+	}),
+	envelope = synth.envelope({ attack = 10, release = 400 }),
+})
+```
+
+Uninstall and purge:
+```sh
+synth uninstall --purge
 ```
 
 ### components
 
 ```mermaid
 flowchart LR
-    lua[(lua)] --> script
+    subgraph in
+        lua[(lua)]
+        keys([keyboard])
+        midi([MIDI])
+        mic([audio in])
+    end
     subgraph rust
-        script -->|validate| spec
-        spec -->|keymap| input
-        spec --> |config| session
-        input -->|event| session
-        view -->|msg| session
-        view -->|read| session
-        session -->|play| events
-        spec -->|sequence| events
-        subgraph audio-thread
-            events --> render
+        subgraph load
+            script -->|validate| spec
+        end
+        subgraph main
+            session -->|model|view
+            view -->|msg|session
+        end
+        subgraph callback
+            feed[timeline] --> render
         end
     end
-    subgraph hardware
-        controller["controller (keyboard, MIDI)"]
-        output
-        display
+    subgraph out
+        display([display])
+        speakers([audio out])
+        logs[(log.jsonl)]
     end
-    controller --> input
-    view -->|draw| display
-    render --> output
+    lua --> script
+    keys --> view
+    midi -->|rtrb| feed
+    mic -->|tee| session
+    spec -->|keymap, config| session
+    spec -->|timeline| feed
+    session -->|rtrb| feed
+    view --> display
+    render --> speakers
+    rust -->|log| logs
 ```
 
-details: [`lua`](./lua), [`script`](./src/script), [`spec`](./src/spec), [`input`](./src/input), [`output`](./src/output.rs), [`session`](./src/session.rs), [`audio`](./src/audio), [`view`](./src/view), or [`src`](./src)
+### directories
 
-## contributing
-- see [`CONTRIBUTING.md`](CONTRIBUTING.md)
-
-### roadmap
-- [v1.0 issues](https://github.com/turkosaurus/synth/milestone/1)
-- [kanban](https://github.com/users/turkosaurus/projects/4/views/2)
+| directory | purpose |
+| --- | --- |
+| [`lua/`](./lua/) | Lua API: instruments, sequences, scenes, settings |
+| [`src/`](./src/) | Rust crate: engine, CLI, TUI |
+| [`tests/`](./tests/) | integration tests and their Lua fixtures |
+| [`benches/`](./benches/) | render-path cost: instructions and time |
+| [`mise-tasks/`](./mise-tasks/) | tests, lints, benches, release chores |
+| [`tools/`](./tools/) | zig cc wrapper for Windows cross-builds |

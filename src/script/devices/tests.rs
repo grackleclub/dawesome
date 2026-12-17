@@ -40,7 +40,8 @@ fn an_existing_file_is_never_touched() {
 
 #[test]
 fn no_device_writes_nothing() {
-    let dir = custom("none");
+    let scratch = custom("none");
+    let dir = scratch.join("home");
     assert!(capture(&dir, &[]).unwrap().is_empty());
     assert!(!dir.exists());
 }

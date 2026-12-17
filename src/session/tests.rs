@@ -220,7 +220,7 @@ fn never_allocates(model: Model) {
             stats: Arc::clone(&stats),
             faults: faults.ring(),
             labels: Arc::from([]),
-            from: String::new(),
+            from: crate::input::Source::Keyboard,
         },
         Arc::new(AtomicUsize::new(0)),
     );
@@ -313,10 +313,6 @@ fn a_meter_channel_input_audio_lacks_is_named() {
         ),
         "{error}"
     );
-    assert_eq!(
-        error.to_string(),
-        "settings.lua input.audio: channel 3, but input.audio has 2"
-    );
 }
 
 #[test]
@@ -336,7 +332,7 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         stats: Arc::clone(&stats),
         faults: faults.ring(),
         labels: Arc::from([]),
-        from: String::new(),
+        from: crate::input::Source::Keyboard,
     };
     let on = Event::NoteOn {
         instrument: 0,

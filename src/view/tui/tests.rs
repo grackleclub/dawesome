@@ -1,4 +1,9 @@
+use super::draw::{buffer, fps_style, help, pane, popup, status};
+use super::keys::{code, key};
+use super::log_pane::{log_tail, log_title};
+use super::picker::{first, picker};
 use super::*;
+use crate::view::log::{padded, COLUMN};
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -109,16 +114,20 @@ fn the_latest_fault_shows_beside_its_count() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot {
         errors: 1,
+        stalls: 1,
         ..Snapshot::default()
     };
     let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
     let line = status(&snap, Some(underrun), None, 60, "", &config).to_string();
     assert!(
-        line.starts_with("errors 1 (last: output.audio: underrun)  overruns 0  "),
+        line.starts_with("errors 1 (last: output.audio: underrun)  stalls 1  overruns 0  "),
         "{line}"
     );
     let line = status(&snap, None, None, 60, "", &config).to_string();
-    assert!(line.starts_with("errors 1  overruns 0  "), "{line}");
+    assert!(
+        line.starts_with("errors 1  stalls 1  overruns 0  "),
+        "{line}"
+    );
 }
 
 #[test]
@@ -156,9 +165,10 @@ fn an_input_error_keeps_its_kind() {
 
 #[test]
 fn an_input_error_ends_the_read_loop() {
-    let script = Script(vec![Ok(vec![]), Err(anyhow::anyhow!("eof"))]);
+    let eof = std::io::Error::from(std::io::ErrorKind::UnexpectedEof);
+    let script = Script(vec![Ok(vec![]), Err(eof.into())]);
     let err = reads(script).unwrap_err();
-    assert_eq!(err.to_string(), "eof");
+    assert_eq!(io_kind(&err), std::io::ErrorKind::UnexpectedEof);
 }
 
 #[test]
@@ -324,6 +334,7 @@ fn section(log: &Log, width: u16, rows: u16) -> String {
 fn stamped(severity: Severity, text: &str) -> Event {
     Event {
         severity,
+        target: "output.audio".to_string(),
         message: text.to_string(),
         fields: vec![("device".to_string(), "pads".to_string())],
         timestamp: "2026-12-14T03:58:48.805819Z".to_string(),
@@ -356,15 +367,15 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
     ] {
         log.push(stamped(severity, text));
     }
-    let text = section(&log, 42, 2);
+    let text = section(&log, 70, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌────────────────────────────────────────┐",
-            "├ log  × 1  ⚠ 1 ─────────────────────────┤",
-            "│ 03:58:48.805  INFO device device=pads  │",
-            "│ 03:58:48.805 ERROR cannot device=pads  │",
-            "└────────────────────────────────────────┘",
+            "┌────────────────────────────────────────────────────────────────────┐",
+            "├ log  × 1  ⚠ 1 ─────────────────────────────────────────────────────┤",
+            "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
+            "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
+            "└────────────────────────────────────────────────────────────────────┘",
         ]
     );
 }
@@ -379,9 +390,12 @@ fn a_row_is_coloured_as_synth_log_colours_it() {
     let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
     assert_eq!(ink(0), ("03:58:48.805", grey));
     assert_eq!(ink(2), (" WARN", yellow));
-    assert_eq!(ink(3), (" bright", None));
-    assert_eq!(ink(5), ("device=", grey));
-    assert_eq!(ink(6), ("pads", None));
+    let source = format!(" {}", padded("output.audio"));
+    let message = format!(" {}", padded("bright"));
+    assert_eq!(ink(3), (source.as_str(), None));
+    assert_eq!(ink(4), (message.as_str(), None));
+    assert_eq!(ink(6), ("device=", grey));
+    assert_eq!(ink(7), ("pads", None));
 }
 
 #[test]
@@ -411,15 +425,15 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     }
     log.scroll(1);
     log.push(stamped(Severity::Info, "five"));
-    let text = section(&log, 46, 2);
+    let text = section(&log, 70, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌────────────────────────────────────────────┐",
-            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────┤",
-            "│ 03:58:48.805  WARN two device=pads         │",
-            "│ 03:58:48.805  WARN three device=pads       │",
-            "└────────────────────────────────────────────┘",
+            "┌────────────────────────────────────────────────────────────────────┐",
+            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────────────────────────────┤",
+            "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
+            "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
+            "└────────────────────────────────────────────────────────────────────┘",
         ]
     );
     log.follow();
@@ -527,4 +541,26 @@ fn the_picker_marks_the_picked_instrument() {
         frame.render_widget(picker(&names, &state, Focus::Picker, 2), area);
     });
     assert_eq!(text, "▸ lead      \n  sweep     ");
+}
+
+#[test]
+fn the_target_column_has_a_fixed_width() {
+    let mut log = Log::new(2, 100, Severity::Info);
+    let mut home = stamped(Severity::Info, "written");
+    home.target = "home".to_string();
+    log.push(home);
+    log.push(stamped(Severity::Warn, "stalled"));
+    let rows: Vec<String> = log_tail(&log, 2)
+        .iter()
+        .map(|line| {
+            line.spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect()
+        })
+        .collect();
+    // time, level, then the source and message columns, each after a space
+    let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
+    assert_eq!(rows[0].find("device="), Some(fields));
+    assert_eq!(rows[1].find("device="), Some(fields));
 }

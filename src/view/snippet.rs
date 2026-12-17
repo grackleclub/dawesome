@@ -31,7 +31,7 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
     if let Some(at) = error.at() {
         if !places.iter().any(|place| place.at == *at) {
             places.push(match error.kind() {
-                ErrorKind::Runtime { .. } => Place {
+                ErrorKind::Runtime { .. } | ErrorKind::Fault { .. } => Place {
                     at: at.clone(),
                     label: "failed here".to_string(),
                     note: Note::Failed,
@@ -51,7 +51,8 @@ fn error_drawn(error: &script::Error, color: bool) -> String {
             });
         }
     }
-    if let ErrorKind::Runtime { traceback, .. } = error.kind() {
+    if let ErrorKind::Runtime { traceback, .. } | ErrorKind::Fault { traceback, .. } = error.kind()
+    {
         places.extend(traceback.iter().map(|frame| Place {
             at: frame.at.clone(),
             label: frame.function.clone(),
@@ -115,8 +116,8 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
     let places: Vec<_> = diagnostic
         .at
         .as_deref()
-        .map(|at| match diagnostic.kind {
-            DiagnosticKind::Log(_) => Place {
+        .map(|at| match &diagnostic.kind {
+            DiagnosticKind::Log { .. } => Place {
                 at: At::parse(at),
                 label: "logged here".to_string(),
                 note: Note::Logged,
@@ -126,7 +127,7 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
         .into_iter()
         .collect();
     let mut shown = Shown::new(Some(diagnostic), message, severity, &places, None);
-    shown.code = Some(diagnostic.kind.label());
+    shown.code = Some(diagnostic.kind.category().label());
     draw(&shown, color)
 }
 

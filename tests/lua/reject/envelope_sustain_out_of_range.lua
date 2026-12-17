@@ -1,5 +1,4 @@
--- expect: instrument `{file}:3` ({file}:4): envelope.sustain is 1.5; must be 0 to 1
--- expect-variant: ErrorKind::OutOfRange { .. }
+-- expect: 3 ErrorKind::OutOfRange { value: 1.5, bound: "0 to 1" }
 local a = synth.instrument({
 	envelope = synth.envelope({ sustain = 1.5 }),
 })

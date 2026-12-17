@@ -1,4 +1,4 @@
--- expect: keyboard.layout.notes: key 'ab' must be one character
+-- expect: - ErrorKind::NoteKey { key: "ab" }
 -- a key event carries one character, so "ab" could never be pressed
 return synth.scene({
 	input = {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::tests::TempDir;
 
 /// `path`, a Unix-style absolute path, made absolute on the test host:
 /// Windows needs a drive, so `/h` becomes `C:/h` there.
@@ -39,13 +40,11 @@ fn windows_falls_back_to_userprofile() {
 
 #[test]
 fn place_replaces_an_existing_binary() {
-    let dir = std::env::temp_dir().join(format!("synth-place-{}", std::process::id()));
-    fs::create_dir_all(&dir).unwrap();
+    let dir = scratch("place");
     let to = dir.join(FILE);
     fs::write(&to, b"old").unwrap();
     place(b"new", &to).unwrap();
     assert_eq!(fs::read(&to).unwrap(), b"new");
-    let _ = fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -89,12 +88,9 @@ fn location_shortens_home_on_unix() {
     );
 }
 
-/// A fresh folder under the system temp folder, standing in for `HOME`.
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("synth-{name}-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(&dir).unwrap();
-    dir
+/// A fresh folder standing in for `HOME`.
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(name)
 }
 
 #[test]
@@ -187,7 +183,6 @@ fn append_adds_a_line_once() {
     fs::write(&rc, "alias l=ls").unwrap();
     append(&rc, "export X=1").unwrap();
     assert_eq!(fs::read_to_string(&rc).unwrap(), "alias l=ls\nexport X=1");
-    let _ = fs::remove_dir_all(&home);
 }
 
 /// `tell`'s output in a fake `home`, and the `.zshenv` it leaves.
@@ -215,7 +210,6 @@ fn tell_on_path_says_where_and_how_to_play() {
         "synth installed to ~/.local/bin\nTo launch into play, run:\n  synth tui\n"
     );
     assert_eq!(profile, "");
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -232,7 +226,6 @@ fn tell_adds_to_the_profile_once() {
 
     let (_, profile) = told(&home, Shell::Zsh, false, true);
     assert_eq!(profile, format!("{}\n", export(&home)), "never added twice");
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -250,7 +243,6 @@ fn tell_without_modify_says_how() {
         )
     );
     assert_eq!(profile, "");
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -265,7 +257,6 @@ fn tell_for_an_unknown_shell_says_how() {
         "{output}"
     );
     assert!(!home.join(".profile").exists());
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -305,10 +296,12 @@ fn install_then_restore_leaves_the_profile_as_it_was() {
         tell(&home.join(BIN), "~/.local/bin", false, Some(&fix), true).unwrap();
         assert_ne!(fs::read_to_string(&rc).unwrap(), before);
         let dir = home.join(".local/bin").display().to_string();
-        assert_eq!(restore(&fix, &dir), Restore::Removed, "{before:?}");
+        assert!(
+            matches!(restore(&fix, &dir), Restore::Removed),
+            "{before:?}"
+        );
         assert_eq!(fs::read_to_string(&rc).unwrap(), before, "{before:?}");
     }
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -316,20 +309,25 @@ fn restore_without_the_line_changes_nothing() {
     let home = scratch("restore-absent");
     let fix = zsh(&home);
     let dir = home.join(".local/bin").display().to_string();
-    assert_eq!(restore(&fix, &dir), Restore::Absent, "no profile");
+    assert!(matches!(restore(&fix, &dir), Restore::Absent), "no profile");
 
     let rc = home.join(".zshenv");
     fs::write(&rc, "alias l=ls\n").unwrap();
-    assert_eq!(restore(&fix, &dir), Restore::Absent, "never added");
+    assert!(
+        matches!(restore(&fix, &dir), Restore::Absent),
+        "never added"
+    );
 
     let mine = format!("export PATH=\"$PATH:{dir}\"\n");
     fs::write(&rc, &mine).unwrap();
     let Restore::Kept(reason) = restore(&fix, &dir) else {
         panic!("a line naming the folder that synth did not write");
     };
-    assert!(reason.contains("did not write"), "{reason}");
+    assert!(
+        matches!(&reason, Kept::NotWritten { file, dir: named } if file == "~/.zshenv" && *named == dir),
+        "{reason:?}"
+    );
     assert_eq!(fs::read_to_string(&rc).unwrap(), mine);
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
@@ -339,7 +337,7 @@ fn restore_warns_when_it_cannot_try() {
     let other = fix(&dir, Shell::Other, false, Some(&home), None);
     let shown = dir.display().to_string();
     assert!(
-        matches!(restore(&other, &shown), Restore::Kept(_)),
+        matches!(restore(&other, &shown), Restore::Kept(Kept::NoProfile)),
         "unknown shell"
     );
 
@@ -347,8 +345,10 @@ fn restore_warns_when_it_cannot_try() {
     let Restore::Kept(reason) = restore(&zsh(&home), &shown) else {
         panic!("a profile that cannot be read");
     };
-    assert!(reason.starts_with("cannot read ~/.zshenv"), "{reason}");
-    let _ = fs::remove_dir_all(&home);
+    assert!(
+        matches!(&reason, Kept::Read { file, .. } if file == "~/.zshenv"),
+        "{reason:?}"
+    );
 }
 
 #[test]
@@ -436,7 +436,7 @@ fn the_printed_command_appends_the_line() {
     let out = std::process::Command::new("sh")
         .args(["-c", &fix.command])
         .env_clear()
-        .env(crate::env::HOME, &home)
+        .env(crate::env::HOME, &*home)
         .env(crate::env::PATH, "/usr/bin:/bin")
         .output()
         .unwrap();
@@ -447,13 +447,11 @@ fn the_printed_command_appends_the_line() {
     );
     let written = fs::read_to_string(home.join(".zshenv")).unwrap();
     assert_eq!(written, format!("{}\n", fix.line));
-    let _ = fs::remove_dir_all(&home);
 }
 
 #[test]
 fn purge_removes_each_folder_and_skips_a_missing_one() {
-    let root = std::env::temp_dir().join(format!("synth-purge-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&root);
+    let root = scratch("purge");
     let (config, missing, data) = (root.join("config"), root.join("gone"), root.join("data"));
     fs::create_dir_all(data.join("custom")).unwrap();
     fs::create_dir_all(&config).unwrap();
@@ -464,5 +462,101 @@ fn purge_removes_each_folder_and_skips_a_missing_one() {
     assert_eq!(removed, [config.clone(), data.clone()]);
     assert!(failed.is_empty());
     assert!(!config.exists() && !data.exists());
-    fs::remove_dir_all(&root).unwrap();
+}
+
+/// A machine in `root`: a binary in `src/`, an empty `bin/`, and a home
+/// folder whose `.zshenv` holds `before`.
+fn machine(root: &Path, before: &str) -> Env {
+    let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
+    fs::create_dir_all(&src).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    fs::write(src.join(FILE), b"binary").unwrap();
+    fs::write(home.join(".zshenv"), before).unwrap();
+    Env::zsh(src.join(FILE).canonicalize().unwrap(), bin, home)
+}
+
+#[test]
+fn install_copies_the_binary_and_adds_its_folder_to_the_profile() {
+    let temp = scratch("install");
+    let before = "alias l=ls\n";
+    let env = machine(&temp, before);
+    let bin = env.bin.clone().unwrap();
+    let installed = install(&env).unwrap();
+    let to = bin.join(FILE);
+    assert!(matches!(&installed, Installed::Copied(path) if *path == to));
+    assert_eq!(fs::read(&to).unwrap(), b"binary");
+    let report = report(&installed, true, &env).unwrap();
+    assert_eq!(
+        report,
+        InstallReport {
+            path: to.clone(),
+            on_path: false,
+            added_to: Some("~/.zshenv".to_string()),
+            fix: None,
+            launch: format!("{}/{BIN} tui", env.tilde(&bin)),
+            location: env.tilde(&bin),
+        }
+    );
+    let profile = fs::read_to_string(temp.join("home/.zshenv")).unwrap();
+    assert!(profile.starts_with(before) && profile.len() > before.len());
+}
+
+#[test]
+fn the_installed_copy_installs_nothing_more() {
+    let temp = scratch("installed");
+    let env = machine(&temp, "");
+    install(&env).unwrap();
+    let to = env.bin.clone().unwrap().join(FILE);
+    let installed = Env {
+        exe: to.canonicalize().unwrap(),
+        ..env
+    };
+    let again = install(&installed).unwrap();
+    assert!(matches!(&again, Installed::Already(path) if *path == to));
+    let report = report(&again, true, &installed).unwrap();
+    assert_eq!((report.added_to, report.fix), (None, None));
+}
+
+#[test]
+fn uninstall_removes_the_binary_and_only_the_line_install_added() {
+    let temp = scratch("uninstall");
+    let before = "alias l=ls\n";
+    let env = machine(&temp, before);
+    let installed = install(&env).unwrap();
+    report(&installed, true, &env).unwrap();
+    let to = env.bin.clone().unwrap().join(FILE);
+    let copy = Env {
+        exe: to.canonicalize().unwrap(),
+        ..env.clone()
+    };
+    let removed = uninstall(&[], &copy).unwrap();
+    assert_eq!(removed.binary, Some(copy.exe.clone()));
+    assert_eq!(
+        removed.unpath.map(|unpath| unpath.profile),
+        Some("~/.zshenv".to_string())
+    );
+    assert_eq!(
+        fs::read_to_string(temp.join("home/.zshenv")).unwrap(),
+        before
+    );
+    assert!(!to.exists());
+    assert!(env.exe.exists(), "only the binary it runs as");
+}
+
+#[test]
+fn uninstall_removes_each_folder_it_is_given_and_skips_a_missing_one() {
+    let temp = scratch("purge");
+    let env = machine(&temp, "");
+    let folders: Vec<PathBuf> = ["data", "state", "music"]
+        .iter()
+        .map(|name| temp.join(name).join("synth"))
+        .collect();
+    for folder in &folders[..2] {
+        fs::create_dir_all(folder.join("custom")).unwrap();
+        fs::write(folder.join("custom/mine.lua"), "return {}").unwrap();
+    }
+    let removed = uninstall(&folders, &env).unwrap();
+    assert_eq!(removed.folders, folders[..2]);
+    assert_eq!(removed.not_removed, Vec::<PathBuf>::new());
+    assert!(folders.iter().all(|folder| !folder.exists()));
 }

@@ -290,3 +290,158 @@ fn a_device_opens_every_port_it_has() {
         assert_eq!(plan.statuses(&[Ok(()), Ok(())]), vec![status]);
     }
 }
+
+/// A MIDI system listing `names`, whose test sends each port's messages
+/// by hand.
+#[derive(Clone, Default)]
+struct Fake {
+    names: Vec<String>,
+    listeners: std::sync::Arc<std::sync::Mutex<Vec<(String, Listener)>>>,
+}
+
+impl Fake {
+    fn listing(names: &[&str]) -> Self {
+        Self {
+            names: names.iter().map(|name| name.to_string()).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// `message` from the port `name`, to whoever listens on it.
+    fn send(&self, name: &str, message: &[u8]) {
+        for (port, listen) in self.listeners.lock().unwrap().iter_mut() {
+            if port == name {
+                listen(message);
+            }
+        }
+    }
+}
+
+impl System for Fake {
+    fn names(&self) -> Result<Vec<String>, String> {
+        Ok(self.names.clone())
+    }
+
+    fn connect(&self, name: &str, message: Listener) -> Result<Connection, String> {
+        self.listeners
+            .lock()
+            .unwrap()
+            .push((name.to_string(), message));
+        Ok(Connection {
+            _port: Box::new(()),
+        })
+    }
+}
+
+/// The MIDI inputs of `tests/lua/midi/{name}.lua`, with `{port}` as `port`.
+fn scene_midi(name: &str, port: &str) -> Vec<MidiInput> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/midi")
+        .join(format!("{name}.lua"));
+    let source = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("{port}", port);
+    crate::script::load_source(&source, name, 48000)
+        .unwrap()
+        .midi
+}
+
+/// Every port `plan` picked, open on `fake`, and the events they play.
+fn played(fake: &Fake, plan: Plan) -> (Vec<Connection>, std::sync::mpsc::Receiver<Event>) {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let connections = plan
+        .ports
+        .into_iter()
+        .map(|port| {
+            let tx = tx.clone();
+            open_on(
+                fake,
+                port,
+                Arc::new(AtomicUsize::new(0)),
+                move |event, _| tx.send(event).unwrap(),
+            )
+            .unwrap()
+        })
+        .collect();
+    (connections, rx)
+}
+
+fn note_on(note: u8, velocity: u8) -> Event {
+    Event::NoteOn {
+        instrument: 0,
+        note,
+        velocity,
+    }
+}
+
+const PADS: &str = "pads:pads MIDI 1 24:0";
+const THROUGH: &str = "Midi Through:Midi Through Port-0 14:0";
+
+#[test]
+fn a_named_device_plays_note_on_and_off() {
+    let fake = Fake::listing(&[PADS]);
+    let plan = Plan::new(fake.names(), &scene_midi("named", PADS));
+    assert_eq!(plan.statuses(&[Ok(())]), [Status::Open("pads".to_string())]);
+    let (_connections, events) = played(&fake, plan);
+    for message in [
+        [0x90, 60, 37],
+        [0x80, 60, 64],
+        [0x90, 62, 101],
+        [0x90, 62, 0],
+    ] {
+        fake.send(PADS, &message);
+    }
+    let off = |note| Event::NoteOff {
+        instrument: 0,
+        note,
+    };
+    let got: Vec<Event> = events.try_iter().collect();
+    assert_eq!(got, [note_on(60, 37), off(60), note_on(62, 101), off(62)]);
+}
+
+#[test]
+fn a_named_device_plays_from_every_port_holding_its_name() {
+    let (first, second) = ("keys:keys 1 20:0", "keys:keys 2 20:1");
+    let fake = Fake::listing(&[first, second]);
+    let plan = Plan::new(fake.names(), &scene_midi("named", "keys"));
+    assert_eq!(plan.ports.len(), 2, "{:?}", plan.ports);
+    assert_eq!(plan.statuses(&[Ok(()), Ok(())]).len(), 1);
+    let (_connections, events) = played(&fake, plan);
+    fake.send(second, &[0x90, 60, 80]);
+    assert_eq!(events.try_iter().collect::<Vec<_>>(), [note_on(60, 80)]);
+}
+
+#[test]
+fn a_channel_filtered_input_takes_only_its_channel() {
+    let fake = Fake::listing(&[PADS]);
+    let (_connections, events) =
+        played(&fake, Plan::new(fake.names(), &scene_midi("channel", PADS)));
+    fake.send(PADS, &[0x90, 60, 100]);
+    fake.send(PADS, &[0x91, 62, 100]);
+    assert_eq!(events.try_iter().collect::<Vec<_>>(), [note_on(62, 100)]);
+}
+
+#[test]
+fn auto_skips_a_pass_through() {
+    let fake = Fake::listing(&[THROUGH, PADS]);
+    let plan = Plan::new(fake.names(), &scene_midi("auto", ""));
+    assert_eq!(plan.statuses(&[Ok(())]), [Status::Open("pads".to_string())]);
+    let (_connections, events) = played(&fake, plan);
+    fake.send(PADS, &[0x90, 64, 90]);
+    assert_eq!(events.try_iter().collect::<Vec<_>>(), [note_on(64, 90)]);
+}
+
+#[test]
+fn auto_plays_from_every_port() {
+    let (first, second) = ("keys:keys 20:0", "pads:pads 24:0");
+    let fake = Fake::listing(&[first, second]);
+    let plan = Plan::new(fake.names(), &scene_midi("auto", ""));
+    assert_eq!(plan.statuses(&[Ok(()), Ok(())]), [Status::Ports(2)]);
+    let (_connections, events) = played(&fake, plan);
+    fake.send(second, &[0x90, 64, 90]);
+    fake.send(first, &[0x90, 60, 80]);
+    assert_eq!(
+        events.try_iter().collect::<Vec<_>>(),
+        [note_on(64, 90), note_on(60, 80)]
+    );
+}

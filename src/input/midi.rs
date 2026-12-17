@@ -100,19 +100,6 @@ impl fmt::Display for Status {
     }
 }
 
-impl Status {
-    /// Record this status: an open port is the narrative, a device left
-    /// unplayed is probably not what the scene meant.
-    pub(crate) fn log(&self) {
-        match self {
-            Self::Open(name) => tracing::info!(device = %name, "midi"),
-            Self::Ports(ports) => tracing::info!(ports, "midi"),
-            Self::NotFound(device) => tracing::warn!(%device, "midi device not found"),
-            Self::Failed(why) => tracing::warn!("midi: {why}"),
-        }
-    }
-}
-
 /// One port to open, with every input whose device picked it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Port {
@@ -122,11 +109,9 @@ pub(crate) struct Port {
 
 impl Port {
     /// The input this port is, as note events name it.
-    pub(crate) fn from(&self) -> String {
-        format!(
-            "midi {}",
-            device(&self.name).unwrap_or_else(|| self.name.clone())
-        )
+    pub(crate) fn source(&self) -> super::Source {
+        let name = device(&self.name).unwrap_or_else(|| self.name.clone());
+        super::Source::Midi(name)
     }
 }
 
@@ -228,14 +213,54 @@ impl Plan {
     }
 }
 
-/// Every port the MIDI system lists, by name.
+/// What hears each message a port delivers.
+pub(crate) type Listener = Box<dyn FnMut(&[u8]) + Send>;
+
+/// The MIDI system: the ports it lists, and a connection to one.
+pub(crate) trait System {
+    /// Every port, by name.
+    fn names(&self) -> Result<Vec<String>, String>;
+    /// Listen on the port `name`; `message` hears each message as it
+    /// arrives.
+    fn connect(&self, name: &str, message: Listener) -> Result<Connection, String>;
+}
+
+/// The machine's MIDI, through midir.
+pub(crate) struct Midir;
+
+impl System for Midir {
+    fn names(&self) -> Result<Vec<String>, String> {
+        let input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
+        Ok(input
+            .ports()
+            .iter()
+            .map(|port| input.port_name(port).unwrap_or_default())
+            .collect())
+    }
+
+    fn connect(&self, name: &str, mut message: Listener) -> Result<Connection, String> {
+        // a connection takes its MidiInput, so each port gets its own
+        let mut input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
+        // some gear sends it every 300 ms; it plays nothing
+        input.ignore(midir::Ignore::ActiveSense);
+        let found = input
+            .ports()
+            .into_iter()
+            .find(|found| input.port_name(found).is_ok_and(|listed| listed == name))
+            .ok_or_else(|| format!("{name} is gone"))?;
+        let callback = move |_: u64, bytes: &[u8], _: &mut ()| message(bytes);
+        input
+            .connect(&found, "synth input", callback, ())
+            .map(|port| Connection {
+                _port: Box::new(port),
+            })
+            .map_err(|e| e.to_string())
+    }
+}
+
+/// Every port the machine's MIDI lists, by name.
 pub(crate) fn names() -> Result<Vec<String>, String> {
-    let input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
-    Ok(input
-        .ports()
-        .iter()
-        .map(|port| input.port_name(port).unwrap_or_default())
-        .collect())
+    Midir.names()
 }
 
 /// The device each of the port `names` belongs to, once each, in port
@@ -277,34 +302,36 @@ pub(crate) fn pass_through(name: &str) -> bool {
 
 /// An open port; closed on drop.
 pub(crate) struct Connection {
-    _port: midir::MidiInputConnection<()>,
+    _port: Box<dyn std::any::Any + Send>,
 }
 
-/// Open `port`, handing `sink` each event its routes make on the
-/// instrument `pick` holds, and when its message arrived.
-pub(crate) fn open<F>(port: Port, pick: Arc<AtomicUsize>, mut sink: F) -> Result<Connection, String>
+/// Open `port` on the machine's MIDI, handing `sink` each event its
+/// routes make on the instrument `pick` holds, and when its message
+/// arrived.
+pub(crate) fn open<F>(port: Port, pick: Arc<AtomicUsize>, sink: F) -> Result<Connection, String>
 where
     F: FnMut(Event, Instant) + Send + 'static,
 {
-    // a connection takes its MidiInput, so each port gets its own
-    let mut input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
-    // some gear sends it every 300 ms; it plays nothing
-    input.ignore(midir::Ignore::ActiveSense);
-    let found = input
-        .ports()
-        .into_iter()
-        .find(|found| input.port_name(found).is_ok_and(|name| name == port.name))
-        .ok_or_else(|| format!("{} is gone", port.name))?;
+    open_on(&Midir, port, pick, sink)
+}
+
+/// [`open`] on `system`.
+pub(crate) fn open_on<F>(
+    system: &impl System,
+    port: Port,
+    pick: Arc<AtomicUsize>,
+    mut sink: F,
+) -> Result<Connection, String>
+where
+    F: FnMut(Event, Instant) + Send + 'static,
+{
     let routes = port.routes;
-    let callback = move |_: u64, message: &[u8], _: &mut ()| {
+    let message = move |message: &[u8]| {
         let read = Instant::now();
         let instrument = pick.load(Ordering::Relaxed);
         routes.events(message, instrument, |event| sink(event, read));
     };
-    input
-        .connect(&found, "synth input", callback, ())
-        .map(|port| Connection { _port: port })
-        .map_err(|e| e.to_string())
+    system.connect(&port.name, Box::new(message))
 }
 
 #[cfg(test)]

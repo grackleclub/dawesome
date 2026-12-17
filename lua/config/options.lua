@@ -1,10 +1,26 @@
 -- Every settings.lua option, in the order `synth edit settings` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
--- its path: `tui.source` is synth.ConfigTuiSource.
+-- its path: `tui.source` is synth.ConfigTuiSource. A setting with
+-- `code = true` holds its default as Lua source, for a function.
 return {
-	{ "version", "0.31.0", "string", "the release that last changed this file" },
-	{ "buffer_frames", 0, "integer", "audio callback frames (0: system default)" },
+	{ "version", "0.36.0", "string", "the release that last changed this file" },
+	{
+		"buffer",
+		{
+			{ "size", 0, "integer", "frames per callback, for output and input (0: system default)" },
+			{ "fixed", false, "boolean", "true: never change size, even when failing; false: auto size-up" },
+			{ "max", 1024, "integer", "frames, the largest size fallback may step to" },
+			{
+				"fallback",
+				"function(n) return 2 * n end",
+				"fun(n: integer): integer",
+				"the size to try after two failures at n",
+				code = true,
+			},
+		},
+		comment = "audio callback size",
+	},
 	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
 	{
 		"instruments_warn",
@@ -41,6 +57,21 @@ return {
 			},
 		},
 		comment = "inputs",
+	},
+	{
+		"watchdog",
+		{
+			{ "threshold_ms", 200, "number", "silence in ms that counts as a stall" },
+			{ "threshold_buffers", 8, "integer", "the same counted in buffers" },
+			{
+				"strict",
+				false,
+				"boolean",
+				"true: a stall at the lesser of the two; false: at the greater",
+			},
+			{ "retry_ms", 500, "number", "ms between reopen attempts" },
+		},
+		comment = "reopens a stream whose callback stops without an error",
 	},
 	{
 		"tui",

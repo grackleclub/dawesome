@@ -11,7 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
+    Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
+    WatchdogConfig,
 };
 
 /// synth's folder under each base directory.
@@ -128,32 +129,45 @@ pub fn template() -> Result<String, Error> {
 }
 
 /// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, carried through every rename since its
-/// `version`, and the template's `version`. Fails rather than return a
-/// file that would load differently from the renamed values.
-pub fn rebuild(source: &str, name: &str) -> Result<String, Error> {
+/// in place of the default, and the template's `version`. Options this
+/// version no longer has are dropped, and named in `dropped` whether or
+/// not the rebuild then fails. It fails rather than return a file that
+/// would load differently.
+pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
-    let since = since(&user, name)?;
-    migrated(&lua, &user, since.as_ref())?;
-    let mut set = write::values(&lua, &user, name)?;
-    set.remove(field::VERSION);
-    let rebuilt = write::write(&lua, set, name)?;
-    let loaded = resolve(Some((&rebuilt, name)))?;
-    if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-        return Err(ErrorKind::ConfigRebuild {
-            name: name.to_string(),
+    since(&user, name)?;
+    let mut dropped = Vec::new();
+    write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
+    dropped.sort();
+    let text = (|| {
+        check(&user)?;
+        let mut set = write::values(&lua, &user, name)?;
+        set.remove(field::VERSION);
+        let rebuilt = write::write(&lua, set, name)?;
+        let loaded = resolve(Some((&rebuilt, name)))?;
+        if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
+            return Err(ErrorKind::ConfigRebuild {
+                name: name.to_string(),
+            }
+            .into());
         }
-        .into());
-    }
-    Ok(rebuilt)
+        Ok(rebuilt)
+    })();
+    Ok(Rebuilt { text, dropped })
+}
+
+/// A user's file rebuilt from the template.
+#[derive(Debug)]
+pub struct Rebuilt {
+    /// the file, or why it could not be rebuilt
+    pub text: Result<String, Error>,
+    /// options this version no longer has, by path, sorted
+    pub dropped: Vec<String>,
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
 /// A missing file, or no folder to look in, is the defaults alone.
-/// A file older than the built-in `version` is carried through the
-/// changes since in memory first, so it loads until `synth edit settings`
-/// rebuilds it.
 pub fn config() -> Result<Config, Error> {
     config_in(&Dirs::current())
 }
@@ -289,7 +303,7 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
     };
     let over = run(&lua, source, name)?;
     let since = since(&over, name)?;
-    let loaded = migrated(&lua, &over, since.as_ref()).and_then(|()| overlaid(&lua, &over));
+    let loaded = check(&over).and_then(|()| overlaid(&lua, &over));
     match loaded {
         Err(error) if older(&lua, since.as_ref())? => Err(ErrorKind::ConfigOutdated {
             name: name.to_string(),
@@ -298,17 +312,6 @@ fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
         .into()),
         loaded => loaded,
     }
-}
-
-/// Carries a user's run file through the changes since `since`, then
-/// checks it, so an older file loads as its rebuild would.
-fn migrated(
-    lua: &mlua::Lua,
-    table: &mlua::Table,
-    since: Option<&semver::Version>,
-) -> Result<(), Error> {
-    migrate::apply(lua, &migrate::list(lua)?, table, since)?;
-    check(table)
 }
 
 /// The defaults with `over`, a checked user table, laid over them.
@@ -368,9 +371,9 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
     }
 }
 
-/// Runs a config file for the table it returns, unchecked: an older file
-/// is checked once migrated. Every field is optional, so a user's file is
-/// checked on its own terms and names its own mistakes.
+/// Runs a config file for the table it returns, unchecked. Every field is
+/// optional, so a user's file is checked on its own terms and names its
+/// own mistakes.
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
@@ -394,6 +397,12 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
             super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
         }
+    }
+    if let Some(buffer) = table.get::<Option<mlua::Table>>(field::BUFFER)? {
+        super::schema::CONFIG_BUFFER.check(&buffer, None)?;
+    }
+    if let Some(watchdog) = table.get::<Option<mlua::Table>>(field::WATCHDOG)? {
+        super::schema::CONFIG_WATCHDOG.check(&watchdog, None)?;
     }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
@@ -533,6 +542,43 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
+/// Where `fallback` steps from each size up to `max`, by size: 0 past
+/// `max`. Every size, since the platform's size, from which `size = 0`
+/// steps, is only known once a stream opens; called here, once, so no Lua
+/// runs while playing.
+fn steps(max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
+    let mut steps = vec![0; max as usize + 1];
+    for at in 1..=max {
+        let next = match fallback.call::<mlua::Value>(at) {
+            Ok(next) => next,
+            Err(source) => {
+                return Err(ErrorKind::BufferFallbackRun {
+                    at,
+                    source: super::error::trimmed(source),
+                }
+                .into())
+            }
+        };
+        let number = match next {
+            mlua::Value::Integer(n) => n as f64,
+            mlua::Value::Number(n) => n,
+            ref other => {
+                let got = super::schema::shown(other);
+                return Err(ErrorKind::BufferFallback { at, got }.into());
+            }
+        };
+        if number > f64::from(max) {
+            continue;
+        }
+        if number.fract() != 0.0 || number <= f64::from(at) {
+            let got = number.to_string();
+            return Err(ErrorKind::BufferFallback { at, got }.into());
+        }
+        steps[at as usize] = number as u32;
+    }
+    Ok(steps)
+}
+
 /// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
@@ -545,6 +591,13 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let fps: mlua::Table = tui.get(field::METER_FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
     let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
+    let watchdog: mlua::Table = table.get(field::WATCHDOG)?;
+    let buffer: mlua::Table = table.get(field::BUFFER)?;
+    let frames: u32 = buffer.get(field::SIZE)?;
+    let max: u32 = buffer.get(field::MAX)?;
+    if frames > max {
+        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+    }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
@@ -558,10 +611,13 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     };
     let (fps_danger, fps_warn) = ordered(&fps, FPS, field::DANGER, field::WARN)?;
     Ok(Config {
-        // 0 asks for nothing, the same as leaving it out
-        buffer_frames: table
-            .get::<Option<u32>>(field::BUFFER_FRAMES)?
-            .filter(|&frames| frames > 0),
+        buffer: BufferConfig {
+            // 0 asks for nothing, the same as leaving it out
+            size: Some(frames).filter(|&frames| frames > 0),
+            fixed: buffer.get(field::FIXED)?,
+            max,
+            steps: steps(max, &buffer.get(field::FALLBACK)?)?,
+        },
         queue: table.get(field::QUEUE)?,
         instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
         // the folder the file was read from, filled in by `config_in`
@@ -576,6 +632,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             audio: InputAudioConfig {
                 channel: input_audio.get(field::CHANNEL)?,
             },
+        },
+        watchdog: WatchdogConfig {
+            threshold: within(&watchdog, field::THRESHOLD_MS)?,
+            threshold_buffers: watchdog.get(field::THRESHOLD_BUFFERS)?,
+            strict: watchdog.get(field::STRICT)?,
+            retry: within(&watchdog, field::RETRY_MS)?,
         },
         tui: TuiConfig {
             poll: ms(field::POLL)?,
@@ -618,7 +680,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod luarc;
-mod migrate;
 #[cfg(test)]
 mod tests;
 mod write;

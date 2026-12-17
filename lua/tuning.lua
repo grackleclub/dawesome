@@ -3,6 +3,8 @@
 -- scene's own just intonation, cents table, or non-octave scale.
 ---@alias synth.Tuning fun(note: integer): number
 
+local fail = ...
+
 ---@class synth.tuning
 local tuning = {}
 
@@ -24,7 +26,7 @@ function tuning.equal(opts)
 	opts = opts or {}
 	for key in pairs(opts) do
 		if defaults[key] == nil then
-			error("tuning.equal: unknown field '" .. tostring(key) .. "'", 2)
+			fail("tuning_unknown_field", { field = tostring(key) })
 		end
 	end
 	local hz = opts.reference_hz or defaults.reference_hz

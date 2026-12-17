@@ -1,4 +1,4 @@
--- expect: :3: call it on an input with a colon: keys:connect(lead)
+-- expect: 3 ErrorKind::Fault { fault: ConnectWithDot, traceback: [] }
 local keys = synth.input.keyboard({})
 keys.connect(synth.instrument({}))
 return synth.scene({ input = { keys } })

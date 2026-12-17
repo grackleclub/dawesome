@@ -1,5 +1,4 @@
--- expect: {file}:7: note.note is 200; must be 0 to 127
--- expect-variant: ErrorKind::OutOfRange { value: 200.0, .. }
+-- expect: 6 ErrorKind::OutOfRange { value: 200.0, bound: "0 to 127" }
 local a = synth.instrument({})
 return synth.scene({
 	play = {

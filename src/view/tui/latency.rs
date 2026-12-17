@@ -1,0 +1,163 @@
+use super::*;
+
+/// One latency row: a stage, its spread, and its budget.
+pub(super) struct Stage {
+    pub(super) name: &'static str,
+    pub(super) spread: Option<Spread<Duration>>,
+    pub(super) budget: Budget,
+}
+
+/// The stages in signal order, then their per-key total.
+pub(super) fn stages(latency: &Latency, config: &TuiConfig) -> Vec<Stage> {
+    let stage = |name, window: &Window<Duration>, budget| Stage {
+        name,
+        spread: window.spread(),
+        budget,
+    };
+    vec![
+        stage("input", &latency.input, config.input_budget),
+        stage("midi", &latency.midi, config.midi_budget),
+        stage("render", &latency.render, config.render_budget),
+        stage("output", &latency.output, config.output_budget),
+        stage("total", &latency.total, config.total_budget),
+    ]
+}
+
+/// A number column's header, and the value it shows.
+pub(super) type Column = (&'static str, fn(&Spread<Duration>) -> Duration);
+
+/// Which number columns a latency row shows, and whether it has a bar,
+/// for the width it has.
+pub(super) fn latency_columns(width: u16) -> (&'static [Column], bool) {
+    const ALL: [Column; 3] = [("p50", |s| s.p50), ("p99", |s| s.p99), ("max", |s| s.max)];
+    const P99: [Column; 1] = [("p99", |s| s.p99)];
+    match width {
+        width if width >= LATENCY_FULL => (&ALL, true),
+        width if width >= LATENCY_BAR => (&P99, true),
+        _ => (&ALL, false),
+    }
+}
+
+/// The header, then one row per stage: label, numbers in ms, and a bar on
+/// one log scale shared by every row, so bars compare across rows.
+pub(super) fn latency_rows(frame: &mut Frame, area: Rect, stages: &[Stage], scale: Scale) {
+    let dim = Style::new().fg(Color::DarkGray);
+    let (columns, has_bar) = latency_columns(area.width);
+    let mut widths = vec![Constraint::Length(STAGE_WIDTH)];
+    widths.extend(columns.iter().map(|_| Constraint::Length(NUMBER_WIDTH)));
+    widths.push(Constraint::Min(0));
+    let split = |row: Rect| Layout::horizontal(widths.clone()).spacing(1).split(row);
+    let right = |text: String| Line::from(text).right_aligned();
+
+    let mut rows = area.rows();
+    let Some(header) = rows.next() else {
+        return;
+    };
+    let cells = split(header);
+    frame.render_widget(Line::from("latency").style(dim), cells[0]);
+    for ((name, _), &cell) in columns.iter().zip(&cells[1..]) {
+        frame.render_widget(right((*name).to_string()).style(dim), cell);
+    }
+    if has_bar {
+        axis(frame.buffer_mut(), cells[cells.len() - 1], dim, scale);
+    }
+
+    for (stage, row) in stages.iter().zip(rows) {
+        let cells = split(row);
+        frame.render_widget(Line::from(stage.name).style(dim), cells[0]);
+        for ((_, pick), &cell) in columns.iter().zip(&cells[1..]) {
+            let text = match &stage.spread {
+                Some(spread) => format!("{:.2}", ms(pick(spread))),
+                None => "—".to_string(),
+            };
+            frame.render_widget(right(text), cell);
+        }
+        if has_bar {
+            range(frame, cells[cells.len() - 1], stage, scale);
+        }
+    }
+}
+
+pub(super) fn ms(at: Duration) -> f32 {
+    at.as_secs_f32() * 1e3
+}
+
+/// The latency bars' shared log scale, from `settings.lua`.
+#[derive(Clone, Copy)]
+pub(super) struct Scale {
+    pub(super) floor_ms: f32,
+    pub(super) ceil_ms: f32,
+}
+
+impl Scale {
+    pub(super) fn at(self, ms: f32) -> f32 {
+        meter::ms_scale(ms, self.floor_ms, self.ceil_ms)
+    }
+
+    pub(super) fn decades(self) -> Vec<f32> {
+        meter::decades(self.floor_ms, self.ceil_ms)
+    }
+}
+
+/// The cell `scaled` falls in across `width`.
+pub(super) fn cell_at(scaled: f32, width: u16) -> u16 {
+    ((scaled * f32::from(width)) as u16).min(width.saturating_sub(1))
+}
+
+/// Decade labels across the bar column, each left out where it would run
+/// into the one before or off the end.
+pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Style, scale: Scale) {
+    let mut free = area.left();
+    let decades = scale.decades();
+    for (n, &decade) in decades.iter().enumerate() {
+        let mut label = meter::decade_label(decade);
+        if n + 1 == decades.len() {
+            label.push_str("ms");
+        }
+        let width = label.chars().count() as u16;
+        let x = (area.left() + cell_at(scale.at(decade), area.width))
+            .min(area.right().saturating_sub(width));
+        if x >= free && x + width <= area.right() {
+            buffer.set_string(x, area.top(), &label, style);
+            free = x + width + 1;
+        }
+    }
+}
+
+/// p50 as the fill, coloured by the stage's budget; then decade ticks on the
+/// empty track, a heavy p99 tick, and a light max marker, written over it
+/// the way `shadow` writes, with max winning where they share a cell.
+pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale) {
+    let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
+    let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));
+    frame.render_widget(bar(String::new(), p50, warn, danger), area);
+
+    let buffer = frame.buffer_mut();
+    let y = area.top();
+    let filled = p50 * f32::from(area.width);
+    let inner = scale
+        .decades()
+        .into_iter()
+        .filter(|&decade| decade > scale.floor_ms && decade < scale.ceil_ms);
+    for decade in inner {
+        let at = cell_at(scale.at(decade), area.width);
+        if f32::from(at) < filled {
+            continue;
+        }
+        if let Some(cell) = buffer.cell_mut((area.left() + at, y)) {
+            cell.set_symbol("·");
+        }
+    }
+
+    let Some(spread) = stage.spread else {
+        return;
+    };
+    let p99 = scale.at(ms(spread.p99));
+    let marks = [("┃", health(p99, warn, danger)), ("│", Color::Gray)];
+    for ((symbol, colour), at) in marks.into_iter().zip([p99, scale.at(ms(spread.max))]) {
+        let x = area.left() + cell_at(at, area.width);
+        if let Some(cell) = buffer.cell_mut((x, y)) {
+            cell.set_symbol(symbol).set_fg(colour);
+        }
+    }
+}

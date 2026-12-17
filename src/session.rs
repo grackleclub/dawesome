@@ -310,7 +310,7 @@ pub(crate) struct Ring {
     /// each instrument's label, by index
     labels: Arc<[String]>,
     /// the input whose events these are
-    from: String,
+    from: input::Source,
 }
 
 impl Ring {
@@ -394,7 +394,7 @@ impl Input {
             Cmd::Pick(index) => {
                 self.pick.store(index, Ordering::Relaxed);
                 let label = self.ring.labels.get(index).map_or("", String::as_str);
-                tracing::info!("instrument {label}");
+                input::events::picked(label);
             }
         }
     }
@@ -415,7 +415,7 @@ impl Input {
                 stats: Arc::new(Stats::default()),
                 faults: Faults::new(1).ring(),
                 labels: Arc::from([]),
-                from: String::new(),
+                from: input::Source::Keyboard,
             },
             pick,
         )
@@ -469,22 +469,23 @@ pub struct Session {
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
     /// Kept only so the stream plays until the session drops.
-    _stream: audio::Stream,
-    /// The same, for the input.audio stream when there is one.
-    _input_audio: Option<audio::Stream>,
+    _stream: audio::Running,
 }
 
 impl Session {
     /// Open the device, load the scene at `path` (or the default without
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
-        let output = output::audio::open(config.buffer_frames)?;
+        let output = output::audio::open(config.buffer.size)?;
+        let started = std::time::Instant::now();
         let scene = script::live(
             path,
             output.sample_rate,
             config.custom.as_deref(),
             config.instruments_warn,
         )?;
+        let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
+        script::log::loaded(shown, started.elapsed());
         let picked = preselected(&scene);
         let pick = Arc::new(AtomicUsize::new(picked));
 
@@ -544,26 +545,27 @@ impl Session {
             audio::timing(rings, config.queue, config.tui.latency_records);
         let stats = Arc::new(Stats::default());
         let mut faults = Faults::new(config.tui.faults);
+        // the input's tee is made here, and its stream opened beside the
+        // output's, on the output thread
+        let mut input_tee = None;
+        let input = output.input.as_ref().and_then(|device| {
+            let rate = device.sample_rate as f32;
+            let (tx, tee) = audio::tee(tee_frames(rate), device.channels);
+            input_tee = Some((rate, tee));
+            input::audio::prepare(&output, tx, meter, Arc::clone(&stats), &mut faults)
+        });
         let stream = output::audio::stream(
             &output,
             player,
             Arc::clone(&stats),
             Some(recorder),
             &mut faults,
+            input,
+            config.watchdog,
+            config.buffer.clone(),
         )?;
-
-        let mut input_audio = None;
-        let heard = match &output.input {
-            Some(device) => {
-                let rate = device.sample_rate as f32;
-                let (tx, tee) = audio::tee(tee_frames(rate), device.channels);
-                input_audio =
-                    input::audio::stream(&output, tx, meter, Arc::clone(&stats), &mut faults);
-                match input_audio {
-                    Some(_) => Stream::new(StreamName::InputAudio.name(), rate, tee),
-                    None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
-                }
-            }
+        let heard = match input_tee.filter(|_| stream.input) {
+            Some((rate, tee)) => Stream::new(StreamName::InputAudio.name(), rate, tee),
             None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
         };
         let streams = vec![
@@ -573,8 +575,8 @@ impl Session {
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
-        let froms = std::iter::once("keyboard".to_string())
-            .chain(plan.ports.iter().map(input::midi::Port::from));
+        let froms = std::iter::once(input::Source::Keyboard)
+            .chain(plan.ports.iter().map(input::midi::Port::source));
         let mut rings: Vec<Ring> = txs
             .into_iter()
             .zip(stamps)
@@ -596,14 +598,14 @@ impl Session {
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(
                 input::midi::open(port, Arc::clone(&pick), sink).map(|connection| {
-                    tracing::info!(port = name, "input.midi");
+                    input::events::port_opened(&name);
                     connections.push(connection);
                 }),
             );
         }
         let midi = plan.statuses(&opened);
         let count = labels.len();
-        midi.iter().for_each(input::midi::Status::log);
+        midi.iter().for_each(input::events::status);
 
         Ok(Self {
             input: Input::new(
@@ -635,7 +637,6 @@ impl Session {
             instruments: labels,
             _midi: connections,
             _stream: stream,
-            _input_audio: input_audio,
         })
     }
 
@@ -691,12 +692,12 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                tracing::info!(file, "device file written");
+                script::home::events::device_written(file);
             }
             wrote
         }
         Err(error) => {
-            tracing::warn!(error = format!("{error:#}"), "no device file written");
+            script::home::events::device_not_written(&format!("{error:#}"));
             Vec::new()
         }
     }

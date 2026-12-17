@@ -7,8 +7,7 @@ use std::time::Duration;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Config {
-    /// Frames per device callback. `None` leaves it to the platform.
-    pub buffer_frames: Option<u32>,
+    pub buffer: BufferConfig,
     /// Events the input side can queue before the audio thread reads them.
     pub queue: usize,
     /// The home folder, where `require` looks after the scene's own
@@ -24,6 +23,7 @@ pub struct Config {
     /// A scene playing more instruments than this gets a warning.
     pub instruments_warn: usize,
     pub input: InputConfig,
+    pub watchdog: WatchdogConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
 }
@@ -42,6 +42,50 @@ pub struct InputAudioConfig {
     /// Which device input channel the input.audio meter shows (1-indexed,
     /// 0: loudest).
     pub channel: usize,
+}
+
+/// The callback size: `buffer` in `settings.lua`.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct BufferConfig {
+    /// Frames per callback to start at, for output and input. `None`
+    /// starts at the platform's.
+    pub size: Option<u32>,
+    /// Never fall back to a larger size, even when failing.
+    pub fixed: bool,
+    pub max: u32,
+    /// The size `fallback` steps to from each size, by size; 0 past `max`.
+    pub steps: Vec<u32>,
+}
+
+impl BufferConfig {
+    /// The size `fallback` steps to from `frames`, if not past `max`.
+    pub fn next(&self, frames: u32) -> Option<u32> {
+        self.steps
+            .get(frames as usize)
+            .copied()
+            .filter(|&next| next > 0)
+    }
+
+    /// `from`, then each size it steps through, up to `max`.
+    pub fn ladder(&self, from: u32) -> Vec<u32> {
+        std::iter::successors(Some(from), |&at| self.next(at)).collect()
+    }
+}
+
+/// Reopening a stream whose callback stops without an error: `watchdog`
+/// in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct WatchdogConfig {
+    /// Silence that counts as a stall.
+    pub threshold: Duration,
+    /// The same, counted in buffers of the last callback's size.
+    pub threshold_buffers: u32,
+    /// true: a stall at the lesser of the two thresholds; false: the greater.
+    pub strict: bool,
+    /// The wait between reopen attempts.
+    pub retry: Duration,
 }
 
 /// Configure `log.jsonl` records and retention.

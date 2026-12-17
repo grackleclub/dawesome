@@ -2,9 +2,11 @@
 
 | file | purpose |
 | --- | --- |
-| [`render.rs`](./render.rs) | `Player`: what the callback runs; never allocates, locks, or blocks |
+| [`render.rs`](./render.rs) | `Player`: what the callback runs; never allocates or blocks, and only try_locks for recovery |
 | [`device.rs`](./device.rs) | what [`output.audio`](../output/audio.rs) and [`input.audio`](../input/audio.rs) share: opening the device, the counters, formats, and `Error` |
 | [`timing.rs`](./timing.rs) | stamps beside live events, paired in the callback into stage timing records for the UI |
+| [`watchdog.rs`](./watchdog.rs) | reopens output.audio or input.audio when its callback stops without an error; two failures at a size step both up |
+| [`events.rs`](./events.rs) | what `output.audio` and `input.audio` log |
 | [`fx`](./fx) | per-sample processors, `core` only |
 
 ```mermaid
@@ -49,3 +51,4 @@ sequenceDiagram
 | overdub | | recording onto a clip as it loops, layered over what it holds |
 | feedback | | a graph connection from a node back to itself |
 | clipped | count | samples beyond full scale, each written clamped to it; `Snapshot`, the TUI, and `play`'s stats line |
+| stall | count | output.audio's or input.audio's callback went uncalled with no error, so the stream reopened; `Snapshot`, the TUI, and `play`'s stats line |

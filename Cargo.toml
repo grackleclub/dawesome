@@ -1,6 +1,6 @@
 [package]
 name = "synth"
-version = "0.34.0"
+version = "0.36.0"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
 rust-version = "1.88"
@@ -81,6 +81,7 @@ print_stderr = "warn"
 [dev-dependencies]
 allocation-counter = "0.8.1"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+tempfile = "3.27.0"
 
 # Valgrind runs on Linux, so benches/instructions.rs counts there only; must
 # match the gungraun-runner version in mise.toml

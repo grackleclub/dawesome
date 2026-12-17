@@ -1,4 +1,4 @@
--- expect: envelope.attack_curve returned NaN at t = 0; must be a number from 0 to 1
+-- expect: 2 ErrorKind::CurveNotFinite { field: "attack_curve", value: NaN, t: 0.0 }
 local a = synth.instrument({
 	envelope = synth.envelope({
 		attack_curve = function(t)

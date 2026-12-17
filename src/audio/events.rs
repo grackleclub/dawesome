@@ -1,0 +1,194 @@
+//! What `output.audio` and `input.audio` log. Each function is one event:
+//! the target is the stream, the message names the event, and every
+//! value is a field.
+
+use std::io;
+use std::time::Duration;
+
+use tracing::{debug, error, info, warn};
+
+use super::fault::{ms, us_ms, Fault};
+use super::sample_type::SampleType;
+use crate::spec::StreamName;
+
+/// `$level!` at `$stream`'s target; a callsite's target is fixed, so each
+/// stream has its own.
+macro_rules! at_stream {
+    ($level:ident, $stream:expr, $($rest:tt)+) => {
+        match $stream {
+            StreamName::OutputAudio => $level!(target: "output.audio", $($rest)+),
+            StreamName::InputAudio => $level!(target: "input.audio", $($rest)+),
+        }
+    };
+}
+
+/// The stream's settings, before it is built; `buffer` frames asked
+/// for, 0 for the platform's.
+pub(crate) fn negotiated(
+    stream: StreamName,
+    device: &str,
+    sample_rate: u32,
+    channels: usize,
+    sample_type: SampleType,
+    buffer: u32,
+) {
+    at_stream!(
+        info,
+        stream,
+        device,
+        sample_rate,
+        channels,
+        ?sample_type,
+        buffer,
+        "negotiated"
+    );
+}
+
+pub(crate) fn no_input(device: &str, error: &str) {
+    debug!(target: "input.audio", device, error, "none");
+}
+
+pub(crate) fn unreadable(device: &str, sample_type: SampleType, channels: u16) {
+    debug!(target: "input.audio", device, ?sample_type, channels, "unreadable");
+}
+
+/// The output plays without the input.
+pub(crate) fn input_failed(device: &str, error: &str) {
+    debug!(target: "input.audio", device, error, "start failed");
+}
+
+pub(crate) fn measured(device: &str, wanted: u32, got: u32) {
+    info!(target: "output.audio", device, wanted, got, "buffer measured");
+}
+
+pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Duration) {
+    at_stream!(
+        error,
+        stream,
+        device,
+        buffer,
+        silent_ms = ms(silent),
+        "stalled"
+    );
+}
+
+pub(crate) fn ignored(device: &str, wanted: u32, got: u32) {
+    warn!(
+        target: "output.audio",
+        device,
+        wanted,
+        got,
+        "buffer size ignored by the device; not stepping"
+    );
+}
+
+pub(crate) fn fell_back(device: &str, attempt: u32, current: u32, next: u32) {
+    error!(
+        target: "output.audio",
+        device,
+        attempt,
+        buffer_current = current,
+        buffer_next = next,
+        "trying larger buffer"
+    );
+}
+
+pub(crate) fn reopening(stream: StreamName, device: &str) {
+    at_stream!(debug, stream, device, "reopening");
+}
+
+pub(crate) fn reopened(stream: StreamName, device: &str, buffer: u32, silent: Duration) {
+    at_stream!(
+        info,
+        stream,
+        device,
+        buffer,
+        silent_ms = ms(silent),
+        "reopened"
+    );
+}
+
+pub(crate) fn reopen_failed(stream: StreamName, device: &str, error: &str, retry: Duration) {
+    at_stream!(
+        error,
+        stream,
+        device,
+        error,
+        retry_ms = ms(retry),
+        "reopen failed"
+    );
+}
+
+/// What a finished `play` counted on `device`; stderr shows the same.
+pub fn played(device: &str, snap: &super::Snapshot) {
+    info!(
+        target: "output.audio",
+        device,
+        frames = snap.frames,
+        clipped = snap.clipped,
+        non_finite = snap.non_finite,
+        overruns = snap.overruns,
+        input_overruns = snap.input_overruns,
+        errors = snap.errors,
+        stalls = snap.stalls,
+        dropped = snap.dropped,
+        peak = snap.peak,
+        budget_ms = f64::from(snap.budget_us) / 1000.0,
+        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
+        buffer = snap.buffer_frames,
+        output_ms = f64::from(snap.output_us) / 1000.0,
+        load = snap.load,
+        "played"
+    );
+}
+
+/// Every fault logs, unthrottled. An error is something heard, or our own
+/// callback over its budget: an underrun, an overrun, a lost event, or
+/// lost input that may feed the output.
+pub(crate) fn fault(fault: Fault, device: &str) {
+    match fault {
+        Fault::Underrun {
+            stream,
+            buffer,
+            streak,
+            last_callback_us,
+        } => at_stream!(
+            error,
+            stream,
+            device,
+            buffer,
+            streak,
+            last_callback_ms = us_ms(last_callback_us),
+            "underrun"
+        ),
+        Fault::Overrun {
+            stream,
+            used_us,
+            budget_us,
+        } => at_stream!(
+            error,
+            stream,
+            device,
+            actual_ms = us_ms(used_us),
+            budget_ms = us_ms(budget_us),
+            "overrun"
+        ),
+        Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
+        Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
+        Fault::Dropped => error!(target: "input", queue = "live events", "dropped"),
+        Fault::InputAudioTeeDropped { frames } => {
+            error!(target: "input.audio", device, frames, "tee dropped");
+        }
+        Fault::OutputAudioTeeDropped { frames } => {
+            warn!(target: "output.audio", device, frames, "tee dropped");
+        }
+        Fault::TimingDropped { records } => {
+            warn!(target: "output.audio", device, records, "timing dropped");
+        }
+        Fault::InputKeyboard(kind) => warn!(
+            target: "input.keyboard",
+            error = %io::Error::from(kind),
+            "read failed"
+        ),
+    }
+}

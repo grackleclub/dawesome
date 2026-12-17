@@ -6,12 +6,14 @@ use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tracing::{debug, info};
+use std::time::Instant;
 
-use crate::audio::device::{buffer_size, readable, stream_error};
+use crate::audio::device::{buffer_size, frames, readable, stream_error, Slot};
+use crate::audio::events;
 use crate::audio::render::push;
-use crate::audio::{Fault, Faults, Reporter, Stats};
+use crate::audio::{Error, Fault, Faults, Reporter, Stats};
 use crate::output;
+use crate::spec::StreamName;
 
 /// The input side of the output's device.
 pub struct Device {
@@ -33,23 +35,34 @@ pub enum Channel {
 /// `device`'s default input, if it has one in a format synth reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
-pub(crate) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Device> {
+pub(crate) fn negotiate(
+    device: &cpal::Device,
+    name: &str,
+    buffer_frames: Option<u32>,
+) -> Option<Device> {
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            debug!(%error, "no input.audio");
+            events::no_input(name, &error.to_string());
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        debug!(?format, channels = config.channels(), "input.audio unread");
+        events::unreadable(name, format.into(), config.channels());
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(sample_rate, channels, ?format, ?buffer, "input.audio");
+    events::negotiated(
+        StreamName::InputAudio,
+        name,
+        sample_rate,
+        channels,
+        format.into(),
+        frames(buffer),
+    );
     Some(Device {
         config,
         buffer,
@@ -58,33 +71,131 @@ pub(crate) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Op
     })
 }
 
-/// Build and start the input.audio stream on `output`'s device, pushing
-/// every frame to `tee` and the peak of `channel` to `stats`. `None` when
-/// the device has no input, or when its stream cannot start, which is
-/// counted and pushed as a fault: the output plays on either way.
-pub fn stream(
+/// The input.audio stream on `output`'s device, ready for the output
+/// thread to start: it pushes every frame to `tee` and the peak of
+/// `channel` to `stats`. `None` when the device has no input.
+pub(crate) fn prepare(
     output: &output::audio::Device,
     tee: rtrb::Producer<f32>,
     channel: Channel,
     stats: Arc<Stats>,
     faults: &mut Faults,
-) -> Option<cpal::Stream> {
+) -> Option<Input> {
     let input = output.input.as_ref()?;
-    // one ring each, as for the output
-    let rings = (faults.ring(), faults.ring());
-    let device = &output.device;
-    let shared = Arc::clone(&stats);
-    let built = match input.config.sample_format() {
-        SampleFormat::I16 => build::<i16>(device, input, tee, channel, shared, rings),
-        SampleFormat::I32 => build::<i32>(device, input, tee, channel, shared, rings),
-        _ => build::<f32>(device, input, tee, channel, shared, rings),
-    };
-    match built {
-        Ok(stream) => Some(stream),
-        Err(error) => {
-            debug!(%error, "input.audio stream");
-            stream_error(&stats, &mut faults.ring(), &error, Fault::InputAudio);
-            None
+    Some(Input {
+        device: output.device.clone(),
+        config: cpal::StreamConfig {
+            buffer_size: input.buffer,
+            ..input.config.config()
+        },
+        format: input.config.sample_format(),
+        range: *input.config.buffer_size(),
+        channels: input.channels,
+        sample_rate: input.sample_rate,
+        channel,
+        stats,
+        stream: None,
+        // one ring each, as for the output
+        parts: Slot::new(Parts {
+            tee,
+            faults: faults.ring(),
+            errors: faults.ring(),
+        }),
+    })
+}
+
+/// `frames`, brought within `range`.
+fn within(frames: u32, range: &cpal::SupportedBufferSize) -> u32 {
+    match *range {
+        cpal::SupportedBufferSize::Range { min, max } => frames.clamp(min, max),
+        cpal::SupportedBufferSize::Unknown => frames,
+    }
+}
+
+/// What the input callbacks own.
+struct Parts {
+    tee: rtrb::Producer<f32>,
+    faults: Reporter,
+    /// the error callback's
+    errors: Reporter,
+}
+
+/// The input.audio stream, which the output thread starts, watches, and
+/// reopens with the output.
+pub struct Input {
+    device: cpal::Device,
+    config: cpal::StreamConfig,
+    format: SampleFormat,
+    /// the sizes the device takes
+    range: cpal::SupportedBufferSize,
+    channels: usize,
+    sample_rate: u32,
+    channel: Channel,
+    stats: Arc<Stats>,
+    stream: Option<cpal::Stream>,
+    /// shared with the callbacks, as the output's are
+    parts: Slot<Parts>,
+}
+
+impl Input {
+    /// Build and start the stream, with the parts taken back from the last.
+    pub(crate) fn start(&mut self) -> Result<(), Error> {
+        let parts = self.parts.take().ok_or(Error::Held)?;
+        // a new slot, so the old callbacks find theirs empty if they wake
+        self.parts = Slot::new(parts);
+        let parts = self.parts.clone();
+        let stats = Arc::clone(&self.stats);
+        let built = match self.format {
+            SampleFormat::I16 => build::<i16>(self, parts, stats),
+            SampleFormat::I32 => build::<i32>(self, parts, stats),
+            _ => build::<f32>(self, parts, stats),
+        };
+        self.stream = Some(built.map_err(|source| Error::Input { source })?);
+        Ok(())
+    }
+
+    /// Count `error` from a start that failed, and push it as a fault.
+    pub(crate) fn failed(&self, error: &cpal::Error) {
+        let mut held = self.parts.0.try_lock();
+        match held.as_mut().ok().and_then(|held| held.as_mut()) {
+            Some(parts) => stream_error(
+                &self.stats,
+                &mut parts.errors,
+                error,
+                StreamName::InputAudio,
+            ),
+            None => {
+                self.stats.errors.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub(crate) fn take(&mut self) -> Option<cpal::Stream> {
+        self.stream.take()
+    }
+
+    /// Ask for `frames` from the next start on, or the platform's size when
+    /// the device takes no such size.
+    /// Ask for `frames` from the next start on, within the sizes the
+    /// device takes, so a step never leaves the input at the platform's
+    /// size while the output moves.
+    pub(crate) fn resize(&mut self, frames: u32) {
+        self.config.buffer_size = cpal::BufferSize::Fixed(within(frames, &self.range));
+    }
+
+    /// The most frames the device takes, when it says.
+    pub(crate) fn most(&self) -> Option<u32> {
+        match self.range {
+            cpal::SupportedBufferSize::Range { max, .. } => Some(max),
+            cpal::SupportedBufferSize::Unknown => None,
+        }
+    }
+
+    /// The frames the stream last asked for; `None` for the platform's.
+    pub(crate) fn asked(&self) -> Option<u32> {
+        match self.config.buffer_size {
+            cpal::BufferSize::Fixed(frames) => Some(frames),
+            cpal::BufferSize::Default => None,
         }
     }
 }
@@ -138,35 +249,77 @@ fn account(stats: &Stats, faults: &mut Reporter, taken: &Taken) {
 }
 
 fn build<T>(
-    device: &cpal::Device,
-    input: &Device,
-    mut tee: rtrb::Producer<f32>,
-    channel: Channel,
+    input: &Input,
+    parts: Slot<Parts>,
     stats: Arc<Stats>,
-    (mut faults, mut error_faults): (Reporter, Reporter),
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample + 'static,
     f32: FromSample<T>,
 {
     let channels = input.channels;
+    let channel = input.channel;
+    let sample_rate = input.sample_rate;
     let error_stats = Arc::clone(&stats);
-    let config = cpal::StreamConfig {
-        buffer_size: input.buffer,
-        ..input.config.config()
-    };
-    let stream = device.build_input_stream(
-        config,
+    let error_parts = parts.clone();
+    let stream = input.device.build_input_stream(
+        input.config,
         move |data: &[T], _: &cpal::InputCallbackInfo| {
-            let taken = take(data, channels, channel, &mut tee);
-            account(&stats, &mut faults, &taken);
+            let start = Instant::now();
+            // locked only while the watchdog takes them back
+            let Ok(mut held) = parts.0.try_lock() else {
+                return;
+            };
+            let Some(Parts { tee, faults, .. }) = held.as_mut() else {
+                return;
+            };
+            let taken = take(data, channels, channel, tee);
+            account(&stats, faults, &taken);
+            let frames = (data.len() / channels.max(1)) as u32;
+            stats
+                .input_frames
+                .fetch_add(u64::from(frames), Ordering::Relaxed);
+            stats.input_buffer_frames.store(frames, Ordering::Relaxed);
+            stats.input_streak.store(0, Ordering::Relaxed);
+            let used_us = start.elapsed().as_micros() as u32;
+            stats.input_callback_us.store(used_us, Ordering::Relaxed);
+            overran(&stats, faults, frames, used_us, sample_rate);
         },
         // as the output's: counted and kept as a kind, never printed
-        move |error| stream_error(&error_stats, &mut error_faults, &error, Fault::InputAudio),
+        move |error| {
+            let mut held = error_parts.0.try_lock();
+            match held.as_mut().ok().and_then(|held| held.as_mut()) {
+                Some(parts) => {
+                    stream_error(
+                        &error_stats,
+                        &mut parts.errors,
+                        &error,
+                        StreamName::InputAudio,
+                    );
+                }
+                // the count is kept even when the record cannot be
+                None => {
+                    error_stats.errors.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        },
         None,
     )?;
     stream.play()?;
     Ok(stream)
+}
+
+/// Count a callback over its `frames`' deadline as an overrun, and push it.
+fn overran(stats: &Stats, faults: &mut Reporter, frames: u32, used_us: u32, sample_rate: u32) {
+    let budget_us = frames as f32 / sample_rate.max(1) as f32 * 1e6;
+    if budget_us > 0.0 && used_us as f32 > budget_us {
+        stats.input_overruns.fetch_add(1, Ordering::Relaxed);
+        faults.push(Fault::Overrun {
+            stream: StreamName::InputAudio,
+            used_us,
+            budget_us: budget_us as u32,
+        });
+    }
 }
 
 #[cfg(test)]

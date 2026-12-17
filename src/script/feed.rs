@@ -88,13 +88,7 @@ impl Played {
         if built <= most {
             return Vec::new();
         }
-        vec![Diagnostic::new(
-            DiagnosticKind::Build,
-            format!(
-                "the scene plays {built} instruments, more than {most}; each call to \
-                 synth.instrument is a new one, so build it once and keep it in a `local`"
-            ),
-        )]
+        vec![Diagnostic::new(DiagnosticKind::Instruments { built, most })]
     }
 
     /// The index of the instrument `table`, baking it the first time it is

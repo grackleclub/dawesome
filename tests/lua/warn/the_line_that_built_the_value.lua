@@ -1,5 +1,5 @@
--- expect: shape 10 waveform peaks at only 0.200
--- expect: range 7 cutoff 5 Hz is below the 10 Hz floor and plays as 10 Hz
+-- expect: 10 LowPeak { wave: None, .. }
+-- expect: 7 CutoffBelow { cutoff: 5.0, floor: 10.0 }
 local quiet = function(phase)
 	return 0.2 * math.sin(phase * 2 * math.pi)
 end

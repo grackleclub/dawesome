@@ -11,6 +11,7 @@
 //! [`audio`] is hardware device input.
 
 pub mod audio;
+pub(crate) mod events;
 pub(crate) mod keyboard;
 pub mod midi;
 
@@ -18,25 +19,25 @@ pub use keyboard::Gating;
 
 use crate::spec::Event;
 
-/// Record a note `from` an input, naming its instrument by `labels`;
-/// anything else is not recorded.
-pub fn note(event: &Event, labels: &[String], from: &str) {
+/// Which input played a note.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Source {
+    Keyboard,
+    /// the MIDI device, by name
+    Midi(String),
+}
+
+/// Log a note `from` an input, naming its instrument by `labels`;
+/// anything else is not logged.
+pub fn note(event: &Event, labels: &[String], from: &Source) {
     let label = |at: usize| labels.get(at).map_or("", String::as_str);
     match *event {
         Event::NoteOn {
             instrument,
             note,
             velocity,
-        } => tracing::debug!(
-            note,
-            velocity,
-            instrument = label(instrument),
-            from,
-            "note on"
-        ),
-        Event::NoteOff { instrument, note } => {
-            tracing::debug!(note, instrument = label(instrument), from, "note off")
-        }
+        } => events::note_on(from, label(instrument), note, velocity),
+        Event::NoteOff { instrument, note } => events::note_off(from, label(instrument), note),
         _ => {}
     }
 }

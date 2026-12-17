@@ -1,4 +1,4 @@
--- expect: :6: keyboard.grid: template row 1 and its shifted form differ in length
+-- expect: 6 ErrorKind::Fault { fault: GridRowLength { row: 1 }, traceback: [] }
 -- derived rows cannot mismatch; a template written by hand still can
 return synth.scene({
 	input = {

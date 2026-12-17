@@ -26,27 +26,7 @@ const HEADER: [&str; 2] = [
 /// string, for a number the fewest digits that read back to it, and a
 /// constant by the path its metatable records. The schema has already rejected anything
 /// else, and any number that is not finite.
-const LITERAL: &str = r#"
-local value = ...
-local meta = type(value) == "table" and getmetatable(value)
-if meta and type(meta.constant) == "string" then
-	return meta.constant
-end
-if type(value) == "string" then
-	return string.format("%q", value)
-end
-if type(value) == "boolean" then
-	return tostring(value)
-end
-if type(value) == "number" then
-	for digits = 15, 17 do
-		local text = string.format("%." .. digits .. "g", value)
-		if tonumber(text) == value then
-			return text
-		end
-	end
-end
-"#;
+const LITERAL: &str = include_str!("../../../lua/config/literal.lua");
 
 /// What a user's file sets: literals, and tables of them.
 #[derive(Debug, PartialEq)]
@@ -80,6 +60,65 @@ fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     })
 }
 
+/// Removes from `table`, a user's settings, every key `options` does not
+/// hold, appending the path of each value removed, a table by its leaves.
+pub(super) fn prune(
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    dropped: &mut Vec<String>,
+) -> mlua::Result<()> {
+    let mut known = BTreeMap::new();
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        known.insert(option.get::<String>(1)?, inner(&option)?);
+    }
+    let mut gone = Vec::new();
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let Some(name) = key
+            .as_string()
+            .and_then(|s| s.to_str().ok())
+            .map(|s| s.to_string())
+        else {
+            continue;
+        };
+        let path = format!("{prefix}{name}");
+        match (known.get(&name), value) {
+            (None, value) => {
+                leaves(&value, &path, dropped)?;
+                gone.push(name);
+            }
+            (Some(Some(inner)), mlua::Value::Table(value)) if nested(&value) => {
+                prune(inner, &value, &format!("{path}."), dropped)?;
+            }
+            _ => {}
+        }
+    }
+    for name in gone {
+        table.set(name, mlua::Value::Nil)?;
+    }
+    Ok(())
+}
+
+/// The path of each value in `value`, a table by its leaves.
+fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Result<()> {
+    match value {
+        mlua::Value::Table(table) if nested(table) && !table.is_empty() => {
+            for pair in table.pairs::<mlua::Value, mlua::Value>() {
+                let (key, value) = pair?;
+                let key = match key.as_string().and_then(|s| s.to_str().ok()) {
+                    Some(key) => key.to_string(),
+                    None => key.to_string()?,
+                };
+                leaves(&value, &format!("{path}.{key}"), out)?;
+            }
+        }
+        _ => out.push(path.to_string()),
+    }
+    Ok(())
+}
+
 /// Each option set to its default, nested as `settings.lua` nests them.
 pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<mlua::Table> {
     let table = lua.create_table()?;
@@ -88,10 +127,21 @@ pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<m
         let key: String = option.get(1)?;
         match inner(&option)? {
             Some(inner) => table.set(key, defaults(lua, &inner)?)?,
+            None if code(&option)? => {
+                let source = format!("return {}", option.get::<String>(2)?);
+                let value: mlua::Value =
+                    super::super::sandbox::chunk(lua, &source, OPTIONS_NAME)?.eval()?;
+                table.set(key, value)?;
+            }
             None => table.set(key, option.get::<mlua::Value>(2)?)?,
         }
     }
     Ok(table)
+}
+
+/// Whether `option` holds its default as Lua source.
+fn code(option: &mlua::Table) -> mlua::Result<bool> {
+    Ok(option.get::<Option<bool>>("code")?.unwrap_or(false))
 }
 
 /// Everything `table` sets, as literals written by `lua`. `name` names the
@@ -256,6 +306,7 @@ fn block(
             (None, None) if depth == 1 && key == field::VERSION => {
                 format!("{key} = {},", written(literal, option.get(2)?, name)?)
             }
+            (_, None) if code(&option)? => format!("-- {key} = {},", option.get::<String>(2)?),
             (_, None) => format!("-- {key} = {},", written(literal, option.get(2)?, name)?),
         };
         let comment: String = option.get(4)?;

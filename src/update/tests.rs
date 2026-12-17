@@ -128,3 +128,128 @@ fn nothing_to_pick() {
     assert_eq!(picked(&["v0.3.4"], Channel::Dev(None)), None);
     assert_eq!(picked(&[], Channel::Stable), None);
 }
+
+/// The releases in `tests/fixtures/update/releases.json`, and each build
+/// they link to: `binary` packed for this platform, under any URL.
+struct Fake {
+    releases: Vec<Release>,
+    archive: Vec<u8>,
+    downloads: Vec<String>,
+}
+
+impl Fake {
+    fn new(binary: &[u8]) -> Self {
+        let archive = archive(&[(install::FILE, binary)]);
+        let asset = format!("{ASSET_PREFIX}{}{ASSET_SUFFIX}", TARGET.unwrap_or("none"));
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/update/releases.json"
+        );
+        let json = std::fs::read_to_string(path)
+            .unwrap()
+            .replace("{asset}", &asset)
+            .replace("{digest}", &format!("{:x}", Sha256::digest(&archive)))
+            .replace("{version}", VERSION);
+        let releases: Vec<Release> = serde_json::from_str(&json).unwrap();
+        Self {
+            releases: releases.into_iter().filter(|r| !r.draft).collect(),
+            archive,
+            downloads: Vec::new(),
+        }
+    }
+}
+
+impl Source for Fake {
+    fn releases(&mut self) -> Result<Vec<Release>, Error> {
+        Ok(std::mem::take(&mut self.releases))
+    }
+
+    fn download(&mut self, url: &str) -> Result<Vec<u8>, Error> {
+        self.downloads.push(url.to_string());
+        Ok(self.archive.clone())
+    }
+}
+
+/// `update` from the fixture over a scratch `synth`: the outcome, what
+/// the binary holds after, the fake, and the binary's path.
+fn updated(channel: Channel, dry_run: bool) -> (Result<Outcome, Error>, Vec<u8>, Fake, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join(install::FILE);
+    std::fs::write(&exe, b"old").unwrap();
+    let mut fake = Fake::new(b"new");
+    let outcome = update(&mut fake, &channel, dry_run, || Ok(exe.clone()));
+    let now = std::fs::read(&exe).unwrap();
+    (outcome, now, fake, exe)
+}
+
+#[test]
+fn a_newer_build_replaces_the_binary() {
+    if TARGET.is_none() {
+        return;
+    }
+    let (outcome, now, fake, exe) = updated(Channel::Beta, false);
+    assert_eq!(
+        outcome.unwrap(),
+        Outcome::Installed {
+            from: VERSION.to_string(),
+            to: "99.0.0-beta.1".to_string(),
+            path: exe,
+        }
+    );
+    assert_eq!(now, b"new");
+    assert_eq!(fake.downloads, ["https://downloads.invalid/beta.tar.gz"]);
+}
+
+#[test]
+fn a_dry_run_verifies_and_replaces_nothing() {
+    if TARGET.is_none() {
+        return;
+    }
+    let (outcome, now, _, exe) = updated(Channel::Beta, true);
+    assert_eq!(
+        outcome.unwrap(),
+        Outcome::Checked {
+            to: "99.0.0-beta.1".to_string(),
+            path: exe,
+        }
+    );
+    assert_eq!(now, b"old");
+}
+
+#[test]
+fn the_installed_build_downloads_nothing() {
+    if TARGET.is_none() {
+        return;
+    }
+    let (outcome, now, fake, _) = updated(Channel::Stable, false);
+    assert_eq!(
+        outcome.unwrap(),
+        Outcome::Current {
+            version: VERSION.to_string()
+        }
+    );
+    assert_eq!(now, b"old");
+    assert!(fake.downloads.is_empty());
+}
+
+#[test]
+fn a_build_that_fails_its_digest_replaces_nothing() {
+    if TARGET.is_none() {
+        return;
+    }
+    let (outcome, now, _, _) = updated(Channel::Dev(None), false);
+    assert!(matches!(outcome, Err(Error::Digest { .. })), "{outcome:?}");
+    assert_eq!(now, b"old");
+}
+
+#[test]
+fn a_release_without_this_platforms_build_is_named() {
+    if TARGET.is_none() {
+        return;
+    }
+    let (outcome, ..) = updated(Channel::Dev(Some("def5678".to_string())), false);
+    assert!(
+        matches!(&outcome, Err(Error::NoAsset { tag, .. }) if tag == "v97.0.0+def5678"),
+        "{outcome:?}"
+    );
+}

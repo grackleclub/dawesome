@@ -1,4 +1,4 @@
--- expect: oscillator: expected an osc, got a plain table; build it with synth.osc({…})
+-- expect: - ErrorKind::PlainTable { expected: "osc" }
 local a = synth.instrument({
 	oscillator = { waveforms = { synth.wave.sine } },
 })

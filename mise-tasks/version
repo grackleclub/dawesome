@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="check Cargo.toml's version against the previous one and the tags: VERSION_BASE=<ref> mise run version"
+#MISE description="check Cargo.toml's version against the previous one and the tags: VERSION_BASE=<ref> [VERSION_FLOOR=<ref>] mise run version"
 #
 # One check, run twice: by test.yml on a PR, so a bad bump fails before merge,
 # and by release.yml after merge, to decide whether to release. Both read the
@@ -8,6 +8,10 @@
 # VERSION_BASE means a manual release of the version as it stands, with
 # nothing to compare against.
 #
+# VERSION_FLOOR is a ref whose version HEAD may keep but not go below. A PR
+# into main compares with the latest tag, floored at main, so a release that
+# failed leaves main's version unreleased rather than blocking the next one.
+#
 # A version is MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-beta.N for a beta.
 #
 # Prints version=X.Y.Z and release=true|false, and appends both to
@@ -15,6 +19,7 @@
 # an unchanged version is only logged.
 
 base=${VERSION_BASE:-}
+floor=${VERSION_FLOOR:-}
 num='(0|[1-9][0-9]*)'
 semver="^$num\.$num\.$num(-beta\.$num)?$"
 
@@ -74,6 +79,23 @@ latest=$(printf '%s\n' "$tags" | sed 's/^v//' | { grep -E "$semver" || true; } |
 # run never ran is still released by the next one.
 if [ "$base" = latest ]; then
     base=${latest:+v$latest}
+fi
+
+if [ -n "$floor" ]; then
+    if ! least=$(version_of "$floor"); then
+        fail "cannot read Cargo.toml at $floor"
+    fi
+    if [[ ! $least =~ $semver ]]; then
+        fail "version '$least' at $floor is not a version"
+    fi
+    if [ "$new" = "$least" ]; then
+        emit "release=false"
+        echo "version stays $new at $floor; nothing to release"
+        exit 0
+    fi
+    if [ "$(printf '%s\n%s\n' "$least" "$new" | highest)" != "$new" ]; then
+        fail "$new is lower than $least at $floor"
+    fi
 fi
 
 old=""
