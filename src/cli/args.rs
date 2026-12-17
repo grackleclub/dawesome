@@ -83,7 +83,8 @@ pub(super) enum Commands {
     Play { path: PathBuf },
     /// Open and edit files to customize anything
     Edit {
-        /// `settings`, or a scene; none opens the folder
+        /// settings, a scene, or a path in SYNTH_HOME like instrument/morph;
+        /// none opens the folder
         name: Option<PathBuf>,
         /// print the path instead of opening it; writes nothing
         #[arg(long, conflicts_with = "sync")]
