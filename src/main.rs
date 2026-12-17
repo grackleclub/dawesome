@@ -155,10 +155,12 @@ enum Commands {
 /// What `synth log` reads, and where it writes.
 #[derive(clap::Args)]
 struct LogArgs {
-    /// keep reading as the logs grow
+    /// print events as they come, from now; with --since, first the history
+    /// from then
     #[arg(short, long)]
     follow: bool,
-    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event
+    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event,
+    /// or now with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     since: Option<i64>,
     /// end here; default: the log's last event, or none with --follow

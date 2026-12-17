@@ -58,12 +58,34 @@ pub struct Skip {
 pub struct Options {
     /// keep reading as each source grows
     pub follow: bool,
-    /// µs since the epoch; `None` is the first event in `log.jsonl`
+    /// µs since the epoch; `None` is the first event in `log.jsonl`, or
+    /// now with `follow`
     pub since: Option<i64>,
     /// µs since the epoch; `None` is the last event in `log.jsonl`, or no
     /// end with `follow`
     pub until: Option<i64>,
     pub skip: Skip,
+}
+
+/// Where `synth log` starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Begin {
+    /// the first event in `log.jsonl`
+    First,
+    /// µs since the epoch
+    At(i64),
+    /// as it starts, so following prints no history
+    Now,
+}
+
+/// Where `synth log` starts: at `since`, else now when it follows, else at
+/// the first event.
+pub fn begin(follow: bool, since: Option<i64>) -> Begin {
+    match (follow, since) {
+        (_, Some(since)) => Begin::At(since),
+        (true, None) => Begin::Now,
+        (false, None) => Begin::First,
+    }
 }
 
 /// Passes each entry of `file` and the OS logs `options` names to `out`,
@@ -76,13 +98,17 @@ pub fn read(
 ) -> io::Result<()> {
     let (lines, end) = super::lines(file)?;
     let mut entries: Vec<Entry> = lines.iter().filter_map(|line| synth(line)).collect();
-    let since = options.since.or(entries.iter().map(|e| e.time).min());
     let until = match options.follow {
         true => options.until,
         false => options.until.or(entries.iter().map(|e| e.time).max()),
     };
     // the history ends and following starts here, so neither repeats a line
     let now = options.follow.then(|| micros(SystemTime::now()));
+    let since = match begin(options.follow, options.since) {
+        Begin::First => entries.iter().map(|e| e.time).min(),
+        Begin::At(since) => Some(since),
+        Begin::Now => now,
+    };
     let history_until = match (until, now) {
         (Some(until), Some(now)) => Some(until.min(now)),
         (until, now) => until.or(now),
