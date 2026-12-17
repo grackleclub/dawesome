@@ -312,7 +312,9 @@ fn failures(events: &[Event]) -> usize {
 fn stalls(events: &[Event], on: StreamName) -> Vec<&Event> {
     events
         .iter()
-        .filter(|event| matches!(event, Event::Did(Action::Stalled { stream, .. }) if *stream == on))
+        .filter(
+            |event| matches!(event, Event::Did(Action::Stalled { stream, .. }) if *stream == on),
+        )
         .collect()
 }
 

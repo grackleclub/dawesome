@@ -55,7 +55,7 @@ fn a_stream_silent_for_the_threshold_stalls() {
 fn a_stream_silent_for_less_waits_until_the_threshold() {
     let (h, start) = heard(Fake::default(), config());
     assert_eq!(
-        h.dog.decide(&look(&h, start + STALL - MS, 64)),
+        h.dog.decide(&look(&h, start + 199 * MS, 64)),
         Step::Wait(start + STALL)
     );
 }
@@ -109,7 +109,9 @@ fn an_input_silent_for_the_threshold_stalls_alone() {
 fn a_down_stream_reopens_once_due() {
     let (mut h, start) = heard(at48(), config());
     h.dog.failures = 1;
-    h.dog.watches[0].state = State::Down { at: start + 300 * MS };
+    h.dog.watches[0].state = State::Down {
+        at: start + 300 * MS,
+    };
     assert_eq!(
         h.dog.decide(&look(&h, start + 300 * MS, 48)),
         Step::Act(Action::Reopen { stream: OUTPUT })
@@ -129,7 +131,7 @@ fn strict_stalls_at_the_lesser_threshold() {
     let (h, start) = heard(Fake::default(), config);
     // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
     assert_eq!(
-        h.dog.decide(&look(&h, start + STALL - MS, 4800)),
+        h.dog.decide(&look(&h, start + 199 * MS, 4800)),
         Step::Wait(start + STALL)
     );
     assert!(matches!(
