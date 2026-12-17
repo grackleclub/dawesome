@@ -89,7 +89,7 @@ pub(crate) fn fell_back(device: &str, attempt: u32, current: u32, next: u32) {
         attempt,
         buffer_current = current,
         buffer_next = next,
-        "buffer failed, falling back to larger"
+        "trying larger buffer"
     );
 }
 
