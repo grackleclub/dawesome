@@ -5,6 +5,8 @@ use jiff::tz::TimeZone;
 
 use crate::log::read::{self, Entry};
 
+pub mod stderr;
+
 /// One event as the TUI's log pane, `synth log` on a terminal, and a CLI
 /// notice on stderr draw it.
 pub struct Pretty<'a> {

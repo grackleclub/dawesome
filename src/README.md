@@ -16,7 +16,7 @@
 | [`install.rs`](./install.rs) | `install`, `uninstall`, `uninstall --purge` |
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
 | [`edit.rs`](./edit.rs) | `edit`'s notices |
-| [`log`](./log.rs) | `log.jsonl` and readers: [`read`](./log/read.rs), [`queue`](./log/queue.rs), [`stderr`](./log/stderr.rs) |
+| [`log`](./log.rs) | `log.jsonl` and readers: [`read`](./log/read.rs), [`queue`](./log/queue.rs) |
 | [`release.rs`](./release.rs) | build identity for `--version` |
 | [`env.rs`](./env.rs) | every environment variable synth reads |
 

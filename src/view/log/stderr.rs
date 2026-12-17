@@ -6,8 +6,8 @@ use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::{FmtContext, FormatEvent, FormatFields};
 use tracing_subscriber::registry::LookupSpan;
 
-use super::queue::Text;
-use crate::view::log::{painted, Piece, Pretty};
+use super::{painted, Piece, Pretty};
+use crate::log::queue::Text;
 
 /// Level, message, then `key=value` fields, coloured as the log pane and
 /// `synth log` colour them, when the writer takes ANSI.

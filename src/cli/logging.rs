@@ -24,7 +24,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
     {
         tracing_subscriber::fmt::layer()
-            .event_format(synth::log::stderr::Notices)
+            .event_format(synth::view::log::stderr::Notices)
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
             .with_filter(filter_fn(|meta| {
