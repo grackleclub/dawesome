@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::Context;
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 
 use synth::input::Gating;
 use synth::view::format;
@@ -16,6 +16,7 @@ mod args;
 mod check;
 mod doctor;
 mod edit;
+mod events;
 mod install;
 mod log;
 mod logging;
@@ -26,9 +27,15 @@ mod update;
 use args::{Args, Commands};
 
 pub(crate) fn run() -> anyhow::Result<ExitCode> {
-    let args = Args::parse();
+    let matches = Args::command().get_matches();
+    let args =
+        Args::from_arg_matches(&matches).unwrap_or_else(|e| e.format(&mut Args::command()).exit());
     let format = args.format.format();
     let queue = logging::init(&args);
+    // `log` only reads, so it records nothing
+    if !matches!(args.command, Commands::Log(_)) {
+        events::started(matches.subcommand_name().unwrap_or_default());
+    }
     match args.command {
         Commands::Doctor => format::print(&doctor::doctor()?, format)?,
         Commands::Check { path, rate } => {
