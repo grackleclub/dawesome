@@ -17,7 +17,7 @@ pub(super) struct Args {
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// sets minimum level: debug, info, warn, or error.
-    /// precedence: --log-level/--verbose, RUST_LOG, settings.lua::log.level
+    /// precedence: --log-level, RUST_LOG, settings.lua::log.level
     #[arg(long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
 }
