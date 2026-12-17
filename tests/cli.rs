@@ -440,13 +440,13 @@ fn edit_lists_files_under_the_folder() {
     };
     let edit = synced();
     let added = files(&edit, FileAction::Added);
-    for path in ["scenes/lick.lua", "waves/sine.lua", "settings.lua"] {
+    for path in ["scene/lick.lua", "wave/sine.lua", "settings.lua"] {
         assert!(added.contains(&path), "{edit:?}");
     }
     assert!(
         !added
             .iter()
-            .any(|path| path.starts_with("devices/") && *path != "devices/README.md"),
+            .any(|path| path.starts_with("device/") && *path != "device/README.md"),
         "only a session writes devices: {edit:?}"
     );
     assert!(matches!(edit.luarc, Some(Luarc::Wrote { .. })), "{edit:?}");
@@ -490,7 +490,7 @@ fn the_editor_starts_in_synth_home() {
     std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
     for (args, opened) in [
         (&["edit"][..], dir.clone()),
-        (&["edit", "lick"][..], dir.join("scenes").join("lick.lua")),
+        (&["edit", "lick"][..], dir.join("scene").join("lick.lua")),
     ] {
         let run = Command::new(env!("CARGO_BIN_EXE_synth"))
             .args(args)

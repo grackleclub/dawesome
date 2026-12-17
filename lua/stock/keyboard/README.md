@@ -1,6 +1,6 @@
-# keyboards
+# keyboard
 
-Key layouts: which key plays which note, and the octave and help keys. `keyboards/qwerty.lua` is `synth.keyboard.qwerty`.
+Key layouts: which key plays which note, and the octave and help keys. `keyboard/qwerty.lua` is `synth.keyboard.qwerty`.
 
 ```lua
 synth.input.keyboard({ layout = synth.keyboard.dvorak })

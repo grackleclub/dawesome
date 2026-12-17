@@ -23,7 +23,7 @@ fn each_new_device_gets_a_file_once() {
     let found = names(&["Arturia KeyStep 32", "nanoKEY2"]);
     assert_eq!(
         capture(&dir, &found).unwrap(),
-        vec!["devices/arturia-keystep-32.lua", "devices/nanokey2.lua"]
+        vec!["device/arturia-keystep-32.lua", "device/nanokey2.lua"]
     );
     assert!(capture(&dir, &found).unwrap().is_empty(), "already there");
 }

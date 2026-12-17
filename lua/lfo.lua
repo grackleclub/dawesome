@@ -21,7 +21,7 @@ local lfo = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("lfo", site(), opts, defaults)
 		if out.wave == nil then
-			out.wave = stock("waves.sine", "the default wave for an lfo with no wave")
+			out.wave = stock("wave.sine", "the default wave for an lfo with no wave")
 		end
 		return out
 	end,
@@ -34,7 +34,7 @@ local lfo = setmetatable({}, {
 ---@field depth_hz? number on a frequency: how far either side it moves, in Hz
 ---@field depth_octaves? number on a frequency: how far either side it moves, in octaves
 
--- wave: waves/sine.lua when none is given
+-- wave: wave/sine.lua when none is given
 defaults = {
 	rate = 1, -- Hz
 }

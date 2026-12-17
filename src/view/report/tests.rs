@@ -65,8 +65,8 @@ fn update_outcomes() {
 #[test]
 fn custom_lists_each_file_under_the_folder() {
     let files = vec![
-        FileChange::added("scenes/lick.lua".into()),
-        FileChange::added("waves/sine.lua".into()),
+        FileChange::added("scene/lick.lua".into()),
+        FileChange::added("wave/sine.lua".into()),
         FileChange::updated("settings.lua".into()),
     ];
     let custom = Custom {
@@ -83,12 +83,12 @@ fn custom_lists_each_file_under_the_folder() {
     assert_eq!(
         pretty,
         "~/.local/share/synth\n\
-         \x20 added    scenes/lick.lua\n\
-         \x20 added    waves/sine.lua\n\
+         \x20 added    scene/lick.lua\n\
+         \x20 added    wave/sine.lua\n\
          \x20 updated  settings.lua\n\
          \x20 updated  .luarc.json\n"
     );
-    assert_eq!(json["files"][1]["path"], "waves/sine.lua");
+    assert_eq!(json["files"][1]["path"], "wave/sine.lua");
     assert_eq!(json["files"][2]["action"], "updated");
     assert_eq!(json["luarc"]["action"], "added");
     assert_eq!(toml["files"].as_array().unwrap().len(), 3);
@@ -212,7 +212,7 @@ fn doctor_holds_each_section() {
             Some(Path::new("/c/settings.lua")),
             &crate::script::config_defaults(),
         ),
-        missing: vec![MissingStock::new("waves/triangle.lua")],
+        missing: vec![MissingStock::new("wave/triangle.lua")],
     };
     assert_eq!(doctor.environment.warnings().len(), 2);
     let (pretty, json, toml) = formats(&doctor);
@@ -226,13 +226,13 @@ fn doctor_holds_each_section() {
     }
     assert!(pretty.contains("/c/settings.lua (none; defaults)"));
     assert!(
-        pretty.contains("synth edit --restore waves/triangle"),
+        pretty.contains("synth edit --restore wave/triangle"),
         "{pretty}"
     );
-    assert_eq!(json["missing"][0]["path"], "waves/triangle.lua");
+    assert_eq!(json["missing"][0]["path"], "wave/triangle.lua");
     assert_eq!(
         toml["missing"][0]["restore"].as_str(),
-        Some("synth edit --restore waves/triangle")
+        Some("synth edit --restore wave/triangle")
     );
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["midi"]["ports"][0]["pass_through"], true);

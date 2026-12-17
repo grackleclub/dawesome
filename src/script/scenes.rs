@@ -1,17 +1,17 @@
-//! Scenes in the home folder's `scenes/`, played by name: `synth play lick`
-//! is `scenes/lick.lua`. `settings` is `settings.lua`, never a scene.
+//! Scenes in the home folder's `scene/`, played by name: `synth play lick`
+//! is `scene/lick.lua`. `settings` is `settings.lua`, never a scene.
 
 use std::path::{Path, PathBuf};
 
 use super::{config::SETTINGS, Error, ErrorKind};
 
 /// The folder scenes are played from by name.
-const DIR: &str = "scenes";
+const DIR: &str = "scene";
 /// What a bare `synth tui` plays, in the home folder.
-pub const DEFAULT: &str = "scenes/default.lua";
+pub const DEFAULT: &str = "scene/default.lua";
 
 /// The scene `path` names: `path` itself when it exists, else, for a bare
-/// name other than `settings`, `scenes/NAME.lua` in `home`.
+/// name other than `settings`, `scene/NAME.lua` in `home`.
 pub fn resolve(path: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
     if path.exists() {
         return Ok(path.to_path_buf());

@@ -1,6 +1,6 @@
-# tunings
+# tuning
 
-Note to Hz: any function from MIDI note to Hz. `tunings/a440_12tet.lua` is `synth.tuning.a440_12tet`.
+Note to Hz: any function from MIDI note to Hz. `tuning/a440_12tet.lua` is `synth.tuning.a440_12tet`.
 
 ```lua
 synth.scene({ tuning = synth.tuning.a440_12tet })

@@ -17,7 +17,7 @@ local keyboard = setmetatable({}, {
 		local with = defaults
 		if opts == nil or opts.layout == nil then
 			-- copied by construct, as every default is
-			with = { layout = stock("keyboards.qwerty", "the default layout for a keyboard with no layout") }
+			with = { layout = stock("keyboard.qwerty", "the default layout for a keyboard with no layout") }
 			for key, value in pairs(defaults) do
 				with[key] = value
 			end
@@ -189,7 +189,7 @@ defaults = {
 	-- each character to a MIDI note. Rust reads only this table, so a scene
 	-- may write its own. `help` may be empty. `octave_up`, `octave_down`, and
 	-- `help` given on the keyboard itself replace the layout's.
-	-- layout: keyboards/qwerty.lua when none is given
+	-- layout: keyboard/qwerty.lua when none is given
 	stop = { "escape" }, -- silence everything; must not be empty
 	scope = { "tab" }, -- move the scope to the next channel, mix, or stream; may be empty
 	-- the scroll keys act on the window under the pointer, for now the log,
@@ -226,7 +226,7 @@ defaults = {
 
 -- `octave_up`, `octave_down`, and `help` on the keyboard replace the
 -- layout's. The layout is copied first, so a shared one such as
--- `require("keyboards.qwerty")` is left alone.
+-- `require("keyboard.qwerty")` is left alone.
 override = function(out)
 	local layout
 	for _, key in ipairs({ "octave_up", "octave_down", "help" }) do

@@ -45,7 +45,7 @@ synth edit settings
 
 Edit instruments:
 ```sh
-synth edit instruments/morph
+synth edit instrument/morph
 ```
 ```lua
 local function rise_and_fall(phase)

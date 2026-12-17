@@ -92,7 +92,7 @@ pub(super) enum Commands {
         /// `update` runs this
         #[arg(long, conflicts_with = "name")]
         sync: bool,
-        /// write back the stock version of NAME, as `waves/triangle`, or
+        /// write back the stock version of NAME, as `wave/triangle`, or
         /// every missing stock file; open nothing
         #[arg(
             long,
@@ -111,7 +111,7 @@ pub(super) enum Commands {
     Doctor,
     /// Lint a scene file (scripts and CI)
     Check {
-        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scenes/
+        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scene/
         path: PathBuf,
         /// sample rate to bake at; envelope lengths depend on it
         #[arg(long, default_value_t = 48000)]
