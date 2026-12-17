@@ -368,7 +368,7 @@ mod module {
     /// stock module as a default, or its built-in copy when missing
     pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
-    /// `SYNTH_HOME` by the name it shares, as `wave` for `waves/`
+    /// `SYNTH_HOME` by the name it shares, as `wave` for `wave/`
     pub(super) const FOLDERS: &str = "synth.folders";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
@@ -511,9 +511,9 @@ mod field {
     pub(super) const RETRY_MS: &str = "retry_ms";
 }
 
-/// The scene at `path`, or `scenes/default.lua` without one (the stock
+/// The scene at `path`, or `scene/default.lua` without one (the stock
 /// one without a home folder), as [`load`] gives it, with every file in
-/// `custom`'s `instruments/` baked after the scene's own, so a picker can
+/// `custom`'s `instrument/` baked after the scene's own, so a picker can
 /// offer each. A file that does not bake is a warning, and left out.
 pub(crate) fn live(
     path: Option<&std::path::Path>,
@@ -736,7 +736,7 @@ fn scene(
                 .get(field::CALL)?;
             let stock: mlua::Function = require.call(module::STOCK)?;
             let layout: mlua::Value = stock.call((
-                "keyboards.qwerty",
+                "keyboard.qwerty",
                 "the control keys of a scene with no keyboard",
             ))?;
             let opts = lua.create_table()?;
@@ -785,7 +785,7 @@ fn scene(
     let total_samples = played.total_samples(sample_rate);
     diagnostics.extend(played.diagnostics(instruments_warn));
     if folder {
-        for name in home::names(custom, "instruments") {
+        for name in home::names(custom, "instrument") {
             if let Err(error) = candidate(lua, &mut played, &name, sample_rate) {
                 diagnostics.push(Diagnostic::new(DiagnosticKind::LeftOut {
                     name,
@@ -831,7 +831,7 @@ fn scene(
     Ok(scene)
 }
 
-/// Bakes `instruments/{name}.lua` into `played`, once however many times
+/// Bakes `instrument/{name}.lua` into `played`, once however many times
 /// the scene reached it.
 fn candidate(
     lua: &mlua::Lua,
@@ -841,7 +841,7 @@ fn candidate(
 ) -> Result<usize, Error> {
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
     let folders: mlua::Table = require.call(module::FOLDERS)?;
-    let files: mlua::Table = folders.get(home::value("instruments"))?;
+    let files: mlua::Table = folders.get("instrument")?;
     let table = match files.get::<mlua::Value>(name)? {
         mlua::Value::Table(table) => table,
         other => {

@@ -4,7 +4,7 @@ use super::*;
 fn live_bakes_every_folder_instrument_after_the_scenes_own_once_each() {
     let home = TempDir::new("live-candidates");
     home::ready(&home).unwrap();
-    let instruments = home.join("instruments");
+    let instruments = home.join("instrument");
     std::fs::write(instruments.join("broken.lua"), "return 3").unwrap();
     let scene = home.join("song.lua");
     std::fs::write(

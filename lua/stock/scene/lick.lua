@@ -46,7 +46,7 @@ local lead = synth.sequence({
 
 -- played by hand: the keys send their notes to whatever they connect to
 local keys = synth.input.keyboard({
-	-- keyboards/: qwerty, qwertz, azerty, dvorak, colemak, or your own
+	-- keyboard/: qwerty, qwertz, azerty, dvorak, colemak, or your own
 	layout = synth.keyboard.qwerty,
 	octave_up = { "]" }, -- shift up one octave (unset: layout's)
 	octave_down = { "[" }, -- shift down one octave (unset: layout's)

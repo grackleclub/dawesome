@@ -45,7 +45,7 @@ synth edit settings
 
 Edit instruments:
 ```sh
-synth edit instruments/morph
+synth edit instrument/morph
 ```
 ```lua
 local function rise_and_fall(phase)
@@ -69,6 +69,16 @@ synth uninstall --purge
 ```
 
 ### components
+
+| directory | purpose |
+| --- | --- |
+| [`lua/`](./lua/) | Lua API: instruments, sequences, scenes, settings |
+| [`src/`](./src/) | Rust crate: engine, CLI, TUI |
+| [`tests/`](./tests/) | integration tests and their Lua fixtures |
+| [`benches/`](./benches/) | render-path cost: instructions and time |
+| [`mise-tasks/`](./mise-tasks/) | tests, lints, benches, release chores |
+| [`tools/`](./tools/) | zig cc wrapper for Windows cross-builds |
+
 
 ```mermaid
 flowchart LR
@@ -106,14 +116,3 @@ flowchart LR
     render --> speakers
     rust -->|log| logs
 ```
-
-### directories
-
-| directory | purpose |
-| --- | --- |
-| [`lua/`](./lua/) | Lua API: instruments, sequences, scenes, settings |
-| [`src/`](./src/) | Rust crate: engine, CLI, TUI |
-| [`tests/`](./tests/) | integration tests and their Lua fixtures |
-| [`benches/`](./benches/) | render-path cost: instructions and time |
-| [`mise-tasks/`](./mise-tasks/) | tests, lints, benches, release chores |
-| [`tools/`](./tools/) | zig cc wrapper for Windows cross-builds |

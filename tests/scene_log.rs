@@ -31,7 +31,7 @@ fn print_and_every_log_level_are_diagnostics() {
                 "table",
                 vec![
                     ("size", json!(2048)),
-                    ("wave", json!("function (stock)/waves/sine.lua:3")),
+                    ("wave", json!("function (stock)/wave/sine.lua:3")),
                 ],
             ),
             logged(Severity::Info, 8, "cutoff", vec![("hz", json!(800))]),

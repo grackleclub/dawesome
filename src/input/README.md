@@ -22,7 +22,7 @@ flowchart LR
 
 ## layouts
 
-[`lua/stock/keyboards/`](../../lua/stock/keyboards) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
+[`lua/stock/keyboard/`](../../lua/stock/keyboard) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
 
 ## gating
 
@@ -35,7 +35,7 @@ How a note ends depends on whether the terminal reports key release. `synth doct
 
 ## picker
 
-`synth tui` bakes the scene's instruments and every file in `instruments/` at launch, and lists them in the picker. It starts on the keyboard's instrument, else the first MIDI input's. With the pointer over the picker, the scroll keys move its cursor and `pick` (`enter`) plays the one under it; a click picks too. The last instrument's notes release. MIDI ports read the pick from an atomic index, without locking.
+`synth tui` bakes the scene's instruments and every file in `instrument/` at launch, and lists them in the picker. It starts on the keyboard's instrument, else the first MIDI input's. With the pointer over the picker, the scroll keys move its cursor and `pick` (`enter`) plays the one under it; a click picks too. The last instrument's notes release. MIDI ports read the pick from an atomic index, without locking.
 
 ## midi
 

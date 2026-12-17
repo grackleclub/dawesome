@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{Error, MODULES};
 
@@ -14,33 +14,28 @@ pub mod events;
 
 /// The folder per kind of module, created in every home folder.
 pub const KINDS: [&str; 9] = [
-    "scenes",
-    "instruments",
-    "keyboards",
-    "waves",
-    "slopes",
-    "tunings",
-    "patterns",
-    "effects",
-    "devices",
+    "scene",
+    "instrument",
+    "keyboard",
+    "wave",
+    "slope",
+    "tuning",
+    "pattern",
+    "effect",
+    "device",
 ];
 
-/// The value a folder's files are read through: `waves` is `synth.wave`.
-pub fn value(folder: &str) -> &str {
-    folder.strip_suffix('s').unwrap_or(folder)
-}
-
 /// The folders whose files are values, as `synth.wave.sine` is
-/// `waves/sine.lua`. Scenes are played, never indexed.
+/// `wave/sine.lua`. Scenes are played, never indexed.
 pub const FOLDERS: [&str; 8] = [
-    "instruments",
-    "keyboards",
-    "waves",
-    "slopes",
-    "tunings",
-    "patterns",
-    "effects",
-    "devices",
+    "instrument",
+    "keyboard",
+    "wave",
+    "slope",
+    "tuning",
+    "pattern",
+    "effect",
+    "device",
 ];
 
 /// The editor types, generated from the binary.
@@ -156,8 +151,7 @@ pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
 fn index(home: &Path) -> String {
     let mut out = String::from("\n-- the files of SYNTH_HOME, by folder\n");
     for folder in FOLDERS {
-        let value = value(folder);
-        let class = format!("synth.{value}");
+        let class = format!("synth.{folder}");
         // a builder keeps its own class, which inherits its folder's files
         let builder = MODULES.iter().any(|(module, _)| *module == class);
         let table = match builder {
@@ -282,14 +276,40 @@ impl Drop for Watch {
     }
 }
 
-/// The stock path `name` names: as given, or with `.lua` added, as
-/// `waves/triangle` is `waves/triangle.lua`.
-pub fn stock_path(name: &str) -> Option<&'static str> {
+/// The paths `name` names: with `.lua` added, then as given, as
+/// `wave/triangle` is `wave/triangle.lua`.
+fn candidates(name: &str) -> Vec<String> {
     let name = name.replace('\\', "/");
+    match name.ends_with(".lua") {
+        true => vec![name],
+        false => vec![format!("{name}.lua"), name],
+    }
+}
+
+/// The stock path `name` names.
+pub fn stock_path(name: &str) -> Option<&'static str> {
+    let candidates = candidates(name);
     STOCK
         .iter()
         .map(|(path, _)| *path)
-        .find(|path| *path == name || path.strip_suffix(".lua") == Some(name.as_str()))
+        .find(|path| candidates.iter().any(|name| name == path))
+}
+
+/// The file `name` names in `home`, as `instrument/morph` is
+/// `instrument/morph.lua`.
+pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
+    let looked: Vec<PathBuf> = candidates(&name.to_string_lossy())
+        .iter()
+        .map(|candidate| home.join(candidate))
+        .collect();
+    if let Some(found) = looked.iter().find(|path| path.is_file()) {
+        return Ok(found.clone());
+    }
+    Err(super::ErrorKind::NoHomeFile {
+        name: name.display().to_string(),
+        looked,
+    }
+    .into())
 }
 
 /// The stock files `home` lacks: deleted, or new since the folder was

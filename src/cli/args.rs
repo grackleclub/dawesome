@@ -78,22 +78,28 @@ impl FormatArgs {
 #[derive(Subcommand)]
 pub(super) enum Commands {
     /// Run and live play a scene in Terminal User Interface
-    Tui { path: Option<PathBuf> },
+    Tui {
+        /// scene file or name (default: scene/default)
+        path: Option<PathBuf>,
+    },
     /// Play a scene sequence, then exit
-    Play { path: PathBuf },
+    Play {
+        /// scene file or name
+        path: PathBuf,
+    },
     /// Open and edit files to customize anything
     Edit {
-        /// `settings`, or a scene; none opens the folder
+        /// settings, a scene, or a path in $SYNTH_HOME like instrument/morph
+        /// (default: the folder)
         name: Option<PathBuf>,
-        /// print the path instead of opening it; writes nothing
+        /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// create SYNTH_HOME if needed and refresh .meta.lua, open nothing;
-        /// `update` runs this
+        /// create $SYNTH_HOME if missing, refresh .meta.lua, open nothing
         #[arg(long, conflicts_with = "name")]
         sync: bool,
-        /// write back the stock version of NAME, as `waves/triangle`, or
-        /// every missing stock file; open nothing
+        /// write back stock NAME, like wave/triangle, open nothing
+        /// (default: every missing stock file)
         #[arg(
             long,
             value_name = "NAME",
@@ -103,7 +109,7 @@ pub(super) enum Commands {
         )]
         restore: Option<String>,
         /// add newer options to an out-of-date settings.lua, or replace a
-        /// file `--restore` names, without asking
+        /// --restore file, without asking
         #[arg(long)]
         yes: bool,
     },
@@ -111,9 +117,9 @@ pub(super) enum Commands {
     Doctor,
     /// Lint a scene file (scripts and CI)
     Check {
-        /// scene to lint: a file, or the name of one in $SYNTH_HOME/scenes/
+        /// scene file, or a name in $SYNTH_HOME/scene/
         path: PathBuf,
-        /// sample rate to bake at; envelope lengths depend on it
+        /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
         rate: u32,
     },
@@ -121,18 +127,17 @@ pub(super) enum Commands {
     Log(LogArgs),
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
-        /// leave PATH alone; print how to add it
+        /// leave PATH alone, print how to add it
         #[arg(long)]
         no_modify_path: bool,
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove synth's config, data, and state folders:
-        /// SYNTH_HOME wherever it is, and the log.
-        /// Asks first; declined, it asks whether to remove the binary alone
+        /// also remove config, data, state, $SYNTH_HOME, and the log
+        /// (asks first; on no, offers the binary alone)
         #[arg(long)]
         purge: bool,
-        /// remove the folders without asking
+        /// purge without asking
         #[arg(long, requires = "purge")]
         yes: bool,
     },
@@ -140,7 +145,7 @@ pub(super) enum Commands {
     Update {
         #[command(flatten)]
         channel: ChannelArgs,
-        /// download, verify, and unpack the build, but leave this binary
+        /// download, verify, and unpack, keep this binary
         #[arg(long)]
         dry_run: bool,
     },
@@ -151,16 +156,15 @@ pub(super) enum Commands {
 /// What `synth log` reads, and where it writes.
 #[derive(clap::Args)]
 pub(super) struct LogArgs {
-    /// print events as they come, from now; with --since, first the history
-    /// from then
+    /// stream new events (with --since: history first)
     #[arg(short, long)]
     pub(super) follow: bool,
-    /// start here: 3h, 1h30m, 2d, or 2026-12-15T10:00:00Z; default: the log's
-    /// first event, or now with --follow
+    /// start: 3h, 1h30m, 2d, or RFC 3339
+    /// (default: all, --follow: now)
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,
-    /// end here: 10m, or 2026-12-15T10:00:00Z; default: the log's last
-    /// event, or none with --follow
+    /// end: 10m or RFC 3339
+    /// (default: all, --follow: none)
     #[arg(long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
@@ -175,7 +179,7 @@ pub(super) struct LogArgs {
     /// leave out CoreAudio (macOS)
     #[arg(long)]
     pub(super) no_coreaudio: bool,
-    /// write here instead of report.jsonl beside the log; - is stdout
+    /// output file, - for stdout (default: report.jsonl beside the log)
     #[arg(long, value_name = "PATH")]
     pub(super) out: Option<PathBuf>,
 }
@@ -191,13 +195,13 @@ fn time(text: &str) -> Result<i64, String> {
 #[derive(clap::Args)]
 #[group(multiple = false)]
 pub(super) struct ChannelArgs {
-    /// the latest release (default)
+    /// latest release (default)
     #[arg(long)]
     stable: bool,
-    /// the latest beta while it is newer than stable, else dev
+    /// latest beta if newer than stable, else dev
     #[arg(long)]
     beta: bool,
-    /// the newest dev build, or the one built from SHA
+    /// newest dev build, or the build of SHA
     #[arg(
         long,
         value_name = "SHA",

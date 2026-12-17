@@ -75,7 +75,7 @@ fn uninstall_declined_twice_removes_nothing() {
 #[test]
 fn restore_names_the_file() {
     assert_eq!(
-        restore("waves/triangle.lua"),
-        "waves/triangle.lua differs from stock; replace it? [y/N]"
+        restore("wave/triangle.lua"),
+        "wave/triangle.lua differs from stock; replace it? [y/N]"
     );
 }

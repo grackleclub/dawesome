@@ -71,7 +71,7 @@ pub enum DiagnosticKind {
         /// the keys `default` keeps
         left: Vec<String>,
     },
-    #[error("instruments/{name}.lua is left out of the picker: {error}")]
+    #[error("instrument/{name}.lua is left out of the picker: {error}")]
     LeftOut { name: String, error: String },
     /// what a scene passed to `synth.log` at this severity
     #[error("{message}")]
