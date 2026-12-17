@@ -1,2 +1,2 @@
--- expect: {file}:2: undefined variable 'debug'
+-- expect: 2 ErrorKind::UndefinedVariable { name: "debug" }
 return { debug.getregistry() }

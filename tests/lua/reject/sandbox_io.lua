@@ -1,2 +1,2 @@
--- expect: {file}:2: undefined variable 'io'
+-- expect: 2 ErrorKind::UndefinedVariable { name: "io" }
 return { io.popen("id") }

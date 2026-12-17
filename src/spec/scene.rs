@@ -25,6 +25,8 @@ pub struct Scene {
     pub logged: Vec<Diagnostic>,
     /// warnings about the scene as a whole, such as too many instruments
     pub diagnostics: Vec<Diagnostic>,
+    /// the stock files a built-in copy stood in for
+    pub fallbacks: Vec<String>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
 }

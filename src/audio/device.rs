@@ -8,7 +8,16 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
+use super::sample_type::SampleType;
 use crate::spec::StreamName;
+
+/// `buffer` as frames asked for; 0 is the platform's.
+pub(crate) fn frames(buffer: cpal::BufferSize) -> u32 {
+    match buffer {
+        cpal::BufferSize::Fixed(frames) => frames,
+        cpal::BufferSize::Default => 0,
+    }
+}
 
 /// A running stream; audio stops when it drops. Named here so holders
 /// need not import cpal.
@@ -329,6 +338,17 @@ fn stream_kind(kind: cpal::ErrorKind) -> StreamKind {
         Cpal::RealtimeDenied => StreamKind::RealtimeDenied,
         Cpal::BackendError => StreamKind::Backend,
         _ => StreamKind::Other,
+    }
+}
+
+impl From<SampleFormat> for SampleType {
+    fn from(format: SampleFormat) -> Self {
+        match format {
+            SampleFormat::F32 => SampleType::F32,
+            SampleFormat::I16 => SampleType::I16,
+            SampleFormat::U16 => SampleType::U16,
+            _ => SampleType::Other,
+        }
     }
 }
 

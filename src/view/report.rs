@@ -459,7 +459,6 @@ pub struct Custom {
     /// `synth edit settings`: the settings the saved file gives
     pub settings: Option<ConfigReport>,
     /// `path` as the user would type it
-    #[serde(skip)]
     pub location: String,
 }
 
@@ -634,8 +633,8 @@ impl From<&Diagnostic> for DiagnosticReport {
     fn from(diagnostic: &Diagnostic) -> Self {
         Self {
             severity: diagnostic.severity(),
-            kind: diagnostic.kind.label(),
-            message: diagnostic.message.clone(),
+            kind: diagnostic.kind.category().label(),
+            message: diagnostic.kind.to_string(),
             at: diagnostic.at.clone(),
             fields: diagnostic.fields.iter().cloned().collect(),
         }
@@ -916,6 +915,12 @@ impl Pretty for crate::install::UninstallReport {
             let _ = writeln!(out, "removed {}", folder.display());
         }
         out
+    }
+}
+
+impl Pretty for crate::update::Updated {
+    fn pretty(&self, color: bool) -> String {
+        self.outcome.pretty(color)
     }
 }
 

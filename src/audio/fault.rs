@@ -6,8 +6,6 @@ use std::fmt;
 use std::io;
 use std::time::Instant;
 
-use tracing::{error, warn};
-
 use crate::spec::StreamName;
 
 /// One fault, copied out of the thread it happened on.
@@ -99,44 +97,6 @@ impl fmt::Display for StreamKind {
     }
 }
 
-/// Every fault logs, unthrottled. An error is something heard, or our own
-/// callback over its budget: an underrun, an overrun, a lost event, or
-/// lost input that may feed the output.
-/// Counts and times are fields, never in the message.
-fn log(fault: Fault) {
-    match fault {
-        Fault::Underrun {
-            stream,
-            buffer,
-            streak,
-            last_callback_us,
-        } => error!(
-            stream = stream.name(),
-            buffer,
-            streak,
-            last_callback_ms = us_ms(last_callback_us),
-            "{} underrun",
-            stream.name(),
-        ),
-        Fault::Overrun {
-            stream,
-            used_us,
-            budget_us,
-        } => error!(
-            stream = stream.name(),
-            actual_ms = us_ms(used_us),
-            budget_ms = us_ms(budget_us),
-            "{} overrun",
-            stream.name(),
-        ),
-        Fault::Dropped => error!("event dropped, queue full"),
-        Fault::InputAudioTeeDropped { frames } => error!(frames, "input.audio tee dropped"),
-        Fault::OutputAudioTeeDropped { frames } => warn!(frames, "output.audio tee dropped"),
-        Fault::TimingDropped { records } => warn!(records, "timing dropped"),
-        _ => warn!("{fault}"),
-    }
-}
-
 /// µs as ms, which a log field carries to three decimals.
 pub(crate) fn us_ms(us: u32) -> f64 {
     f64::from(us) / 1000.0
@@ -177,6 +137,8 @@ impl Reporter {
 /// The reading end of every fault ring, for the thread that logs them.
 pub struct Faults {
     capacity: usize,
+    /// the audio device, which each audio fault names
+    pub(crate) device: String,
     rings: Vec<rtrb::Consumer<Stamped>>,
     /// faults from every ring, sorted before they are logged
     drained: Vec<Stamped>,
@@ -188,6 +150,7 @@ impl Faults {
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity,
+            device: String::new(),
             rings: Vec::new(),
             drained: Vec::new(),
             last: None,
@@ -213,7 +176,7 @@ impl Faults {
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
         for stamped in self.drained.drain(..) {
-            log(stamped.fault);
+            super::log::fault(stamped.fault, &self.device);
             // a fault stamped before one already shown may be pushed after
             // that one was drained
             if self.last.is_none_or(|last| last.at <= stamped.at) {

@@ -1,4 +1,4 @@
--- expect: voice_count is 0; must be at least 1
+-- expect: 2 ErrorKind::OutOfRange { value: 0.0, bound: "at least 1" }
 local a = synth.instrument({
 	voice_count = 0,
 })

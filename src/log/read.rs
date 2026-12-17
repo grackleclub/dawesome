@@ -22,8 +22,19 @@ pub struct Entry {
     /// `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`, synth's only
     pub level: String,
     pub source: String,
+    /// the subject, on synth's own lines: `output.audio`
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
     pub message: String,
     pub fields: Map<String, Value>,
+}
+
+impl Entry {
+    /// What the source column shows: the target on synth's lines, else
+    /// the source.
+    pub fn name(&self) -> &str {
+        self.target.as_deref().unwrap_or(&self.source)
+    }
 }
 
 fn serialize_time<S: serde::Serializer>(time: &i64, serializer: S) -> Result<S::Ok, S::Error> {
@@ -47,12 +58,34 @@ pub struct Skip {
 pub struct Options {
     /// keep reading as each source grows
     pub follow: bool,
-    /// µs since the epoch; `None` is the first event in `log.jsonl`
+    /// µs since the epoch; `None` is the first event in `log.jsonl`, or
+    /// now with `follow`
     pub since: Option<i64>,
     /// µs since the epoch; `None` is the last event in `log.jsonl`, or no
     /// end with `follow`
     pub until: Option<i64>,
     pub skip: Skip,
+}
+
+/// Where `synth log` starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Begin {
+    /// the first event in `log.jsonl`
+    First,
+    /// µs since the epoch
+    At(i64),
+    /// as it starts, so following prints no history
+    Now,
+}
+
+/// Where `synth log` starts: at `since`, else now when it follows, else at
+/// the first event.
+pub fn begin(follow: bool, since: Option<i64>) -> Begin {
+    match (follow, since) {
+        (_, Some(since)) => Begin::At(since),
+        (true, None) => Begin::Now,
+        (false, None) => Begin::First,
+    }
 }
 
 /// Passes each entry of `file` and the OS logs `options` names to `out`,
@@ -65,13 +98,17 @@ pub fn read(
 ) -> io::Result<()> {
     let (lines, end) = super::lines(file)?;
     let mut entries: Vec<Entry> = lines.iter().filter_map(|line| synth(line)).collect();
-    let since = options.since.or(entries.iter().map(|e| e.time).min());
     let until = match options.follow {
         true => options.until,
         false => options.until.or(entries.iter().map(|e| e.time).max()),
     };
     // the history ends and following starts here, so neither repeats a line
     let now = options.follow.then(|| micros(SystemTime::now()));
+    let since = match begin(options.follow, options.since) {
+        Begin::First => entries.iter().map(|e| e.time).min(),
+        Begin::At(since) => Some(since),
+        Begin::Now => now,
+    };
     let history_until = match (until, now) {
         (Some(until), Some(now)) => Some(until.min(now)),
         (until, now) => until.or(now),
@@ -83,8 +120,8 @@ pub fn read(
     for os in os(options.skip, since, history_until, false) {
         match start(&os, tx.clone()) {
             Ok(reader) => readers.push((os.name, reader)),
-            Err(notice) => {
-                tracing::warn!(target: super::CLI, "{notice}");
+            Err(why) => {
+                super::left_out(os.name, os.program, &why);
                 failed.push(os.name);
             }
         }
@@ -124,7 +161,7 @@ pub fn read(
         }
         match start(&os, tx.clone()) {
             Ok((child, _)) => children.push(child),
-            Err(notice) => tracing::warn!(target: super::CLI, "{notice}"),
+            Err(why) => super::left_out(os.name, os.program, &why),
         }
     }
     drop(tx);
@@ -157,8 +194,7 @@ fn within(time: i64, since: Option<i64>, until: Option<i64>) -> bool {
 /// The tag on `log.jsonl`'s lines.
 pub const SYNTH: &str = "synth";
 
-/// `line` of `log.jsonl`. A span's close reads as its path, outermost
-/// first, with `busy` and `idle` times.
+/// `line` of `log.jsonl`.
 pub fn synth(line: &str) -> Option<Entry> {
     let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line) else {
         return None;
@@ -169,40 +205,18 @@ pub fn synth(line: &str) -> Option<Entry> {
         Some(Value::Object(fields)) => fields.clone(),
         _ => Map::new(),
     };
-    let mut message = fields
+    let message = fields
         .shift_remove("message")
         .map(|m| shown(&m))
         .unwrap_or_default();
-    if let (Some(path), "close") = (span_path(&event), message.as_str()) {
-        message = path;
-        fields = fields
-            .into_iter()
-            .map(|(key, value)| (key.strip_prefix("time.").unwrap_or(&key).to_string(), value))
-            .collect();
-    }
     Some(Entry {
         time,
         level: text("level")?.to_string(),
         source: SYNTH.to_string(),
+        target: text("target").map(str::to_string),
         message,
         fields,
     })
-}
-
-/// `outer > inner` for the span an event is in, its parents first.
-fn span_path(event: &Map<String, Value>) -> Option<String> {
-    let name = |span: &Value| span.get("name").and_then(Value::as_str).map(str::to_string);
-    let current = name(event.get("span")?)?;
-    let mut path: Vec<String> = event
-        .get("spans")
-        .and_then(Value::as_array)
-        .map(|spans| spans.iter().filter_map(name).collect())
-        .unwrap_or_default();
-    // some formatters list the current span among its parents
-    if path.last() != Some(&current) {
-        path.push(current);
-    }
-    Some(path.join(" > "))
 }
 
 /// A string as it is, anything else as JSON.
@@ -264,6 +278,7 @@ fn journal_entry(event: &Map<String, Value>, source: &str) -> Option<Entry> {
         time: time.parse().ok()?,
         level: syslog_level(text("PRIORITY").and_then(|p| p.parse().ok()).unwrap_or(6)).to_string(),
         source: source.to_string(),
+        target: None,
         message,
         fields,
     })
@@ -288,6 +303,7 @@ pub fn coreaudio(line: &str) -> Option<Entry> {
         time: parse_time(text("timestamp")?)?,
         level: message_type_level(text("messageType")?).to_string(),
         source: "coreaudio".to_string(),
+        target: None,
         message: text("eventMessage")?.to_string(),
         fields: Map::new(),
     };
@@ -303,26 +319,6 @@ pub fn message_type_level(kind: &str) -> &'static str {
         "Debug" => "DEBUG",
         _ => "INFO",
     }
-}
-
-/// The tags `skip` leaves on this platform, `synth` first.
-pub fn names(skip: Skip) -> Vec<&'static str> {
-    let mut names = vec![SYNTH];
-    if cfg!(target_os = "linux") {
-        if !skip.pipewire {
-            names.extend(["pipewire", "pipewire-pulse"]);
-        }
-        if !skip.wireplumber {
-            names.push("wireplumber");
-        }
-        if !skip.kernel {
-            names.push("kernel");
-        }
-    }
-    if cfg!(target_os = "macos") && !skip.coreaudio {
-        names.push("coreaudio");
-    }
-    names
 }
 
 /// An OS log, read from a child process.
@@ -420,8 +416,22 @@ fn os(skip: Skip, since: Option<i64>, until: Option<i64>, follow: bool) -> Vec<O
 /// ends false when the child failed.
 type Reader = (Arc<Mutex<Child>>, std::thread::JoinHandle<bool>);
 
+/// Why an OS log cannot be read.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Unread {
+    /// its program is not installed
+    NotFound,
+    NotStarted(String),
+    NoOutput,
+    /// its program exited unsuccessfully, saying `error` last
+    Failed {
+        status: String,
+        error: String,
+    },
+}
+
 /// Starts `os`, or says why it cannot be read.
-pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
+pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, Unread> {
     let spawned = Command::new(os.program)
         .args(&os.args)
         .stdin(Stdio::null())
@@ -431,21 +441,13 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
     let mut child = match spawned {
         Ok(child) => child,
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            return Err(format!("{} not found; {} left out", os.program, os.name));
+            return Err(Unread::NotFound);
         }
-        Err(e) => {
-            return Err(format!(
-                "{} did not start ({e}); {} left out",
-                os.program, os.name
-            ))
-        }
+        Err(e) => return Err(Unread::NotStarted(e.to_string())),
     };
     let (Some(stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
         let _ = child.kill();
-        return Err(format!(
-            "{} gave no output; {} left out",
-            os.program, os.name
-        ));
+        return Err(Unread::NoOutput);
     };
     let child = Arc::new(Mutex::new(child));
     let (waited, parse, program, name) = (child.clone(), os.parse, os.program, os.name);
@@ -471,13 +473,17 @@ pub fn start(os: &Os, tx: Sender<Entry>) -> Result<Reader, String> {
             match status {
                 Some(status) if !status.success() => {
                     let why = errors.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("");
-                    tracing::warn!(target: super::CLI, "{program} failed ({status}): {why}; {name} left out");
+                    let why = Unread::Failed {
+                        status: status.to_string(),
+                        error: why.to_string(),
+                    };
+                    super::left_out(name, program, &why);
                     false
                 }
                 _ => true,
             }
         })
-        .map_err(|e| format!("{} left out: {e}", os.name))?;
+        .map_err(|e| Unread::NotStarted(e.to_string()))?;
     Ok((child, thread))
 }
 

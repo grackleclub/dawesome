@@ -14,6 +14,7 @@
 | [`terminal.rs`](./terminal.rs) | raw mode and key release detection |
 | [`install.rs`](./install.rs) | `install`, `uninstall`, `uninstall --purge` |
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
+| [`edit.rs`](./edit.rs) | `edit`'s notices |
 | [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session, rotated when full and pruned at start; [`read.rs`](./log/read.rs): `synth log`, interleaved with the OS audio log; [`queue.rs`](./log/queue.rs): events queued for the TUI's log pane |
 | [`release.rs`](./release.rs) | build identity for `--version` |
 | [`env.rs`](./env.rs) | every environment variable synth reads |

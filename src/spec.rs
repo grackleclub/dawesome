@@ -18,7 +18,7 @@ pub use config::{
     Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
     WatchdogConfig,
 };
-pub use diagnostic::{Diagnostic, DiagnosticKind, Severity};
+pub use diagnostic::{Category, Diagnostic, DiagnosticKind, Severity};
 pub use filter::{
     CutoffMod, Filter, FilterReport, Kind, Unit, MAX_CUTOFF, MIN_CUTOFF, MIN_DAMPING,
 };

@@ -1,4 +1,4 @@
--- expect: give `depth_hz` or `depth_octaves`, not both
+-- expect: 5 ErrorKind::FrequencyDepth { problem: "give `depth_hz` or `depth_octaves`, not both" }
 return synth.scene({
 	filter = synth.filter.lowpass({
 		cutoff = 800,

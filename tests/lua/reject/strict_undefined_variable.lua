@@ -1,4 +1,4 @@
--- expect: {file}:5: undefined variable 'brigth'
+-- expect: 5 ErrorKind::UndefinedVariable { name: "brigth" }
 local bright = synth.instrument({})
 return synth.scene({
 	---@diagnostic disable-next-line: undefined-global

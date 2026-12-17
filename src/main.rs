@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::info;
 
 use synth::input::Gating;
 use synth::session::Session;
@@ -26,7 +25,8 @@ struct Args {
     #[arg(short, long, global = true)]
     verbose: bool,
     /// the least severe event the log records: debug, info, warn, or error;
-    /// over RUST_LOG, which is over settings.lua's log.level
+    /// over RUST_LOG, which is over settings.lua's log.level. Other crates
+    /// log only warn and above unless a RUST_LOG directive names them.
     #[arg(long, global = true, value_parser = severity)]
     log_level: Option<Severity>,
 }
@@ -155,10 +155,12 @@ enum Commands {
 /// What `synth log` reads, and where it writes.
 #[derive(clap::Args)]
 struct LogArgs {
-    /// keep reading as the logs grow
+    /// print events as they come, from now; with --since, first the history
+    /// from then
     #[arg(short, long)]
     follow: bool,
-    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event
+    /// start here, as 2026-12-15T10:00:00Z; default: the log's first event,
+    /// or now with --follow
     #[arg(long, value_name = "TIME", value_parser = time)]
     since: Option<i64>,
     /// end here; default: the log's last event, or none with --follow
@@ -247,7 +249,7 @@ fn scene_error(e: &anyhow::Error) -> Option<&script::Error> {
 // same on its log pane, through the queue returned, and on stderr only CLI
 // notices, none of which is raised while it draws.
 fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
-    use tracing_subscriber::filter::Targets;
+    use tracing_subscriber::filter::{filter_fn, FilterExt};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::{EnvFilter, Layer};
@@ -262,7 +264,27 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
             .with_ansi(std::io::stderr().is_terminal())
             .without_time()
             .with_target(false)
-            .with_filter(Targets::new().with_target(synth::log::CLI, tracing::Level::INFO))
+            .with_filter(filter_fn(|meta| {
+                meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
+            }))
+    }
+    // other crates only at warn and above, unless a directive names them
+    fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        let named = synth::log::named(directives);
+        let filter = EnvFilter::new(directives);
+        let requested = filter
+            .max_level_hint()
+            .and_then(|hint| hint.into_level())
+            .unwrap_or(tracing::Level::ERROR);
+        filter.and(filter_fn(move |meta| {
+            named
+                .iter()
+                .any(|target| meta.target().starts_with(target.as_str()))
+                || synth::log::kept(meta.module_path(), *meta.level(), requested)
+        }))
     }
     if matches!(command, Commands::Log(_)) {
         tracing_subscriber::registry().with(cli()).init();
@@ -272,15 +294,18 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let recorded = match (
-        args.log_level,
-        EnvFilter::try_from_env(synth::env::RUST_LOG),
-    ) {
-        (Some(level), _) => EnvFilter::new(level.name()),
-        (None, Ok(env)) => env,
+    let env = std::env::var(synth::env::RUST_LOG)
+        .ok()
+        .filter(|env| EnvFilter::try_new(env).is_ok());
+    let recorded = match (args.log_level, env) {
+        (Some(level), _) => level.name().to_string(),
+        (None, Some(env)) => env,
         // a settings.lua that does not load records everything; the command
         // reports that error itself
-        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
+        (None, None) => config
+            .map_or(Severity::Debug, |c| c.level)
+            .name()
+            .to_string(),
     };
     let shown = match args.verbose {
         true => Severity::Debug,
@@ -290,21 +315,22 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
     // notices have a separate layer
     let shown = match command {
         Commands::Check { .. } | Commands::Tui { .. } => {
-            format!("{},synth::scene=off", shown.name())
+            format!("{},script=off", shown.name())
         }
         _ => shown.name().to_string(),
     };
-    let shown = format!("{shown},{}=off", synth::log::CLI);
+    let unnamed = || filter_fn(|meta| meta.name() != synth::log::CLI);
     let (file, unlogged) = match log_file(config) {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let file = file.map(|file| synth::log::layer(file).with_filter(recorded));
+    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
             let (layer, queue) = synth::log::queue::queue(capacity);
-            (Some(layer.with_filter(EnvFilter::new(&shown))), Some(queue))
+            let filter = leveled(&shown).and(unnamed());
+            (Some(layer.with_filter(filter)), Some(queue))
         }
         None => (None, None),
     };
@@ -312,7 +338,7 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(EnvFilter::new(shown))
+            .with_filter(leveled(&shown).and(unnamed()))
     });
     tracing_subscriber::registry()
         .with(file)
@@ -321,7 +347,7 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         .with(cli())
         .init();
     if let Some(e) = unlogged {
-        tracing::warn!(target: synth::log::CLI, error = format!("{e:#}"), "nothing is logged");
+        synth::log::unlogged(&format!("{e:#}"));
     }
     queue
 }
@@ -395,22 +421,10 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     };
     let zone = jiff::tz::TimeZone::system();
     let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
-    // the history is all read before it is shown, so its column fits the
-    // sources it has; following fits every source it may see
-    let mut history = Vec::new();
-    let width = synth::log::read::names(options.skip)
-        .iter()
-        .map(|name| name.chars().count())
-        .max()
-        .unwrap_or(0);
     let read = synth::log::read::read(&file, &options, |entry| {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
-            (_, true) if !args.follow => {
-                history.push(entry.clone());
-                return Ok(());
-            }
-            (_, true) => writeln!(out, "{}", view::log::line(entry, width, &zone))?,
+            (_, true) => writeln!(out, "{}", view::log::line(entry, &zone))?,
             // --json is the default, so it changes nothing
             (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
@@ -418,16 +432,6 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
             true => out.flush(),
             false => Ok(()),
         }
-    })
-    .and_then(|()| {
-        let width = history
-            .iter()
-            .map(|e| e.source.chars().count())
-            .max()
-            .unwrap_or(0);
-        history
-            .iter()
-            .try_for_each(|entry| writeln!(out, "{}", view::log::line(entry, width, &zone)))
     })
     .and_then(|()| out.flush());
     match read {
@@ -455,7 +459,7 @@ fn run() -> anyhow::Result<ExitCode> {
         Commands::Doctor => {
             let environment = report::Environment::now(gating());
             for warning in environment.warnings() {
-                tracing::warn!(target: synth::log::CLI, "{warning}");
+                synth::log::notice::doctor_warning(warning);
             }
             // a config that does not load is reported as the error it is
             let config_path = script::settings_path()?;
@@ -536,10 +540,11 @@ fn run() -> anyhow::Result<ExitCode> {
         }
         Commands::Update { channel, dry_run } => {
             let outcome = update::run(&channel.channel(), dry_run)?;
-            format::print(&outcome, format)?;
-            if let update::Outcome::Installed { path, .. } = &outcome {
-                sync_custom(path);
-            }
+            let sync = match &outcome {
+                update::Outcome::Installed { path, .. } => sync_custom(path),
+                _ => None,
+            };
+            format::print(&update::Updated { outcome, sync }, format)?;
         }
         Commands::Version => {
             let version = report::Version {
@@ -568,10 +573,7 @@ fn gating() -> Gating {
 /// to answer is no.
 fn ask_rebuild() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
-        tracing::warn!(
-            target: synth::log::CLI,
-            "not a terminal, so settings.lua is left as it is; pass --yes to rebuild it"
-        );
+        synth::edit::settings_kept();
         return Ok(false);
     }
     Ok(view::prompt::confirm(
@@ -597,10 +599,7 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         return Ok(Some(folders));
     }
     if !std::io::stdin().is_terminal() {
-        tracing::warn!(
-            target: synth::log::CLI,
-            "not a terminal, so nothing is removed; pass --yes to remove synth's folders"
-        );
+        synth::install::log::folders_kept();
         return Ok(None);
     }
     let chosen = view::prompt::uninstall(
@@ -651,12 +650,7 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
         // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             let error = anyhow::Error::new(error);
-            tracing::warn!(
-                target: synth::log::CLI,
-                path = %path.display(),
-                error = format!("{error:#}"),
-                "cannot read .luarc.json"
-            );
+            synth::edit::luarc_unreadable(path, &format!("{error:#}"));
             by_hand()
         }
     })
@@ -685,7 +679,7 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
     };
     let wrote = script::home::ready(home)?;
     for file in &wrote {
-        info!(file, "stock file written");
+        script::home::log::stock_written(file);
     }
     Ok(wrote)
 }
@@ -739,12 +733,16 @@ fn edit(
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
     } else if outdated && opens_settings {
-        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
+        synth::edit::outdated();
         if yes || ask_rebuild()? {
             let source = std::fs::read_to_string(&settings)
                 .with_context(|| format!("read {}", settings.display()))?;
-            let source = script::config_rebuild(&source, &settings.display().to_string())?;
-            std::fs::write(&settings, source)
+            let name = settings.display().to_string();
+            let rebuilt = script::config_rebuild(&source, &name)?;
+            if !rebuilt.dropped.is_empty() {
+                synth::edit::dropped(&name, &rebuilt.dropped);
+            }
+            std::fs::write(&settings, rebuilt.text?)
                 .with_context(|| format!("write {}", settings.display()))?;
             files.push(report::FileChange::updated(script::SETTINGS.to_string()));
         }
@@ -811,10 +809,7 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
                 return true;
             }
             if !std::io::stdin().is_terminal() {
-                tracing::warn!(
-                    target: synth::log::CLI,
-                    "not a terminal, so {path} is kept; pass --yes to replace it"
-                );
+                synth::edit::file_kept(path);
                 return false;
             }
             view::prompt::confirm(
@@ -848,12 +843,12 @@ fn restore(name: &str, yes: bool, format: Format) -> anyhow::Result<()> {
 /// since stdout holds the update's result. Only for a home folder that
 /// exists; a failure here is reported, but the update itself has
 /// succeeded.
-fn sync_custom(exe: &std::path::Path) {
+fn sync_custom(exe: &std::path::Path) -> Option<update::Sync> {
     let Ok(Some(dir)) = script::custom_folder() else {
-        return;
+        return None;
     };
     if !dir.is_dir() {
-        return;
+        return None;
     }
     // current_exe would name the replaced binary, which Linux reports as
     // deleted
@@ -867,19 +862,19 @@ fn sync_custom(exe: &std::path::Path) {
             }
             child.wait()
         });
-    match ran {
-        Ok(status) if status.success() => {}
-        Ok(status) => tracing::warn!(
-            target: synth::log::CLI,
-            %status,
-            "synth edit --sync failed; run it again"
-        ),
-        Err(error) => tracing::warn!(
-            target: synth::log::CLI,
-            %error,
-            "could not run synth edit --sync"
-        ),
-    }
+    Some(match ran {
+        Ok(status) if status.success() => update::Sync::Synced,
+        Ok(status) => {
+            let status = status.to_string();
+            synth::update::log::sync_failed(&status);
+            update::Sync::Failed { status }
+        }
+        Err(error) => {
+            let error = error.to_string();
+            synth::update::log::sync_not_run(&error);
+            update::Sync::NotRun { error }
+        }
+    })
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for
@@ -900,7 +895,7 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     );
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
-    tracing::info!(target: synth::log::CLI, "opening with {shown} ({})", source.reason());
+    synth::edit::opening(&shown, source.reason());
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
@@ -977,15 +972,17 @@ fn lint(
     let config = script::config()?;
     ready(config.custom.as_deref())?;
     if script::config_outdated()? {
-        tracing::warn!(target: synth::log::CLI, "{}", report::OUTDATED);
+        synth::log::notice::check_outdated();
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     let least = match verbose {
         true => Severity::Debug,
         false => Severity::Info,
@@ -1006,12 +1003,14 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let output = output::audio::open(config.buffer.size)?;
     let sample_rate = output.sample_rate;
 
+    let started = std::time::Instant::now();
     let scene = script::load(
         path,
         sample_rate,
         config.custom.as_deref(),
         config.instruments_warn,
     )?;
+    script::log::loaded(path, started.elapsed());
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \
@@ -1027,7 +1026,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         sample_rate as f32,
     )
     .with_filter(scene.filter);
-    let seconds = player.total_samples() as f64 / sample_rate as f64;
+    let length = Duration::from_secs_f64(player.total_samples() as f64 / sample_rate as f64);
 
     let stats = Arc::new(audio::Stats::default());
     let mut faults = audio::Faults::new(config.tui.faults);
@@ -1043,31 +1042,12 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     )?;
 
     // the device event already gave the rate and channels
-    info!(events = notes, length_ms = seconds * 1000.0, "playing");
-    std::thread::sleep(Duration::from_secs_f64(seconds) + Duration::from_millis(300));
+    synth::log::notice::playing(notes, length);
+    std::thread::sleep(length + Duration::from_millis(300));
 
     faults.drain();
 
-    // structured fields rather than a preformatted string, so the log is
-    // queryable per counter; stderr shows the same event
-    let snap = stats.snapshot();
-    info!(
-        frames = snap.frames,
-        clipped = snap.clipped,
-        non_finite = snap.non_finite,
-        overruns = snap.overruns,
-        input_overruns = snap.input_overruns,
-        errors = snap.errors,
-        stalls = snap.stalls,
-        dropped = snap.dropped,
-        peak = snap.peak,
-        budget_ms = f64::from(snap.budget_us) / 1000.0,
-        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
-        buffer = snap.buffer_frames,
-        output_ms = f64::from(snap.output_us) / 1000.0,
-        load = snap.load,
-        "stream",
-    );
+    audio::log::played(&output.name, &stats.snapshot());
     Ok(())
 }
 

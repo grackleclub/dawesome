@@ -1,5 +1,5 @@
 [tools]
-rust = { version = "1.98", components = "clippy,rustfmt", targets = "x86_64-pc-windows-gnu" }
+rust = { version = "1.98", components = "clippy,rustfmt,rust-analyzer", targets = "x86_64-pc-windows-gnu" }
 yq = "4"
 lua-language-server = "3"
 neovim = "0.12"                                            # lint:lsp - hover and completion checks

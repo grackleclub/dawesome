@@ -8,12 +8,75 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+pub mod notice;
 pub mod queue;
 pub mod read;
 
-/// The target of notices a command raises for the person running it,
+use tracing::warn;
+
+/// The event name of notices a command raises for the person running it,
 /// which reach stderr from every command and the log when one is open.
-pub const CLI: &str = "synth::cli";
+/// The target stays the subject, so routing goes by name.
+pub const CLI: &str = "cli";
+
+/// Whether an event at `level` from `module_path` is kept when `requested`
+/// is asked for: synth's own at `requested`, and every other crate's (ureq,
+/// rustls, cpal) only at warn and above, whatever is asked.
+pub fn kept(module_path: Option<&str>, level: tracing::Level, requested: tracing::Level) -> bool {
+    let own = module_path.is_some_and(|path| path == "synth" || path.starts_with("synth::"));
+    level <= requested && (own || level <= tracing::Level::WARN)
+}
+
+/// The targets `directives`, written as `RUST_LOG` is, names; an event
+/// under one is left to its directive rather than to [`kept`].
+pub fn named(directives: &str) -> Vec<String> {
+    let levels = ["trace", "debug", "info", "warn", "error", "off"];
+    directives
+        .split(',')
+        .filter_map(|directive| {
+            let (target, level) = match directive.split_once('=') {
+                Some((target, level)) => (target, Some(level)),
+                None => (directive, None),
+            };
+            let target = target.split('[').next().unwrap_or_default().trim();
+            let bare = level.is_none() && levels.contains(&target.to_lowercase().as_str());
+            (!target.is_empty() && !bare).then(|| target.to_string())
+        })
+        .collect()
+}
+
+/// An OS log, `source`, read through `program`, is not shown.
+pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
+    let reason = match why {
+        read::Unread::NotFound => "not found",
+        read::Unread::NoOutput => "gave no output",
+        read::Unread::NotStarted(_) => "did not start",
+        read::Unread::Failed { .. } => "failed",
+    };
+    match why {
+        read::Unread::NotFound | read::Unread::NoOutput => {
+            warn!(name: CLI, target: "log", source, program, reason, "left out");
+        }
+        read::Unread::NotStarted(error) => {
+            warn!(name: CLI, target: "log", source, program, reason, error, "left out");
+        }
+        read::Unread::Failed { status, error } => warn!(
+            name: CLI,
+            target: "log",
+            source,
+            program,
+            reason,
+            status,
+            error,
+            "left out"
+        ),
+    }
+}
+
+/// The log file did not open, so this command records nothing.
+pub fn unlogged(error: &str) {
+    warn!(name: CLI, target: "log", error, "nothing is logged");
+}
 
 /// The JSON layer the file gets, writing to `writer`.
 pub fn layer<S, W>(writer: W) -> impl tracing_subscriber::Layer<S>
@@ -21,10 +84,7 @@ where
     S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
     W: for<'w> MakeWriter<'w> + Send + Sync + 'static,
 {
-    tracing_subscriber::fmt::layer()
-        .json()
-        .with_writer(writer)
-        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+    tracing_subscriber::fmt::layer().json().with_writer(writer)
 }
 
 /// How much of the log is kept: `log` in `settings.lua`.

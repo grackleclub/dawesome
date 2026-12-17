@@ -15,10 +15,10 @@ fn a_warning_is_drawn_under_the_line_it_names() {
     let dir = scratch("warning");
     let file = dir.join("scene.lua");
     std::fs::write(&file, "local a = 1\nlocal pad = synth.instrument({})\n").unwrap();
-    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
+    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::ReleaseZero);
     warning.at = Some(format!("{}:2", file.display()));
     let drawn = diagnostic(&warning, Some("pad"), false);
-    assert!(drawn.contains("pad: buzzes"), "{drawn}");
+    assert!(drawn.contains(&format!("pad: {}", warning.kind)), "{drawn}");
     assert!(drawn.contains("scene.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("2 │ local pad"), "{drawn}");
     assert!(drawn.contains("made here"), "{drawn}");
@@ -26,10 +26,11 @@ fn a_warning_is_drawn_under_the_line_it_names() {
 
 #[test]
 fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
-    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Shape, "buzzes");
+    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::ReleaseZero);
     warning.at = Some("no-such-scene.lua:2".to_string());
     let drawn = diagnostic(&warning, None, false);
-    assert!(drawn.contains("no-such-scene.lua:2: buzzes"), "{drawn}");
+    let line = format!("no-such-scene.lua:2: {}", warning.kind);
+    assert!(drawn.contains(&line), "{drawn}");
     assert!(!drawn.contains("made here"), "{drawn}");
 }
 
@@ -38,8 +39,10 @@ fn a_logged_warning_shows_its_fields_where_it_was_logged() {
     let dir = scratch("log");
     let file = dir.join("scene.lua");
     std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
-    let kind = spec::DiagnosticKind::Log(Severity::Warn);
-    let mut warning = spec::Diagnostic::new(kind, "bright");
+    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Log {
+        severity: Severity::Warn,
+        message: "bright".to_string(),
+    });
     warning.at = Some(format!("{}:1", file.display()));
     warning.fields = vec![("hz".to_string(), serde_json::json!(800))];
     let drawn = diagnostic(&warning, None, false);

@@ -6,6 +6,7 @@
 | [`device.rs`](./device.rs) | what [`output.audio`](../output/audio.rs) and [`input.audio`](../input/audio.rs) share: opening the device, the counters, formats, and `Error` |
 | [`timing.rs`](./timing.rs) | stamps beside live events, paired in the callback into stage timing records for the UI |
 | [`watchdog.rs`](./watchdog.rs) | reopens output.audio or input.audio when its callback stops without an error; two failures at a size step both up |
+| [`log.rs`](./log.rs) | `output.audio` and `input.audio` logs |
 | [`fx`](./fx) | per-sample processors, `core` only |
 
 ```mermaid

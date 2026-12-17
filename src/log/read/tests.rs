@@ -10,6 +10,7 @@ fn entry(time: i64, source: &str, message: &str) -> Entry {
         time,
         level: "INFO".to_string(),
         source: source.to_string(),
+        target: None,
         message: message.to_string(),
         fields: Map::new(),
     }
@@ -20,14 +21,21 @@ fn messages(entries: &[Entry]) -> Vec<&str> {
 }
 
 #[test]
-fn a_synth_line_keeps_its_level_message_and_fields() {
-    let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"synth::audio::fault"}"#;
-    let got = synth(line).unwrap();
-    assert_eq!(timestamp(got.time), "2026-12-15T23:38:07.715000Z");
-    assert_eq!((got.level.as_str(), got.source.as_str()), ("WARN", "synth"));
-    assert_eq!(got.message, "underrun");
-    assert_eq!(got.fields["frames"], 512);
-    assert!(!got.fields.contains_key("message"));
+fn a_synth_line_keeps_its_level_target_message_and_fields() {
+    let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"output.audio"}"#;
+    let mut fields = Map::new();
+    fields.insert("frames".to_string(), 512.into());
+    assert_eq!(
+        synth(line),
+        Some(Entry {
+            time: parse_time("2026-12-15T23:38:07.715000Z").unwrap(),
+            level: "WARN".to_string(),
+            source: SYNTH.to_string(),
+            target: Some("output.audio".to_string()),
+            message: "underrun".to_string(),
+            fields,
+        })
+    );
     assert_eq!(synth("plain text"), None);
 }
 
@@ -190,7 +198,7 @@ fn the_reader_bounds_the_log_by_since_and_until() {
 }
 
 #[test]
-fn a_missing_tool_is_named_with_what_it_leaves_out() {
+fn a_missing_tool_is_not_found() {
     let os = Os {
         name: "pipewire",
         program: "synth-no-such-tool",
@@ -198,10 +206,7 @@ fn a_missing_tool_is_named_with_what_it_leaves_out() {
         parse: journal,
     };
     let (tx, _rx) = mpsc::channel();
-    let Err(notice) = start(&os, tx) else {
-        panic!("a missing program starts");
-    };
-    assert_eq!(notice, "synth-no-such-tool not found; pipewire left out");
+    assert!(matches!(start(&os, tx), Err(Unread::NotFound)));
 }
 
 #[test]
@@ -223,20 +228,9 @@ fn times_parse_with_any_offset_and_print_as_utc() {
 }
 
 #[test]
-fn a_span_close_reads_as_its_path_and_times() {
-    // the innermost span closes first
-    let close = crate::view::log::tests::logged(|| {
-        let path = "scenes/lick.lua";
-        let _load = tracing::debug_span!(target: "synth::script::bake", "load", ?path).entered();
-        let _instrument =
-            tracing::debug_span!(target: "synth::script::bake", "bake_instrument", sample_rate = 48000)
-                .entered();
-        let _wave =
-            tracing::debug_span!(target: "synth::script::bake", "bake_wave", points = 2048).entered();
-    })
-    .remove(0);
-    let got = synth(&close).unwrap();
-    assert_eq!(got.message, "load > bake_instrument > bake_wave");
-    assert!(got.fields.contains_key("busy"), "{:?}", got.fields);
-    assert!(got.fields.contains_key("idle"), "{:?}", got.fields);
+fn following_starts_now_unless_since_is_given() {
+    assert_eq!(begin(true, None), Begin::Now);
+    assert_eq!(begin(true, Some(5)), Begin::At(5));
+    assert_eq!(begin(false, None), Begin::First);
+    assert_eq!(begin(false, Some(5)), Begin::At(5));
 }

@@ -37,9 +37,42 @@ Everything (local, E2E, etc.):
 mise tests
 ```
 
+Tests compare variants and their values, never message or error text. A diagnostic or error's wording lives only in its `Display`.
+
+```rust
+assert_eq!(report.diagnostics[0].kind, DiagnosticKind::ReleaseZero);
+```
+
 ### lint
 ```sh
 mise lint
+```
+
+### logging
+
+- target: the subject, set on every event: `output.audio`, `input.midi`, `script`, `edit`
+- message: the event, a word or two; no subject, no numbers
+- fields: all data; times as `_ms` numbers to three decimals
+- events: typed functions in each subsystem's `log.rs`, such as `audio::log::stalled(stream, device, buffer, silent)`; the level and wording live there
+- decisions: logic returns typed values, and its caller logs them
+- tests: assert results and decisions, never logs
+
+```rust
+// src/audio/log.rs
+pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Duration) {
+    at_stream!(
+        error,
+        stream,
+        device,
+        buffer,
+        silent_ms = ms(silent),
+        "stalled"
+    );
+}
+```
+
+```
+ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=200.079
 ```
 
 ## checklist

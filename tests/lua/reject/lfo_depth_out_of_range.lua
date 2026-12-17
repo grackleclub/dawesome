@@ -1,4 +1,4 @@
--- expect: lfo.depth is 2; must be 0 to 1
+-- expect: 5 ErrorKind::OutOfRange { value: 2.0, bound: "0 to 1" }
 local a = synth.instrument({
 	oscillator = synth.osc({
 		waveforms = { synth.wave.sine, synth.wave.saw },

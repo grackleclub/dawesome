@@ -173,3 +173,37 @@ fn the_tail_starts_where_the_reader_ended() {
     assert!(stopped.is_err());
     assert_eq!(got, ["new"]);
 }
+
+#[test]
+fn a_library_is_kept_only_at_warn_and_above() {
+    use tracing::Level;
+    let ureq = Some("ureq::unversioned::transport");
+    assert!(!kept(ureq, Level::INFO, Level::DEBUG));
+    assert!(!kept(ureq, Level::DEBUG, Level::TRACE));
+    assert!(kept(ureq, Level::WARN, Level::DEBUG));
+    assert!(kept(ureq, Level::ERROR, Level::INFO));
+    assert!(!kept(ureq, Level::WARN, Level::ERROR));
+    assert!(!kept(None, Level::INFO, Level::DEBUG));
+}
+
+#[test]
+fn synth_is_kept_at_the_level_asked() {
+    use tracing::Level;
+    for path in ["synth", "synth::audio::log"] {
+        assert!(kept(Some(path), Level::DEBUG, Level::DEBUG));
+        assert!(kept(Some(path), Level::INFO, Level::DEBUG));
+        assert!(!kept(Some(path), Level::DEBUG, Level::INFO));
+    }
+    assert!(!kept(Some("synthetic::x"), Level::INFO, Level::DEBUG));
+}
+
+#[test]
+fn only_a_directive_with_a_target_names_one() {
+    assert_eq!(named("debug"), Vec::<String>::new());
+    assert_eq!(
+        named("info,ureq=debug,rustls[conn]=trace"),
+        ["ureq", "rustls"]
+    );
+    assert_eq!(named("cpal,WARN"), ["cpal"]);
+    assert_eq!(named("info,script=off"), ["script"]);
+}

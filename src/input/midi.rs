@@ -102,19 +102,6 @@ impl fmt::Display for Status {
     }
 }
 
-impl Status {
-    /// Record this status: an open port is the narrative, a device left
-    /// unplayed is probably not what the scene meant.
-    pub(crate) fn log(&self) {
-        match self {
-            Self::Open(name) => tracing::info!(device = %name, "midi"),
-            Self::Ports(ports) => tracing::info!(ports, "midi"),
-            Self::NotFound(device) => tracing::warn!(%device, "midi device not found"),
-            Self::Failed(why) => tracing::warn!("midi: {why}"),
-        }
-    }
-}
-
 /// One port to open, with every input whose device picked it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Port {
@@ -124,11 +111,9 @@ pub(crate) struct Port {
 
 impl Port {
     /// The input this port is, as note events name it.
-    pub(crate) fn from(&self) -> String {
-        format!(
-            "midi {}",
-            device(&self.name).unwrap_or_else(|| self.name.clone())
-        )
+    pub(crate) fn source(&self) -> super::Source {
+        let name = device(&self.name).unwrap_or_else(|| self.name.clone());
+        super::Source::Midi(name)
     }
 }
 

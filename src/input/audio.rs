@@ -7,9 +7,9 @@ use cpal::{FromSample, Sample, SampleFormat, SizedSample};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::{debug, info};
 
-use crate::audio::device::{buffer_size, readable, stream_error, Slot};
+use crate::audio::device::{buffer_size, frames, readable, stream_error, Slot};
+use crate::audio::log;
 use crate::audio::render::push;
 use crate::audio::{Error, Fault, Faults, Reporter, Stats};
 use crate::output;
@@ -35,23 +35,34 @@ pub enum Channel {
 /// `device`'s default input, if it has one in a format synth reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
-pub(crate) fn negotiate(device: &cpal::Device, buffer_frames: Option<u32>) -> Option<Device> {
+pub(crate) fn negotiate(
+    device: &cpal::Device,
+    name: &str,
+    buffer_frames: Option<u32>,
+) -> Option<Device> {
     let config = match device.default_input_config() {
         Ok(config) => config,
         Err(error) => {
-            debug!(%error, "no input.audio");
+            log::no_input(name, &error.to_string());
             return None;
         }
     };
     let format = config.sample_format();
     if !readable(format) || config.channels() == 0 {
-        debug!(?format, channels = config.channels(), "input.audio unread");
+        log::unreadable(name, format.into(), config.channels());
         return None;
     }
     let buffer = buffer_size(buffer_frames, config.buffer_size()).unwrap_or_default();
     let sample_rate = config.sample_rate();
     let channels = config.channels() as usize;
-    info!(sample_rate, channels, ?format, ?buffer, "input.audio");
+    log::negotiated(
+        StreamName::InputAudio,
+        name,
+        sample_rate,
+        channels,
+        format.into(),
+        frames(buffer),
+    );
     Some(Device {
         config,
         buffer,

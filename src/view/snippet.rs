@@ -115,8 +115,8 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
     let places: Vec<_> = diagnostic
         .at
         .as_deref()
-        .map(|at| match diagnostic.kind {
-            DiagnosticKind::Log(_) => Place {
+        .map(|at| match &diagnostic.kind {
+            DiagnosticKind::Log { .. } => Place {
                 at: At::parse(at),
                 label: "logged here".to_string(),
                 note: Note::Logged,
@@ -126,7 +126,7 @@ fn diagnostic(diagnostic: &spec::Diagnostic, about: Option<&str>, color: bool) -
         .into_iter()
         .collect();
     let mut shown = Shown::new(Some(diagnostic), message, severity, &places, None);
-    shown.code = Some(diagnostic.kind.label());
+    shown.code = Some(diagnostic.kind.category().label());
     draw(&shown, color)
 }
 

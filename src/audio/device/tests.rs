@@ -120,3 +120,12 @@ fn a_device_with_no_range_gets_the_request() {
         cpal::BufferSize::Fixed(32)
     );
 }
+
+#[test]
+fn a_sample_format_maps_to_its_sample_type() {
+    assert_eq!(SampleType::from(SampleFormat::F32), SampleType::F32);
+    assert_eq!(SampleType::from(SampleFormat::I16), SampleType::I16);
+    assert_eq!(SampleType::from(SampleFormat::U16), SampleType::U16);
+    assert_eq!(SampleType::from(SampleFormat::F64), SampleType::Other);
+    assert_eq!(SampleType::from(SampleFormat::I24), SampleType::Other);
+}

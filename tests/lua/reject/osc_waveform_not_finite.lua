@@ -1,4 +1,4 @@
--- expect: waveform is NaN at phase 0; must be finite, -1 to 1
+-- expect: 2 ErrorKind::Instrument(Wave { frame: 0, frames: 1, phase: 0.0, value: NaN })
 local a = synth.instrument({
 	oscillator = synth.osc({ waveforms = {
 		function()

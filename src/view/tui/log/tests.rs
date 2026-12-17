@@ -3,6 +3,7 @@ use super::*;
 fn event(severity: Severity, text: &str) -> Event {
     Event {
         severity,
+        target: "script".to_string(),
         message: text.to_string(),
         fields: Vec::new(),
         timestamp: String::new(),

@@ -222,7 +222,7 @@ pub(crate) struct Ring {
     /// each instrument's label, by index
     labels: Arc<[String]>,
     /// the input whose events these are
-    from: String,
+    from: input::Source,
 }
 
 impl Ring {
@@ -317,7 +317,7 @@ impl Input {
                 stats: Arc::new(Stats::default()),
                 faults: Faults::new(1).ring(),
                 labels: Arc::from([]),
-                from: String::new(),
+                from: input::Source::Keyboard,
             },
         )
     }
@@ -371,6 +371,7 @@ impl Session {
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
+        let started = std::time::Instant::now();
         let scene = match path {
             Some(path) => script::load(
                 path,
@@ -384,6 +385,8 @@ impl Session {
                 config.instruments_warn,
             )?,
         };
+        let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
+        script::log::loaded(shown, started.elapsed());
 
         let labels: Arc<[String]> = scene
             .reports
@@ -471,8 +474,8 @@ impl Session {
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
-        let froms = std::iter::once("keyboard".to_string())
-            .chain(plan.ports.iter().map(input::midi::Port::from));
+        let froms = std::iter::once(input::Source::Keyboard)
+            .chain(plan.ports.iter().map(input::midi::Port::source));
         let mut rings: Vec<Ring> = txs
             .into_iter()
             .zip(stamps)
@@ -493,12 +496,12 @@ impl Session {
             let name = port.name.clone();
             let sink = move |event, read| ring.play(event, Origin::Midi { read });
             opened.push(input::midi::open(port, sink).map(|connection| {
-                tracing::info!(port = name, "input.midi");
+                input::log::port_opened(&name);
                 connections.push(connection);
             }));
         }
         let midi = plan.statuses(&opened);
-        midi.iter().for_each(input::midi::Status::log);
+        midi.iter().for_each(input::log::status);
 
         Ok(Self {
             input: Input::new(
@@ -568,12 +571,12 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     match script::devices::capture(custom, &input::midi::devices(names)) {
         Ok(wrote) => {
             for file in &wrote {
-                tracing::info!(file, "device file written");
+                script::home::log::device_written(file);
             }
             wrote
         }
         Err(error) => {
-            tracing::warn!(error = format!("{error:#}"), "no device file written");
+            script::home::log::device_not_written(&format!("{error:#}"));
             Vec::new()
         }
     }

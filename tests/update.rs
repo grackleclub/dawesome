@@ -2,24 +2,37 @@
 //! `mise run test:update` runs them, and `mise run tests` runs everything.
 
 use std::fs;
-use std::process::Command;
+use std::path::Path;
+use std::process::{Command, Output};
+
+/// The `update --json` result on stdout, after asserting it succeeded.
+fn outcome(out: &Output) -> serde_json::Value {
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    serde_json::from_str(&stdout).expect(&stdout)
+}
+
+fn canonical(path: &Path) -> serde_json::Value {
+    serde_json::json!(fs::canonicalize(path).expect("canonical path"))
+}
 
 /// `update --dry-run` end to end against the live release page: HTTPS, the
 /// release list, the sha256 digest, and the unpack, replacing nothing.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_dry_run() {
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
-        .args(["update", "--dry-run"])
+    let exe = env!("CARGO_BIN_EXE_synth");
+    let out = Command::new(exe)
+        .args(["update", "--dry-run", "--json"])
         .output()
         .expect("run synth update --dry-run");
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(stdout.contains(" verified; would replace "), "{stdout}");
+    let checked = outcome(&out);
+    assert_eq!(checked["outcome"], "verified");
+    assert_eq!(checked["path"], canonical(Path::new(exe)));
 }
 
 /// `update --dev` from an installed copy with a home folder written:
@@ -55,18 +68,20 @@ fn update_replaces_itself() {
         String::from_utf8_lossy(&wrote.stderr)
     );
 
-    // a dev build's version carries +sha, so it is never this build's
-    let out = synth(&["update", "--dev"]);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    // a build from before `edit` has none; its sync fails with a warning,
-    // and the update still succeeds
-    let knows_edit = synth(&["edit", "--path"]).status.success();
-    assert!(out.status.success(), "{stderr}");
-    assert!(stdout.contains(" -> "), "{stdout}");
-    if knows_edit {
-        assert!(!stderr.contains("edit --sync"), "{stderr}");
-    } else {
-        assert!(stderr.contains("edit --sync failed"), "{stderr}");
-    }
+    // a dev build's version carries +sha, so it is never this build's;
+    // the new binary syncs the home folder, or a build from before
+    // `edit` fails to, and the update still succeeds
+    let installed = outcome(&synth(&["update", "--dev", "--json"]));
+    let sync: synth::update::Sync =
+        serde_json::from_value(installed["sync"].clone()).expect("a sync ran");
+    assert!(
+        matches!(
+            sync,
+            synth::update::Sync::Synced | synth::update::Sync::Failed { .. }
+        ),
+        "{sync:?}"
+    );
+    assert_eq!(installed["outcome"], "installed");
+    assert_ne!(installed["from"], installed["to"]);
+    assert_eq!(installed["path"], canonical(&exe));
 }

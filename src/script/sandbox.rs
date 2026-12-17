@@ -3,6 +3,7 @@
 //! and strict globals, so a misspelled name fails where it is written.
 //! The embedded modules run in the state's full globals instead.
 
+use super::{Error, ErrorKind};
 use mlua::chunk::{AsChunk, Chunk, ChunkMode};
 use mlua::{Lua, Table, Value};
 
@@ -78,30 +79,21 @@ const GLOBAL: &str = "synth";
 /// `__index`: reading a name nothing defined. Lua's own answer is `nil`,
 /// which hides a typo until the value is used far from it.
 fn undefined(lua: &Lua, (_, name): (Value, Value)) -> mlua::Result<()> {
-    Err(at_caller(
-        lua,
-        format!("undefined variable '{}'", name.to_string()?),
-    ))
+    let name = name.to_string()?;
+    Err(at_caller(lua, ErrorKind::UndefinedVariable { name }))
 }
 
 /// `__newindex`: assigning a global, which would leak between files.
 fn assigned(lua: &Lua, (_, name, _): (Value, Value, Value)) -> mlua::Result<()> {
     let name = name.to_string()?;
-    Err(at_caller(
-        lua,
-        format!("assigning global '{name}'; declare it with `local {name}`"),
-    ))
+    Err(at_caller(lua, ErrorKind::AssigningGlobal { name }))
 }
 
-/// `message` prefixed with the `file:line` of the Lua that triggered the
+/// `kind` placed at the `file:line` of the Lua that triggered the
 /// metamethod, as `error(message, 2)` would.
-pub(super) fn at_caller(lua: &Lua, message: String) -> mlua::Error {
+fn at_caller(lua: &Lua, kind: ErrorKind) -> mlua::Error {
     // level 0 is the metamethod, 1 the code reading or writing the name
-    let message = match super::at(lua, 1) {
-        Some(place) => format!("{place}: {message}"),
-        None => message,
-    };
-    mlua::Error::runtime(message)
+    mlua::Error::external(Error::from(kind).made_at(super::at(lua, 1).as_deref()))
 }
 
 /// `source` compiled as a text chunk that runs in the sandbox.

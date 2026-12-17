@@ -1,4 +1,4 @@
--- expect: `waveforms` is empty; give at least one
+-- expect: 2 ErrorKind::Spec { from: "table", to: "osc", problem: NoWaveforms }
 local a = synth.instrument({
 	oscillator = synth.osc({ waveforms = {} }),
 })

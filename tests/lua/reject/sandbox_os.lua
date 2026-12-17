@@ -1,2 +1,2 @@
--- expect: {file}:2: undefined variable 'os'
+-- expect: 2 ErrorKind::UndefinedVariable { name: "os" }
 return { os.execute("id") }

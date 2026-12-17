@@ -1,2 +1,2 @@
--- expect: a file must return synth.scene({…}), got a sequence made at {file}
+-- expect: - ErrorKind::RootKind { got: "sequence", at: "scene_root_sequence.lua" }
 return synth.sequence({ steps = {} })

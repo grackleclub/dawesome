@@ -20,6 +20,8 @@ use sha2::{Digest, Sha256};
 use crate::install;
 use crate::release::VERSION;
 
+pub mod log;
+
 const RELEASES: &str = "https://api.github.com/repos/turkosaurus/synth/releases";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
 
@@ -81,7 +83,7 @@ pub enum Channel {
 }
 
 /// What `update` did.
-#[derive(Debug, Serialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum Outcome {
     /// The installed build is already the channel's.
@@ -96,6 +98,29 @@ pub enum Outcome {
     /// and would replace `path`.
     #[serde(rename = "verified")]
     Checked { to: String, path: PathBuf },
+}
+
+/// `update`'s result, with the sync that followed an install.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Updated {
+    #[serde(flatten)]
+    pub outcome: Outcome,
+    /// none without an install, or without a home folder to sync
+    pub sync: Option<Sync>,
+}
+
+/// What the new binary's `edit --sync` did to the home folder.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Sync {
+    Synced,
+    /// it ran and exited with `status`
+    Failed {
+        status: String,
+    },
+    NotRun {
+        error: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -245,11 +270,10 @@ fn token() -> Option<String> {
 fn releases() -> Result<Vec<Release>, Error> {
     let mut auth = token().map(|t| format!("Bearer {t}"));
     if auth.is_none() {
-        tracing::warn!(
-            target: crate::log::CLI,
-            looked = format!("{} or `{GH} auth token`", crate::env::GITHUB_TOKENS.join(" or ")),
-            "no GitHub token; unauthenticated requests are limited to 60 an hour"
-        );
+        log::no_token(&format!(
+            "{} or `{GH} auth token`",
+            crate::env::GITHUB_TOKENS.join(" or ")
+        ));
     }
     let mut all = Vec::new();
     for page in 1..=PAGES {
@@ -260,10 +284,7 @@ fn releases() -> Result<Vec<Release>, Error> {
         }
         let body = match get(&url, &headers) {
             Err(e) if auth.is_some() && status(&e) == Some(UNAUTHORIZED) => {
-                tracing::warn!(
-                    target: crate::log::CLI,
-                    "GitHub rejected the token; retrying unauthenticated"
-                );
+                log::token_rejected();
                 auth = None;
                 get(&url, &[("Accept", ACCEPT_JSON)])
             }

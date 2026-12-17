@@ -10,6 +10,8 @@ use std::path::Path;
 
 use super::{Error, MODULES};
 
+pub mod log;
+
 /// The folder per kind of module, created in every home folder.
 pub const KINDS: [&str; 9] = [
     "scenes",
@@ -261,10 +263,8 @@ impl Watch {
                         continue;
                     }
                     match refresh(&home) {
-                        Ok(_) => tracing::debug!(home = %home.display(), "index refreshed"),
-                        Err(error) => {
-                            tracing::warn!(error = format!("{error:#}"), "index not refreshed")
-                        }
+                        Ok(_) => log::index_refreshed(&home),
+                        Err(error) => log::index_not_refreshed(&format!("{error:#}")),
                     }
                 }
             })
