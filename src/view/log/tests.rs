@@ -1,4 +1,4 @@
-use super::{line, local, toml, Pretty};
+use super::{line, local, padded, toml, Pretty, COLUMN};
 use crate::log::read::{synth, Entry};
 use crossterm::style::Stylize;
 use jiff::tz::{Offset, TimeZone};
@@ -32,7 +32,10 @@ fn text(pretty: &Pretty, wrap: bool) -> String {
 fn an_event_reads_as_time_level_message_then_fields() {
     assert_eq!(
         text(&pane(), false),
-        "10:00:00.000  WARN underrun frames=512 device=hw:0"
+        format!(
+            "10:00:00.000  WARN {} frames=512 device=hw:0",
+            padded("underrun")
+        )
     );
 }
 
@@ -95,18 +98,20 @@ fn the_time_is_local_to_the_microsecond() {
 }
 
 #[test]
-fn every_source_is_padded_to_the_column() {
-    let width = "pipewire-pulse".len();
-    let synth_line = plain(&line(&entry("synth", "INFO"), width, &TimeZone::UTC));
-    let kernel_line = plain(&line(&entry("kernel", "ERROR"), width, &TimeZone::UTC));
-    assert_eq!(
-        synth_line,
-        "19:20:55.715123  INFO output.audio   underrun CODE_FUNC=get_avail"
-    );
-    assert_eq!(
-        kernel_line, "19:20:55.715123 ERROR kernel         underrun",
-        "outside fields are JSON's"
-    );
+fn a_short_text_is_padded_to_the_column_and_a_long_one_kept_whole() {
+    assert_eq!(padded("audio"), format!("audio{}", " ".repeat(COLUMN - 5)));
+    let long = "x".repeat(COLUMN + 4);
+    assert_eq!(padded(&long), long);
+}
+
+#[test]
+fn a_message_is_padded_only_when_fields_follow_it() {
+    let synth_line = plain(&line(&entry("synth", "INFO"), &TimeZone::UTC));
+    let kernel_line = plain(&line(&entry("kernel", "ERROR"), &TimeZone::UTC));
+    let start = "19:20:55.715123  INFO".len();
+    let fields = start + 1 + 2 * (COLUMN + 1);
+    assert_eq!(synth_line[start..].find("CODE_FUNC="), Some(fields - start));
+    assert!(!kernel_line.ends_with(' '), "outside fields are JSON's");
 }
 
 #[test]
@@ -115,13 +120,14 @@ fn synth_targets_are_uncoloured_and_outside_sources_dim() {
     if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
         return;
     }
-    let synth_line = line(&entry("synth", "INFO"), 12, &TimeZone::UTC);
+    let synth_line = line(&entry("synth", "INFO"), &TimeZone::UTC);
     assert!(
-        synth_line.contains(" output.audio underrun"),
+        synth_line.contains(&format!(" {} underrun", padded("output.audio"))),
         "{synth_line:?}"
     );
-    let pipewire = line(&entry("pipewire", "ERROR"), 8, &TimeZone::UTC);
-    assert!(pipewire.contains(&dim(" pipewire")), "{pipewire:?}");
+    let pipewire = line(&entry("pipewire", "ERROR"), &TimeZone::UTC);
+    let column = format!(" {}", padded("pipewire"));
+    assert!(pipewire.contains(&dim(&column)), "{pipewire:?}");
     let red = format!("{}", "ERROR".with(crossterm::style::Color::Red));
     assert!(
         pipewire.contains(&red),
@@ -133,10 +139,11 @@ fn synth_targets_are_uncoloured_and_outside_sources_dim() {
 fn a_synth_line_from_before_targets_shows_synth() {
     let mut old = entry("synth", "INFO");
     old.target = None;
-    let shown = plain(&line(&old, 5, &TimeZone::UTC));
+    let shown = plain(&line(&old, &TimeZone::UTC));
+    let (source, message) = (padded("synth"), padded("underrun"));
     assert_eq!(
         shown,
-        "19:20:55.715123  INFO synth underrun CODE_FUNC=get_avail"
+        format!("19:20:55.715123  INFO {source} {message} CODE_FUNC=get_avail")
     );
 }
 

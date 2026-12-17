@@ -19,6 +19,32 @@ use tracing::warn;
 /// The target stays the subject, so routing goes by name.
 pub const CLI: &str = "cli";
 
+/// Whether an event at `level` from `module_path` is kept when `requested`
+/// is asked for: synth's own at `requested`, and every other crate's (ureq,
+/// rustls, cpal) only at warn and above, whatever is asked.
+pub fn kept(module_path: Option<&str>, level: tracing::Level, requested: tracing::Level) -> bool {
+    let own = module_path.is_some_and(|path| path == "synth" || path.starts_with("synth::"));
+    level <= requested && (own || level <= tracing::Level::WARN)
+}
+
+/// The targets `directives`, written as `RUST_LOG` is, names; an event
+/// under one is left to its directive rather than to [`kept`].
+pub fn named(directives: &str) -> Vec<String> {
+    let levels = ["trace", "debug", "info", "warn", "error", "off"];
+    directives
+        .split(',')
+        .filter_map(|directive| {
+            let (target, level) = match directive.split_once('=') {
+                Some((target, level)) => (target, Some(level)),
+                None => (directive, None),
+            };
+            let target = target.split('[').next().unwrap_or_default().trim();
+            let bare = level.is_none() && levels.contains(&target.to_lowercase().as_str());
+            (!target.is_empty() && !bare).then(|| target.to_string())
+        })
+        .collect()
+}
+
 /// An OS log, `source`, read through `program`, is not shown.
 pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     let reason = match why {

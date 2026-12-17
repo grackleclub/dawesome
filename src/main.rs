@@ -25,7 +25,8 @@ struct Args {
     #[arg(short, long, global = true)]
     verbose: bool,
     /// the least severe event the log records: debug, info, warn, or error;
-    /// over RUST_LOG, which is over settings.lua's log.level
+    /// over RUST_LOG, which is over settings.lua's log.level. Other crates
+    /// log only warn and above unless a RUST_LOG directive names them.
     #[arg(long, global = true, value_parser = severity)]
     log_level: Option<Severity>,
 }
@@ -265,6 +266,24 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
                 meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
             }))
     }
+    // other crates only at warn and above, unless a directive names them
+    fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        let named = synth::log::named(directives);
+        let filter = EnvFilter::new(directives);
+        let requested = filter
+            .max_level_hint()
+            .and_then(|hint| hint.into_level())
+            .unwrap_or(tracing::Level::ERROR);
+        filter.and(filter_fn(move |meta| {
+            named
+                .iter()
+                .any(|target| meta.target().starts_with(target.as_str()))
+                || synth::log::kept(meta.module_path(), *meta.level(), requested)
+        }))
+    }
     if matches!(command, Commands::Log(_)) {
         tracing_subscriber::registry().with(cli()).init();
         return None;
@@ -273,15 +292,18 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let recorded = match (
-        args.log_level,
-        EnvFilter::try_from_env(synth::env::RUST_LOG),
-    ) {
-        (Some(level), _) => EnvFilter::new(level.name()),
-        (None, Ok(env)) => env,
+    let env = std::env::var(synth::env::RUST_LOG)
+        .ok()
+        .filter(|env| EnvFilter::try_new(env).is_ok());
+    let recorded = match (args.log_level, env) {
+        (Some(level), _) => level.name().to_string(),
+        (None, Some(env)) => env,
         // a settings.lua that does not load records everything; the command
         // reports that error itself
-        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
+        (None, None) => config
+            .map_or(Severity::Debug, |c| c.level)
+            .name()
+            .to_string(),
     };
     let shown = match args.verbose {
         true => Severity::Debug,
@@ -300,12 +322,12 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let file = file.map(|file| synth::log::layer(file).with_filter(recorded));
+    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
             let (layer, queue) = synth::log::queue::queue(capacity);
-            let filter = EnvFilter::new(&shown).and(unnamed());
+            let filter = leveled(&shown).and(unnamed());
             (Some(layer.with_filter(filter)), Some(queue))
         }
         None => (None, None),
@@ -314,7 +336,7 @@ fn tracing_init(args: &Args) -> Option<synth::log::queue::Queue> {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(EnvFilter::new(&shown).and(unnamed()))
+            .with_filter(leveled(&shown).and(unnamed()))
     });
     tracing_subscriber::registry()
         .with(file)
@@ -397,26 +419,10 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     };
     let zone = jiff::tz::TimeZone::system();
     let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
-    // the history is all read before it is shown, so its column fits the
-    // names it has; following fits every outside source, and widens for a
-    // longer target as one comes
-    let mut history = Vec::new();
-    let mut width = synth::log::read::names(options.skip)
-        .iter()
-        .map(|name| name.chars().count())
-        .max()
-        .unwrap_or(0);
     let read = synth::log::read::read(&file, &options, |entry| {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
-            (_, true) if !args.follow => {
-                history.push(entry.clone());
-                return Ok(());
-            }
-            (_, true) => {
-                width = width.max(entry.name().chars().count());
-                writeln!(out, "{}", view::log::line(entry, width, &zone))?
-            }
+            (_, true) => writeln!(out, "{}", view::log::line(entry, &zone))?,
             // --json is the default, so it changes nothing
             (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
@@ -424,16 +430,6 @@ fn read_log(args: &LogArgs, format: Format) -> anyhow::Result<()> {
             true => out.flush(),
             false => Ok(()),
         }
-    })
-    .and_then(|()| {
-        let width = history
-            .iter()
-            .map(|e| e.name().chars().count())
-            .max()
-            .unwrap_or(0);
-        history
-            .iter()
-            .try_for_each(|entry| writeln!(out, "{}", view::log::line(entry, width, &zone)))
     })
     .and_then(|()| out.flush());
     match read {
