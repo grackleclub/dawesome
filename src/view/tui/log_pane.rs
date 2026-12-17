@@ -70,19 +70,12 @@ pub(super) fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
         rows.saturating_sub(shown.len()),
         shown.len().saturating_sub(rows),
     );
-    let width = log
-        .shown()
-        .skip(scrolled)
-        .map(|event| event.target.chars().count())
-        .max()
-        .unwrap_or(0);
     let events = shown.skip(scrolled).map(|event| {
         let pretty = crate::view::log::Pretty {
             time: crate::view::log::clock(&event.timestamp),
             level: event.severity.label(),
             source: Some(crate::view::log::Column {
                 name: &event.target,
-                width,
                 outside: false,
             }),
             message: &event.message,

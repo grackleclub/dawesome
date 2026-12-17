@@ -49,26 +49,10 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     };
     let zone = jiff::tz::TimeZone::system();
     let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
-    // the history is all read before it is shown, so its column fits the
-    // names it has; following fits every outside source, and widens for a
-    // longer target as one comes
-    let mut history = Vec::new();
-    let mut width = synth::log::read::names(options.skip)
-        .iter()
-        .map(|name| name.chars().count())
-        .max()
-        .unwrap_or(0);
     let read = synth::log::read::read(&file, &options, |entry| {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
-            (_, true) if !args.follow => {
-                history.push(entry.clone());
-                return Ok(());
-            }
-            (_, true) => {
-                width = width.max(entry.name().chars().count());
-                writeln!(out, "{}", view::log::line(entry, width, &zone))?
-            }
+            (_, true) => writeln!(out, "{}", view::log::line(entry, &zone))?,
             // --json is the default, so it changes nothing
             (_, false) => writeln!(out, "{}", serde_json::to_string(entry)?)?,
         }
@@ -76,16 +60,6 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
             true => out.flush(),
             false => Ok(()),
         }
-    })
-    .and_then(|()| {
-        let width = history
-            .iter()
-            .map(|e| e.name().chars().count())
-            .max()
-            .unwrap_or(0);
-        history
-            .iter()
-            .try_for_each(|entry| writeln!(out, "{}", view::log::line(entry, width, &zone)))
     })
     .and_then(|()| out.flush());
     match read {

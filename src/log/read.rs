@@ -303,26 +303,6 @@ pub fn message_type_level(kind: &str) -> &'static str {
     }
 }
 
-/// The tags `skip` leaves on this platform, `synth` first.
-pub fn names(skip: Skip) -> Vec<&'static str> {
-    let mut names = vec![SYNTH];
-    if cfg!(target_os = "linux") {
-        if !skip.pipewire {
-            names.extend(["pipewire", "pipewire-pulse"]);
-        }
-        if !skip.wireplumber {
-            names.push("wireplumber");
-        }
-        if !skip.kernel {
-            names.push("kernel");
-        }
-    }
-    if cfg!(target_os = "macos") && !skip.coreaudio {
-        names.push("coreaudio");
-    }
-    names
-}
-
 /// An OS log, read from a child process.
 pub struct Os {
     /// what is left out when it cannot be read

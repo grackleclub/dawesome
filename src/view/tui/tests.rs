@@ -2,6 +2,7 @@ use super::draw::{buffer, fps_style, help, pane, popup, status};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
 use super::*;
+use crate::view::log::{padded, COLUMN};
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -349,15 +350,15 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
     ] {
         log.push(stamped(severity, text));
     }
-    let text = section(&log, 55, 2);
+    let text = section(&log, 70, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌─────────────────────────────────────────────────────┐",
-            "├ log  × 1  ⚠ 1 ──────────────────────────────────────┤",
-            "│ 03:58:48.805  INFO output.audio device device=pads  │",
-            "│ 03:58:48.805 ERROR output.audio cannot device=pads  │",
-            "└─────────────────────────────────────────────────────┘",
+            "┌────────────────────────────────────────────────────────────────────┐",
+            "├ log  × 1  ⚠ 1 ─────────────────────────────────────────────────────┤",
+            "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
+            "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
+            "└────────────────────────────────────────────────────────────────────┘",
         ]
     );
 }
@@ -372,8 +373,10 @@ fn a_row_is_coloured_as_synth_log_colours_it() {
     let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
     assert_eq!(ink(0), ("03:58:48.805", grey));
     assert_eq!(ink(2), (" WARN", yellow));
-    assert_eq!(ink(3), (" output.audio", None));
-    assert_eq!(ink(4), (" bright", None));
+    let source = format!(" {}", padded("output.audio"));
+    let message = format!(" {}", padded("bright"));
+    assert_eq!(ink(3), (source.as_str(), None));
+    assert_eq!(ink(4), (message.as_str(), None));
     assert_eq!(ink(6), ("device=", grey));
     assert_eq!(ink(7), ("pads", None));
 }
@@ -405,15 +408,15 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     }
     log.scroll(1);
     log.push(stamped(Severity::Info, "five"));
-    let text = section(&log, 59, 2);
+    let text = section(&log, 70, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌─────────────────────────────────────────────────────────┐",
-            "├ log  × 0  ⚠ 4  ↓ 2 newer ───────────────────────────────┤",
-            "│ 03:58:48.805  WARN output.audio two device=pads         │",
-            "│ 03:58:48.805  WARN output.audio three device=pads       │",
-            "└─────────────────────────────────────────────────────────┘",
+            "┌────────────────────────────────────────────────────────────────────┐",
+            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────────────────────────────┤",
+            "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
+            "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
+            "└────────────────────────────────────────────────────────────────────┘",
         ]
     );
     log.follow();
@@ -466,7 +469,7 @@ fn scroll_keys_page_the_log_before_any_mouse_event() {
 }
 
 #[test]
-fn the_target_column_is_as_wide_as_the_longest_shown() {
+fn the_target_column_has_a_fixed_width() {
     let mut log = Log::new(2, 100, Severity::Info);
     let mut home = stamped(Severity::Info, "written");
     home.target = "home".to_string();
@@ -481,12 +484,8 @@ fn the_target_column_is_as_wide_as_the_longest_shown() {
                 .collect()
         })
         .collect();
-    assert_eq!(
-        rows[0],
-        "03:58:48.805  INFO home         written device=pads"
-    );
-    assert_eq!(
-        rows[1],
-        "03:58:48.805  WARN output.audio stalled device=pads"
-    );
+    // time, level, then the source and message columns, each after a space
+    let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
+    assert_eq!(rows[0].find("device="), Some(fields));
+    assert_eq!(rows[1].find("device="), Some(fields));
 }

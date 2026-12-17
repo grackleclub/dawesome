@@ -17,7 +17,8 @@ pub(super) struct Args {
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// the least severe event the log records: debug, info, warn, or error;
-    /// over RUST_LOG, which is over settings.lua's log.level
+    /// over RUST_LOG, which is over settings.lua's log.level. Other crates
+    /// log only warn and above unless a RUST_LOG directive names them.
     #[arg(long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
 }

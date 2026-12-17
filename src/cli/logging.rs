@@ -31,6 +31,24 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
                 meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
             }))
     }
+    // other crates only at warn and above, unless a directive names them
+    fn leveled<S>(directives: &str) -> impl tracing_subscriber::layer::Filter<S>
+    where
+        S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+    {
+        let named = synth::log::named(directives);
+        let filter = EnvFilter::new(directives);
+        let requested = filter
+            .max_level_hint()
+            .and_then(|hint| hint.into_level())
+            .unwrap_or(tracing::Level::ERROR);
+        filter.and(filter_fn(move |meta| {
+            named
+                .iter()
+                .any(|target| meta.target().starts_with(target.as_str()))
+                || synth::log::kept(meta.module_path(), *meta.level(), requested)
+        }))
+    }
     if matches!(command, Commands::Log(_)) {
         tracing_subscriber::registry().with(cli()).init();
         return None;
@@ -39,15 +57,18 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let recorded = match (
-        args.log_level,
-        EnvFilter::try_from_env(synth::env::RUST_LOG),
-    ) {
-        (Some(level), _) => EnvFilter::new(level.name()),
-        (None, Ok(env)) => env,
+    let env = std::env::var(synth::env::RUST_LOG)
+        .ok()
+        .filter(|env| EnvFilter::try_new(env).is_ok());
+    let recorded = match (args.log_level, env) {
+        (Some(level), _) => level.name().to_string(),
+        (None, Some(env)) => env,
         // a settings.lua that does not load records everything; the command
         // reports that error itself
-        (None, Err(_)) => EnvFilter::new(config.map_or(Severity::Debug, |c| c.level).name()),
+        (None, None) => config
+            .map_or(Severity::Debug, |c| c.level)
+            .name()
+            .to_string(),
     };
     let shown = match args.verbose {
         true => Severity::Debug,
@@ -66,12 +87,12 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let file = file.map(|file| synth::log::layer(file).with_filter(recorded));
+    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
             let (layer, queue) = synth::log::queue::queue(capacity);
-            let filter = EnvFilter::new(&shown).and(unnamed());
+            let filter = leveled(&shown).and(unnamed());
             (Some(layer.with_filter(filter)), Some(queue))
         }
         None => (None, None),
@@ -80,7 +101,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(EnvFilter::new(&shown).and(unnamed()))
+            .with_filter(leveled(&shown).and(unnamed()))
     });
     tracing_subscriber::registry()
         .with(file)
