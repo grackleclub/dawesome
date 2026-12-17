@@ -1,9 +1,9 @@
 //! Every value Rust reads from Lua, declared once: its fields, their types,
 //! and the ranges they may take.
 //!
-//! Defaults live in the Lua modules; this decides only what is valid. A scene
-//! can override any Lua module, so Lua may choose a value but Rust says
-//! whether it is allowed.
+//! Defaults live in Lua, most in `settings.lua`'s `defaults`; this decides
+//! only what is valid. A scene can override any Lua module, so Lua may
+//! choose a value but Rust says whether it is allowed.
 
 use super::error::PathSegment;
 use super::{field, Error, ErrorKind};
@@ -75,6 +75,21 @@ impl Bound {
     }
 }
 
+/// Bounds a constructor's field and the setting that fills it in share.
+mod bound {
+    use super::Bound;
+    pub(super) const BPM: Bound = Bound::Above(0.0);
+    // a pool of zero voices could never sound
+    pub(super) const VOICE_COUNT: Bound = Bound::AtLeast(1.0);
+    pub(super) const DURATION: Bound = Bound::Above(0.0);
+    pub(super) const VELOCITY: Bound = Bound::Between(1.0, 127.0);
+    pub(super) const DIVISION: Bound = Bound::Above(0.0);
+    pub(super) const LOOP: Bound = Bound::AtLeast(1.0);
+    pub(super) const RATE: Bound = Bound::AtLeast(0.0);
+    // position's units
+    pub(super) const DEPTH: Bound = Bound::Between(0.0, 1.0);
+}
+
 pub(super) struct Field {
     name: &'static str,
     ty: Ty,
@@ -125,8 +140,7 @@ pub(super) const INSTRUMENT: Schema = Schema {
         optional(field::NAME, Ty::Text, Bound::Any),
         field(field::OSCILLATOR, Ty::Osc, Bound::Any),
         field(field::ENVELOPE, Ty::Table, Bound::Any),
-        // a pool of zero voices could never sound
-        field(field::VOICE_COUNT, Ty::Integer, Bound::AtLeast(1.0)),
+        field(field::VOICE_COUNT, Ty::Integer, bound::VOICE_COUNT),
     ],
 };
 
@@ -149,6 +163,74 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::WATCHDOG, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+        optional(field::DEFAULTS, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_DEFAULTS: Schema = Schema {
+    what: "settings.lua defaults",
+    fields: &[
+        optional(field::SCENE, Ty::Table, Bound::Any),
+        optional(field::INSTRUMENT, Ty::Table, Bound::Any),
+        optional(field::NOTE, Ty::Table, Bound::Any),
+        optional(field::SEQUENCE, Ty::Table, Bound::Any),
+        optional(field::LFO, Ty::Table, Bound::Any),
+        optional(field::OSC, Ty::Table, Bound::Any),
+        optional(field::FILTER, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_DEFAULTS_SCENE: Schema = Schema {
+    what: "settings.lua defaults scene",
+    fields: &[optional(field::BPM, Ty::Number, bound::BPM)],
+};
+
+pub(super) const CONFIG_DEFAULTS_INSTRUMENT: Schema = Schema {
+    what: "settings.lua defaults instrument",
+    fields: &[optional(
+        field::VOICE_COUNT,
+        Ty::Integer,
+        bound::VOICE_COUNT,
+    )],
+};
+
+pub(super) const CONFIG_DEFAULTS_NOTE: Schema = Schema {
+    what: "settings.lua defaults note",
+    fields: &[
+        optional(field::DURATION, Ty::Number, bound::DURATION),
+        optional(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+    ],
+};
+
+pub(super) const CONFIG_DEFAULTS_SEQUENCE: Schema = Schema {
+    what: "settings.lua defaults sequence",
+    fields: &[
+        optional(field::DIVISION, Ty::Number, bound::DIVISION),
+        optional(field::LOOP, Ty::Integer, bound::LOOP),
+    ],
+};
+
+pub(super) const CONFIG_DEFAULTS_LFO: Schema = Schema {
+    what: "settings.lua defaults lfo",
+    fields: &[optional(field::RATE, Ty::Number, bound::RATE)],
+};
+
+pub(super) const CONFIG_DEFAULTS_OSC: Schema = Schema {
+    what: "settings.lua defaults osc",
+    fields: &[optional(field::POSITION_MOD, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_DEFAULTS_POSITION_MOD: Schema = Schema {
+    what: "settings.lua defaults osc position_mod",
+    fields: &[optional(field::DEPTH, Ty::Number, bound::DEPTH)],
+};
+
+pub(super) const CONFIG_DEFAULTS_FILTER: Schema = Schema {
+    what: "settings.lua defaults filter",
+    fields: &[
+        // the range the filter reader checks; gain need only be finite
+        optional(field::RESONANCE, Ty::Number, Bound::Between(0.0, 1.0)),
+        optional(field::GAIN, Ty::Number, Bound::Any),
     ],
 };
 
@@ -369,10 +451,10 @@ pub(super) const DEVICE: Schema = Schema {
 pub(super) const SEQUENCE: Schema = Schema {
     what: "sequence",
     fields: &[
-        field(field::DIVISION, Ty::Number, Bound::Above(0.0)),
+        field(field::DIVISION, Ty::Number, bound::DIVISION),
         field(field::STEPS, Ty::Table, Bound::Any),
         field(field::CHAIN, Ty::Integer, Bound::AtLeast(0.0)),
-        field(field::LOOP, Ty::Integer, Bound::AtLeast(1.0)),
+        field(field::LOOP, Ty::Integer, bound::LOOP),
     ],
 };
 
@@ -380,7 +462,7 @@ pub(super) const SEQUENCE: Schema = Schema {
 pub(super) const SCENE: Schema = Schema {
     what: "scene",
     fields: &[
-        field(field::BPM, Ty::Number, Bound::Above(0.0)),
+        field(field::BPM, Ty::Number, bound::BPM),
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
         field(field::TUNING, Ty::Function, Bound::Any),
@@ -394,8 +476,8 @@ pub(super) const LFO: Schema = Schema {
     what: "lfo",
     fields: &[
         field(field::WAVE, Ty::Function, Bound::Any),
-        field(field::RATE, Ty::Number, Bound::AtLeast(0.0)),
-        field(field::DEPTH, Ty::Number, Bound::Between(0.0, 1.0)),
+        field(field::RATE, Ty::Number, bound::RATE),
+        field(field::DEPTH, Ty::Number, bound::DEPTH),
     ],
 };
 
@@ -405,7 +487,7 @@ pub(super) const LFO_FREQUENCY: Schema = Schema {
     what: "lfo",
     fields: &[
         field(field::WAVE, Ty::Function, Bound::Any),
-        field(field::RATE, Ty::Number, Bound::AtLeast(0.0)),
+        field(field::RATE, Ty::Number, bound::RATE),
         optional(field::DEPTH_HZ, Ty::Number, Bound::AtLeast(0.0)),
         optional(field::DEPTH_OCTAVES, Ty::Number, Bound::AtLeast(0.0)),
     ],
@@ -429,8 +511,8 @@ pub(super) const NOTE: Schema = Schema {
     fields: &[
         field(field::INSTRUMENT, Ty::Table, Bound::Any),
         field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
-        field(field::DURATION, Ty::Number, Bound::Above(0.0)),
-        field(field::VELOCITY, Ty::Integer, Bound::Between(1.0, 127.0)),
+        field(field::DURATION, Ty::Number, bound::DURATION),
+        field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
     ],
 };
 

@@ -11,8 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
-    WatchdogConfig,
+    Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig, LogConfig,
+    StreamName, TuiConfig, WatchdogConfig,
 };
 
 /// synth's folder under each base directory.
@@ -287,6 +287,11 @@ pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in settings.lua loads")
 }
 
+/// The built-in file's settings alone, ignoring any user's file.
+pub fn built_in_config() -> Result<Config, Error> {
+    resolve(None)
+}
+
 /// A Lua state to run config files in.
 fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
@@ -407,6 +412,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
+    if let Some(defaults) = table.get::<Option<mlua::Table>>(field::DEFAULTS)? {
+        check_defaults(&defaults)?;
+    }
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
         if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
@@ -434,6 +442,57 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+fn check_defaults(defaults: &mlua::Table) -> Result<(), Error> {
+    use super::schema;
+    schema::CONFIG_DEFAULTS.check(defaults, None)?;
+    let groups = [
+        (field::SCENE, &schema::CONFIG_DEFAULTS_SCENE),
+        (field::INSTRUMENT, &schema::CONFIG_DEFAULTS_INSTRUMENT),
+        (field::NOTE, &schema::CONFIG_DEFAULTS_NOTE),
+        (field::SEQUENCE, &schema::CONFIG_DEFAULTS_SEQUENCE),
+        (field::LFO, &schema::CONFIG_DEFAULTS_LFO),
+        (field::OSC, &schema::CONFIG_DEFAULTS_OSC),
+        (field::FILTER, &schema::CONFIG_DEFAULTS_FILTER),
+    ];
+    for (key, schema) in groups {
+        if let Some(group) = defaults.get::<Option<mlua::Table>>(key)? {
+            schema.check(&group, None)?;
+        }
+    }
+    let osc: Option<mlua::Table> = defaults.get(field::OSC)?;
+    if let Some(position_mod) = osc
+        .map(|osc| osc.get::<Option<mlua::Table>>(field::POSITION_MOD))
+        .transpose()?
+        .flatten()
+    {
+        schema::CONFIG_DEFAULTS_POSITION_MOD.check(&position_mod, None)?;
+    }
+    Ok(())
+}
+
+/// The constructors' defaults from a checked, complete `defaults` table.
+fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let (note, sequence, filter) = (
+        group(field::NOTE)?,
+        group(field::SEQUENCE)?,
+        group(field::FILTER)?,
+    );
+    let position_mod: mlua::Table = group(field::OSC)?.get(field::POSITION_MOD)?;
+    Ok(DefaultsConfig {
+        bpm: group(field::SCENE)?.get(field::BPM)?,
+        voice_count: group(field::INSTRUMENT)?.get(field::VOICE_COUNT)?,
+        note_duration: note.get(field::DURATION)?,
+        note_velocity: note.get(field::VELOCITY)?,
+        sequence_division: sequence.get(field::DIVISION)?,
+        sequence_loop: sequence.get(field::LOOP)?,
+        lfo_rate: group(field::LFO)?.get(field::RATE)?,
+        position_mod_depth: position_mod.get(field::DEPTH)?,
+        filter_resonance: filter.get(field::RESONANCE)?,
+        filter_gain: filter.get(field::GAIN)?,
+    })
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
@@ -676,6 +735,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
         },
+        defaults: constructor_defaults(&table.get(field::DEFAULTS)?)?,
     })
 }
 

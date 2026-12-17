@@ -1,7 +1,5 @@
 local construct = require("synth.construct")
 
-local defaults -- defined below
-
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
 -- requires a stock module, or its built-in copy when missing
@@ -11,7 +9,7 @@ local stock = require("synth.stock")
 ---@overload fun(opts?: synth.Scene): synth.Scene
 local scene = setmetatable({}, {
 	__call = function(_, opts)
-		local out = construct("scene", site(), opts, defaults)
+		local out = construct("scene", site(), opts, require("synth.defaults").scene)
 		if out.tuning == nil then
 			out.tuning = stock("tuning.a440_12tet", "the default tuning for a scene with no tuning")
 		end
@@ -26,9 +24,5 @@ local scene = setmetatable({}, {
 ---@field input? synth.Input[] inputs, e.g. the keyboard
 ---@field tuning? synth.Tuning tuning/a440_12tet.lua when none is given
 ---@field filter? synth.Filter runs on the summed output
-
-defaults = {
-	bpm = 120,
-}
 
 return scene

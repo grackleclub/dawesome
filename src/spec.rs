@@ -15,8 +15,8 @@ mod midi;
 mod scene;
 
 pub use config::{
-    Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
-    WatchdogConfig,
+    Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig, LogConfig,
+    StreamName, TuiConfig, WatchdogConfig,
 };
 pub use diagnostic::{Category, Diagnostic, DiagnosticKind, Severity};
 pub use filter::{

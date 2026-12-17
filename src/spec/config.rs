@@ -26,6 +26,24 @@ pub struct Config {
     pub watchdog: WatchdogConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
+    pub defaults: DefaultsConfig,
+}
+
+/// What a scene's constructors fill in for a field it leaves out:
+/// `defaults` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct DefaultsConfig {
+    pub bpm: f64,
+    pub voice_count: u32,
+    pub note_duration: f64,
+    pub note_velocity: u8,
+    pub sequence_division: f64,
+    pub sequence_loop: u32,
+    pub lfo_rate: f64,
+    pub position_mod_depth: f64,
+    pub filter_resonance: f64,
+    pub filter_gain: f64,
 }
 
 /// Inputs: `input.*` in `settings.lua`.

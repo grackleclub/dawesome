@@ -4,6 +4,7 @@ use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
 
+mod defaults;
 mod envelope;
 mod errors;
 mod filters;
@@ -61,9 +62,9 @@ pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     load_source(&source, "test", 48000)
 }
 
-/// The built-in many-instruments threshold.
-fn warn() -> usize {
-    config_defaults().instruments_warn
+/// The built-in settings.
+fn settings() -> crate::spec::Config {
+    config_defaults()
 }
 
 /// A scene in `tests/lua/loader/{case}/`, the folder its modules sit in.

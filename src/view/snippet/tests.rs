@@ -67,7 +67,9 @@ fn an_error_draws_each_file_it_names() {
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, None, 8).err().expect("loads");
+    let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
+        .err()
+        .expect("loads");
     let drawn = error_drawn(&error, false);
     assert!(
         drawn.contains("instrument `lead`: envelope.sustain is 2"),
@@ -95,7 +97,9 @@ fn a_raised_error_is_drawn_at_its_line_without_its_traceback() {
         "local x = 1\nerror(\"no pattern 'lick'; have example\")\nreturn synth.scene({})\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, None, 8).err().expect("raises");
+    let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
+        .err()
+        .expect("raises");
     let drawn = error_drawn(&error, false);
     assert!(
         drawn.starts_with("  × no pattern 'lick'; have example\n"),
@@ -121,7 +125,9 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
         "local helper = require(\"helper\")\nhelper()\nreturn synth.scene({})\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, None, 8).err().expect("raises");
+    let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
+        .err()
+        .expect("raises");
     let drawn = error_drawn(&error, false);
     assert!(drawn.starts_with("  × boom\n"), "{drawn}");
     assert!(drawn.contains("╭─[helper.lua:2:1]"), "{drawn}");
@@ -148,9 +154,14 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
         "local broken = synth.pattern.broken\nreturn synth.scene({})\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, Some(&custom), 8)
-        .err()
-        .expect("raises");
+    let error = script::load(
+        &scene,
+        48000,
+        Some(&custom),
+        &crate::script::config_defaults(),
+    )
+    .err()
+    .expect("raises");
     let at = error.at().expect("placed");
     assert_eq!(at.file, patterns.join("broken.lua").display().to_string());
     let drawn = error_drawn(&error, false);
@@ -171,9 +182,14 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
         "local sine = require(\"wave.sine\")\nreturn synth.scene({})\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, Some(&home), 8)
-        .err()
-        .expect("raises");
+    let error = script::load(
+        &scene,
+        48000,
+        Some(&home),
+        &crate::script::config_defaults(),
+    )
+    .err()
+    .expect("raises");
     let drawn = error_drawn(&error, false);
     assert!(
         drawn.starts_with("  × wave/sine.lua is missing: needed by require(\"wave.sine\")\n"),
@@ -197,9 +213,14 @@ fn a_missing_value_is_labelled_where_it_is_used() {
         "local saw = synth.wave.saw\nreturn synth.scene({})\n",
     )
     .unwrap();
-    let error = script::load(&scene, 48000, Some(&home), 8)
-        .err()
-        .expect("raises");
+    let error = script::load(
+        &scene,
+        48000,
+        Some(&home),
+        &crate::script::config_defaults(),
+    )
+    .err()
+    .expect("raises");
     let drawn = error_drawn(&error, false);
     assert!(
         drawn.starts_with("  × no wave 'saw' in wave/; have sine, square, triangle\n"),

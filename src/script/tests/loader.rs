@@ -2,18 +2,18 @@ use super::*;
 
 #[test]
 fn a_scene_requires_modules_beside_it() {
-    load(&fixture("beside"), 48000, None, warn()).unwrap();
+    load(&fixture("beside"), 48000, None, &settings()).unwrap();
 }
 
 #[test]
 fn a_scene_requires_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
+    load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
 }
 
 #[test]
 fn a_file_beside_the_scene_never_replaces_the_language() {
-    load(&fixture("no_shadow"), 48000, None, warn()).unwrap();
+    load(&fixture("no_shadow"), 48000, None, &settings()).unwrap();
 }
 
 /// A home folder with every stock file but `deleted`.
@@ -28,7 +28,7 @@ fn home_without(test: &str, deleted: &str) -> TempDir {
 fn missing(home: &TempDir, source: &str) -> Error {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    load(&scene, 48000, Some(home), &settings())
         .err()
         .expect("a stock file is missing")
 }
@@ -37,7 +37,7 @@ fn missing(home: &TempDir, source: &str) -> Error {
 fn load_home(home: &TempDir, source: &str) -> Result<Scene, Error> {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    load(&scene, 48000, Some(home), &settings())
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn a_folder_file_is_a_value_by_its_path() {
          return synth.scene({ play = { synth.sequence({ steps = { bass:note(40) } }) } })",
     )
     .unwrap();
-    let scene = load(&scene, 48000, Some(&home), warn()).unwrap();
+    let scene = load(&scene, 48000, Some(&home), &settings()).unwrap();
     assert_eq!(scene.reports[0].0, "bass");
 }
 
@@ -218,7 +218,9 @@ fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
 #[test]
 fn a_missing_module_lists_only_the_scene_folder() {
     let song = fixture("missing");
-    let error = load(&song, 48000, None, warn()).err().expect("nowhere.lua");
+    let error = load(&song, 48000, None, &settings())
+        .err()
+        .expect("nowhere.lua");
     // neither the cwd nor the system's Lua folders are searched
     let folder = song.parent().unwrap();
     assert!(
@@ -247,9 +249,14 @@ fn a_module_name_cannot_leave_its_folder() {
 #[test]
 fn the_language_is_never_read_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let error = load(&fixture("no_home_require"), 48000, Some(&custom), warn())
-        .err()
-        .expect("synth/extra.lua is not a module");
+    let error = load(
+        &fixture("no_home_require"),
+        48000,
+        Some(&custom),
+        &settings(),
+    )
+    .err()
+    .expect("synth/extra.lua is not a module");
     assert!(
         matches!(error.kind(), ErrorKind::NoBuiltIn { name } if name == "synth.extra"),
         "{:?}",

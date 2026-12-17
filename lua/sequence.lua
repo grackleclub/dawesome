@@ -2,7 +2,7 @@ local fail = ...
 
 local construct = require("synth.construct")
 
-local new, defaults -- defined below
+local new -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
@@ -11,7 +11,7 @@ local site = require("synth.site")
 ---@overload fun(opts: synth.SequenceOpts): synth.Sequence
 local sequence = setmetatable({}, {
 	__call = function(_, opts)
-		local filled = construct("sequence", site(), opts, defaults)
+		local filled = construct("sequence", site(), opts, require("synth.defaults").sequence)
 		-- the flattened result is a new table, so it takes the stamp over
 		return setmetatable(new(filled), getmetatable(filled))
 	end,
@@ -33,11 +33,6 @@ local sequence = setmetatable({}, {
 ---@field steps synth.Note[][]
 ---@field chain integer how many patterns the chain held
 ---@field loop integer
-
-defaults = {
-	division = 1, -- steps per beat; 4 = sixteenths
-	loop = 1, -- times to play the chain
-}
 
 local function kind(value)
 	local meta = type(value) == "table" and getmetatable(value)
