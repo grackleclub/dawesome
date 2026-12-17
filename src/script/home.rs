@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{Error, MODULES};
 
@@ -276,14 +276,40 @@ impl Drop for Watch {
     }
 }
 
-/// The stock path `name` names: as given, or with `.lua` added, as
+/// The paths `name` names: with `.lua` added, then as given, as
 /// `wave/triangle` is `wave/triangle.lua`.
-pub fn stock_path(name: &str) -> Option<&'static str> {
+fn candidates(name: &str) -> Vec<String> {
     let name = name.replace('\\', "/");
+    match name.ends_with(".lua") {
+        true => vec![name],
+        false => vec![format!("{name}.lua"), name],
+    }
+}
+
+/// The stock path `name` names.
+pub fn stock_path(name: &str) -> Option<&'static str> {
+    let candidates = candidates(name);
     STOCK
         .iter()
         .map(|(path, _)| *path)
-        .find(|path| *path == name || path.strip_suffix(".lua") == Some(name.as_str()))
+        .find(|path| candidates.iter().any(|name| name == path))
+}
+
+/// The file `name` names in `home`, as `instrument/morph` is
+/// `instrument/morph.lua`.
+pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
+    let looked: Vec<PathBuf> = candidates(&name.to_string_lossy())
+        .iter()
+        .map(|candidate| home.join(candidate))
+        .collect();
+    if let Some(found) = looked.iter().find(|path| path.is_file()) {
+        return Ok(found.clone());
+    }
+    Err(super::ErrorKind::NoHomeFile {
+        name: name.display().to_string(),
+        looked,
+    }
+    .into())
 }
 
 /// The stock files `home` lacks: deleted, or new since the folder was

@@ -488,11 +488,8 @@ fn the_editor_starts_in_synth_home() {
     )
     .unwrap();
     std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
-    for (args, opened) in [
-        (&["edit"][..], dir.clone()),
-        (&["edit", "lick"][..], dir.join("scene").join("lick.lua")),
-    ] {
-        let run = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let edit = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_synth"))
             .args(args)
             .current_dir(&elsewhere)
             .stdin(std::process::Stdio::null())
@@ -504,7 +501,17 @@ fn the_editor_starts_in_synth_home() {
             .env_remove("SYNTH_HOME")
             .env_remove("RUST_LOG")
             .output()
-            .expect("run synth");
+            .expect("run synth")
+    };
+    for (args, opened) in [
+        (&["edit"][..], dir.clone()),
+        (&["edit", "lick"][..], dir.join("scene").join("lick.lua")),
+        (
+            &["edit", "wave/triangle"][..],
+            dir.join("wave").join("triangle.lua"),
+        ),
+    ] {
+        let run = edit(args);
         assert!(
             run.status.success(),
             "{args:?}: {}",
@@ -516,4 +523,8 @@ fn the_editor_starts_in_synth_home() {
         assert_eq!(cwd, dir.canonicalize().unwrap(), "{args:?}");
         assert_eq!(lines.next(), Some(opened.to_str().unwrap()), "{args:?}");
     }
+    // a name with no file is an error, never a new file
+    std::fs::remove_file(&out).unwrap();
+    assert!(!edit(&["edit", "instrument/none"]).status.success());
+    assert!(!out.exists(), "editor ran");
 }

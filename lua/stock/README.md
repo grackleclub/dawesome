@@ -29,6 +29,7 @@ SYNTH_HOME/
 synth edit            # this folder
 synth edit settings   # settings.lua
 synth edit lick       # scene/lick.lua
+synth edit instrument/morph   # instrument/morph.lua
 synth edit --path     # print the path instead of opening it
 synth edit --restore wave/triangle   # the stock version, back
 ```

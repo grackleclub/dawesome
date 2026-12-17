@@ -277,3 +277,36 @@ fn a_watch_rewrites_the_index_while_it_lives() {
         "a dropped watch writes nothing"
     );
 }
+
+#[test]
+fn find_takes_a_home_relative_name_with_or_without_lua() {
+    let dir = home("find");
+    ready(&dir).unwrap();
+    let triangle = dir.join("wave/triangle.lua");
+    assert_eq!(find(&dir, Path::new("wave/triangle")).unwrap(), triangle);
+    assert_eq!(
+        find(&dir, Path::new("wave/triangle.lua")).unwrap(),
+        triangle
+    );
+    assert_eq!(
+        find(&dir, Path::new("README.md")).unwrap(),
+        dir.join("README.md")
+    );
+}
+
+#[test]
+fn find_names_every_path_it_looked_at() {
+    let dir = home("find-none");
+    ready(&dir).unwrap();
+    let error = find(&dir, Path::new("instrument/nothing")).unwrap_err();
+    let want = [
+        dir.join("instrument/nothing.lua"),
+        dir.join("instrument/nothing"),
+    ];
+    assert!(
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked }
+            if name == "instrument/nothing" && *looked == want),
+        "{:?}",
+        error.kind()
+    );
+}
