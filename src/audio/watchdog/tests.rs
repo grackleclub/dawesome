@@ -2,10 +2,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{spawn, spawn_with, step, Action, Reopen, Reopened, Watchdog};
+use super::{
+    spawn, spawn_with, step, Acted, Action, Counters, Reopen, Reopened, Seen, State, Step, Watchdog,
+};
 use crate::audio::{Error, Stats};
 use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
 
+mod decide;
 mod fallback;
 mod retries;
 mod stalls;
@@ -183,7 +186,7 @@ fn at48() -> Fake {
 
 /// What the watchdog decided, or how a reopen went, in order.
 #[derive(Debug, PartialEq)]
-enum Seen {
+enum Event {
     Did(Action),
     Got(Reopened),
 }
@@ -192,7 +195,7 @@ struct Harness {
     dog: Watchdog<Fake>,
     stats: Arc<Stats>,
     clock: Clock,
-    events: Vec<Seen>,
+    events: Vec<Event>,
 }
 
 impl Harness {
@@ -233,8 +236,8 @@ impl Harness {
         let at = loop {
             let next = step(
                 &mut self.dog,
-                |action| seen.borrow_mut().push(Seen::Did(action.clone())),
-                |reopened| seen.borrow_mut().push(Seen::Got(reopened.clone())),
+                |action| seen.borrow_mut().push(Event::Did(action.clone())),
+                |reopened| seen.borrow_mut().push(Event::Got(reopened.clone())),
             );
             if let Some(at) = next {
                 break at;
@@ -286,54 +289,56 @@ impl Harness {
 }
 
 /// What the watchdog decided while `run` runs.
-fn logged(h: &mut Harness, run: impl FnOnce(&mut Harness)) -> Vec<Seen> {
+fn logged(h: &mut Harness, run: impl FnOnce(&mut Harness)) -> Vec<Event> {
     h.events.clear();
     run(h);
     std::mem::take(&mut h.events)
 }
 
 /// The stalls, fall backs, and refused reopens.
-fn failures(events: &[Seen]) -> usize {
+fn failures(events: &[Event]) -> usize {
     events
         .iter()
         .filter(|event| {
             matches!(
                 event,
-                Seen::Did(Action::Stalled { .. } | Action::FallBack { .. })
-                    | Seen::Got(Reopened::Failed { .. })
+                Event::Did(Action::Stalled { .. } | Action::FallBack { .. })
+                    | Event::Got(Reopened::Failed { .. })
             )
         })
         .count()
 }
 
-fn stalls(events: &[Seen], on: StreamName) -> Vec<&Seen> {
+fn stalls(events: &[Event], on: StreamName) -> Vec<&Event> {
     events
         .iter()
-        .filter(|event| matches!(event, Seen::Did(Action::Stalled { stream, .. }) if *stream == on))
+        .filter(
+            |event| matches!(event, Event::Did(Action::Stalled { stream, .. }) if *stream == on),
+        )
         .collect()
 }
 
 /// Each size `on` reopened at.
-fn reopens(events: &[Seen], on: StreamName) -> Vec<u32> {
+fn reopens(events: &[Event], on: StreamName) -> Vec<u32> {
     events
         .iter()
         .filter_map(|event| match event {
-            Seen::Got(Reopened::Opened { stream, buffer, .. }) if *stream == on => Some(*buffer),
+            Event::Got(Reopened::Opened { stream, buffer, .. }) if *stream == on => Some(*buffer),
             _ => None,
         })
         .collect()
 }
 
-fn steps(events: &[Seen]) -> Vec<&Seen> {
+fn steps(events: &[Event]) -> Vec<&Event> {
     events
         .iter()
-        .filter(|event| matches!(event, Seen::Did(Action::FallBack { .. })))
+        .filter(|event| matches!(event, Event::Did(Action::FallBack { .. })))
         .collect()
 }
 
-fn ignored(events: &[Seen]) -> Vec<&Seen> {
+fn ignored(events: &[Event]) -> Vec<&Event> {
     events
         .iter()
-        .filter(|event| matches!(event, Seen::Did(Action::Ignored { .. })))
+        .filter(|event| matches!(event, Event::Did(Action::Ignored { .. })))
         .collect()
 }

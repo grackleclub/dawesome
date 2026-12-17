@@ -12,7 +12,7 @@ fn a_stream_that_dies_after_each_reopen_waits_retry_and_steps_up() {
     assert_eq!(steps.len(), 2, "{events:?}");
     assert_eq!(
         steps[0],
-        &Seen::Did(Action::FallBack {
+        &Event::Did(Action::FallBack {
             attempt: 2,
             current: 48,
             next: 96,
@@ -152,7 +152,7 @@ fn each_step_reopens_both_streams_at_the_new_size_and_never_lower() {
 
 /// A stream at 48 whose first callback after its first reopen has
 /// `got` frames, and which then stalls until `opens` opens.
-fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Seen>) {
+fn first_callback_has(actual: u32, opens: usize) -> (Harness, Vec<Event>) {
     let mut h = Harness::new(at48());
     let events = logged(&mut h, |h| {
         h.until(|h| h.fake().reopened == 1);
@@ -170,7 +170,7 @@ fn a_size_the_device_ignores_is_not_stepped_and_warns_once() {
     assert!(h.fake().sizes.is_empty());
     assert_eq!(
         ignored(&events),
-        [&Seen::Did(Action::Ignored {
+        [&Event::Did(Action::Ignored {
             wanted: 48,
             got: 480,
         })]
