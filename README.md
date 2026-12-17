@@ -94,12 +94,11 @@ flowchart LR
 
 ### directories
 
-<pre>
-.
-├── <a href="./lua/">lua/</a>          Lua API: instruments, sequences, scenes, settings
-├── <a href="./src/">src/</a>          Rust crate: engine, CLI, TUI
-├── <a href="./tests/">tests/</a>        integration tests and their Lua fixtures
-├── <a href="./benches/">benches/</a>      render-path cost: instructions and time
-├── <a href="./mise-tasks/">mise-tasks/</a>   tests, lints, benches, release chores
-└── <a href="./tools/">tools/</a>        zig cc wrapper for Windows cross-builds
-</pre>
+| directory | purpose |
+| --- | --- |
+| [`lua/`](./lua/) | Lua API: instruments, sequences, scenes, settings |
+| [`src/`](./src/) | Rust crate: engine, CLI, TUI |
+| [`tests/`](./tests/) | integration tests and their Lua fixtures |
+| [`benches/`](./benches/) | render-path cost: instructions and time |
+| [`mise-tasks/`](./mise-tasks/) | tests, lints, benches, release chores |
+| [`tools/`](./tools/) | zig cc wrapper for Windows cross-builds |
