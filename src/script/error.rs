@@ -211,6 +211,16 @@ pub enum ErrorKind {
     #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
     ReservedScene { name: String },
 
+    /// A home-relative name with no file at any path it could be.
+    #[error(
+        "no file {name}; looked for {}",
+        looked.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ")
+    )]
+    NoHomeFile {
+        name: String,
+        looked: Vec<std::path::PathBuf>,
+    },
+
     /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
     #[error(
