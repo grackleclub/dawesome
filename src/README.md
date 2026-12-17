@@ -38,8 +38,8 @@ flowchart LR
     end
     scene --> script & view
     doctor & tui --> terminal
-    play --> audio
-    tui --> session --> script & audio & input
+    play --> audio & output
+    tui --> session --> script & audio & input & output
     log_cmd --> log & view
     install_cmd & uninstall --> install
     update_cmd --> update --> install & release
