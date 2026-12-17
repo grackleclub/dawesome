@@ -105,7 +105,7 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
     .err()
     .expect("offest");
     assert!(
-        matches!(error.kind(), ErrorKind::Runtime { traceback, .. } if traceback.is_empty()),
+        matches!(error.kind(), ErrorKind::Fault { traceback, .. } if traceback.is_empty()),
         "{:?}",
         error.kind()
     );

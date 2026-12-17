@@ -7,6 +7,7 @@ mod chunks;
 mod config;
 pub mod devices;
 mod error;
+mod fault;
 mod feed;
 mod filter;
 mod folders;
@@ -28,6 +29,7 @@ pub use config::{
     SETTINGS,
 };
 pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
+pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
 
@@ -92,6 +94,9 @@ fn lua_register(
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
     let folders = folders::table(lua, home.clone())?;
 
+    // a chunk argument, never a global or module, so no scene reaches it
+    let fail = lua.create_function(fault::raise)?;
+    lua.set_named_registry_value(FAIL, &fail)?;
     let searcher = lua.create_function(move |lua, name: String| -> mlua::Result<mlua::Value> {
         let raise = |lua: &mlua::Lua, kind: ErrorKind| {
             mlua::Error::external(Error::from(kind).made_at(user_site(lua).as_deref()))
@@ -102,7 +107,10 @@ fn lua_register(
         if name == module::ROOT || name.starts_with("synth.") {
             return match MODULES.iter().find(|(module, _)| *module == name) {
                 Some((module, src)) => Ok(mlua::Value::Function(
-                    lua.load(*src).set_name(*module).into_function()?,
+                    lua.load(*src)
+                        .set_name(*module)
+                        .into_function()?
+                        .bind(fail.clone())?,
                 )),
                 None => Err(raise(lua, ErrorKind::NoBuiltIn { name })),
             };
@@ -215,6 +223,9 @@ fn lua_register(
     loaded.set(module::LOG, log::table(lua)?)?;
     Ok(())
 }
+
+/// `fail`, kept so a test can look for it where a scene could reach.
+const FAIL: &str = "synth.fail";
 
 /// Why a stock file is being required, set by `synth.stock` for the
 /// searcher to name when the file is missing.

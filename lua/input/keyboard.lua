@@ -1,3 +1,5 @@
+local fail = ...
+
 local construct = require("synth.construct")
 local input = require("synth.input.connect")
 
@@ -98,25 +100,25 @@ function keyboard.grid(opts)
 	opts = opts or {}
 	for key in pairs(opts) do
 		if grid_defaults[key] == nil then
-			error("keyboard.grid: unknown field '" .. tostring(key) .. "'", 2)
+			fail("grid_unknown_field", { field = tostring(key) })
 		end
 	end
 	local template = opts.template
 	if type(template) ~= "table" then
-		error("keyboard.grid: template is required", 2)
+		fail("grid_no_template")
 	end
 	local offset = opts.offset or grid_defaults.offset
 	local note = opts.note or grid_defaults.note
 
 	if #template.rows ~= #template.shifted then
-		error("keyboard.grid: a template's rows and shifted must have the same number of rows", 2)
+		fail("grid_row_count")
 	end
 	local rows, shifted = {}, {}
 	for r = 1, #template.rows do
 		rows[r] = chars(template.rows[r])
 		shifted[r] = chars(template.shifted[r])
 		if #rows[r] ~= #shifted[r] then
-			error("keyboard.grid: template row " .. r .. " and its shifted form differ in length", 2)
+			fail("grid_row_length", { row = r })
 		end
 	end
 
@@ -130,7 +132,7 @@ function keyboard.grid(opts)
 		end
 	end
 	if base == nil then
-		error("keyboard.grid: anchor key '" .. tostring(template.anchor) .. "' does not appear in the template", 2)
+		fail("grid_anchor", { anchor = tostring(template.anchor) })
 	end
 
 	local notes = {}

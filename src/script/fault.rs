@@ -1,0 +1,183 @@
+//! Errors the embedded modules raise through `fail(kind, data)`, one
+//! variant per kind. A scene never reaches `fail`; its own `error()`
+//! stays text.
+
+/// Why stock Lua refused what a scene gave it.
+#[derive(Debug, Clone, PartialEq, thiserror::Error, serde::Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
+pub enum LuaFault {
+    #[error("call it on an input with a colon: keys:connect(lead)")]
+    ConnectWithDot,
+
+    #[error("connect takes an instrument: keys:connect(lead)")]
+    ConnectNotAnInstrument,
+
+    #[error("call it on an instrument with a colon: lead:note(60)")]
+    NoteWithDot,
+
+    #[error("a note's options are a table: {{ duration = 1, velocity = 100 }}")]
+    NoteOptionsNotATable,
+
+    #[error("a note's options take `duration` and `velocity`")]
+    NoteOptionField,
+
+    #[error("notes takes a list of MIDI notes: lead:notes({{ 60, 64, 67 }})")]
+    NotesNotAList,
+
+    #[error("tuning.equal: unknown field '{field}'")]
+    TuningUnknownField { field: String },
+
+    #[error("keyboard.grid: unknown field '{field}'")]
+    GridUnknownField { field: String },
+
+    #[error("keyboard.grid: template is required")]
+    GridNoTemplate,
+
+    #[error("keyboard.grid: a template's rows and shifted must have the same number of rows")]
+    GridRowCount,
+
+    #[error("keyboard.grid: template row {row} and its shifted form differ in length")]
+    GridRowLength { row: usize },
+
+    #[error("keyboard.grid: anchor key '{anchor}' does not appear in the template")]
+    GridAnchor { anchor: String },
+
+    #[error("sequence: unknown field '{field}'")]
+    SequenceUnknownField { field: String },
+
+    #[error("sequence: give `steps` or `chain`, not both")]
+    SequenceStepsAndChain,
+
+    /// `at` is where the sequence was made; `got` names a type or
+    /// `synth.` kind.
+    #[error("sequence made at {at}: `chain` is a {got}; it lists patterns")]
+    ChainNotAList { at: String, got: String },
+
+    /// `chain` is the pattern's place in the chain, none for `steps`.
+    #[error(
+        "sequence made at {at}: {} is a {got}; a pattern is a list of steps",
+        pattern(*chain)
+    )]
+    PatternNotAList {
+        at: String,
+        chain: Option<usize>,
+        got: String,
+    },
+
+    #[error(
+        "sequence made at {at}: {}step {step}: {STEP}; got a table with `{key}`",
+        within(*chain)
+    )]
+    StepKey {
+        at: String,
+        chain: Option<usize>,
+        step: usize,
+        key: String,
+    },
+
+    #[error(
+        "sequence made at {at}: {}step {step}: {STEP}; got a {got}",
+        within(*chain)
+    )]
+    StepNotAStep {
+        at: String,
+        chain: Option<usize>,
+        step: usize,
+        got: String,
+    },
+}
+
+const STEP: &str = "a step is a note, a chord, synth.rest, or a list of these";
+
+fn pattern(chain: Option<usize>) -> String {
+    match chain {
+        Some(i) => format!("chain[{i}]"),
+        None => "`steps`".to_string(),
+    }
+}
+
+fn within(chain: Option<usize>) -> String {
+    match chain {
+        Some(i) => format!("chain[{i}] "),
+        None => String::new(),
+    }
+}
+
+impl LuaFault {
+    /// Whether the scene line that called stock Lua leads the message.
+    /// The sequence's shape faults name where it was made instead.
+    pub fn placed(&self) -> bool {
+        !matches!(
+            self,
+            Self::ChainNotAList { .. }
+                | Self::PatternNotAList { .. }
+                | Self::StepKey { .. }
+                | Self::StepNotAStep { .. }
+        )
+    }
+
+    /// `kind` with `data`, as stock Lua passed them to `fail`.
+    pub(super) fn read(
+        lua: &mlua::Lua,
+        kind: &str,
+        data: Option<mlua::Table>,
+    ) -> mlua::Result<Self> {
+        use mlua::LuaSerdeExt;
+        let value = match data {
+            Some(data) => {
+                let tagged = lua.create_table()?;
+                tagged.set(kind, data)?;
+                mlua::Value::Table(tagged)
+            }
+            None => mlua::Value::String(lua.create_string(kind)?),
+        };
+        lua.from_value(value)
+    }
+}
+
+/// `fail(kind, data)`, bound into each embedded module as its first
+/// chunk argument. The fault is placed at the innermost scene line, so a
+/// helper's depth never needs counting.
+pub(super) fn raise(
+    lua: &mlua::Lua,
+    (kind, data): (String, Option<mlua::Table>),
+) -> mlua::Result<()> {
+    let fault = match LuaFault::read(lua, &kind, data) {
+        Ok(fault) => fault,
+        Err(error) => {
+            // stock Lua names a kind or field Rust lacks
+            debug_assert!(false, "fail(\"{kind}\"): {error}");
+            return Err(error);
+        }
+    };
+    let at = match fault.placed() {
+        true => scene_line(lua),
+        false => None,
+    };
+    let kind = super::ErrorKind::Fault {
+        fault,
+        traceback: Vec::new(),
+    };
+    Err(mlua::Error::external(
+        super::Error::from(kind).made_at(at.as_deref()),
+    ))
+}
+
+/// `chunk:line` of the innermost frame in a file a scene loaded, by its
+/// chunk name, as Lua's own message names it; the load maps it to a path.
+fn scene_line(lua: &mlua::Lua) -> Option<String> {
+    (0..64).find_map(|level| {
+        lua.inspect_stack(level, |debug| {
+            let id = debug.source().source?.strip_prefix('@')?.to_string();
+            Some(match debug.current_line() {
+                Some(line) => format!("{id}:{line}"),
+                None => id,
+            })
+        })
+        .flatten()
+    })
+}
+
+#[cfg(test)]
+mod tests;
