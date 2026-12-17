@@ -52,8 +52,9 @@ synth uninstall --purge
 
 ```mermaid
 flowchart LR
+    lua[(lua)]
+    logs[(log.jsonl)]
     subgraph in
-        lua[(lua)]
         keys([keyboard])
         midi([MIDI])
         mic([audio in])
@@ -72,7 +73,6 @@ flowchart LR
     subgraph out
         display([display])
         speakers([audio out])
-        logs[(log.jsonl)]
     end
     lua --> script
     keys --> view
