@@ -108,7 +108,7 @@ pub(crate) fn step<R: Reopen>(
     mut action: impl FnMut(&Action),
     mut reopened: impl FnMut(&Reopened),
 ) -> Option<Instant> {
-    let seen = dog.look();
+    let seen = dog.seen();
     dog.observe(&seen);
     let mut next = match dog.decide(&seen) {
         Step::Act(next) => Some(next),
@@ -396,7 +396,7 @@ impl<R: Reopen> Watchdog<R> {
     }
 
     /// Read the clock and the shared counters.
-    pub(crate) fn look(&self) -> Seen {
+    pub(crate) fn seen(&self) -> Seen {
         let counters = |stream| Counters {
             frames: counter(&self.stats, stream).load(Ordering::Relaxed),
             buffer: buffer_frames(&self.stats, stream).load(Ordering::Relaxed),

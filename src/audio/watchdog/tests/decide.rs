@@ -11,7 +11,7 @@ fn heard(fake: Fake, config: WatchdogConfig) -> (Harness, Instant) {
 }
 
 /// A look at `now`, with no frame since the start.
-fn look(h: &Harness, now: Instant, buffer: u32) -> Seen {
+fn seen(h: &Harness, now: Instant, buffer: u32) -> Seen {
     let asked = h.fake().buffer;
     Seen {
         now,
@@ -31,7 +31,7 @@ fn look(h: &Harness, now: Instant, buffer: u32) -> Seen {
 #[test]
 fn the_first_callback_is_measured() {
     let h = Harness::new(Fake::default());
-    let seen = look(&h, h.clock.now(), 96);
+    let seen = seen(&h, h.clock.now(), 96);
     assert_eq!(
         h.dog.decide(&seen),
         Step::Act(Action::Measured { wanted: 0, got: 96 })
@@ -42,7 +42,7 @@ fn the_first_callback_is_measured() {
 fn a_stream_silent_for_the_threshold_stalls() {
     let (h, start) = heard(Fake::default(), config());
     assert_eq!(
-        h.dog.decide(&look(&h, start + STALL, 64)),
+        h.dog.decide(&seen(&h, start + STALL, 64)),
         Step::Act(Action::Stalled {
             stream: OUTPUT,
             buffer: 64,
@@ -55,7 +55,7 @@ fn a_stream_silent_for_the_threshold_stalls() {
 fn a_stream_silent_for_less_waits_until_the_threshold() {
     let (h, start) = heard(Fake::default(), config());
     assert_eq!(
-        h.dog.decide(&look(&h, start + 199 * MS, 64)),
+        h.dog.decide(&seen(&h, start + 199 * MS, 64)),
         Step::Wait(start + STALL)
     );
 }
@@ -63,7 +63,7 @@ fn a_stream_silent_for_less_waits_until_the_threshold() {
 #[test]
 fn frames_since_the_last_look_restart_the_wait() {
     let (mut h, start) = heard(Fake::default(), config());
-    let mut seen = look(&h, start + 150 * MS, 64);
+    let mut seen = seen(&h, start + 150 * MS, 64);
     seen.output.frames = 64;
     h.dog.observe(&seen);
     seen.now = start + STALL;
@@ -78,7 +78,7 @@ fn a_stall_with_no_callback_since_its_open_names_the_size_it_asked() {
     };
     let (h, start) = heard(fake, config());
     assert_eq!(
-        h.dog.decide(&look(&h, start + STALL, 0)),
+        h.dog.decide(&seen(&h, start + STALL, 0)),
         Step::Act(Action::Stalled {
             stream: OUTPUT,
             buffer: 32,
@@ -96,7 +96,7 @@ fn an_input_silent_for_the_threshold_stalls_alone() {
     let (mut h, start) = heard(fake, config());
     h.dog.watches[0].moved = start + 150 * MS;
     assert_eq!(
-        h.dog.decide(&look(&h, start + STALL, 64)),
+        h.dog.decide(&seen(&h, start + STALL, 64)),
         Step::Act(Action::Stalled {
             stream: INPUT,
             buffer: 64,
@@ -113,11 +113,11 @@ fn a_down_stream_reopens_once_due() {
         at: start + 300 * MS,
     };
     assert_eq!(
-        h.dog.decide(&look(&h, start + 300 * MS, 48)),
+        h.dog.decide(&seen(&h, start + 300 * MS, 48)),
         Step::Act(Action::Reopen { stream: OUTPUT })
     );
     assert_eq!(
-        h.dog.decide(&look(&h, start + 299 * MS, 48)),
+        h.dog.decide(&seen(&h, start + 299 * MS, 48)),
         Step::Wait(start + 300 * MS)
     );
 }
@@ -131,11 +131,11 @@ fn strict_stalls_at_the_lesser_threshold() {
     let (h, start) = heard(Fake::default(), config);
     // 8 × 4800 frames at 48 kHz: 800 ms, against 200 ms
     assert_eq!(
-        h.dog.decide(&look(&h, start + 199 * MS, 4800)),
+        h.dog.decide(&seen(&h, start + 199 * MS, 4800)),
         Step::Wait(start + STALL)
     );
     assert!(matches!(
-        h.dog.decide(&look(&h, start + STALL, 4800)),
+        h.dog.decide(&seen(&h, start + STALL, 4800)),
         Step::Act(Action::Stalled { .. })
     ));
 }
@@ -144,11 +144,11 @@ fn strict_stalls_at_the_lesser_threshold() {
 fn lenient_stalls_at_the_greater_threshold() {
     let (h, start) = heard(Fake::default(), config());
     assert_eq!(
-        h.dog.decide(&look(&h, start + 799 * MS, 4800)),
+        h.dog.decide(&seen(&h, start + 799 * MS, 4800)),
         Step::Wait(start + 800 * MS)
     );
     assert!(matches!(
-        h.dog.decide(&look(&h, start + 800 * MS, 4800)),
+        h.dog.decide(&seen(&h, start + 800 * MS, 4800)),
         Step::Act(Action::Stalled { .. })
     ));
 }
