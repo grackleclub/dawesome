@@ -383,7 +383,7 @@ pub(super) const SCENE: Schema = Schema {
         field(field::BPM, Ty::Number, Bound::Above(0.0)),
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
-        optional(field::TUNING, Ty::Function, Bound::Any),
+        field(field::TUNING, Ty::Function, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
     ],
 };

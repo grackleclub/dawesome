@@ -124,7 +124,7 @@ fn lua_register(
             found = find(home, &relative, &mut tried)?;
         }
         if let Some((path, source)) = found {
-            return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
+            return Ok(mlua::Value::Function(wrapped(lua, &name, &path, source)?));
         }
         let file = format!("{}.lua", name.replace('.', "/"));
         let defaulted: Option<String> = lua.named_registry_value(DEFAULT)?;
@@ -133,10 +133,12 @@ fn lua_register(
             home::stock(&file),
             defaulted.as_deref() == Some(&name),
         ) {
-            lua.set_named_registry_value(FELL_BACK, name.as_str())?;
+            let fell_back: mlua::Table = lua.named_registry_value(FELL_BACK)?;
+            fell_back.set(name.as_str(), true)?;
             let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
             return Ok(mlua::Value::Function(wrapped(
                 lua,
+                &name,
                 &path,
                 source.to_string(),
             )?));
@@ -154,6 +156,7 @@ fn lua_register(
                 let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
                 return Ok(mlua::Value::Function(wrapped(
                     lua,
+                    &name,
                     &path,
                     source.to_string(),
                 )?));
@@ -177,6 +180,7 @@ fn lua_register(
         ))
     })?;
     lua.set_named_registry_value(LOADING, lua.create_table()?)?;
+    lua.set_named_registry_value(REQUIRING, lua.create_table()?)?;
     // LuaJIT is Lua 5.1, where the searchers are `package.loaders`
     package.set(field::LOADERS, lua.create_sequence_from([searcher])?)?;
     // unused once the searchers are replaced; cleared so nothing reads them
@@ -189,7 +193,12 @@ fn lua_register(
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
     lua.set_named_registry_value(BUILT_IN_COPIES, lua.create_table()?)?;
+    lua.set_named_registry_value(FELL_BACK, lua.create_table()?)?;
     let stock = lua.create_function(|lua, (name, why): (String, String)| {
+        let requiring: mlua::Table = lua.named_registry_value(REQUIRING)?;
+        if requiring.get::<Option<bool>>(name.as_str())?.is_some() {
+            return Ok(mlua::Value::Nil);
+        }
         let copies: mlua::Table = lua.named_registry_value(BUILT_IN_COPIES)?;
         if let Some(value) = copies.get::<Option<mlua::Value>>(name.as_str())? {
             return Ok(value);
@@ -200,11 +209,11 @@ fn lua_register(
         let required = require.call::<mlua::Value>(name.as_str());
         lua.unset_named_registry_value(WHY)?;
         lua.unset_named_registry_value(DEFAULT)?;
-        let fell_back: Option<String> = lua.named_registry_value(FELL_BACK)?;
-        if fell_back.as_deref() != Some(name.as_str()) {
+        let fell_back: mlua::Table = lua.named_registry_value(FELL_BACK)?;
+        if fell_back.get::<Option<bool>>(name.as_str())?.is_none() {
             return required;
         }
-        lua.unset_named_registry_value(FELL_BACK)?;
+        fell_back.set(name.as_str(), mlua::Value::Nil)?;
         let value = required?;
         // kept apart, so a by-name use of the missing file still fails
         let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
@@ -235,7 +244,9 @@ const WHY: &str = "synth.stock.why";
 /// falls back to the built-in copy when missing from the home folder.
 const DEFAULT: &str = "synth.stock.default";
 
-/// The module the searcher last gave a built-in copy for.
+/// The modules the searcher gave a built-in copy for, by name: a set, as
+/// one default's file can need another, as envelope/default.lua needs
+/// slope/linear.lua.
 const FELL_BACK: &str = "synth.stock.fell_back";
 
 /// The stock files a built-in copy stood in for, in this load.
@@ -264,19 +275,23 @@ fn user_site(lua: &mlua::Lua) -> Option<String> {
 /// Where a stock file read from the binary says it came from.
 const STOCK: &str = "(stock)";
 
-/// The file at `path`, holding `source`, as a function that runs it in the
-/// sandbox with its path on the loading stack.
+/// Module `name`, the file at `path` holding `source`, as a function that
+/// runs it in the sandbox with its path on the loading stack.
 fn wrapped(
     lua: &mlua::Lua,
+    name: &str,
     path: &std::path::Path,
     source: String,
 ) -> mlua::Result<mlua::Function> {
     let chunk = sandbox::chunk(lua, source, &format!("@{}", chunks::id(lua, path)))?;
     let loading: mlua::Table = lua.named_registry_value(LOADING)?;
+    let requiring: mlua::Table = lua.named_registry_value(REQUIRING)?;
     lua.load(LUA_LOADING).set_name(LOADING).call((
         loading,
         chunk.into_function()?,
         path.display().to_string(),
+        requiring,
+        name,
     ))
 }
 
@@ -286,6 +301,11 @@ const BUILT_IN: &str = "built in";
 /// The registry stack of files `require` is running, innermost last, and
 /// the name of the chunk that keeps it.
 const LOADING: &str = "synth.loading";
+
+/// The modules whose files are running now, by name: `synth.stock` gives
+/// nil for one, as envelope/default.lua builds the envelope that is
+/// every other envelope's default.
+const REQUIRING: &str = "synth.requiring";
 
 /// `file:line` of the code that called a constructor. Level 0 is this
 /// function, 1 the constructor, 2 whoever called the constructor.
@@ -365,7 +385,8 @@ mod module {
     /// a Rust function, set straight into `package.loaded`
     pub(super) const SITE: &str = "synth.site";
     /// a Rust function, set straight into `package.loaded`: requires a
-    /// stock module as a default, or its built-in copy when missing
+    /// stock module as a default, or its built-in copy when missing; nil
+    /// while that module's own file runs
     pub(super) const STOCK: &str = "synth.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
     /// `SYNTH_HOME` by the name it shares, as `wave` for `wave/`
@@ -432,7 +453,6 @@ mod field {
     pub(super) const AUTO: &str = "auto";
 
     pub(super) const TUNING: &str = "tuning";
-    pub(super) const EQUAL: &str = "equal";
 
     pub(super) const FILTER: &str = "filter";
     // reserved: stamped by the synth.filter constructors, never by users
@@ -671,15 +691,7 @@ fn scene(
 
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
 
-    // a scene may ship its own tuning; otherwise equal temperament at A440
-    let to_hz: mlua::Function = match table.get(field::TUNING)? {
-        Some(function) => function,
-        None => {
-            let tuning: mlua::Table = require.call(module::TUNING)?;
-            let equal: mlua::Function = tuning.get(field::EQUAL)?;
-            equal.call(())?
-        }
-    };
+    let to_hz: mlua::Function = table.get(field::TUNING)?;
 
     let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
 

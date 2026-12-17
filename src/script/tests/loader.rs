@@ -256,3 +256,102 @@ fn the_language_is_never_read_from_the_home_folder() {
         error.kind()
     );
 }
+
+#[test]
+fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
+    let home = TempDir::new("tuning-default");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("tuning/a440_12tet.lua"),
+        "return synth.tuning.equal({ reference_hz = 432 })",
+    )
+    .unwrap();
+    let scene = load_home(&home, "return synth.scene({})").unwrap();
+    assert_eq!(scene.freqs.hz(69), Some(432.0));
+}
+
+#[test]
+fn a_scene_with_no_tuning_falls_back_when_its_file_is_missing() {
+    let home = home_without("tuning-missing", "tuning/a440_12tet.lua");
+    let scene = load_home(&home, "return synth.scene({})").unwrap();
+    assert_eq!(scene.freqs.hz(69), Some(440.0));
+    assert_eq!(scene.fallbacks, ["tuning/a440_12tet.lua"]);
+}
+
+#[test]
+fn an_envelope_fills_missing_fields_from_the_stock_default() {
+    let home = TempDir::new("envelope-default");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("envelope/default.lua"),
+        "return synth.envelope({ attack = 7, decay = 3, sustain = 0.5, release = 250 })",
+    )
+    .unwrap();
+    load_home(
+        &home,
+        "local some = synth.envelope({ attack = 5 })\n\
+         assert(some.attack == 5 and some.decay == 3 and some.release == 250)\n\
+         assert(some.decay_curve == synth.slope.linear)\n\
+         local lead = synth.instrument({})\n\
+         assert(lead.envelope.attack == 7 and lead.envelope.sustain == 0.5)\n\
+         assert(not rawequal(lead.envelope, synth.envelope.default))\n\
+         return synth.scene({})",
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_default_envelope_missing_a_field_names_it_instead_of_looping() {
+    let home = TempDir::new("envelope-default-partial");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("envelope/default.lua"),
+        "return synth.envelope({ attack = 1, decay = 0, sustain = 1 })",
+    )
+    .unwrap();
+    for source in [
+        "local lead = synth.instrument({})",
+        "local env = synth.envelope.default",
+        "local env = synth.envelope({ attack = 2 })",
+    ] {
+        let error = load_home(
+            &home,
+            &format!(
+                "{source}\nreturn synth.scene({{ play = {{ synth.sequence({{ \
+                 steps = {{ synth.instrument({{}}):note(60) }} }}) }} }})"
+            ),
+        )
+        .err()
+        .expect(source);
+        assert!(
+            matches!(error.kind(), ErrorKind::MissingField),
+            "{source}: {error:?}"
+        );
+        assert_eq!(
+            error.path().last(),
+            Some(&PathSegment::Field("release".to_string())),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_default_envelope_and_its_curve_both_missing_fall_back_and_stay_named() {
+    let home = home_without("envelope-and-slope-missing", "envelope/default.lua");
+    std::fs::remove_file(home.join("slope/linear.lua")).unwrap();
+    let scene = load_home(
+        &home,
+        "local lead = synth.instrument({})\n\
+         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
+    )
+    .unwrap();
+    assert_eq!(
+        scene.fallbacks,
+        ["slope/linear.lua", "envelope/default.lua"]
+    );
+    let error = missing(
+        &home,
+        "synth.instrument({})\nlocal env = synth.envelope.default\nreturn synth.scene({})",
+    );
+    assert_eq!(error.at().and_then(|at| at.line), Some(2));
+}

@@ -1,24 +1,30 @@
 local fail = ...
 
 local osc = require("synth.osc")
-local envelope = require("synth.envelope")
 local construct = require("synth.construct")
 
 local defaults, note_defaults, methods -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
+-- requires a stock module, or its built-in copy when missing
+local stock = require("synth.stock")
 
 ---@class synth.instrument
 ---@overload fun(opts?: synth.InstrumentOpts): synth.Instrument
 local instrument = setmetatable({}, {
 	__call = function(_, opts)
-		local made = construct("instrument", site(), opts, defaults)
+		local with = defaults
+		if opts == nil or opts.envelope == nil then
+			-- copied by construct, as every default is
+			with = { envelope = stock("envelope.default", "the default envelope for an instrument with no envelope") }
+			for key, value in pairs(defaults) do
+				with[key] = value
+			end
+		end
+		local made = construct("instrument", site(), opts, with)
 		if made.oscillator == nil then
 			made.oscillator = osc()
-		end
-		if made.envelope == nil then
-			made.envelope = envelope()
 		end
 		getmetatable(made).__index = methods
 		return made
@@ -46,7 +52,7 @@ local Instrument = {}
 ---@field duration number
 ---@field velocity integer
 
--- oscillator and envelope: synth.osc() and synth.envelope() when none is given
+-- oscillator: synth.osc() when none is given; envelope: envelope/default.lua
 defaults = {
 	-- notes this instrument can sound at once; 1 is mono
 	voice_count = 32,
