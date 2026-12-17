@@ -72,7 +72,7 @@ fn the_defaults_are_the_built_in_file() {
 #[test]
 fn a_constructor_default_overrides_alone() {
     let source =
-        "return { defaults = { scene = { bpm = 90 }, osc = { position_mod = { depth = 0.5 } } } }";
+        "return { scene = { bpm_default = 90 }, osc = { position_mod = { depth_default = 0.5 } } }";
     let config = resolve(Some((source, "test"))).unwrap();
     let built_in = resolve(None).unwrap().defaults;
     assert_eq!(

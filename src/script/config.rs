@@ -412,9 +412,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
-    if let Some(defaults) = table.get::<Option<mlua::Table>>(field::DEFAULTS)? {
-        check_defaults(&defaults)?;
-    }
+    check_defaults(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
         if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
@@ -444,35 +442,34 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     Ok(())
 }
 
-fn check_defaults(defaults: &mlua::Table) -> Result<(), Error> {
+fn check_defaults(table: &mlua::Table) -> Result<(), Error> {
     use super::schema;
-    schema::CONFIG_DEFAULTS.check(defaults, None)?;
     let groups = [
-        (field::SCENE, &schema::CONFIG_DEFAULTS_SCENE),
-        (field::INSTRUMENT, &schema::CONFIG_DEFAULTS_INSTRUMENT),
-        (field::NOTE, &schema::CONFIG_DEFAULTS_NOTE),
-        (field::SEQUENCE, &schema::CONFIG_DEFAULTS_SEQUENCE),
-        (field::LFO, &schema::CONFIG_DEFAULTS_LFO),
-        (field::OSC, &schema::CONFIG_DEFAULTS_OSC),
-        (field::FILTER, &schema::CONFIG_DEFAULTS_FILTER),
+        (field::SCENE, &schema::CONFIG_SCENE),
+        (field::INSTRUMENT, &schema::CONFIG_INSTRUMENT),
+        (field::NOTE, &schema::CONFIG_NOTE),
+        (field::SEQUENCE, &schema::CONFIG_SEQUENCE),
+        (field::LFO, &schema::CONFIG_LFO),
+        (field::OSC, &schema::CONFIG_OSC),
+        (field::FILTER, &schema::CONFIG_FILTER),
     ];
     for (key, schema) in groups {
-        if let Some(group) = defaults.get::<Option<mlua::Table>>(key)? {
+        if let Some(group) = table.get::<Option<mlua::Table>>(key)? {
             schema.check(&group, None)?;
         }
     }
-    let osc: Option<mlua::Table> = defaults.get(field::OSC)?;
+    let osc: Option<mlua::Table> = table.get(field::OSC)?;
     if let Some(position_mod) = osc
         .map(|osc| osc.get::<Option<mlua::Table>>(field::POSITION_MOD))
         .transpose()?
         .flatten()
     {
-        schema::CONFIG_DEFAULTS_POSITION_MOD.check(&position_mod, None)?;
+        schema::CONFIG_POSITION_MOD.check(&position_mod, None)?;
     }
     Ok(())
 }
 
-/// The constructors' defaults from a checked, complete `defaults` table.
+/// The constructors' defaults from a checked, complete settings table.
 fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
     let group = |key: &str| table.get::<mlua::Table>(key);
     let (note, sequence, filter) = (
@@ -482,16 +479,16 @@ fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
     );
     let position_mod: mlua::Table = group(field::OSC)?.get(field::POSITION_MOD)?;
     Ok(DefaultsConfig {
-        bpm: group(field::SCENE)?.get(field::BPM)?,
-        voice_count: group(field::INSTRUMENT)?.get(field::VOICE_COUNT)?,
-        note_duration: note.get(field::DURATION)?,
-        note_velocity: note.get(field::VELOCITY)?,
-        sequence_division: sequence.get(field::DIVISION)?,
-        sequence_loop: sequence.get(field::LOOP)?,
-        lfo_rate: group(field::LFO)?.get(field::RATE)?,
-        position_mod_depth: position_mod.get(field::DEPTH)?,
-        filter_resonance: filter.get(field::RESONANCE)?,
-        filter_gain: filter.get(field::GAIN)?,
+        bpm: group(field::SCENE)?.get(field::BPM_DEFAULT)?,
+        voice_count: group(field::INSTRUMENT)?.get(field::VOICE_COUNT_DEFAULT)?,
+        note_duration: note.get(field::DURATION_DEFAULT)?,
+        note_velocity: note.get(field::VELOCITY_DEFAULT)?,
+        sequence_division: sequence.get(field::DIVISION_DEFAULT)?,
+        sequence_loop: sequence.get(field::LOOP_DEFAULT)?,
+        lfo_rate: group(field::LFO)?.get(field::RATE_DEFAULT)?,
+        position_mod_depth: position_mod.get(field::DEPTH_DEFAULT)?,
+        filter_resonance: filter.get(field::RESONANCE_DEFAULT)?,
+        filter_gain: filter.get(field::GAIN_DEFAULT)?,
     })
 }
 
@@ -735,7 +732,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
         },
-        defaults: constructor_defaults(&table.get(field::DEFAULTS)?)?,
+        defaults: constructor_defaults(table)?,
     })
 }
 

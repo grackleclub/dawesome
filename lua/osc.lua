@@ -45,7 +45,7 @@ local osc = setmetatable({}, {
 ---@field waveforms? synth.Waveform[] one cycle each, in order
 ---@field slopes? synth.Curve[] transition i uses slopes[(i - 1) % #slopes + 1]; none is linear
 ---@field position? number 0 to 1: where between the first and last waveform a note sounds
----@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to settings.lua's `defaults.osc.position_mod.depth`
+---@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to settings.lua's `osc.position_mod.depth_default`
 
 -- waveforms: wave/square.lua when none are given
 defaults = {

@@ -1,7 +1,7 @@
 //! Every value Rust reads from Lua, declared once: its fields, their types,
 //! and the ranges they may take.
 //!
-//! Defaults live in Lua, most in `settings.lua`'s `defaults`; this decides
+//! Defaults live in Lua, most as `settings.lua`'s `*_default` settings; this decides
 //! only what is valid. A scene can override any Lua module, so Lua may
 //! choose a value but Rust says whether it is allowed.
 
@@ -163,13 +163,6 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::WATCHDOG, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
-        optional(field::DEFAULTS, Ty::Table, Bound::Any),
-    ],
-};
-
-pub(super) const CONFIG_DEFAULTS: Schema = Schema {
-    what: "settings.lua defaults",
-    fields: &[
         optional(field::SCENE, Ty::Table, Bound::Any),
         optional(field::INSTRUMENT, Ty::Table, Bound::Any),
         optional(field::NOTE, Ty::Table, Bound::Any),
@@ -180,57 +173,61 @@ pub(super) const CONFIG_DEFAULTS: Schema = Schema {
     ],
 };
 
-pub(super) const CONFIG_DEFAULTS_SCENE: Schema = Schema {
-    what: "settings.lua defaults scene",
-    fields: &[optional(field::BPM, Ty::Number, bound::BPM)],
+pub(super) const CONFIG_SCENE: Schema = Schema {
+    what: "settings.lua scene",
+    fields: &[optional(field::BPM_DEFAULT, Ty::Number, bound::BPM)],
 };
 
-pub(super) const CONFIG_DEFAULTS_INSTRUMENT: Schema = Schema {
-    what: "settings.lua defaults instrument",
+pub(super) const CONFIG_INSTRUMENT: Schema = Schema {
+    what: "settings.lua instrument",
     fields: &[optional(
-        field::VOICE_COUNT,
+        field::VOICE_COUNT_DEFAULT,
         Ty::Integer,
         bound::VOICE_COUNT,
     )],
 };
 
-pub(super) const CONFIG_DEFAULTS_NOTE: Schema = Schema {
-    what: "settings.lua defaults note",
+pub(super) const CONFIG_NOTE: Schema = Schema {
+    what: "settings.lua note",
     fields: &[
-        optional(field::DURATION, Ty::Number, bound::DURATION),
-        optional(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+        optional(field::DURATION_DEFAULT, Ty::Number, bound::DURATION),
+        optional(field::VELOCITY_DEFAULT, Ty::Integer, bound::VELOCITY),
     ],
 };
 
-pub(super) const CONFIG_DEFAULTS_SEQUENCE: Schema = Schema {
-    what: "settings.lua defaults sequence",
+pub(super) const CONFIG_SEQUENCE: Schema = Schema {
+    what: "settings.lua sequence",
     fields: &[
-        optional(field::DIVISION, Ty::Number, bound::DIVISION),
-        optional(field::LOOP, Ty::Integer, bound::LOOP),
+        optional(field::DIVISION_DEFAULT, Ty::Number, bound::DIVISION),
+        optional(field::LOOP_DEFAULT, Ty::Integer, bound::LOOP),
     ],
 };
 
-pub(super) const CONFIG_DEFAULTS_LFO: Schema = Schema {
-    what: "settings.lua defaults lfo",
-    fields: &[optional(field::RATE, Ty::Number, bound::RATE)],
+pub(super) const CONFIG_LFO: Schema = Schema {
+    what: "settings.lua lfo",
+    fields: &[optional(field::RATE_DEFAULT, Ty::Number, bound::RATE)],
 };
 
-pub(super) const CONFIG_DEFAULTS_OSC: Schema = Schema {
-    what: "settings.lua defaults osc",
+pub(super) const CONFIG_OSC: Schema = Schema {
+    what: "settings.lua osc",
     fields: &[optional(field::POSITION_MOD, Ty::Table, Bound::Any)],
 };
 
-pub(super) const CONFIG_DEFAULTS_POSITION_MOD: Schema = Schema {
-    what: "settings.lua defaults osc position_mod",
-    fields: &[optional(field::DEPTH, Ty::Number, bound::DEPTH)],
+pub(super) const CONFIG_POSITION_MOD: Schema = Schema {
+    what: "settings.lua osc position_mod",
+    fields: &[optional(field::DEPTH_DEFAULT, Ty::Number, bound::DEPTH)],
 };
 
-pub(super) const CONFIG_DEFAULTS_FILTER: Schema = Schema {
-    what: "settings.lua defaults filter",
+pub(super) const CONFIG_FILTER: Schema = Schema {
+    what: "settings.lua filter",
     fields: &[
         // the range the filter reader checks; gain need only be finite
-        optional(field::RESONANCE, Ty::Number, Bound::Between(0.0, 1.0)),
-        optional(field::GAIN, Ty::Number, Bound::Any),
+        optional(
+            field::RESONANCE_DEFAULT,
+            Ty::Number,
+            Bound::Between(0.0, 1.0),
+        ),
+        optional(field::GAIN_DEFAULT, Ty::Number, Bound::Any),
     ],
 };
 

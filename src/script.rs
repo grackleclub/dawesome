@@ -393,8 +393,8 @@ mod module {
     pub(super) const FOLDERS: &str = "synth.folders";
     /// a Rust table, set straight into `package.loaded`
     pub(super) const LOG: &str = "synth.log";
-    /// a Rust table, set straight into `package.loaded`: `defaults` from
-    /// `settings.lua`, read by each constructor when called
+    /// a Rust table, set straight into `package.loaded`: the `*_default`
+    /// settings by field name, read by each constructor when called
     pub(super) const DEFAULTS: &str = "synth.defaults";
 }
 
@@ -531,7 +531,16 @@ mod field {
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
     pub(super) const RETRY_MS: &str = "retry_ms";
-    pub(super) const DEFAULTS: &str = "defaults";
+    pub(super) const BPM_DEFAULT: &str = "bpm_default";
+    pub(super) const VOICE_COUNT_DEFAULT: &str = "voice_count_default";
+    pub(super) const DURATION_DEFAULT: &str = "duration_default";
+    pub(super) const VELOCITY_DEFAULT: &str = "velocity_default";
+    pub(super) const DIVISION_DEFAULT: &str = "division_default";
+    pub(super) const LOOP_DEFAULT: &str = "loop_default";
+    pub(super) const RATE_DEFAULT: &str = "rate_default";
+    pub(super) const DEPTH_DEFAULT: &str = "depth_default";
+    pub(super) const RESONANCE_DEFAULT: &str = "resonance_default";
+    pub(super) const GAIN_DEFAULT: &str = "gain_default";
     pub(super) const SCENE: &str = "scene";
     pub(super) const SEQUENCE: &str = "sequence";
     pub(super) const LFO: &str = "lfo";
@@ -669,7 +678,7 @@ fn set_defaults(lua: &mlua::Lua, defaults: &crate::spec::DefaultsConfig) -> mlua
     loaded.set(module::DEFAULTS, defaults_table(lua, defaults)?)
 }
 
-/// `defaults` in the shape `settings.lua` gives it.
+/// The defaults by subject and field name, as `scene.bpm`.
 fn defaults_table(
     lua: &mlua::Lua,
     defaults: &crate::spec::DefaultsConfig,

@@ -29,8 +29,8 @@ pub struct Config {
     pub defaults: DefaultsConfig,
 }
 
-/// What a scene's constructors fill in for a field it leaves out:
-/// `defaults` in `settings.lua`.
+/// What a scene's constructors fill in for a field it leaves out: each
+/// `*_default` in `settings.lua`, as `scene.bpm_default`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct DefaultsConfig {
