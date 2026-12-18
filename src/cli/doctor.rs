@@ -5,9 +5,7 @@ use synth::view::report;
 /// files. A settings.lua that does not load is the error it is.
 pub(super) fn doctor() -> anyhow::Result<report::Doctor> {
     let environment = report::Environment::now(super::gating());
-    for warning in environment.warnings() {
-        synth::log::notice::doctor_warning(warning);
-    }
+    synth::log::notice::doctor_warnings(&environment.warnings());
     let config_path = script::settings_path()?;
     let config = script::config()?;
     // a folder synth has written to gets a current index; none is made

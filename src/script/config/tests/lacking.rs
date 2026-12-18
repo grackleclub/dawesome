@@ -36,3 +36,8 @@ fn a_file_with_no_version_lacks_options_since_nothing() {
     let lacking = lacking("return {}", "test").unwrap().expect("outdated");
     assert_eq!(lacking.since, None);
 }
+
+#[test]
+fn an_old_version_with_every_option_is_current() {
+    assert_eq!(lacking(&aged(&template().unwrap()), "test").unwrap(), None);
+}

@@ -743,3 +743,19 @@ fn check_logs_its_finish_after_its_diagnostics() {
     assert_eq!(fields["warnings"], 0);
     assert!(fields["check_ms"].as_f64().is_some());
 }
+
+/// An out-of-date settings.lua is one of `check`'s warnings: counted in
+/// its finish.
+#[test]
+fn check_counts_an_outdated_settings_among_its_warnings() {
+    let temp = scratch("check-outdated");
+    let home = temp.path();
+    synth(home, "return { version = \"0.0.1\" }", &["version"]);
+    synth_in(home, None, &["check", "lick"]);
+    let entries = log_entries(home);
+    let checked = entries
+        .iter()
+        .find(|e| e.target.as_deref() == Some("check"))
+        .expect("checked");
+    assert_eq!(checked.fields["warnings"], 1);
+}

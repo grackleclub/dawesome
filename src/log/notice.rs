@@ -6,22 +6,28 @@ use tracing::info;
 
 use crate::diagnostic::{report, Cli, Diagnostic};
 
-/// Something about the environment that will sound or play wrong.
-pub fn doctor_warning(warning: &str) {
-    report(&[Diagnostic::from(Cli::DoctorWarning {
-        warning: warning.to_string(),
-    })]);
+/// What about the environment will sound or play wrong, reported once.
+pub fn doctor_warnings<S: AsRef<str>>(warnings: &[S]) {
+    let found: Vec<Diagnostic> = warnings
+        .iter()
+        .map(|warning| {
+            Diagnostic::from(Cli::DoctorWarning {
+                warning: warning.as_ref().to_string(),
+            })
+        })
+        .collect();
+    report(&found);
 }
 
 /// settings.lua is older than this version, and lacks the options added
 /// since.
-pub fn outdated(lacking: &crate::script::Lacking) {
+pub fn outdated(lacking: &crate::script::Lacking) -> Diagnostic {
     let missing = Cli::Outdated {
         missing: lacking.options.len(),
         since: lacking.since.clone(),
     };
     let help = format!("{} (adds them; keeps your values)", crate::script::SYNC);
-    report(&[Diagnostic::from(missing).with_help(help)]);
+    Diagnostic::from(missing).with_help(help)
 }
 
 /// `events` notes start playing, for `length`.

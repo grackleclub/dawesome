@@ -42,14 +42,19 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         Commands::Check { path, rate, report } => {
             let started = std::time::Instant::now();
             // a failure is drawn here, so the finish is logged after it
-            let (checked, diagnostics) = match check::check(&path, rate, args.verbose) {
+            let mut diagnostics = Vec::new();
+            let checked = match check::check(&path, rate, args.verbose, &mut diagnostics) {
                 Ok(checked) => {
                     if report || format != format::Format::Pretty {
                         format::print(&checked.report, format)?;
                     }
-                    (Some((checked.path, checked.clean)), checked.diagnostics)
+                    diagnostics.extend(checked.diagnostics);
+                    Some((checked.path, checked.clean))
                 }
-                Err(e) => (None, vec![synth::diagnostic::from_error(&e)]),
+                Err(e) => {
+                    diagnostics.push(synth::diagnostic::from_error(&e));
+                    None
+                }
             };
             synth::diagnostic::report(&diagnostics);
             let count = |severity| {

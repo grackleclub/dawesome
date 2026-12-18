@@ -238,9 +238,11 @@ pub fn scene(scene: &spec::Scene) -> Vec<Diagnostic> {
 /// A failed command's error: the scene error it is, else a placeless
 /// command error with its chain as causes.
 pub fn from_error(error: &anyhow::Error) -> Diagnostic {
-    let scene = match error.downcast_ref::<crate::session::Error>() {
+    // the error itself, not one under context, which drawing only the
+    // scene error would drop
+    let scene = match (**error).downcast_ref::<crate::session::Error>() {
         Some(crate::session::Error::Scene(scene)) => Some(scene),
-        _ => error.downcast_ref::<script::Error>(),
+        _ => (**error).downcast_ref::<script::Error>(),
     };
     if let Some(scene) = scene {
         return Diagnostic::from(scene);

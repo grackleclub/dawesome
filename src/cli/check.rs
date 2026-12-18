@@ -14,12 +14,18 @@ pub(super) struct Checked {
     pub(super) clean: bool,
 }
 
-/// `synth check`: bakes a scene and reports it.
-pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<Checked> {
+/// `synth check`: bakes a scene and reports it. What it finds before the
+/// scene loads goes in `found`, so a failed load keeps it.
+pub(super) fn check(
+    path: &std::path::Path,
+    rate: u32,
+    verbose: bool,
+    found: &mut Vec<Diagnostic>,
+) -> anyhow::Result<Checked> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
     if let Some(lacking) = script::config_lacking_now()? {
-        synth::log::notice::outdated(&lacking);
+        found.push(synth::log::notice::outdated(&lacking));
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
     let started = std::time::Instant::now();

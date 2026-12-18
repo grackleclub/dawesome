@@ -193,3 +193,11 @@ fn events_the_sink_draws_are_named_drawn() {
         "{logged:?}"
     );
 }
+
+#[test]
+fn context_around_a_scene_error_is_kept() {
+    let error = anyhow::Error::from(script::Error::from(ErrorKind::Cycle)).context("loading x");
+    let d = from_error(&error);
+    assert!(matches!(d.source, Source::Cli(Cli::Command { .. })));
+    assert_eq!(d.causes.len(), 1);
+}

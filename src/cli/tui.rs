@@ -19,7 +19,7 @@ pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> a
         .custom
         .clone()
         .map(|home| script::home::Watch::start(home, config.index_poll));
-    let notice = script::config_outdated()?.then_some(report::OUTDATED);
+    let notice = script::config_lacking_now()?.map(|_| report::OUTDATED);
     let least = match verbose {
         true => Severity::Debug,
         false => Severity::Info,
