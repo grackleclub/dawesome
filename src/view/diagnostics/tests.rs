@@ -95,7 +95,7 @@ fn a_fold_offers_its_help_once() {
         Diagnostic::fallback("wave/square.lua"),
         Diagnostic::fallback("wave/saw.lua"),
     ];
-    assert_eq!(fold_help(&groups(&ds)[0]), ["synth edit --sync"]);
+    assert_eq!(fold_help(&groups(&ds)[0]), [crate::script::SYNC]);
 }
 
 #[test]

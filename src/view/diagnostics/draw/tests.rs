@@ -265,7 +265,7 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
     let drawn = error_drawn(&error);
     assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
     assert!(
-        drawn.contains("help: synth edit --sync (adds it back)"),
+        drawn.contains(&format!("help: {}", error.kind().help()[0])),
         "{drawn}"
     );
 }
@@ -303,7 +303,9 @@ fn a_fold_lists_each_item_then_its_commands() {
     let drawn = draw(&ds, false);
     let square = drawn.find("· wave/square.lua").expect(&drawn);
     let saw = drawn.find("· wave/saw.lua").expect(&drawn);
-    let sync = drawn.find("help: synth edit --sync\n").expect(&drawn);
+    let sync = drawn
+        .find(&format!("help: {}\n", crate::script::SYNC))
+        .expect(&drawn);
     assert!(square < saw && saw < sync, "{drawn}");
     assert_eq!(drawn.matches("help:").count(), 1, "{drawn}");
     assert_eq!(drawn.matches('⚠').count(), 1, "{drawn}");
@@ -315,8 +317,8 @@ fn several_diagnostics_close_with_a_count() {
         Diagnostic::fallback("wave/square.lua"),
         Diagnostic::from(Cli::TokenRejected),
     ];
-    assert!(draw(&ds, false).ends_with("\n2 warnings\n"));
-    assert!(!draw(&ds[..1], false).contains("1 warning\n"));
+    assert_eq!(closing(&ds), Some((0, 2)));
+    assert_eq!(closing(&ds[..1]), None);
 }
 
 #[test]
@@ -408,4 +410,26 @@ fn a_warning_with_no_field_labels_its_constructor_call() {
     let start = "return synth.scene({\n".len() + line.find("synth.input").unwrap();
     assert_eq!(labels[0].offset(), start);
     assert_eq!(labels[0].len(), "synth.input.keyboard()".len());
+}
+
+#[test]
+fn members_at_one_line_keep_what_each_is_about() {
+    let dir = scratch("owners");
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    let mut seam = spec::Diagnostic::new(DiagnosticKind::Seam {
+        wave: None,
+        seam: 0.5,
+    });
+    seam.at = Some(format!("{}:1", file.display()));
+    let lead = Diagnostic::warning(&seam, Some("lead"));
+    let pad = Diagnostic::warning(&seam, Some("pad"));
+    let drawn = draw(&[lead.clone(), pad.clone()], false);
+    for d in [&lead, &pad] {
+        let about = d.about.as_deref().unwrap();
+        assert!(
+            drawn.contains(&format!("⚠ {about}: {}", d.message)),
+            "{drawn}"
+        );
+    }
 }

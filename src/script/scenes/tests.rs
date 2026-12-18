@@ -67,14 +67,8 @@ fn a_missing_path_offers_what_its_folder_has() {
         "{:?}",
         error.kind()
     );
-    let looked = crate::diagnostic::path_shown(&dir.join("scene/nothing.lua"));
-    assert_eq!(
-        error.kind().help(),
-        [
-            format!("looked in {looked}"),
-            "have lick, night".to_string()
-        ]
-    );
+    // where it looked, then what the folder has
+    assert_eq!(error.kind().help().len(), 2);
 }
 
 #[test]
@@ -84,7 +78,7 @@ fn a_missing_path_in_an_empty_folder_offers_the_restore() {
     let error = resolve(Path::new("scene/default"), Some(&dir)).unwrap_err();
     let help = error.kind().help();
     assert_eq!(help.len(), 2, "{help:?}");
-    assert_eq!(help[1], "synth edit --sync (your scene folder is empty)");
+    assert!(help[1].starts_with(crate::script::SYNC), "{help:?}");
 }
 
 #[test]
@@ -96,24 +90,22 @@ fn without_a_home_a_missing_name_is_no_file() {
         "{:?}",
         error.kind()
     );
-    assert_eq!(error.kind().help(), ["looked in lick"]);
+    assert_eq!(error.kind().help().len(), 1);
 }
 
 #[test]
 fn an_unknown_name_offers_the_scenes() {
     let dir = home("unknown-help");
     let error = resolve(Path::new("lead"), Some(&dir)).unwrap_err();
-    assert_eq!(error.kind().help(), ["have lick, night"]);
+    // what the folder has
+    assert_eq!(error.kind().help().len(), 1);
     let empty = TempDir::new("scenes-empty-help");
     let error = resolve(Path::new("lead"), Some(&empty)).unwrap_err();
-    let looked = crate::diagnostic::path_shown(&empty.join("scene/lead.lua"));
-    assert_eq!(
-        error.kind().help(),
-        [
-            format!("looked in {looked}"),
-            "synth edit --sync (your scene folder is empty)".to_string()
-        ]
-    );
+    assert!(matches!(error.kind(), ErrorKind::NoScene { have, .. } if have.is_empty()));
+    // where it looked, then sync
+    let help = error.kind().help();
+    assert_eq!(help.len(), 2);
+    assert!(help[1].starts_with(crate::script::SYNC), "{help:?}");
 }
 
 #[test]

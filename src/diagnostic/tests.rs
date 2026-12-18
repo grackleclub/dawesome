@@ -93,7 +93,7 @@ fn an_error_kind_help_becomes_help() {
 #[test]
 fn a_command_error_keeps_its_causes() {
     let wrapped = anyhow::Error::from(std::io::Error::other("disk gone")).context("reading x");
-    let d = from_error(&wrapped);
+    let d = last(&wrapped);
     assert!(matches!(d.source, Source::Cli(Cli::Command { .. })));
     assert_eq!(d.causes.len(), 1);
 }
@@ -103,12 +103,12 @@ fn a_scene_error_inside_anyhow_is_still_a_scene_error() {
     let error = script::Error::from(ErrorKind::Cycle);
     let wrapped = anyhow::Error::from(crate::session::Error::Scene(error));
     assert!(matches!(
-        from_error(&wrapped).source,
+        last(&wrapped).source,
         Source::Script(ErrorKind::Cycle)
     ));
     let bare = anyhow::Error::from(script::Error::from(ErrorKind::Cycle));
     assert!(matches!(
-        from_error(&bare).source,
+        last(&bare).source,
         Source::Script(ErrorKind::Cycle)
     ));
 }
@@ -139,7 +139,7 @@ fn a_fallback_is_placeless_and_lists_its_file() {
     let d = Diagnostic::fallback("wave/sine.lua");
     assert!(d.place.is_none());
     assert_eq!(d.items, ["wave/sine.lua"]);
-    assert_eq!(d.help, ["synth edit --sync"]);
+    assert_eq!(d.help, [script::SYNC]);
 }
 
 #[test]
@@ -197,7 +197,37 @@ fn events_the_sink_draws_are_named_drawn() {
 #[test]
 fn context_around_a_scene_error_is_kept() {
     let error = anyhow::Error::from(script::Error::from(ErrorKind::Cycle)).context("loading x");
-    let d = from_error(&error);
+    let d = last(&error);
     assert!(matches!(d.source, Source::Cli(Cli::Command { .. })));
     assert_eq!(d.causes.len(), 1);
+}
+
+/// The error itself, last of what `from_error` gives.
+fn last(error: &anyhow::Error) -> Diagnostic {
+    from_error(error).pop().expect("the error")
+}
+
+#[test]
+fn warnings_before_a_load_error_are_drawn_with_it() {
+    // under a subscriber, as every test that emits is, so tracing's
+    // callsite cache stays the same for the others
+    let mut error = None;
+    names(|| {
+        error = Some(load_error(
+            "before",
+            &[],
+            "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nerror(\"boom\")\n",
+        ));
+    });
+    let error = error.expect("fails");
+    let found = from_error(&anyhow::Error::from(error));
+    assert_eq!(found.len(), 2);
+    assert!(matches!(
+        found[0].source,
+        Source::Scene(DiagnosticKind::Log { .. })
+    ));
+    assert!(matches!(
+        found[1].source,
+        Source::Script(ErrorKind::Runtime { .. })
+    ));
 }

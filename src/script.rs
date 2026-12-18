@@ -670,13 +670,17 @@ fn load_in(
         custom.map(std::path::Path::to_path_buf),
     )?;
     set_defaults(&lua, &config.defaults)?;
-    let mut scene =
-        scene(&lua, source, name, sample_rate, custom, config).map_err(|error| match lua
-            .app_data_ref::<chunks::Chunks>(
-        ) {
+    let mut scene = scene(&lua, source, name, sample_rate, custom, config).map_err(|error| {
+        let error = match lua.app_data_ref::<chunks::Chunks>() {
             Some(chunks) => error.resolved(|id| chunks.path(id)),
             None => error,
-        })?;
+        };
+        let fell_back = lua
+            .remove_app_data::<Fallbacks>()
+            .map(|fallbacks| fallbacks.0)
+            .unwrap_or_default();
+        error.after(log::logged(&lua), fell_back)
+    })?;
     scene.fallbacks = lua
         .remove_app_data::<Fallbacks>()
         .map(|fallbacks| fallbacks.0)

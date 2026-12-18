@@ -52,7 +52,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
                     Some((checked.path, checked.clean))
                 }
                 Err(e) => {
-                    diagnostics.push(synth::diagnostic::from_error(&e));
+                    diagnostics.extend(synth::diagnostic::from_error(&e));
                     None
                 }
             };

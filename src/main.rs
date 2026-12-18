@@ -9,7 +9,7 @@ fn main() -> ExitCode {
     match cli::run() {
         Ok(code) => code,
         Err(e) => {
-            diagnostic::report(&[diagnostic::from_error(&e)]);
+            diagnostic::report(&diagnostic::from_error(&e));
             ExitCode::FAILURE
         }
     }
