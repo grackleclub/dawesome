@@ -206,6 +206,7 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::NotRemoved { folder, error } => cli::not_removed(w, folder, error),
         Cli::DoctorWarning { warning } => cli::doctor_warning(w, warning),
         Cli::LuarcUnreadable { path, error } => cli::luarc_unreadable(w, path, error),
+        Cli::SettingDropped { key } => cli::setting_dropped(w, key),
         Cli::Unlogged { error } => cli::unlogged(w, error),
     }
 }

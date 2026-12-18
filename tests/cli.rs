@@ -610,3 +610,45 @@ fn check_resolves_a_home_path() {
     assert!(!ok);
     assert_eq!(diagnostic_kinds(home), ["no_home_file"]);
 }
+
+/// `edit --sync` adds every missing stock file and lists it.
+#[test]
+fn sync_adds_missing_stock_files() {
+    let temp = scratch("sync-stock");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    synth(home, &current, &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
+    assert!(ok, "{err}");
+    let synced: Custom = serde_json::from_str(&out).expect(&out);
+    assert_eq!(files(&synced, FileAction::Added), ["wave/sine.lua"]);
+    assert!(dir.join("wave/sine.lua").is_file());
+}
+
+/// `edit --sync` leaves a settings.lua it would lose keys from as it is,
+/// and fails with one diagnostic per key, at its line.
+#[test]
+fn sync_keeps_settings_it_would_drop_keys_from() {
+    let temp = scratch("sync-dropped");
+    let home = temp.path();
+    let old = "return {\n\tversion = \"0.0.1\",\n\tqueue = 512,\n}\n";
+    synth(home, old, &["version"]);
+    let settings = home.join("data/synth/settings.lua");
+    std::fs::write(&settings, old).unwrap();
+    let (ok, _, _) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(!ok);
+    assert_eq!(std::fs::read_to_string(&settings).unwrap(), old);
+    let dropped: Vec<_> = log_entries(home)
+        .into_iter()
+        .filter(|entry| {
+            entry.fields.get("kind").and_then(|k| k.as_str()) == Some("setting_dropped")
+        })
+        .map(|entry| (entry.fields["key"].clone(), entry.fields["line"].clone()))
+        .collect();
+    assert_eq!(
+        dropped,
+        [(serde_json::json!("queue"), serde_json::json!(3))]
+    );
+}

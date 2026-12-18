@@ -2,6 +2,8 @@ use anyhow::Context;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
+use synth::diagnostic::{Cli, Diagnostic, Place};
+use synth::script::sync::Settings as Synced;
 use synth::view::format::{self, Format};
 use synth::view::report;
 use synth::{install, script, view};
@@ -78,7 +80,7 @@ pub(super) fn edit(
     sync: bool,
     yes: bool,
     format: Format,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let dir = script::custom_folder()?
         .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let settings = dir.join(script::SETTINGS);
@@ -92,12 +94,13 @@ pub(super) fn edit(
         })
     };
     if print_path {
-        return format::print(
+        format::print(
             &report::EditPath {
                 path: target(&dir)?,
             },
             format,
-        );
+        )?;
+        return Ok(true);
     }
     // a file from a newer synth is left as it is, not opened or rebuilt
     let outdated = match script::config_outdated() {
@@ -106,12 +109,35 @@ pub(super) fn edit(
         }
         outdated => outdated.is_ok_and(|outdated| outdated),
     };
-    let mut files: Vec<_> = script::home::ready(&dir)?
-        .into_iter()
-        .map(report::FileChange::added)
-        .collect();
+    let mut problems = Vec::new();
+    let mut files: Vec<_>;
+    if sync {
+        let synced = script::sync::sync(&dir)?;
+        files = synced
+            .added
+            .into_iter()
+            .map(report::FileChange::added)
+            .collect();
+        match synced.settings {
+            Synced::Added => files.push(report::FileChange::added(script::SETTINGS.to_string())),
+            Synced::Updated => {
+                files.push(report::FileChange::updated(script::SETTINGS.to_string()));
+            }
+            Synced::Kept { dropped } => {
+                problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
+            }
+            Synced::Current => {}
+        }
+    } else {
+        files = script::home::ready(&dir)?
+            .into_iter()
+            .map(report::FileChange::added)
+            .collect();
+    }
     let target = target(&dir)?;
-    if !settings.exists() {
+    if sync {
+        // sync wrote settings.lua, or left it for the user
+    } else if !settings.exists() {
         std::fs::write(&settings, script::config_template()?)
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
@@ -163,10 +189,29 @@ pub(super) fn edit(
         custom.settings = Some(report::ConfigReport::new(Some(&settings), &config));
     }
     match (format, &custom.settings) {
-        (Format::Pretty, Some(settings)) => format::print(settings, format),
-        (Format::Pretty, None) => Ok(()),
-        _ => format::print(&custom, format),
+        (Format::Pretty, Some(settings)) => format::print(settings, format)?,
+        (Format::Pretty, None) => {}
+        _ => format::print(&custom, format)?,
     }
+    synth::diagnostic::report(&problems);
+    Ok(problems.is_empty())
+}
+
+/// `dropped`, a key in `settings` this version has no option for.
+fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
+    let field = dropped.key.rsplit('.').next().map(str::to_string);
+    Diagnostic::from(Cli::SettingDropped {
+        key: dropped.key.clone(),
+    })
+    .with_help("synth edit settings (move or remove it by hand, then synth edit --sync)")
+    .placed(
+        Place {
+            file: settings.display().to_string(),
+            line: dropped.line,
+            field,
+        },
+        "no such option",
+    )
 }
 
 /// `synth edit --restore`: writes back the stock version of the file `name`

@@ -34,6 +34,10 @@ pub enum Cli {
     DoctorWarning { warning: String },
     #[error("cannot read {path}: {error}")]
     LuarcUnreadable { path: String, error: String },
+    /// a key settings.lua sets that this version has no option for, so
+    /// sync leaves the file as it is
+    #[error("{key} is no option in this synth, so settings.lua is left as it is")]
+    SettingDropped { key: String },
     /// the log file did not open, so this run records nothing
     #[error("nothing is logged: {error}")]
     Unlogged { error: String },
@@ -42,7 +46,7 @@ pub enum Cli {
 impl Cli {
     pub fn severity(&self) -> Severity {
         match self {
-            Self::Command { .. } => Severity::Error,
+            Self::Command { .. } | Self::SettingDropped { .. } => Severity::Error,
             _ => Severity::Warn,
         }
     }

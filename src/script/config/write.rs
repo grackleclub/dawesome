@@ -101,6 +101,43 @@ pub(super) fn prune(
     Ok(())
 }
 
+/// Appends the path of each option in `options` that `table`, a user's
+/// settings, does not set.
+pub(super) fn absent(
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    out: &mut Vec<String>,
+) -> mlua::Result<()> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let key: String = option.get(1)?;
+        let path = format!("{prefix}{key}");
+        match (inner(&option)?, table.get::<mlua::Value>(key.as_str())?) {
+            (Some(inner), mlua::Value::Table(value)) if nested(&value) => {
+                absent(&inner, &value, &format!("{path}."), out)?;
+            }
+            (Some(inner), mlua::Value::Nil) => every(&inner, &format!("{path}."), out)?,
+            (_, mlua::Value::Nil) => out.push(path),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Appends the path of every option in `options`.
+fn every(options: &mlua::Table, prefix: &str, out: &mut Vec<String>) -> mlua::Result<()> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let path = format!("{prefix}{}", option.get::<String>(1)?);
+        match inner(&option)? {
+            Some(inner) => every(&inner, &format!("{path}."), out)?,
+            None => out.push(path),
+        }
+    }
+    Ok(())
+}
+
 /// The path of each value in `value`, a table by its leaves.
 fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Result<()> {
     match value {

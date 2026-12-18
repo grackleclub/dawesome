@@ -119,6 +119,17 @@ impl Diagnostic {
         self
     }
 
+    /// The diagnostic at `place`, labelled `label` there.
+    pub fn placed(mut self, place: Place, label: impl Into<String>) -> Self {
+        self.related.push(Related {
+            place: place.clone(),
+            label: label.into(),
+            role: Role::Failed,
+        });
+        self.place = Some(place);
+        self
+    }
+
     pub fn with_item(mut self, item: impl Into<String>) -> Self {
         self.items.push(item.into());
         self

@@ -199,3 +199,17 @@ pub(super) fn unlogged(w: &Where, error: &str) {
         w.message
     );
 }
+
+pub(super) fn setting_dropped(w: &Where, key: &str) {
+    error!(
+        target: TARGET,
+        kind = "setting_dropped",
+        key,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}

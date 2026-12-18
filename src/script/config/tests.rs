@@ -3,6 +3,7 @@ use crate::script::tests::{matches_debug, TempDir};
 
 mod buffer;
 mod errors;
+mod lacking;
 mod lsp;
 mod paths;
 mod rebuild;

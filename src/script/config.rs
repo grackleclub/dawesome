@@ -287,6 +287,13 @@ pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in settings.lua loads")
 }
 
+/// `source`, named `name`, over the defaults, for tests elsewhere in
+/// the crate.
+#[cfg(test)]
+pub(crate) fn resolved(source: &str, name: &str) -> Result<Config, Error> {
+    resolve(Some((source, name)))
+}
+
 /// The built-in file's settings alone, ignoring any user's file.
 pub fn built_in_config() -> Result<Config, Error> {
     resolve(None)
@@ -771,9 +778,11 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod lacking;
 mod luarc;
 #[cfg(test)]
 mod tests;
 mod write;
 
+pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};

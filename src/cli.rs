@@ -65,7 +65,11 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             sync,
             yes,
             restore: None,
-        } => edit::edit(name.as_deref(), path, sync, yes, format)?,
+        } => {
+            if !edit::edit(name.as_deref(), path, sync, yes, format)? {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
         Commands::Install { no_modify_path } => {
             format::print(&install::install(no_modify_path)?, format)?;
         }

@@ -1,0 +1,78 @@
+use super::*;
+use crate::script::tests::TempDir;
+
+/// A home folder synth made, with every stock file.
+fn made(test: &str) -> TempDir {
+    let dir = TempDir::new(&format!("sync-{test}"));
+    home::ready(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn a_missing_home_is_made_with_every_stock_file_and_settings() {
+    let dir = TempDir::new("sync-new");
+    let home = dir.join("home");
+    let synced = sync(&home).unwrap();
+    assert!(synced.added.contains(&"wave/sine.lua".to_string()));
+    assert_eq!(synced.settings, Settings::Added);
+    assert!(home.join(SETTINGS).is_file());
+}
+
+#[test]
+fn a_missing_stock_file_is_added_and_a_changed_one_kept() {
+    let dir = made("stock");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    std::fs::write(dir.join("wave/triangle.lua"), "return 1").unwrap();
+    let synced = sync(&dir).unwrap();
+    assert_eq!(synced.added, ["wave/sine.lua"]);
+    assert!(dir.join("wave/sine.lua").is_file());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("wave/triangle.lua")).unwrap(),
+        "return 1"
+    );
+}
+
+#[test]
+fn a_current_home_is_left_alone() {
+    let dir = made("current");
+    sync(&dir).unwrap();
+    let again = sync(&dir).unwrap();
+    assert_eq!(again.added, Vec::<String>::new());
+    assert_eq!(again.settings, Settings::Current);
+}
+
+#[test]
+fn an_outdated_settings_gains_options_and_keeps_its_values() {
+    let dir = made("outdated");
+    let file = dir.join(SETTINGS);
+    std::fs::write(
+        &file,
+        "return { version = '0.0.1', buffer = { size = 128 } }",
+    )
+    .unwrap();
+    let synced = sync(&dir).unwrap();
+    assert_eq!(synced.settings, Settings::Updated);
+    let source = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(config::lacking(&source, "test").unwrap(), None);
+    let settings = config::resolved(&source, "test").unwrap();
+    assert_eq!(settings.buffer.size, Some(128));
+}
+
+#[test]
+fn a_key_the_rebuild_would_drop_keeps_settings_as_written() {
+    let dir = made("dropped");
+    let file = dir.join(SETTINGS);
+    let source = "return {\n\tversion = '0.0.1',\n\tqueue = 512,\n}\n";
+    std::fs::write(&file, source).unwrap();
+    let synced = sync(&dir).unwrap();
+    assert_eq!(
+        synced.settings,
+        Settings::Kept {
+            dropped: vec![Dropped {
+                key: "queue".to_string(),
+                line: Some(3),
+            }]
+        }
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
+}
