@@ -142,7 +142,7 @@ fn a_soft_note_stealing_a_loud_one_eases_down() {
     // 0.7 is above anything the soft note's envelope can reach, so
     // velocity carries it; the first sample matches, with no drop
     assert!((note.next() - 0.7).abs() < 1e-6);
-    // GLIDE is under one sample at this rate, so it lands at once
+    // the steal glide is under one sample at this rate, so it lands at once
     assert_eq!(note.velocity, soft);
 }
 

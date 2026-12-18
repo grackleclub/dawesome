@@ -1,8 +1,8 @@
 local first = synth.input.keyboard({})
 first.layout.notes.a = 0
-first.stop[1] = "q"
+first.layout.stop[1] = "q"
 assert(synth.input.keyboard({}).layout.notes.a ~= 0, "layout shared")
-assert(synth.input.keyboard({}).stop[1] == "escape", "stop shared")
+assert(synth.input.keyboard({}).layout.stop[1] == "escape", "stop shared")
 assert(synth.keyboard.qwerty.notes.a ~= 0, "template edited")
 
 local bass = synth.instrument({})

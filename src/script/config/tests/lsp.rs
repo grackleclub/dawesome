@@ -14,7 +14,7 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     assert!(at("---@class synth.ConfigTuiSource\n") < at("---@class synth.ConfigTui\n"));
     at("---@class synth.ConfigInputAudio\n");
     at("---@field render? synth.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
-    at("---@field queue? integer events queued from input.* for the audio thread\n");
+    at("---@field queue? integer events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port\n");
     at("---@field stream? synth.input.audio|synth.output.audio scope stream at start\n");
     at("---@field meter_fps? synth.ConfigTuiMeterFps frames per second; the view warns below these\n");
     at("---@field tui? synth.ConfigTui\n");
@@ -112,6 +112,6 @@ fn the_library_line_is_json() {
 
 #[test]
 fn a_config_sees_synth_as_a_global() {
-    let source = "return { queue = synth.scene and 32 or 64 }";
+    let source = "return { input = { queue = synth.scene and 32 or 64 } }";
     assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
 }

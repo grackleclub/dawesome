@@ -12,6 +12,7 @@ SYNTH_HOME/
 ├── .gitignore       hides .meta.lua
 ├── scene/           scenes to play
 ├── instrument/      sound sources
+├── envelope/        attack, decay, sustain, release
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
@@ -81,7 +82,7 @@ flowchart TD
 
 ## stock files
 
-synth writes the stock files when it creates this folder, and never writes into it unasked. A file you change is yours; a file you delete stays deleted, and whatever uses it by name fails naming it. A default (an osc's wave, an envelope's curve, a keyboard's layout) uses synth's built-in copy when its file is missing, and logs it.
+synth writes the stock files when it creates this folder, and never writes into it unasked. A file you change is yours; a file you delete stays deleted, and whatever uses it by name fails naming it. A default (an osc's wave, an envelope's fields, a keyboard's layout, a scene's tuning) uses synth's built-in copy when its file is missing, and logs it.
 
 `synth doctor` lists stock files missing here, deleted or new in a later synth, each with its restore line. `synth edit --restore` fetches every missing one.
 

@@ -5,7 +5,7 @@
 
 local construct = require("synth.construct")
 
-local defaults, lfo_defaults -- defined below
+local defaults -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
@@ -20,7 +20,8 @@ local osc = setmetatable({}, {
 		if out.waveforms == nil then
 			out.waveforms = { stock("wave.square", "the default wave for an osc with no waveforms") }
 		end
-		for field, fill in pairs(lfo_defaults) do
+		-- filled into an LFO a field holds, wherever the LFO leaves them out
+		for field, fill in pairs(require("synth.defaults").osc) do
 			local lfo = out[field]
 			if type(lfo) == "table" then
 				-- filled on a copy: the scene's own table is left alone
@@ -44,17 +45,12 @@ local osc = setmetatable({}, {
 ---@field waveforms? synth.Waveform[] one cycle each, in order
 ---@field slopes? synth.Curve[] transition i uses slopes[(i - 1) % #slopes + 1]; none is linear
 ---@field position? number 0 to 1: where between the first and last waveform a note sounds
----@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to 0.25
+---@field position_mod? synth.Lfo moves `position` while notes sound; `depth` defaults to settings.lua's `osc.position_mod.depth_default`
 
 -- waveforms: wave/square.lua when none are given
 defaults = {
 	slopes = {},
 	position = 0,
-}
-
--- filled into an LFO a field holds, wherever the LFO leaves them out
-lfo_defaults = {
-	position_mod = { depth = 0.25 },
 }
 
 return osc

@@ -62,7 +62,7 @@ fn structure_records_every_constructed_table_by_path() {
 #[test]
 fn the_default_scene_loads_clean() {
     // what `synth tui` plays with no file; nothing else exercises it
-    let scene = load_default(48000, None, warn()).unwrap();
+    let scene = load_default(48000, None, &settings()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
@@ -91,6 +91,7 @@ fn every_lua_default_passes_rust_validation() {
     // from drifting apart
     let lua = mlua::Lua::new();
     lua_register(&lua, None, None).unwrap();
+    set_defaults(&lua, &settings().defaults).unwrap();
     let empty = || lua.create_table().unwrap();
 
     let envelope = construct(&lua, "synth.envelope", empty());

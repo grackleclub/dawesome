@@ -11,9 +11,6 @@ use core::f32::consts::PI;
 use crate::approx;
 use crate::spec::{Filter, Kind, MAX_CUTOFF, MIN_CUTOFF};
 
-/// How long the cutoff takes to glide to a new value, roughly.
-const SMOOTH_MS: f32 = 5.0;
-
 /// Below this the cutoff counts as arrived and stops being recomputed.
 const SETTLED_HZ: f32 = 1e-3;
 
@@ -56,7 +53,7 @@ impl Svf {
             cutoff: 0.0,
             target: 0.0,
             // a one-pole smoother: c = 1 / (1 + time constant in samples)
-            step: 1.0 / (1.0 + SMOOTH_MS / 1000.0 * sample_rate),
+            step: 1.0 / (1.0 + filter.glide.as_secs_f32() * sample_rate),
             k: 0.0,
             a1: 0.0,
             a2: 0.0,

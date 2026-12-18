@@ -6,6 +6,18 @@ return synth.input.keyboard.grid({
 		anchor = "a",
 		rows = { "yxcvbnm,.", "asdfghjklö", "qwertzuiop", "1234567890" },
 		shifted = { "YXCVBNM;:", "ASDFGHJKLÖ", "QWERTZUIOP", '!"§$%&/()=' },
+		stop = { "escape" }, -- silence everything; must not be empty
+		scope = { "tab" }, -- move the scope to the next channel, mix, or stream
+		-- the scroll keys act on the window under the pointer, for now the log
+		scroll_up = { "up" }, -- a line
+		scroll_down = { "down" }, -- a line
+		page_up = { "pageup" },
+		page_down = { "pagedown" },
+		scroll_top = { "home" }, -- the oldest line
+		scroll_end = { "end" }, -- the newest line, following again
+		-- either may be empty, not both
+		quit = { "ctrl-q" }, -- quit after a y/n prompt
+		quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
 		octave_down = { "ß", "?" },
 		octave_up = { "+", "*" },
 		help = { "-", "_" },

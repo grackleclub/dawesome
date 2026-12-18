@@ -32,6 +32,7 @@ fn lowpass_reads_into_filter() {
             damping: std::f32::consts::SQRT_2,
             root: 1.0,
             cutoff_mod: None,
+            glide: std::time::Duration::from_millis(5),
         })
     );
 }

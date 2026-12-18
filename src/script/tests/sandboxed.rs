@@ -79,5 +79,5 @@ fn load_rejects_a_binary_chunk() {
 
 #[test]
 fn a_module_from_disk_runs_in_the_sandbox() {
-    load(&fixture("sandboxed"), 48000, None, warn()).unwrap();
+    load(&fixture("sandboxed"), 48000, None, &settings()).unwrap();
 }

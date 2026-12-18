@@ -11,8 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
-    WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
+    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
 };
 
 /// synth's folder under each base directory.
@@ -287,6 +287,11 @@ pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in settings.lua loads")
 }
 
+/// The built-in file's settings alone, ignoring any user's file.
+pub fn built_in_config() -> Result<Config, Error> {
+    resolve(None)
+}
+
 /// A Lua state to run config files in.
 fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
@@ -397,6 +402,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
             super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
         }
+        if let Some(keyboard) = input.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_KEYBOARD.check(&keyboard, None)?;
+        }
     }
     if let Some(buffer) = table.get::<Option<mlua::Table>>(field::BUFFER)? {
         super::schema::CONFIG_BUFFER.check(&buffer, None)?;
@@ -407,6 +415,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
+    check_defaults(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
         if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
@@ -434,6 +443,85 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+fn check_defaults(table: &mlua::Table) -> Result<(), Error> {
+    use super::schema;
+    let groups = [
+        (field::SCENE, &schema::CONFIG_SCENE),
+        (field::INSTRUMENT, &schema::CONFIG_INSTRUMENT),
+        (field::NOTE, &schema::CONFIG_NOTE),
+        (field::SEQUENCE, &schema::CONFIG_SEQUENCE),
+        (field::LFO, &schema::CONFIG_LFO),
+        (field::OSC, &schema::CONFIG_OSC),
+        (field::FILTER, &schema::CONFIG_FILTER),
+        (field::WAVE_GROUP, &schema::CONFIG_WAVE),
+        (field::SLOPE, &schema::CONFIG_SLOPE),
+    ];
+    for (key, schema) in groups {
+        if let Some(group) = table.get::<Option<mlua::Table>>(key)? {
+            schema.check(&group, None)?;
+        }
+    }
+    let osc: Option<mlua::Table> = table.get(field::OSC)?;
+    if let Some(position_mod) = osc
+        .map(|osc| osc.get::<Option<mlua::Table>>(field::POSITION_MOD))
+        .transpose()?
+        .flatten()
+    {
+        schema::CONFIG_POSITION_MOD.check(&position_mod, None)?;
+    }
+    Ok(())
+}
+
+/// The constructors' defaults from a checked, complete settings table.
+fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let (note, sequence, filter) = (
+        group(field::NOTE)?,
+        group(field::SEQUENCE)?,
+        group(field::FILTER)?,
+    );
+    let position_mod: mlua::Table = group(field::OSC)?.get(field::POSITION_MOD)?;
+    Ok(DefaultsConfig {
+        bpm: group(field::SCENE)?.get(field::BPM_DEFAULT)?,
+        voice_count: group(field::INSTRUMENT)?.get(field::VOICE_COUNT_DEFAULT)?,
+        note_duration: note.get(field::DURATION_DEFAULT)?,
+        note_velocity: note.get(field::VELOCITY_DEFAULT)?,
+        sequence_division: sequence.get(field::DIVISION_DEFAULT)?,
+        sequence_loop: sequence.get(field::LOOP_DEFAULT)?,
+        lfo_rate: group(field::LFO)?.get(field::RATE_DEFAULT)?,
+        position_mod_depth: position_mod.get(field::DEPTH_DEFAULT)?,
+        filter_resonance: filter.get(field::RESONANCE_DEFAULT)?,
+        filter_gain: filter.get(field::GAIN_DEFAULT)?,
+        keyboard: keyboard_defaults(&group(field::INPUT)?.get(field::KEYBOARD)?)?,
+    })
+}
+
+/// What loading bakes in, from a checked, complete settings table.
+fn bake(table: &mlua::Table) -> Result<BakeConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let ms = |group: mlua::Table, key: &str| -> Result<Duration, Error> {
+        Ok(Duration::from_secs_f64(group.get::<f64>(key)? / 1000.0))
+    };
+    Ok(BakeConfig {
+        table_size: group(field::WAVE_GROUP)?.get(field::TABLE_SIZE)?,
+        curve_points: group(field::SLOPE)?.get(field::POINTS)?,
+        steal_glide: ms(group(field::INSTRUMENT)?, field::STEAL_GLIDE)?,
+        cutoff_glide: ms(group(field::FILTER)?, field::CUTOFF_GLIDE)?,
+    })
+}
+
+fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> {
+    Ok(KeyboardDefaults {
+        velocity: keyboard.get(field::VELOCITY_DEFAULT)?,
+        gate: keyboard.get(field::GATE_DEFAULT)?,
+        autorepeat_threshold: keyboard.get(field::AUTOREPEAT_THRESHOLD_DEFAULT)?,
+        doubletap_threshold: keyboard.get(field::DOUBLETAP_THRESHOLD_DEFAULT)?,
+        octave: keyboard.get(field::OCTAVE_DEFAULT)?,
+        octave_low: keyboard.get(field::OCTAVE_LOW_DEFAULT)?,
+        octave_high: keyboard.get(field::OCTAVE_HIGH_DEFAULT)?,
+    })
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
@@ -618,8 +706,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             max,
             steps: steps(max, &buffer.get(field::FALLBACK)?)?,
         },
-        queue: table.get(field::QUEUE)?,
-        instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
+        queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        instruments_warn: table
+            .get::<mlua::Table>(field::INSTRUMENT)?
+            .get(field::COUNT_WARN)?,
         // the folder the file was read from, filled in by `config_in`
         custom: None,
         index_poll: Duration::from_secs_f64(table.get::<f64>(field::INDEX_POLL)? / 1000.0),
@@ -676,6 +766,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
         },
+        defaults: constructor_defaults(table)?,
+        bake: bake(table)?,
     })
 }
 
