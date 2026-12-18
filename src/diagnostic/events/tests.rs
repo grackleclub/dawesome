@@ -42,8 +42,7 @@ fn each_unlogged_diagnostic_is_one_event() {
 #[test]
 fn a_kind_logs_its_own_data_as_flat_fields() {
     let events = captured(|| log_all(&[seam()]));
-    let seam = events[0].field("seam").map(str::parse::<f32>);
-    assert_eq!(seam, Some(Ok(0.4998)));
+    assert_eq!(events[0].field("seam"), Some("0.4998"));
     assert_eq!(events[0].field("wave"), Some("2"));
     assert_eq!(events[0].severity, Severity::Warn);
 }
@@ -107,4 +106,40 @@ fn a_missing_file_logs_its_os_error_as_a_field() {
         Some("No such file or directory (os error 2)")
     );
     assert_eq!(events[0].field("looked"), Some("/x/scene/default.lua"));
+}
+
+#[test]
+fn a_logged_message_carries_no_place() {
+    let mut low = spec::Diagnostic::new(DiagnosticKind::LowPeak {
+        wave: None,
+        peak: 0.3,
+    });
+    low.at = Some("m.lua:6".to_string());
+    let placed = Diagnostic::warning(&low, Some("m.lua:5"));
+    let named = Diagnostic::warning(&low, Some("filter"));
+    let events = captured(|| log_all(&[placed.clone(), named.clone()]));
+    assert_eq!(events[0].message, placed.message);
+    assert_eq!(events[1].message, format!("filter: {}", named.message));
+}
+
+#[test]
+fn an_f32_logs_its_shortest_form() {
+    let dc = Diagnostic::warning(
+        &spec::Diagnostic::new(DiagnosticKind::DcOffset {
+            wave: None,
+            dc: 0.2,
+        }),
+        None,
+    );
+    let above = Diagnostic::warning(
+        &spec::Diagnostic::new(DiagnosticKind::CutoffAbove {
+            cutoff: 90000.0,
+            ceiling: f64::from(23520.0005_f32),
+            sample_rate: 48000,
+        }),
+        None,
+    );
+    let events = captured(|| log_all(&[dc, above]));
+    assert_eq!(events[0].field("dc"), Some("0.2"));
+    assert_eq!(events[1].field("ceiling"), Some("23520.0"));
 }

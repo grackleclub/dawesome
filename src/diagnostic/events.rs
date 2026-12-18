@@ -27,7 +27,12 @@ pub(super) struct Where<'a> {
 /// compile.
 pub(crate) fn logged(d: &Diagnostic) {
     let place = d.place.as_ref();
-    let message = match &d.about {
+    // the place is in file, line and col; a subject such as `filter` leads
+    let subject = d
+        .about
+        .as_deref()
+        .filter(|about| crate::script::At::parse(about).line.is_none());
+    let message = match subject {
         Some(about) => format!("{about}: {}", d.message),
         None => d.message.clone(),
     };
@@ -219,6 +224,12 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::IndexNotRefreshed { error } => cli::index_not_refreshed(w, error),
         Cli::Unlogged { error } => cli::unlogged(w, error),
     }
+}
+
+/// `x` as the f64 its shortest decimal form reads as, so a log shows
+/// 0.2, not the widened 0.20000000298023224.
+fn short(x: f32) -> f64 {
+    x.to_string().parse().unwrap_or(f64::from(x))
 }
 
 fn shown(paths: &[std::path::PathBuf]) -> Vec<String> {
