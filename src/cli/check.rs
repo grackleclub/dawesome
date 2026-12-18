@@ -1,38 +1,178 @@
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+use anyhow::Context;
 use synth::diagnostic::Diagnostic;
 use synth::script;
 use synth::spec::Severity;
-use synth::view::report;
+use synth::view::{diagnostics, format, report};
 
-/// What `synth check` found.
-pub(super) struct Checked {
-    /// the scene's file, as resolved
-    pub(super) path: std::path::PathBuf,
-    pub(super) report: report::Check,
-    /// every warning, each drawn under its line
-    pub(super) diagnostics: Vec<Diagnostic>,
-    /// whether the scene has nothing to warn about
-    pub(super) clean: bool,
+/// A file to check: a scene, or a value of the folder it is in.
+struct File {
+    path: PathBuf,
+    folder: Option<&'static str>,
 }
 
-/// `synth check`: bakes a scene and reports it.
-pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<Checked> {
+/// What `synth check` was asked to check.
+enum Target {
+    /// one scene, reported on its own
+    Scene(PathBuf),
+    /// every file of a folder, or of the whole home folder
+    Files(Vec<File>),
+}
+
+/// `synth check`: bakes each file `path` names and reports them. Every
+/// file is checked, each up to its first error.
+pub(super) fn run(
+    path: Option<&Path>,
+    rate: u32,
+    report: bool,
+    format: format::Format,
+    verbose: bool,
+) -> anyhow::Result<ExitCode> {
+    let started = Instant::now();
+    let (config, target) = match prepare(path) {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            synth::diagnostic::report(&[synth::diagnostic::from_error(&error)]);
+            let path = path.unwrap_or(Path::new(""));
+            super::events::checked(path, 1, 0, started.elapsed());
+            return Ok(ExitCode::FAILURE);
+        }
+    };
+    let least = match verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    let (files, one) = match target {
+        Target::Scene(path) => (vec![File { path, folder: None }], true),
+        Target::Files(files) => (files, false),
+    };
+    let mut found = Vec::new();
+    let mut checks = Vec::new();
+    let mut finished = Vec::new();
+    let mut clean = true;
+    for file in &files {
+        let started = Instant::now();
+        let first = found.len();
+        match load(file, rate, &config) {
+            Ok(scene) => {
+                clean &= scene.clean();
+                checks.push(report::Check::new(&file.path, &scene, rate, least));
+                found.extend(synth::diagnostic::scene(&scene));
+            }
+            Err(error) => {
+                clean = false;
+                found.push(Diagnostic::from(&error));
+            }
+        }
+        let (errors, warnings) = diagnostics::count(&found[first..]);
+        finished.push((&file.path, errors, warnings, started.elapsed()));
+    }
+    if report || format != format::Format::Pretty {
+        match (one, checks.first()) {
+            (true, Some(check)) => format::print(check, format)?,
+            (true, None) => {}
+            (false, _) => format::print(&report::Checks { checks }, format)?,
+        }
+    }
+    synth::diagnostic::report_in(&found, files.len());
+    for (path, errors, warnings, took) in finished {
+        super::events::checked(path, errors, warnings, took);
+    }
+    let failed = match one {
+        true => !clean,
+        false => found.iter().any(|d| d.severity == Severity::Error),
+    };
+    Ok(match failed {
+        true => ExitCode::FAILURE,
+        false => ExitCode::SUCCESS,
+    })
+}
+
+/// The settings, and the files `path` names.
+fn prepare(path: Option<&Path>) -> anyhow::Result<(synth::spec::Config, Target)> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
     if let Some(lacking) = script::config_lacking_now()? {
         synth::log::notice::outdated(&lacking);
     }
-    let path = &script::scenes::resolve(path, config.custom.as_deref())?;
-    let started = std::time::Instant::now();
-    let scene = script::load(path, rate, config.custom.as_deref(), &config)?;
-    script::log::loaded(path, started.elapsed());
-    let least = match verbose {
-        true => Severity::Debug,
-        false => Severity::Info,
+    let home = config.custom.as_deref();
+    let target = match path {
+        None => Target::Files(every(home.context(super::NO_HOME)?)?),
+        Some(path) => match folder(path, home) {
+            Some(dir) => Target::Files(files(&dir)?),
+            None => Target::Scene(script::scenes::resolve(path, home)?),
+        },
     };
-    Ok(Checked {
-        path: path.clone(),
-        report: report::Check::new(path, &scene, rate, least),
-        diagnostics: synth::diagnostic::scene(&scene),
-        clean: scene.clean(),
-    })
+    Ok((config, target))
+}
+
+/// The folder `path` names, as given or in `home`.
+fn folder(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    if path.is_dir() {
+        return Some(path.to_path_buf());
+    }
+    home.filter(|_| path.is_relative())
+        .map(|home| home.join(path))
+        .filter(|dir| dir.is_dir())
+}
+
+/// Every scene in `home`, then every value, folder by folder.
+fn every(home: &Path) -> anyhow::Result<Vec<File>> {
+    let mut out = files(&home.join(script::scenes::DIR))?;
+    for folder in script::home::FOLDERS {
+        out.extend(files(&home.join(folder))?);
+    }
+    Ok(out)
+}
+
+/// The files of `dir`, sorted: values when it is named for a value
+/// folder, else scenes.
+fn files(dir: &Path) -> anyhow::Result<Vec<File>> {
+    let name = dir.file_name().and_then(|name| name.to_str());
+    let folder = script::home::FOLDERS
+        .into_iter()
+        .find(|folder| Some(*folder) == name);
+    let (Some(folder), Some(parent)) = (folder, dir.parent()) else {
+        let names = script::scenes::names(dir)?;
+        return Ok(names
+            .into_iter()
+            .map(|name| File {
+                path: dir.join(format!("{name}.lua")),
+                folder: None,
+            })
+            .collect());
+    };
+    let names = script::home::names(Some(parent), folder);
+    Ok(names
+        .into_iter()
+        .map(|name| {
+            let file = dir.join(format!("{name}.lua"));
+            let path = match file.is_file() {
+                true => file,
+                false => dir.join(name).join("init.lua"),
+            };
+            File {
+                path,
+                folder: Some(folder),
+            }
+        })
+        .collect())
+}
+
+fn load(
+    file: &File,
+    rate: u32,
+    config: &synth::spec::Config,
+) -> Result<synth::spec::Scene, script::Error> {
+    let custom = config.custom.as_deref();
+    let started = Instant::now();
+    let scene = match file.folder {
+        None => script::load(&file.path, rate, custom, config),
+        Some(folder) => script::load_value(&file.path, folder, rate, custom, config),
+    }?;
+    script::log::loaded(&file.path, started.elapsed());
+    Ok(scene)
 }

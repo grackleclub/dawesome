@@ -18,7 +18,7 @@ mod doctor;
 mod edit;
 
 pub use self::check::{
-    Check, DiagnosticReport, EnvelopeReport, FilterReport, InstrumentReport, NodeReport,
+    Check, Checks, DiagnosticReport, EnvelopeReport, FilterReport, InstrumentReport, NodeReport,
     SequenceReport,
 };
 pub use self::config::{

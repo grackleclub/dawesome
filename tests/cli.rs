@@ -5,7 +5,7 @@ use std::time::Duration;
 use synth::install::{InstallReport, UninstallReport};
 use synth::log::read::Entry;
 use synth::spec::Severity;
-use synth::view::report::{Check, Custom, EditPath, FileAction, Luarc, Version};
+use synth::view::report::{Check, Checks, Custom, EditPath, FileAction, Luarc, Version};
 
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
@@ -200,9 +200,11 @@ fn every_command_prints_each_format() {
     // a home folder of its own, whose stock lick scene `check` writes first
     let moved = home.join("moved");
     let moved = Some(moved.as_path());
-    let commands: [(Option<&Path>, &[&str], Parse); 6] = [
+    let commands: [(Option<&Path>, &[&str], Parse); 8] = [
         (None, &["version"], parses::<Version>),
         (moved, &["check", "lick"], parses::<Check>),
+        (moved, &["check"], parses::<Checks>),
+        (moved, &["check", "wave"], parses::<Checks>),
         (None, &["edit", "--path"], parses::<EditPath>),
         (None, &["edit", "settings", "--path"], parses::<EditPath>),
         (None, &["edit", "--sync"], parses::<Custom>),
@@ -742,4 +744,79 @@ fn check_logs_its_finish_after_its_diagnostics() {
     assert_eq!(fields["errors"], 1);
     assert_eq!(fields["warnings"], 0);
     assert!(fields["check_ms"].as_f64().is_some());
+}
+
+/// `check` with no path checks every file in the home folder, each up to
+/// its first error, and fails when any file has one.
+#[test]
+fn check_with_no_path_checks_every_file() {
+    let temp = scratch("check-all");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, out, err) = synth(home, &current, &["check"]);
+    assert!(ok, "{err}");
+    assert_eq!((out.as_str(), err.as_str()), ("", ""));
+
+    let dir = home.join("data/synth");
+    std::fs::write(dir.join("instrument/wrong.lua"), "return synth.wave.sine\n").unwrap();
+    std::fs::write(dir.join("effect/broken.lua"), "return nil + 1\n").unwrap();
+    std::fs::write(
+        dir.join("wave/ramp.lua"),
+        "return function(t) return 2 * t - 1 end\n",
+    )
+    .unwrap();
+    std::fs::remove_file(home.join("state/synth/log.jsonl")).unwrap();
+    let (ok, _, _) = synth_in(home, None, &["check"]);
+    assert!(!ok);
+    let kinds = diagnostic_kinds(home);
+    for kind in ["file_kind", "runtime", "seam"] {
+        assert!(kinds.iter().any(|k| k == kind), "{kind}: {kinds:?}");
+    }
+    let lua = |folder: &str| {
+        std::fs::read_dir(dir.join(folder))
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "lua"))
+            .count()
+    };
+    let files: usize = ["scene"]
+        .into_iter()
+        .chain(synth::script::home::FOLDERS)
+        .map(lua)
+        .sum();
+    let checked = log_entries(home)
+        .into_iter()
+        .filter(|entry| entry.target.as_deref() == Some("check"))
+        .count();
+    assert_eq!(checked, files);
+}
+
+/// `check FOLDER` checks each file of it as that folder's kind, and only
+/// an error fails it.
+#[test]
+fn check_of_a_folder_checks_each_file() {
+    let temp = scratch("check-folder");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    synth(home, &current, &["version"]);
+    let wave = home.join("data/synth/wave");
+    std::fs::write(
+        wave.join("ramp.lua"),
+        "return function(t) return 2 * t - 1 end\n",
+    )
+    .unwrap();
+    let (ok, out, err) = synth_in(home, None, &["check", "wave", "--json"]);
+    assert!(ok, "{err}");
+    let checks: Checks = serde_json::from_str(&out).expect(&out);
+    let count = std::fs::read_dir(&wave)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "lua"))
+        .count();
+    assert_eq!(checks.checks.len(), count);
+    assert_eq!(checks.checks.iter().filter(|check| !check.ok).count(), 1);
+
+    std::fs::write(wave.join("wrong.lua"), "return 1\n").unwrap();
+    let (ok, _, _) = synth_in(home, None, &["check", wave.to_str().unwrap()]);
+    assert!(!ok);
 }

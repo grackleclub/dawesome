@@ -320,6 +320,13 @@ fn several_diagnostics_close_with_a_count() {
 }
 
 #[test]
+fn the_count_names_the_files_when_more_than_one() {
+    let ds = [Diagnostic::fallback("wave/square.lua")];
+    assert!(draw_in(&ds, false, 14).ends_with("\n1 warning in 14 files\n"));
+    assert!(draw_in(&[], false, 14).is_empty());
+}
+
+#[test]
 fn warnings_at_one_line_share_one_snippet() {
     let dir = scratch("shared");
     let file = dir.join("scene.lua");

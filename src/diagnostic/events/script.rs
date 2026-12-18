@@ -123,6 +123,22 @@ pub(super) fn root_kind(w: &Where, got: &str, at: &str) {
     );
 }
 
+pub(super) fn file_kind(w: &Where, folder: &str, expected: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "file_kind",
+        folder = folder,
+        expected = expected,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn root_plain_table(w: &Where) {
     error!(
         target: TARGET,

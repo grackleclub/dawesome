@@ -6,6 +6,8 @@ Scenes to play, by name.
 synth tui          # scene/default.lua
 synth tui lick     # scene/lick.lua
 synth check lick   # validate
+synth check wave   # every file in wave/
+synth check        # every file in SYNTH_HOME
 
 synth play lick    # ./lick if it exists, else scene/lick.lua
 ```

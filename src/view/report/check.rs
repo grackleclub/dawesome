@@ -23,6 +23,23 @@ pub struct Check {
     pub least: Severity,
 }
 
+/// `synth check` of several files: one report per file that loaded.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Checks {
+    pub checks: Vec<Check>,
+}
+
+impl Pretty for Checks {
+    fn pretty(&self, color: bool) -> String {
+        let reports: Vec<String> = self
+            .checks
+            .iter()
+            .map(|check| check.pretty(color))
+            .collect();
+        reports.join("\n")
+    }
+}
+
 fn info() -> Severity {
     Severity::Info
 }

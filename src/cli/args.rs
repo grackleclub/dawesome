@@ -118,10 +118,10 @@ pub(super) enum Commands {
     },
     /// Diagnose environment, settings, and files
     Doctor,
-    /// Lint a scene file (scripts and CI)
+    /// Lint scenes and values (scripts and CI)
     Check {
-        /// a scene, or a path in $SYNTH_HOME like scene/lick
-        path: PathBuf,
+        /// a scene, a folder, or a path in $SYNTH_HOME like scene/lick (default: all of $SYNTH_HOME)
+        path: Option<PathBuf>,
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
         rate: u32,

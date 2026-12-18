@@ -58,6 +58,11 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::NotATable { expected, got } => script::not_a_table(w, expected, got),
         ErrorKind::RootKind { got, at } => script::root_kind(w, got, at),
         ErrorKind::RootPlainTable => script::root_plain_table(w),
+        ErrorKind::FileKind {
+            folder,
+            expected,
+            got,
+        } => script::file_kind(w, folder, expected, got),
         ErrorKind::NotAList { key } => script::not_a_list(w, key),
         ErrorKind::Cycle => script::cycle(w),
         ErrorKind::Convert { what, source } => script::convert(w, what, source),
