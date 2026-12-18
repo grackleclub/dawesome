@@ -332,8 +332,54 @@ fn warnings_at_one_line_share_one_snippet() {
         at(),
     );
     let drawn = draw(&[seam.clone(), dc.clone()], false);
-    assert_eq!(drawn.matches('⚠').count(), 1, "{drawn}");
+    assert!(drawn.starts_with("  ⚠"), "{drawn}");
     assert_eq!(drawn.matches("╭─[").count(), 1, "{drawn}");
-    assert!(drawn.contains(&format!("· {}", seam.message)), "{drawn}");
-    assert!(drawn.contains(&format!("· {}", dc.message)), "{drawn}");
+    assert!(drawn.contains(&format!("⚠ {}", seam.message)), "{drawn}");
+    assert!(drawn.contains(&format!("⚠ {}", dc.message)), "{drawn}");
+}
+
+#[test]
+fn items_under_a_snippet_carry_their_level() {
+    let dir = scratch("levels");
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    let at = || Some(format!("{}:1", file.display()));
+    let seam = warning(
+        DiagnosticKind::Seam {
+            wave: None,
+            seam: 0.5,
+        },
+        at(),
+    );
+    let worse = Diagnostic {
+        severity: Severity::Error,
+        ..warning(
+            DiagnosticKind::DcOffset {
+                wave: None,
+                dc: 0.25,
+            },
+            at(),
+        )
+    };
+    let drawn = draw(&[seam.clone(), worse.clone()], false);
+    assert!(drawn.contains(&format!("⚠ {}", seam.message)), "{drawn}");
+    assert!(drawn.contains(&format!("× {}", worse.message)), "{drawn}");
+    assert!(!drawn.contains(&format!("· {}", seam.message)), "{drawn}");
+    assert!(drawn.starts_with("  ×"), "the head is the worst: {drawn}");
+}
+
+#[test]
+fn an_item_under_a_snippet_drops_what_it_is_about() {
+    let dir = scratch("about");
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    let mut seam = spec::Diagnostic::new(DiagnosticKind::Seam {
+        wave: None,
+        seam: 0.5,
+    });
+    seam.at = Some(format!("{}:1", file.display()));
+    let about = format!("{}:1", file.display());
+    let d = Diagnostic::warning(&seam, Some(&about));
+    let drawn = draw(&[d.clone(), d], false);
+    assert!(!drawn.contains(&format!("{about}:")), "{drawn}");
 }

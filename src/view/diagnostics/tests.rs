@@ -105,3 +105,28 @@ fn a_fold_offers_only_its_first_members_help() {
     ];
     assert_eq!(fold_help(&groups(&ds)[0]), ["one"]);
 }
+
+#[test]
+fn a_group_is_named_for_what_its_members_are_about() {
+    let wave = || {
+        placed(
+            DiagnosticKind::Seam {
+                wave: None,
+                seam: 0.5,
+            },
+            2,
+            None,
+        )
+    };
+    let dc = placed(
+        DiagnosticKind::DcOffset {
+            wave: None,
+            dc: 0.2,
+        },
+        2,
+        None,
+    );
+    assert_eq!(noun(&groups(&[wave(), dc])[0]), Some("wave"));
+    let release = placed(DiagnosticKind::ReleaseZero, 2, None);
+    assert_eq!(noun(&groups(&[wave(), release])[0]), None);
+}

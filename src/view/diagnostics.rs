@@ -5,7 +5,7 @@ mod group;
 
 pub use crate::diagnostic::column;
 pub use draw::{color, count, draw};
-pub use group::{fold_help, groups, Group};
+pub use group::{fold_help, groups, noun, Group};
 
 /// Draws `diagnostics` on stderr: the one place a diagnostic reaches it.
 #[allow(clippy::print_stderr)]

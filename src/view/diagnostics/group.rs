@@ -63,3 +63,13 @@ pub fn fold_help(group: &Group) -> Vec<String> {
     }
     help
 }
+
+/// The kind of value every member of `group` is about, when they share one.
+pub fn noun(group: &Group) -> Option<&'static str> {
+    let first = group.members[0].noun?;
+    group
+        .members
+        .iter()
+        .all(|d| d.noun == Some(first))
+        .then_some(first)
+}

@@ -45,6 +45,13 @@ fn a_scene_warning_keeps_its_data() {
         d.place.as_ref().map(|p| (p.file.as_str(), p.line)),
         Some(("scene.lua", Some(2)))
     );
+    assert_eq!(d.about.as_deref(), Some("lead"));
+    assert_eq!(d.message, warning.text());
+    assert_eq!(d.noun, Some("wave"));
+    assert_eq!(
+        d.place.as_ref().and_then(|p| p.field.as_deref()),
+        Some("waveforms")
+    );
 }
 
 #[test]

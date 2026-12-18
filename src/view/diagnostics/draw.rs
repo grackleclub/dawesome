@@ -5,7 +5,7 @@ use std::io::IsTerminal;
 
 use crossterm::style::Stylize;
 
-use super::group::{fold_help, groups, Group};
+use super::group::{fold_help, groups, noun, Group};
 use crate::diagnostic::{Diagnostic, Related, Role};
 use crate::spec::Severity;
 
@@ -76,43 +76,59 @@ fn tally(members: &[&Diagnostic]) -> String {
 fn drawn(group: &Group, color: bool) -> String {
     let members = &group.members;
     let first = members[0];
-    let (message, mut marks, items, causes) = match (members.len(), group.place) {
-        (1, _) => (
-            first.message.clone(),
-            first.related.clone(),
-            first.items.clone(),
-            first.causes.clone(),
-        ),
-        (_, Some(place)) => {
-            let head = format!("{} on this line", tally(members));
-            let shared = members
-                .iter()
-                .all(|d| d.place.as_ref().map(|p| &p.field) == Some(&place.field));
-            if shared {
-                let label = place.field.clone().unwrap_or_else(|| "here".to_string());
-                let items = members.iter().map(|d| d.message.clone()).collect();
-                (head, vec![here(place, label)], items, Vec::new())
-            } else {
-                let marks = members
+    // an item of one diagnostic takes `None`, a member its own level
+    let leveled = |d: &&Diagnostic| (Some(d.severity), d.message.clone());
+    let (message, mut marks, items, causes): (_, _, Vec<(Option<Severity>, String)>, _) =
+        match (members.len(), group.place) {
+            (1, _) => (
+                first.message.clone(),
+                first.related.clone(),
+                first
+                    .items
                     .iter()
-                    .filter_map(|d| Some(here(d.place.as_ref()?, d.message.clone())))
-                    .collect();
-                (head, marks, Vec::new(), Vec::new())
+                    .map(|item| (None, item.clone()))
+                    .collect(),
+                first.causes.clone(),
+            ),
+            (_, Some(place)) => {
+                let noun = noun(group);
+                let head = format!("{} on this {}", tally(members), noun.unwrap_or("line"));
+                let shared = members
+                    .iter()
+                    .all(|d| d.place.as_ref().map(|p| &p.field) == Some(&place.field));
+                if shared {
+                    let label = match noun {
+                        Some(noun) => format!("this {noun}"),
+                        None => place.field.clone().unwrap_or_else(|| "here".to_string()),
+                    };
+                    let items = members.iter().map(leveled).collect();
+                    (head, vec![here(place, label)], items, Vec::new())
+                } else {
+                    let marks = members
+                        .iter()
+                        .filter_map(|d| Some(here(d.place.as_ref()?, d.message.clone())))
+                        .collect();
+                    (head, marks, Vec::new(), Vec::new())
+                }
             }
-        }
-        (_, None) => {
-            let items: Vec<String> = members.iter().flat_map(|d| d.items.clone()).collect();
-            match items.len() == members.len() {
-                true => (first.message.clone(), Vec::new(), items, Vec::new()),
-                false => (
-                    tally(members),
-                    Vec::new(),
-                    members.iter().map(|d| d.message.clone()).collect(),
-                    Vec::new(),
-                ),
+            (_, None) => {
+                let items: Vec<String> = members.iter().flat_map(|d| d.items.clone()).collect();
+                match items.len() == members.len() {
+                    true => (
+                        first.message.clone(),
+                        Vec::new(),
+                        items.into_iter().map(|item| (None, item)).collect(),
+                        Vec::new(),
+                    ),
+                    false => (
+                        tally(members),
+                        Vec::new(),
+                        members.iter().map(leveled).collect(),
+                        Vec::new(),
+                    ),
+                }
             }
-        }
-    };
+        };
     if marks.is_empty() {
         if let Some(place) = group.place {
             marks.push(here(place, "here".to_string()));
@@ -123,10 +139,14 @@ fn drawn(group: &Group, color: bool) -> String {
         Severity::Warn => miette::Severity::Warning,
         Severity::Error => miette::Severity::Error,
     };
-    let shown = Shown::new(message, severity, &marks, group.place, causes);
+    let about = match members.len() {
+        1 => first.about.as_deref(),
+        _ => None,
+    };
+    let shown = Shown::new(message, severity, &marks, group.place, causes, about);
     let mut out = shown.render(color);
-    for item in items {
-        let _ = writeln!(out, "   · {item}");
+    for (level, item) in items {
+        let _ = writeln!(out, "   {} {item}", glyph(level, color));
     }
     for help in fold_help(group) {
         let label = match color {
@@ -136,6 +156,21 @@ fn drawn(group: &Group, color: bool) -> String {
         let _ = writeln!(out, "  {label} {help}");
     }
     out
+}
+
+/// The mark miette's theme gives `level`, coloured as it colours one, or
+/// a plain bullet for an item of one diagnostic.
+fn glyph(level: Option<Severity>, color: bool) -> String {
+    let (mark, paint): (&str, fn(&str) -> String) = match level {
+        None => return "·".to_string(),
+        Some(Severity::Error) => ("×", |mark| mark.red().to_string()),
+        Some(Severity::Warn) => ("⚠", |mark| mark.yellow().to_string()),
+        Some(Severity::Debug | Severity::Info) => ("ℹ", |mark| mark.cyan().to_string()),
+    };
+    match color {
+        true => paint(mark),
+        false => mark.to_string(),
+    }
 }
 
 fn here(place: &crate::diagnostic::Place, label: String) -> Related {

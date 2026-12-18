@@ -27,8 +27,12 @@ pub(super) struct Where<'a> {
 /// compile.
 pub(crate) fn logged(d: &Diagnostic) {
     let place = d.place.as_ref();
+    let message = match &d.about {
+        Some(about) => format!("{about}: {}", d.message),
+        None => d.message.clone(),
+    };
     let w = &Where {
-        message: &d.message,
+        message: &message,
         file: place.map(|p| p.file.as_str()),
         line: place.and_then(|p| p.line),
         col: place.and_then(super::Place::col),

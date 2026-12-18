@@ -27,6 +27,7 @@ impl Shown {
         marks: &[Related],
         place: Option<&Place>,
         causes: Vec<String>,
+        about: Option<&str>,
     ) -> Self {
         let mut files: Vec<&str> = Vec::new();
         for mark in marks {
@@ -38,15 +39,17 @@ impl Shown {
             let file = files.remove(index);
             files.insert(0, file);
         }
-        let placed = match place {
-            Some(Place {
-                file,
-                line: Some(line),
-                ..
-            }) => format!("{file}:{line}: {message}"),
-            Some(Place { file, .. }) => format!("{file}: {message}"),
-            None => message.clone(),
-        };
+        let at = place.map(|place| match place.line {
+            Some(line) => format!("{}:{line}", place.file),
+            None => place.file.clone(),
+        });
+        // what it is about leads only when the place does not already say it
+        let about = about.filter(|about| at.as_deref() != Some(*about));
+        let placed = [at.as_deref(), about, Some(message.as_str())]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(": ");
         let mut shown = Self {
             message: placed,
             severity,

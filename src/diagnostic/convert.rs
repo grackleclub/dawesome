@@ -88,11 +88,41 @@ fn failed(place: Place, label: &str) -> Related {
 /// The field a warning is about, to point at on its constructor's line.
 pub(super) fn field(kind: &DiagnosticKind) -> Option<String> {
     match kind {
-        DiagnosticKind::OneWaveform { field } => Some((*field).to_string()),
+        DiagnosticKind::WaveClamped { .. }
+        | DiagnosticKind::Seam { .. }
+        | DiagnosticKind::DcOffset { .. }
+        | DiagnosticKind::NoRisingZero { .. }
+        | DiagnosticKind::LowPeak { .. } => Some("waveforms".to_string()),
+        DiagnosticKind::SlopeClamped { .. } => Some("slopes".to_string()),
+        DiagnosticKind::LfoClamped { .. } => Some("position_mod".to_string()),
+        DiagnosticKind::CurveClamped { field, .. } | DiagnosticKind::OneWaveform { field } => {
+            Some((*field).to_string())
+        }
         DiagnosticKind::ReleaseZero => Some("release".to_string()),
         DiagnosticKind::CutoffAbove { .. } | DiagnosticKind::CutoffBelow { .. } => {
             Some("cutoff".to_string())
         }
         _ => None,
+    }
+}
+
+/// The kind of value a warning is about, to name it by.
+pub(super) fn noun(kind: &DiagnosticKind) -> Option<&'static str> {
+    match kind {
+        DiagnosticKind::WaveClamped { .. }
+        | DiagnosticKind::Seam { .. }
+        | DiagnosticKind::DcOffset { .. }
+        | DiagnosticKind::NoRisingZero { .. }
+        | DiagnosticKind::LowPeak { .. } => Some("wave"),
+        DiagnosticKind::OneWaveform { .. }
+        | DiagnosticKind::SlopeClamped { .. }
+        | DiagnosticKind::LfoClamped { .. } => Some("oscillator"),
+        DiagnosticKind::ReleaseZero | DiagnosticKind::CurveClamped { .. } => Some("envelope"),
+        DiagnosticKind::CutoffAbove { .. } | DiagnosticKind::CutoffBelow { .. } => Some("filter"),
+        DiagnosticKind::AboveNyquist { .. } => Some("tuning"),
+        DiagnosticKind::Instruments { .. } => Some("scene"),
+        DiagnosticKind::KeyboardUnconnected | DiagnosticKind::KeyTaken { .. } => Some("keyboard"),
+        DiagnosticKind::MidiUnconnected => Some("midi input"),
+        DiagnosticKind::Log { .. } => None,
     }
 }

@@ -34,8 +34,13 @@ pub enum Source {
 pub struct Diagnostic {
     pub severity: Severity,
     pub source: Source,
-    /// without its place, which the renderer shows itself
+    /// without its place or what it is `about`, which the renderer shows
+    /// when no snippet does
     pub message: String,
+    /// what it is about, such as an instrument's label
+    pub about: Option<String>,
+    /// the kind of value it is about, such as `wave` or `envelope`
+    pub noun: Option<&'static str>,
     /// each underlying error, outermost first
     pub causes: Vec<String>,
     /// what grouping goes by
@@ -105,6 +110,8 @@ impl Diagnostic {
             severity,
             source,
             message,
+            about: None,
+            noun: None,
             causes: Vec::new(),
             place: None,
             related: Vec::new(),
@@ -137,21 +144,24 @@ impl Diagnostic {
 
     /// A scene warning, led by what it is `about`, such as an instrument.
     pub fn warning(diagnostic: &spec::Diagnostic, about: Option<&str>) -> Self {
-        let message = match about {
-            Some(about) => format!("{about}: {}", diagnostic.text()),
-            None => diagnostic.text(),
-        };
         let kind = &diagnostic.kind;
-        let mut d = Self::new(diagnostic.severity(), Source::Scene(kind.clone()), message);
+        let mut d = Self::new(
+            diagnostic.severity(),
+            Source::Scene(kind.clone()),
+            diagnostic.text(),
+        );
+        d.about = about.map(str::to_string);
+        d.noun = convert::noun(kind);
         if let Some(at) = diagnostic.at.as_deref().map(script::At::parse) {
-            let (label, role) = match kind {
-                spec::DiagnosticKind::Log { .. } => ("logged here", Role::Logged),
-                _ => ("made here", Role::Made(None)),
+            let (label, role) = match (kind, d.noun) {
+                (spec::DiagnosticKind::Log { .. }, _) => ("logged here".to_string(), Role::Logged),
+                (_, Some(noun)) => (format!("this {noun}"), Role::Made(None)),
+                (_, None) => ("made here".to_string(), Role::Made(None)),
             };
             let place = Place::at(&at, convert::field(kind));
             d.related.push(Related {
                 place: place.clone(),
-                label: label.to_string(),
+                label,
                 role,
             });
             d.place = Some(place);

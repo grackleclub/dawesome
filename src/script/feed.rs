@@ -111,11 +111,13 @@ impl Played {
             _ => None,
         };
         let label = label(name, at.as_deref(), self.custom.as_deref());
+        let parts = Parts::of(&table)?;
         let (instrument, mut report) = lua
             .unpack(mlua::Value::Table(table))
             .map_err(Error::from)
             .and_then(|spec| bake_instrument(spec, sample_rate, &self.bake))
             .map_err(|error| error.in_instrument(label.clone(), at.as_deref()))?;
+        parts.locate(&mut report.diagnostics);
         locate(&mut report.diagnostics, at.clone());
         let index = self.instruments.len();
         self.index.insert(key, index);
@@ -225,6 +227,49 @@ fn label(name: Option<String>, at: Option<&str>, custom: Option<&Path>) -> Strin
     match (custom, file.file_stem()) {
         (Some(custom), Some(stem)) if file.starts_with(custom) => stem.to_string_lossy().into(),
         _ => at.to_string(),
+    }
+}
+
+/// Where an instrument's own values were made, each on a line of its own.
+struct Parts {
+    oscillator: Option<String>,
+    envelope: Option<String>,
+}
+
+impl Parts {
+    fn of(instrument: &mlua::Table) -> Result<Self, Error> {
+        let made = |key: &str| -> Result<Option<String>, Error> {
+            Ok(match instrument.raw_get::<mlua::Value>(key)? {
+                mlua::Value::Table(value) => super::structure::made_at(&value)?
+                    .filter(|at| super::At::parse(at).line.is_some()),
+                _ => None,
+            })
+        };
+        Ok(Self {
+            oscillator: made(field::OSCILLATOR)?,
+            envelope: made(field::ENVELOPE)?,
+        })
+    }
+
+    /// Places each diagnostic about the oscillator or envelope at the line
+    /// that made it, so its label is on the value it is about.
+    fn locate(&self, diagnostics: &mut [Diagnostic]) {
+        for diagnostic in diagnostics.iter_mut().filter(|d| d.at.is_none()) {
+            diagnostic.at = match diagnostic.kind {
+                DiagnosticKind::WaveClamped { .. }
+                | DiagnosticKind::Seam { .. }
+                | DiagnosticKind::DcOffset { .. }
+                | DiagnosticKind::NoRisingZero { .. }
+                | DiagnosticKind::LowPeak { .. }
+                | DiagnosticKind::OneWaveform { .. }
+                | DiagnosticKind::SlopeClamped { .. }
+                | DiagnosticKind::LfoClamped { .. } => self.oscillator.clone(),
+                DiagnosticKind::ReleaseZero | DiagnosticKind::CurveClamped { .. } => {
+                    self.envelope.clone()
+                }
+                _ => None,
+            };
+        }
     }
 }
 
