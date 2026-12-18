@@ -883,3 +883,31 @@ fn verbose_check_draws_each_diagnostic_once() {
     let heads = err.lines().filter(|line| line.starts_with("  ⚠")).count();
     assert_eq!(heads, diagnostic_kinds(home).len() + 1, "{err}");
 }
+
+/// Under --strict, every warning `check` draws fails it: an outdated
+/// settings.lua and a stock fallback as much as a scene's own. Without it,
+/// they pass.
+#[test]
+fn check_strict_fails_on_every_warning_it_draws() {
+    let temp = scratch("check-strict");
+    let home = temp.path();
+    let outdated = "return { version = \"0.0.1\" }";
+    assert_eq!(code(home, outdated, &["check", "lick"]), Some(0));
+    assert_eq!(
+        code(home, outdated, &["check", "lick", "--strict"]),
+        Some(1)
+    );
+    assert_eq!(code(home, outdated, &["check", "--strict"]), Some(1));
+
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    assert_eq!(
+        code(home, &current, &["check", "lick", "--strict"]),
+        Some(0)
+    );
+    std::fs::remove_file(home.join("data/synth/envelope/gate.lua")).unwrap();
+    assert_eq!(code(home, &current, &["check", "lick"]), Some(0));
+    assert_eq!(
+        code(home, &current, &["check", "lick", "--strict"]),
+        Some(1)
+    );
+}
