@@ -116,7 +116,7 @@ pub(super) fn noun(kind: &DiagnosticKind) -> Option<&'static str> {
         | DiagnosticKind::LowPeak { .. } => Some("wave"),
         DiagnosticKind::OneWaveform { .. }
         | DiagnosticKind::SlopeClamped { .. }
-        | DiagnosticKind::LfoClamped { .. } => Some("oscillator"),
+        | DiagnosticKind::LfoClamped { .. } => Some("osc"),
         DiagnosticKind::ReleaseZero | DiagnosticKind::CurveClamped { .. } => Some("envelope"),
         DiagnosticKind::CutoffAbove { .. } | DiagnosticKind::CutoffBelow { .. } => Some("filter"),
         DiagnosticKind::AboveNyquist { .. } => Some("tuning"),
@@ -124,5 +124,31 @@ pub(super) fn noun(kind: &DiagnosticKind) -> Option<&'static str> {
         DiagnosticKind::KeyboardUnconnected | DiagnosticKind::KeyTaken { .. } => Some("keyboard"),
         DiagnosticKind::MidiUnconnected => Some("midi input"),
         DiagnosticKind::Log { .. } => None,
+    }
+}
+
+/// The kind of value that made the one a warning is about: the `osc` a
+/// wave is in, or the value itself.
+pub(super) fn owner(kind: &DiagnosticKind) -> Option<&'static str> {
+    match kind {
+        DiagnosticKind::WaveClamped { .. }
+        | DiagnosticKind::Seam { .. }
+        | DiagnosticKind::DcOffset { .. }
+        | DiagnosticKind::NoRisingZero { .. }
+        | DiagnosticKind::LowPeak { .. } => Some("osc"),
+        kind => noun(kind),
+    }
+}
+
+/// The constructor that made the value a warning is about.
+pub(super) fn call(kind: &DiagnosticKind) -> Option<&'static str> {
+    match owner(kind)? {
+        "osc" => Some("synth.osc"),
+        "envelope" => Some("synth.envelope"),
+        "filter" => Some("synth.filter."),
+        "keyboard" => Some("synth.input.keyboard"),
+        "midi input" => Some("synth.input.midi"),
+        "scene" => Some("synth.scene"),
+        _ => None,
     }
 }

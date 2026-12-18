@@ -17,7 +17,7 @@ pub use cli::Cli;
 /// The event name of a log event the sink also draws, so stderr leaves it
 /// out under -v.
 pub const DRAWN: &str = "drawn";
-pub use column::column;
+pub use column::{call, column};
 
 /// What a diagnostic came from, kept whole so each kind logs its own data.
 #[derive(Debug, Clone)]
@@ -44,6 +44,8 @@ pub struct Diagnostic {
     pub about: Option<String>,
     /// the kind of value it is about, such as `wave` or `envelope`
     pub noun: Option<&'static str>,
+    /// the kind of value that made it, such as the `osc` a wave is in
+    pub owner: Option<&'static str>,
     /// each underlying error, outermost first
     pub causes: Vec<String>,
     /// what grouping goes by
@@ -63,6 +65,10 @@ pub struct Place {
     pub file: String,
     pub line: Option<u32>,
     pub field: Option<String>,
+    /// the constructor that made the value, to point at when no field is
+    /// on the line, as `synth.input.keyboard`; ending in `.` for a family,
+    /// as `synth.filter.`
+    pub call: Option<&'static str>,
 }
 
 /// A labelled line and the part it played.
@@ -90,11 +96,10 @@ impl Place {
     /// Where `field`'s value starts on the line, counted from 1 in chars,
     /// when the file reads and the line shows it.
     pub fn col(&self) -> Option<u32> {
-        let field = self.field.as_deref()?;
         let line = self.line? as usize;
         let text = std::fs::read_to_string(&self.file).ok()?;
         let content = text.lines().nth(line.checked_sub(1)?)?;
-        let range = column(content, field)?;
+        let range = self.span(content)?;
         u32::try_from(content[..range.start].chars().count() + 1).ok()
     }
 
@@ -103,7 +108,17 @@ impl Place {
             file: at.file.clone(),
             line: at.line,
             field,
+            call: None,
         }
+    }
+
+    /// The span to label on `line`: the field and its value, else the
+    /// constructor's call.
+    pub fn span(&self, line: &str) -> Option<std::ops::Range<usize>> {
+        self.field
+            .as_deref()
+            .and_then(|field| column(line, field))
+            .or_else(|| self.call.and_then(|name| column::call(line, name)))
     }
 }
 
@@ -115,6 +130,7 @@ impl Diagnostic {
             message,
             about: None,
             noun: None,
+            owner: None,
             causes: Vec::new(),
             place: None,
             related: Vec::new(),
@@ -155,13 +171,17 @@ impl Diagnostic {
         );
         d.about = about.map(str::to_string);
         d.noun = convert::noun(kind);
+        d.owner = convert::owner(kind);
         if let Some(at) = diagnostic.at.as_deref().map(script::At::parse) {
             let (label, role) = match (kind, d.noun) {
                 (spec::DiagnosticKind::Log { .. }, _) => ("logged here".to_string(), Role::Logged),
                 (_, Some(noun)) => (format!("this {noun}"), Role::Made(None)),
                 (_, None) => ("made here".to_string(), Role::Made(None)),
             };
-            let place = Place::at(&at, convert::field(kind));
+            let place = Place {
+                call: convert::call(kind),
+                ..Place::at(&at, convert::field(kind))
+            };
             d.related.push(Related {
                 place: place.clone(),
                 label,

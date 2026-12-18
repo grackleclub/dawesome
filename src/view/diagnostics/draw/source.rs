@@ -2,7 +2,7 @@ use std::path::Path;
 
 use miette::{LabeledSpan, NamedSource};
 
-use crate::diagnostic::{column, Related, Role};
+use crate::diagnostic::{Related, Role};
 
 /// What `marks` say of `file`, shown as `name`, such as
 /// `` `lead` is made in lead.lua `` or `called from lead.lua`.
@@ -63,7 +63,7 @@ pub(super) fn snippet(
         .filter_map(|mark| {
             let (start, len) = span(&text, mark.place.line?)?;
             let line = &text[start..start + len];
-            let range = match mark.place.field.as_deref().and_then(|f| column(line, f)) {
+            let range = match mark.place.span(line) {
                 Some(range) => start + range.start..start + range.end,
                 None => start..start + len,
             };

@@ -3,7 +3,7 @@
 mod draw;
 mod group;
 
-pub use crate::diagnostic::column;
+pub use crate::diagnostic::{call, column};
 pub use draw::{color, count, draw};
 pub use group::{fold_help, groups, noun, Group};
 

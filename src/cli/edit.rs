@@ -177,6 +177,7 @@ fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
             file: settings.display().to_string(),
             line: dropped.line,
             field,
+            call: None,
         },
         "no such option",
     )

@@ -9,6 +9,7 @@ fn placed(kind: DiagnosticKind, line: u32, field: Option<&str>) -> Diagnostic {
         file: "scene/bad.lua".to_string(),
         line: Some(line),
         field: field.map(str::to_string),
+        call: None,
     });
     d
 }
@@ -129,4 +130,56 @@ fn a_group_is_named_for_what_its_members_are_about() {
     assert_eq!(noun(&groups(&[wave(), dc])[0]), Some("wave"));
     let release = placed(DiagnosticKind::ReleaseZero, 2, None);
     assert_eq!(noun(&groups(&[wave(), release])[0]), None);
+}
+
+#[test]
+fn a_group_of_values_one_constructor_made_is_named_for_it() {
+    let wave = placed(
+        DiagnosticKind::Seam {
+            wave: None,
+            seam: 0.5,
+        },
+        6,
+        None,
+    );
+    let position = placed(DiagnosticKind::OneWaveform { field: "position" }, 6, None);
+    assert_eq!(noun(&groups(&[wave, position])[0]), Some("osc"));
+    let wave = placed(
+        DiagnosticKind::Seam {
+            wave: None,
+            seam: 0.5,
+        },
+        6,
+        None,
+    );
+    let release = placed(DiagnosticKind::ReleaseZero, 6, None);
+    assert_eq!(noun(&groups(&[wave, release])[0]), None);
+}
+
+#[test]
+fn a_call_spans_the_constructor_and_its_arguments() {
+    let line = "\tinput = { synth.input.keyboard() },";
+    assert_eq!(
+        &line[call(line, "synth.input.keyboard").unwrap()],
+        "synth.input.keyboard()"
+    );
+    let line = "\tfilter = synth.filter.lowpass({ cutoff = (1 + 2) }),";
+    assert_eq!(
+        &line[call(line, "synth.filter.").unwrap()],
+        "synth.filter.lowpass({ cutoff = (1 + 2) })"
+    );
+    assert_eq!(
+        call(
+            "\tlocal k = mysynth.input.keyboard()",
+            "synth.input.keyboard"
+        ),
+        None
+    );
+    assert_eq!(
+        call(
+            "\tlocal k = synth.input.keyboards()",
+            "synth.input.keyboard"
+        ),
+        None
+    );
 }

@@ -57,6 +57,7 @@ fn an_unreadable_source_still_draws_every_diagnostic() {
             file: "/nonexistent/scene.lua".to_string(),
             line: Some(3),
             field: None,
+            call: None,
         }),
         ..d
     };
@@ -390,4 +391,21 @@ fn an_item_under_a_snippet_drops_what_it_is_about() {
     let drawn = draw(&[d.clone(), d.clone()], false);
     assert!(drawn.contains(&format!("⚠ {}", d.message)), "{drawn}");
     assert!(!drawn.contains(&format!("⚠ {about}")), "{drawn}");
+}
+
+#[test]
+fn a_warning_with_no_field_labels_its_constructor_call() {
+    let dir = scratch("call");
+    let file = dir.join("scene.lua");
+    let line = "\tinput = { synth.input.keyboard() },";
+    std::fs::write(&file, format!("return synth.scene({{\n{line}\n}})\n")).unwrap();
+    let d = warning(
+        DiagnosticKind::KeyboardUnconnected,
+        Some(format!("{}:2", file.display())),
+    );
+    let name = file.display().to_string();
+    let (_, labels) = super::source::snippet(&name, &name, &d.related).unwrap();
+    let start = "return synth.scene({\n".len() + line.find("synth.input").unwrap();
+    assert_eq!(labels[0].offset(), start);
+    assert_eq!(labels[0].len(), "synth.input.keyboard()".len());
 }

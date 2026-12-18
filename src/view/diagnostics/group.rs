@@ -64,12 +64,16 @@ pub fn fold_help(group: &Group) -> Vec<String> {
     help
 }
 
-/// The kind of value every member of `group` is about, when they share one.
+/// The kind of value every member of `group` is about, else of the one
+/// that made them all, when they share one.
 pub fn noun(group: &Group) -> Option<&'static str> {
-    let first = group.members[0].noun?;
-    group
-        .members
-        .iter()
-        .all(|d| d.noun == Some(first))
-        .then_some(first)
+    let shared = |of: fn(&Diagnostic) -> Option<&'static str>| {
+        let first = of(group.members[0])?;
+        group
+            .members
+            .iter()
+            .all(|d| of(d) == Some(first))
+            .then_some(first)
+    };
+    shared(|d| d.noun).or_else(|| shared(|d| d.owner))
 }
