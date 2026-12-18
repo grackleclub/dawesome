@@ -1,6 +1,7 @@
 //! Presentation only: the TUI, reports, and prompts. Draws data it is
 //! handed and does no work of its own.
 
+pub mod diagnostics;
 pub(crate) mod fft;
 pub mod format;
 pub mod log;

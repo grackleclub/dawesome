@@ -1,0 +1,111 @@
+use super::*;
+use crate::diagnostic::{Cli, Diagnostic, Place};
+use crate::spec::{self, DiagnosticKind, Severity};
+
+/// A scene warning of `kind` at `file:line`, about `field` when given.
+fn placed(kind: DiagnosticKind, line: u32, field: Option<&str>) -> Diagnostic {
+    let mut d = Diagnostic::warning(&spec::Diagnostic::new(kind), None);
+    d.place = Some(Place {
+        file: "scene/bad.lua".to_string(),
+        line: Some(line),
+        field: field.map(str::to_string),
+    });
+    d
+}
+
+#[test]
+fn column_spans_the_field_and_its_value() {
+    let line = "\tplay = { synth.sequence({ steps = 4, division = -1 }) },";
+    let range = column(line, "steps").unwrap();
+    assert_eq!(&line[range], "steps = 4");
+    let range = column(line, "division").unwrap();
+    assert_eq!(&line[range], "division = -1");
+}
+
+#[test]
+fn column_spans_a_nested_value_whole() {
+    let line = "\tenvelope = synth.envelope({ attack = 1, decay = 2 }), bpm = 3";
+    let range = column(line, "envelope").unwrap();
+    assert_eq!(
+        &line[range],
+        "envelope = synth.envelope({ attack = 1, decay = 2 })"
+    );
+}
+
+#[test]
+fn column_matches_whole_words_only() {
+    assert_eq!(column("\tsample_rate = 1,", "rate"), None);
+    assert_eq!(column("\trates = 1,", "rate"), None);
+}
+
+#[test]
+fn column_is_none_when_the_field_is_absent() {
+    assert_eq!(column("\tbpm = 120,", "steps"), None);
+    assert_eq!(column("\tlocal steps", "steps"), None);
+}
+
+#[test]
+fn diagnostics_on_one_line_share_a_group() {
+    let ds = [
+        placed(DiagnosticKind::ReleaseZero, 7, Some("steps")),
+        placed(DiagnosticKind::ReleaseZero, 6, Some("bpm")),
+        placed(DiagnosticKind::KeyboardUnconnected, 7, Some("division")),
+    ];
+    let sizes: Vec<_> = groups(&ds).iter().map(|g| g.members.len()).collect();
+    assert_eq!(sizes, [2, 1]);
+}
+
+#[test]
+fn placeless_warnings_of_one_kind_fold() {
+    let ds: Vec<_> = (0..500)
+        .map(|n| Diagnostic::fallback(&format!("wave/w{n}.lua")))
+        .collect();
+    let g = groups(&ds);
+    assert_eq!(g.len(), 1);
+    assert_eq!(g[0].members.len(), 500);
+}
+
+#[test]
+fn placeless_diagnostics_of_different_kinds_stay_apart() {
+    let ds = [
+        Diagnostic::from(Cli::TokenRejected),
+        Diagnostic::from(Cli::FoldersKept),
+        Diagnostic::from(Cli::TokenRejected),
+    ];
+    let sizes: Vec<_> = groups(&ds).iter().map(|g| g.members.len()).collect();
+    assert_eq!(sizes, [2, 1]);
+}
+
+#[test]
+fn a_group_is_as_serious_as_its_worst_member() {
+    let ds = [
+        placed(DiagnosticKind::ReleaseZero, 7, None),
+        Diagnostic {
+            severity: Severity::Error,
+            ..placed(DiagnosticKind::ReleaseZero, 7, None)
+        },
+    ];
+    assert_eq!(groups(&ds)[0].severity, Severity::Error);
+}
+
+#[test]
+fn a_fold_offers_all_then_one() {
+    let ds = [
+        Diagnostic::fallback("wave/square.lua"),
+        Diagnostic::fallback("wave/saw.lua"),
+    ];
+    let g = groups(&ds);
+    assert_eq!(
+        fold_help(&g[0]),
+        ["synth edit --restore", "synth edit --restore wave/square"]
+    );
+}
+
+#[test]
+fn one_member_keeps_its_own_help() {
+    let ds = [Diagnostic::fallback("wave/square.lua")];
+    assert_eq!(
+        fold_help(&groups(&ds)[0]),
+        ["synth edit --restore wave/square"]
+    );
+}
