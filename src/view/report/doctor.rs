@@ -92,10 +92,9 @@ pub struct MissingStock {
 
 impl MissingStock {
     pub fn new(path: &str) -> Self {
-        let name = path.strip_suffix(".lua").unwrap_or(path);
         Self {
             path: path.to_string(),
-            restore: format!("synth edit --restore {name}"),
+            restore: crate::script::SYNC.to_string(),
         }
     }
 }

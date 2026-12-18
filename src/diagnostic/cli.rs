@@ -9,7 +9,7 @@ pub enum Cli {
     Command { error: String },
     /// settings.lua lacks `missing` options added since the version it
     /// names, `since`
-    #[error("settings.lua lacks {missing} options{}", since_text(since))]
+    #[error("settings.lua is missing {missing} options")]
     Outdated {
         missing: usize,
         since: Option<String>,
@@ -53,11 +53,4 @@ impl Cli {
             _ => Severity::Warn,
         }
     }
-}
-
-fn since_text(since: &Option<String>) -> String {
-    since
-        .as_deref()
-        .map(|since| format!(" added since {since}"))
-        .unwrap_or_default()
 }
