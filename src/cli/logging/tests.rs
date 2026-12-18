@@ -45,3 +45,15 @@ fn without_verbose_nothing_logs_to_stderr() {
 fn with_verbose_diagnostics_are_not_shown_twice() {
     assert_eq!(on_screen(true), ["home"]);
 }
+
+#[test]
+fn with_verbose_drawn_events_are_not_shown_twice() {
+    use tracing_subscriber::filter::filter_fn;
+    let (layer, mut queue) = synth::log::queue::queue(4);
+    let filter = filter_fn(move |meta| on_stderr(meta, true));
+    let subscriber = tracing_subscriber::registry().with(layer.with_filter(filter));
+    tracing::subscriber::with_default(subscriber, || {
+        synth::script::home::events::stock_missing("wave/sine.lua", "x", "y");
+    });
+    assert_eq!(queue.drain().count(), 0);
+}

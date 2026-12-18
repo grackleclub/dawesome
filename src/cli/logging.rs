@@ -79,10 +79,12 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     queue
 }
 
-/// Whether stderr shows an event: only with -v, and never a diagnostic,
-/// which the sink has drawn already.
+/// Whether stderr shows an event: only with -v, and never one the sink
+/// draws.
 fn on_stderr(meta: &tracing::Metadata, verbose: bool) -> bool {
-    verbose && meta.target() != synth::diagnostic::events::TARGET
+    verbose
+        && meta.target() != synth::diagnostic::events::TARGET
+        && meta.name() != synth::diagnostic::DRAWN
 }
 
 /// What stderr and the TUI's pane show, as `RUST_LOG` directives.

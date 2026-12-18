@@ -142,3 +142,44 @@ fn a_cli_notice_takes_its_severity_from_its_variant() {
     });
     assert_eq!(d.severity, Severity::Error);
 }
+
+/// The metadata name of each event `emit` raises.
+fn names(emit: impl FnOnce()) -> Vec<&'static str> {
+    use std::sync::{Arc, Mutex};
+    use tracing_subscriber::layer::{Context, SubscriberExt};
+
+    #[derive(Clone, Default)]
+    struct Names(Arc<Mutex<Vec<&'static str>>>);
+    impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Names {
+        fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
+            self.0.lock().unwrap().push(event.metadata().name());
+        }
+    }
+    let names = Names::default();
+    let subscriber = tracing_subscriber::registry().with(names.clone());
+    tracing::subscriber::with_default(subscriber, emit);
+    let seen = names.0.lock().unwrap().clone();
+    seen
+}
+
+#[test]
+fn events_the_sink_draws_are_named_drawn() {
+    let fallback = names(|| crate::script::home::events::stock_missing("wave/sine.lua", "x", "y"));
+    assert_eq!(fallback, [DRAWN]);
+    let dir = TempDir::new("diagnostic-drawn");
+    let path = dir.join("scene.lua");
+    std::fs::write(
+        &path,
+        "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let logged = names(|| {
+        script::load(&path, 48000, None, 8).expect("loads");
+    });
+    assert!(logged.contains(&DRAWN), "{logged:?}");
+    assert_eq!(
+        logged.iter().filter(|name| **name == DRAWN).count(),
+        1,
+        "{logged:?}"
+    );
+}

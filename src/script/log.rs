@@ -3,6 +3,7 @@
 
 use mlua::{Lua, MultiValue, Table, Value};
 
+use crate::diagnostic::DRAWN;
 use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
 const TARGET: &str = "script";
@@ -233,8 +234,8 @@ fn emit(severity: Severity, message: &str, at: Option<&str>, fields: Option<&ser
     match severity {
         Severity::Debug => tracing::debug!(target: TARGET, at, fields, "{message}"),
         Severity::Info => tracing::info!(target: TARGET, at, fields, "{message}"),
-        Severity::Warn => tracing::warn!(target: TARGET, at, fields, "{message}"),
-        Severity::Error => tracing::error!(target: TARGET, at, fields, "{message}"),
+        Severity::Warn => tracing::warn!(name: DRAWN, target: TARGET, at, fields, "{message}"),
+        Severity::Error => tracing::error!(name: DRAWN, target: TARGET, at, fields, "{message}"),
     }
 }
 

@@ -10,6 +10,10 @@ mod convert;
 pub mod events;
 
 pub use cli::Cli;
+
+/// The event name of a log event the sink also draws, so stderr leaves it
+/// out under -v.
+pub const DRAWN: &str = "drawn";
 pub use column::column;
 
 /// What a diagnostic came from, kept whole so each kind logs its own data.

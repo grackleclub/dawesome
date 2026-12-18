@@ -29,6 +29,7 @@ pub(crate) fn index_not_refreshed(error: &str) {
 /// `restore` is the command that puts it back.
 pub fn stock_missing(file: &str, why: &str, restore: &str) {
     warn!(
+        name: crate::diagnostic::DRAWN,
         target: "home",
         file,
         why,
