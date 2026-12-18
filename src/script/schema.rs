@@ -445,20 +445,8 @@ pub(super) const CONFIG_BUDGET: Schema = Schema {
 pub(super) const KEYBOARD: Schema = Schema {
     what: "keyboard",
     fields: &[
-        // its name and notes are checked by keymap
+        // its name, notes, and control keys are checked by keymap
         field(field::LAYOUT, Ty::Table, Bound::Any),
-        field(field::STOP, Ty::Table, Bound::Any),
-        // optional, so a keyboard table written before it still loads
-        optional(field::SCOPE, Ty::Table, Bound::Any),
-        optional(field::SCROLL_UP, Ty::Table, Bound::Any),
-        optional(field::SCROLL_DOWN, Ty::Table, Bound::Any),
-        optional(field::PAGE_UP, Ty::Table, Bound::Any),
-        optional(field::PAGE_DOWN, Ty::Table, Bound::Any),
-        optional(field::SCROLL_TOP, Ty::Table, Bound::Any),
-        optional(field::SCROLL_END, Ty::Table, Bound::Any),
-        // at least one of them is checked by keymap
-        field(field::QUIT, Ty::Table, Bound::Any),
-        field(field::QUIT_NOW, Ty::Table, Bound::Any),
         field(field::GATE, Ty::Number, bound::GATE),
         field(
             field::AUTOREPEAT_THRESHOLD,
