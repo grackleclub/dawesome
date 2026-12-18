@@ -7,6 +7,9 @@ use crate::spec::{self, Severity};
 mod cli;
 mod column;
 mod convert;
+mod path;
+
+pub use path::shown as path_shown;
 pub mod events;
 
 pub use cli::Cli;

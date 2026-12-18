@@ -67,7 +67,7 @@ fn a_missing_path_offers_what_its_folder_has() {
         "{:?}",
         error.kind()
     );
-    let looked = crate::install::tilde(&dir.join("scene/nothing.lua"));
+    let looked = crate::diagnostic::path_shown(&dir.join("scene/nothing.lua"));
     assert_eq!(
         error.kind().help(),
         [
@@ -106,7 +106,7 @@ fn an_unknown_name_offers_the_scenes() {
     assert_eq!(error.kind().help(), ["have lick, night"]);
     let empty = TempDir::new("scenes-empty-help");
     let error = resolve(Path::new("lead"), Some(&empty)).unwrap_err();
-    let looked = crate::install::tilde(&empty.join("scene/lead.lua"));
+    let looked = crate::diagnostic::path_shown(&empty.join("scene/lead.lua"));
     assert_eq!(
         error.kind().help(),
         [
@@ -165,4 +165,17 @@ fn a_bare_file_that_is_no_lua_is_in_the_home_root() {
         "{:?}",
         error.kind()
     );
+}
+
+#[test]
+fn a_missing_absolute_path_is_looked_for_only_there() {
+    let dir = home("absolute");
+    let path = dir.join("pattern").join("none.lua");
+    let error = resolve(&path, Some(&dir)).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::NoHomeFile { looked, have: None, .. } if *looked == [path.clone()]),
+        "{:?}",
+        error.kind()
+    );
+    assert_eq!(error.kind().help().len(), 1);
 }

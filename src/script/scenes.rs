@@ -11,14 +11,14 @@ const DIR: &str = "scene";
 pub const DEFAULT: &str = "scene/default.lua";
 
 /// The file `path` names, for every command: `path` itself when it
-/// exists, else, for a bare name other than `settings`, `scene/NAME.lua`
+/// exists or is absolute, else, for a bare name other than `settings`, `scene/NAME.lua`
 /// in `home`, and for a path with folders, or a bare file that is no Lua
 /// (`README.md`, `.luarc.json`), that file in `home`.
 pub fn resolve(path: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
     if path.exists() {
         return Ok(path.to_path_buf());
     }
-    let Some(home) = home else {
+    let Some(home) = home.filter(|_| path.is_relative()) else {
         return Err(ErrorKind::NoHomeFile {
             name: path.display().to_string(),
             looked: vec![path.to_path_buf()],

@@ -212,7 +212,7 @@ pub enum ErrorKind {
     /// A name with no file at any path it could be. `have` is what its
     /// folder in the home folder holds, when there is one, and `error` the
     /// OS's word on the read that failed.
-    #[error("no file {name}")]
+    #[error("no file {}", name_shown(name))]
     NoHomeFile {
         name: String,
         looked: Vec<std::path::PathBuf>,
@@ -244,7 +244,7 @@ pub enum ErrorKind {
     StockMissing { file: String, why: String },
 
     /// The source is shared so `Error` stays `Clone`.
-    #[error("{action} {}", path.display())]
+    #[error("{action} {}", crate::diagnostic::path_shown(path))]
     Io {
         action: &'static str,
         path: std::path::PathBuf,
@@ -614,11 +614,20 @@ fn stock_help() -> String {
     format!("{SYNC} (adds it back)")
 }
 
+/// `name` as typed, or in the drawn form when it is a whole path.
+fn name_shown(name: &str) -> String {
+    let path = std::path::Path::new(name);
+    match path.is_absolute() {
+        true => crate::diagnostic::path_shown(path),
+        false => name.to_string(),
+    }
+}
+
 /// `looked in ~/a.lua, ~/a`.
 fn looked_in(paths: &[std::path::PathBuf]) -> String {
     let shown: Vec<String> = paths
         .iter()
-        .map(|path| crate::install::tilde(path))
+        .map(|path| crate::diagnostic::path_shown(path))
         .collect();
     format!("looked in {}", shown.join(", "))
 }

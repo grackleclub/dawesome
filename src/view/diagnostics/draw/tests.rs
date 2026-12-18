@@ -170,7 +170,8 @@ fn a_raised_error_is_drawn_at_its_line_without_its_traceback() {
         drawn.starts_with("  × no pattern 'lick'; have example\n"),
         "{drawn}"
     );
-    assert!(drawn.contains("╭─[lick.lua:2:1]"), "{drawn}");
+    let header = format!("╭─[{}:2:1]", crate::diagnostic::path_shown(&scene));
+    assert!(drawn.contains(&header), "{drawn}");
     assert!(drawn.contains("failed here"), "{drawn}");
     assert!(!drawn.contains("runtime error"), "{drawn}");
     assert!(!drawn.contains("stack traceback"), "{drawn}");
@@ -195,9 +196,15 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
         .expect("raises");
     let drawn = error_drawn(&error);
     assert!(drawn.starts_with("  × boom\n"), "{drawn}");
-    assert!(drawn.contains("╭─[helper.lua:2:1]"), "{drawn}");
-    assert!(drawn.contains("called from scene.lua"), "{drawn}");
-    assert!(drawn.contains("╭─[scene.lua:2:1]"), "{drawn}");
+    let helper = format!(
+        "╭─[{}:2:1]",
+        crate::diagnostic::path_shown(&dir.join("helper.lua"))
+    );
+    assert!(drawn.contains(&helper), "{drawn}");
+    let shown = crate::diagnostic::path_shown(&scene);
+    assert!(drawn.contains(&format!("called from {shown}")), "{drawn}");
+    let caller = format!("╭─[{shown}:2:1]");
+    assert!(drawn.contains(&caller), "{drawn}");
 }
 
 #[test]
@@ -380,6 +387,7 @@ fn an_item_under_a_snippet_drops_what_it_is_about() {
     seam.at = Some(format!("{}:1", file.display()));
     let about = format!("{}:1", file.display());
     let d = Diagnostic::warning(&seam, Some(&about));
-    let drawn = draw(&[d.clone(), d], false);
-    assert!(!drawn.contains(&format!("{about}:")), "{drawn}");
+    let drawn = draw(&[d.clone(), d.clone()], false);
+    assert!(drawn.contains(&format!("⚠ {}", d.message)), "{drawn}");
+    assert!(!drawn.contains(&format!("⚠ {about}")), "{drawn}");
 }

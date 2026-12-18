@@ -39,12 +39,20 @@ impl Shown {
             let file = files.remove(index);
             files.insert(0, file);
         }
-        let at = place.map(|place| match place.line {
+        let at = place.map(|place| {
+            let file = crate::diagnostic::path_shown(std::path::Path::new(&place.file));
+            match place.line {
+                Some(line) => format!("{file}:{line}"),
+                None => file,
+            }
+        });
+        // what it is about leads only when the place does not already say it
+        let raw = place.map(|place| match place.line {
             Some(line) => format!("{}:{line}", place.file),
             None => place.file.clone(),
         });
-        // what it is about leads only when the place does not already say it
-        let about = about.filter(|about| at.as_deref() != Some(*about));
+        let about =
+            about.filter(|about| raw.as_deref() != Some(*about) && at.as_deref() != Some(*about));
         let placed = [at.as_deref(), about, Some(message.as_str())]
             .into_iter()
             .flatten()

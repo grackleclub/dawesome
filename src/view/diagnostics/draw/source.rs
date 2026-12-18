@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use miette::{LabeledSpan, NamedSource};
 
@@ -40,46 +40,12 @@ pub(super) fn heading(file: &str, name: &str, marks: &[Related]) -> String {
     parts.join("; ")
 }
 
-/// How each of `files` is shown: from the working folder when all are in
-/// it, else from the deepest folder they share, so a scene in the custom
-/// folder reads as `lick.lua`.
+/// How each of `files` is shown: every path a person reads has one form.
 pub(super) fn relative(files: &[&str]) -> Vec<String> {
-    let cwd = std::env::current_dir().ok();
-    let full: Vec<PathBuf> = files
-        .iter()
-        .map(|file| match &cwd {
-            Some(cwd) => cwd.join(file),
-            None => PathBuf::from(file),
-        })
-        .collect();
-    let base = match &cwd {
-        Some(cwd) if full.iter().all(|path| path.starts_with(cwd)) => Some(cwd.clone()),
-        _ => shared(&full),
-    };
     files
         .iter()
-        .zip(&full)
-        .map(|(file, path)| {
-            match base
-                .as_deref()
-                .and_then(|base| path.strip_prefix(base).ok())
-            {
-                Some(rest) if !rest.as_os_str().is_empty() => rest.display().to_string(),
-                _ => (*file).to_string(),
-            }
-        })
+        .map(|file| crate::diagnostic::path_shown(Path::new(file)))
         .collect()
-}
-
-/// The deepest folder holding every one of `paths`.
-fn shared(paths: &[PathBuf]) -> Option<PathBuf> {
-    let mut base = paths.first()?.parent()?.to_path_buf();
-    while !paths.iter().all(|path| path.starts_with(&base)) {
-        if !base.pop() {
-            return None;
-        }
-    }
-    Some(base)
 }
 
 /// `file`, shown as `name`, and a label on each of its lines `marks`

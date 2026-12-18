@@ -30,12 +30,18 @@ pub enum Cli {
     SyncNotRun { error: String },
     #[error("PATH line not restored: {why}")]
     PathNotRestored { why: String },
-    #[error("{folder} not removed: {error}")]
+    #[error(
+        "{} not removed: {error}",
+        super::path_shown(std::path::Path::new(folder))
+    )]
     NotRemoved { folder: String, error: String },
     /// something about the environment that will sound or play wrong
     #[error("{warning}")]
     DoctorWarning { warning: String },
-    #[error("cannot read {path}: {error}")]
+    #[error(
+        "cannot read {}: {error}",
+        super::path_shown(std::path::Path::new(path))
+    )]
     LuarcUnreadable { path: String, error: String },
     /// a key settings.lua sets that this version has no option for, so
     /// sync leaves the file as it is
