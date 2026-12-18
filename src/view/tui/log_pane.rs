@@ -72,7 +72,7 @@ pub(super) fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
     );
     let events = shown.skip(scrolled).map(|event| {
         let pretty = crate::view::log::Pretty {
-            time: crate::view::log::clock(&event.timestamp),
+            time: Some(crate::view::log::clock(&event.timestamp)),
             level: event.severity.label(),
             source: Some(crate::view::log::Column {
                 name: &event.target,

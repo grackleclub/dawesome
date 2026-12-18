@@ -78,8 +78,7 @@ impl Queue {
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
     fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
-        let mut text = Text::default();
-        event.record(&mut text);
+        let text = Text::of(event);
         let event = Event {
             severity: severity(*event.metadata().level()),
             target: event.metadata().target().to_string(),
@@ -112,10 +111,19 @@ fn severity(level: tracing::Level) -> Severity {
     }
 }
 
+/// An event's message and its other fields, each value as text.
 #[derive(Default)]
-struct Text {
-    message: String,
-    fields: Vec<(String, String)>,
+pub(crate) struct Text {
+    pub(crate) message: String,
+    pub(crate) fields: Vec<(String, String)>,
+}
+
+impl Text {
+    pub(crate) fn of(event: &tracing::Event<'_>) -> Self {
+        let mut text = Text::default();
+        event.record(&mut text);
+        text
+    }
 }
 
 impl Visit for Text {
