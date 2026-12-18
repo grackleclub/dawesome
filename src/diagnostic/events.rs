@@ -120,7 +120,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::SynthHomeNoHome => script::synth_home_no_home(w),
         ErrorKind::SynthHomeRelative { value } => script::synth_home_relative(w, value),
         ErrorKind::ConfigVersion { name, version } => script::config_version(w, name, version),
-        ErrorKind::ConfigRebuild { name } => script::config_rebuild(w, name),
         ErrorKind::ConfigNewer { file, running } => script::config_newer(w, file, running),
         ErrorKind::ConfigOutdated { name, source } => script::config_outdated(w, name, source),
         ErrorKind::ConfigOrder {

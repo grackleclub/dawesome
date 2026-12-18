@@ -14,7 +14,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
-| [`config.rs`](./config.rs) | `settings.lua`, read once at startup |
+| [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`patch.rs`](./config/patch.rs): newer options added in place |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
 | [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |

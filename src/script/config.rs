@@ -1,7 +1,6 @@
 //! `settings.lua`: settings for the machine, read once at startup from
 //! the home folder.
 
-use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -125,45 +124,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 /// What `synth edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)
-}
-
-/// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, and the template's `version`. Options this
-/// version no longer has are dropped, and named in `dropped` whether or
-/// not the rebuild then fails. It fails rather than return a file that
-/// would load differently.
-pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
-    let lua = lua()?;
-    let user = run(&lua, source, name)?;
-    since(&user, name)?;
-    let mut dropped = Vec::new();
-    write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
-    dropped.sort();
-    let text = (|| {
-        check(&user)?;
-        let mut set = write::values(&lua, &user, name)?;
-        set.remove(field::VERSION);
-        let rebuilt = write::write(&lua, set, name)?;
-        let loaded = resolve(Some((&rebuilt, name)))?;
-        if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-            return Err(ErrorKind::ConfigRebuild {
-                name: name.to_string(),
-            }
-            .into());
-        }
-        Ok(rebuilt)
-    })();
-    Ok(Rebuilt { text, dropped })
-}
-
-/// A user's file rebuilt from the template.
-#[derive(Debug)]
-pub struct Rebuilt {
-    /// the file, or why it could not be rebuilt
-    pub text: Result<String, Error>,
-    /// options this version no longer has, by path, sorted
-    pub dropped: Vec<String>,
+    write::write(&lua()?)
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -780,9 +741,11 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 
 mod lacking;
 mod luarc;
+mod patch;
 #[cfg(test)]
 mod tests;
 mod write;
 
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
+pub(super) use patch::{patch, Patched};

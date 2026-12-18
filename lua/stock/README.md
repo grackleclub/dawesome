@@ -86,7 +86,7 @@ flowchart TD
 
 synth writes the stock files when it creates this folder. A file you change is yours. A default (an osc's wave, an envelope's fields, a keyboard's layout, a scene's tuning) uses synth's built-in copy when its file is missing, and warns.
 
-`synth edit --sync` adds every stock file missing here, deleted or new in a later synth, and the options newer than your `settings.lua`, keeping your values. It never replaces a file. `synth update` runs it.
+`synth edit --sync` adds every stock file missing here, deleted or new in a later synth, and writes the options newer than your `settings.lua` into it, commented out at their defaults; the rest of it stays as you wrote it. It never replaces a file. `synth update` runs it.
 
 `synth edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Your own files are never touched.
 

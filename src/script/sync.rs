@@ -1,6 +1,6 @@
 //! The home folder brought up to date without losing anything: every
 //! missing stock file added, and an out-of-date settings.lua given the
-//! newer options with the user's values kept.
+//! newer options in place, every other byte of it kept.
 
 use std::path::Path;
 
@@ -26,7 +26,7 @@ pub enum Settings {
     Kept {
         dropped: Vec<Dropped>,
     },
-    /// left as it is: rebuilt, it would not load the same, for `reason`
+    /// left as it is: it cannot be added to safely, for `reason`
     Unbuilt {
         reason: String,
     },
@@ -59,30 +59,23 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
             Settings::Added
         }
         Err(error) => return Err(Error::io("reading", &file, error)),
-        Ok(source) if config::lacking(&source, &name)?.is_none() => Settings::Current,
-        Ok(source) => {
-            let rebuilt = config::rebuild(&source, &name)?;
-            match (rebuilt.dropped.is_empty(), rebuilt.text) {
-                (true, Ok(text)) => {
-                    std::fs::write(&file, text)
-                        .map_err(|error| Error::io("write", &file, error))?;
-                    Settings::Updated
-                }
-                (true, Err(error)) => Settings::Unbuilt {
-                    reason: format!("{error:#}"),
-                },
-                (false, _) => Settings::Kept {
-                    dropped: rebuilt
-                        .dropped
-                        .into_iter()
-                        .map(|key| Dropped {
-                            line: line_of(&source, &key),
-                            key,
-                        })
-                        .collect(),
-                },
+        Ok(source) => match config::patch(&source, &name)? {
+            config::Patched::Current => Settings::Current,
+            config::Patched::Updated(text) => {
+                std::fs::write(&file, text).map_err(|error| Error::io("write", &file, error))?;
+                Settings::Updated
             }
-        }
+            config::Patched::Unsafe(reason) => Settings::Unbuilt { reason },
+            config::Patched::Dropped(keys) => Settings::Kept {
+                dropped: keys
+                    .into_iter()
+                    .map(|key| Dropped {
+                        line: line_of(&source, &key),
+                        key,
+                    })
+                    .collect(),
+            },
+        },
     };
     Ok(Synced { added, settings })
 }

@@ -47,7 +47,7 @@ pub fn lacking_now() -> Result<Option<Lacking>, Error> {
 }
 
 /// `source` with each `-- key = value` line set.
-fn uncommented(source: &str) -> String {
+pub(super) fn uncommented(source: &str) -> String {
     source
         .lines()
         .map(|line| {

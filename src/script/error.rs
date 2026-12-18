@@ -273,11 +273,6 @@ pub enum ErrorKind {
     )]
     ConfigVersion { name: String, version: String },
 
-    /// A rebuilt file that would not load as the user's did; nothing is
-    /// written.
-    #[error("{name}: rebuilt from the template, it would not load the same")]
-    ConfigRebuild { name: String },
-
     /// A file from a newer synth, which this one does not read or rewrite.
     #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },

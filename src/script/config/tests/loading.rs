@@ -1,0 +1,50 @@
+use super::*;
+
+#[test]
+fn an_editor_is_split_on_whitespace() {
+    assert!(resolve(None).unwrap().editor.is_empty());
+    let config = user("return { editor = ' code  --wait ' }").unwrap();
+    assert_eq!(config.editor, ["code", "--wait"]);
+}
+
+#[test]
+fn the_template_loads_as_the_defaults() {
+    let template = template().unwrap();
+    assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
+    assert!(!outdated_in(&template, "test").unwrap());
+}
+
+#[test]
+fn a_file_changes_only_what_it_sets() {
+    let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
+    let defaults = resolve(None).unwrap();
+
+    assert_eq!(config.queue, 512);
+    assert_eq!(config.tui.meter_floor_db, -90.0);
+    // the rest of `tui` is merged, not replaced
+    assert_eq!(config.tui.poll, defaults.tui.poll);
+    assert_eq!(config.tui.meter_hold, defaults.tui.meter_hold);
+    assert_eq!(config.buffer, defaults.buffer);
+}
+
+#[test]
+fn a_nested_budget_changes_only_what_it_sets() {
+    let config = user("return { tui = { meter_latency = { render = { warn = 6 } } } }").unwrap();
+    let defaults = resolve(None).unwrap();
+    assert_eq!(config.tui.render_budget.warn, 6.0);
+    assert_eq!(
+        config.tui.render_budget.danger,
+        defaults.tui.render_budget.danger
+    );
+    assert_eq!(config.tui.latency_window, defaults.tui.latency_window);
+}
+
+#[test]
+fn loading_an_old_file_with_an_unknown_option_still_fails() {
+    let error = inner(user("return { version = '0.0.1', buffer_frames = 64 }").unwrap_err());
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "buffer_frames"),
+        "{:?}",
+        error.kind()
+    );
+}

@@ -765,7 +765,7 @@ fn check_counts_an_outdated_settings_among_its_warnings() {
 fn sync_warns_of_settings_it_cannot_rebuild() {
     let temp = scratch("sync-unbuilt");
     let home = temp.path();
-    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    let source = "local t = { version = '0.0.1' }\nreturn t\n";
     synth(home, source, &["version"]);
     let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");

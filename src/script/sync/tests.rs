@@ -87,11 +87,25 @@ fn a_key_is_found_by_its_whole_path() {
 }
 
 #[test]
-fn settings_that_cannot_be_rebuilt_are_kept_and_stock_files_still_added() {
-    let dir = made("unbuildable");
-    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+fn a_function_value_survives_sync() {
+    let dir = made("function");
     let file = dir.join(SETTINGS);
     let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    std::fs::write(&file, source).unwrap();
+    assert_eq!(sync(&dir).unwrap().settings, Settings::Updated);
+    let patched = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        patched.starts_with("local f = function(n) return 3 * n end\n"),
+        "{patched}"
+    );
+}
+
+#[test]
+fn settings_that_cannot_be_patched_are_kept_and_stock_files_still_added() {
+    let dir = made("unpatchable");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let file = dir.join(SETTINGS);
+    let source = "local t = { version = '0.0.1' }\nreturn t\n";
     std::fs::write(&file, source).unwrap();
     let synced = sync(&dir).unwrap();
     assert!(

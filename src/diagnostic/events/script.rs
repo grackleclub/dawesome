@@ -705,20 +705,6 @@ pub(super) fn config_version(w: &Where, name: &str, version: &str) {
     );
 }
 
-pub(super) fn config_rebuild(w: &Where, name: &str) {
-    error!(
-        target: TARGET,
-        kind = "config_rebuild",
-        name = name,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
 pub(super) fn config_newer(w: &Where, version: &str, running: &str) {
     error!(
         target: TARGET,

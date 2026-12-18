@@ -61,15 +61,7 @@ fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
 }
 
 #[test]
-fn a_file_from_a_newer_synth_is_not_rebuilt() {
-    assert!(matches!(
-        rebuild(NEWER, "test").as_ref().map_err(Error::kind),
-        Err(ErrorKind::ConfigNewer { .. })
-    ));
-}
-
-#[test]
-fn an_old_option_is_unknown_on_load_and_dropped_on_rebuild() {
+fn an_old_option_is_unknown_on_load_and_dropped_on_sync() {
     let old = "return { version = '0.25.0', log = { trim_size_kb = 512 } }";
     let error = inner(user(old).unwrap_err());
     assert!(
@@ -77,7 +69,9 @@ fn an_old_option_is_unknown_on_load_and_dropped_on_rebuild() {
         "{:?}",
         error.kind()
     );
-    assert_eq!(rebuild(old, "test").unwrap().dropped, ["log.trim_size_kb"]);
+    assert!(
+        matches!(patch(old, "test").unwrap(), Patched::Dropped(keys) if keys == ["log.trim_size_kb"])
+    );
 }
 
 #[test]
