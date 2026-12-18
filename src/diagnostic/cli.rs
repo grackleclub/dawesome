@@ -11,7 +11,7 @@ pub enum Cli {
     Outdated,
     #[error("not a terminal, so settings.lua is left as it is")]
     SettingsKept,
-    #[error("not a terminal, so {path} is kept")]
+    #[error("not a terminal, so changed stock files are kept")]
     FileKept { path: String },
     #[error("not a terminal, so nothing is removed")]
     FoldersKept,

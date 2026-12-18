@@ -222,21 +222,25 @@ pub(super) fn restore(
     dir: PathBuf,
     location: String,
     name: &str,
-    mut replace: impl FnMut(&str) -> bool,
+    replace: impl FnOnce(&[&str]) -> bool,
 ) -> anyhow::Result<report::Custom> {
     use script::home::{self, Restored};
 
     let paths: Vec<&'static str> = match name {
-        "" => home::STOCK
-            .iter()
-            .map(|(path, _)| *path)
-            .filter(|path| dir.join(path).symlink_metadata().is_err())
-            .collect(),
+        "" => home::STOCK.iter().map(|(path, _)| *path).collect(),
         name => vec![home::stock_path(name).with_context(|| format!("no stock file {name}"))?],
     };
+    let mut differ = Vec::new();
+    for &path in &paths {
+        if home::differs(&dir, path)? {
+            differ.push(path);
+        }
+    }
+    differ.sort_unstable();
+    let replace = differ.is_empty() || replace(&differ);
     let mut files = Vec::new();
     for path in paths {
-        let change = match home::restore(&dir, path, || replace(path))? {
+        let change = match home::restore(&dir, path, || replace)? {
             Some(Restored::Written) => report::FileChange::added(path.to_string()),
             Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
             Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
@@ -253,17 +257,21 @@ pub(super) fn restore(
     })
 }
 
-/// Whether to replace the stock file at `path`: yes with `yes`, no off a
-/// terminal, else as the user answers.
-pub(super) fn ask_replace(yes: bool, path: &str) -> bool {
+/// Whether to replace the stock files at `paths`, which differ from stock:
+/// yes with `yes`, no off a terminal, else as the user answers, once.
+pub(super) fn ask_replace(yes: bool, paths: &[&str]) -> bool {
     if yes {
         return true;
     }
     if !std::io::stdin().is_terminal() {
-        synth::edit::file_kept(path);
+        synth::edit::files_kept(paths);
         return false;
     }
-    view::prompt::ask(&view::prompt::restore(path), false).unwrap_or(false)
+    let question = match paths {
+        [path] => view::prompt::restore(path),
+        paths => view::prompt::restore_all(paths),
+    };
+    view::prompt::ask(&question, false).unwrap_or(false)
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for

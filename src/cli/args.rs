@@ -99,8 +99,8 @@ pub(super) enum Commands {
         /// create $SYNTH_HOME if missing, refresh .meta.lua, open nothing
         #[arg(long, conflicts_with = "name")]
         sync: bool,
-        /// write back stock NAME, like wave/triangle, open nothing
-        /// (default: every missing stock file)
+        /// put stock NAME back, like wave/triangle, asking if it differs
+        /// (default: every stock file; never your own)
         #[arg(
             long,
             value_name = "NAME",
@@ -109,8 +109,7 @@ pub(super) enum Commands {
             conflicts_with_all = ["name", "path", "sync"]
         )]
         restore: Option<String>,
-        /// add newer options to an out-of-date settings.lua, or replace a
-        /// --restore file, without asking
+        /// replace --restore files without asking
         #[arg(long)]
         yes: bool,
     },

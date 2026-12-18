@@ -56,7 +56,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             let dir = script::custom_folder()?.context(NO_HOME)?;
             let location = synth::install::tilde(&dir);
             let restored =
-                edit::restore(dir, location, &name, |path| edit::ask_replace(yes, path))?;
+                edit::restore(dir, location, &name, |paths| edit::ask_replace(yes, paths))?;
             format::print(&restored, format)?;
         }
         Commands::Edit {

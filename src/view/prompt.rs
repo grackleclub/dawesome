@@ -17,6 +17,13 @@ pub fn restore(path: &str) -> String {
     format!("{path} differs from stock; replace it? [y/N]")
 }
 
+/// What `synth edit --restore` asks before replacing every stock file in
+/// `paths` the user changed.
+pub fn restore_all(paths: &[&str]) -> String {
+    let list: String = paths.iter().map(|path| format!("  {path}\n")).collect();
+    format!("{list}These differ from stock; replace them? [y/N]")
+}
+
 /// What `synth edit` asks when the home folder's `.luarc.json` does not
 /// load synth's definitions.
 pub const LUARC: &str = ".luarc.json doesn't load synth's definitions. Add them? [y/N]";

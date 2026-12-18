@@ -172,6 +172,61 @@ fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
     assert!(!dir.join("wave").exists(), "only the file named");
 }
 
+#[test]
+fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("synth");
+    synth::script::home::ready(&dir).unwrap();
+    std::fs::write(dir.join("wave/triangle.lua"), "-- mine").unwrap();
+    std::fs::write(dir.join("wave/sine.lua"), "-- mine").unwrap();
+    std::fs::remove_file(dir.join("wave/square.lua")).unwrap();
+    std::fs::write(dir.join("scene/mine.lua"), "-- mine").unwrap();
+
+    for replace in [false, true] {
+        let mut asked: Vec<Vec<String>> = Vec::new();
+        let files = super::edit::restore(dir.clone(), String::new(), "", |paths| {
+            asked.push(paths.iter().map(|path| path.to_string()).collect());
+            replace
+        })
+        .unwrap()
+        .files;
+        assert_eq!(asked, [["wave/sine.lua", "wave/triangle.lua"]]);
+        let changed = match replace {
+            true => FileAction::Updated,
+            false => FileAction::Kept,
+        };
+        let mut want = vec![
+            change("wave/sine.lua", changed),
+            change("wave/triangle.lua", changed),
+        ];
+        if !replace {
+            want.push(change("wave/square.lua", FileAction::Added));
+        }
+        let mut files = files;
+        files.sort_by(|a, b| a.path.cmp(&b.path));
+        want.sort_by(|a, b| a.path.cmp(&b.path));
+        assert_eq!(files, want);
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.join("scene/mine.lua")).unwrap(),
+        "-- mine"
+    );
+}
+
+#[test]
+fn restore_asks_nothing_when_nothing_differs() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("synth");
+    synth::script::home::ready(&dir).unwrap();
+    let mut asked = 0;
+    super::edit::restore(dir.clone(), String::new(), "", |_| {
+        asked += 1;
+        true
+    })
+    .unwrap();
+    assert_eq!(asked, 0);
+}
+
 /// Our own -h and -V, so their help is lowercase as every other flag's is.
 #[test]
 fn help_and_version_are_our_own_lowercase_flags() {

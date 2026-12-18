@@ -322,6 +322,16 @@ pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
     .into())
 }
 
+/// Whether the stock file `path` is in `home` and differs from stock.
+pub fn differs(home: &Path, path: &str) -> Result<bool, Error> {
+    let file = home.join(path);
+    match fs::read(&file) {
+        Ok(bytes) => Ok(bytes != stock(path).unwrap_or_default().as_bytes()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(Error::io("read", &file, error)),
+    }
+}
+
 /// The stock files `home` lacks: deleted, or new since the folder was
 /// made. Nothing when there is no folder.
 pub fn missing(home: &Path) -> Vec<&'static str> {

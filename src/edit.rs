@@ -16,13 +16,23 @@ pub fn settings_kept() {
     report(&[Diagnostic::from(Cli::SettingsKept).with_help("synth edit settings --yes")]);
 }
 
-/// No terminal to ask, so the stock file at `path` is not restored.
-pub fn file_kept(path: &str) {
-    let restore = format!("{} --yes", crate::script::restore(path));
-    report(&[Diagnostic::from(Cli::FileKept {
-        path: path.to_string(),
-    })
-    .with_help(restore)]);
+/// No terminal to ask, so the stock files at `paths` are not restored.
+pub fn files_kept(paths: &[&str]) {
+    let all = match paths {
+        [path] => format!("{} --yes", crate::script::restore(path)),
+        _ => "synth edit --restore --yes".to_string(),
+    };
+    let kept: Vec<Diagnostic> = paths
+        .iter()
+        .map(|path| {
+            Diagnostic::from(Cli::FileKept {
+                path: path.to_string(),
+            })
+            .with_item(*path)
+            .with_help(all.clone())
+        })
+        .collect();
+    report(&kept);
 }
 
 pub fn luarc_unreadable(path: &Path, error: &str) {
