@@ -12,7 +12,9 @@ fn load_error(name: &str, files: &[(&str, &str)], scene: &str) -> script::Error 
     }
     let path = dir.join("scene.lua");
     std::fs::write(&path, scene).unwrap();
-    script::load(&path, 48000, None, 8).err().expect("fails")
+    script::load(&path, 48000, None, &crate::script::config_defaults())
+        .err()
+        .expect("fails")
 }
 
 #[test]
@@ -174,7 +176,7 @@ fn events_the_sink_draws_are_named_drawn() {
     )
     .unwrap();
     let logged = names(|| {
-        script::load(&path, 48000, None, 8).expect("loads");
+        script::load(&path, 48000, None, &crate::script::config_defaults()).expect("loads");
     });
     assert!(logged.contains(&DRAWN), "{logged:?}");
     assert_eq!(

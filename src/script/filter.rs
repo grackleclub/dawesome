@@ -5,8 +5,8 @@
 use std::f32::consts::SQRT_2;
 
 use crate::spec::{
-    CutoffMod, Diagnostic, DiagnosticKind, Filter, FilterReport, Kind, MAX_CUTOFF, MIN_CUTOFF,
-    MIN_DAMPING,
+    BakeConfig, CutoffMod, Diagnostic, DiagnosticKind, Filter, FilterReport, Kind, MAX_CUTOFF,
+    MIN_CUTOFF, MIN_DAMPING,
 };
 
 use super::bake::{expect_only, lfo_clamped, spec_entry, spec_error, spec_table, FrequencyLfoSpec};
@@ -28,11 +28,16 @@ pub(super) struct FilterSpec {
 
 impl FilterSpec {
     /// The filter as the audio side runs it, and what `check` shows about it.
-    pub(super) fn bake(self, sample_rate: u32) -> Result<(Filter, FilterReport), Error> {
+    pub(super) fn bake(
+        self,
+        sample_rate: u32,
+        bake: &BakeConfig,
+    ) -> Result<(Filter, FilterReport), Error> {
         let mut report = self.report(sample_rate);
         let mut filter = self.filter;
+        filter.glide = bake.cutoff_glide;
         if let Some(spec) = &self.cutoff_mod {
-            let (lfo, unit, count) = spec.bake()?;
+            let (lfo, unit, count) = spec.bake(bake.table_size)?;
             report.diagnostics.extend(lfo_clamped(count));
             filter.cutoff_mod = Some(CutoffMod { lfo, unit });
         }
@@ -138,6 +143,8 @@ impl mlua::FromLua for FilterSpec {
                 damping,
                 root,
                 cutoff_mod: None,
+                // both set by bake
+                glide: std::time::Duration::ZERO,
             },
             // no wrapping: FrequencyLfoSpec names its own bad field
             cutoff_mod: table.get(field::CUTOFF_MOD)?,

@@ -15,6 +15,7 @@ fn filter_shapes_player_output() {
         damping: core::f32::consts::SQRT_2,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     };
     let (dry, wet) = (level(None), level(Some(highpass)));
     assert!(wet < dry, "filtered {wet} is not below unfiltered {dry}");
@@ -37,6 +38,7 @@ fn swept_filter(cycle: Vec<f32>, depth: f32, unit: Unit) -> (rtrb::Producer<Even
             },
             unit,
         }),
+        glide: std::time::Duration::from_millis(5),
     };
     let player =
         Player::new(live(vec![flat_instrument()], rx), freqs(), 48000.0).with_filter(Some(lowpass));

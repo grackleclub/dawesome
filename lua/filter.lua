@@ -30,14 +30,15 @@ local filter = {}
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("synth.site")
 
-local defaults = {
-	lowpass = { resonance = 0 },
-	highpass = { resonance = 0 },
-	bandpass = { resonance = 0 },
-	notch = { resonance = 0 },
-	bell = { resonance = 0, gain = 0 },
-	low_shelf = { gain = 0 },
-	high_shelf = { gain = 0 },
+-- the fields each kind takes a default for, from settings.lua
+local fields = {
+	lowpass = { "resonance" },
+	highpass = { "resonance" },
+	bandpass = { "resonance" },
+	notch = { "resonance" },
+	bell = { "resonance", "gain" },
+	low_shelf = { "gain" },
+	high_shelf = { "gain" },
 }
 
 local construct = require("synth.construct")
@@ -45,16 +46,17 @@ local construct = require("synth.construct")
 local function constructor(kind)
 	-- `_kind` is the filter type Rust reads; the stamp marks what built the
 	-- table, as every constructor's does
-	local fill = { _kind = kind }
-	for key, value in pairs(defaults[kind]) do
-		fill[key] = value
-	end
 	return function(opts)
+		local defaults = require("synth.defaults").filter
+		local fill = { _kind = kind }
+		for _, key in ipairs(fields[kind]) do
+			fill[key] = defaults[key]
+		end
 		return construct("filter", site(), opts, fill)
 	end
 end
 
-for kind in pairs(defaults) do
+for kind in pairs(fields) do
 	filter[kind] = constructor(kind)
 end
 

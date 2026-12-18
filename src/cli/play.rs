@@ -18,12 +18,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let sample_rate = output.sample_rate;
 
     let started = std::time::Instant::now();
-    let scene = script::load(
-        path,
-        sample_rate,
-        config.custom.as_deref(),
-        config.instruments_warn,
-    )?;
+    let scene = script::load(path, sample_rate, config.custom.as_deref(), config)?;
     script::log::loaded(path, started.elapsed());
     synth::diagnostic::report(&synth::diagnostic::scene(&scene));
     if scene.timeline.events.is_empty() {

@@ -14,6 +14,7 @@ fn player() -> Player {
         1.0,
         flat(),
         1,
+        std::time::Duration::from_millis(5),
     )
     .unwrap();
     let mut hz = [0.0; 128];

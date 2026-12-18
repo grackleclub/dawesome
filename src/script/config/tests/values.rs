@@ -11,7 +11,7 @@ fn a_missing_file_reads_as_none() {
 #[test]
 fn a_config_runs_in_the_sandbox() {
     let config = resolve(Some((
-        "return { queue = rawget(_G, 'os') and 32 or 64 }",
+        "return { input = { queue = rawget(_G, 'os') and 32 or 64 } }",
         "test",
     )))
     .unwrap();
@@ -24,6 +24,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.buffer.size, None);
     assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.queue, 256);
+    assert_eq!(config.instruments_warn, 1024);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
@@ -56,6 +57,46 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.output_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.total_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.fps, budget(30.0, 24.0));
+    let defaults = config.defaults;
+    assert_eq!(defaults.bpm, 120.0);
+    assert_eq!(defaults.voice_count, 32);
+    assert_eq!(defaults.note_duration, 0.5);
+    assert_eq!(defaults.note_velocity, 127);
+    assert_eq!(defaults.sequence_division, 1.0);
+    assert_eq!(defaults.sequence_loop, 1);
+    assert_eq!(defaults.lfo_rate, 1.0);
+    assert_eq!(defaults.position_mod_depth, 0.25);
+    assert_eq!(defaults.filter_resonance, 0.0);
+    assert_eq!(defaults.filter_gain, 0.0);
+    assert_eq!(config.bake.table_size, 2048);
+    assert_eq!(config.bake.curve_points, 1024);
+    assert_eq!(config.bake.steal_glide, Duration::from_millis(5));
+    assert_eq!(config.bake.cutoff_glide, Duration::from_millis(5));
+    let keyboard = defaults.keyboard;
+    assert_eq!(keyboard.velocity, 127);
+    assert_eq!(keyboard.gate, 200.0);
+    assert_eq!(keyboard.autorepeat_threshold, 60.0);
+    assert_eq!(keyboard.doubletap_threshold, 400.0);
+    assert_eq!(
+        (keyboard.octave, keyboard.octave_low, keyboard.octave_high),
+        (-1, 2, 3)
+    );
+}
+
+#[test]
+fn a_constructor_default_overrides_alone() {
+    let source =
+        "return { scene = { bpm_default = 90 }, osc = { position_mod = { depth_default = 0.5 } } }";
+    let config = resolve(Some((source, "test"))).unwrap();
+    let built_in = resolve(None).unwrap().defaults;
+    assert_eq!(
+        config.defaults,
+        DefaultsConfig {
+            bpm: 90.0,
+            position_mod_depth: 0.5,
+            ..built_in
+        }
+    );
 }
 
 #[test]

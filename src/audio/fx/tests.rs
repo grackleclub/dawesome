@@ -13,6 +13,7 @@ fn lowpass(cutoff: f32, damping: f32) -> Filter {
         damping,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     }
 }
 
@@ -23,6 +24,7 @@ fn at(kind: Kind) -> Filter {
         damping: SQRT_2,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     }
 }
 

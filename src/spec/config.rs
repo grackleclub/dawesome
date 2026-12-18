@@ -8,7 +8,8 @@ use std::time::Duration;
 #[non_exhaustive]
 pub struct Config {
     pub buffer: BufferConfig,
-    /// Events the input side can queue before the audio thread reads them.
+    /// Events each input's ring holds before the audio thread reads them:
+    /// `input.queue`.
     pub queue: usize,
     /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
@@ -20,12 +21,64 @@ pub struct Config {
     /// Time between looks at SYNTH_HOME's folders while `edit` or `tui`
     /// runs, to keep the editor's index of files current.
     pub index_poll: Duration,
-    /// A scene playing more instruments than this gets a warning.
+    /// A scene playing more instruments than this gets a warning:
+    /// `instrument.count_warn`.
     pub instruments_warn: usize,
     pub input: InputConfig,
     pub watchdog: WatchdogConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
+    pub defaults: DefaultsConfig,
+    pub bake: BakeConfig,
+}
+
+/// What loading bakes into a scene for the audio thread, which takes it at
+/// construction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct BakeConfig {
+    /// points per waveform cycle: `wave.table_size`
+    pub table_size: usize,
+    /// points per envelope curve and osc slope, plus one: `slope.points`
+    pub curve_points: usize,
+    /// a stolen voice's velocity ease: `instrument.steal_glide`
+    pub steal_glide: Duration,
+    /// the filter cutoff's glide to a new value: `filter.cutoff_glide`
+    pub cutoff_glide: Duration,
+}
+
+/// What a scene's constructors fill in for a field it leaves out: each
+/// `*_default` in `settings.lua`, as `scene.bpm_default`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct DefaultsConfig {
+    pub bpm: f64,
+    pub voice_count: u32,
+    pub note_duration: f64,
+    pub note_velocity: u8,
+    pub sequence_division: f64,
+    pub sequence_loop: u32,
+    pub lfo_rate: f64,
+    pub position_mod_depth: f64,
+    pub filter_resonance: f64,
+    pub filter_gain: f64,
+    pub keyboard: KeyboardDefaults,
+}
+
+/// A keyboard's own defaults: `input.keyboard.*_default` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct KeyboardDefaults {
+    pub velocity: u8,
+    /// ms
+    pub gate: f64,
+    /// ms
+    pub autorepeat_threshold: f64,
+    /// ms
+    pub doubletap_threshold: f64,
+    pub octave: i32,
+    pub octave_low: u32,
+    pub octave_high: u32,
 }
 
 /// Inputs: `input.*` in `settings.lua`.

@@ -21,12 +21,7 @@ pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow:
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
     let started = std::time::Instant::now();
-    let scene = script::load(
-        path,
-        rate,
-        config.custom.as_deref(),
-        config.instruments_warn,
-    )?;
+    let scene = script::load(path, rate, config.custom.as_deref(), &config)?;
     script::log::loaded(path, started.elapsed());
     let least = match verbose {
         true => Severity::Debug,

@@ -1,4 +1,4 @@
--- expect: - ErrorKind::KeyConflict { what: "quit", key: 'q', note: 74 }
+-- expect: - ErrorKind::KeyConflict { what: "layout.quit", key: 'q', note: 74 }
 -- q plays a note on qwerty
 return synth.scene({
 	input = { synth.input.keyboard({ quit = { "q" } }) },

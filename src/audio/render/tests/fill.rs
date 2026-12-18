@@ -187,6 +187,7 @@ fn the_filter_recovers_after_a_non_finite_sample() {
         damping: core::f32::consts::SQRT_2,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     };
     let instruments = vec![broken, flat_instrument()];
     let mut player = Player::new(live(instruments, rx), freqs(), 4.0).with_filter(Some(lowpass));
