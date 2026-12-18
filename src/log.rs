@@ -55,13 +55,12 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     };
     match why {
         read::Unread::NotFound | read::Unread::NoOutput => {
-            warn!(name: CLI, target: "log", source, program, reason, "left out");
+            warn!(target: "log", source, program, reason, "left out");
         }
         read::Unread::NotStarted(error) => {
-            warn!(name: CLI, target: "log", source, program, reason, error, "left out");
+            warn!(target: "log", source, program, reason, error, "left out");
         }
         read::Unread::Failed { status, error } => warn!(
-            name: CLI,
             target: "log",
             source,
             program,
@@ -73,9 +72,14 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     }
 }
 
-/// The log file did not open, so this command records nothing.
+/// The log file did not open, so this command records nothing: drawn,
+/// since it cannot be logged.
 pub fn unlogged(error: &str) {
-    warn!(name: CLI, target: "log", error, "nothing is logged");
+    crate::view::diagnostics::emit(&[crate::diagnostic::Diagnostic::from(
+        crate::diagnostic::Cli::Unlogged {
+            error: error.to_string(),
+        },
+    )]);
 }
 
 /// The JSON layer the file gets, writing to `writer`.

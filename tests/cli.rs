@@ -528,3 +528,57 @@ fn the_editor_starts_in_synth_home() {
     assert!(!edit(&["edit", "instrument/none"]).status.success());
     assert!(!out.exists(), "editor ran");
 }
+
+/// Each line of the log `home`'s run recorded.
+fn log_entries(home: &Path) -> Vec<Entry> {
+    let log = std::fs::read_to_string(home.join("state/synth/log.jsonl")).unwrap_or_default();
+    log.lines().filter_map(synth::log::read::synth).collect()
+}
+
+/// A diagnostic's kind, as the log records it.
+fn diagnostic_kinds(home: &Path) -> Vec<String> {
+    log_entries(home)
+        .into_iter()
+        .filter(|entry| entry.target.as_deref() == Some(synth::diagnostic::events::TARGET))
+        .filter_map(|entry| Some(entry.fields.get("kind")?.as_str()?.to_string()))
+        .collect()
+}
+
+/// A command's failure lands in the log as a diagnostic, and on stderr.
+#[test]
+fn a_failed_command_is_logged() {
+    let temp = scratch("failed");
+    let home = temp.path();
+    let (ok, _, err) = synth(home, "return {}", &["edit", "instrument/none"]);
+    assert!(!ok);
+    assert!(!err.is_empty());
+    assert_eq!(diagnostic_kinds(home).len(), 1, "{err}");
+}
+
+/// `check` logs each scene warning as a diagnostic as well as drawing it.
+#[test]
+fn check_logs_its_warnings() {
+    let temp = scratch("check-logged");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
+    let (ok, _, err) = synth(home, &current, &["check", scene.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(!err.is_empty());
+    assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
+}
+
+/// `play` logs a scene's warnings before it plays. It needs an output
+/// device, and plays through it.
+#[test]
+#[ignore = "plays audio on the default output"]
+fn play_reports_scene_warnings_before_playing() {
+    let temp = scratch("play-warned");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
+    synth(home, &current, &["play", scene.to_str().unwrap()]);
+    assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
+}

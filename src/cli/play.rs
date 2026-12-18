@@ -25,6 +25,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
         config.instruments_warn,
     )?;
     script::log::loaded(path, started.elapsed());
+    synth::diagnostic::report(&synth::diagnostic::scene(&scene));
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \

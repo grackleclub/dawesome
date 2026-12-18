@@ -41,9 +41,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         Commands::Check { path, rate } => {
             let checked = check::check(&path, rate, args.verbose)?;
             format::print(&checked.report, format)?;
-            if !checked.warnings.is_empty() {
-                format::note(checked.warnings.trim_end_matches('\n'));
-            }
+            synth::diagnostic::report(&checked.diagnostics);
             if !checked.clean {
                 return Ok(ExitCode::FAILURE);
             }

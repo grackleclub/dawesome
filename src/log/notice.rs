@@ -2,18 +2,20 @@
 
 use std::time::Duration;
 
-use tracing::{info, warn};
+use tracing::info;
 
-use super::CLI;
+use crate::diagnostic::{report, Cli, Diagnostic};
 
 /// Something about the environment that will sound or play wrong.
 pub fn doctor_warning(warning: &str) {
-    warn!(name: CLI, target: "doctor", "{warning}");
+    report(&[Diagnostic::from(Cli::DoctorWarning {
+        warning: warning.to_string(),
+    })]);
 }
 
 /// settings.lua is older than this version.
 pub fn check_outdated() {
-    warn!(name: CLI, target: "check", "{}", crate::view::report::OUTDATED);
+    report(&[Diagnostic::from(Cli::Outdated).with_help("synth edit settings")]);
 }
 
 /// `events` notes start playing, for `length`.
