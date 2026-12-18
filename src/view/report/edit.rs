@@ -127,6 +127,40 @@ impl Pretty for Custom {
     }
 }
 
+/// `synth edit --sync --dry-run`: what sync would change in the home
+/// folder at `path`, which it leaves as it is.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct SyncPlan {
+    pub path: PathBuf,
+    /// `path` as the user would type it
+    pub location: String,
+    /// each file it would add or write again, by its path in the folder
+    pub files: Vec<FileChange>,
+    /// the options settings.lua would gain, by path
+    pub options: Vec<String>,
+}
+
+impl Pretty for SyncPlan {
+    fn pretty(&self, _color: bool) -> String {
+        let mut out = format!("{} (dry run: nothing written)\n", self.location);
+        if self.files.is_empty() {
+            out += "  up to date\n";
+        }
+        for file in &self.files {
+            let verb = match file.action {
+                FileAction::Added => "add",
+                FileAction::Updated => "rewrite",
+                FileAction::Kept => "keep",
+            };
+            out += &file_line(verb, &file.path);
+        }
+        for option in &self.options {
+            out += &format!("  {:<7}    + {option}\n", "");
+        }
+        out
+    }
+}
+
 /// `synth edit --path`: the home folder, or the file named.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditPath {

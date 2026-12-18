@@ -22,6 +22,12 @@ fn edit_syncs_only_the_folder() {
     // only --restore asks, so only it takes --yes
     assert!(parse(&["settings", "--yes"]).is_err());
     assert!(parse(&["--restore", "--yes"]).is_ok());
+    // a dry run is only of --sync
+    assert!(parse(&["--sync", "-n"]).is_ok());
+    assert!(parse(&["--sync", "--dry-run"]).is_ok());
+    assert!(parse(&["-n"]).is_err());
+    assert!(parse(&["settings", "-n"]).is_err());
+    assert!(Args::try_parse_from(["synth", "update", "-n"]).is_ok());
     for gone in ["config", "custom"] {
         assert!(Args::try_parse_from(["synth", gone]).is_err());
     }

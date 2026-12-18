@@ -92,13 +92,8 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 /// an existing one gets nothing but a current `.meta.lua`. Returns the
 /// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    let new = match fs::read_dir(home) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
-        Err(error) => return Err(Error::io("read", home, error)),
-    };
     let mut wrote = Vec::new();
-    if new {
+    if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
@@ -111,6 +106,15 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
     }
     refresh(home)?;
     Ok(wrote)
+}
+
+/// Whether `home` is missing or empty, so [`ready`] fills it.
+pub fn fresh(home: &Path) -> Result<bool, Error> {
+    match fs::read_dir(home) {
+        Ok(mut entries) => Ok(entries.next().is_none()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(Error::io("read", home, error)),
+    }
 }
 
 /// The files in `folder` a scene reaches through `synth.wave` and the like,

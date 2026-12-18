@@ -63,12 +63,13 @@ fn ask_luarc() -> anyhow::Result<bool> {
 /// the folder and opens one of them in the user's editor. The folder gets
 /// the stock files when synth creates it, settings.lua, and a `.luarc.json`
 /// that loads `.meta.lua`; `settings` is reported once saved. With `sync`,
-/// the folder is brought up to date and nothing opens; false when it left
-/// a problem for the user.
+/// the folder is brought up to date and nothing opens, or with `dry_run`
+/// only said what would change; false when it left a problem for the user.
 pub(super) fn edit(
     name: Option<&Path>,
     print_path: bool,
     sync: bool,
+    dry_run: bool,
     format: Format,
 ) -> anyhow::Result<bool> {
     let dir = script::custom_folder()?
@@ -95,25 +96,52 @@ pub(super) fn edit(
     let mut problems = Vec::new();
     let mut files: Vec<_>;
     if sync {
-        let synced = script::sync::sync(&dir)?;
+        let synced = script::sync::sync(&dir, dry_run)?;
         files = synced
             .added
             .into_iter()
             .map(report::FileChange::added)
             .collect();
+        let mut options = Vec::new();
+        let not_rewritten = |reason: &str, help: &str| {
+            Diagnostic::from(Cli::SettingsNotRewritten {
+                reason: reason.to_string(),
+            })
+            .with_help(help)
+        };
         match synced.settings {
             Synced::Added => files.push(report::FileChange::added(script::SETTINGS.to_string())),
-            Synced::Updated => {
+            Synced::Rewrote { added } => {
                 files.push(report::FileChange::updated(script::SETTINGS.to_string()));
+                if !dry_run {
+                    problems.push(Diagnostic::from(Cli::SettingsRewritten {
+                        added: added.len(),
+                    }));
+                }
+                options = added;
             }
             Synced::Kept { dropped } => {
                 problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
             }
-            Synced::Unbuilt { reason } => problems.push(
-                Diagnostic::from(Cli::SettingsUnbuilt { reason })
-                    .with_help("synth edit settings (add the newer options by hand)"),
-            ),
+            Synced::Refused { reason } => problems.push(not_rewritten(
+                &reason,
+                "synth edit settings (add the newer options by hand)",
+            )),
+            Synced::ReadOnly => problems.push(not_rewritten(
+                "it is read-only",
+                "make it writable, then synth edit --sync",
+            )),
             Synced::Current => {}
+        }
+        if dry_run {
+            let plan = report::SyncPlan {
+                location: install::tilde(&dir),
+                path: dir,
+                files,
+                options,
+            };
+            format::print(&plan, format)?;
+            return Ok(reported(&problems));
         }
     } else {
         files = script::home::ready(&dir)?
@@ -165,10 +193,15 @@ pub(super) fn edit(
         (Format::Pretty, None) => {}
         _ => format::print(&custom, format)?,
     }
-    synth::diagnostic::report(&problems);
-    Ok(!problems
+    Ok(reported(&problems))
+}
+
+/// Reports `problems`; whether none is an error.
+fn reported(problems: &[Diagnostic]) -> bool {
+    synth::diagnostic::report(problems);
+    !problems
         .iter()
-        .any(|d| d.severity == synth::spec::Severity::Error))
+        .any(|d| d.severity == synth::spec::Severity::Error)
 }
 
 /// `dropped`, a key in `settings` this version has no option for.

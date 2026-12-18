@@ -1,7 +1,7 @@
 //! One event per [`crate::diagnostic::Cli`] notice; a failed command is
 //! an error.
 
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use super::{Where, TARGET};
 
@@ -203,10 +203,10 @@ pub(super) fn setting_dropped(w: &Where, key: &str) {
     );
 }
 
-pub(super) fn settings_unbuilt(w: &Where, reason: &str) {
+pub(super) fn settings_not_rewritten(w: &Where, reason: &str) {
     warn!(
         target: TARGET,
-        kind = "settings_unbuilt",
+        kind = "settings_not_rewritten",
         reason,
         file = w.file,
         line = w.line,
@@ -307,6 +307,20 @@ pub(super) fn index_not_refreshed(w: &Where, error: &str) {
         target: TARGET,
         kind = "index_not_refreshed",
         error,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn settings_rewritten(w: &Where, added: usize) {
+    info!(
+        target: TARGET,
+        kind = "settings_rewritten",
+        added,
         file = w.file,
         line = w.line,
         col = w.col,

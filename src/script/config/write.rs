@@ -46,7 +46,7 @@ pub(super) fn nested(table: &mlua::Table) -> bool {
 }
 
 /// The table of options an option holds, if it holds them.
-fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
+pub(super) fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     Ok(match option.get::<mlua::Value>(2)? {
         mlua::Value::Table(inner) if nested(&inner) => Some(inner),
         _ => None,
@@ -170,11 +170,11 @@ pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<m
 }
 
 /// Whether `option` holds its default as Lua source.
-fn code(option: &mlua::Table) -> mlua::Result<bool> {
+pub(super) fn code(option: &mlua::Table) -> mlua::Result<bool> {
     Ok(option.get::<Option<bool>>("code")?.unwrap_or(false))
 }
 
-fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
+pub(super) fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
     lua.load(LITERAL).set_name("literal").into_function()
 }
 
@@ -191,9 +191,10 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     Ok(text.to_str()?.to_string())
 }
 
-/// `settings.lua` with every option commented out at its default, and
-/// `version` live, at the built-in release.
-pub(super) fn write(lua: &mlua::Lua) -> Result<String, Error> {
+/// `settings.lua` with each option in `set`, by path, live as its Lua
+/// source; every other one commented out at its default; and `version`
+/// live, at the built-in release.
+pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
@@ -202,7 +203,7 @@ pub(super) fn write(lua: &mlua::Lua) -> Result<String, Error> {
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
-    block(&mut out, &literal, &options(lua)?, 1)?;
+    block(&mut out, &literal, &options(lua)?, set, "")?;
     out.push_str("}\n");
     Ok(out)
 }
@@ -269,12 +270,15 @@ fn block(
     out: &mut String,
     literal: &mlua::Function,
     options: &mlua::Table,
-    depth: usize,
+    set: &BTreeMap<String, String>,
+    prefix: &str,
 ) -> Result<(), Error> {
+    let depth = prefix.matches('.').count() + 1;
     let indent = "\t".repeat(depth);
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
+        let path = format!("{prefix}{key}");
         let line = match inner(&option)? {
             Some(inner) => {
                 let comment = option
@@ -282,13 +286,14 @@ fn block(
                     .map(|comment| format!(" -- {comment}"))
                     .unwrap_or_default();
                 out.push_str(&format!("{indent}{key} = {{{comment}\n"));
-                block(out, literal, &inner, depth + 1)?;
+                block(out, literal, &inner, set, &format!("{path}."))?;
                 out.push_str(&format!("{indent}}},\n"));
                 continue;
             }
             None if depth == 1 && key == field::VERSION => {
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
+            None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
             None if code(&option)? => format!("-- {key} = {},", option.get::<String>(2)?),
             None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
         };

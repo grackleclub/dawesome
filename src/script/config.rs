@@ -124,7 +124,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 /// What `synth edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?)
+    write::write(&lua()?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -741,11 +741,13 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 
 mod lacking;
 mod luarc;
-mod patch;
+mod rewrite;
 #[cfg(test)]
 mod tests;
 mod write;
 
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
-pub(super) use patch::{key_line, patch, Patched};
+#[cfg(test)]
+use rewrite::verified;
+pub(super) use rewrite::{rewrite, Rewritten};

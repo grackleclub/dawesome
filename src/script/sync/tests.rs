@@ -8,11 +8,24 @@ fn made(test: &str) -> TempDir {
     dir
 }
 
+const OLD: &str = "return { version = '0.0.1', buffer = { size = 128 } }";
+
+/// `made`, with an out-of-date settings.lua.
+fn outdated(test: &str) -> TempDir {
+    let dir = made(test);
+    std::fs::write(dir.join(SETTINGS), OLD).unwrap();
+    dir
+}
+
+fn bak(dir: &Path) -> std::path::PathBuf {
+    dir.join(BACKUP)
+}
+
 #[test]
 fn a_missing_home_is_made_with_every_stock_file_and_settings() {
     let dir = TempDir::new("sync-new");
     let home = dir.join("home");
-    let synced = sync(&home).unwrap();
+    let synced = sync(&home, false).unwrap();
     assert!(synced.added.contains(&"wave/sine.lua".to_string()));
     assert_eq!(synced.settings, Settings::Added);
     assert!(home.join(SETTINGS).is_file());
@@ -23,7 +36,7 @@ fn a_missing_stock_file_is_added_and_a_changed_one_kept() {
     let dir = made("stock");
     std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
     std::fs::write(dir.join("wave/triangle.lua"), "return 1").unwrap();
-    let synced = sync(&dir).unwrap();
+    let synced = sync(&dir, false).unwrap();
     assert_eq!(synced.added, ["wave/sine.lua"]);
     assert!(dir.join("wave/sine.lua").is_file());
     assert_eq!(
@@ -33,29 +46,42 @@ fn a_missing_stock_file_is_added_and_a_changed_one_kept() {
 }
 
 #[test]
-fn a_current_home_is_left_alone() {
+fn a_current_settings_is_untouched() {
     let dir = made("current");
-    sync(&dir).unwrap();
-    let again = sync(&dir).unwrap();
+    sync(&dir, false).unwrap();
+    let file = dir.join(SETTINGS);
+    let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+    let again = sync(&dir, false).unwrap();
     assert_eq!(again.added, Vec::<String>::new());
     assert_eq!(again.settings, Settings::Current);
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
+        before
+    );
+    assert!(!bak(&dir).exists());
 }
 
 #[test]
-fn an_outdated_settings_gains_options_and_keeps_its_values() {
-    let dir = made("outdated");
-    let file = dir.join(SETTINGS);
-    std::fs::write(
-        &file,
-        "return { version = '0.0.1', buffer = { size = 128 } }",
-    )
-    .unwrap();
-    let synced = sync(&dir).unwrap();
-    assert_eq!(synced.settings, Settings::Updated);
-    let source = std::fs::read_to_string(&file).unwrap();
+fn an_outdated_settings_is_rewritten_with_its_values() {
+    let dir = outdated("outdated");
+    let synced = sync(&dir, false).unwrap();
+    assert!(
+        matches!(&synced.settings, Settings::Rewrote { added } if !added.is_empty()),
+        "{:?}",
+        synced.settings
+    );
+    let source = std::fs::read_to_string(dir.join(SETTINGS)).unwrap();
     assert_eq!(config::lacking(&source, "test").unwrap(), None);
     let settings = config::resolved(&source, "test").unwrap();
     assert_eq!(settings.buffer.size, Some(128));
+}
+
+#[test]
+fn the_replaced_file_is_kept_as_bak() {
+    let dir = outdated("bak");
+    std::fs::write(bak(&dir), "older").unwrap();
+    sync(&dir, false).unwrap();
+    assert_eq!(std::fs::read_to_string(bak(&dir)).unwrap(), OLD);
 }
 
 #[test]
@@ -64,7 +90,7 @@ fn a_key_with_no_option_keeps_settings_as_written() {
     let file = dir.join(SETTINGS);
     let source = "return {\n\tversion = '0.0.1',\n\tqueue = 512,\n}\n";
     std::fs::write(&file, source).unwrap();
-    let synced = sync(&dir).unwrap();
+    let synced = sync(&dir, false).unwrap();
     assert_eq!(
         synced.settings,
         Settings::Kept {
@@ -79,58 +105,102 @@ fn a_key_with_no_option_keeps_settings_as_written() {
 
 #[test]
 fn a_key_is_found_by_its_whole_path() {
-    let source =
-        "return {\n\ttui = {\n\t\tpoll = 8, -- fast\n\t},\n\tname = \"a--b\", poll = 2,\n}\n";
-    assert_eq!(config::key_line(source, "tui.poll"), Some(3));
-    assert_eq!(config::key_line(source, "poll"), Some(5));
-    assert_eq!(config::key_line(source, "tui.none"), None);
+    let source = "return {\n\ttui = {\n\t\tpoll = 8, -- fast\n\t},\n\tpoll = 2,\n}\n";
+    assert_eq!(key_line(source, "tui.poll"), Some(3));
+    assert_eq!(key_line(source, "tui.none"), None);
 }
 
 #[test]
-fn a_function_value_survives_sync() {
-    let dir = made("function");
-    let file = dir.join(SETTINGS);
-    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
-    std::fs::write(&file, source).unwrap();
-    assert_eq!(sync(&dir).unwrap().settings, Settings::Updated);
-    let patched = std::fs::read_to_string(&file).unwrap();
-    assert!(
-        patched.starts_with("local f = function(n) return 3 * n end\n"),
-        "{patched}"
-    );
-}
-
-#[test]
-fn settings_that_cannot_be_patched_are_kept_and_stock_files_still_added() {
-    let dir = made("unpatchable");
+fn settings_that_cannot_be_rewritten_are_kept_and_stock_files_still_added() {
+    let dir = made("refused");
     std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
     let file = dir.join(SETTINGS);
-    let source = "local t = { version = '0.0.1' }\nreturn t\n";
+    let source = "local k = 3\nreturn { version = '0.0.1', buffer = { fallback = function(n) return k * n end } }\n";
     std::fs::write(&file, source).unwrap();
-    let synced = sync(&dir).unwrap();
+    let synced = sync(&dir, false).unwrap();
     assert!(
-        matches!(synced.settings, Settings::Unbuilt { .. }),
+        matches!(synced.settings, Settings::Refused { .. }),
         "{:?}",
         synced.settings
     );
     assert_eq!(synced.added, ["wave/sine.lua"]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
+    assert!(!bak(&dir).exists());
+}
+
+#[test]
+fn a_dry_run_writes_nothing() {
+    let dir = outdated("dry");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let synced = sync(&dir, true).unwrap();
+    assert_eq!(synced.added, ["wave/sine.lua"]);
+    assert!(matches!(synced.settings, Settings::Rewrote { .. }));
+    assert!(!dir.join("wave/sine.lua").exists());
+    assert_eq!(std::fs::read_to_string(dir.join(SETTINGS)).unwrap(), OLD);
+    assert!(!bak(&dir).exists());
+}
+
+#[test]
+fn a_dry_run_makes_no_home() {
+    let dir = TempDir::new("sync-dry-new");
+    let home = dir.join("home");
+    let synced = sync(&home, true).unwrap();
+    assert!(synced.added.contains(&"wave/sine.lua".to_string()));
+    assert_eq!(synced.settings, Settings::Added);
+    assert!(!home.exists());
+}
+
+#[test]
+fn a_failed_write_leaves_no_temp_file() {
+    let dir = made("temp");
+    // a folder with a file in it cannot be renamed over
+    let target = dir.join("full");
+    std::fs::create_dir_all(target.join("inside")).unwrap();
+    let perms = std::fs::metadata(dir.join("wave/sine.lua"))
+        .unwrap()
+        .permissions();
+    assert!(put(&target, b"text", &perms).is_err());
+    assert!(!temp(&target).exists());
 }
 
 #[cfg(unix)]
 #[test]
-fn a_symlinked_settings_is_updated_through_its_link() {
+fn the_files_mode_is_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = outdated("mode");
+    let file = dir.join(SETTINGS);
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    sync(&dir, false).unwrap();
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&file), 0o600);
+    assert_eq!(mode(&bak(&dir)), 0o600);
+}
+
+#[test]
+fn a_read_only_settings_is_refused() {
+    let dir = outdated("read-only");
+    let file = dir.join(SETTINGS);
+    let mut perms = std::fs::metadata(&file).unwrap().permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&file, perms).unwrap();
+    assert_eq!(sync(&dir, false).unwrap().settings, Settings::ReadOnly);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), OLD);
+    assert!(!bak(&dir).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_settings_is_rewritten_through_its_link() {
     let dir = made("symlink");
     let real = dir.join("dotfiles-settings.lua");
-    std::fs::write(
-        &real,
-        "return { version = '0.0.1', buffer = { size = 128 } }",
-    )
-    .unwrap();
+    std::fs::write(&real, OLD).unwrap();
     let file = dir.join(SETTINGS);
     let _ = std::fs::remove_file(&file);
     std::os::unix::fs::symlink(&real, &file).unwrap();
-    assert_eq!(sync(&dir).unwrap().settings, Settings::Updated);
+    assert!(matches!(
+        sync(&dir, false).unwrap().settings,
+        Settings::Rewrote { .. }
+    ));
     assert!(std::fs::symlink_metadata(&file)
         .unwrap()
         .file_type()

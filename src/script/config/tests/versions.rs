@@ -70,7 +70,7 @@ fn an_old_option_is_unknown_on_load_and_dropped_on_sync() {
         error.kind()
     );
     assert!(
-        matches!(patch(old, "test").unwrap(), Patched::Dropped(keys) if keys == ["log.trim_size_kb"])
+        matches!(rewrite(old, "test").unwrap(), Rewritten::Dropped(keys) if keys == ["log.trim_size_kb"])
     );
 }
 

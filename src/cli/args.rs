@@ -96,10 +96,19 @@ pub(super) enum Commands {
         /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// bring $SYNTH_HOME up to date: missing stock files, newer
-        /// settings; replaces nothing, opens nothing
+        /// bring $SYNTH_HOME up to date: add missing stock files, and
+        /// rewrite an outdated settings.lua with your values (the old one
+        /// kept as settings.lua.bak); opens nothing
         #[arg(long, conflicts_with = "name")]
         sync: bool,
+        /// with --sync, say what it would change and write nothing
+        #[arg(
+            short = 'n',
+            long,
+            requires = "sync",
+            conflicts_with_all = ["name", "path"]
+        )]
+        dry_run: bool,
         /// put stock NAME back, like wave/triangle, asking if it differs
         /// (default: every stock file; never your own)
         #[arg(
@@ -152,7 +161,7 @@ pub(super) enum Commands {
         #[command(flatten)]
         channel: ChannelArgs,
         /// download, verify, and unpack, keep this binary
-        #[arg(long)]
+        #[arg(short = 'n', long)]
         dry_run: bool,
     },
     /// Print version

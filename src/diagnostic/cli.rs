@@ -47,9 +47,12 @@ pub enum Cli {
     /// sync leaves the file as it is
     #[error("{key} is no option in this synth, so settings.lua is left as it is")]
     SettingDropped { key: String },
-    /// settings.lua cannot be added to safely, so sync leaves it
+    /// settings.lua cannot be written again safely, so sync leaves it
     #[error("settings.lua is left as it is: {reason}")]
-    SettingsUnbuilt { reason: String },
+    SettingsNotRewritten { reason: String },
+    /// sync wrote settings.lua again, naming `added` more options
+    #[error("rewrote settings.lua ({added} options added; yours kept in settings.lua.bak)")]
+    SettingsRewritten { added: usize },
     /// callbacks that ran past their deadline during play, which were heard
     #[error("{count} callbacks ran late at {buffer} frames, each a click or gap")]
     Overruns { count: u64, buffer: u32 },
@@ -77,6 +80,7 @@ impl Cli {
     pub fn severity(&self) -> Severity {
         match self {
             Self::Command { .. } | Self::SettingDropped { .. } => Severity::Error,
+            Self::SettingsRewritten { .. } => Severity::Info,
             _ => Severity::Warn,
         }
     }
