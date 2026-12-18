@@ -12,7 +12,8 @@ pub const DEFAULT: &str = "scene/default.lua";
 
 /// The file `path` names, for every command: `path` itself when it
 /// exists, else, for a bare name other than `settings`, `scene/NAME.lua`
-/// in `home`, and for a path with folders, that file in `home`.
+/// in `home`, and for a path with folders, or a bare file that is no Lua
+/// (`README.md`, `.luarc.json`), that file in `home`.
 pub fn resolve(path: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
     if path.exists() {
         return Ok(path.to_path_buf());
@@ -26,7 +27,9 @@ pub fn resolve(path: &Path, home: Option<&Path>) -> Result<PathBuf, Error> {
         }
         .into());
     };
-    if path.components().count() > 1 {
+    let dotfile = path.to_string_lossy().starts_with('.');
+    let other = path.extension().is_some_and(|ext| ext != "lua");
+    if path.components().count() > 1 || dotfile || other {
         return super::home::find(home, path);
     }
     let file = match path.extension().is_some_and(|ext| ext == "lua") {

@@ -68,11 +68,10 @@ fn a_missing_path_offers_what_its_folder_has() {
         error.kind()
     );
     let looked = crate::install::tilde(&dir.join("scene/nothing.lua"));
-    let bare = crate::install::tilde(&dir.join("scene/nothing"));
     assert_eq!(
         error.kind().help(),
         [
-            format!("looked in {looked}, {bare}"),
+            format!("looked in {looked}"),
             "have lick, night".to_string()
         ]
     );
@@ -146,4 +145,24 @@ fn settings_is_no_scene() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_bare_file_that_is_no_lua_is_in_the_home_root() {
+    let dir = home("root-files");
+    // names the working folder, the repo, has no file for
+    std::fs::write(dir.join("GUIDE.md"), "#").unwrap();
+    std::fs::write(dir.join(".synthrc.json"), "{}").unwrap();
+    for name in ["GUIDE.md", ".synthrc.json"] {
+        assert_eq!(
+            resolve(Path::new(name), Some(&dir)).unwrap(),
+            dir.join(name)
+        );
+    }
+    let error = resolve(Path::new("NOTES.md"), Some(&dir)).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::NoHomeFile { looked, .. } if *looked == [dir.join("NOTES.md")]),
+        "{:?}",
+        error.kind()
+    );
 }
