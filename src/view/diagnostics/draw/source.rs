@@ -2,8 +2,7 @@ use std::path::PathBuf;
 
 use miette::{LabeledSpan, NamedSource};
 
-use super::super::group::column;
-use crate::diagnostic::{Related, Role};
+use crate::diagnostic::{column, Related, Role};
 
 /// What `marks` say of `file`, shown as `name`, such as
 /// `` `lead` is made in lead.lua `` or `called from lead.lua`.

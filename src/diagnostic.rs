@@ -5,9 +5,12 @@ use crate::script;
 use crate::spec::{self, Severity};
 
 mod cli;
+mod column;
 mod convert;
+pub mod events;
 
 pub use cli::Cli;
+pub use column::column;
 
 /// What a diagnostic came from, kept whole so each kind logs its own data.
 #[derive(Debug, Clone)]
@@ -72,6 +75,17 @@ pub enum Role {
 }
 
 impl Place {
+    /// Where `field`'s value starts on the line, counted from 1 in chars,
+    /// when the file reads and the line shows it.
+    pub fn col(&self) -> Option<u32> {
+        let field = self.field.as_deref()?;
+        let line = self.line? as usize;
+        let text = std::fs::read_to_string(&self.file).ok()?;
+        let content = text.lines().nth(line.checked_sub(1)?)?;
+        let range = column(content, field)?;
+        u32::try_from(content[..range.start].chars().count() + 1).ok()
+    }
+
     fn at(at: &script::At, field: Option<String>) -> Self {
         Self {
             file: at.file.clone(),
@@ -144,6 +158,19 @@ impl Diagnostic {
         .with_help(script::restore(file));
         d.logged = true;
         d
+    }
+}
+
+/// Logs each diagnostic, then draws them all on stderr.
+pub fn report(diagnostics: &[Diagnostic]) {
+    log_all(diagnostics);
+    crate::view::diagnostics::emit(diagnostics);
+}
+
+/// One event per diagnostic not already logged where it happened.
+pub(crate) fn log_all(diagnostics: &[Diagnostic]) {
+    for d in diagnostics.iter().filter(|d| !d.logged) {
+        events::logged(d);
     }
 }
 
