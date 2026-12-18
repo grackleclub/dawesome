@@ -22,7 +22,7 @@ pub fn lacking(source: &str, name: &str) -> Result<Option<Lacking>, Error> {
         return Ok(None);
     }
     // the template writes each option it knew, commented out at its default
-    let named = run(&lua, &uncommented(source), name).unwrap_or(user);
+    let named = run(&lua, &uncommented(&lua, source), name).unwrap_or(user);
     let mut options = Vec::new();
     write::absent(&write::options(&lua)?, &named, "", &mut options)?;
     if options.is_empty() {
@@ -46,18 +46,27 @@ pub fn lacking_now() -> Result<Option<Lacking>, Error> {
     }
 }
 
-/// `source` with each `-- key = value` line set.
-pub(super) fn uncommented(source: &str) -> String {
+/// `source` with each `-- key = value` line set, when the line reads as
+/// one table entry on its own: a remark such as `-- size = 512 was too
+/// small` stays a comment.
+pub(super) fn uncommented(lua: &mlua::Lua, source: &str) -> String {
     source
         .lines()
         .map(|line| {
             let indent = &line[..line.len() - line.trim_start().len()];
             match line.trim_start().strip_prefix("-- ") {
-                Some(rest) if assignment(rest) => format!("{indent}{rest}\n"),
+                Some(rest) if assignment(rest) && entry(lua, rest) => format!("{indent}{rest}\n"),
                 _ => format!("{line}\n"),
             }
         })
         .collect()
+}
+
+/// Whether `text` compiles as one entry of a table.
+fn entry(lua: &mlua::Lua, text: &str) -> bool {
+    lua.load(format!("return {{\n{text}\n}}"))
+        .into_function()
+        .is_ok()
 }
 
 /// Whether `text` starts `name =`.

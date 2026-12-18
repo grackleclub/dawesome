@@ -748,4 +748,4 @@ mod write;
 
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
-pub(super) use patch::{patch, Patched};
+pub(super) use patch::{key_line, patch, Patched};

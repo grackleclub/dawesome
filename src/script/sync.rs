@@ -62,7 +62,7 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
         Ok(source) => match config::patch(&source, &name)? {
             config::Patched::Current => Settings::Current,
             config::Patched::Updated(text) => {
-                std::fs::write(&file, text).map_err(|error| Error::io("write", &file, error))?;
+                replace(&file, &text)?;
                 Settings::Updated
             }
             config::Patched::Unsafe(reason) => Settings::Unbuilt { reason },
@@ -70,7 +70,7 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
                 dropped: keys
                     .into_iter()
                     .map(|key| Dropped {
-                        line: line_of(&source, &key),
+                        line: config::key_line(&source, &key),
                         key,
                     })
                     .collect(),
@@ -80,76 +80,18 @@ pub fn sync(dir: &Path) -> Result<Synced, Error> {
     Ok(Synced { added, settings })
 }
 
-/// The first line of `source` that sets `key`, a path such as `tui.poll`,
-/// following the tables it is nested in.
-fn line_of(source: &str, key: &str) -> Option<u32> {
-    let want: Vec<&str> = key.split('.').collect();
-    // each open table, by the key it was set to, or none
-    let mut open: Vec<Option<String>> = Vec::new();
-    for (index, line) in source.lines().enumerate() {
-        let code = code(line);
-        let mut pending: Option<String> = None;
-        let mut chars = code.char_indices().peekable();
-        while let Some((i, c)) = chars.next() {
-            match c {
-                '{' => open.push(pending.take()),
-                '}' => drop(open.pop()),
-                c if c.is_alphabetic() || c == '_' => {
-                    let mut end = i + c.len_utf8();
-                    while let Some(&(j, c)) = chars.peek() {
-                        if !(c.is_alphanumeric() || c == '_') {
-                            break;
-                        }
-                        end = j + c.len_utf8();
-                        chars.next();
-                    }
-                    let after = code[end..].trim_start();
-                    if after.starts_with('=') && !after.starts_with("==") {
-                        let name = &code[i..end];
-                        let mut path: Vec<&str> =
-                            open.iter().flatten().map(String::as_str).collect();
-                        path.push(name);
-                        if path == want {
-                            return u32::try_from(index + 1).ok();
-                        }
-                        pending = Some(name.to_string());
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    None
-}
-
-/// `line` without its comment, and with string contents blanked, which
-/// hold no keys.
-fn code(line: &str) -> String {
-    let mut out = String::new();
-    let mut quote = None;
-    let mut escaped = false;
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match quote {
-            Some(q) => {
-                match c {
-                    _ if escaped => escaped = false,
-                    '\\' => escaped = true,
-                    _ if c == q => quote = None,
-                    _ => {}
-                }
-                out.push(if quote.is_none() { c } else { ' ' });
-            }
-            None if c == '-' && chars.peek() == Some(&'-') => break,
-            None => {
-                if c == '"' || c == '\'' {
-                    quote = Some(c);
-                }
-                out.push(c);
-            }
-        }
-    }
-    out
+/// Writes `text` over `file` all at once: to a file beside it, then
+/// renamed over it. A symlink keeps pointing at its target, which is what
+/// is replaced.
+fn replace(file: &Path, text: &str) -> Result<(), Error> {
+    let target = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    let name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let beside = target.with_file_name(format!(".{name}.sync"));
+    std::fs::write(&beside, text).map_err(|error| Error::io("write", &beside, error))?;
+    std::fs::rename(&beside, &target).map_err(|error| Error::io("rename", &beside, error))
 }
 
 #[cfg(test)]

@@ -81,9 +81,9 @@ fn a_key_the_rebuild_would_drop_keeps_settings_as_written() {
 fn a_key_is_found_by_its_whole_path() {
     let source =
         "return {\n\ttui = {\n\t\tpoll = 8, -- fast\n\t},\n\tname = \"a--b\", poll = 2,\n}\n";
-    assert_eq!(line_of(source, "tui.poll"), Some(3));
-    assert_eq!(line_of(source, "poll"), Some(5));
-    assert_eq!(line_of(source, "tui.none"), None);
+    assert_eq!(config::key_line(source, "tui.poll"), Some(3));
+    assert_eq!(config::key_line(source, "poll"), Some(5));
+    assert_eq!(config::key_line(source, "tui.none"), None);
 }
 
 #[test]
@@ -115,4 +115,28 @@ fn settings_that_cannot_be_patched_are_kept_and_stock_files_still_added() {
     );
     assert_eq!(synced.added, ["wave/sine.lua"]);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_settings_is_updated_through_its_link() {
+    let dir = made("symlink");
+    let real = dir.join("dotfiles-settings.lua");
+    std::fs::write(
+        &real,
+        "return { version = '0.0.1', buffer = { size = 128 } }",
+    )
+    .unwrap();
+    let file = dir.join(SETTINGS);
+    let _ = std::fs::remove_file(&file);
+    std::os::unix::fs::symlink(&real, &file).unwrap();
+    assert_eq!(sync(&dir).unwrap().settings, Settings::Updated);
+    assert!(std::fs::symlink_metadata(&file)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(
+        config::lacking(&std::fs::read_to_string(&real).unwrap(), "t").unwrap(),
+        None
+    );
 }
