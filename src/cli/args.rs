@@ -110,7 +110,9 @@ pub(super) enum Commands {
         )]
         restore: Option<String>,
         /// replace --restore files without asking
-        #[arg(long)]
+        // clap skips `requires` when a conflicting arg is given, so --yes
+        // conflicts with them too
+        #[arg(long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
         yes: bool,
     },
     /// Diagnose environment, settings, and files

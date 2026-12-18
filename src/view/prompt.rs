@@ -1,15 +1,10 @@
-//! The question `synth edit settings` asks before rebuilding an
-//! out-of-date settings.lua, the one `synth edit` asks about
-//! `.luarc.json`, and the one `synth uninstall --purge` asks before
-//! removing synth's folders. Reads and writes through any `BufRead` and
+//! The questions `synth edit --restore` asks before replacing changed
+//! stock files, the one `synth edit` asks about `.luarc.json`, and the one
+//! `synth uninstall --purge` asks before removing synth's folders. Reads and writes through any `BufRead` and
 //! `Write`, so a test can answer it.
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
-
-/// What `synth edit settings` asks before rebuilding an out-of-date file.
-pub const REBUILD: &str =
-    "Prior values will be kept, formatting and comments will be lost. Continue? [y/N]";
 
 /// What `synth edit --restore` asks before replacing a stock file the
 /// user changed.

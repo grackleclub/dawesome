@@ -8,16 +8,6 @@ use synth::view::format::{self, Format};
 use synth::view::report;
 use synth::{install, script, view};
 
-/// Whether to rebuild an out-of-date settings.lua. No one at a terminal
-/// to answer is no.
-fn ask_rebuild() -> anyhow::Result<bool> {
-    if !std::io::stdin().is_terminal() {
-        synth::edit::settings_kept();
-        return Ok(false);
-    }
-    Ok(view::prompt::ask(view::prompt::REBUILD, false)?)
-}
-
 /// Writes the `.luarc.json` at `path` so the language server loads the
 /// definition files in `folder`, or adds `folder` to one there if the user
 /// agrees, or `yes` is set. Otherwise the user is given the line to add.
@@ -72,13 +62,13 @@ fn ask_luarc() -> anyhow::Result<bool> {
 /// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
 /// the folder and opens one of them in the user's editor. The folder gets
 /// the stock files when synth creates it, settings.lua, and a `.luarc.json`
-/// that loads `.meta.lua`. `settings` is rebuilt first when out of date, if
-/// the user agrees or `yes` is set, and its settings reported once saved.
+/// that loads `.meta.lua`; `settings` is reported once saved. With `sync`,
+/// the folder is brought up to date and nothing opens; false when it left
+/// a problem for the user.
 pub(super) fn edit(
     name: Option<&Path>,
     print_path: bool,
     sync: bool,
-    yes: bool,
     format: Format,
 ) -> anyhow::Result<bool> {
     let dir = script::custom_folder()?
@@ -102,13 +92,6 @@ pub(super) fn edit(
         )?;
         return Ok(true);
     }
-    // a file from a newer synth is left as it is, not opened or rebuilt
-    let outdated = match script::config_outdated() {
-        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
-            return Err(error.into())
-        }
-        outdated => outdated.is_ok_and(|outdated| outdated),
-    };
     let mut problems = Vec::new();
     let mut files: Vec<_>;
     if sync {
@@ -135,26 +118,11 @@ pub(super) fn edit(
             .collect();
     }
     let target = target(&dir)?;
-    if sync {
-        // sync wrote settings.lua, or left it for the user
-    } else if !settings.exists() {
+    // sync writes settings.lua itself, or leaves it for the user
+    if !sync && !settings.exists() {
         std::fs::write(&settings, script::config_template()?)
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
-    } else if outdated && opens_settings {
-        synth::edit::outdated();
-        if yes || ask_rebuild()? {
-            let source = std::fs::read_to_string(&settings)
-                .with_context(|| format!("read {}", settings.display()))?;
-            let name = settings.display().to_string();
-            let rebuilt = script::config_rebuild(&source, &name)?;
-            if !rebuilt.dropped.is_empty() {
-                synth::edit::dropped(&name, &rebuilt.dropped);
-            }
-            std::fs::write(&settings, rebuilt.text?)
-                .with_context(|| format!("write {}", settings.display()))?;
-            files.push(report::FileChange::updated(script::SETTINGS.to_string()));
-        }
     }
     let mut custom = report::Custom {
         location: install::tilde(&dir),

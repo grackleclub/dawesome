@@ -32,19 +32,6 @@ pub(super) fn outdated(w: &Where) {
     );
 }
 
-pub(super) fn settings_kept(w: &Where) {
-    warn!(
-        target: TARGET,
-        kind = "settings_kept",
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
 pub(super) fn file_kept(w: &Where, path: &str) {
     warn!(
         target: TARGET,

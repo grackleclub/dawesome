@@ -9,8 +9,6 @@ pub enum Cli {
     Command { error: String },
     #[error("settings.lua is older than this synth and lacks newer options")]
     Outdated,
-    #[error("not a terminal, so settings.lua is left as it is")]
-    SettingsKept,
     #[error("not a terminal, so changed stock files are kept")]
     FileKept { path: String },
     #[error("not a terminal, so nothing is removed")]

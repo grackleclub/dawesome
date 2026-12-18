@@ -63,10 +63,10 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             name,
             path,
             sync,
-            yes,
             restore: None,
+            ..
         } => {
-            if !edit::edit(name.as_deref(), path, sync, yes, format)? {
+            if !edit::edit(name.as_deref(), path, sync, format)? {
                 return Ok(ExitCode::FAILURE);
             }
         }

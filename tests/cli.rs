@@ -234,7 +234,8 @@ fn every_command_prints_each_format() {
     let version: Version = serde_json::from_str(&out).expect(&out);
     assert_eq!(version.version, synth::release::VERSION);
 
-    // without a terminal to ask, `edit settings` leaves an old file alone
+    // `edit settings` only opens an old file; `edit --sync` adds the newer
+    // options
     let old = "return { version = \"0.20.0\" }";
     let rebuilt = |edit: &Custom| edit.files.iter().any(|file| file.path == "settings.lua");
     let (ok, out, err) = synth(home, old, &["edit", "settings", "--toml"]);
@@ -242,7 +243,7 @@ fn every_command_prints_each_format() {
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(!rebuilt(&edit), "{edit:?}");
     assert!(edit.settings.and_then(|settings| settings.file).is_some());
-    let (ok, out, err) = synth(home, old, &["edit", "settings", "--yes", "--toml"]);
+    let (ok, out, err) = synth(home, old, &["edit", "--sync", "--toml"]);
     assert!(ok, "{err}");
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(rebuilt(&edit), "{edit:?}");

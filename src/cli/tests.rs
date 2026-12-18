@@ -19,6 +19,9 @@ fn edit_syncs_only_the_folder() {
     assert!(parse(&["--sync"]).is_ok());
     assert!(parse(&["settings", "--sync"]).is_err());
     assert!(parse(&["--path", "--sync"]).is_err());
+    // only --restore asks, so only it takes --yes
+    assert!(parse(&["settings", "--yes"]).is_err());
+    assert!(parse(&["--restore", "--yes"]).is_ok());
     for gone in ["config", "custom"] {
         assert!(Args::try_parse_from(["synth", gone]).is_err());
     }
