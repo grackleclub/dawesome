@@ -109,6 +109,10 @@ pub(super) fn edit(
             Synced::Kept { dropped } => {
                 problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
             }
+            Synced::Unbuilt { reason } => problems.push(
+                Diagnostic::from(Cli::SettingsUnbuilt { reason })
+                    .with_help("synth edit settings (add the newer options by hand)"),
+            ),
             Synced::Current => {}
         }
     } else {
@@ -162,7 +166,9 @@ pub(super) fn edit(
         _ => format::print(&custom, format)?,
     }
     synth::diagnostic::report(&problems);
-    Ok(problems.is_empty())
+    Ok(!problems
+        .iter()
+        .any(|d| d.severity == synth::spec::Severity::Error))
 }
 
 /// `dropped`, a key in `settings` this version has no option for.

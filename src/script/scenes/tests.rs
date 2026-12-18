@@ -179,3 +179,17 @@ fn a_missing_absolute_path_is_looked_for_only_there() {
     );
     assert_eq!(error.kind().help().len(), 1);
 }
+
+#[test]
+fn a_dotted_path_stays_in_the_working_folder() {
+    let dir = home("dotted");
+    for name in ["./pattern/riff.lua", "../pattern/riff.lua"] {
+        let path = Path::new(name);
+        let error = resolve(path, Some(&dir)).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::NoHomeFile { looked, have: None, .. } if *looked == [path]),
+            "{name}: {:?}",
+            error.kind()
+        );
+    }
+}

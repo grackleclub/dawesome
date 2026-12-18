@@ -210,6 +210,7 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::DoctorWarning { warning } => cli::doctor_warning(w, warning),
         Cli::LuarcUnreadable { path, error } => cli::luarc_unreadable(w, path, error),
         Cli::SettingDropped { key } => cli::setting_dropped(w, key),
+        Cli::SettingsUnbuilt { reason } => cli::settings_unbuilt(w, reason),
         Cli::Unlogged { error } => cli::unlogged(w, error),
     }
 }

@@ -202,3 +202,17 @@ pub(super) fn setting_dropped(w: &Where, key: &str) {
         w.message
     );
 }
+
+pub(super) fn settings_unbuilt(w: &Where, reason: &str) {
+    warn!(
+        target: TARGET,
+        kind = "settings_unbuilt",
+        reason,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}

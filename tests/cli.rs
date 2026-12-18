@@ -759,3 +759,15 @@ fn check_counts_an_outdated_settings_among_its_warnings() {
         .expect("checked");
     assert_eq!(checked.fields["warnings"], 1);
 }
+
+/// A settings.lua sync cannot rebuild is a warning; sync still succeeds.
+#[test]
+fn sync_warns_of_settings_it_cannot_rebuild() {
+    let temp = scratch("sync-unbuilt");
+    let home = temp.path();
+    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    synth(home, source, &["version"]);
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert_eq!(diagnostic_kinds(home), ["settings_unbuilt"]);
+}

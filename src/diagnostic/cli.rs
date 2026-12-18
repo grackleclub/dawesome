@@ -47,6 +47,9 @@ pub enum Cli {
     /// sync leaves the file as it is
     #[error("{key} is no option in this synth, so settings.lua is left as it is")]
     SettingDropped { key: String },
+    /// settings.lua would not load the same rebuilt, so sync leaves it
+    #[error("settings.lua is left as it is: {reason}")]
+    SettingsUnbuilt { reason: String },
     /// the log file did not open, so this run records nothing
     #[error("nothing is logged: {error}")]
     Unlogged { error: String },
