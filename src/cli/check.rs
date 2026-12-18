@@ -33,7 +33,10 @@ pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow:
     };
     Ok(Checked {
         report: report::Check::new(path, &scene, rate, least),
-        warnings: view::snippet::warnings(&scene),
+        warnings: view::diagnostics::draw(
+            &synth::diagnostic::scene(&scene),
+            view::diagnostics::color(),
+        ),
         clean: scene.clean(),
     })
 }

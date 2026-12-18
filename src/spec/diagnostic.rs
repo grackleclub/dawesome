@@ -206,7 +206,7 @@ impl DiagnosticKind {
 }
 
 /// Something the loader noticed about a scene that does not stop it loading.
-#[derive(Clone, Debug, PartialEq, miette::Diagnostic)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
     pub kind: DiagnosticKind,
     /// `file:line` of the constructor that built the value it is about,

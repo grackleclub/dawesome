@@ -394,7 +394,7 @@ pub enum ErrorKind {
 
 /// Why a scene failed to load, and where: [`Error::kind`] is what a
 /// caller matches on, [`Error::path`] and [`Error::at`] place it.
-#[derive(Debug, Clone, miette::Diagnostic)]
+#[derive(Debug, Clone)]
 pub struct Error {
     // boxed so a `Result` carrying it stays small
     kind: Box<ErrorKind>,

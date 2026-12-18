@@ -11,7 +11,13 @@ fn main() -> ExitCode {
         Ok(code) => code,
         Err(e) => {
             match scene_error(&e) {
-                Some(error) => eprint!("{}", view::snippet::error(error)),
+                Some(error) => eprint!(
+                    "{}",
+                    view::diagnostics::draw(
+                        &[synth::diagnostic::Diagnostic::from(error)],
+                        view::diagnostics::color()
+                    )
+                ),
                 None => eprintln!("error: {e:#}"),
             }
             ExitCode::FAILURE

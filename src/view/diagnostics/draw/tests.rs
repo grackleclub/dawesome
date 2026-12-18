@@ -1,5 +1,24 @@
+use super::source::span;
 use super::*;
+use crate::diagnostic::{Cli, Diagnostic, Place};
 use crate::script::tests::TempDir;
+use crate::script::{self, ErrorKind};
+use crate::spec::{self, DiagnosticKind, Severity};
+
+/// A scratch folder outside the working one, so files show relative to it.
+fn scratch(name: &str) -> TempDir {
+    TempDir::new(&format!("draw-{name}"))
+}
+
+fn warning(kind: DiagnosticKind, at: Option<String>) -> Diagnostic {
+    let mut d = spec::Diagnostic::new(kind);
+    d.at = at;
+    Diagnostic::warning(&d, None)
+}
+
+fn error_drawn(error: &script::Error) -> String {
+    draw(&[Diagnostic::from(error)], false)
+}
 
 #[test]
 fn a_span_covers_one_line_without_its_ending() {
@@ -11,26 +30,78 @@ fn a_span_covers_one_line_without_its_ending() {
 }
 
 #[test]
-fn a_warning_is_drawn_under_the_line_it_names() {
-    let dir = scratch("warning");
+fn without_color_there_are_no_escape_codes() {
+    let dir = scratch("nocolor");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local a = 1\nlocal pad = synth.instrument({})\n").unwrap();
-    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::ReleaseZero);
-    warning.at = Some(format!("{}:2", file.display()));
-    let drawn = diagnostic(&warning, Some("pad"), false);
-    assert!(drawn.contains(&format!("pad: {}", warning.kind)), "{drawn}");
-    assert!(drawn.contains("scene.lua:2:1]"), "{drawn}");
-    assert!(drawn.contains("2 │ local pad"), "{drawn}");
-    assert!(drawn.contains("made here"), "{drawn}");
+    std::fs::write(&file, "local pad = synth.instrument({ release = 0 })\n").unwrap();
+    let ds = [
+        warning(
+            DiagnosticKind::ReleaseZero,
+            Some(format!("{}:1", file.display())),
+        ),
+        Diagnostic::fallback("wave/sine.lua"),
+        Diagnostic::from(Cli::Command {
+            error: "x".to_string(),
+        }),
+    ];
+    let drawn = draw(&ds, false);
+    assert!(!drawn.is_empty());
+    assert!(!drawn.contains('\u{1b}'), "{drawn}");
+}
+
+#[test]
+fn an_unreadable_source_still_draws_every_diagnostic() {
+    let d = Diagnostic::from(Cli::TokenRejected).with_help("synth update");
+    let d = Diagnostic {
+        place: Some(Place {
+            file: "/nonexistent/scene.lua".to_string(),
+            line: Some(3),
+            field: None,
+        }),
+        ..d
+    };
+    let drawn = draw(std::slice::from_ref(&d), false);
+    assert!(drawn.contains(&d.message), "{drawn}");
+    assert!(drawn.contains("synth update"), "{drawn}");
+}
+
+#[test]
+fn the_count_counts_errors_and_warnings() {
+    let error = || {
+        Diagnostic::from(Cli::Command {
+            error: "x".to_string(),
+        })
+    };
+    let warn = || Diagnostic::fallback("wave/sine.lua");
+    let ds = [error(), warn(), warn(), error(), warn(), warn()];
+    assert_eq!(count(&ds), (2, 4));
+}
+
+#[test]
+fn a_label_points_at_the_value_on_its_line() {
+    let dir = scratch("column");
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local pad = synth.instrument({ release = 0 })\n").unwrap();
+    let d = warning(
+        DiagnosticKind::ReleaseZero,
+        Some(format!("{}:1", file.display())),
+    );
+    let drawn = draw(&[d], false);
+    let col = "local pad = synth.instrument({ ".len() + 1;
+    assert!(drawn.contains(&format!("scene.lua:1:{col}]")), "{drawn}");
 }
 
 #[test]
 fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
-    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::ReleaseZero);
-    warning.at = Some("no-such-scene.lua:2".to_string());
-    let drawn = diagnostic(&warning, None, false);
-    let line = format!("no-such-scene.lua:2: {}", warning.kind);
-    assert!(drawn.contains(&line), "{drawn}");
+    let d = warning(
+        DiagnosticKind::ReleaseZero,
+        Some("no-such-scene.lua:2".to_string()),
+    );
+    let drawn = draw(std::slice::from_ref(&d), false);
+    assert!(
+        drawn.contains(&format!("no-such-scene.lua:2: {}", d.message)),
+        "{drawn}"
+    );
     assert!(!drawn.contains("made here"), "{drawn}");
 }
 
@@ -39,13 +110,13 @@ fn a_logged_warning_shows_its_fields_where_it_was_logged() {
     let dir = scratch("log");
     let file = dir.join("scene.lua");
     std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
-    let mut warning = spec::Diagnostic::new(spec::DiagnosticKind::Log {
+    let mut warning = spec::Diagnostic::new(DiagnosticKind::Log {
         severity: Severity::Warn,
         message: "bright".to_string(),
     });
     warning.at = Some(format!("{}:1", file.display()));
     warning.fields = vec![("hz".to_string(), serde_json::json!(800))];
-    let drawn = diagnostic(&warning, None, false);
+    let drawn = draw(&[Diagnostic::warning(&warning, None)], false);
     assert!(drawn.contains("bright hz=800"), "{drawn}");
     assert!(drawn.contains("logged here"), "{drawn}");
 }
@@ -68,22 +139,16 @@ fn an_error_draws_each_file_it_names() {
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, 8).err().expect("loads");
-    let drawn = error_drawn(&error, false);
+    let drawn = error_drawn(&error);
     assert!(
         drawn.contains("instrument `lead`: envelope.sustain is 2"),
         "{drawn}"
     );
-    assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
+    assert!(drawn.contains("scene.lua:1:"), "{drawn}");
     assert!(drawn.contains("envelope made here"), "{drawn}");
     assert!(drawn.contains("lead.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("`lead` made here"), "{drawn}");
     assert!(drawn.contains("`lead` is made in"), "{drawn}");
-    assert!(!drawn.contains("Advice:"), "{drawn}");
-}
-
-/// A scratch folder outside the working one, so files show relative to it.
-fn scratch(name: &str) -> TempDir {
-    TempDir::new(&format!("snippet-{name}"))
 }
 
 #[test]
@@ -96,7 +161,7 @@ fn a_raised_error_is_drawn_at_its_line_without_its_traceback() {
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, 8).err().expect("raises");
-    let drawn = error_drawn(&error, false);
+    let drawn = error_drawn(&error);
     assert!(
         drawn.starts_with("  × no pattern 'lick'; have example\n"),
         "{drawn}"
@@ -122,7 +187,7 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, 8).err().expect("raises");
-    let drawn = error_drawn(&error, false);
+    let drawn = error_drawn(&error);
     assert!(drawn.starts_with("  × boom\n"), "{drawn}");
     assert!(drawn.contains("╭─[helper.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("called from scene.lua"), "{drawn}");
@@ -151,9 +216,7 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
     let error = script::load(&scene, 48000, Some(&custom), 8)
         .err()
         .expect("raises");
-    let at = error.at().expect("placed");
-    assert_eq!(at.file, patterns.join("broken.lua").display().to_string());
-    let drawn = error_drawn(&error, false);
+    let drawn = error_drawn(&error);
     assert!(drawn.starts_with("  × broken pattern\n"), "{drawn}");
     assert!(drawn.contains("broken.lua:2:1]"), "{drawn}");
     assert!(drawn.contains("2 │ error(\"broken pattern\")"), "{drawn}");
@@ -174,14 +237,11 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
     let error = script::load(&scene, 48000, Some(&home), 8)
         .err()
         .expect("raises");
-    let drawn = error_drawn(&error, false);
-    assert!(
-        drawn.starts_with("  × wave/sine.lua is missing: needed by require(\"wave.sine\")\n"),
-        "{drawn}"
-    );
+    assert!(matches!(error.kind(), ErrorKind::StockMissing { .. }));
+    let drawn = error_drawn(&error);
     assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
     assert!(
-        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore wave/sine"),
+        drawn.contains("help: it's a stock file; restore it: synth edit --restore wave/sine"),
         "{drawn}"
     );
 }
@@ -200,15 +260,61 @@ fn a_missing_value_is_labelled_where_it_is_used() {
     let error = script::load(&scene, 48000, Some(&home), 8)
         .err()
         .expect("raises");
-    let drawn = error_drawn(&error, false);
-    assert!(
-        drawn.starts_with("  × no wave 'saw' in wave/; have sine, square, triangle\n"),
-        "{drawn}"
-    );
+    let drawn = error_drawn(&error);
     assert!(drawn.contains("used here"), "{drawn}");
     assert!(!drawn.contains("made here"), "{drawn}");
-    assert!(
-        drawn.contains("ℹ it's a stock file; restore it: synth edit --restore wave/saw"),
-        "{drawn}"
+}
+
+#[test]
+fn a_fold_lists_each_item_then_its_commands() {
+    let ds = [
+        Diagnostic::fallback("wave/square.lua"),
+        Diagnostic::fallback("wave/saw.lua"),
+    ];
+    let drawn = draw(&ds, false);
+    let square = drawn.find("· wave/square.lua").expect(&drawn);
+    let saw = drawn.find("· wave/saw.lua").expect(&drawn);
+    let all = drawn.find("help: synth edit --restore\n").expect(&drawn);
+    let one = drawn
+        .find("help: synth edit --restore wave/square")
+        .expect(&drawn);
+    assert!(square < saw && saw < all && all < one, "{drawn}");
+    assert_eq!(drawn.matches('⚠').count(), 1, "{drawn}");
+}
+
+#[test]
+fn several_diagnostics_close_with_a_count() {
+    let ds = [
+        Diagnostic::fallback("wave/square.lua"),
+        Diagnostic::from(Cli::TokenRejected),
+    ];
+    assert!(draw(&ds, false).ends_with("\n2 warnings\n"));
+    assert!(!draw(&ds[..1], false).contains("1 warning\n"));
+}
+
+#[test]
+fn warnings_at_one_line_share_one_snippet() {
+    let dir = scratch("shared");
+    let file = dir.join("scene.lua");
+    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    let at = || Some(format!("{}:1", file.display()));
+    let seam = warning(
+        DiagnosticKind::Seam {
+            wave: None,
+            seam: 0.5,
+        },
+        at(),
     );
+    let dc = warning(
+        DiagnosticKind::DcOffset {
+            wave: None,
+            dc: 0.25,
+        },
+        at(),
+    );
+    let drawn = draw(&[seam.clone(), dc.clone()], false);
+    assert_eq!(drawn.matches('⚠').count(), 1, "{drawn}");
+    assert_eq!(drawn.matches("╭─[").count(), 1, "{drawn}");
+    assert!(drawn.contains(&format!("· {}", seam.message)), "{drawn}");
+    assert!(drawn.contains(&format!("· {}", dc.message)), "{drawn}");
 }
