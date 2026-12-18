@@ -1,0 +1,189 @@
+//! One value for everything synth tells a person went wrong or looks
+//! wrong: scene errors and warnings, command errors, and CLI notices.
+
+use crate::script;
+use crate::spec::{self, Severity};
+
+mod cli;
+mod convert;
+
+pub use cli::Cli;
+
+/// What a diagnostic came from, kept whole so each kind logs its own data.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub enum Source {
+    Script(script::ErrorKind),
+    Scene(spec::DiagnosticKind),
+    Cli(Cli),
+    /// a stock file the home folder lacked, so the built-in copy stood in
+    Fallback {
+        file: String,
+    },
+}
+
+/// A problem, where it is, and what to do about it.
+#[derive(Debug, Clone)]
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub source: Source,
+    /// without its place, which the renderer shows itself
+    pub message: String,
+    /// each underlying error, outermost first
+    pub causes: Vec<String>,
+    /// what grouping goes by
+    pub place: Option<Place>,
+    /// every line to label, the primary place's included
+    pub related: Vec<Related>,
+    pub help: Vec<String>,
+    /// what a fold of this kind lists, one line each
+    pub items: Vec<String>,
+    /// already a log event where it happened, so the sink skips it
+    pub logged: bool,
+}
+
+/// A line in a file, and the field on it to point at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub file: String,
+    pub line: Option<u32>,
+    pub field: Option<String>,
+}
+
+/// A labelled line and the part it played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Related {
+    pub place: Place,
+    pub label: String,
+    pub role: Role,
+}
+
+/// What a related place was, which names its file in a heading.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Role {
+    /// a value a constructor made, by name when the path names it
+    Made(Option<String>),
+    /// where the error was raised or the missing thing was needed
+    Failed,
+    /// a frame of a runtime error's traceback
+    Called,
+    /// a `synth.log` call
+    Logged,
+}
+
+impl Place {
+    fn at(at: &script::At, field: Option<String>) -> Self {
+        Self {
+            file: at.file.clone(),
+            line: at.line,
+            field,
+        }
+    }
+}
+
+impl Diagnostic {
+    fn new(severity: Severity, source: Source, message: String) -> Self {
+        Self {
+            severity,
+            source,
+            message,
+            causes: Vec::new(),
+            place: None,
+            related: Vec::new(),
+            help: Vec::new(),
+            items: Vec::new(),
+            logged: false,
+        }
+    }
+
+    pub fn with_help(mut self, help: impl Into<String>) -> Self {
+        self.help.push(help.into());
+        self
+    }
+
+    pub fn with_item(mut self, item: impl Into<String>) -> Self {
+        self.items.push(item.into());
+        self
+    }
+
+    /// A scene warning, led by what it is `about`, such as an instrument.
+    pub fn warning(diagnostic: &spec::Diagnostic, about: Option<&str>) -> Self {
+        let message = match about {
+            Some(about) => format!("{about}: {}", diagnostic.text()),
+            None => diagnostic.text(),
+        };
+        let kind = &diagnostic.kind;
+        let mut d = Self::new(diagnostic.severity(), Source::Scene(kind.clone()), message);
+        if let Some(at) = diagnostic.at.as_deref().map(script::At::parse) {
+            let (label, role) = match kind {
+                spec::DiagnosticKind::Log { .. } => ("logged here", Role::Logged),
+                _ => ("made here", Role::Made(None)),
+            };
+            let place = Place::at(&at, convert::field(kind));
+            d.related.push(Related {
+                place: place.clone(),
+                label: label.to_string(),
+                role,
+            });
+            d.place = Some(place);
+        }
+        d.logged = matches!(kind, spec::DiagnosticKind::Log { .. });
+        d
+    }
+
+    /// The built-in copy of the stock `file` stood in for the missing one.
+    pub fn fallback(file: &str) -> Self {
+        let mut d = Self::new(
+            Severity::Warn,
+            Source::Fallback {
+                file: file.to_string(),
+            },
+            "stock file missing; using the built-in copy".to_string(),
+        )
+        .with_item(file)
+        .with_help(script::restore(file));
+        d.logged = true;
+        d
+    }
+}
+
+/// Every warning in `scene` at warn or above, then each stock fallback.
+pub fn scene(scene: &spec::Scene) -> Vec<Diagnostic> {
+    let warnings = scene
+        .every()
+        .filter(|(_, d)| d.severity() >= Severity::Warn)
+        .map(|(about, d)| Diagnostic::warning(d, about));
+    let fallbacks = scene
+        .fallbacks
+        .iter()
+        .map(|file| Diagnostic::fallback(file));
+    warnings.chain(fallbacks).collect()
+}
+
+/// A failed command's error: the scene error it is, else a placeless
+/// command error with its chain as causes.
+pub fn from_error(error: &anyhow::Error) -> Diagnostic {
+    let scene = match error.downcast_ref::<crate::session::Error>() {
+        Some(crate::session::Error::Scene(scene)) => Some(scene),
+        _ => error.downcast_ref::<script::Error>(),
+    };
+    if let Some(scene) = scene {
+        return Diagnostic::from(scene);
+    }
+    let mut d = Diagnostic::from(Cli::Command {
+        error: format!("{error:#}"),
+    });
+    d.message = error.to_string();
+    d.causes = error.chain().skip(1).map(ToString::to_string).collect();
+    d
+}
+
+impl From<Cli> for Diagnostic {
+    fn from(cli: Cli) -> Self {
+        let message = cli.to_string();
+        Self::new(cli.severity(), Source::Cli(cli), message)
+    }
+}
+
+#[cfg(test)]
+mod tests;

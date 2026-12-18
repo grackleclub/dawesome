@@ -28,7 +28,7 @@ pub use config::{
     rebuild as config_rebuild, report_path, settings_path, template as config_template, Luarc,
     SETTINGS,
 };
-pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
+pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;

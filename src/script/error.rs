@@ -596,7 +596,7 @@ fn stock_text(stock: &Option<String>) -> String {
 }
 
 /// The command that writes the stock file `file` back.
-pub(super) fn restore(file: &str) -> String {
+pub fn restore(file: &str) -> String {
     format!(
         "synth edit --restore {}",
         file.strip_suffix(".lua").unwrap_or(file)
