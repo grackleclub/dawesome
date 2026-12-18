@@ -12,7 +12,7 @@ SYNTH_HOME/
 ├── .gitignore       hides .meta.lua
 ├── scene/           scenes to play
 ├── instrument/      sound sources
-├── envelope/        attack to release
+├── envelope/        attack, decay, sustain, release
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
