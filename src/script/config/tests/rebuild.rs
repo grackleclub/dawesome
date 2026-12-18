@@ -8,7 +8,7 @@ fn an_empty_file_rebuilds_as_the_template() {
 #[test]
 fn a_rebuilt_file_loads_as_the_user_file_did() {
     for source in [
-        "return { queue = 512 }",
+        "return { input = { queue = 512 } }",
         "return { version = '0.0.1', buffer = { size = 128 } }",
         "return { tui = { meter_floor = -90, poll = 8.5 } }",
         "return { tui = { meter_latency = { render = { warn = 6 }, ceil = 50 } } }",
@@ -34,11 +34,11 @@ fn a_rebuilt_file_loads_as_the_user_file_did() {
 #[test]
 fn a_rebuilt_file_writes_values_in_place() {
     let rebuilt = rebuilt(
-        "-- mine\nreturn { queue = 512, tui = { meter_latency = { render = { warn = 6 } } } }",
+        "-- mine\nreturn { input = { queue = 512 }, tui = { meter_latency = { render = { warn = 6 } } } }",
     );
     assert!(!rebuilt.contains("-- mine"), "{rebuilt}");
     assert!(
-        rebuilt.contains("\tqueue = 512, -- events queued"),
+        rebuilt.contains("\t\tqueue = 512, -- events each input's ring holds"),
         "{rebuilt}"
     );
     assert!(
@@ -96,14 +96,14 @@ fn a_value_with_no_option_is_not_written() {
 
 #[test]
 fn a_file_that_does_not_load_is_not_rebuilt() {
-    assert!(rebuild("return { queue = 8 }", "test")
+    assert!(rebuild("return { input = { queue = 8 } }", "test")
         .and_then(|rebuilt| rebuilt.text)
         .is_err());
 }
 
 #[test]
 fn a_file_changes_only_what_it_sets() {
-    let config = user("return { queue = 512, tui = { meter_floor = -90 } }").unwrap();
+    let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
     let defaults = resolve(None).unwrap();
 
     assert_eq!(config.queue, 512);
@@ -128,11 +128,11 @@ fn a_nested_budget_changes_only_what_it_sets() {
 
 #[test]
 fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
-    let source = "return { version = '0.0.1', queue = 512, buffer_frames = 64, \
+    let source = "return { version = '0.0.1', input = { queue = 512 }, buffer_frames = 64, \
                   output = { audio = { watchdog = { retry_min = 200 } } } }";
     let rebuilt = rebuild(source, "test").unwrap();
     let text = rebuilt.text.unwrap();
-    assert!(text.contains("\tqueue = 512,"), "{text}");
+    assert!(text.contains("\t\tqueue = 512,"), "{text}");
     assert!(!text.contains("buffer_frames"), "{text}");
     assert!(!text.contains("retry_min"), "{text}");
     assert_eq!(
@@ -143,7 +143,7 @@ fn a_rebuild_drops_options_this_version_no_longer_has_and_names_them() {
 
 #[test]
 fn a_rebuild_that_fails_after_pruning_still_names_what_it_dropped() {
-    let source = "return { version = '0.0.1', queue = 8, buffer_frames = 64 }";
+    let source = "return { version = '0.0.1', input = { queue = 8 }, buffer_frames = 64 }";
     let rebuilt = rebuild(source, "test").unwrap();
     assert_eq!(rebuilt.dropped, ["buffer_frames"]);
     assert!(rebuilt.text.is_err());

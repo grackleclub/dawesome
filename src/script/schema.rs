@@ -167,10 +167,6 @@ pub(super) const CONFIG: Schema = Schema {
         // a release, parsed once read
         optional(field::VERSION, Ty::Text, Bound::Any),
         optional(field::BUFFER, Ty::Table, Bound::Any),
-        // fewer slots than a chord's worth of events would drop keys
-        optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
-        // 0 would warn on every scene that plays a note
-        optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
         // "" falls through to the next editor in line
         optional(field::EDITOR, Ty::Text, Bound::Any),
         // faster costs a folder listing each time; slower leaves completion stale
@@ -186,7 +182,6 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::LFO, Ty::Table, Bound::Any),
         optional(field::OSC, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
-        optional(field::KEYBOARD, Ty::Table, Bound::Any),
         optional(field::WAVE_GROUP, Ty::Table, Bound::Any),
         optional(field::SLOPE, Ty::Table, Bound::Any),
     ],
@@ -203,7 +198,7 @@ pub(super) const CONFIG_SLOPE: Schema = Schema {
 };
 
 pub(super) const CONFIG_KEYBOARD: Schema = Schema {
-    what: "settings.lua keyboard",
+    what: "settings.lua input.keyboard",
     fields: &[
         optional(field::VELOCITY_DEFAULT, Ty::Integer, bound::VELOCITY),
         optional(field::GATE_DEFAULT, Ty::Number, bound::GATE),
@@ -233,6 +228,8 @@ pub(super) const CONFIG_INSTRUMENT: Schema = Schema {
     fields: &[
         optional(field::VOICE_COUNT_DEFAULT, Ty::Integer, bound::VOICE_COUNT),
         optional(field::STEAL_GLIDE, Ty::Number, bound::STEAL_GLIDE),
+        // 0 would warn on every scene that plays a note
+        optional(field::COUNT_WARN, Ty::Integer, Bound::AtLeast(1.0)),
     ],
 };
 
@@ -283,7 +280,12 @@ pub(super) const CONFIG_FILTER: Schema = Schema {
 
 pub(super) const CONFIG_INPUT: Schema = Schema {
     what: "settings.lua input",
-    fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
+    fields: &[
+        // fewer slots than a chord's worth of events would drop keys
+        optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
+        optional(field::KEYBOARD, Ty::Table, Bound::Any),
+        optional(field::AUDIO, Ty::Table, Bound::Any),
+    ],
 };
 
 pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {

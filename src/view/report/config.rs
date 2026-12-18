@@ -151,7 +151,7 @@ impl Pretty for ConfigReport {
             &[
                 ("file", file),
                 ("buffer", buffer),
-                ("queue", format!("{} events", self.queue)),
+                ("input queue", format!("{} events", self.queue)),
                 (
                     "editor",
                     match self.editor.as_str() {

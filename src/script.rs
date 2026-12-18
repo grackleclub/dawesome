@@ -485,7 +485,7 @@ mod field {
     pub(super) const MAX: &str = "max";
     pub(super) const FALLBACK: &str = "fallback";
     pub(super) const QUEUE: &str = "queue";
-    pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
+    pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";
     pub(super) const INDEX_POLL: &str = "index_poll";
     pub(super) const AUDIO: &str = "audio";

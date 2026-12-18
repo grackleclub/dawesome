@@ -207,7 +207,7 @@ defaults = {
 	quit = { "ctrl-q" }, -- quit after a y/n prompt
 	quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
 	-- gate, autorepeat_threshold, doubletap_threshold, velocity, octave,
-	-- octave_low, octave_high: settings.lua's keyboard.*_default
+	-- octave_low, octave_high: settings.lua's input.keyboard.*_default
 }
 
 -- `octave_up`, `octave_down`, and `help` on the keyboard replace the

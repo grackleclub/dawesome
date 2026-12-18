@@ -24,8 +24,8 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "buffer_frames", .. }"#,
         ),
         (
-            "return { queue = 8 }",
-            "queue",
+            "return { input = { queue = 8 } }",
+            "input.queue",
             r#"OutOfRange { value: 8.0, bound: "at least 16" }"#,
         ),
         (
@@ -169,9 +169,24 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
         ),
         (
-            "return { keyboard = { doubletap_threshold_default = 2000 } }",
-            "keyboard.doubletap_threshold_default",
+            "return { input = { keyboard = { doubletap_threshold_default = 2000 } } }",
+            "input.keyboard.doubletap_threshold_default",
             r#"OutOfRange { value: 2000.0, bound: "0 to 1000" }"#,
+        ),
+        (
+            "return { instrument = { count_warn = 0 } }",
+            "instrument.count_warn",
+            r#"OutOfRange { value: 0.0, bound: "at least 1" }"#,
+        ),
+        (
+            "return { queue = 256 }",
+            "",
+            r#"UnknownField { field: "queue", .. }"#,
+        ),
+        (
+            "return { keyboard = { gate_default = 100 } }",
+            "",
+            r#"UnknownField { field: "keyboard", .. }"#,
         ),
         (
             "return { wave = { table_size = 128 } }",

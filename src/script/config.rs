@@ -402,6 +402,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
             super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
         }
+        if let Some(keyboard) = input.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_KEYBOARD.check(&keyboard, None)?;
+        }
     }
     if let Some(buffer) = table.get::<Option<mlua::Table>>(field::BUFFER)? {
         super::schema::CONFIG_BUFFER.check(&buffer, None)?;
@@ -452,7 +455,6 @@ fn check_defaults(table: &mlua::Table) -> Result<(), Error> {
         (field::LFO, &schema::CONFIG_LFO),
         (field::OSC, &schema::CONFIG_OSC),
         (field::FILTER, &schema::CONFIG_FILTER),
-        (field::KEYBOARD, &schema::CONFIG_KEYBOARD),
         (field::WAVE_GROUP, &schema::CONFIG_WAVE),
         (field::SLOPE, &schema::CONFIG_SLOPE),
     ];
@@ -492,7 +494,7 @@ fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
         position_mod_depth: position_mod.get(field::DEPTH_DEFAULT)?,
         filter_resonance: filter.get(field::RESONANCE_DEFAULT)?,
         filter_gain: filter.get(field::GAIN_DEFAULT)?,
-        keyboard: keyboard_defaults(&group(field::KEYBOARD)?)?,
+        keyboard: keyboard_defaults(&group(field::INPUT)?.get(field::KEYBOARD)?)?,
     })
 }
 
@@ -704,8 +706,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             max,
             steps: steps(max, &buffer.get(field::FALLBACK)?)?,
         },
-        queue: table.get(field::QUEUE)?,
-        instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
+        queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        instruments_warn: table
+            .get::<mlua::Table>(field::INSTRUMENT)?
+            .get(field::COUNT_WARN)?,
         // the folder the file was read from, filled in by `config_in`
         custom: None,
         index_poll: Duration::from_secs_f64(table.get::<f64>(field::INDEX_POLL)? / 1000.0),

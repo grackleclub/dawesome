@@ -8,7 +8,8 @@ use std::time::Duration;
 #[non_exhaustive]
 pub struct Config {
     pub buffer: BufferConfig,
-    /// Events the input side can queue before the audio thread reads them.
+    /// Events each input's ring holds before the audio thread reads them:
+    /// `input.queue`.
     pub queue: usize,
     /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
@@ -20,7 +21,8 @@ pub struct Config {
     /// Time between looks at SYNTH_HOME's folders while `edit` or `tui`
     /// runs, to keep the editor's index of files current.
     pub index_poll: Duration,
-    /// A scene playing more instruments than this gets a warning.
+    /// A scene playing more instruments than this gets a warning:
+    /// `instrument.count_warn`.
     pub instruments_warn: usize,
     pub input: InputConfig,
     pub watchdog: WatchdogConfig,
@@ -63,7 +65,7 @@ pub struct DefaultsConfig {
     pub keyboard: KeyboardDefaults,
 }
 
-/// A keyboard's own defaults: `keyboard.*_default` in `settings.lua`.
+/// A keyboard's own defaults: `input.keyboard.*_default` in `settings.lua`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KeyboardDefaults {

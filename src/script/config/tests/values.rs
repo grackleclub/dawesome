@@ -11,7 +11,7 @@ fn a_missing_file_reads_as_none() {
 #[test]
 fn a_config_runs_in_the_sandbox() {
     let config = resolve(Some((
-        "return { queue = rawget(_G, 'os') and 32 or 64 }",
+        "return { input = { queue = rawget(_G, 'os') and 32 or 64 } }",
         "test",
     )))
     .unwrap();
@@ -24,6 +24,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.buffer.size, None);
     assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.queue, 256);
+    assert_eq!(config.instruments_warn, 1024);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
@@ -72,7 +73,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.bake.steal_glide, Duration::from_millis(5));
     assert_eq!(config.bake.cutoff_glide, Duration::from_millis(5));
     let keyboard = defaults.keyboard;
-    assert_eq!(keyboard.velocity, 100);
+    assert_eq!(keyboard.velocity, 127);
     assert_eq!(keyboard.gate, 200.0);
     assert_eq!(keyboard.autorepeat_threshold, 60.0);
     assert_eq!(keyboard.doubletap_threshold, 400.0);
