@@ -245,7 +245,7 @@ const WHY: &str = "synth.stock.why";
 const DEFAULT: &str = "synth.stock.default";
 
 /// The modules the searcher gave a built-in copy for, by name: a set, as
-/// one default's file can need another, as envelope/default.lua needs
+/// one default's file can need another, as envelope/gate.lua needs
 /// slope/linear.lua.
 const FELL_BACK: &str = "synth.stock.fell_back";
 
@@ -303,7 +303,7 @@ const BUILT_IN: &str = "built in";
 const LOADING: &str = "synth.loading";
 
 /// The modules whose files are running now, by name: `synth.stock` gives
-/// nil for one, as envelope/default.lua builds the envelope that is
+/// nil for one, as envelope/gate.lua builds the envelope that is
 /// every other envelope's default.
 const REQUIRING: &str = "synth.requiring";
 
@@ -541,6 +541,19 @@ mod field {
     pub(super) const DEPTH_DEFAULT: &str = "depth_default";
     pub(super) const RESONANCE_DEFAULT: &str = "resonance_default";
     pub(super) const GAIN_DEFAULT: &str = "gain_default";
+    pub(super) const KEYBOARD: &str = "keyboard";
+    pub(super) const WAVE_GROUP: &str = "wave";
+    pub(super) const SLOPE: &str = "slope";
+    pub(super) const TABLE_SIZE: &str = "table_size";
+    pub(super) const POINTS: &str = "points";
+    pub(super) const STEAL_GLIDE: &str = "steal_glide";
+    pub(super) const CUTOFF_GLIDE: &str = "cutoff_glide";
+    pub(super) const GATE_DEFAULT: &str = "gate_default";
+    pub(super) const AUTOREPEAT_THRESHOLD_DEFAULT: &str = "autorepeat_threshold_default";
+    pub(super) const DOUBLETAP_THRESHOLD_DEFAULT: &str = "doubletap_threshold_default";
+    pub(super) const OCTAVE_DEFAULT: &str = "octave_default";
+    pub(super) const OCTAVE_LOW_DEFAULT: &str = "octave_low_default";
+    pub(super) const OCTAVE_HIGH_DEFAULT: &str = "octave_high_default";
     pub(super) const SCENE: &str = "scene";
     pub(super) const SEQUENCE: &str = "sequence";
     pub(super) const LFO: &str = "lfo";
@@ -656,9 +669,8 @@ fn load_in(
         custom.map(std::path::Path::to_path_buf),
     )?;
     set_defaults(&lua, &config.defaults)?;
-    let warn = config.instruments_warn;
     let mut scene =
-        scene(&lua, source, name, sample_rate, custom, warn).map_err(|error| match lua
+        scene(&lua, source, name, sample_rate, custom, config).map_err(|error| match lua
             .app_data_ref::<chunks::Chunks>(
         ) {
             Some(chunks) => error.resolved(|id| chunks.path(id)),
@@ -693,6 +705,7 @@ fn defaults_table(
     let number = mlua::Value::Number;
     let integer = |n: u32| mlua::Value::Integer(n.into());
     let position_mod = group(&[(field::DEPTH, number(defaults.position_mod_depth))])?;
+    let keyboard = defaults.keyboard;
     group(&[
         (
             field::SCENE,
@@ -737,6 +750,24 @@ fn defaults_table(
                 (field::GAIN, number(defaults.filter_gain)),
             ])?),
         ),
+        (
+            field::KEYBOARD,
+            mlua::Value::Table(group(&[
+                (field::VELOCITY, integer(keyboard.velocity.into())),
+                (field::GATE, number(keyboard.gate)),
+                (
+                    field::AUTOREPEAT_THRESHOLD,
+                    number(keyboard.autorepeat_threshold),
+                ),
+                (
+                    field::DOUBLETAP_THRESHOLD,
+                    number(keyboard.doubletap_threshold),
+                ),
+                (field::OCTAVE, mlua::Value::Integer(keyboard.octave.into())),
+                (field::OCTAVE_LOW, integer(keyboard.octave_low)),
+                (field::OCTAVE_HIGH, integer(keyboard.octave_high)),
+            ])?),
+        ),
     ])
 }
 
@@ -746,7 +777,7 @@ fn scene(
     name: &str,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     // eval to a Value first: a syntax error and a wrong return type both fail
     // this call, and they deserve different messages
@@ -825,7 +856,7 @@ fn scene(
     // checked positive by schema::SCENE
     let bpm: f64 = table.get(field::BPM)?;
     let play: Vec<mlua::Table> = table.get::<Option<_>>(field::PLAY)?.unwrap_or_default();
-    let mut played = Played::new(custom);
+    let mut played = Played::new(custom, config.bake);
     for sequence in &play {
         played.sequence(lua, sequence, bpm, sample_rate)?;
     }
@@ -857,10 +888,10 @@ fn scene(
     }
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
-    diagnostics.extend(played.diagnostics(instruments_warn));
+    diagnostics.extend(played.diagnostics(config.instruments_warn));
 
     let (filter, filter_report) = filter
-        .map(|spec| spec.bake(sample_rate))
+        .map(|spec| spec.bake(sample_rate, &config.bake))
         .transpose()?
         .unzip();
     let mut scene = Scene {

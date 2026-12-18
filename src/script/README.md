@@ -40,9 +40,9 @@ An instrument reaches [`audio`](../audio) as one cycle of waveform and an amplit
 
 ### waveform
 
-Rust calls the Lua waveform once per point across `TABLE_SIZE`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighbouring entries.
+Rust calls the Lua waveform once per point across `wave.table_size` in `settings.lua`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighbouring entries.
 
-`TABLE_SIZE` is large enough that every note above `sample_rate / TABLE_SIZE` advances at least one entry per sample, so no playable pitch stretches the shape, and small enough to stay in L1.
+The stock 2048 is large enough that every note above `sample_rate / 2048` advances at least one entry per sample, so no playable pitch stretches the shape, and small enough to stay in L1.
 
 ### envelope
 
@@ -54,4 +54,4 @@ The envelope is baked in four parts:
 
 [^sustain]: The waveform keeps looping while the note is held, or for a fixed duration, or until interrupted; the envelope just stops moving.
 
-Rust calls each stage's curve once per point across `CURVE_POINTS + 1`, with t from 0 to 1, and clamps each value to 0..1. The points are the same whatever the stage's length: render stretches the curve over the stage's `ms` at the device's rate and scales it from the stage's start level to its end. Neither length nor sample rate is baked in.
+Rust calls each stage's curve once per point across `slope.points + 1`, with t from 0 to 1, and clamps each value to 0..1. The points are the same whatever the stage's length: render stretches the curve over the stage's `ms` at the device's rate and scales it from the stage's start level to its end. Neither length nor sample rate is baked in.

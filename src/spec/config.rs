@@ -27,6 +27,22 @@ pub struct Config {
     pub tui: TuiConfig,
     pub log: LogConfig,
     pub defaults: DefaultsConfig,
+    pub bake: BakeConfig,
+}
+
+/// What loading bakes into a scene for the audio thread, which takes it at
+/// construction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct BakeConfig {
+    /// points per waveform cycle: `wave.table_size`
+    pub table_size: usize,
+    /// points per envelope curve and osc slope, plus one: `slope.points`
+    pub curve_points: usize,
+    /// a stolen voice's velocity ease: `instrument.steal_glide`
+    pub steal_glide: Duration,
+    /// the filter cutoff's glide to a new value: `filter.cutoff_glide`
+    pub cutoff_glide: Duration,
 }
 
 /// What a scene's constructors fill in for a field it leaves out: each
@@ -44,6 +60,23 @@ pub struct DefaultsConfig {
     pub position_mod_depth: f64,
     pub filter_resonance: f64,
     pub filter_gain: f64,
+    pub keyboard: KeyboardDefaults,
+}
+
+/// A keyboard's own defaults: `keyboard.*_default` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct KeyboardDefaults {
+    pub velocity: u8,
+    /// ms
+    pub gate: f64,
+    /// ms
+    pub autorepeat_threshold: f64,
+    /// ms
+    pub doubletap_threshold: f64,
+    pub octave: i32,
+    pub octave_low: u32,
+    pub octave_high: u32,
 }
 
 /// Inputs: `input.*` in `settings.lua`.

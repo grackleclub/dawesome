@@ -169,6 +169,31 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
         ),
         (
+            "return { keyboard = { doubletap_threshold_default = 2000 } }",
+            "keyboard.doubletap_threshold_default",
+            r#"OutOfRange { value: 2000.0, bound: "0 to 1000" }"#,
+        ),
+        (
+            "return { wave = { table_size = 128 } }",
+            "wave.table_size",
+            r#"OutOfRange { value: 128.0, bound: "256 to 8192" }"#,
+        ),
+        (
+            "return { slope = { points = 8 } }",
+            "slope.points",
+            r#"OutOfRange { value: 8.0, bound: "16 to 8192" }"#,
+        ),
+        (
+            "return { instrument = { steal_glide = 0 } }",
+            "instrument.steal_glide",
+            r#"OutOfRange { value: 0.0, bound: "1 to 50" }"#,
+        ),
+        (
+            "return { filter = { cutoff_glide = 500 } }",
+            "filter.cutoff_glide",
+            r#"OutOfRange { value: 500.0, bound: "1 to 100" }"#,
+        ),
+        (
             "return { defaults = { scene = { bpm = 90 } } }",
             "",
             r#"UnknownField { field: "defaults", .. }"#,

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use super::bake::bake_instrument;
 use super::{field, Error};
-use crate::spec::{Diagnostic, DiagnosticKind, Event, Instrument, Report, Sequence};
+use crate::spec::{BakeConfig, Diagnostic, DiagnosticKind, Event, Instrument, Report, Sequence};
 
 /// One note of a sequence, read once its table is checked.
 struct Note {
@@ -30,6 +30,7 @@ pub(super) struct Played {
     index: HashMap<*const std::ffi::c_void, usize>,
     /// the user's home folder, whose files label their instruments
     custom: Option<PathBuf>,
+    bake: BakeConfig,
     pub(super) events: Vec<(u64, Event)>,
     pub(super) sequences: Vec<Sequence>,
     /// samples until the last step of the longest sequence ends
@@ -37,8 +38,9 @@ pub(super) struct Played {
 }
 
 impl Played {
-    pub(super) fn new(custom: Option<&Path>) -> Self {
+    pub(super) fn new(custom: Option<&Path>, bake: BakeConfig) -> Self {
         Self {
+            bake,
             instruments: Vec::new(),
             baked: Vec::new(),
             index: HashMap::new(),
@@ -112,7 +114,7 @@ impl Played {
         let (instrument, mut report) = lua
             .unpack(mlua::Value::Table(table))
             .map_err(Error::from)
-            .and_then(|spec| bake_instrument(spec, sample_rate))
+            .and_then(|spec| bake_instrument(spec, sample_rate, &self.bake))
             .map_err(|error| error.in_instrument(label.clone(), at.as_deref()))?;
         locate(&mut report.diagnostics, at.clone());
         let index = self.instruments.len();

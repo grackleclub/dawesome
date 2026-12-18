@@ -9,7 +9,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`construct.lua`](./construct.lua) | `constructor` helper: fields, defaults, stamp; internal, not on `synth` |
 | [`slope.lua`](./slope.lua) | envelope curves: shapes from 0 to 1, scaled per stage |
 | [`osc.lua`](./osc.lua) | the oscillator: one waveform, or several blended by position |
-| [`envelope.lua`](./envelope.lua) | envelope generator; missing fields from `envelope/default.lua` |
+| [`envelope.lua`](./envelope.lua) | envelope generator; missing fields from `envelope/gate.lua` |
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz; `equal` builds one |
 | [`scene.lua`](./scene.lua) | `synth.scene`: a complete scene: tempo, sequences, input, tuning, filter |
 | [`instrument.lua`](./instrument.lua) | `synth.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
@@ -31,6 +31,6 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 | term | type | definition |
 | ---  | ---  | ---        |
-| cycle | `[]f32` | one wavetable waveform, baked `TABLE_SIZE` points long; `waveforms` gives one cycle each |
+| cycle | `[]f32` | one wavetable waveform, baked `wave.table_size` points long; `waveforms` gives one cycle each |
 | constant | table | a fixed choice: a value on `synth`, never a string: `stream = synth.output.audio` |
 | `repeats` | | a sequence's note events play again; a clip loops instead |

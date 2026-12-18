@@ -36,6 +36,8 @@ pub struct Filter {
     /// 1.0 for kinds without gain.
     pub root: f32,
     pub cutoff_mod: Option<CutoffMod>,
+    /// how long the cutoff takes to glide to a new value, roughly
+    pub glide: std::time::Duration,
 }
 
 /// One LFO moving `cutoff` either side of its value. The filter runs on

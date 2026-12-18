@@ -11,8 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig, LogConfig,
-    StreamName, TuiConfig, WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
+    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
 };
 
 /// synth's folder under each base directory.
@@ -452,6 +452,9 @@ fn check_defaults(table: &mlua::Table) -> Result<(), Error> {
         (field::LFO, &schema::CONFIG_LFO),
         (field::OSC, &schema::CONFIG_OSC),
         (field::FILTER, &schema::CONFIG_FILTER),
+        (field::KEYBOARD, &schema::CONFIG_KEYBOARD),
+        (field::WAVE_GROUP, &schema::CONFIG_WAVE),
+        (field::SLOPE, &schema::CONFIG_SLOPE),
     ];
     for (key, schema) in groups {
         if let Some(group) = table.get::<Option<mlua::Table>>(key)? {
@@ -489,6 +492,33 @@ fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
         position_mod_depth: position_mod.get(field::DEPTH_DEFAULT)?,
         filter_resonance: filter.get(field::RESONANCE_DEFAULT)?,
         filter_gain: filter.get(field::GAIN_DEFAULT)?,
+        keyboard: keyboard_defaults(&group(field::KEYBOARD)?)?,
+    })
+}
+
+/// What loading bakes in, from a checked, complete settings table.
+fn bake(table: &mlua::Table) -> Result<BakeConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let ms = |group: mlua::Table, key: &str| -> Result<Duration, Error> {
+        Ok(Duration::from_secs_f64(group.get::<f64>(key)? / 1000.0))
+    };
+    Ok(BakeConfig {
+        table_size: group(field::WAVE_GROUP)?.get(field::TABLE_SIZE)?,
+        curve_points: group(field::SLOPE)?.get(field::POINTS)?,
+        steal_glide: ms(group(field::INSTRUMENT)?, field::STEAL_GLIDE)?,
+        cutoff_glide: ms(group(field::FILTER)?, field::CUTOFF_GLIDE)?,
+    })
+}
+
+fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> {
+    Ok(KeyboardDefaults {
+        velocity: keyboard.get(field::VELOCITY_DEFAULT)?,
+        gate: keyboard.get(field::GATE_DEFAULT)?,
+        autorepeat_threshold: keyboard.get(field::AUTOREPEAT_THRESHOLD_DEFAULT)?,
+        doubletap_threshold: keyboard.get(field::DOUBLETAP_THRESHOLD_DEFAULT)?,
+        octave: keyboard.get(field::OCTAVE_DEFAULT)?,
+        octave_low: keyboard.get(field::OCTAVE_LOW_DEFAULT)?,
+        octave_high: keyboard.get(field::OCTAVE_HIGH_DEFAULT)?,
     })
 }
 
@@ -733,6 +763,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             strict: log.get(field::STRICT)?,
         },
         defaults: constructor_defaults(table)?,
+        bake: bake(table)?,
     })
 }
 

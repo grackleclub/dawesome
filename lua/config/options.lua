@@ -209,7 +209,10 @@ return {
 	{ "scene", { { "bpm_default", 120, "number", "beats per minute" } } },
 	{
 		"instrument",
-		{ { "voice_count_default", 32, "integer", "notes it can sound at once; 1 is mono" } },
+		{
+			{ "voice_count_default", 32, "integer", "notes it can sound at once; 1 is mono" },
+			{ "steal_glide", 5, "number", "ms a stolen voice takes to ease to the new note's velocity, 1 to 50" },
+		},
 	},
 	{
 		"note",
@@ -235,6 +238,41 @@ return {
 		{
 			{ "resonance_default", 0, "number", "0 (flat) to 1 (rings hard); not on shelves" },
 			{ "gain_default", 0, "number", "dB; only on bell and shelves" },
+			{ "cutoff_glide", 5, "number", "ms the cutoff takes to glide to a new value, 1 to 100" },
+		},
+	},
+	{
+		"wave",
+		{
+			{ "table_size", 2048, "integer", "points per waveform cycle, 256 to 8192" },
+		},
+	},
+	{
+		"slope",
+		{
+			{ "points", 1024, "integer", "points per envelope curve and osc slope, 16 to 8192" },
+		},
+	},
+	{
+		"keyboard",
+		{
+			{ "velocity_default", 100, "integer", "1 to 127, for every note; a key has no depth to time" },
+			{ "gate_default", 200, "number", "ms; note length when the terminal cannot report key release" },
+			{
+				"autorepeat_threshold_default",
+				60,
+				"number",
+				"ms; without key release, a press this soon after the key's last is OS autorepeat (0: off)",
+			},
+			{
+				"doubletap_threshold_default",
+				400,
+				"number",
+				"ms; a second press this soon is a double tap, 0 to 1000 (0: off)",
+			},
+			{ "octave_default", -1, "integer", "the octave shift to start at; 0 plays the layout as written" },
+			{ "octave_low_default", 2, "integer", "octaves octave_down may move from the start" },
+			{ "octave_high_default", 3, "integer", "octaves octave_up may move from the start" },
 		},
 	},
 }

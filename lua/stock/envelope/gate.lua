@@ -1,5 +1,5 @@
--- An envelope: an instrument with no envelope uses this one, and an
--- envelope's missing fields come from it. A gate, its clicks smoothed off.
+-- A gate: full level while a note is held, silent once it ends, its
+-- clicks smoothed off.
 
 return synth.envelope({
 	attack = 1, -- ms; 0 keeps a click

@@ -12,6 +12,7 @@ fn build(wave: Wavetable, attack: Vec<f32>) -> Result<Instrument, InstrumentErro
         0.5,
         stage(vec![0.0, 1.0]),
         1,
+        std::time::Duration::from_millis(5),
     )
 }
 
@@ -137,6 +138,7 @@ fn every_time_is_checked() {
             0.5,
             segment(ms[2]),
             1,
+            std::time::Duration::from_millis(5),
         )
     };
     assert!(timed([0.0, 0.0, 0.0]).is_ok());
@@ -164,6 +166,7 @@ fn no_voices_is_refused() {
         0.5,
         stage(vec![0.0, 1.0]),
         0,
+        std::time::Duration::from_millis(5),
     )
     .err();
     assert_eq!(err, Some(InstrumentError::NoVoices));

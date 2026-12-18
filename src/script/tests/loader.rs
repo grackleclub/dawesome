@@ -287,10 +287,10 @@ fn a_scene_with_no_tuning_falls_back_when_its_file_is_missing() {
 
 #[test]
 fn an_envelope_fills_missing_fields_from_the_stock_default() {
-    let home = TempDir::new("envelope-default");
+    let home = TempDir::new("envelope-gate");
     home::ready(&home).unwrap();
     std::fs::write(
-        home.join("envelope/default.lua"),
+        home.join("envelope/gate.lua"),
         "return synth.envelope({ attack = 7, decay = 3, sustain = 0.5, release = 250 })",
     )
     .unwrap();
@@ -301,7 +301,7 @@ fn an_envelope_fills_missing_fields_from_the_stock_default() {
          assert(some.decay_curve == synth.slope.linear)\n\
          local lead = synth.instrument({})\n\
          assert(lead.envelope.attack == 7 and lead.envelope.sustain == 0.5)\n\
-         assert(not rawequal(lead.envelope, synth.envelope.default))\n\
+         assert(not rawequal(lead.envelope, synth.envelope.gate))\n\
          return synth.scene({})",
     )
     .unwrap();
@@ -309,16 +309,16 @@ fn an_envelope_fills_missing_fields_from_the_stock_default() {
 
 #[test]
 fn a_default_envelope_missing_a_field_names_it_instead_of_looping() {
-    let home = TempDir::new("envelope-default-partial");
+    let home = TempDir::new("envelope-gate-partial");
     home::ready(&home).unwrap();
     std::fs::write(
-        home.join("envelope/default.lua"),
+        home.join("envelope/gate.lua"),
         "return synth.envelope({ attack = 1, decay = 0, sustain = 1 })",
     )
     .unwrap();
     for source in [
         "local lead = synth.instrument({})",
-        "local env = synth.envelope.default",
+        "local env = synth.envelope.gate",
         "local env = synth.envelope({ attack = 2 })",
     ] {
         let error = load_home(
@@ -344,7 +344,7 @@ fn a_default_envelope_missing_a_field_names_it_instead_of_looping() {
 
 #[test]
 fn a_default_envelope_and_its_curve_both_missing_fall_back_and_stay_named() {
-    let home = home_without("envelope-and-slope-missing", "envelope/default.lua");
+    let home = home_without("envelope-and-slope-missing", "envelope/gate.lua");
     std::fs::remove_file(home.join("slope/linear.lua")).unwrap();
     let scene = load_home(
         &home,
@@ -352,13 +352,10 @@ fn a_default_envelope_and_its_curve_both_missing_fall_back_and_stay_named() {
          return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
     )
     .unwrap();
-    assert_eq!(
-        scene.fallbacks,
-        ["slope/linear.lua", "envelope/default.lua"]
-    );
+    assert_eq!(scene.fallbacks, ["slope/linear.lua", "envelope/gate.lua"]);
     let error = missing(
         &home,
-        "synth.instrument({})\nlocal env = synth.envelope.default\nreturn synth.scene({})",
+        "synth.instrument({})\nlocal env = synth.envelope.gate\nreturn synth.scene({})",
     );
     assert_eq!(error.at().and_then(|at| at.line), Some(2));
 }

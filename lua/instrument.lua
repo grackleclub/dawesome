@@ -18,7 +18,7 @@ local instrument = setmetatable({}, {
 		local with = defaults
 		if opts == nil or opts.envelope == nil then
 			-- copied by construct, as every default is
-			with = { envelope = stock("envelope.default", "the default envelope for an instrument with no envelope") }
+			with = { envelope = stock("envelope.gate", "the default envelope for an instrument with no envelope") }
 			for key, value in pairs(defaults) do
 				with[key] = value
 			end
@@ -53,7 +53,7 @@ local Instrument = {}
 ---@field duration number
 ---@field velocity integer
 
--- oscillator: synth.osc() when none is given; envelope: envelope/default.lua
+-- oscillator: synth.osc() when none is given; envelope: envelope/gate.lua
 
 -- `at` is read by the public method, so a chord's notes share its line.
 local function play(self, n, opts, at)

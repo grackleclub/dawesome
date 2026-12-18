@@ -14,13 +14,16 @@ local stock = require("synth.stock")
 ---@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
 local keyboard = setmetatable({}, {
 	__call = function(_, opts)
-		local with = defaults
+		-- copied by construct, as every default is
+		local with = {}
+		for key, value in pairs(defaults) do
+			with[key] = value
+		end
+		for key, value in pairs(require("synth.defaults").keyboard) do
+			with[key] = value
+		end
 		if opts == nil or opts.layout == nil then
-			-- copied by construct, as every default is
-			with = { layout = stock("keyboard.qwerty", "the default layout for a keyboard with no layout") }
-			for key, value in pairs(defaults) do
-				with[key] = value
-			end
+			with.layout = stock("keyboard.qwerty", "the default layout for a keyboard with no layout")
 		end
 		local made = construct("keyboard", site(), opts, with)
 		-- the options the scene set, whose bindings beat defaults; a layout
@@ -203,25 +206,8 @@ defaults = {
 	-- either may be empty, not both; "ctrl-c" names a key pressed with ctrl
 	quit = { "ctrl-q" }, -- quit after a y/n prompt
 	quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
-	-- note length when the terminal cannot report key release
-	gate = 200, -- ms
-	-- when the terminal cannot report key release, a press of a key this
-	-- soon after its last press, repeats included, is taken as OS
-	-- autorepeat and ignored. Longer than the OS repeat interval (GNOME
-	-- 30ms, X11 40ms), shorter than a hand repeats one key: a held key
-	-- sounds once, then once more at the OS repeat delay. 0 turns it off.
-	autorepeat_threshold = 60, -- ms
-	-- a second press of a key this soon after the first is a double tap.
-	-- The first press acts at once and never waits for a second. A double
-	-- tap of stop cuts the sound, skipping the release. 0 to 1000; 0 off.
-	doubletap_threshold = 400, -- ms
-	-- a key has no depth to time, so every note gets this velocity; 1 to 127
-	velocity = 100,
-	-- the octave shift to start at; 0 plays the layout as written
-	octave = -1,
-	-- how many octaves octave_down and octave_up may move from the start
-	octave_low = 2,
-	octave_high = 3,
+	-- gate, autorepeat_threshold, doubletap_threshold, velocity, octave,
+	-- octave_low, octave_high: settings.lua's keyboard.*_default
 }
 
 -- `octave_up`, `octave_down`, and `help` on the keyboard replace the

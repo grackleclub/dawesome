@@ -67,6 +67,19 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(defaults.position_mod_depth, 0.25);
     assert_eq!(defaults.filter_resonance, 0.0);
     assert_eq!(defaults.filter_gain, 0.0);
+    assert_eq!(config.bake.table_size, 2048);
+    assert_eq!(config.bake.curve_points, 1024);
+    assert_eq!(config.bake.steal_glide, Duration::from_millis(5));
+    assert_eq!(config.bake.cutoff_glide, Duration::from_millis(5));
+    let keyboard = defaults.keyboard;
+    assert_eq!(keyboard.velocity, 100);
+    assert_eq!(keyboard.gate, 200.0);
+    assert_eq!(keyboard.autorepeat_threshold, 60.0);
+    assert_eq!(keyboard.doubletap_threshold, 400.0);
+    assert_eq!(
+        (keyboard.octave, keyboard.octave_low, keyboard.octave_high),
+        (-1, 2, 3)
+    );
 }
 
 #[test]

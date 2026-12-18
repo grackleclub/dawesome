@@ -88,6 +88,22 @@ mod bound {
     pub(super) const RATE: Bound = Bound::AtLeast(0.0);
     // position's units
     pub(super) const DEPTH: Bound = Bound::Between(0.0, 1.0);
+    // a zero gate would end each note on the poll after it starts
+    pub(super) const GATE: Bound = Bound::Above(0.0);
+    // zero turns autorepeat detection off
+    pub(super) const AUTOREPEAT_THRESHOLD: Bound = Bound::AtLeast(0.0);
+    // zero turns the double tap off; past a second it is two taps
+    pub(super) const DOUBLETAP_THRESHOLD: Bound = Bound::Between(0.0, 1000.0);
+    // past 10 octaves every shift leaves MIDI's note range
+    pub(super) const OCTAVE: Bound = Bound::Between(-10.0, 10.0);
+    pub(super) const OCTAVE_SPAN: Bound = Bound::Between(0.0, 10.0);
+    // 8192 points of f32 is 32 KB, an L1 data cache, and with MAX_WAVES an
+    // 8 MB table; below 256 a cycle's shape blurs
+    pub(super) const TABLE_SIZE: Bound = Bound::Between(256.0, 8192.0);
+    pub(super) const CURVE_POINTS: Bound = Bound::Between(16.0, 8192.0);
+    // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
+    pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
+    pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
 }
 
 pub(super) struct Field {
@@ -170,6 +186,40 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::LFO, Ty::Table, Bound::Any),
         optional(field::OSC, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
+        optional(field::KEYBOARD, Ty::Table, Bound::Any),
+        optional(field::WAVE_GROUP, Ty::Table, Bound::Any),
+        optional(field::SLOPE, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_WAVE: Schema = Schema {
+    what: "settings.lua wave",
+    fields: &[optional(field::TABLE_SIZE, Ty::Integer, bound::TABLE_SIZE)],
+};
+
+pub(super) const CONFIG_SLOPE: Schema = Schema {
+    what: "settings.lua slope",
+    fields: &[optional(field::POINTS, Ty::Integer, bound::CURVE_POINTS)],
+};
+
+pub(super) const CONFIG_KEYBOARD: Schema = Schema {
+    what: "settings.lua keyboard",
+    fields: &[
+        optional(field::VELOCITY_DEFAULT, Ty::Integer, bound::VELOCITY),
+        optional(field::GATE_DEFAULT, Ty::Number, bound::GATE),
+        optional(
+            field::AUTOREPEAT_THRESHOLD_DEFAULT,
+            Ty::Number,
+            bound::AUTOREPEAT_THRESHOLD,
+        ),
+        optional(
+            field::DOUBLETAP_THRESHOLD_DEFAULT,
+            Ty::Number,
+            bound::DOUBLETAP_THRESHOLD,
+        ),
+        optional(field::OCTAVE_DEFAULT, Ty::Integer, bound::OCTAVE),
+        optional(field::OCTAVE_LOW_DEFAULT, Ty::Integer, bound::OCTAVE_SPAN),
+        optional(field::OCTAVE_HIGH_DEFAULT, Ty::Integer, bound::OCTAVE_SPAN),
     ],
 };
 
@@ -180,11 +230,10 @@ pub(super) const CONFIG_SCENE: Schema = Schema {
 
 pub(super) const CONFIG_INSTRUMENT: Schema = Schema {
     what: "settings.lua instrument",
-    fields: &[optional(
-        field::VOICE_COUNT_DEFAULT,
-        Ty::Integer,
-        bound::VOICE_COUNT,
-    )],
+    fields: &[
+        optional(field::VOICE_COUNT_DEFAULT, Ty::Integer, bound::VOICE_COUNT),
+        optional(field::STEAL_GLIDE, Ty::Number, bound::STEAL_GLIDE),
+    ],
 };
 
 pub(super) const CONFIG_NOTE: Schema = Schema {
@@ -228,6 +277,7 @@ pub(super) const CONFIG_FILTER: Schema = Schema {
             Bound::Between(0.0, 1.0),
         ),
         optional(field::GAIN_DEFAULT, Ty::Number, Bound::Any),
+        optional(field::CUTOFF_GLIDE, Ty::Number, bound::CUTOFF_GLIDE),
     ],
 };
 
@@ -407,22 +457,22 @@ pub(super) const KEYBOARD: Schema = Schema {
         // at least one of them is checked by keymap
         field(field::QUIT, Ty::Table, Bound::Any),
         field(field::QUIT_NOW, Ty::Table, Bound::Any),
-        // a zero gate would end each note on the poll after it starts
-        field(field::GATE, Ty::Number, Bound::Above(0.0)),
-        // zero turns autorepeat detection off
-        field(field::AUTOREPEAT_THRESHOLD, Ty::Number, Bound::AtLeast(0.0)),
-        // zero turns the double tap off; past a second it is two taps
+        field(field::GATE, Ty::Number, bound::GATE),
+        field(
+            field::AUTOREPEAT_THRESHOLD,
+            Ty::Number,
+            bound::AUTOREPEAT_THRESHOLD,
+        ),
         field(
             field::DOUBLETAP_THRESHOLD,
             Ty::Number,
-            Bound::Between(0.0, 1000.0),
+            bound::DOUBLETAP_THRESHOLD,
         ),
         // 0 is MIDI's note-off spelled as a note-on; above 127 is not MIDI
-        field(field::VELOCITY, Ty::Integer, Bound::Between(1.0, 127.0)),
-        // past 10 octaves every shift leaves MIDI's note range
-        field(field::OCTAVE, Ty::Integer, Bound::Between(-10.0, 10.0)),
-        field(field::OCTAVE_LOW, Ty::Integer, Bound::Between(0.0, 10.0)),
-        field(field::OCTAVE_HIGH, Ty::Integer, Bound::Between(0.0, 10.0)),
+        field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+        field(field::OCTAVE, Ty::Integer, bound::OCTAVE),
+        field(field::OCTAVE_LOW, Ty::Integer, bound::OCTAVE_SPAN),
+        field(field::OCTAVE_HIGH, Ty::Integer, bound::OCTAVE_SPAN),
     ],
 };
 

@@ -19,9 +19,9 @@ local function fill(out)
 	if not missing then
 		return
 	end
-	local default = stock("envelope.default", "the defaults for an envelope's missing fields")
+	local default = stock("envelope.gate", "the defaults for an envelope's missing fields")
 	if default == nil then
-		-- envelope/default.lua's own envelope: a number it leaves out is
+		-- envelope/gate.lua's own envelope: a number it leaves out is
 		-- named by Rust
 		for _, field in ipairs(curves) do
 			if out[field] == nil then
@@ -47,7 +47,7 @@ local envelope = setmetatable({}, {
 	end,
 })
 
--- any field left out: envelope/default.lua's
+-- any field left out: envelope/gate.lua's
 ---@class synth.Envelope
 ---@field attack? number ms
 ---@field attack_curve? synth.Curve
