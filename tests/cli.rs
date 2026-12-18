@@ -771,3 +771,34 @@ fn sync_warns_of_settings_it_cannot_rebuild() {
     assert!(ok, "{err}");
     assert_eq!(diagnostic_kinds(home), ["settings_unbuilt"]);
 }
+
+/// With -v, each diagnostic reaches stderr once, drawn: neither its own log
+/// event nor a `synth.log` warning's shows as a log line too.
+#[test]
+fn verbose_check_draws_each_diagnostic_once() {
+    let temp = scratch("verbose-once");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = home.join("once.lua");
+    std::fs::write(
+        &scene,
+        "synth.log.warn(\"loud\", { hz = 1 })\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+    )
+    .unwrap();
+    let (_, _, err) = synth(home, &current, &["-v", "check", scene.to_str().unwrap()]);
+    let logged: Vec<&str> = err
+        .lines()
+        .filter(|line| {
+            line.starts_with(" INFO") || line.starts_with(" WARN") || line.starts_with("DEBUG")
+        })
+        .collect();
+    assert!(!logged.is_empty(), "-v shows log events: {err}");
+    assert!(
+        logged
+            .iter()
+            .all(|line| !line.contains(" kind=") && !line.contains(" at=")),
+        "{err}"
+    );
+    let heads = err.lines().filter(|line| line.starts_with("  ⚠")).count();
+    assert_eq!(heads, diagnostic_kinds(home).len() + 1, "{err}");
+}
