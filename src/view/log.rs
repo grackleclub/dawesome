@@ -5,10 +5,13 @@ use jiff::tz::TimeZone;
 
 use crate::log::read::{self, Entry};
 
-/// One event as the TUI's log pane and `synth log` on a terminal draw it.
+pub mod stderr;
+
+/// One event as the TUI's log pane, `synth log` on a terminal, and a CLI
+/// notice on stderr draw it.
 pub struct Pretty<'a> {
-    /// time of day, as [`clock`] or [`local`] gives it
-    pub time: &'a str,
+    /// time of day, as [`clock`] or [`local`] gives it; `None` draws none
+    pub time: Option<&'a str>,
     /// as tracing names it: `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`
     pub level: &'a str,
     /// where it came from; `None` draws no column
@@ -42,12 +45,14 @@ impl Pretty<'_> {
     /// level is coloured, and time and keys are dimmed.
     pub fn pieces(&self, wrap: bool) -> Vec<Piece> {
         let dim = Some(Color::DarkGrey);
-        let mut pieces = vec![
-            (self.time.to_string(), dim),
-            (" ".to_string(), None),
-            (format!("{:>5}", self.level), Some(level_color(self.level))),
-        ];
-        let mut head = self.time.chars().count() + 7;
+        let mut pieces = Vec::new();
+        let mut head = 6;
+        if let Some(time) = self.time {
+            pieces.push((time.to_string(), dim));
+            pieces.push((" ".to_string(), None));
+            head += time.chars().count() + 1;
+        }
+        pieces.push((format!("{:>5}", self.level), Some(level_color(self.level))));
         if let Some(Column { name, outside }) = self.source {
             let name = padded(name);
             head += name.chars().count() + 1;
@@ -108,7 +113,7 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
         false => Vec::new(),
     };
     let pretty = Pretty {
-        time: &time,
+        time: Some(&time),
         level: &entry.level,
         source: Some(Column {
             name: entry.name(),
@@ -117,10 +122,14 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
         message: &entry.message,
         fields: fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
     };
-    pretty
-        .pieces(false)
+    painted(pretty.pieces(false), true)
+}
+
+/// `pieces` as one string, with `color` in their colours.
+pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
+    pieces
         .into_iter()
-        .map(|(text, ink)| match ink {
+        .map(|(text, ink)| match ink.filter(|_| color) {
             // crossterm drops the escapes for NO_COLOR
             Some(ink) => text.with(ink).to_string(),
             None => text,
