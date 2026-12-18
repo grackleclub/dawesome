@@ -653,3 +653,48 @@ fn sync_keeps_settings_it_would_drop_keys_from() {
         [(serde_json::json!("queue"), serde_json::json!(3))]
     );
 }
+
+/// An out-of-date settings.lua and a missing stock file each warn in
+/// `check`, until `edit --sync`.
+#[test]
+fn sync_clears_drift_warnings() {
+    let temp = scratch("sync-drift");
+    let home = temp.path();
+    synth(home, "return { version = \"0.0.1\" }", &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("slope/linear.lua")).unwrap();
+    let scene = home.join("drift.lua");
+    std::fs::write(
+        &scene,
+        "local e = synth.envelope({})\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let scene = scene.to_str().unwrap();
+    let log = home.join("state/synth/log.jsonl");
+    let drift = |home: &Path| {
+        let entries = log_entries(home);
+        let outdated = entries
+            .iter()
+            .filter(|entry| entry.fields.get("kind").and_then(|k| k.as_str()) == Some("outdated"))
+            .filter_map(|entry| entry.fields.get("missing")?.as_u64())
+            .collect::<Vec<_>>();
+        let fallbacks = entries
+            .iter()
+            .filter(|entry| entry.target.as_deref() == Some("home"))
+            .filter_map(|entry| Some(entry.fields.get("why")?.as_str()?.to_string()))
+            .count();
+        (outdated, fallbacks)
+    };
+
+    synth_in(home, None, &["check", scene]);
+    let (outdated, fallbacks) = drift(home);
+    assert_eq!(outdated.len(), 1);
+    assert!(outdated[0] > 0);
+    assert_eq!(fallbacks, 1);
+
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    std::fs::remove_file(&log).unwrap();
+    synth_in(home, None, &["check", scene]);
+    assert_eq!(drift(home), (Vec::new(), 0));
+}

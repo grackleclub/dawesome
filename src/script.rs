@@ -30,7 +30,7 @@ pub use config::{
     rebuild as config_rebuild, report_path, settings_path, template as config_template, Lacking,
     Luarc, SETTINGS,
 };
-pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
+pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
@@ -223,7 +223,7 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        home::events::stock_missing(&file, &why, &error::restore(&file));
+        home::events::stock_missing(&file, &why, error::SYNC);
         if let Some(mut fallbacks) = lua.app_data_mut::<Fallbacks>() {
             fallbacks.0.push(file);
         }

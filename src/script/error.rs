@@ -568,11 +568,11 @@ impl ErrorKind {
     /// What to do about it, one step a line.
     pub fn help(&self) -> Vec<String> {
         match self {
-            Self::StockMissing { file, .. } => vec![stock_help(file)],
+            Self::StockMissing { .. } => vec![stock_help()],
             Self::NoFile {
                 kind, have, stock, ..
             } => {
-                let mut help: Vec<String> = stock.iter().map(|file| stock_help(file)).collect();
+                let mut help: Vec<String> = stock.iter().map(|_| stock_help()).collect();
                 help.push(match have.is_empty() {
                     true => restore_all(kind),
                     false => format!("have {}", have.join(", ")),
@@ -606,8 +606,12 @@ impl ErrorKind {
     }
 }
 
-fn stock_help(file: &str) -> String {
-    format!("it's a stock file; restore it: {}", restore(file))
+/// The command that brings the home folder up to date, adding every
+/// missing stock file.
+pub const SYNC: &str = "synth edit --sync";
+
+fn stock_help() -> String {
+    format!("{SYNC} (adds it back)")
 }
 
 /// `looked in ~/a.lua, ~/a`.
@@ -619,10 +623,9 @@ fn looked_in(paths: &[std::path::PathBuf]) -> String {
     format!("looked in {}", shown.join(", "))
 }
 
-/// The command that writes back every missing stock file, for an empty
-/// `folder`.
+/// The command that adds the stock files to an empty `folder`.
 fn restore_all(folder: &str) -> String {
-    format!("synth edit --restore (your {folder} folder is empty)")
+    format!("{SYNC} (your {folder} folder is empty)")
 }
 
 fn tried_text(tried: &[std::path::PathBuf]) -> String {

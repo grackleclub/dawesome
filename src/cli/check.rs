@@ -16,8 +16,8 @@ pub(super) struct Checked {
 pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow::Result<Checked> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
-    if script::config_outdated()? {
-        synth::log::notice::check_outdated();
+    if let Some(lacking) = script::config_lacking_now()? {
+        synth::log::notice::outdated(&lacking);
     }
     let path = &script::scenes::resolve(path, config.custom.as_deref())?;
     let started = std::time::Instant::now();

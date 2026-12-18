@@ -89,23 +89,19 @@ fn a_group_is_as_serious_as_its_worst_member() {
 }
 
 #[test]
-fn a_fold_offers_all_then_one() {
+fn a_fold_offers_its_help_once() {
     let ds = [
         Diagnostic::fallback("wave/square.lua"),
         Diagnostic::fallback("wave/saw.lua"),
     ];
-    let g = groups(&ds);
-    assert_eq!(
-        fold_help(&g[0]),
-        ["synth edit --restore", "synth edit --restore wave/square"]
-    );
+    assert_eq!(fold_help(&groups(&ds)[0]), ["synth edit --sync"]);
 }
 
 #[test]
-fn one_member_keeps_its_own_help() {
-    let ds = [Diagnostic::fallback("wave/square.lua")];
-    assert_eq!(
-        fold_help(&groups(&ds)[0]),
-        ["synth edit --restore wave/square"]
-    );
+fn a_fold_offers_only_its_first_members_help() {
+    let ds = [
+        Diagnostic::from(Cli::TokenRejected).with_help("one"),
+        Diagnostic::from(Cli::TokenRejected).with_help("two"),
+    ];
+    assert_eq!(fold_help(&groups(&ds)[0]), ["one"]);
 }

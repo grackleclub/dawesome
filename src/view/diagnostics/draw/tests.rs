@@ -257,7 +257,7 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
     let drawn = error_drawn(&error);
     assert!(drawn.contains("scene.lua:1:1]"), "{drawn}");
     assert!(
-        drawn.contains("help: it's a stock file; restore it: synth edit --restore wave/sine"),
+        drawn.contains("help: synth edit --sync (adds it back)"),
         "{drawn}"
     );
 }
@@ -295,11 +295,9 @@ fn a_fold_lists_each_item_then_its_commands() {
     let drawn = draw(&ds, false);
     let square = drawn.find("· wave/square.lua").expect(&drawn);
     let saw = drawn.find("· wave/saw.lua").expect(&drawn);
-    let all = drawn.find("help: synth edit --restore\n").expect(&drawn);
-    let one = drawn
-        .find("help: synth edit --restore wave/square")
-        .expect(&drawn);
-    assert!(square < saw && saw < all && all < one, "{drawn}");
+    let sync = drawn.find("help: synth edit --sync\n").expect(&drawn);
+    assert!(square < saw && saw < sync, "{drawn}");
+    assert_eq!(drawn.matches("help:").count(), 1, "{drawn}");
     assert_eq!(drawn.matches('⚠').count(), 1, "{drawn}");
 }
 

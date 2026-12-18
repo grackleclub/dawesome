@@ -19,10 +19,12 @@ pub(super) fn command(w: &Where, error: &str) {
     );
 }
 
-pub(super) fn outdated(w: &Where) {
+pub(super) fn outdated(w: &Where, missing: usize, since: Option<&str>) {
     warn!(
         target: TARGET,
         kind = "outdated",
+        missing,
+        since,
         file = w.file,
         line = w.line,
         col = w.col,

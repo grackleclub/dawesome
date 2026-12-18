@@ -85,7 +85,7 @@ fn a_missing_path_in_an_empty_folder_offers_the_restore() {
     let error = resolve(Path::new("scene/default"), Some(&dir)).unwrap_err();
     let help = error.kind().help();
     assert_eq!(help.len(), 2, "{help:?}");
-    assert_eq!(help[1], "synth edit --restore (your scene folder is empty)");
+    assert_eq!(help[1], "synth edit --sync (your scene folder is empty)");
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn an_unknown_name_offers_the_scenes() {
         error.kind().help(),
         [
             format!("looked in {looked}"),
-            "synth edit --restore (your scene folder is empty)".to_string()
+            "synth edit --sync (your scene folder is empty)".to_string()
         ]
     );
 }

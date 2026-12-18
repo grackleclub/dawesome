@@ -170,7 +170,7 @@ impl Diagnostic {
             "stock file missing; using the built-in copy".to_string(),
         )
         .with_item(file)
-        .with_help(script::restore(file));
+        .with_help(script::SYNC);
         d.logged = true;
         d
     }

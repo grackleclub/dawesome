@@ -51,10 +51,7 @@ fn same_kind(a: &Source, b: &Source) -> bool {
 /// first, then its first member's own; otherwise each member's, once.
 pub fn fold_help(group: &Group) -> Vec<String> {
     let folded = group.place.is_none() && group.members.len() > 1;
-    let mut help: Vec<String> = match group.members[0].source {
-        Source::Fallback { .. } if folded => vec!["synth edit --restore".to_string()],
-        _ => Vec::new(),
-    };
+    let mut help: Vec<String> = Vec::new();
     let members = match folded {
         true => &group.members[..1],
         false => &group.members[..],

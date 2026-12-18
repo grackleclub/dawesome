@@ -7,8 +7,13 @@ pub enum Cli {
     /// a command that failed, with no source line to show
     #[error("{error}")]
     Command { error: String },
-    #[error("settings.lua is older than this synth and lacks newer options")]
-    Outdated,
+    /// settings.lua lacks `missing` options added since the version it
+    /// names, `since`
+    #[error("settings.lua lacks {missing} options{}", since_text(since))]
+    Outdated {
+        missing: usize,
+        since: Option<String>,
+    },
     #[error("not a terminal, so changed stock files are kept")]
     FileKept { path: String },
     #[error("not a terminal, so nothing is removed")]
@@ -48,4 +53,11 @@ impl Cli {
             _ => Severity::Warn,
         }
     }
+}
+
+fn since_text(since: &Option<String>) -> String {
+    since
+        .as_deref()
+        .map(|since| format!(" added since {since}"))
+        .unwrap_or_default()
 }

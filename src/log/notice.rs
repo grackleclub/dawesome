@@ -13,9 +13,15 @@ pub fn doctor_warning(warning: &str) {
     })]);
 }
 
-/// settings.lua is older than this version.
-pub fn check_outdated() {
-    report(&[Diagnostic::from(Cli::Outdated).with_help("synth edit settings")]);
+/// settings.lua is older than this version, and lacks the options added
+/// since.
+pub fn outdated(lacking: &crate::script::Lacking) {
+    let missing = Cli::Outdated {
+        missing: lacking.options.len(),
+        since: lacking.since.clone(),
+    };
+    let help = format!("{} (adds them; keeps your values)", crate::script::SYNC);
+    report(&[Diagnostic::from(missing).with_help(help)]);
 }
 
 /// `events` notes start playing, for `length`.

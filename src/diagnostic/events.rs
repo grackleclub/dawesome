@@ -194,7 +194,7 @@ fn scene(w: &Where, kind: &DiagnosticKind) {
 fn cli(w: &Where, notice: &Cli) {
     match notice {
         Cli::Command { error } => cli::command(w, error),
-        Cli::Outdated => cli::outdated(w),
+        Cli::Outdated { missing, since } => cli::outdated(w, *missing, since.as_deref()),
         Cli::FileKept { path } => cli::file_kept(w, path),
         Cli::FoldersKept => cli::folders_kept(w),
         Cli::NoToken { looked, per_hour } => cli::no_token(w, looked, *per_hour),

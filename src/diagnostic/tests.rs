@@ -132,7 +132,7 @@ fn a_fallback_is_placeless_and_lists_its_file() {
     let d = Diagnostic::fallback("wave/sine.lua");
     assert!(d.place.is_none());
     assert_eq!(d.items, ["wave/sine.lua"]);
-    assert_eq!(d.help, ["synth edit --restore wave/sine"]);
+    assert_eq!(d.help, ["synth edit --sync"]);
 }
 
 #[test]
