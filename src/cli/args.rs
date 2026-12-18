@@ -96,7 +96,8 @@ pub(super) enum Commands {
         /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// create $SYNTH_HOME if missing, refresh .meta.lua, open nothing
+        /// bring $SYNTH_HOME up to date: missing stock files, newer
+        /// settings; replaces nothing, opens nothing
         #[arg(long, conflicts_with = "name")]
         sync: bool,
         /// put stock NAME back, like wave/triangle, asking if it differs
