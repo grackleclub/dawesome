@@ -5,6 +5,8 @@ use synth::view::report;
 
 /// What `synth check` found.
 pub(super) struct Checked {
+    /// the scene's file, as resolved
+    pub(super) path: std::path::PathBuf,
     pub(super) report: report::Check,
     /// every warning, each drawn under its line
     pub(super) diagnostics: Vec<Diagnostic>,
@@ -28,6 +30,7 @@ pub(super) fn check(path: &std::path::Path, rate: u32, verbose: bool) -> anyhow:
         false => Severity::Info,
     };
     Ok(Checked {
+        path: path.clone(),
         report: report::Check::new(path, &scene, rate, least),
         diagnostics: synth::diagnostic::scene(&scene),
         clean: scene.clean(),

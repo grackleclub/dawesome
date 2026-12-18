@@ -720,3 +720,26 @@ fn check_is_silent_unless_asked_for_its_report() {
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(check.ok);
 }
+
+/// `check` logs one `checked` event when it finishes, after its
+/// diagnostics, with their counts.
+#[test]
+fn check_logs_its_finish_after_its_diagnostics() {
+    let temp = scratch("checked");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    assert!(!ok);
+    let entries = log_entries(home);
+    let at = |target: &str| {
+        entries
+            .iter()
+            .position(|e| e.target.as_deref() == Some(target))
+    };
+    let (diagnostic, checked) = (at("diagnostic").unwrap(), at("check").unwrap());
+    assert!(diagnostic < checked);
+    let fields = &entries[checked].fields;
+    assert_eq!(fields["errors"], 1);
+    assert_eq!(fields["warnings"], 0);
+    assert!(fields["check_ms"].as_f64().is_some());
+}
