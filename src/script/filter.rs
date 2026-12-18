@@ -5,7 +5,7 @@
 use std::f32::consts::SQRT_2;
 
 use crate::spec::{
-    BakeConfig, CutoffMod, Diagnostic, DiagnosticKind, Filter, FilterReport, Kind, MAX_CUTOFF,
+    BakeConfig, CutoffMod, Diagnostic, DiagnosticKind, Filter, FilterReport, Kind, MAX_CUTOFF_F64,
     MIN_CUTOFF, MIN_DAMPING,
 };
 
@@ -47,12 +47,7 @@ impl FilterSpec {
     /// The sample rate decides where the cutoff clamps, so a cutoff that is
     /// fine at 96 kHz can warn at 48 kHz.
     fn report(&self, sample_rate: u32) -> FilterReport {
-        // the f32's own decimal, so the report reads 23520, not 23520.0005
-        let ratio = MAX_CUTOFF
-            .to_string()
-            .parse()
-            .unwrap_or(f64::from(MAX_CUTOFF));
-        let ceiling = ratio * f64::from(sample_rate);
+        let ceiling = MAX_CUTOFF_F64 * f64::from(sample_rate);
         let floor = f64::from(MIN_CUTOFF);
         let cutoff = self.cutoff;
         let found = if cutoff > ceiling {

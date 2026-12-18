@@ -10,8 +10,8 @@ pub use draw::{color, count, draw};
 pub use group::{fold_help, groups, noun, Group};
 
 /// Holds that own the terminal now, as the TUI and an editor do, and what
-/// arrived under them, drawn when the last ends. One lock for both, so a
-/// hold cannot end between an emit's look and its wait.
+/// arrived under them, drawn when the last ends. One lock for both, held
+/// while drawing, so a hold cannot start or end mid-draw.
 #[derive(Default)]
 struct Waiting {
     holds: usize,
@@ -30,8 +30,7 @@ fn lock(waiting: &std::sync::Mutex<Waiting>) -> std::sync::MutexGuard<'_, Waitin
 }
 
 /// Keeps `diagnostics` when a hold is on, and says whether it did.
-fn kept(waiting: &std::sync::Mutex<Waiting>, diagnostics: &[Diagnostic]) -> bool {
-    let mut waiting = lock(waiting);
+fn kept(waiting: &mut Waiting, diagnostics: &[Diagnostic]) -> bool {
     if waiting.holds == 0 {
         return false;
     }
@@ -40,8 +39,7 @@ fn kept(waiting: &std::sync::Mutex<Waiting>, diagnostics: &[Diagnostic]) -> bool
 }
 
 /// Ends one hold: what waited, when it was the last.
-fn released(waiting: &std::sync::Mutex<Waiting>) -> Vec<Diagnostic> {
-    let mut waiting = lock(waiting);
+fn released(waiting: &mut Waiting) -> Vec<Diagnostic> {
     waiting.holds = waiting.holds.saturating_sub(1);
     match waiting.holds {
         0 => std::mem::take(&mut waiting.pending),
@@ -61,18 +59,27 @@ pub fn hold() -> Hold {
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        emit(&released(&WAITING));
+        let mut waiting = lock(&WAITING);
+        let released = released(&mut waiting);
+        print(&released);
     }
 }
 
 /// Draws `diagnostics` on stderr: the one place a diagnostic reaches it.
 /// Under a hold, they wait for it to end.
-#[allow(clippy::print_stderr)]
 pub fn emit(diagnostics: &[Diagnostic]) {
-    if diagnostics.is_empty() || kept(&WAITING, diagnostics) {
-        return;
+    let mut waiting = lock(&WAITING);
+    if !kept(&mut waiting, diagnostics) {
+        print(diagnostics);
     }
-    eprint!("{}", draw(diagnostics, color()));
+}
+
+/// Draws `diagnostics` on stderr; callers hold the lock on [`WAITING`].
+#[allow(clippy::print_stderr)]
+fn print(diagnostics: &[Diagnostic]) {
+    if !diagnostics.is_empty() {
+        eprint!("{}", draw(diagnostics, color()));
+    }
 }
 
 #[cfg(test)]
