@@ -38,9 +38,11 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     }
     match args.command {
         Commands::Doctor => format::print(&doctor::doctor()?, format)?,
-        Commands::Check { path, rate } => {
+        Commands::Check { path, rate, report } => {
             let checked = check::check(&path, rate, args.verbose)?;
-            format::print(&checked.report, format)?;
+            if report || format != format::Format::Pretty {
+                format::print(&checked.report, format)?;
+            }
             synth::diagnostic::report(&checked.diagnostics);
             if !checked.clean {
                 return Ok(ExitCode::FAILURE);

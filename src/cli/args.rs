@@ -125,6 +125,9 @@ pub(super) enum Commands {
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
         rate: u32,
+        /// print the scene report (--json and --toml always do)
+        #[arg(long)]
+        report: bool,
     },
     /// Write report.jsonl, including application and OS logs
     Log(LogArgs),

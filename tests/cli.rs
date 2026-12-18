@@ -396,9 +396,12 @@ const VERBOSE: &str = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
 fn check_shows_debug_only_when_verbose() {
     let temp = scratch("verbose");
     let home = temp.path();
-    let (quiet, _) = checked(home, &["check", VERBOSE]);
+    let (quiet, _) = checked(home, &["check", "--report", VERBOSE]);
     // the scene logs one debug line, which only `-v` adds
-    for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
+    for args in [
+        ["check", "--report", "-v", VERBOSE],
+        ["-v", "check", "--report", VERBOSE],
+    ] {
         let (verbose, _) = checked(home, &args);
         assert_eq!(
             verbose.lines().count(),
@@ -697,4 +700,23 @@ fn sync_clears_drift_warnings() {
     std::fs::remove_file(&log).unwrap();
     synth_in(home, None, &["check", scene]);
     assert_eq!(drift(home), (Vec::new(), 0));
+}
+
+/// `check` prints nothing on success; `--report` prints the report, and
+/// `--json` and `--toml` its data.
+#[test]
+fn check_is_silent_unless_asked_for_its_report() {
+    let temp = scratch("check-silent");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, out, err) = synth(home, &current, &["check", "lick"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "");
+    let (ok, out, _) = synth(home, &current, &["check", "lick", "--report"]);
+    assert!(ok);
+    assert!(!out.is_empty());
+    let (ok, out, _) = synth(home, &current, &["check", "lick", "--json"]);
+    assert!(ok);
+    let check: Check = serde_json::from_str(&out).expect(&out);
+    assert!(check.ok);
 }
