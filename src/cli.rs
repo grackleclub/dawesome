@@ -38,8 +38,20 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     }
     match args.command {
         Commands::Doctor => format::print(&doctor::doctor()?, format)?,
-        Commands::Check { path, rate, report } => {
-            return check::run(path.as_deref(), rate, report, format, args.verbose);
+        Commands::Check {
+            path,
+            rate,
+            report,
+            strict,
+        } => {
+            let options = check::Options {
+                rate,
+                report,
+                strict,
+                format,
+                verbose: args.verbose,
+            };
+            return check::run(path.as_deref(), &options);
         }
         Commands::Play { path } => play::run(&path)?,
         Commands::Tui { path } => tui::run(path.as_deref(), args.verbose, queue)?,

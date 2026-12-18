@@ -12,7 +12,8 @@ pub struct Lacking {
     pub options: Vec<String>,
 }
 
-/// What `source`, named `name`, lacks, or `None` when it is current.
+/// What `source`, named `name`, lacks, or `None` when it is current: an
+/// older version that names every option is current.
 pub fn lacking(source: &str, name: &str) -> Result<Option<Lacking>, Error> {
     let lua = lua()?;
     let user = run(&lua, source, name)?;
@@ -24,6 +25,9 @@ pub fn lacking(source: &str, name: &str) -> Result<Option<Lacking>, Error> {
     let named = run(&lua, &uncommented(source), name).unwrap_or(user);
     let mut options = Vec::new();
     write::absent(&write::options(&lua)?, &named, "", &mut options)?;
+    if options.is_empty() {
+        return Ok(None);
+    }
     options.sort();
     Ok(Some(Lacking {
         since: since.map(|since| since.to_string()),

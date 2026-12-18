@@ -27,8 +27,7 @@ pub fn draw_in(diagnostics: &[Diagnostic], color: bool, files: usize) -> String 
         .iter()
         .map(|group| drawn(group, color))
         .collect();
-    if diagnostics.len() > 1 || files > 1 {
-        let (errors, warnings) = count(diagnostics);
+    if let Some((errors, warnings)) = closing(diagnostics, files) {
         let parts: Vec<String> = [(errors, "error"), (warnings, "warning")]
             .into_iter()
             .filter(|(n, _)| *n > 0)
@@ -45,6 +44,12 @@ pub fn draw_in(diagnostics: &[Diagnostic], color: bool, files: usize) -> String 
         }
     }
     out
+}
+
+/// The errors and warnings the closing line counts, when there is one:
+/// for more than one diagnostic, or diagnostics from more than one file.
+fn closing(diagnostics: &[Diagnostic], files: usize) -> Option<(usize, usize)> {
+    (diagnostics.len() > 1 || files > 1).then(|| count(diagnostics))
 }
 
 /// How many errors, and how many warnings.
@@ -88,8 +93,19 @@ fn tally(members: &[&Diagnostic]) -> String {
 fn drawn(group: &Group, color: bool) -> String {
     let members = &group.members;
     let first = members[0];
+    // a member is named by what it is about when members differ in that
+    let named = members.iter().any(|d| d.about != first.about);
+    let text = |d: &Diagnostic| {
+        let about = d.about.as_deref().filter(|_| named);
+        about
+            .into_iter()
+            .chain([d.message.as_str()])
+            .chain(d.causes.iter().map(String::as_str))
+            .collect::<Vec<_>>()
+            .join(": ")
+    };
     // an item of one diagnostic takes `None`, a member its own level
-    let leveled = |d: &&Diagnostic| (Some(d.severity), d.message.clone());
+    let leveled = |d: &&Diagnostic| (Some(d.severity), text(d));
     let (message, mut marks, items, causes): (_, _, Vec<(Option<Severity>, String)>, _) =
         match (members.len(), group.place) {
             (1, _) => (
@@ -118,7 +134,7 @@ fn drawn(group: &Group, color: bool) -> String {
                 } else {
                     let marks = members
                         .iter()
-                        .filter_map(|d| Some(here(d.place.as_ref()?, d.message.clone())))
+                        .filter_map(|d| Some(here(d.place.as_ref()?, text(d))))
                         .collect();
                     (head, marks, Vec::new(), Vec::new())
                 }
@@ -144,6 +160,19 @@ fn drawn(group: &Group, color: bool) -> String {
     if marks.is_empty() {
         if let Some(place) = group.place {
             marks.push(here(place, "here".to_string()));
+        }
+    }
+    // the other places each member names, as an instrument's own line
+    if members.len() > 1 {
+        let at = |r: &Related| {
+            group
+                .place
+                .is_some_and(|p| p.file == r.place.file && p.line == r.place.line)
+        };
+        for related in members.iter().flat_map(|d| &d.related) {
+            if !at(related) && !marks.contains(related) {
+                marks.push(related.clone());
+            }
         }
     }
     let severity = match group.severity {

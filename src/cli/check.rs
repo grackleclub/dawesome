@@ -22,22 +22,37 @@ enum Target {
     Files(Vec<File>),
 }
 
+/// How `synth check` runs, as its flags set it.
+pub(super) struct Options {
+    pub(super) rate: u32,
+    pub(super) report: bool,
+    pub(super) strict: bool,
+    pub(super) format: format::Format,
+    pub(super) verbose: bool,
+}
+
 /// `synth check`: bakes each file `path` names and reports them. Every
-/// file is checked, each up to its first error.
-pub(super) fn run(
-    path: Option<&Path>,
-    rate: u32,
-    report: bool,
-    format: format::Format,
-    verbose: bool,
-) -> anyhow::Result<ExitCode> {
+/// file is checked, each up to its first error. Fails on an error, and
+/// with `strict` on a warning too.
+pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<ExitCode> {
+    let Options {
+        rate,
+        report,
+        strict,
+        format,
+        verbose,
+    } = *options;
     let started = Instant::now();
-    let (config, target) = match prepare(path) {
+    // what it finds before any file loads, so a failure keeps it
+    let mut found = Vec::new();
+    let (config, target) = match prepare(path, &mut found) {
         Ok(prepared) => prepared,
         Err(error) => {
-            synth::diagnostic::report(&[synth::diagnostic::from_error(&error)]);
+            found.extend(synth::diagnostic::from_error(&error));
+            synth::diagnostic::report(&found);
+            let (errors, warnings) = diagnostics::count(&found);
             let path = path.unwrap_or(Path::new(""));
-            super::events::checked(path, 1, 0, started.elapsed());
+            super::events::checked(path, errors, warnings, started.elapsed());
             return Ok(ExitCode::FAILURE);
         }
     };
@@ -49,25 +64,21 @@ pub(super) fn run(
         Target::Scene(path) => (vec![File { path, folder: None }], true),
         Target::Files(files) => (files, false),
     };
-    let mut found = Vec::new();
     let mut checks = Vec::new();
     let mut finished = Vec::new();
-    let mut clean = true;
+    // what came before any file counts toward the first, as for one scene
+    let mut first = 0;
     for file in &files {
         let started = Instant::now();
-        let first = found.len();
         match load(file, rate, &config) {
             Ok(scene) => {
-                clean &= scene.clean();
                 checks.push(report::Check::new(&file.path, &scene, rate, least));
                 found.extend(synth::diagnostic::scene(&scene));
             }
-            Err(error) => {
-                clean = false;
-                found.push(Diagnostic::from(&error));
-            }
+            Err(error) => found.extend(synth::diagnostic::from_error(&error.into())),
         }
         let (errors, warnings) = diagnostics::count(&found[first..]);
+        first = found.len();
         finished.push((&file.path, errors, warnings, started.elapsed()));
     }
     if report || format != format::Format::Pretty {
@@ -81,22 +92,23 @@ pub(super) fn run(
     for (path, errors, warnings, took) in finished {
         super::events::checked(path, errors, warnings, took);
     }
-    let failed = match one {
-        true => !clean,
-        false => found.iter().any(|d| d.severity == Severity::Error),
-    };
-    Ok(match failed {
+    let (errors, warnings) = diagnostics::count(&found);
+    Ok(match errors > 0 || (strict && warnings > 0) {
         true => ExitCode::FAILURE,
         false => ExitCode::SUCCESS,
     })
 }
 
 /// The settings, and the files `path` names.
-fn prepare(path: Option<&Path>) -> anyhow::Result<(synth::spec::Config, Target)> {
+/// What it finds on the way goes in `found`.
+fn prepare(
+    path: Option<&Path>,
+    found: &mut Vec<Diagnostic>,
+) -> anyhow::Result<(synth::spec::Config, Target)> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
     if let Some(lacking) = script::config_lacking_now()? {
-        synth::log::notice::outdated(&lacking);
+        found.push(synth::log::notice::outdated(&lacking));
     }
     let home = config.custom.as_deref();
     let target = match path {

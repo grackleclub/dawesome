@@ -57,6 +57,8 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
 
     faults.drain();
 
-    audio::events::played(&output.name, &stats.snapshot());
+    let snap = stats.snapshot();
+    audio::events::played(&output.name, &snap);
+    synth::diagnostic::report(&synth::diagnostic::played(&snap));
     Ok(())
 }

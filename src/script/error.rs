@@ -409,6 +409,16 @@ pub struct Error {
     /// where each segment's value was made, beside `path`
     made: Vec<Option<At>>,
     at: Option<At>,
+    /// what the scene warned of before it failed
+    before: Option<Box<Before>>,
+}
+
+/// What a scene logged and fell back on before it failed, so the error is
+/// drawn with them.
+#[derive(Debug, Clone, Default)]
+struct Before {
+    logged: Vec<crate::spec::Diagnostic>,
+    fell_back: Vec<String>,
 }
 
 /// One step from the scene to the value an error is about.
@@ -465,6 +475,29 @@ impl std::fmt::Display for At {
 impl Error {
     pub fn kind(&self) -> &ErrorKind {
         &self.kind
+    }
+
+    /// What the scene passed to `synth.log` before it failed.
+    pub fn logged(&self) -> &[crate::spec::Diagnostic] {
+        self.before.as_ref().map_or(&[], |before| &before.logged)
+    }
+
+    /// The stock files whose built-in copies stood in before it failed.
+    pub fn fell_back(&self) -> &[String] {
+        self.before.as_ref().map_or(&[], |before| &before.fell_back)
+    }
+
+    /// The error, after the scene logged `logged` and fell back on
+    /// `fell_back`.
+    pub(super) fn after(
+        mut self,
+        logged: Vec<crate::spec::Diagnostic>,
+        fell_back: Vec<String>,
+    ) -> Self {
+        if !logged.is_empty() || !fell_back.is_empty() {
+            self.before = Some(Box::new(Before { logged, fell_back }));
+        }
+        self
     }
 
     /// From the outermost segment in, such as instrument `lead`, then
@@ -677,6 +710,7 @@ impl From<ErrorKind> for Error {
             path: Vec::new(),
             made: Vec::new(),
             at: None,
+            before: None,
         }
     }
 }

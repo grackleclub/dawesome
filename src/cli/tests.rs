@@ -121,7 +121,7 @@ fn log_follows_with_f() {
 
 /// What `edit --restore {name}` did in `dir`, answering `replace`.
 fn restored(dir: &std::path::Path, name: &str, replace: bool) -> Vec<FileChange> {
-    super::edit::restore(dir.to_path_buf(), String::new(), name, |_| replace)
+    super::edit::restore(dir.to_path_buf(), String::new(), name, |_| Ok(replace))
         .unwrap()
         .files
 }
@@ -155,7 +155,7 @@ fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
     assert_eq!(replaced, [change("wave/triangle.lua", FileAction::Updated)]);
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
 
-    let unknown = super::edit::restore(dir.clone(), String::new(), "wave/none", |_| true);
+    let unknown = super::edit::restore(dir.clone(), String::new(), "wave/none", |_| Ok(true));
     assert!(unknown.is_err());
     assert!(!dir.join("wave/none.lua").exists());
 }
@@ -189,7 +189,7 @@ fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
         let mut asked: Vec<Vec<String>> = Vec::new();
         let files = super::edit::restore(dir.clone(), String::new(), "", |paths| {
             asked.push(paths.iter().map(|path| path.to_string()).collect());
-            replace
+            Ok(replace)
         })
         .unwrap()
         .files;
@@ -224,7 +224,7 @@ fn restore_asks_nothing_when_nothing_differs() {
     let mut asked = 0;
     super::edit::restore(dir.clone(), String::new(), "", |_| {
         asked += 1;
-        true
+        Ok(true)
     })
     .unwrap();
     assert_eq!(asked, 0);

@@ -47,6 +47,27 @@ pub enum Cli {
     /// sync leaves the file as it is
     #[error("{key} is no option in this synth, so settings.lua is left as it is")]
     SettingDropped { key: String },
+    /// settings.lua would not load the same rebuilt, so sync leaves it
+    #[error("settings.lua is left as it is: {reason}")]
+    SettingsUnbuilt { reason: String },
+    /// callbacks that ran past their deadline during play, which were heard
+    #[error("{count} callbacks ran late at {buffer} frames, each a click or gap")]
+    Overruns { count: u64, buffer: u32 },
+    /// times the device went silent with no error, each reopened
+    #[error("the device went silent {count} times and was reopened")]
+    Stalls { count: u64 },
+    /// errors the audio driver reported
+    #[error("the audio driver reported {count} errors")]
+    DeviceErrors { count: u64 },
+    /// a MIDI device the scene names, with no port to match
+    #[error("MIDI device {device} not found, so it plays nothing")]
+    MidiNotFound { device: String },
+    #[error("MIDI did not open: {error}")]
+    MidiFailed { error: String },
+    #[error("no device file written: {error}")]
+    DeviceNotWritten { error: String },
+    #[error("the home folder's index was not refreshed: {error}")]
+    IndexNotRefreshed { error: String },
     /// the log file did not open, so this run records nothing
     #[error("nothing is logged: {error}")]
     Unlogged { error: String },

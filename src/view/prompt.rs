@@ -1,7 +1,8 @@
 //! The questions `synth edit --restore` asks before replacing changed
 //! stock files, the one `synth edit` asks about `.luarc.json`, and the one
-//! `synth uninstall --purge` asks before removing synth's folders. Reads and writes through any `BufRead` and
-//! `Write`, so a test can answer it.
+//! `synth uninstall --purge` asks before removing synth's folders.
+//! Reads and writes through any `BufRead` and `Write`, so a test can
+//! answer it.
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;

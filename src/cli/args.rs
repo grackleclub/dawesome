@@ -128,6 +128,9 @@ pub(super) enum Commands {
         /// print the scene report (--json and --toml always do)
         #[arg(long)]
         report: bool,
+        /// fail on warnings too (CI)
+        #[arg(long)]
+        strict: bool,
     },
     /// Write report.jsonl, including application and OS logs
     Log(LogArgs),

@@ -109,6 +109,10 @@ pub(super) fn edit(
             Synced::Kept { dropped } => {
                 problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
             }
+            Synced::Unbuilt { reason } => problems.push(
+                Diagnostic::from(Cli::SettingsUnbuilt { reason })
+                    .with_help("synth edit settings (add the newer options by hand)"),
+            ),
             Synced::Current => {}
         }
     } else {
@@ -162,7 +166,9 @@ pub(super) fn edit(
         _ => format::print(&custom, format)?,
     }
     synth::diagnostic::report(&problems);
-    Ok(problems.is_empty())
+    Ok(!problems
+        .iter()
+        .any(|d| d.severity == synth::spec::Severity::Error))
 }
 
 /// `dropped`, a key in `settings` this version has no option for.
@@ -184,14 +190,14 @@ fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
 }
 
 /// `synth edit --restore`: writes back the stock version of the file `name`
-/// names, asking before replacing one that differs, or every missing
-/// stock file when `name` is empty, in the home folder `dir`, shown as
-/// `location`. `replace` says whether to replace a file that differs.
+/// names, or of every stock file when `name` is empty, in the home folder
+/// `dir`, shown as `location`. `replace` is asked once, with every file
+/// that differs from stock, whether to replace them.
 pub(super) fn restore(
     dir: PathBuf,
     location: String,
     name: &str,
-    replace: impl FnOnce(&[&str]) -> bool,
+    replace: impl FnOnce(&[&str]) -> anyhow::Result<bool>,
 ) -> anyhow::Result<report::Custom> {
     use script::home::{self, Restored};
 
@@ -206,7 +212,7 @@ pub(super) fn restore(
         }
     }
     differ.sort_unstable();
-    let replace = differ.is_empty() || replace(&differ);
+    let replace = differ.is_empty() || replace(&differ)?;
     let mut files = Vec::new();
     for path in paths {
         let change = match home::restore(&dir, path, || replace)? {
@@ -228,19 +234,19 @@ pub(super) fn restore(
 
 /// Whether to replace the stock files at `paths`, which differ from stock:
 /// yes with `yes`, no off a terminal, else as the user answers, once.
-pub(super) fn ask_replace(yes: bool, paths: &[&str]) -> bool {
+pub(super) fn ask_replace(yes: bool, paths: &[&str]) -> anyhow::Result<bool> {
     if yes {
-        return true;
+        return Ok(true);
     }
     if !std::io::stdin().is_terminal() {
         synth::edit::files_kept(paths);
-        return false;
+        return Ok(false);
     }
     let question = match paths {
         [path] => view::prompt::restore(path),
         paths => view::prompt::restore_all(paths),
     };
-    view::prompt::ask(&question, false).unwrap_or(false)
+    Ok(view::prompt::ask(&question, false)?)
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for
@@ -262,6 +268,8 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
     synth::edit::opening(&shown, source.reason());
+    // a terminal editor owns the screen until it exits
+    let _hold = view::diagnostics::hold();
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)

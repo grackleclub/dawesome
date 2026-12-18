@@ -95,7 +95,7 @@ fn a_fold_offers_its_help_once() {
         Diagnostic::fallback("wave/square.lua"),
         Diagnostic::fallback("wave/saw.lua"),
     ];
-    assert_eq!(fold_help(&groups(&ds)[0]), ["synth edit --sync"]);
+    assert_eq!(fold_help(&groups(&ds)[0]), [crate::script::SYNC]);
 }
 
 #[test]
@@ -182,4 +182,13 @@ fn a_call_spans_the_constructor_and_its_arguments() {
         ),
         None
     );
+}
+
+#[test]
+fn a_hold_keeps_diagnostics_until_it_is_released() {
+    let held = hold();
+    emit(&[Diagnostic::from(Cli::TokenRejected)]);
+    assert_eq!(pending(), 1);
+    drop(held);
+    assert_eq!(pending(), 0);
 }

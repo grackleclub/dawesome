@@ -76,3 +76,29 @@ fn a_key_the_rebuild_would_drop_keeps_settings_as_written() {
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
 }
+
+#[test]
+fn a_key_is_found_by_its_whole_path() {
+    let source =
+        "return {\n\ttui = {\n\t\tpoll = 8, -- fast\n\t},\n\tname = \"a--b\", poll = 2,\n}\n";
+    assert_eq!(line_of(source, "tui.poll"), Some(3));
+    assert_eq!(line_of(source, "poll"), Some(5));
+    assert_eq!(line_of(source, "tui.none"), None);
+}
+
+#[test]
+fn settings_that_cannot_be_rebuilt_are_kept_and_stock_files_still_added() {
+    let dir = made("unbuildable");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let file = dir.join(SETTINGS);
+    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    std::fs::write(&file, source).unwrap();
+    let synced = sync(&dir).unwrap();
+    assert!(
+        matches!(synced.settings, Settings::Unbuilt { .. }),
+        "{:?}",
+        synced.settings
+    );
+    assert_eq!(synced.added, ["wave/sine.lua"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
+}

@@ -342,8 +342,8 @@ fn log_writes_a_report() {
     assert_eq!(toml.event, read);
 }
 
-/// A warning is in `check --json`'s result and fails `check`; pretty draws
-/// it on stderr.
+/// A warning is in `check --json`'s result and fails only `check --strict`;
+/// pretty draws it on stderr.
 #[test]
 fn check_warnings_are_data() {
     let temp = scratch("warnings");
@@ -353,10 +353,12 @@ fn check_warnings_are_data() {
         .join("tests/lua/warn/log_warn_at_the_callers_line.lua");
     let scene = scene.to_str().unwrap();
     let (ok, _, err) = synth(home, &config, &["check", scene]);
-    assert!(!ok, "a warning fails check");
+    assert!(ok, "a warning passes check");
     assert!(!err.is_empty());
+    let (ok, _, _) = synth(home, &config, &["check", scene, "--strict"]);
+    assert!(!ok, "a warning fails check --strict");
     let (ok, out, _) = synth(home, &config, &["check", scene, "--json"]);
-    assert!(!ok);
+    assert!(ok);
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(!check.ok);
     let warning = &check.diagnostics[0];
@@ -570,7 +572,7 @@ fn check_logs_its_warnings() {
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
     let (ok, _, err) = synth(home, &current, &["check", scene.to_str().unwrap()]);
-    assert!(!ok);
+    assert!(ok, "{err}");
     assert!(!err.is_empty());
     assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
 }
@@ -791,8 +793,8 @@ fn check_with_no_path_checks_every_file() {
     assert_eq!(checked, files);
 }
 
-/// `check FOLDER` checks each file of it as that folder's kind, and only
-/// an error fails it.
+/// `check FOLDER` checks each file of it as that folder's kind; an error
+/// fails it, and a warning only with --strict.
 #[test]
 fn check_of_a_folder_checks_each_file() {
     let temp = scratch("check-folder");
@@ -807,6 +809,8 @@ fn check_of_a_folder_checks_each_file() {
     .unwrap();
     let (ok, out, err) = synth_in(home, None, &["check", "wave", "--json"]);
     assert!(ok, "{err}");
+    let (ok, _, _) = synth_in(home, None, &["check", "wave", "--strict"]);
+    assert!(!ok, "the warning fails check --strict");
     let checks: Checks = serde_json::from_str(&out).expect(&out);
     let count = std::fs::read_dir(&wave)
         .unwrap()
@@ -819,4 +823,63 @@ fn check_of_a_folder_checks_each_file() {
     std::fs::write(wave.join("wrong.lua"), "return 1\n").unwrap();
     let (ok, _, _) = synth_in(home, None, &["check", wave.to_str().unwrap()]);
     assert!(!ok);
+}
+
+/// An out-of-date settings.lua is one of `check`'s warnings: counted in
+/// its finish.
+#[test]
+fn check_counts_an_outdated_settings_among_its_warnings() {
+    let temp = scratch("check-outdated");
+    let home = temp.path();
+    synth(home, "return { version = \"0.0.1\" }", &["version"]);
+    synth_in(home, None, &["check", "lick"]);
+    let entries = log_entries(home);
+    let checked = entries
+        .iter()
+        .find(|e| e.target.as_deref() == Some("check"))
+        .expect("checked");
+    assert_eq!(checked.fields["warnings"], 1);
+}
+
+/// A settings.lua sync cannot rebuild is a warning; sync still succeeds.
+#[test]
+fn sync_warns_of_settings_it_cannot_rebuild() {
+    let temp = scratch("sync-unbuilt");
+    let home = temp.path();
+    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    synth(home, source, &["version"]);
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert_eq!(diagnostic_kinds(home), ["settings_unbuilt"]);
+}
+
+/// With -v, each diagnostic reaches stderr once, drawn: neither its own log
+/// event nor a `synth.log` warning's shows as a log line too.
+#[test]
+fn verbose_check_draws_each_diagnostic_once() {
+    let temp = scratch("verbose-once");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = home.join("once.lua");
+    std::fs::write(
+        &scene,
+        "synth.log.warn(\"loud\", { hz = 1 })\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+    )
+    .unwrap();
+    let (_, _, err) = synth(home, &current, &["-v", "check", scene.to_str().unwrap()]);
+    let logged: Vec<&str> = err
+        .lines()
+        .filter(|line| {
+            line.starts_with(" INFO") || line.starts_with(" WARN") || line.starts_with("DEBUG")
+        })
+        .collect();
+    assert!(!logged.is_empty(), "-v shows log events: {err}");
+    assert!(
+        logged
+            .iter()
+            .all(|line| !line.contains(" kind=") && !line.contains(" at=")),
+        "{err}"
+    );
+    let heads = err.lines().filter(|line| line.starts_with("  ⚠")).count();
+    assert_eq!(heads, diagnostic_kinds(home).len() + 1, "{err}");
 }

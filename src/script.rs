@@ -713,9 +713,16 @@ fn load_as(
         None => scene(&lua, source, name, sample_rate, custom, config),
         Some(folder) => values::scene(&lua, source, name, folder, sample_rate, custom, config),
     };
-    let mut scene = built.map_err(|error| match lua.app_data_ref::<chunks::Chunks>() {
-        Some(chunks) => error.resolved(|id| chunks.path(id)),
-        None => error,
+    let mut scene = built.map_err(|error| {
+        let error = match lua.app_data_ref::<chunks::Chunks>() {
+            Some(chunks) => error.resolved(|id| chunks.path(id)),
+            None => error,
+        };
+        let fell_back = lua
+            .remove_app_data::<Fallbacks>()
+            .map(|fallbacks| fallbacks.0)
+            .unwrap_or_default();
+        error.after(log::logged(&lua), fell_back)
     })?;
     scene.fallbacks = lua
         .remove_app_data::<Fallbacks>()

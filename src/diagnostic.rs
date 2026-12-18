@@ -227,6 +227,30 @@ pub(crate) fn log_all(diagnostics: &[Diagnostic]) {
     }
 }
 
+/// What a finished `play` heard go wrong, from the device's counts.
+pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let late = snap.overruns + snap.input_overruns;
+    if late > 0 {
+        found.push(
+            Diagnostic::from(Cli::Overruns {
+                count: late,
+                buffer: snap.buffer_frames,
+            })
+            .with_help("synth edit settings (raise buffer.size)"),
+        );
+    }
+    if snap.stalls > 0 {
+        found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("synth log"));
+    }
+    if snap.errors > 0 {
+        found.push(
+            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("synth log"),
+        );
+    }
+    found
+}
+
 /// Every warning in `scene` at warn or above, then each stock fallback.
 pub fn scene(scene: &spec::Scene) -> Vec<Diagnostic> {
     let warnings = scene
@@ -240,22 +264,37 @@ pub fn scene(scene: &spec::Scene) -> Vec<Diagnostic> {
     warnings.chain(fallbacks).collect()
 }
 
-/// A failed command's error: the scene error it is, else a placeless
-/// command error with its chain as causes.
-pub fn from_error(error: &anyhow::Error) -> Diagnostic {
-    let scene = match error.downcast_ref::<crate::session::Error>() {
+/// A failed command's error: the scene error it is, after what the scene
+/// warned of before it failed, else a placeless command error with its
+/// chain as causes.
+pub fn from_error(error: &anyhow::Error) -> Vec<Diagnostic> {
+    // the error itself, not one under context, which drawing only the
+    // scene error would drop
+    let scene = match (**error).downcast_ref::<crate::session::Error>() {
         Some(crate::session::Error::Scene(scene)) => Some(scene),
-        _ => error.downcast_ref::<script::Error>(),
+        _ => (**error).downcast_ref::<script::Error>(),
     };
     if let Some(scene) = scene {
-        return Diagnostic::from(scene);
+        let logged = scene
+            .logged()
+            .iter()
+            .filter(|d| d.severity() >= Severity::Warn)
+            .map(|d| Diagnostic::warning(d, None));
+        let fell_back = scene
+            .fell_back()
+            .iter()
+            .map(|file| Diagnostic::fallback(file));
+        return logged
+            .chain(fell_back)
+            .chain([Diagnostic::from(scene)])
+            .collect();
     }
     let mut d = Diagnostic::from(Cli::Command {
         error: format!("{error:#}"),
     });
     d.message = error.to_string();
     d.causes = error.chain().skip(1).map(ToString::to_string).collect();
-    d
+    vec![d]
 }
 
 impl From<Cli> for Diagnostic {
