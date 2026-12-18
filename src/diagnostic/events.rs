@@ -211,6 +211,13 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::LuarcUnreadable { path, error } => cli::luarc_unreadable(w, path, error),
         Cli::SettingDropped { key } => cli::setting_dropped(w, key),
         Cli::SettingsUnbuilt { reason } => cli::settings_unbuilt(w, reason),
+        Cli::Overruns { count, buffer } => cli::overruns(w, *count, *buffer),
+        Cli::Stalls { count } => cli::stalls(w, *count),
+        Cli::DeviceErrors { count } => cli::device_errors(w, *count),
+        Cli::MidiNotFound { device } => cli::midi_not_found(w, device),
+        Cli::MidiFailed { error } => cli::midi_failed(w, error),
+        Cli::DeviceNotWritten { error } => cli::device_not_written(w, error),
+        Cli::IndexNotRefreshed { error } => cli::index_not_refreshed(w, error),
         Cli::Unlogged { error } => cli::unlogged(w, error),
     }
 }

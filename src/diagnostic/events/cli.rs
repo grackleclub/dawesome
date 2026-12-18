@@ -216,3 +216,102 @@ pub(super) fn settings_unbuilt(w: &Where, reason: &str) {
         w.message
     );
 }
+
+pub(super) fn overruns(w: &Where, count: u64, buffer: u32) {
+    warn!(
+        target: TARGET,
+        kind = "overruns",
+        count,
+        buffer,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn stalls(w: &Where, count: u64) {
+    warn!(
+        target: TARGET,
+        kind = "stalls",
+        count,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn device_errors(w: &Where, count: u64) {
+    warn!(
+        target: TARGET,
+        kind = "device_errors",
+        count,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn midi_not_found(w: &Where, device: &str) {
+    warn!(
+        target: TARGET,
+        kind = "midi_not_found",
+        device,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn midi_failed(w: &Where, error: &str) {
+    warn!(
+        target: TARGET,
+        kind = "midi_failed",
+        error,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn device_not_written(w: &Where, error: &str) {
+    warn!(
+        target: TARGET,
+        kind = "device_not_written",
+        error,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn index_not_refreshed(w: &Where, error: &str) {
+    warn!(
+        target: TARGET,
+        kind = "index_not_refreshed",
+        error,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}

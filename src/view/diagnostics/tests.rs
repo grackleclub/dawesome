@@ -183,3 +183,12 @@ fn a_call_spans_the_constructor_and_its_arguments() {
         None
     );
 }
+
+#[test]
+fn a_hold_keeps_diagnostics_until_it_is_released() {
+    let held = hold();
+    emit(&[Diagnostic::from(Cli::TokenRejected)]);
+    assert_eq!(pending(), 1);
+    drop(held);
+    assert_eq!(pending(), 0);
+}

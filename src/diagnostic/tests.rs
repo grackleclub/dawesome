@@ -231,3 +231,38 @@ fn warnings_before_a_load_error_are_drawn_with_it() {
         Source::Script(ErrorKind::Runtime { .. })
     ));
 }
+
+#[test]
+fn a_played_run_reports_what_was_heard_wrong() {
+    let snap = crate::audio::Snapshot {
+        overruns: 2,
+        input_overruns: 1,
+        stalls: 1,
+        buffer_frames: 256,
+        ..Default::default()
+    };
+    let found = played(&snap);
+    assert_eq!(found.len(), 2);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::Overruns {
+            count: 3,
+            buffer: 256
+        })
+    ));
+    assert!(matches!(
+        found[1].source,
+        Source::Cli(Cli::Stalls { count: 1 })
+    ));
+    assert!(played(&crate::audio::Snapshot::default()).is_empty());
+}
+
+#[test]
+fn a_midi_device_left_unplayed_is_a_diagnostic() {
+    use crate::input::midi::Status;
+    let found = crate::input::events::midi_status(&Status::NotFound("pads".to_string()));
+    assert!(
+        matches!(found.map(|d| d.source), Some(Source::Cli(Cli::MidiNotFound { device })) if device == "pads")
+    );
+    assert!(crate::input::events::midi_status(&Status::Ports(2)).is_none());
+}

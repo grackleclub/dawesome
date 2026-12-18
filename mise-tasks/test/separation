@@ -40,9 +40,9 @@ stderr_rule() {
         failed=1
     fi
 }
-stderr_rule 'eprint!|eprintln!|io::stderr\(' 'src/(view/diagnostics(\.rs|/)|view/prompt(\.rs|/)|cli/logging\.rs)'
+stderr_rule 'eprint!|eprintln!|io::stderr\b|Stderr\b' 'src/(view/diagnostics(\.rs|/)|view/prompt(\.rs|/)|cli/logging\.rs)'
 # log.rs writes log.jsonl
-stderr_rule 'fmt::layer\(' 'src/(cli/logging|log)\.rs'
+stderr_rule 'fmt::layer\(|tracing_subscriber::fmt\(' 'src/(cli/logging|log)\.rs'
 
 # spec is plain data between script and audio, so it names neither
 offenders=$(grep -rlE "(crate|mlua|cpal)::" src/spec.rs src/spec/)

@@ -222,6 +222,30 @@ pub(crate) fn log_all(diagnostics: &[Diagnostic]) {
     }
 }
 
+/// What a finished `play` heard go wrong, from the device's counts.
+pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let late = snap.overruns + snap.input_overruns;
+    if late > 0 {
+        found.push(
+            Diagnostic::from(Cli::Overruns {
+                count: late,
+                buffer: snap.buffer_frames,
+            })
+            .with_help("synth edit settings (raise buffer.size)"),
+        );
+    }
+    if snap.stalls > 0 {
+        found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("synth log"));
+    }
+    if snap.errors > 0 {
+        found.push(
+            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("synth log"),
+        );
+    }
+    found
+}
+
 /// Every warning in `scene` at warn or above, then each stock fallback.
 pub fn scene(scene: &spec::Scene) -> Vec<Diagnostic> {
     let warnings = scene

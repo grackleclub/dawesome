@@ -268,6 +268,8 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
     synth::edit::opening(&shown, source.reason());
+    // a terminal editor owns the screen until it exits
+    let _hold = view::diagnostics::hold();
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
