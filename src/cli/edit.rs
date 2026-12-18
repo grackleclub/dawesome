@@ -13,12 +13,7 @@ fn ask_rebuild() -> anyhow::Result<bool> {
         synth::edit::settings_kept();
         return Ok(false);
     }
-    Ok(view::prompt::confirm(
-        view::prompt::REBUILD,
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )?)
+    Ok(view::prompt::ask(view::prompt::REBUILD, false)?)
 }
 
 /// Writes the `.luarc.json` at `path` so the language server loads the
@@ -69,12 +64,7 @@ fn ask_luarc() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
         return Ok(false);
     }
-    Ok(view::prompt::confirm(
-        view::prompt::LUARC,
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )?)
+    Ok(view::prompt::ask(view::prompt::LUARC, false)?)
 }
 
 /// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
@@ -232,13 +222,7 @@ pub(super) fn ask_replace(yes: bool, path: &str) -> bool {
         synth::edit::file_kept(path);
         return false;
     }
-    view::prompt::confirm(
-        &view::prompt::restore(path),
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )
-    .unwrap_or(false)
+    view::prompt::ask(&view::prompt::restore(path), false).unwrap_or(false)
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for

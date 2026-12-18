@@ -41,11 +41,7 @@ fn purged(purge: bool, yes: bool) -> anyhow::Result<Option<Vec<PathBuf>>> {
         synth::install::events::folders_kept();
         return Ok(None);
     }
-    let chosen = view::prompt::uninstall(
-        &folders,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )?;
+    let chosen = view::prompt::ask_uninstall(&folders)?;
     Ok(match chosen {
         view::prompt::Uninstall::Purge => Some(folders),
         view::prompt::Uninstall::Binary => Some(Vec::new()),

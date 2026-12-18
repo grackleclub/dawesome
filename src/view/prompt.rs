@@ -60,6 +60,21 @@ pub fn uninstall(
     })
 }
 
+/// [`confirm`] at the terminal: stdin answers, stderr asks.
+pub fn ask(question: &str, default: bool) -> io::Result<bool> {
+    confirm(
+        question,
+        default,
+        &mut io::stdin().lock(),
+        &mut io::stderr(),
+    )
+}
+
+/// [`uninstall`] at the terminal: stdin answers, stderr asks.
+pub fn ask_uninstall(folders: &[impl AsRef<Path>]) -> io::Result<Uninstall> {
+    uninstall(folders, &mut io::stdin().lock(), &mut io::stderr())
+}
+
 /// Asks `question` until answered y or n. Enter alone is `default`; the
 /// end of input is no.
 pub fn confirm(

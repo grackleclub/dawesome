@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, midir stays in input/midi.rs, spec/ depends on none of them, view widgets use only core, alloc, ratatui, and crate::approx"
+#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, midir stays in input/midi.rs, miette stays in view/, stderr writers stay in view/diagnostics, view/prompt, and cli/logging.rs, spec/ depends on none of them, view widgets use only core, alloc, ratatui, and crate::approx"
 
 fail() {
     echo "::error title=test:separation::$*"
@@ -9,7 +9,7 @@ fail() {
 failed=0
 
 # allowed paths are extended regexes, anchored at the start
-for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output/audio)(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)' 'midir:src/input/midi(\.rs|/)'; do
+for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output/audio)(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)' 'midir:src/input/midi(\.rs|/)' 'miette:src/view/'; do
     name=${rule%%:*}
     allowed=${rule#*:}
     # grep exits 1 when nothing matches, which passes; 2 is an error
@@ -24,6 +24,25 @@ for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output
         failed=1
     fi
 done
+
+# stderr is for diagnostics, prompts, and -v logs; nothing else writes
+# to it. Tests may.
+stderr_rule() {
+    local pattern=$1 allowed=$2 found offenders
+    found=$(grep -rlE "$pattern" src/)
+    if [ $? -gt 1 ]; then
+        fail "cannot search src/ for $pattern"
+    fi
+    if offenders=$(grep -vE "^($allowed)|/tests(\.rs|/)" <<<"$found") && [ -n "$offenders" ]; then
+        echo "::error title=test:separation::stderr writers must stay in $allowed"
+        echo "stderr writers ($pattern) must stay in $allowed, found in:" >&2
+        echo "$offenders" >&2
+        failed=1
+    fi
+}
+stderr_rule 'eprint!|eprintln!|io::stderr\(' 'src/(view/diagnostics(\.rs|/)|view/prompt(\.rs|/)|cli/logging\.rs)'
+# log.rs writes log.jsonl
+stderr_rule 'fmt::layer\(' 'src/(cli/logging|log)\.rs'
 
 # spec is plain data between script and audio, so it names neither
 offenders=$(grep -rlE "(crate|mlua|cpal)::" src/spec.rs src/spec/)

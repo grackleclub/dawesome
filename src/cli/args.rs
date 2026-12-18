@@ -15,7 +15,7 @@ use synth::{release, update};
 pub(super) struct Args {
     #[command(subcommand)]
     pub(super) command: Commands,
-    /// include debug diagnostics
+    /// show log events, debug included
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// debug, info, warn, error (also: RUST_LOG, settings.lua)
