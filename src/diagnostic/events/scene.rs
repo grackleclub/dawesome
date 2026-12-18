@@ -140,7 +140,7 @@ pub(super) fn cutoff_above(w: &Where, cutoff: f64, ceiling: f64, sample_rate: u3
         target: TARGET,
         kind = "cutoff_above",
         cutoff,
-        ceiling = super::short(ceiling as f32),
+        ceiling,
         sample_rate,
         file = w.file,
         line = w.line,

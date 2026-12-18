@@ -278,7 +278,7 @@ pub enum ErrorKind {
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails to load.
-    #[error("{name} is out of date; `synth edit settings` rebuilds it")]
+    #[error("{name} is out of date; `synth edit --sync` adds the newer options")]
     ConfigOutdated {
         name: String,
         #[source]

@@ -59,7 +59,7 @@ fn an_outdated_settings_gains_options_and_keeps_its_values() {
 }
 
 #[test]
-fn a_key_the_rebuild_would_drop_keeps_settings_as_written() {
+fn a_key_with_no_option_keeps_settings_as_written() {
     let dir = made("dropped");
     let file = dir.join(SETTINGS);
     let source = "return {\n\tversion = '0.0.1',\n\tqueue = 512,\n}\n";

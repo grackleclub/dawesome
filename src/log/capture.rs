@@ -1,4 +1,5 @@
-//! Test support: the events a piece of code raises, captured.
+//! Test support, called only from tests: the events a piece of code
+//! raises, captured.
 
 use tracing_subscriber::layer::{Filter, SubscriberExt};
 use tracing_subscriber::{Layer, Registry};

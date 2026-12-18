@@ -47,7 +47,12 @@ impl FilterSpec {
     /// The sample rate decides where the cutoff clamps, so a cutoff that is
     /// fine at 96 kHz can warn at 48 kHz.
     fn report(&self, sample_rate: u32) -> FilterReport {
-        let ceiling = f64::from(MAX_CUTOFF) * f64::from(sample_rate);
+        // the f32's own decimal, so the report reads 23520, not 23520.0005
+        let ratio = MAX_CUTOFF
+            .to_string()
+            .parse()
+            .unwrap_or(f64::from(MAX_CUTOFF));
+        let ceiling = ratio * f64::from(sample_rate);
         let floor = f64::from(MIN_CUTOFF);
         let cutoff = self.cutoff;
         let found = if cutoff > ceiling {

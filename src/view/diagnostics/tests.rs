@@ -185,10 +185,14 @@ fn a_call_spans_the_constructor_and_its_arguments() {
 }
 
 #[test]
-fn a_hold_keeps_diagnostics_until_it_is_released() {
-    let held = hold();
-    emit(&[Diagnostic::from(Cli::TokenRejected)]);
-    assert_eq!(pending(), 1);
-    drop(held);
-    assert_eq!(pending(), 0);
+fn a_hold_keeps_diagnostics_until_the_last_is_released() {
+    // its own, so no other test's diagnostics land in it
+    let waiting = std::sync::Mutex::new(super::Waiting::default());
+    let one = [Diagnostic::from(Cli::TokenRejected)];
+    assert!(!super::kept(&waiting, &one));
+    super::lock(&waiting).holds = 2;
+    assert!(super::kept(&waiting, &one));
+    assert!(super::released(&waiting).is_empty());
+    assert_eq!(super::released(&waiting).len(), 1);
+    assert!(!super::kept(&waiting, &one));
 }

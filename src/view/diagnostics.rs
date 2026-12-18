@@ -9,11 +9,45 @@ pub use crate::diagnostic::{call, column};
 pub use draw::{color, count, draw};
 pub use group::{fold_help, groups, noun, Group};
 
-/// Holds that own the terminal now, as the TUI and an editor do.
-static HOLDS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// Holds that own the terminal now, as the TUI and an editor do, and what
+/// arrived under them, drawn when the last ends. One lock for both, so a
+/// hold cannot end between an emit's look and its wait.
+#[derive(Default)]
+struct Waiting {
+    holds: usize,
+    pending: Vec<Diagnostic>,
+}
 
-/// What arrived while a hold owned the terminal, drawn when it ends.
-static PENDING: std::sync::Mutex<Vec<Diagnostic>> = std::sync::Mutex::new(Vec::new());
+static WAITING: std::sync::Mutex<Waiting> = std::sync::Mutex::new(Waiting {
+    holds: 0,
+    pending: Vec::new(),
+});
+
+fn lock(waiting: &std::sync::Mutex<Waiting>) -> std::sync::MutexGuard<'_, Waiting> {
+    waiting
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Keeps `diagnostics` when a hold is on, and says whether it did.
+fn kept(waiting: &std::sync::Mutex<Waiting>, diagnostics: &[Diagnostic]) -> bool {
+    let mut waiting = lock(waiting);
+    if waiting.holds == 0 {
+        return false;
+    }
+    waiting.pending.extend(diagnostics.iter().cloned());
+    true
+}
+
+/// Ends one hold: what waited, when it was the last.
+fn released(waiting: &std::sync::Mutex<Waiting>) -> Vec<Diagnostic> {
+    let mut waiting = lock(waiting);
+    waiting.holds = waiting.holds.saturating_sub(1);
+    match waiting.holds {
+        0 => std::mem::take(&mut waiting.pending),
+        _ => Vec::new(),
+    }
+}
 
 /// While the TUI or an editor owns the terminal: diagnostics wait, then
 /// draw when the last hold drops.
@@ -21,40 +55,21 @@ pub struct Hold(());
 
 /// A hold on drawing, for as long as it lives.
 pub fn hold() -> Hold {
-    HOLDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    lock(&WAITING).holds += 1;
     Hold(())
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        if HOLDS.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) == 1 {
-            let waiting = std::mem::take(&mut *pending_lock());
-            emit(&waiting);
-        }
+        emit(&released(&WAITING));
     }
-}
-
-fn pending_lock() -> std::sync::MutexGuard<'static, Vec<Diagnostic>> {
-    PENDING
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// How many diagnostics wait on a hold.
-#[cfg(test)]
-pub(crate) fn pending() -> usize {
-    pending_lock().len()
 }
 
 /// Draws `diagnostics` on stderr: the one place a diagnostic reaches it.
 /// Under a hold, they wait for it to end.
 #[allow(clippy::print_stderr)]
 pub fn emit(diagnostics: &[Diagnostic]) {
-    if diagnostics.is_empty() {
-        return;
-    }
-    if HOLDS.load(std::sync::atomic::Ordering::SeqCst) > 0 {
-        pending_lock().extend(diagnostics.iter().cloned());
+    if diagnostics.is_empty() || kept(&WAITING, diagnostics) {
         return;
     }
     eprint!("{}", draw(diagnostics, color()));

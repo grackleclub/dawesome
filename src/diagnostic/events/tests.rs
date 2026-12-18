@@ -134,7 +134,7 @@ fn an_f32_logs_its_shortest_form() {
     let above = Diagnostic::warning(
         &spec::Diagnostic::new(DiagnosticKind::CutoffAbove {
             cutoff: 90000.0,
-            ceiling: f64::from(23520.0005_f32),
+            ceiling: 23520.0,
             sample_rate: 48000,
         }),
         None,
