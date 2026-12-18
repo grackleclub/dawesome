@@ -596,3 +596,17 @@ fn edit_that_succeeds_prints_nothing_to_stderr() {
     });
     assert!(opened);
 }
+
+/// `check` finds a path in the home folder as `edit` does, and a missing
+/// one is the no-file diagnostic, never an I/O error.
+#[test]
+fn check_resolves_a_home_path() {
+    let temp = scratch("check-home-path");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (_, out, err) = synth(home, &current, &["check", "scene/lick", "--json"]);
+    serde_json::from_str::<Check>(&out).expect(&err);
+    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    assert!(!ok);
+    assert_eq!(diagnostic_kinds(home), ["no_home_file"]);
+}

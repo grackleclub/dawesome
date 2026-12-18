@@ -79,7 +79,8 @@ fn an_error_kind_help_becomes_help() {
         why: "needed".to_string(),
     };
     let d = Diagnostic::from(&script::Error::from(kind.clone()));
-    assert_eq!(d.help, vec![kind.help().unwrap()]);
+    assert_eq!(d.help, kind.help());
+    assert!(!d.help.is_empty());
 }
 
 #[test]

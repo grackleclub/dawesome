@@ -90,7 +90,12 @@ fn script(w: &Where, kind: &ErrorKind) {
             script::no_scene(w, name, &custom.display(), have)
         }
         ErrorKind::ReservedScene { name } => script::reserved_scene(w, name),
-        ErrorKind::NoHomeFile { name, looked } => script::no_home_file(w, name, &shown(looked)),
+        ErrorKind::NoHomeFile {
+            name,
+            looked,
+            have,
+            error,
+        } => script::no_home_file(w, name, &shown(looked), have.as_deref(), error.as_deref()),
         ErrorKind::NoFile {
             kind,
             name,

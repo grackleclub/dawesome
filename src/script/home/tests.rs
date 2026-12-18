@@ -304,7 +304,7 @@ fn find_names_every_path_it_looked_at() {
         dir.join("instrument/nothing"),
     ];
     assert!(
-        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked }
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked, .. }
             if name == "instrument/nothing" && *looked == want),
         "{:?}",
         error.kind()

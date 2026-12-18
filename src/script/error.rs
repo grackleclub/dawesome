@@ -197,11 +197,9 @@ pub enum ErrorKind {
     #[error(transparent)]
     Freqs(#[from] crate::spec::FreqsError),
 
-    #[error(
-        "no file {name}, and no scene {name} in {}; have {}",
-        custom.display(),
-        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
-    )]
+    /// A bare name with no scene in `custom`, the scene folder, which
+    /// holds `have`.
+    #[error("no scene {name}")]
     NoScene {
         name: String,
         custom: std::path::PathBuf,
@@ -211,22 +209,20 @@ pub enum ErrorKind {
     #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
     ReservedScene { name: String },
 
-    /// A home-relative name with no file at any path it could be.
-    #[error(
-        "no file {name}; looked for {}",
-        looked.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ")
-    )]
+    /// A name with no file at any path it could be. `have` is what its
+    /// folder in the home folder holds, when there is one, and `error` the
+    /// OS's word on the read that failed.
+    #[error("no file {name}")]
     NoHomeFile {
         name: String,
         looked: Vec<std::path::PathBuf>,
+        have: Option<Vec<String>>,
+        error: Option<String>,
     },
 
     /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
-    #[error(
-        "no {kind} '{name}' in {kind}/; have {}",
-        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
-    )]
+    #[error("no {kind} '{name}' in {kind}/")]
     NoFile {
         kind: String,
         name: String,
@@ -569,16 +565,64 @@ impl Error {
 }
 
 impl ErrorKind {
-    /// What to do about it, when there is something to do.
-    pub fn help(&self) -> Option<String> {
+    /// What to do about it, one step a line.
+    pub fn help(&self) -> Vec<String> {
         match self {
-            Self::StockMissing { file, .. }
-            | Self::NoFile {
-                stock: Some(file), ..
-            } => Some(format!("it's a stock file; restore it: {}", restore(file))),
-            _ => None,
+            Self::StockMissing { file, .. } => vec![stock_help(file)],
+            Self::NoFile {
+                kind, have, stock, ..
+            } => {
+                let mut help: Vec<String> = stock.iter().map(|file| stock_help(file)).collect();
+                help.push(match have.is_empty() {
+                    true => restore_all(kind),
+                    false => format!("have {}", have.join(", ")),
+                });
+                help
+            }
+            Self::NoScene { name, custom, have } if have.is_empty() => {
+                let file = std::path::Path::new(name).with_extension("lua");
+                vec![looked_in(&[custom.join(file)]), restore_all("scene")]
+            }
+            Self::NoScene { have, .. } => vec![format!("have {}", have.join(", "))],
+            Self::NoHomeFile {
+                name, looked, have, ..
+            } => {
+                let mut help = vec![looked_in(looked)];
+                match have {
+                    Some(have) if have.is_empty() => {
+                        let folder = std::path::Path::new(name)
+                            .parent()
+                            .map(|folder| folder.display().to_string())
+                            .unwrap_or_default();
+                        help.push(restore_all(&folder));
+                    }
+                    Some(have) => help.push(format!("have {}", have.join(", "))),
+                    None => {}
+                }
+                help
+            }
+            _ => Vec::new(),
         }
     }
+}
+
+fn stock_help(file: &str) -> String {
+    format!("it's a stock file; restore it: {}", restore(file))
+}
+
+/// `looked in ~/a.lua, ~/a`.
+fn looked_in(paths: &[std::path::PathBuf]) -> String {
+    let shown: Vec<String> = paths
+        .iter()
+        .map(|path| crate::install::tilde(path))
+        .collect();
+    format!("looked in {}", shown.join(", "))
+}
+
+/// The command that writes back every missing stock file, for an empty
+/// `folder`.
+fn restore_all(folder: &str) -> String {
+    format!("synth edit --restore (your {folder} folder is empty)")
 }
 
 fn tried_text(tried: &[std::path::PathBuf]) -> String {

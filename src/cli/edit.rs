@@ -88,11 +88,7 @@ pub(super) fn edit(
         Ok(match name {
             None => dir.to_path_buf(),
             Some(_) if opens_settings => settings.clone(),
-            Some(name) if name.exists() => name.to_path_buf(),
-            Some(name) if name.components().count() == 1 => {
-                script::scenes::resolve(name, Some(dir))?
-            }
-            Some(name) => script::home::find(dir, name)?,
+            Some(name) => script::scenes::resolve(name, Some(dir))?,
         })
     };
     if print_path {

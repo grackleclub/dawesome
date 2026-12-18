@@ -541,12 +541,21 @@ pub(super) fn reserved_scene(w: &Where, name: &str) {
     );
 }
 
-pub(super) fn no_home_file(w: &Where, name: &str, looked: &[String]) {
+pub(super) fn no_home_file(
+    w: &Where,
+    name: &str,
+    looked: &[String],
+    have: Option<&[String]>,
+    error: Option<&str>,
+) {
+    let have = have.map(|have| have.join(", "));
     error!(
         target: TARGET,
         kind = "no_home_file",
         name = name,
         looked = %looked.join(", "),
+        have = have.as_deref(),
+        error = error,
         file = w.file,
         line = w.line,
         col = w.col,

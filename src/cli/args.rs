@@ -79,12 +79,13 @@ impl FormatArgs {
 pub(super) enum Commands {
     /// Run and live play a scene in Terminal User Interface
     Tui {
-        /// scene file or name (default: scene/default)
+        /// a scene, or a path in $SYNTH_HOME like scene/lick (default:
+        /// scene/default)
         path: Option<PathBuf>,
     },
     /// Play a scene sequence, then exit
     Play {
-        /// scene file or name
+        /// a scene, or a path in $SYNTH_HOME like scene/lick
         path: PathBuf,
     },
     /// Open and edit files to customize anything
@@ -117,7 +118,7 @@ pub(super) enum Commands {
     Doctor,
     /// Lint a scene file (scripts and CI)
     Check {
-        /// scene file, or a name in $SYNTH_HOME/scene/
+        /// a scene, or a path in $SYNTH_HOME like scene/lick
         path: PathBuf,
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]

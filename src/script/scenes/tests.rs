@@ -42,10 +42,79 @@ fn an_existing_path_wins() {
     let dir = home("path");
     let here = dir.join("pattern").join("riff.lua");
     assert_eq!(resolve(&here, Some(&dir)).unwrap(), here);
-    // a path with folders is never looked up by name
-    let missing = Path::new("nowhere/lick");
-    assert_eq!(resolve(missing, Some(&dir)).unwrap(), missing);
-    assert_eq!(resolve(Path::new("lick"), None).unwrap(), Path::new("lick"));
+}
+
+#[test]
+fn a_path_with_folders_is_found_in_the_home() {
+    let dir = home("home-path");
+    assert_eq!(
+        resolve(Path::new("pattern/riff"), Some(&dir)).unwrap(),
+        dir.join("pattern/riff.lua")
+    );
+    assert_eq!(
+        resolve(Path::new("scene/lick"), Some(&dir)).unwrap(),
+        dir.join("scene/lick.lua")
+    );
+}
+
+#[test]
+fn a_missing_path_offers_what_its_folder_has() {
+    let dir = home("missing-path");
+    let error = resolve(Path::new("scene/nothing"), Some(&dir)).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::NoHomeFile { name, have: Some(have), error: None, .. }
+            if name == "scene/nothing" && *have == ["lick", "night"]),
+        "{:?}",
+        error.kind()
+    );
+    let looked = crate::install::tilde(&dir.join("scene/nothing.lua"));
+    let bare = crate::install::tilde(&dir.join("scene/nothing"));
+    assert_eq!(
+        error.kind().help(),
+        [
+            format!("looked in {looked}, {bare}"),
+            "have lick, night".to_string()
+        ]
+    );
+}
+
+#[test]
+fn a_missing_path_in_an_empty_folder_offers_the_restore() {
+    let dir = TempDir::new("scenes-empty-folder");
+    std::fs::create_dir_all(dir.join("scene")).unwrap();
+    let error = resolve(Path::new("scene/default"), Some(&dir)).unwrap_err();
+    let help = error.kind().help();
+    assert_eq!(help.len(), 2, "{help:?}");
+    assert_eq!(help[1], "synth edit --restore (your scene folder is empty)");
+}
+
+#[test]
+fn without_a_home_a_missing_name_is_no_file() {
+    let error = resolve(Path::new("lick"), None).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::NoHomeFile { looked, have: None, .. }
+            if *looked == [Path::new("lick")]),
+        "{:?}",
+        error.kind()
+    );
+    assert_eq!(error.kind().help(), ["looked in lick"]);
+}
+
+#[test]
+fn an_unknown_name_offers_the_scenes() {
+    let dir = home("unknown-help");
+    let error = resolve(Path::new("lead"), Some(&dir)).unwrap_err();
+    assert_eq!(error.kind().help(), ["have lick, night"]);
+    let empty = TempDir::new("scenes-empty-help");
+    let error = resolve(Path::new("lead"), Some(&empty)).unwrap_err();
+    let looked = crate::install::tilde(&empty.join("scene/lead.lua"));
+    assert_eq!(
+        error.kind().help(),
+        [
+            format!("looked in {looked}"),
+            "synth edit --restore (your scene folder is empty)".to_string()
+        ]
+    );
 }
 
 #[test]

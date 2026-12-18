@@ -307,9 +307,17 @@ pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
     if let Some(found) = looked.iter().find(|path| path.is_file()) {
         return Ok(found.clone());
     }
+    let have = looked
+        .first()
+        .and_then(|path| path.parent())
+        .filter(|folder| folder.is_dir())
+        .map(super::scenes::names)
+        .transpose()?;
     Err(super::ErrorKind::NoHomeFile {
         name: name.display().to_string(),
         looked,
+        have,
+        error: None,
     }
     .into())
 }

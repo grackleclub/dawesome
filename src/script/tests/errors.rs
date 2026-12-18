@@ -9,7 +9,7 @@ fn a_missing_scene_file_is_matched_by_variant() {
     assert!(
         matches!(
             error.kind(),
-            ErrorKind::Io { action: "reading", path: at, .. } if *at == path
+            ErrorKind::NoHomeFile { looked, error: Some(_), .. } if *looked == [path.clone()]
         ),
         "{error:#}"
     );

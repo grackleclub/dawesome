@@ -583,8 +583,16 @@ pub fn load(
     custom: Option<&std::path::Path>,
     config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
-    let source =
-        std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
+    let source = std::fs::read_to_string(path).map_err(|source| match source.kind() {
+        std::io::ErrorKind::NotFound => ErrorKind::NoHomeFile {
+            name: path.display().to_string(),
+            looked: vec![path.to_path_buf()],
+            have: None,
+            error: Some(source.to_string()),
+        }
+        .into(),
+        _ => Error::io("reading", path, source),
+    })?;
     load_in(
         &source,
         &path.display().to_string(),

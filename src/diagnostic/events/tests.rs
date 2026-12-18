@@ -64,7 +64,7 @@ fn an_error_logs_at_error_with_its_help() {
     assert_eq!(events[0].severity, Severity::Error);
     assert_eq!(events[0].field("name"), Some("saw"));
     assert_eq!(events[0].field("stock"), Some("wave/saw.lua"));
-    assert_eq!(events[0].field("help"), d.help.first().map(String::as_str));
+    assert_eq!(events[0].field("help"), Some(d.help.join("; ").as_str()));
     assert_eq!(events[0].message, d.message);
 }
 
@@ -99,4 +99,21 @@ fn a_cli_notice_logs_its_fields() {
 #[test]
 fn a_logged_diagnostic_is_not_logged_again() {
     assert!(captured(|| log_all(&[log_kind(), Diagnostic::fallback("wave/sine.lua")])).is_empty());
+}
+
+#[test]
+fn a_missing_file_logs_its_os_error_as_a_field() {
+    let d = Diagnostic::from(&script::Error::from(ErrorKind::NoHomeFile {
+        name: "scene/default".to_string(),
+        looked: vec!["/x/scene/default.lua".into()],
+        have: Some(Vec::new()),
+        error: Some("No such file or directory (os error 2)".to_string()),
+    }));
+    let events = captured(|| log_all(&[d]));
+    assert_eq!(events[0].field("kind"), Some("no_home_file"));
+    assert_eq!(
+        events[0].field("error"),
+        Some("No such file or directory (os error 2)")
+    );
+    assert_eq!(events[0].field("looked"), Some("/x/scene/default.lua"));
 }
