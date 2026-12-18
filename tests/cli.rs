@@ -582,3 +582,17 @@ fn play_reports_scene_warnings_before_playing() {
     synth(home, &current, &["play", scene.to_str().unwrap()]);
     assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
 }
+/// Opening the editor prints nothing; the log says which editor opened.
+#[test]
+fn edit_that_succeeds_prints_nothing_to_stderr() {
+    let temp = scratch("edit-quiet");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, _, err) = synth(home, &current, &["edit", "instrument/morph"]);
+    assert!(ok, "{err}");
+    assert_eq!(err, "");
+    let opened = log_entries(home).into_iter().any(|entry| {
+        entry.target.as_deref() == Some("edit") && entry.fields.contains_key("editor")
+    });
+    assert!(opened);
+}

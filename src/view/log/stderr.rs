@@ -1,4 +1,4 @@
-//! CLI notices as stderr shows them.
+//! Log events as stderr shows them with -v.
 
 use std::fmt;
 

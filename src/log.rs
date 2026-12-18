@@ -14,11 +14,6 @@ pub mod read;
 
 use tracing::warn;
 
-/// The event name of notices a command raises for the person running it,
-/// which reach stderr from every command and the log when one is open.
-/// The target stays the subject, so routing goes by name.
-pub const CLI: &str = "cli";
-
 /// Whether an event at `level` from `module_path` is kept when `requested`
 /// is asked for: synth's own at `requested`, and every other crate's (ureq,
 /// rustls, cpal) only at warn and above, whatever is asked.

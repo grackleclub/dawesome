@@ -7,19 +7,22 @@ use super::events;
 use synth::script;
 use synth::spec::Severity;
 
-// The log records every source at one level; what reaches stderr is
-// shown, info and above, or debug with -v. `log` reads the file, so it
-// never opens it for writing; the TUI draws over stderr, so it shows the
-// same on its log pane, through the queue returned, and on stderr only CLI
-// notices, none of which is raised while it draws.
+// The log records every source at one level. stderr shows log events only
+// with -v, drawn as `synth log` draws them; diagnostics reach it drawn by
+// the sink instead. `log` reads the file, so it never opens it for
+// writing; the TUI draws over stderr, so it shows them on its log pane,
+// through the queue returned.
 pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
-    use tracing_subscriber::{EnvFilter, Layer};
+    use tracing_subscriber::Layer;
 
     let command = &args.command;
-    fn cli<S>() -> impl Layer<S>
+    let verbose = args.verbose;
+    let tui = matches!(command, Commands::Tui { .. });
+    let shown = shown(verbose, command);
+    fn stderr<S>(verbose: bool, shown: &str) -> impl Layer<S>
     where
         S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
     {
@@ -27,21 +30,20 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
             .event_format(synth::view::log::stderr::Notices)
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(filter_fn(|meta| {
-                meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
-            }))
+            .with_filter(leveled(shown).and(filter_fn(move |meta| on_stderr(meta, verbose))))
     }
+    let on_screen = verbose && !tui;
     if matches!(command, Commands::Log(_)) {
-        tracing_subscriber::registry().with(cli()).init();
+        let stderr = on_screen.then(|| stderr(verbose, &shown));
+        tracing_subscriber::registry().with(stderr).init();
         return None;
     }
-    let tui = matches!(command, Commands::Tui { .. });
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
     let env = std::env::var(synth::env::RUST_LOG)
         .ok()
-        .filter(|env| EnvFilter::try_new(env).is_ok());
+        .filter(|env| tracing_subscriber::EnvFilter::try_new(env).is_ok());
     let recorded = match (args.log_level, env) {
         (Some(level), _) => level.name().to_string(),
         (None, Some(env)) => env,
@@ -52,8 +54,6 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
             .name()
             .to_string(),
     };
-    let shown = shown(args.verbose, command);
-    let unnamed = || filter_fn(|meta| meta.name() != synth::log::CLI);
     let (file, unlogged) = match log_file(config) {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
@@ -63,27 +63,26 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
             let (layer, queue) = synth::log::queue::queue(capacity);
-            let filter = leveled(&shown).and(unnamed());
-            (Some(layer.with_filter(filter)), Some(queue))
+            (Some(layer.with_filter(leveled(&shown))), Some(queue))
         }
         None => (None, None),
     };
-    let stderr = (!tui).then(|| {
-        tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(leveled(&shown).and(unnamed()))
-    });
+    let stderr = on_screen.then(|| stderr(verbose, &shown));
     tracing_subscriber::registry()
         .with(file)
         .with(stderr)
         .with(pane)
-        .with(cli())
         .init();
     if let Some(e) = unlogged {
         synth::log::unlogged(&format!("{e:#}"));
     }
     queue
+}
+
+/// Whether stderr shows an event: only with -v, and never a diagnostic,
+/// which the sink has drawn already.
+fn on_stderr(meta: &tracing::Metadata, verbose: bool) -> bool {
+    verbose && meta.target() != synth::diagnostic::events::TARGET
 }
 
 /// What stderr and the TUI's pane show, as `RUST_LOG` directives.
@@ -93,8 +92,7 @@ fn shown(verbose: bool, command: &Commands) -> String {
         true => Severity::Debug.name().to_string(),
         false => format!("{},{}=off", Severity::Info.name(), events::TARGET),
     };
-    // `check` and the TUI show a scene's logging as its diagnostics; CLI
-    // notices have a separate layer
+    // `check` and the TUI show a scene's logging as its diagnostics
     if matches!(command, Commands::Check { .. } | Commands::Tui { .. }) {
         shown.push_str(",script=off");
     }
