@@ -19,8 +19,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Drawn {
 
 fn drawn(emit: impl FnOnce()) -> Vec<Vec<Piece>> {
     let drawn = Drawn::default();
-    let subscriber = tracing_subscriber::registry().with(drawn.clone());
-    tracing::subscriber::with_default(subscriber, emit);
+    crate::log::capture::under(tracing_subscriber::registry().with(drawn.clone()), emit);
     let pieces = drawn.0.lock().unwrap().clone();
     pieces
 }

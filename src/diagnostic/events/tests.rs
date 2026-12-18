@@ -1,19 +1,10 @@
 // The logging feature testing itself: the one place a test emits events.
-use tracing_subscriber::layer::SubscriberExt;
-
 use super::*;
 use crate::diagnostic::{log_all, Cli, Diagnostic};
-use crate::log::queue::Event;
+use crate::log::capture::captured;
 use crate::script::tests::TempDir;
 use crate::script::{self, ErrorKind};
 use crate::spec::{self, DiagnosticKind, Severity};
-
-fn captured(emit: impl FnOnce()) -> Vec<Event> {
-    let (layer, mut queue) = crate::log::queue::queue(16);
-    let subscriber = tracing_subscriber::registry().with(layer);
-    tracing::subscriber::with_default(subscriber, emit);
-    queue.drain().collect()
-}
 
 fn seam() -> Diagnostic {
     let d = spec::Diagnostic::new(DiagnosticKind::Seam {

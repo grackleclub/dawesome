@@ -1,15 +1,11 @@
-use tracing_subscriber::layer::SubscriberExt;
-
+use synth::log::capture::captured;
 use synth::spec::Severity;
 
 use super::*;
 
 #[test]
 fn started_names_the_version_command_and_platform() {
-    let (layer, mut queue) = synth::log::queue::queue(4);
-    let subscriber = tracing_subscriber::registry().with(layer);
-    tracing::subscriber::with_default(subscriber, || started("check"));
-    let events: Vec<_> = queue.drain().collect();
+    let events = captured(|| started("check"));
     assert_eq!(events.len(), 1);
     let event = &events[0];
     assert_eq!(event.severity, Severity::Info);
@@ -22,9 +18,7 @@ fn started_names_the_version_command_and_platform() {
 
 #[test]
 fn checked_names_the_scene_its_counts_and_its_time() {
-    let (layer, mut queue) = synth::log::queue::queue(4);
-    let subscriber = tracing_subscriber::registry().with(layer);
-    tracing::subscriber::with_default(subscriber, || {
+    let events = captured(|| {
         checked(
             std::path::Path::new("scene/lick.lua"),
             1,
@@ -32,7 +26,6 @@ fn checked_names_the_scene_its_counts_and_its_time() {
             std::time::Duration::from_micros(12_345),
         );
     });
-    let events: Vec<_> = queue.drain().collect();
     assert_eq!(events.len(), 1);
     let event = &events[0];
     assert_eq!(event.severity, Severity::Info);

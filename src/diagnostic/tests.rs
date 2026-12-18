@@ -166,8 +166,7 @@ fn names(emit: impl FnOnce()) -> Vec<&'static str> {
         }
     }
     let names = Names::default();
-    let subscriber = tracing_subscriber::registry().with(names.clone());
-    tracing::subscriber::with_default(subscriber, emit);
+    crate::log::capture::under(tracing_subscriber::registry().with(names.clone()), emit);
     let seen = names.0.lock().unwrap().clone();
     seen
 }
@@ -209,17 +208,11 @@ fn last(error: &anyhow::Error) -> Diagnostic {
 
 #[test]
 fn warnings_before_a_load_error_are_drawn_with_it() {
-    // under a subscriber, as every test that emits is, so tracing's
-    // callsite cache stays the same for the others
-    let mut error = None;
-    names(|| {
-        error = Some(load_error(
-            "before",
-            &[],
-            "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nerror(\"boom\")\n",
-        ));
-    });
-    let error = error.expect("fails");
+    let error = load_error(
+        "before",
+        &[],
+        "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nerror(\"boom\")\n",
+    );
     let found = from_error(&anyhow::Error::from(error));
     assert_eq!(found.len(), 2);
     assert!(matches!(

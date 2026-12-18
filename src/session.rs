@@ -378,6 +378,7 @@ impl Session {
         };
         let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
         script::log::loaded(shown, started.elapsed());
+        log_scene(&scene);
 
         let labels: Arc<[String]> = scene
             .reports
@@ -628,6 +629,12 @@ pub enum Error {
 
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
+}
+
+/// Logs `scene`'s diagnostics as the sink would; the TUI draws them in its
+/// own pane, never on stderr.
+fn log_scene(scene: &crate::spec::Scene) {
+    crate::diagnostic::log_all(&crate::diagnostic::scene(scene));
 }
 
 #[cfg(test)]
