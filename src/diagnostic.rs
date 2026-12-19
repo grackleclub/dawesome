@@ -211,8 +211,13 @@ impl Diagnostic {
 
 /// Logs each diagnostic, then draws them all on stderr.
 pub fn report(diagnostics: &[Diagnostic]) {
+    report_in(diagnostics, 1);
+}
+
+/// As [`report`], for diagnostics from `files` files, in file order.
+pub fn report_in(diagnostics: &[Diagnostic], files: usize) {
     log_all(diagnostics);
-    crate::view::diagnostics::emit(diagnostics);
+    crate::view::diagnostics::emit_in(diagnostics, files);
 }
 
 /// One event per diagnostic not already logged where it happened.

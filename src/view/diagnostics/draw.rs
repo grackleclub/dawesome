@@ -17,27 +17,39 @@ use shown::Shown;
 /// Every group in order, then a count when there is more than one
 /// diagnostic.
 pub fn draw(diagnostics: &[Diagnostic], color: bool) -> String {
+    draw_in(diagnostics, color, 1)
+}
+
+/// As [`draw`], for diagnostics from `files` files, which the count names
+/// when more than one.
+pub fn draw_in(diagnostics: &[Diagnostic], color: bool, files: usize) -> String {
     let mut out: String = groups(diagnostics)
         .iter()
         .map(|group| drawn(group, color))
         .collect();
-    if let Some((errors, warnings)) = closing(diagnostics) {
+    if let Some((errors, warnings)) = closing(diagnostics, files) {
         let parts: Vec<String> = [(errors, "error"), (warnings, "warning")]
             .into_iter()
             .filter(|(n, _)| *n > 0)
             .map(|(n, noun)| plural(n, noun))
             .collect();
-        if !parts.is_empty() {
-            let _ = writeln!(out, "\n{}", parts.join(", "));
+        match (parts.is_empty(), files) {
+            (true, _) => {}
+            (false, 1) => {
+                let _ = writeln!(out, "\n{}", parts.join(", "));
+            }
+            (false, files) => {
+                let _ = writeln!(out, "\n{} in {}", parts.join(", "), plural(files, "file"));
+            }
         }
     }
     out
 }
 
 /// The errors and warnings the closing line counts, when there is one:
-/// for more than one diagnostic.
-fn closing(diagnostics: &[Diagnostic]) -> Option<(usize, usize)> {
-    (diagnostics.len() > 1).then(|| count(diagnostics))
+/// for more than one diagnostic, or diagnostics from more than one file.
+fn closing(diagnostics: &[Diagnostic], files: usize) -> Option<(usize, usize)> {
+    (diagnostics.len() > 1 || files > 1).then(|| count(diagnostics))
 }
 
 /// How many errors, and how many warnings.

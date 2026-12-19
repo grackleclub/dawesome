@@ -317,8 +317,14 @@ fn several_diagnostics_close_with_a_count() {
         Diagnostic::fallback("wave/square.lua"),
         Diagnostic::from(Cli::TokenRejected),
     ];
-    assert_eq!(closing(&ds), Some((0, 2)));
-    assert_eq!(closing(&ds[..1]), None);
+    assert_eq!(closing(&ds, 1), Some((0, 2)));
+    assert_eq!(closing(&ds[..1], 1), None);
+}
+
+#[test]
+fn one_diagnostic_from_several_files_closes_with_a_count() {
+    let ds = [Diagnostic::fallback("wave/square.lua")];
+    assert_eq!(closing(&ds, 14), Some((0, 1)));
 }
 
 #[test]

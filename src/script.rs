@@ -15,6 +15,7 @@ pub mod home;
 mod keymap;
 pub mod log;
 mod midi;
+mod presets;
 mod sandbox;
 pub mod scenes;
 mod schema;
@@ -584,7 +585,40 @@ pub fn load(
     custom: Option<&std::path::Path>,
     config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
-    let source = std::fs::read_to_string(path).map_err(|source| match source.kind() {
+    load_in(
+        &read(path)?,
+        &path.display().to_string(),
+        sample_rate,
+        path.parent(),
+        custom,
+        config,
+    )
+}
+
+/// The preset at `path` in `folder`, as `instrument`, baked in a scene
+/// as that folder's presets are used. `custom` and `config` are as for
+/// [`load`].
+pub fn load_preset(
+    path: &std::path::Path,
+    folder: &'static str,
+    sample_rate: u32,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+) -> Result<Scene, Error> {
+    load_as(
+        &read(path)?,
+        &path.display().to_string(),
+        sample_rate,
+        // the folder holding the preset folders, as a scene's own is
+        path.parent().and_then(std::path::Path::parent),
+        custom,
+        config,
+        Some(folder),
+    )
+}
+
+fn read(path: &std::path::Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|source| match source.kind() {
         std::io::ErrorKind::NotFound => ErrorKind::NoHomeFile {
             name: path.display().to_string(),
             looked: vec![path.to_path_buf()],
@@ -593,15 +627,7 @@ pub fn load(
         }
         .into(),
         _ => Error::io("reading", path, source),
-    })?;
-    load_in(
-        &source,
-        &path.display().to_string(),
-        sample_rate,
-        path.parent(),
-        custom,
-        config,
-    )
+    })
 }
 
 /// Same as [`load`] but from a string, so sequences can be tested without
@@ -659,6 +685,19 @@ fn load_in(
     custom: Option<&std::path::Path>,
     config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
+    load_as(source, name, sample_rate, dir, custom, config, None)
+}
+
+/// As [`load_in`], as a scene, or as a preset of `folder`.
+fn load_as(
+    source: &str,
+    name: &str,
+    sample_rate: u32,
+    dir: Option<&std::path::Path>,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+    folder: Option<&'static str>,
+) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     lua.set_app_data(Fallbacks(Vec::new()));
     // a scene in the home folder requires from the home folder alone
@@ -669,7 +708,11 @@ fn load_in(
         custom.map(std::path::Path::to_path_buf),
     )?;
     set_defaults(&lua, &config.defaults)?;
-    let mut scene = scene(&lua, source, name, sample_rate, custom, config).map_err(|error| {
+    let built = match folder {
+        None => scene(&lua, source, name, sample_rate, custom, config),
+        Some(folder) => presets::scene(&lua, source, name, folder, sample_rate, custom, config),
+    };
+    let mut scene = built.map_err(|error| {
         let error = match lua.app_data_ref::<chunks::Chunks>() {
             Some(chunks) => error.resolved(|id| chunks.path(id)),
             None => error,
@@ -791,6 +834,18 @@ fn scene(
     let returned: mlua::Value = sandbox::chunk(lua, source, &format!("@{id}"))?
         .eval()
         .map_err(Error::from)?;
+    baked(lua, returned, name, sample_rate, custom, config)
+}
+
+/// The scene `returned` by the file `name`, checked and baked.
+fn baked(
+    lua: &mlua::Lua,
+    returned: mlua::Value,
+    name: &str,
+    sample_rate: u32,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+) -> Result<Scene, Error> {
     let table = match returned {
         mlua::Value::Table(table) => table,
         other => {

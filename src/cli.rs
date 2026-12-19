@@ -8,7 +8,6 @@ use anyhow::Context;
 use clap::{CommandFactory, FromArgMatches};
 
 use synth::input::Gating;
-use synth::spec::Severity;
 use synth::view::format;
 use synth::view::report;
 use synth::{release, script, terminal};
@@ -39,42 +38,20 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     }
     match args.command {
         Commands::Doctor => format::print(&doctor::doctor()?, format)?,
-        Commands::Check { path, rate, report } => {
-            let started = std::time::Instant::now();
-            // a failure is drawn here, so the finish is logged after it
-            let mut diagnostics = Vec::new();
-            let checked = match check::check(&path, rate, args.verbose, &mut diagnostics) {
-                Ok(checked) => {
-                    if report || format != format::Format::Pretty {
-                        format::print(&checked.report, format)?;
-                    }
-                    diagnostics.extend(checked.diagnostics);
-                    Some((checked.path, checked.clean))
-                }
-                Err(e) => {
-                    diagnostics.extend(synth::diagnostic::from_error(&e));
-                    None
-                }
+        Commands::Check {
+            path,
+            rate,
+            report,
+            strict,
+        } => {
+            let options = check::Options {
+                rate,
+                report,
+                strict,
+                format,
+                verbose: args.verbose,
             };
-            synth::diagnostic::report(&diagnostics);
-            let count = |severity| {
-                diagnostics
-                    .iter()
-                    .filter(|d| d.severity == severity)
-                    .count()
-            };
-            let file = checked
-                .as_ref()
-                .map_or(path.as_path(), |(file, _)| file.as_path());
-            events::checked(
-                file,
-                count(Severity::Error),
-                count(Severity::Warn),
-                started.elapsed(),
-            );
-            if !checked.is_some_and(|(_, clean)| clean) {
-                return Ok(ExitCode::FAILURE);
-            }
+            return check::run(path.as_deref(), &options);
         }
         Commands::Play { path } => play::run(&path)?,
         Commands::Tui { path } => tui::run(path.as_deref(), args.verbose, queue)?,

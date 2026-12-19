@@ -18,6 +18,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
 | [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |
+| [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
 | [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
 | [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |

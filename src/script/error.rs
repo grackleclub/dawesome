@@ -79,6 +79,17 @@ pub enum ErrorKind {
     #[error("a file must return synth.scene({{…}}), got a plain table")]
     RootPlainTable,
 
+    #[error(
+        "a file in {folder}/ must return {}, got {}",
+        article(expected),
+        article(got)
+    )]
+    FileKind {
+        folder: &'static str,
+        expected: &'static str,
+        got: String,
+    },
+
     #[error("is a list, so `{key}` names nothing")]
     NotAList { key: String },
 

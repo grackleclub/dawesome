@@ -127,16 +127,19 @@ pub(super) enum Commands {
     },
     /// Diagnose environment, settings, and files
     Doctor,
-    /// Lint a scene file (scripts and CI)
+    /// Lint scenes and presets (scripts and CI)
     Check {
-        /// a scene, or a path in $SYNTH_HOME like scene/lick
-        path: PathBuf,
+        /// a scene, a folder, or a path in $SYNTH_HOME like scene/lick (default: all of $SYNTH_HOME)
+        path: Option<PathBuf>,
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
         rate: u32,
         /// print the scene report (--json and --toml always do)
         #[arg(long)]
         report: bool,
+        /// fail on warnings too (CI)
+        #[arg(long)]
+        strict: bool,
     },
     /// Write report.jsonl, including application and OS logs
     Log(LogArgs),

@@ -6,7 +6,7 @@ mod draw;
 mod group;
 
 pub use crate::diagnostic::{call, column};
-pub use draw::{color, count, draw};
+pub use draw::{color, count, draw, draw_in};
 pub use group::{fold_help, groups, noun, Group};
 
 /// Holds that own the terminal now, as the TUI and an editor do, and what
@@ -61,24 +61,29 @@ impl Drop for Hold {
     fn drop(&mut self) {
         let mut waiting = lock(&WAITING);
         let released = released(&mut waiting);
-        print(&released);
+        print(&released, 1);
     }
 }
 
 /// Draws `diagnostics` on stderr: the one place a diagnostic reaches it.
 /// Under a hold, they wait for it to end.
 pub fn emit(diagnostics: &[Diagnostic]) {
+    emit_in(diagnostics, 1);
+}
+
+/// As [`emit`], for diagnostics from `files` files.
+pub fn emit_in(diagnostics: &[Diagnostic], files: usize) {
     let mut waiting = lock(&WAITING);
     if !kept(&mut waiting, diagnostics) {
-        print(diagnostics);
+        print(diagnostics, files);
     }
 }
 
 /// Draws `diagnostics` on stderr; callers hold the lock on [`WAITING`].
 #[allow(clippy::print_stderr)]
-fn print(diagnostics: &[Diagnostic]) {
+fn print(diagnostics: &[Diagnostic], files: usize) {
     if !diagnostics.is_empty() {
-        eprint!("{}", draw(diagnostics, color()));
+        eprint!("{}", draw_in(diagnostics, color(), files));
     }
 }
 

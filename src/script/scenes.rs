@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use super::{config::SETTINGS, Error, ErrorKind};
 
 /// The folder scenes are played from by name.
-const DIR: &str = "scene";
+pub const DIR: &str = "scene";
 /// What a bare `synth tui` plays, in the home folder.
 pub const DEFAULT: &str = "scene/default.lua";
 
