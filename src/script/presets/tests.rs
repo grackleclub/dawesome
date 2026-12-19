@@ -2,19 +2,19 @@ use super::*;
 use crate::script::tests::TempDir;
 
 /// `source` written as `{folder}/{name}.lua` in a scratch folder, and
-/// loaded as a value of `folder`.
+/// loaded as a preset of `folder`.
 fn load(folder: &'static str, name: &str, source: &str) -> (Result<Scene, Error>, String) {
-    let dir = TempDir::new("values");
+    let dir = TempDir::new("presets");
     let path = dir.join(folder).join(format!("{name}.lua"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, source).unwrap();
     let loaded =
-        super::super::load_value(&path, folder, 48000, None, &super::super::config_defaults());
+        super::super::load_preset(&path, folder, 48000, None, &super::super::config_defaults());
     (loaded, path.display().to_string())
 }
 
 #[test]
-fn a_value_of_the_wrong_kind_names_expected_and_got() {
+fn a_preset_of_the_wrong_kind_names_expected_and_got() {
     let (loaded, file) = load("instrument", "lead", "return function(t) return t end");
     let Err(error) = loaded else { panic!("loaded") };
     assert!(matches!(
@@ -29,7 +29,7 @@ fn a_value_of_the_wrong_kind_names_expected_and_got() {
 }
 
 #[test]
-fn a_constructed_value_of_the_wrong_kind_is_named_by_its_stamp() {
+fn a_constructed_preset_of_the_wrong_kind_is_named_by_its_stamp() {
     let (loaded, _) = load("effect", "lead", "return synth.instrument({})");
     let Err(error) = loaded else { panic!("loaded") };
     assert!(matches!(
@@ -50,7 +50,7 @@ fn a_buzzing_wave_warns_at_its_own_file() {
 }
 
 #[test]
-fn every_kind_of_value_loads_when_sound() {
+fn every_kind_of_preset_loads_when_sound() {
     let cases = [
         ("instrument", "return synth.instrument({})"),
         (

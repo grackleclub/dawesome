@@ -23,7 +23,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | `synth.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |
-| [`check.lua`](./check.lua) | the scene `synth check` bakes one value file in |
+| [`check.lua`](./check.lua) | the scene `synth check` bakes one preset in |
 | [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `synth edit settings` builds its LuaLS defs and file from them |
 | [`config/literal.lua`](./config/literal.lua) | a setting's value as Lua source, for `synth edit settings` |
 | [`stock/`](./stock) | starters and guides written to `SYNTH_HOME` when synth creates it |

@@ -66,6 +66,7 @@
 | term | type | definition |
 | ---  | ---  | ---        |
 | scene | `synth.scene` | what one lua file returns, and its baked result: tempo, the sequences it plays, instruments, timeline, keymap |
+| preset | `synth.<folder>.<name>` | a named, reusable file a scene loads by name, from `instrument/`, `wave/`, `envelope/`, and the like; stock presets ship with synth |
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.midi`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |

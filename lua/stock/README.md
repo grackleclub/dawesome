@@ -48,7 +48,7 @@ Every file synth runs, scenes, `settings.lua`, and the files here, sees `synth` 
 
 ## synth.wave, synth.instrument, …
 
-Each file here is a value: `instrument/bass.lua` is `synth.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instrument/; have bass`. Scenes are played, never values. A builder's own fields come first: `synth.tuning.equal` is the builder, and a `tuning/equal.lua` fails to load, named.
+Each file here is a preset: `instrument/bass.lua` is `synth.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instrument/; have bass`. Scenes are played, never presets. A builder's own fields come first: `synth.tuning.equal` is the builder, and a `tuning/equal.lua` fails to load, named.
 
 `.meta.lua` holds editor definitions for these files: `synth.device.` completes, and a misspelled name is flagged. synth rewrites it when a file is added or removed.
 

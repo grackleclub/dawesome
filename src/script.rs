@@ -15,12 +15,12 @@ pub mod home;
 mod keymap;
 pub mod log;
 mod midi;
+mod presets;
 mod sandbox;
 pub mod scenes;
 mod schema;
 mod structure;
 pub mod sync;
-mod values;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
@@ -595,10 +595,10 @@ pub fn load(
     )
 }
 
-/// The value file at `path` in `folder`, as `instrument`, baked in a scene
-/// as that folder's values are used. `custom` and `config` are as for
+/// The preset at `path` in `folder`, as `instrument`, baked in a scene
+/// as that folder's presets are used. `custom` and `config` are as for
 /// [`load`].
-pub fn load_value(
+pub fn load_preset(
     path: &std::path::Path,
     folder: &'static str,
     sample_rate: u32,
@@ -609,7 +609,7 @@ pub fn load_value(
         &read(path)?,
         &path.display().to_string(),
         sample_rate,
-        // the folder holding the value folders, as a scene's own is
+        // the folder holding the preset folders, as a scene's own is
         path.parent().and_then(std::path::Path::parent),
         custom,
         config,
@@ -688,7 +688,7 @@ fn load_in(
     load_as(source, name, sample_rate, dir, custom, config, None)
 }
 
-/// As [`load_in`], as a scene, or as a value of `folder`.
+/// As [`load_in`], as a scene, or as a preset of `folder`.
 fn load_as(
     source: &str,
     name: &str,
@@ -710,7 +710,7 @@ fn load_as(
     set_defaults(&lua, &config.defaults)?;
     let built = match folder {
         None => scene(&lua, source, name, sample_rate, custom, config),
-        Some(folder) => values::scene(&lua, source, name, folder, sample_rate, custom, config),
+        Some(folder) => presets::scene(&lua, source, name, folder, sample_rate, custom, config),
     };
     let mut scene = built.map_err(|error| {
         let error = match lua.app_data_ref::<chunks::Chunks>() {

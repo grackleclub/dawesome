@@ -127,7 +127,7 @@ pub(super) enum Commands {
     },
     /// Diagnose environment, settings, and files
     Doctor,
-    /// Lint scenes and values (scripts and CI)
+    /// Lint scenes and presets (scripts and CI)
     Check {
         /// a scene, a folder, or a path in $SYNTH_HOME like scene/lick (default: all of $SYNTH_HOME)
         path: Option<PathBuf>,

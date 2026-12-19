@@ -1,4 +1,4 @@
-//! A value file checked on its own: `instrument/lead.lua` loads, must
+//! A preset checked on its own: `instrument/lead.lua` loads, must
 //! return an instrument, and bakes in a scene that plays it.
 
 use mlua::Value;
@@ -8,11 +8,11 @@ use crate::spec::{DiagnosticKind, Scene};
 
 const LUA_CHECK: &str = include_str!("../../lua/check.lua");
 
-/// The chunk name of the scene a value bakes in, as places name it.
+/// The chunk name of the scene a preset bakes in, as places name it.
 const CHECK: &str = "synth.check";
 
-/// The value file `name` holding `source`, from `folder`, baked as that
-/// folder's values are used.
+/// The preset `name` holding `source`, from `folder`, baked as that
+/// folder's presets are used.
 pub(super) fn scene(
     lua: &mlua::Lua,
     source: &str,
@@ -50,7 +50,7 @@ pub(super) fn scene(
         .call((folder, value, stem.as_ref()))
         .map_err(Error::from)?;
     let mut scene = super::baked(lua, wrapper, name, sample_rate, custom, config)?;
-    // the input is only there to bake the value
+    // the input is only there to bake the preset
     scene.diagnostics.retain(|d| {
         !matches!(
             d.kind,
@@ -74,7 +74,7 @@ fn expected(folder: &'static str) -> &'static str {
 }
 
 /// Moves every diagnostic placed in the wrapping scene to `file`, whose
-/// value it is about.
+/// preset it is about.
 fn relocate(scene: &mut Scene, file: &str) {
     let reports = scene
         .reports

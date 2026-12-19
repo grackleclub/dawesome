@@ -8,7 +8,7 @@ use synth::script;
 use synth::spec::Severity;
 use synth::view::{diagnostics, format, report};
 
-/// A file to check: a scene, or a value of the folder it is in.
+/// A file to check: a scene, or a preset of the folder it is in.
 struct File {
     path: PathBuf,
     folder: Option<&'static str>,
@@ -131,7 +131,7 @@ fn folder(path: &Path, home: Option<&Path>) -> Option<PathBuf> {
         .filter(|dir| dir.is_dir())
 }
 
-/// Every scene in `home`, then every value, folder by folder.
+/// Every scene in `home`, then every preset, folder by folder.
 fn every(home: &Path) -> anyhow::Result<Vec<File>> {
     let mut out = files(&home.join(script::scenes::DIR))?;
     for folder in script::home::FOLDERS {
@@ -140,7 +140,7 @@ fn every(home: &Path) -> anyhow::Result<Vec<File>> {
     Ok(out)
 }
 
-/// The files of `dir`, sorted: values when it is named for a value
+/// The files of `dir`, sorted: presets when it is named for a preset
 /// folder, else scenes.
 fn files(dir: &Path) -> anyhow::Result<Vec<File>> {
     let name = dir.file_name().and_then(|name| name.to_str());
@@ -183,7 +183,7 @@ fn load(
     let started = Instant::now();
     let scene = match file.folder {
         None => script::load(&file.path, rate, custom, config),
-        Some(folder) => script::load_value(&file.path, folder, rate, custom, config),
+        Some(folder) => script::load_preset(&file.path, folder, rate, custom, config),
     }?;
     script::log::loaded(&file.path, started.elapsed());
     Ok(scene)
