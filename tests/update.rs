@@ -40,8 +40,8 @@ fn installed(dir: &Path) -> PathBuf {
     exe.canonicalize().expect("canonical path")
 }
 
-// Releases before the rename carry only synth-* assets; revert after the
-// first dawesome release.
+// Dev builds before the rename carry only synth-* assets; remove after the
+// first dawesome dev build.
 fn unreleased(channel: &Channel) -> bool {
     matches!(
         dawesome::update::run(channel, true),
@@ -54,9 +54,6 @@ fn unreleased(channel: &Channel) -> bool {
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_dry_run() {
-    if unreleased(&Channel::Stable) {
-        return;
-    }
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     let updated = update(&exe, dir.path(), &["--dry-run"]);
