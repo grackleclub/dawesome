@@ -2,18 +2,18 @@ use super::*;
 
 #[test]
 fn a_scene_requires_modules_beside_it() {
-    load(&fixture("beside"), 48000, None, warn()).unwrap();
+    load(&fixture("beside"), 48000, None, &settings()).unwrap();
 }
 
 #[test]
 fn a_scene_requires_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    load(&fixture("from_home"), 48000, Some(&custom), warn()).unwrap();
+    load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
 }
 
 #[test]
 fn a_file_beside_the_scene_never_replaces_the_language() {
-    load(&fixture("no_shadow"), 48000, None, warn()).unwrap();
+    load(&fixture("no_shadow"), 48000, None, &settings()).unwrap();
 }
 
 /// A home folder with every stock file but `deleted`.
@@ -28,7 +28,7 @@ fn home_without(test: &str, deleted: &str) -> TempDir {
 fn missing(home: &TempDir, source: &str) -> Error {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    load(&scene, 48000, Some(home), &settings())
         .err()
         .expect("a stock file is missing")
 }
@@ -37,7 +37,7 @@ fn missing(home: &TempDir, source: &str) -> Error {
 fn load_home(home: &TempDir, source: &str) -> Result<Scene, Error> {
     let scene = home.join("scene.lua");
     std::fs::write(&scene, source).unwrap();
-    load(&scene, 48000, Some(home), warn())
+    load(&scene, 48000, Some(home), &settings())
 }
 
 #[test]
@@ -45,8 +45,8 @@ fn a_default_with_its_stock_file_missing_uses_the_built_in_copy() {
     let home = home_without("fallback-slope", "slope/linear.lua");
     let scene = load_home(
         &home,
-        "local lead = synth.instrument({ envelope = synth.envelope({}) })\n\
-         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
+        "local lead = daw.instrument({ envelope = daw.envelope({}) })\n\
+         return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })",
     )
     .unwrap();
     assert_eq!(scene.fallbacks, ["slope/linear.lua"]);
@@ -59,8 +59,8 @@ fn a_default_uses_its_stock_file_when_present() {
     std::fs::write(home.join("wave/square.lua"), "error('edited square')").unwrap();
     let loaded = load_home(
         &home,
-        "local lead = synth.instrument({})\n\
-         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })",
+        "local lead = daw.instrument({})\n\
+         return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })",
     );
     let error = loaded.err().expect("the edited file runs");
     assert!(
@@ -74,12 +74,11 @@ fn a_missing_stock_file_used_by_name_fails_after_a_default_fell_back() {
     let home = home_without("fallback-then-name", "slope/linear.lua");
     let error = missing(
         &home,
-        "synth.envelope({})\nlocal linear = synth.slope.linear\nreturn synth.scene({})",
+        "daw.envelope({})\nlocal linear = daw.slope.linear\nreturn daw.scene({})",
     );
-    assert_eq!(
-        error.kind().help().as_deref(),
-        Some("it's a stock file; restore it: synth edit --restore slope/linear")
-    );
+    let help = error.kind().help();
+    assert!(help[0].starts_with(crate::script::SYNC), "{help:?}");
+    assert_eq!(help.len(), 2, "and what the folder has: {help:?}");
     assert_eq!(error.at().and_then(|at| at.line), Some(2));
 }
 
@@ -88,7 +87,7 @@ fn a_deleted_module_names_the_require_that_needed_it() {
     let home = home_without("missing-require", "wave/saw.lua");
     let error = missing(
         &home,
-        "local saw = require(\"wave.saw\")\nreturn synth.scene({})",
+        "local saw = require(\"wave.saw\")\nreturn daw.scene({})",
     );
     assert!(
         matches!(error.kind(), ErrorKind::StockMissing { file, why }
@@ -104,19 +103,19 @@ fn a_folder_file_is_a_value_by_its_path() {
     home::ready(&home).unwrap();
     std::fs::write(
         home.join("instrument/bass.lua"),
-        "return synth.instrument({ voice_count = 2 })",
+        "return daw.instrument({ voice_count = 2 })",
     )
     .unwrap();
     let scene = home.join("scene.lua");
     std::fs::write(
         &scene,
-        "local bass = synth.instrument.bass\n\
-         assert(rawequal(bass, synth.instrument.bass), 'run once')\n\
+        "local bass = daw.instrument.bass\n\
+         assert(rawequal(bass, daw.instrument.bass), 'run once')\n\
          assert(rawequal(bass, require('instrument.bass')), 'one module')\n\
-         return synth.scene({ play = { synth.sequence({ steps = { bass:note(40) } }) } })",
+         return daw.scene({ play = { daw.sequence({ steps = { bass:note(40) } }) } })",
     )
     .unwrap();
-    let scene = load(&scene, 48000, Some(&home), warn()).unwrap();
+    let scene = load(&scene, 48000, Some(&home), &settings()).unwrap();
     assert_eq!(scene.reports[0].0, "bass");
 }
 
@@ -126,12 +125,12 @@ fn an_unknown_name_lists_the_files_there_are() {
     home::ready(&home).unwrap();
     std::fs::write(
         home.join("instrument/bass.lua"),
-        "return synth.instrument({})",
+        "return daw.instrument({})",
     )
     .unwrap();
     let error = missing(
         &home,
-        "local bas = synth.instrument.bas\nreturn synth.scene({})",
+        "local bas = daw.instrument.bas\nreturn daw.scene({})",
     );
     assert!(
         matches!(error.kind(), ErrorKind::NoFile { kind, name, have, stock: None }
@@ -140,7 +139,8 @@ fn an_unknown_name_lists_the_files_there_are() {
         "{:?}",
         error.kind()
     );
-    assert_eq!(error.kind().help(), None, "not a stock file");
+    // what the folder has
+    assert_eq!(error.kind().help().len(), 1);
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
 }
 
@@ -149,7 +149,7 @@ fn a_file_a_builder_hides_fails_naming_it() {
     let home = TempDir::new("shadowed");
     home::ready(&home).unwrap();
     std::fs::write(home.join("tuning/equal.lua"), "return function() end").unwrap();
-    let error = missing(&home, "return synth.scene({})");
+    let error = missing(&home, "return daw.scene({})");
     assert!(
         matches!(error.kind(), ErrorKind::ShadowedFile { file, value, name }
             if file == "tuning/equal.lua" && value == "tuning" && name == "equal"),
@@ -167,7 +167,7 @@ fn a_builder_is_callable_and_reads_its_folder() {
 #[test]
 fn a_deleted_stock_value_says_how_to_restore_it() {
     let home = home_without("missing-value", "wave/saw.lua");
-    let error = missing(&home, "local saw = synth.wave.saw\nreturn synth.scene({})");
+    let error = missing(&home, "local saw = daw.wave.saw\nreturn daw.scene({})");
     assert!(
         matches!(error.kind(), ErrorKind::NoFile { kind, name, have, stock: Some(stock), .. }
             if kind == "wave" && name == "saw" && *have == ["sine", "square", "triangle"]
@@ -179,11 +179,11 @@ fn a_deleted_stock_value_says_how_to_restore_it() {
 
 #[test]
 fn without_a_home_folder_the_values_are_the_stock_files() {
-    let source = "local saw = synth.wave.saw\n\
+    let source = "local saw = daw.wave.saw\n\
                   assert(type(saw) == 'function')\n\
-                  return synth.scene({ tuning = synth.tuning.a440_12tet })";
+                  return daw.scene({ tuning = daw.tuning.a440_12tet })";
     load_source(source, "test", 48000).unwrap();
-    let error = load_source("return synth.instrument.bass", "test", 48000)
+    let error = load_source("return daw.instrument.bass", "test", 48000)
         .err()
         .expect("no bass in stock");
     assert!(
@@ -197,7 +197,7 @@ fn without_a_home_folder_the_values_are_the_stock_files() {
 #[test]
 fn a_scene_with_no_keyboard_gets_its_control_keys_without_qwerty() {
     let home = home_without("missing-qwerty", "keyboard/qwerty.lua");
-    let scene = load_home(&home, "return synth.scene({})").unwrap();
+    let scene = load_home(&home, "return daw.scene({})").unwrap();
     assert_eq!(scene.fallbacks, ["keyboard/qwerty.lua"]);
 }
 
@@ -218,7 +218,9 @@ fn a_deleted_file_that_is_not_stock_lists_the_paths_tried() {
 #[test]
 fn a_missing_module_lists_only_the_scene_folder() {
     let song = fixture("missing");
-    let error = load(&song, 48000, None, warn()).err().expect("nowhere.lua");
+    let error = load(&song, 48000, None, &settings())
+        .err()
+        .expect("nowhere.lua");
     // neither the cwd nor the system's Lua folders are searched
     let folder = song.parent().unwrap();
     assert!(
@@ -247,12 +249,113 @@ fn a_module_name_cannot_leave_its_folder() {
 #[test]
 fn the_language_is_never_read_from_the_home_folder() {
     let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let error = load(&fixture("no_home_require"), 48000, Some(&custom), warn())
-        .err()
-        .expect("synth/extra.lua is not a module");
+    let error = load(
+        &fixture("no_home_require"),
+        48000,
+        Some(&custom),
+        &settings(),
+    )
+    .err()
+    .expect("daw/extra.lua is not a module");
     assert!(
-        matches!(error.kind(), ErrorKind::NoBuiltIn { name } if name == "synth.extra"),
+        matches!(error.kind(), ErrorKind::NoBuiltIn { name } if name == "daw.extra"),
         "{:?}",
         error.kind()
     );
+}
+
+#[test]
+fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
+    let home = TempDir::new("tuning-default");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("tuning/a440_12tet.lua"),
+        "return daw.tuning.equal({ reference_hz = 432 })",
+    )
+    .unwrap();
+    let scene = load_home(&home, "return daw.scene({})").unwrap();
+    assert_eq!(scene.freqs.hz(69), Some(432.0));
+}
+
+#[test]
+fn a_scene_with_no_tuning_falls_back_when_its_file_is_missing() {
+    let home = home_without("tuning-missing", "tuning/a440_12tet.lua");
+    let scene = load_home(&home, "return daw.scene({})").unwrap();
+    assert_eq!(scene.freqs.hz(69), Some(440.0));
+    assert_eq!(scene.fallbacks, ["tuning/a440_12tet.lua"]);
+}
+
+#[test]
+fn an_envelope_fills_missing_fields_from_the_stock_default() {
+    let home = TempDir::new("envelope-gate");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("envelope/gate.lua"),
+        "return daw.envelope({ attack = 7, decay = 3, sustain = 0.5, release = 250 })",
+    )
+    .unwrap();
+    load_home(
+        &home,
+        "local some = daw.envelope({ attack = 5 })\n\
+         assert(some.attack == 5 and some.decay == 3 and some.release == 250)\n\
+         assert(some.decay_curve == daw.slope.linear)\n\
+         local lead = daw.instrument({})\n\
+         assert(lead.envelope.attack == 7 and lead.envelope.sustain == 0.5)\n\
+         assert(not rawequal(lead.envelope, daw.envelope.gate))\n\
+         return daw.scene({})",
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_default_envelope_missing_a_field_names_it_instead_of_looping() {
+    let home = TempDir::new("envelope-gate-partial");
+    home::ready(&home).unwrap();
+    std::fs::write(
+        home.join("envelope/gate.lua"),
+        "return daw.envelope({ attack = 1, decay = 0, sustain = 1 })",
+    )
+    .unwrap();
+    for source in [
+        "local lead = daw.instrument({})",
+        "local env = daw.envelope.gate",
+        "local env = daw.envelope({ attack = 2 })",
+    ] {
+        let error = load_home(
+            &home,
+            &format!(
+                "{source}\nreturn daw.scene({{ play = {{ daw.sequence({{ \
+                 steps = {{ daw.instrument({{}}):note(60) }} }}) }} }})"
+            ),
+        )
+        .err()
+        .expect(source);
+        assert!(
+            matches!(error.kind(), ErrorKind::MissingField),
+            "{source}: {error:?}"
+        );
+        assert_eq!(
+            error.path().last(),
+            Some(&PathSegment::Field("release".to_string())),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_default_envelope_and_its_curve_both_missing_fall_back_and_stay_named() {
+    let home = home_without("envelope-and-slope-missing", "envelope/gate.lua");
+    std::fs::remove_file(home.join("slope/linear.lua")).unwrap();
+    let scene = load_home(
+        &home,
+        "local lead = daw.instrument({})\n\
+         return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })",
+    )
+    .unwrap();
+    assert_eq!(scene.fallbacks, ["slope/linear.lua", "envelope/gate.lua"]);
+    let error = missing(
+        &home,
+        "daw.instrument({})\nlocal env = daw.envelope.gate\nreturn daw.scene({})",
+    );
+    assert_eq!(error.at().and_then(|at| at.line), Some(2));
 }

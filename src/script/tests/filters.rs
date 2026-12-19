@@ -9,8 +9,8 @@ fn with_filter(filter: &str) -> Result<Scene, Error> {
     };
     let source = format!(
         r#"
-        local filter = synth.filter
-        return synth.scene({{ {field} }})
+        local filter = daw.filter
+        return daw.scene({{ {field} }})
         "#
     );
     load_source(&source, "test", 48000)
@@ -32,6 +32,7 @@ fn lowpass_reads_into_filter() {
             damping: std::f32::consts::SQRT_2,
             root: 1.0,
             cutoff_mod: None,
+            glide: std::time::Duration::from_millis(5),
         })
     );
 }
@@ -42,7 +43,7 @@ fn cutoff_mod_bakes_an_lfo_in_its_unit() {
         ("depth_hz = 300", crate::spec::Unit::Hz),
         ("depth_octaves = 1.5", crate::spec::Unit::Octaves),
     ] {
-        let lfo = format!("synth.lfo({{ rate = 0.5, {depth} }})");
+        let lfo = format!("daw.lfo({{ rate = 0.5, {depth} }})");
         let scene = with_filter(&format!(
             "filter.lowpass({{ cutoff = 800, cutoff_mod = {lfo} }})"
         ))
@@ -126,4 +127,19 @@ fn cutoff_below_floor_warns() {
     let warnings = &scene.filter_report.as_ref().unwrap().diagnostics;
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(!scene.clean());
+}
+
+#[test]
+fn the_cutoff_ceiling_is_exact() {
+    let scene = load_source(
+        "return daw.scene({ filter = daw.filter.lowpass({ cutoff = 90000 }) })",
+        "scene.lua",
+        48000,
+    )
+    .unwrap();
+    let report = scene.filter_report.expect("a filter");
+    assert!(matches!(
+        report.diagnostics[0].kind,
+        crate::spec::DiagnosticKind::CutoffAbove { ceiling, .. } if ceiling == 23520.0
+    ));
 }

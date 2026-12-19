@@ -24,8 +24,8 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "buffer_frames", .. }"#,
         ),
         (
-            "return { queue = 8 }",
-            "queue",
+            "return { input = { queue = 8 } }",
+            "input.queue",
             r#"OutOfRange { value: 8.0, bound: "at least 16" }"#,
         ),
         (
@@ -101,7 +101,7 @@ fn a_bad_value_is_named() {
         (
             "return { tui = { source = { stream = 'mic' } } }",
             "",
-            r#"UnknownStream { stream: "\"mic\"", expected: "synth.input.audio, synth.output.audio" }"#,
+            r#"UnknownStream { stream: "\"mic\"", expected: "daw.input.audio, daw.output.audio" }"#,
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
@@ -132,6 +132,91 @@ fn a_bad_value_is_named() {
             "return { tui = { scope = { history = 0 } } }",
             "tui.scope.history",
             r#"OutOfRange { value: 0.0, bound: "1 to 10000" }"#,
+        ),
+        (
+            "return { scene = { bpm_default = 0 } }",
+            "scene.bpm_default",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
+        ),
+        (
+            "return { instrument = { voice_count_default = 0 } }",
+            "instrument.voice_count_default",
+            r#"OutOfRange { value: 0.0, bound: "at least 1" }"#,
+        ),
+        (
+            "return { note = { velocity_default = 128 } }",
+            "note.velocity_default",
+            r#"OutOfRange { value: 128.0, bound: "1 to 127" }"#,
+        ),
+        (
+            "return { sequence = { loop_default = 1.5 } }",
+            "sequence.loop_default",
+            r#"WrongType { expected: "a whole number", got: "1.5" }"#,
+        ),
+        (
+            "return { lfo = { rate_default = -1 } }",
+            "lfo.rate_default",
+            r#"OutOfRange { value: -1.0, bound: "at least 0" }"#,
+        ),
+        (
+            "return { osc = { position_mod = { depth_default = 2 } } }",
+            "osc.position_mod.depth_default",
+            r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
+        ),
+        (
+            "return { filter = { resonance_default = 2 } }",
+            "filter.resonance_default",
+            r#"OutOfRange { value: 2.0, bound: "0 to 1" }"#,
+        ),
+        (
+            "return { input = { keyboard = { doubletap_threshold_default = 2000 } } }",
+            "input.keyboard.doubletap_threshold_default",
+            r#"OutOfRange { value: 2000.0, bound: "0 to 1000" }"#,
+        ),
+        (
+            "return { instrument = { count_warn = 0 } }",
+            "instrument.count_warn",
+            r#"OutOfRange { value: 0.0, bound: "at least 1" }"#,
+        ),
+        (
+            "return { queue = 256 }",
+            "",
+            r#"UnknownField { field: "queue", .. }"#,
+        ),
+        (
+            "return { keyboard = { gate_default = 100 } }",
+            "",
+            r#"UnknownField { field: "keyboard", .. }"#,
+        ),
+        (
+            "return { wave = { table_size = 128 } }",
+            "wave.table_size",
+            r#"OutOfRange { value: 128.0, bound: "256 to 8192" }"#,
+        ),
+        (
+            "return { slope = { points = 8 } }",
+            "slope.points",
+            r#"OutOfRange { value: 8.0, bound: "16 to 8192" }"#,
+        ),
+        (
+            "return { instrument = { steal_glide = 0 } }",
+            "instrument.steal_glide",
+            r#"OutOfRange { value: 0.0, bound: "1 to 50" }"#,
+        ),
+        (
+            "return { filter = { cutoff_glide = 500 } }",
+            "filter.cutoff_glide",
+            r#"OutOfRange { value: 500.0, bound: "1 to 100" }"#,
+        ),
+        (
+            "return { defaults = { scene = { bpm = 90 } } }",
+            "",
+            r#"UnknownField { field: "defaults", .. }"#,
+        ),
+        (
+            "return { scene = { bpm = 90 } }",
+            "scene",
+            r#"UnknownField { field: "bpm", .. }"#,
         ),
         (
             "return { tui = { spectrum = { size = 128 } } }",
@@ -225,7 +310,7 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 fn input_audio_is_a_source_and_its_meter_takes_a_channel() {
     let config =
         user(
-        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = synth.input.audio } } }",
+        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = daw.input.audio } } }",
     )
             .unwrap();
     assert_eq!(config.input.audio.channel, 2);

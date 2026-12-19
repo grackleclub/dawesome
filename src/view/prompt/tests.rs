@@ -2,7 +2,7 @@ use super::*;
 
 fn confirmed(answers: &str) -> (bool, String) {
     let mut output = Vec::new();
-    let yes = confirm(REBUILD, false, &mut answers.as_bytes(), &mut output).unwrap();
+    let yes = confirm(LUARC, false, &mut answers.as_bytes(), &mut output).unwrap();
     (yes, String::from_utf8(output).unwrap())
 }
 
@@ -18,25 +18,23 @@ fn confirm_takes_y_or_n() {
 fn confirm_asks_again_then_the_end_of_input_is_no() {
     let (yes, output) = confirmed("maybe\n");
     assert!(!yes);
-    assert_eq!(output.matches(REBUILD).count(), 2, "{output}");
-    assert!(output.starts_with(
-        "Prior values will be kept, formatting and comments will be lost. Continue? [y/N] "
-    ));
+    assert_eq!(output.matches(LUARC).count(), 2, "{output}");
+    assert!(output.starts_with(&format!("{LUARC} ")));
 }
 
 #[test]
 fn purge_names_each_folder() {
-    let question = purge(&[Path::new("/c/synth"), Path::new("/d/synth")]);
+    let question = purge(&[Path::new("/c/dawesome"), Path::new("/d/dawesome")]);
     assert_eq!(
         question,
-        "  /c/synth\n  /d/synth\nRemove these folders and everything in them? [y/N]"
+        "  /c/dawesome\n  /d/dawesome\nRemove these folders and everything in them? [y/N]"
     );
 }
 
 fn uninstalled(answers: &str) -> (Uninstall, String) {
     let mut output = Vec::new();
     let what = uninstall(
-        &[Path::new("/d/synth")],
+        &[Path::new("/d/dawesome")],
         &mut answers.as_bytes(),
         &mut output,
     )

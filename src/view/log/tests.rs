@@ -1,5 +1,5 @@
 use super::{line, local, padded, toml, Pretty, COLUMN};
-use crate::log::read::{synth, Entry};
+use crate::log::read::{dawesome, Entry};
 use crossterm::style::Stylize;
 use jiff::tz::{Offset, TimeZone};
 
@@ -7,12 +7,12 @@ use jiff::tz::{Offset, TimeZone};
 const UNDERRUN: &str = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512,"device":"hw:0"},"target":"output.audio"}"#;
 
 fn underrun() -> Entry {
-    synth(UNDERRUN).unwrap()
+    dawesome(UNDERRUN).unwrap()
 }
 
 fn pane() -> Pretty<'static> {
     Pretty {
-        time: "10:00:00.000",
+        time: Some("10:00:00.000"),
         level: "WARN",
         source: None,
         message: "underrun",
@@ -55,12 +55,12 @@ fn toml_is_one_event_table_per_entry() {
     assert!(table.starts_with("[[event]]\n"), "{table}");
     let parsed: ::toml::Table = ::toml::from_str(&table).unwrap();
     let event = &parsed["event"][0];
-    assert_eq!(event["source"].as_str(), Some("synth"));
+    assert_eq!(event["source"].as_str(), Some("dawesome"));
     assert_eq!(event["target"].as_str(), Some("output.audio"));
     assert_eq!(event["fields"]["frames"].as_integer(), Some(512));
 }
 
-/// An entry from `source`; synth's carry the target `output.audio`.
+/// An entry from `source`; dawesome's carry the target `output.audio`.
 fn entry(source: &str, level: &str) -> Entry {
     let mut fields = serde_json::Map::new();
     fields.insert("CODE_FUNC".to_string(), "get_avail".into());
@@ -69,7 +69,7 @@ fn entry(source: &str, level: &str) -> Entry {
         time: 1_797_362_455_715_123,
         level: level.to_string(),
         source: source.to_string(),
-        target: (source == "synth").then(|| "output.audio".to_string()),
+        target: (source == "dawesome").then(|| "output.audio".to_string()),
         message: "underrun".to_string(),
         fields,
     }
@@ -91,7 +91,7 @@ fn plain(text: &str) -> String {
 
 #[test]
 fn the_time_is_local_to_the_microsecond() {
-    let time = entry("synth", "INFO").time;
+    let time = entry("dawesome", "INFO").time;
     assert_eq!(local(time, &TimeZone::UTC), "19:20:55.715123");
     let pacific = TimeZone::fixed(Offset::constant(-8));
     assert_eq!(local(time, &pacific), "11:20:55.715123");
@@ -106,24 +106,27 @@ fn a_short_text_is_padded_to_the_column_and_a_long_one_kept_whole() {
 
 #[test]
 fn a_message_is_padded_only_when_fields_follow_it() {
-    let synth_line = plain(&line(&entry("synth", "INFO"), &TimeZone::UTC));
+    let dawesome_line = plain(&line(&entry("dawesome", "INFO"), &TimeZone::UTC));
     let kernel_line = plain(&line(&entry("kernel", "ERROR"), &TimeZone::UTC));
     let start = "19:20:55.715123  INFO".len();
     let fields = start + 1 + 2 * (COLUMN + 1);
-    assert_eq!(synth_line[start..].find("CODE_FUNC="), Some(fields - start));
+    assert_eq!(
+        dawesome_line[start..].find("CODE_FUNC="),
+        Some(fields - start)
+    );
     assert!(!kernel_line.ends_with(' '), "outside fields are JSON's");
 }
 
 #[test]
-fn synth_targets_are_uncoloured_and_outside_sources_dim() {
+fn dawesome_targets_are_uncoloured_and_outside_sources_dim() {
     let dim = |text: &str| format!("{}", text.with(crossterm::style::Color::DarkGrey));
     if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
         return;
     }
-    let synth_line = line(&entry("synth", "INFO"), &TimeZone::UTC);
+    let dawesome_line = line(&entry("dawesome", "INFO"), &TimeZone::UTC);
     assert!(
-        synth_line.contains(&format!(" {} underrun", padded("output.audio"))),
-        "{synth_line:?}"
+        dawesome_line.contains(&format!(" {} underrun", padded("output.audio"))),
+        "{dawesome_line:?}"
     );
     let pipewire = line(&entry("pipewire", "ERROR"), &TimeZone::UTC);
     let column = format!(" {}", padded("pipewire"));
@@ -136,11 +139,11 @@ fn synth_targets_are_uncoloured_and_outside_sources_dim() {
 }
 
 #[test]
-fn a_synth_line_from_before_targets_shows_synth() {
-    let mut old = entry("synth", "INFO");
+fn a_dawesome_line_from_before_targets_shows_dawesome() {
+    let mut old = entry("dawesome", "INFO");
     old.target = None;
     let shown = plain(&line(&old, &TimeZone::UTC));
-    let (source, message) = (padded("synth"), padded("underrun"));
+    let (source, message) = (padded("dawesome"), padded("underrun"));
     assert_eq!(
         shown,
         format!("19:20:55.715123  INFO {source} {message} CODE_FUNC=get_avail")
@@ -148,9 +151,9 @@ fn a_synth_line_from_before_targets_shows_synth() {
 }
 
 #[test]
-fn json_has_the_target_on_synth_lines_only() {
+fn json_has_the_target_on_dawesome_lines_only() {
     let json = serde_json::to_value(underrun()).unwrap();
-    assert_eq!(json["source"], "synth");
+    assert_eq!(json["source"], "dawesome");
     assert_eq!(json["target"], "output.audio");
     let kernel = serde_json::to_value(entry("kernel", "ERROR")).unwrap();
     assert!(kernel.get("target").is_none(), "{kernel}");

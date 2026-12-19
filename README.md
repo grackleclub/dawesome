@@ -1,6 +1,6 @@
-# synth
-![GitHub Release](https://img.shields.io/github/v/release/turkosaurus/synth)
-[![ci](https://github.com/turkosaurus/synth/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/turkosaurus/synth/actions/workflows/release.yml)
+# dawesome
+![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
+[![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
 _Lua-defined, Rust-driven synthesizer and sequencer_
 
@@ -9,17 +9,18 @@ _Lua-defined, Rust-driven synthesizer and sequencer_
 A real-time Rust digital instrument and audio workstation configured and composed with Lua.
 - Design principles: [`RULES.md`](RULES.md)
 - Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
-- Roadmap: [project](https://github.com/users/turkosaurus/projects/4/views/1)
+- Dictionary: [`TERMS.md`](TERMS.md)
+- Roadmap: [project](https://github.com/orgs/grackleclub/projects/5/views/1)
 
 ## installation
 
 Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
 ```sh
-curl -fsSL https://raw.githubusercontent.com/turkosaurus/synth/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/grackleclub/dawesome/main/install.sh | bash
 ```
 Windows auto-install: [`install.ps1`](./install.ps1)
 ```powershell
-irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | iex
 ```
 
 [^requires]: requires `GLIBC_2.34+`
@@ -29,43 +30,43 @@ irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
 
 Open TUI from the terminal:
 ```sh
-synth tui
+dawesome tui
 ```
 
 Edit settings:
 ```sh
-synth edit settings
+dawesome edit settings
 ```
 
 > [!TIP]
 > Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default).
 >
 > Try specifying the lowest value that runs without error (`128` is often ideal) to reduce latency to acceptable responsiveness (<10ms).
-> Re-establish crashed devices with a larger buffer when `buffer.fallback` is true.
+> Re-establish crashed devices with a larger buffer, `buffer.fallback_factor` times the size that failed, unless `buffer.fixed` is true.
 
 Edit instruments:
 ```sh
-synth edit instrument/morph
+dawesome edit instrument/morph
 ```
 ```lua
 local function rise_and_fall(phase)
 	return (1 - math.cos(2 * math.pi * phase)) / 2
 end
 
-return synth.instrument({
+return daw.instrument({
 	name = "morph",
-	oscillator = synth.osc({
-		waveforms = { synth.wave.saw, synth.wave.sine },
+	oscillator = daw.osc({
+		waveforms = { daw.wave.saw, daw.wave.sine },
 		position = 0,
-		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
+		position_mod = daw.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
 	}),
-	envelope = synth.envelope({ attack = 10, release = 400 }),
+	envelope = daw.envelope({ attack = 10, release = 400 }),
 })
 ```
 
 Uninstall and purge:
 ```sh
-synth uninstall --purge
+dawesome uninstall --purge
 ```
 
 ### components

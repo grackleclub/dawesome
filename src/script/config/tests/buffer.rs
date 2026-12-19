@@ -28,51 +28,50 @@ fn the_ladder_doubles_from_the_size_up_to_max() {
 }
 
 #[test]
-fn a_custom_fallback_builds_its_own_ladder() {
-    let config = user(
-        "return { buffer = { size = 32, max = 200, fallback = function(n) return n + 48 end } }",
-    )
-    .unwrap();
-    assert_eq!(config.buffer.ladder(32), [32, 80, 128, 176]);
+fn the_fallback_factor_builds_the_ladder() {
+    let config =
+        user("return { buffer = { size = 32, max = 2048, fallback_factor = 4 } }").unwrap();
+    assert_eq!(config.buffer.ladder(32), [32, 128, 512, 2048]);
 }
 
 #[test]
-fn a_bad_fallback_fails_the_load_naming_it() {
-    for (source, path, expected) in [
-        (
-            "return { buffer = { size = 48, fallback = function(n) return n end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "1" }"#,
-        ),
-        (
-            "return { buffer = { size = 48, fallback = function(n) return n + 0.5 end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "1.5" }"#,
-        ),
-        (
-            "return { buffer = { size = 48, fallback = function(n) return 'more' end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "a string" }"#,
-        ),
-        (
-            "return { buffer = { size = 48, fallback = function(n) error('no') end } }",
-            "",
-            r#"BufferFallbackRun { at: 1, .. }"#,
-        ),
-        (
-            "return { buffer = { size = 2048 } }",
-            "",
-            r#"BufferSize { size: 2048, max: 1024 }"#,
-        ),
-        (
-            "return { buffer = { fallback = 2 } }",
-            "buffer.fallback",
-            r#"WrongType { expected: "a function", got: "2" }"#,
-        ),
-    ] {
-        let error = inner(user(source).expect_err(source));
-        let got = format!("{:?}", error.kind());
-        assert_eq!(fields(&error).join("."), path, "{source}");
-        assert!(matches_debug(&got, expected), "{source}: {got}");
+fn the_fallback_factor_is_bounded_two_to_eight() {
+    for factor in [2, 8] {
+        let source = format!("return {{ buffer = {{ fallback_factor = {factor} }} }}");
+        assert_eq!(user(&source).unwrap().buffer.factor, factor);
     }
+    for factor in [1, 9] {
+        let source = format!("return {{ buffer = {{ fallback_factor = {factor} }} }}");
+        let error = inner(user(&source).expect_err(&source));
+        assert_eq!(fields(&error).join("."), "buffer.fallback_factor");
+        assert!(
+            matches!(error.kind(), ErrorKind::OutOfRange { value, .. } if *value == f64::from(factor)),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_fractional_fallback_factor_is_the_wrong_type() {
+    let error = inner(user("return { buffer = { fallback_factor = 2.5 } }").unwrap_err());
+    assert_eq!(fields(&error).join("."), "buffer.fallback_factor");
+    assert!(
+        matches!(error.kind(), ErrorKind::WrongType { .. }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_size_past_max_fails_the_load() {
+    let error = inner(user("return { buffer = { size = 2048 } }").unwrap_err());
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::BufferSize {
+                size: 2048,
+                max: 1024
+            }
+        ),
+        "{error:?}"
+    );
 }

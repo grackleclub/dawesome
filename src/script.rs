@@ -15,20 +15,22 @@ pub mod home;
 mod keymap;
 pub mod log;
 mod midi;
+mod presets;
 mod sandbox;
 pub mod scenes;
 mod schema;
 mod structure;
+pub mod sync;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    config, custom_folder, folders, library_line, log_path, luarc, outdated as config_outdated,
-    rebuild as config_rebuild, report_path, settings_path, template as config_template, Luarc,
-    SETTINGS,
+    built_in_config, config, custom_folder, folders, lacking as config_lacking,
+    lacking_now as config_lacking_now, library_line, log_path, luarc, outdated as config_outdated,
+    report_path, settings_path, template as config_template, Lacking, Luarc, SETTINGS,
 };
-pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
+pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
@@ -52,7 +54,7 @@ const LUA_FILTER: &str = include_str!("../lua/filter.lua");
 const LUA_OSC: &str = include_str!("../lua/osc.lua");
 const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
-const LUA_ROOT: &str = include_str!("../lua/synth.lua");
+const LUA_ROOT: &str = include_str!("../lua/daw.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
@@ -82,7 +84,7 @@ const MODULES: [(&str, &str); 18] = [
 /// so nothing resolves from the shell's cwd, the system's Lua folders, or a
 /// native library.
 ///
-/// `synth` and `synth.*` are the binary's own. Every other name is looked
+/// `daw` and `daw.*` are the binary's own. Every other name is looked
 /// for in `dir`, then in `home`; with no home folder, among the stock
 /// files in the binary. On disk `a.b` is `a/b.lua` or `a/b/init.lua`.
 fn lua_register(
@@ -104,7 +106,7 @@ fn lua_register(
         let Some(relative) = module_path(&name) else {
             return Err(raise(lua, ErrorKind::ModuleName { name }));
         };
-        if name == module::ROOT || name.starts_with("synth.") {
+        if name == module::ROOT || name.starts_with("daw.") {
             return match MODULES.iter().find(|(module, _)| *module == name) {
                 Some((module, src)) => Ok(mlua::Value::Function(
                     lua.load(*src)
@@ -124,7 +126,7 @@ fn lua_register(
             found = find(home, &relative, &mut tried)?;
         }
         if let Some((path, source)) = found {
-            return Ok(mlua::Value::Function(wrapped(lua, &path, source)?));
+            return Ok(mlua::Value::Function(wrapped(lua, &name, &path, source)?));
         }
         let file = format!("{}.lua", name.replace('.', "/"));
         let defaulted: Option<String> = lua.named_registry_value(DEFAULT)?;
@@ -133,10 +135,12 @@ fn lua_register(
             home::stock(&file),
             defaulted.as_deref() == Some(&name),
         ) {
-            lua.set_named_registry_value(FELL_BACK, name.as_str())?;
+            let fell_back: mlua::Table = lua.named_registry_value(FELL_BACK)?;
+            fell_back.set(name.as_str(), true)?;
             let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
             return Ok(mlua::Value::Function(wrapped(
                 lua,
+                &name,
                 &path,
                 source.to_string(),
             )?));
@@ -154,6 +158,7 @@ fn lua_register(
                 let path = std::path::PathBuf::from(format!("{STOCK}/{file}"));
                 return Ok(mlua::Value::Function(wrapped(
                     lua,
+                    &name,
                     &path,
                     source.to_string(),
                 )?));
@@ -177,19 +182,25 @@ fn lua_register(
         ))
     })?;
     lua.set_named_registry_value(LOADING, lua.create_table()?)?;
+    lua.set_named_registry_value(REQUIRING, lua.create_table()?)?;
     // LuaJIT is Lua 5.1, where the searchers are `package.loaders`
     package.set(field::LOADERS, lua.create_sequence_from([searcher])?)?;
     // unused once the searchers are replaced; cleared so nothing reads them
     package.set(field::PATH, "")?;
     package.set(field::CPATH, "")?;
 
-    // `synth.site` is a Rust function, not Lua: it names the line that
+    // `daw.site` is a Rust function, not Lua: it names the line that
     // called a constructor by reading the call stack directly, so no scene
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
     loaded.set(module::SITE, lua.create_function(|lua, ()| Ok(site(lua)))?)?;
     lua.set_named_registry_value(BUILT_IN_COPIES, lua.create_table()?)?;
+    lua.set_named_registry_value(FELL_BACK, lua.create_table()?)?;
     let stock = lua.create_function(|lua, (name, why): (String, String)| {
+        let requiring: mlua::Table = lua.named_registry_value(REQUIRING)?;
+        if requiring.get::<Option<bool>>(name.as_str())?.is_some() {
+            return Ok(mlua::Value::Nil);
+        }
         let copies: mlua::Table = lua.named_registry_value(BUILT_IN_COPIES)?;
         if let Some(value) = copies.get::<Option<mlua::Value>>(name.as_str())? {
             return Ok(value);
@@ -200,11 +211,11 @@ fn lua_register(
         let required = require.call::<mlua::Value>(name.as_str());
         lua.unset_named_registry_value(WHY)?;
         lua.unset_named_registry_value(DEFAULT)?;
-        let fell_back: Option<String> = lua.named_registry_value(FELL_BACK)?;
-        if fell_back.as_deref() != Some(name.as_str()) {
+        let fell_back: mlua::Table = lua.named_registry_value(FELL_BACK)?;
+        if fell_back.get::<Option<bool>>(name.as_str())?.is_none() {
             return required;
         }
-        lua.unset_named_registry_value(FELL_BACK)?;
+        fell_back.set(name.as_str(), mlua::Value::Nil)?;
         let value = required?;
         // kept apart, so a by-name use of the missing file still fails
         let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
@@ -212,7 +223,7 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        home::events::stock_missing(&file, &why, &error::restore(&file));
+        home::events::stock_missing(&file, &why, error::SYNC);
         if let Some(mut fallbacks) = lua.app_data_mut::<Fallbacks>() {
             fallbacks.0.push(file);
         }
@@ -225,24 +236,26 @@ fn lua_register(
 }
 
 /// `fail`, kept so a test can look for it where a scene could reach.
-const FAIL: &str = "synth.fail";
+const FAIL: &str = "daw.fail";
 
-/// Why a stock file is being required, set by `synth.stock` for the
+/// Why a stock file is being required, set by `daw.stock` for the
 /// searcher to name when the file is missing.
-const WHY: &str = "synth.stock.why";
+const WHY: &str = "daw.stock.why";
 
-/// The module `synth.stock` is requiring as a language default, which
+/// The module `daw.stock` is requiring as a language default, which
 /// falls back to the built-in copy when missing from the home folder.
-const DEFAULT: &str = "synth.stock.default";
+const DEFAULT: &str = "daw.stock.default";
 
-/// The module the searcher last gave a built-in copy for.
-const FELL_BACK: &str = "synth.stock.fell_back";
+/// The modules the searcher gave a built-in copy for, by name: a set, as
+/// one default's file can need another, as envelope/gate.lua needs
+/// slope/linear.lua.
+const FELL_BACK: &str = "daw.stock.fell_back";
 
 /// The stock files a built-in copy stood in for, in this load.
 struct Fallbacks(Vec<String>);
 
 /// Built-in copies used as defaults, by module name.
-const BUILT_IN_COPIES: &str = "synth.stock.built_in";
+const BUILT_IN_COPIES: &str = "daw.stock.built_in";
 
 /// `file:line` of the innermost user file on the stack: the line a
 /// missing module was needed by.
@@ -264,19 +277,23 @@ fn user_site(lua: &mlua::Lua) -> Option<String> {
 /// Where a stock file read from the binary says it came from.
 const STOCK: &str = "(stock)";
 
-/// The file at `path`, holding `source`, as a function that runs it in the
-/// sandbox with its path on the loading stack.
+/// Module `name`, the file at `path` holding `source`, as a function that
+/// runs it in the sandbox with its path on the loading stack.
 fn wrapped(
     lua: &mlua::Lua,
+    name: &str,
     path: &std::path::Path,
     source: String,
 ) -> mlua::Result<mlua::Function> {
     let chunk = sandbox::chunk(lua, source, &format!("@{}", chunks::id(lua, path)))?;
     let loading: mlua::Table = lua.named_registry_value(LOADING)?;
+    let requiring: mlua::Table = lua.named_registry_value(REQUIRING)?;
     lua.load(LUA_LOADING).set_name(LOADING).call((
         loading,
         chunk.into_function()?,
         path.display().to_string(),
+        requiring,
+        name,
     ))
 }
 
@@ -285,14 +302,19 @@ const BUILT_IN: &str = "built in";
 
 /// The registry stack of files `require` is running, innermost last, and
 /// the name of the chunk that keeps it.
-const LOADING: &str = "synth.loading";
+const LOADING: &str = "daw.loading";
+
+/// The modules whose files are running now, by name: `daw.stock` gives
+/// nil for one, as envelope/gate.lua builds the envelope that is
+/// every other envelope's default.
+const REQUIRING: &str = "daw.requiring";
 
 /// `file:line` of the code that called a constructor. Level 0 is this
 /// function, 1 the constructor, 2 whoever called the constructor.
 fn site(lua: &mlua::Lua) -> String {
     // called from Rust, as the default keyboard is
     let at = at(lua, 2).unwrap_or_else(|| BUILT_IN.to_string());
-    // a module ending in `return synth.instrument({…})` tail-calls it, which
+    // a module ending in `return daw.instrument({…})` tail-calls it, which
     // leaves the wrapper that runs the module as the caller
     if at.starts_with(&format!("{LOADING}:")) {
         let loading: mlua::Table = match lua.named_registry_value(LOADING) {
@@ -326,7 +348,7 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
         Some(id) => chunks::path_of(lua, id),
         None => {
             let short = short_src.unwrap_or_default();
-            // embedded modules show as [string "synth.instrument"]
+            // embedded modules show as [string "daw.instrument"]
             short
                 .strip_prefix("[string \"")
                 .and_then(|rest| rest.strip_suffix("\"]"))
@@ -342,36 +364,40 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
 /// them and to require them, so the two cannot drift.
 mod module {
     /// The helper every constructor builds its value with; not re-exported.
-    pub(super) const CONSTRUCT: &str = "synth.construct";
-    pub(super) const SLOPE: &str = "synth.slope";
-    pub(super) const ENVELOPE: &str = "synth.envelope";
-    pub(super) const TUNING: &str = "synth.tuning";
-    pub(super) const INSTRUMENT: &str = "synth.instrument";
-    pub(super) const SEQUENCE: &str = "synth.sequence";
-    pub(super) const INPUT: &str = "synth.input";
+    pub(super) const CONSTRUCT: &str = "daw.construct";
+    pub(super) const SLOPE: &str = "daw.slope";
+    pub(super) const ENVELOPE: &str = "daw.envelope";
+    pub(super) const TUNING: &str = "daw.tuning";
+    pub(super) const INSTRUMENT: &str = "daw.instrument";
+    pub(super) const SEQUENCE: &str = "daw.sequence";
+    pub(super) const INPUT: &str = "daw.input";
     /// `:connect`, shared by every input; not re-exported.
-    pub(super) const CONNECT: &str = "synth.input.connect";
-    pub(super) const KEYBOARD: &str = "synth.input.keyboard";
-    pub(super) const MIDI: &str = "synth.input.midi";
-    pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
-    pub(super) const OUTPUT: &str = "synth.output";
-    pub(super) const OUTPUT_AUDIO: &str = "synth.output.audio";
-    pub(super) const FILTER: &str = "synth.filter";
-    pub(super) const OSC: &str = "synth.osc";
-    pub(super) const SCENE: &str = "synth.scene";
-    pub(super) const LFO: &str = "synth.lfo";
-    /// Re-exports every other module; the sandbox sets it as `synth`.
-    pub(super) const ROOT: &str = "synth";
+    pub(super) const CONNECT: &str = "daw.input.connect";
+    pub(super) const KEYBOARD: &str = "daw.input.keyboard";
+    pub(super) const MIDI: &str = "daw.input.midi";
+    pub(super) const INPUT_AUDIO: &str = "daw.input.audio";
+    pub(super) const OUTPUT: &str = "daw.output";
+    pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
+    pub(super) const FILTER: &str = "daw.filter";
+    pub(super) const OSC: &str = "daw.osc";
+    pub(super) const SCENE: &str = "daw.scene";
+    pub(super) const LFO: &str = "daw.lfo";
+    /// Re-exports every other module; the sandbox sets it as `daw`.
+    pub(super) const ROOT: &str = "daw";
     /// a Rust function, set straight into `package.loaded`
-    pub(super) const SITE: &str = "synth.site";
+    pub(super) const SITE: &str = "daw.site";
     /// a Rust function, set straight into `package.loaded`: requires a
-    /// stock module as a default, or its built-in copy when missing
-    pub(super) const STOCK: &str = "synth.stock";
+    /// stock module as a default, or its built-in copy when missing; nil
+    /// while that module's own file runs
+    pub(super) const STOCK: &str = "daw.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
-    /// `SYNTH_HOME` by the name it shares, as `wave` for `wave/`
-    pub(super) const FOLDERS: &str = "synth.folders";
+    /// `DAWESOME_HOME` by the name it shares, as `wave` for `wave/`
+    pub(super) const FOLDERS: &str = "daw.folders";
     /// a Rust table, set straight into `package.loaded`
-    pub(super) const LOG: &str = "synth.log";
+    pub(super) const LOG: &str = "daw.log";
+    /// a Rust table, set straight into `package.loaded`: the `*_default`
+    /// settings by field name, read by each constructor when called
+    pub(super) const DEFAULTS: &str = "daw.defaults";
 }
 
 mod field {
@@ -412,16 +438,6 @@ mod field {
     pub(super) const VELOCITY: &str = "velocity";
 
     pub(super) const LAYOUT: &str = "layout";
-    pub(super) const STOP: &str = "stop";
-    pub(super) const QUIT: &str = "quit";
-    pub(super) const QUIT_NOW: &str = "quit_now";
-    pub(super) const SCROLL_UP: &str = "scroll_up";
-    pub(super) const SCROLL_DOWN: &str = "scroll_down";
-    pub(super) const PAGE_UP: &str = "page_up";
-    pub(super) const PAGE_DOWN: &str = "page_down";
-    pub(super) const SCROLL_TOP: &str = "scroll_top";
-    pub(super) const SCROLL_END: &str = "scroll_end";
-    pub(super) const PICK: &str = "pick";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";
@@ -433,10 +449,9 @@ mod field {
     pub(super) const AUTO: &str = "auto";
 
     pub(super) const TUNING: &str = "tuning";
-    pub(super) const EQUAL: &str = "equal";
 
     pub(super) const FILTER: &str = "filter";
-    // reserved: stamped by the synth.filter constructors, never by users
+    // reserved: stamped by the daw.filter constructors, never by users
     pub(super) const KIND: &str = "_kind";
 
     // what constructors stamp on the metatable of the table they return
@@ -461,9 +476,9 @@ mod field {
     pub(super) const BUFFER: &str = "buffer";
     pub(super) const FIXED: &str = "fixed";
     pub(super) const MAX: &str = "max";
-    pub(super) const FALLBACK: &str = "fallback";
+    pub(super) const FALLBACK_FACTOR: &str = "fallback_factor";
     pub(super) const QUEUE: &str = "queue";
-    pub(super) const INSTRUMENTS_WARN: &str = "instruments_warn";
+    pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";
     pub(super) const INDEX_POLL: &str = "index_poll";
     pub(super) const AUDIO: &str = "audio";
@@ -509,6 +524,33 @@ mod field {
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
     pub(super) const RETRY_MS: &str = "retry_ms";
+    pub(super) const BPM_DEFAULT: &str = "bpm_default";
+    pub(super) const VOICE_COUNT_DEFAULT: &str = "voice_count_default";
+    pub(super) const DURATION_DEFAULT: &str = "duration_default";
+    pub(super) const VELOCITY_DEFAULT: &str = "velocity_default";
+    pub(super) const DIVISION_DEFAULT: &str = "division_default";
+    pub(super) const LOOP_DEFAULT: &str = "loop_default";
+    pub(super) const RATE_DEFAULT: &str = "rate_default";
+    pub(super) const DEPTH_DEFAULT: &str = "depth_default";
+    pub(super) const RESONANCE_DEFAULT: &str = "resonance_default";
+    pub(super) const GAIN_DEFAULT: &str = "gain_default";
+    pub(super) const KEYBOARD: &str = "keyboard";
+    pub(super) const WAVE_GROUP: &str = "wave";
+    pub(super) const SLOPE: &str = "slope";
+    pub(super) const TABLE_SIZE: &str = "table_size";
+    pub(super) const POINTS: &str = "points";
+    pub(super) const STEAL_GLIDE: &str = "steal_glide";
+    pub(super) const CUTOFF_GLIDE: &str = "cutoff_glide";
+    pub(super) const GATE_DEFAULT: &str = "gate_default";
+    pub(super) const AUTOREPEAT_THRESHOLD_DEFAULT: &str = "autorepeat_threshold_default";
+    pub(super) const DOUBLETAP_THRESHOLD_DEFAULT: &str = "doubletap_threshold_default";
+    pub(super) const OCTAVE_DEFAULT: &str = "octave_default";
+    pub(super) const OCTAVE_LOW_DEFAULT: &str = "octave_low_default";
+    pub(super) const OCTAVE_HIGH_DEFAULT: &str = "octave_high_default";
+    pub(super) const SCENE: &str = "scene";
+    pub(super) const SEQUENCE: &str = "sequence";
+    pub(super) const LFO: &str = "lfo";
+    pub(super) const OSC: &str = "osc";
 }
 
 /// The scene at `path`, or `scene/default.lua` without one (the stock
@@ -519,19 +561,13 @@ pub(crate) fn live(
     path: Option<&std::path::Path>,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     let (source, name, dir) = match (path, custom) {
-        (Some(path), _) => (
-            std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?,
-            path.display().to_string(),
-            path.parent(),
-        ),
+        (Some(path), _) => (read(path)?, path.display().to_string(), path.parent()),
         (None, Some(home)) => {
             let path = home.join(scenes::DEFAULT);
-            let source = std::fs::read_to_string(&path)
-                .map_err(|source| Error::io("reading", &path, source))?;
-            (source, path.display().to_string(), Some(home))
+            (read(&path)?, path.display().to_string(), Some(home))
         }
         (None, None) => (
             home::stock(scenes::DEFAULT).unwrap_or_default().to_string(),
@@ -539,45 +575,68 @@ pub(crate) fn live(
             None,
         ),
     };
-    load_in(
-        &source,
-        &name,
-        sample_rate,
-        dir,
-        custom,
-        instruments_warn,
-        true,
-    )
+    load_as(&source, &name, sample_rate, dir, custom, config, As::Live)
 }
 
 /// The scene at `path`. `require` looks beside it, then in `custom`, the
-/// home folder. A scene playing more than `instruments_warn` instruments
-/// gets a warning.
+/// home folder. Constructors fill in `config.defaults`, and a scene playing
+/// more than `config.instruments_warn` instruments gets a warning.
 pub fn load(
     path: &std::path::Path,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
+    config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
-    let source =
-        std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
     load_in(
-        &source,
+        &read(path)?,
         &path.display().to_string(),
         sample_rate,
         path.parent(),
         custom,
-        instruments_warn,
-        false,
+        config,
     )
+}
+
+/// The preset at `path` in `folder`, as `instrument`, baked in a scene
+/// as that folder's presets are used. `custom` and `config` are as for
+/// [`load`].
+pub fn load_preset(
+    path: &std::path::Path,
+    folder: &'static str,
+    sample_rate: u32,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+) -> Result<Scene, Error> {
+    load_as(
+        &read(path)?,
+        &path.display().to_string(),
+        sample_rate,
+        // the folder holding the preset folders, as a scene's own is
+        path.parent().and_then(std::path::Path::parent),
+        custom,
+        config,
+        As::Preset(folder),
+    )
+}
+
+fn read(path: &std::path::Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|source| match source.kind() {
+        std::io::ErrorKind::NotFound => ErrorKind::NoHomeFile {
+            name: path.display().to_string(),
+            looked: vec![path.to_path_buf()],
+            have: None,
+            error: Some(source.to_string()),
+        }
+        .into(),
+        _ => Error::io("reading", path, source),
+    })
 }
 
 /// Same as [`load`] but from a string, so sequences can be tested without
 /// fixture files on disk.
 #[cfg(test)]
 pub(crate) fn load_source(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
-    let warn = config_defaults().instruments_warn;
-    load_in(source, name, sample_rate, None, None, warn, false)
+    load_in(source, name, sample_rate, None, None, &config_defaults())
 }
 
 /// The source of `relative` under `root`, as a `.lua` file or an
@@ -626,8 +685,32 @@ fn load_in(
     sample_rate: u32,
     dir: Option<&std::path::Path>,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
-    folder: bool,
+    config: &crate::spec::Config,
+) -> Result<Scene, Error> {
+    load_as(source, name, sample_rate, dir, custom, config, As::Scene)
+}
+
+/// What [`load_as`] loads its source as.
+#[derive(Clone, Copy)]
+enum As {
+    /// A scene, as [`load`] gives it.
+    Scene,
+    /// A scene that also bakes every instrument in the home folder, for
+    /// the picker, as [`live`] gives it.
+    Live,
+    /// A preset of this folder, as [`load_preset`] gives it.
+    Preset(&'static str),
+}
+
+/// As [`load_in`], as `what` says.
+fn load_as(
+    source: &str,
+    name: &str,
+    sample_rate: u32,
+    dir: Option<&std::path::Path>,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+    what: As,
 ) -> Result<Scene, Error> {
     let lua = mlua::Lua::new();
     lua.set_app_data(Fallbacks(Vec::new()));
@@ -638,18 +721,24 @@ fn load_in(
         dir.map(std::path::Path::to_path_buf),
         custom.map(std::path::Path::to_path_buf),
     )?;
-    let mut scene = scene(
-        &lua,
-        source,
-        name,
-        sample_rate,
-        custom,
-        instruments_warn,
-        folder,
-    )
-    .map_err(|error| match lua.app_data_ref::<chunks::Chunks>() {
-        Some(chunks) => error.resolved(|id| chunks.path(id)),
-        None => error,
+    set_defaults(&lua, &config.defaults)?;
+    let built = match what {
+        As::Scene => scene(&lua, source, name, sample_rate, custom, config, false),
+        As::Live => scene(&lua, source, name, sample_rate, custom, config, true),
+        As::Preset(folder) => {
+            presets::scene(&lua, source, name, folder, sample_rate, custom, config)
+        }
+    };
+    let mut scene = built.map_err(|error| {
+        let error = match lua.app_data_ref::<chunks::Chunks>() {
+            Some(chunks) => error.resolved(|id| chunks.path(id)),
+            None => error,
+        };
+        let fell_back = lua
+            .remove_app_data::<Fallbacks>()
+            .map(|fallbacks| fallbacks.0)
+            .unwrap_or_default();
+        error.after(log::logged(&lua), fell_back)
     })?;
     scene.fallbacks = lua
         .remove_app_data::<Fallbacks>()
@@ -658,14 +747,102 @@ fn load_in(
     Ok(scene)
 }
 
+/// Sets `daw.defaults`, which every constructor reads when called.
+fn set_defaults(lua: &mlua::Lua, defaults: &crate::spec::DefaultsConfig) -> mlua::Result<()> {
+    let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
+    let loaded: mlua::Table = package.get(field::LOADED)?;
+    loaded.set(module::DEFAULTS, defaults_table(lua, defaults)?)
+}
+
+/// The defaults by subject and field name, as `scene.bpm`.
+fn defaults_table(
+    lua: &mlua::Lua,
+    defaults: &crate::spec::DefaultsConfig,
+) -> mlua::Result<mlua::Table> {
+    let group = |pairs: &[(&str, mlua::Value)]| -> mlua::Result<mlua::Table> {
+        let table = lua.create_table()?;
+        for (key, value) in pairs {
+            table.set(*key, value.clone())?;
+        }
+        Ok(table)
+    };
+    let number = mlua::Value::Number;
+    let integer = |n: u32| mlua::Value::Integer(n.into());
+    let position_mod = group(&[(field::DEPTH, number(defaults.position_mod_depth))])?;
+    let keyboard = defaults.keyboard;
+    group(&[
+        (
+            field::SCENE,
+            mlua::Value::Table(group(&[(field::BPM, number(defaults.bpm))])?),
+        ),
+        (
+            field::INSTRUMENT,
+            mlua::Value::Table(group(&[(
+                field::VOICE_COUNT,
+                integer(defaults.voice_count),
+            )])?),
+        ),
+        (
+            field::NOTE,
+            mlua::Value::Table(group(&[
+                (field::DURATION, number(defaults.note_duration)),
+                (field::VELOCITY, integer(defaults.note_velocity.into())),
+            ])?),
+        ),
+        (
+            field::SEQUENCE,
+            mlua::Value::Table(group(&[
+                (field::DIVISION, number(defaults.sequence_division)),
+                (field::LOOP, integer(defaults.sequence_loop)),
+            ])?),
+        ),
+        (
+            field::LFO,
+            mlua::Value::Table(group(&[(field::RATE, number(defaults.lfo_rate))])?),
+        ),
+        (
+            field::OSC,
+            mlua::Value::Table(group(&[(
+                field::POSITION_MOD,
+                mlua::Value::Table(position_mod),
+            )])?),
+        ),
+        (
+            field::FILTER,
+            mlua::Value::Table(group(&[
+                (field::RESONANCE, number(defaults.filter_resonance)),
+                (field::GAIN, number(defaults.filter_gain)),
+            ])?),
+        ),
+        (
+            field::KEYBOARD,
+            mlua::Value::Table(group(&[
+                (field::VELOCITY, integer(keyboard.velocity.into())),
+                (field::GATE, number(keyboard.gate)),
+                (
+                    field::AUTOREPEAT_THRESHOLD,
+                    number(keyboard.autorepeat_threshold),
+                ),
+                (
+                    field::DOUBLETAP_THRESHOLD,
+                    number(keyboard.doubletap_threshold),
+                ),
+                (field::OCTAVE, mlua::Value::Integer(keyboard.octave.into())),
+                (field::OCTAVE_LOW, integer(keyboard.octave_low)),
+                (field::OCTAVE_HIGH, integer(keyboard.octave_high)),
+            ])?),
+        ),
+    ])
+}
+
 fn scene(
     lua: &mlua::Lua,
     source: &str,
     name: &str,
     sample_rate: u32,
     custom: Option<&std::path::Path>,
-    instruments_warn: usize,
-    folder: bool,
+    config: &crate::spec::Config,
+    picker: bool,
 ) -> Result<Scene, Error> {
     // eval to a Value first: a syntax error and a wrong return type both fail
     // this call, and they deserve different messages
@@ -675,6 +852,19 @@ fn scene(
     let returned: mlua::Value = sandbox::chunk(lua, source, &format!("@{id}"))?
         .eval()
         .map_err(Error::from)?;
+    baked(lua, returned, name, sample_rate, custom, config, picker)
+}
+
+/// The scene `returned` by the file `name`, checked and baked.
+fn baked(
+    lua: &mlua::Lua,
+    returned: mlua::Value,
+    name: &str,
+    sample_rate: u32,
+    custom: Option<&std::path::Path>,
+    config: &crate::spec::Config,
+    picker: bool,
+) -> Result<Scene, Error> {
     let table = match returned {
         mlua::Value::Table(table) => table,
         other => {
@@ -692,15 +882,7 @@ fn scene(
 
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
 
-    // a scene may ship its own tuning; otherwise equal temperament at A440
-    let to_hz: mlua::Function = match table.get(field::TUNING)? {
-        Some(function) => function,
-        None => {
-            let tuning: mlua::Table = require.call(module::TUNING)?;
-            let equal: mlua::Function = tuning.get(field::EQUAL)?;
-            equal.call(())?
-        }
-    };
+    let to_hz: mlua::Function = table.get(field::TUNING)?;
 
     let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
 
@@ -752,7 +934,7 @@ fn scene(
     // checked positive by schema::SCENE
     let bpm: f64 = table.get(field::BPM)?;
     let play: Vec<mlua::Table> = table.get::<Option<_>>(field::PLAY)?.unwrap_or_default();
-    let mut played = Played::new(custom);
+    let mut played = Played::new(custom, config.bake);
     for sequence in &play {
         played.sequence(lua, sequence, bpm, sample_rate)?;
     }
@@ -783,8 +965,8 @@ fn scene(
         input.instruments = connect(table, DiagnosticKind::MidiUnconnected)?;
     }
     let total_samples = played.total_samples(sample_rate);
-    diagnostics.extend(played.diagnostics(instruments_warn));
-    if folder {
+    diagnostics.extend(played.diagnostics(config.instruments_warn));
+    if picker {
         for name in home::names(custom, "instrument") {
             if let Err(error) = candidate(lua, &mut played, &name, sample_rate) {
                 diagnostics.push(Diagnostic::new(DiagnosticKind::LeftOut {
@@ -797,7 +979,7 @@ fn scene(
     let reports = played.reports();
 
     let (filter, filter_report) = filter
-        .map(|spec| spec.bake(sample_rate))
+        .map(|spec| spec.bake(sample_rate, &config.bake))
         .transpose()?
         .unzip();
     let mut scene = Scene {

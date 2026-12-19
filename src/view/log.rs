@@ -5,10 +5,13 @@ use jiff::tz::TimeZone;
 
 use crate::log::read::{self, Entry};
 
-/// One event as the TUI's log pane and `synth log` on a terminal draw it.
+pub mod stderr;
+
+/// One event as the TUI's log pane, `dawesome log` on a terminal, and a CLI
+/// notice on stderr draw it.
 pub struct Pretty<'a> {
-    /// time of day, as [`clock`] or [`local`] gives it
-    pub time: &'a str,
+    /// time of day, as [`clock`] or [`local`] gives it; `None` draws none
+    pub time: Option<&'a str>,
     /// as tracing names it: `ERROR`, `WARN`, `INFO`, `DEBUG`, `TRACE`
     pub level: &'a str,
     /// where it came from; `None` draws no column
@@ -21,7 +24,7 @@ pub struct Pretty<'a> {
 /// follow; a longer one prints in full and pushes only its own line.
 pub const COLUMN: usize = 16;
 
-/// The source column: synth's target, or an outside source, dimmed.
+/// The source column: dawesome's target, or an outside source, dimmed.
 #[derive(Clone, Copy, Debug)]
 pub struct Column<'a> {
     pub name: &'a str,
@@ -42,12 +45,14 @@ impl Pretty<'_> {
     /// level is coloured, and time and keys are dimmed.
     pub fn pieces(&self, wrap: bool) -> Vec<Piece> {
         let dim = Some(Color::DarkGrey);
-        let mut pieces = vec![
-            (self.time.to_string(), dim),
-            (" ".to_string(), None),
-            (format!("{:>5}", self.level), Some(level_color(self.level))),
-        ];
-        let mut head = self.time.chars().count() + 7;
+        let mut pieces = Vec::new();
+        let mut head = 6;
+        if let Some(time) = self.time {
+            pieces.push((time.to_string(), dim));
+            pieces.push((" ".to_string(), None));
+            head += time.chars().count() + 1;
+        }
+        pieces.push((format!("{:>5}", self.level), Some(level_color(self.level))));
         if let Some(Column { name, outside }) = self.source {
             let name = padded(name);
             head += name.chars().count() + 1;
@@ -94,12 +99,12 @@ pub fn local(time: i64, zone: &TimeZone) -> String {
     }
 }
 
-/// `entry` as `synth log` prints it on a terminal: its [`Entry::name`]
-/// padded to [`COLUMN`], its time in `zone`, and only synth's own fields,
+/// `entry` as `dawesome log` prints it on a terminal: its [`Entry::name`]
+/// padded to [`COLUMN`], its time in `zone`, and only dawesome's own fields,
 /// coloured.
 pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     let time = local(entry.time, zone);
-    let fields: Vec<(&str, String)> = match entry.source == read::SYNTH {
+    let fields: Vec<(&str, String)> = match entry.source == read::DAWESOME {
         true => entry
             .fields
             .iter()
@@ -108,19 +113,23 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
         false => Vec::new(),
     };
     let pretty = Pretty {
-        time: &time,
+        time: Some(&time),
         level: &entry.level,
         source: Some(Column {
             name: entry.name(),
-            outside: entry.source != read::SYNTH,
+            outside: entry.source != read::DAWESOME,
         }),
         message: &entry.message,
         fields: fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
     };
-    pretty
-        .pieces(false)
+    painted(pretty.pieces(false), true)
+}
+
+/// `pieces` as one string, with `color` in their colours.
+pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
+    pieces
         .into_iter()
-        .map(|(text, ink)| match ink {
+        .map(|(text, ink)| match ink.filter(|_| color) {
             // crossterm drops the escapes for NO_COLOR
             Some(ink) => text.with(ink).to_string(),
             None => text,
@@ -138,7 +147,7 @@ fn level_color(level: &str) -> Color {
     }
 }
 
-/// `entry` as one `[[event]]` table, so every entry `synth log --toml`
+/// `entry` as one `[[event]]` table, so every entry `dawesome log --toml`
 /// prints adds to one TOML document. One holding a null, which TOML has
 /// no word for, is left out.
 pub fn toml(entry: &Entry) -> String {

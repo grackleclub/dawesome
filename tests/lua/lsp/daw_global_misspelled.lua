@@ -1,2 +1,2 @@
 -- expect: undefined-global
-return synht.scene({})
+return dwa.scene({})

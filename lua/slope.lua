@@ -8,16 +8,16 @@
 -- a rising attack and a falling release alike.
 -- An example:
 --   attack_curve = function(t) return t * t end
----@alias synth.Curve fun(t: number): number
+---@alias daw.Curve fun(t: number): number
 
----@class synth.slope
+---@class daw.slope
 local slope = {}
 
 -- 0 is linear;
 -- positive moves faster at the start,
 -- negative faster at the end.
 ---@param curve number
----@return synth.Curve
+---@return daw.Curve
 function slope.exponential(curve)
 	-- exp(0) == 1 would divide by zero
 	if curve == 0 then

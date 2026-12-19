@@ -38,6 +38,7 @@ impl Parts {
             self.sustain_level,
             self.release,
             self.voice_count,
+            std::time::Duration::from_millis(5),
         )
         .unwrap()
     }
@@ -50,6 +51,7 @@ impl Parts {
             self.sustain_level,
             self.release,
             self.voice_count,
+            std::time::Duration::from_millis(5),
         )
     }
 }

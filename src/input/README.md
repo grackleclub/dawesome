@@ -13,7 +13,7 @@ Keys are read on their own thread, never between redraws: the TUI lends the sess
 
 ```mermaid
 flowchart LR
-    layout["synth.input.keyboard (Lua)"] --> keymap[script::keymap] --> Keymap
+    layout["daw.input.keyboard (Lua)"] --> keymap[script::keymap] --> Keymap
     key[terminal key] --> thread[input thread] -- Stroke --> session --> Keyboard
     Keymap --> Keyboard
     Keyboard -- Event --> session -- Cmd --> ring[(rtrb ring)] --> audio
@@ -26,7 +26,7 @@ flowchart LR
 
 ## gating
 
-How a note ends depends on whether the terminal reports key release. `synth doctor` says which mode it found.
+How a note ends depends on whether the terminal reports key release. `dawesome doctor` says which mode it found.
 
 | mode | when | note ends |
 | --- | --- | --- |
@@ -35,20 +35,20 @@ How a note ends depends on whether the terminal reports key release. `synth doct
 
 ## picker
 
-`synth tui` bakes the scene's instruments and every file in `instrument/` at launch, and lists them in the picker. It starts on the keyboard's instrument, else the first MIDI input's. With the pointer over the picker, the scroll keys move its cursor and `pick` (`enter`) plays the one under it; a click picks too. The last instrument's notes release. MIDI ports read the pick from an atomic index, without locking.
+`dawesome tui` bakes the scene's instruments and every file in `instrument/` at launch, and lists them in the picker. It starts on the keyboard's instrument, else the first MIDI input's. With the pointer over the picker, the scroll keys move its cursor and `layout.pick` (`enter`) plays the one under it; a click picks too. The last instrument's notes release. MIDI ports read the pick from an atomic index, without locking.
 
 ## midi
 
 [`lua/input/midi.lua`](../../lua/input/midi.lua) builds an input; a scene lists it in `input` and wires it with `:connect`.
 
 ```lua
-local pads = synth.input.midi({ channel = 10 }) -- device defaults to synth.input.midi.device.auto
+local pads = daw.input.midi({ channel = 10 }) -- device defaults to daw.input.midi.device.auto
 pads:connect(drums)
 ```
 
 | option | default | meaning |
 | --- | --- | --- |
-| `device` | `synth.input.midi.device.auto` | `auto` opens every port that is not a system pass-through (Linux's `Midi Through`, macOS's `IAC Driver` and `Network Session`); `synth.input.midi.device({ name = "…" })` opens every port whose name holds that name |
+| `device` | `daw.input.midi.device.auto` | `auto` opens every port that is not a system pass-through (Linux's `Midi Through`, macOS's `IAC Driver` and `Network Session`); `daw.input.midi.device({ name = "…" })` opens every port whose name holds that name |
 | `channel` | every channel | 1 to 16 |
 
-A device opens every port it has, once however many inputs name it, and each port has its own buffer ring into the audio callback. A missing device is not an error: the other inputs play on. A missing named device shows `midi: {device} not found` on the status line; a missing `auto` shows nothing, so the default scene, which lists an `auto` input beside the keyboard, is quiet without a controller. A found device shows `midi {device}`, or `midi {n} ports` when `auto` opens more than one. `synth doctor` lists every port, marking pass-throughs and the ports `auto` opens. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.
+A device opens every port it has, once however many inputs name it, and each port has its own buffer ring into the audio callback. A missing device is not an error: the other inputs play on. A missing named device shows `midi: {device} not found` on the status line; a missing `auto` shows nothing, so the default scene, which lists an `auto` input beside the keyboard, is quiet without a controller. A found device shows `midi {device}`, or `midi {n} ports` when `auto` opens more than one. `dawesome doctor` lists every port, marking pass-throughs and the ports `auto` opens. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.

@@ -18,7 +18,7 @@ pub enum SpecProblem {
     NoWaveforms,
     #[error("`waveforms` holds {count}; at most {most}")]
     TooManyWaveforms { count: usize, most: usize },
-    #[error("unknown kind `{kind}`; build it with synth.filter")]
+    #[error("unknown kind `{kind}`; build it with daw.filter")]
     FilterKind { kind: String },
     #[error("`cutoff` must be positive Hz, got {hz}")]
     Cutoff { hz: f64 },
@@ -71,13 +71,24 @@ pub enum ErrorKind {
     },
 
     #[error(
-        "a file must return synth.scene({{…}}), got {} made at {at}",
+        "a file must return daw.scene({{…}}), got {} made at {at}",
         article(got)
     )]
     RootKind { got: String, at: String },
 
-    #[error("a file must return synth.scene({{…}}), got a plain table")]
+    #[error("a file must return daw.scene({{…}}), got a plain table")]
     RootPlainTable,
+
+    #[error(
+        "a file in {folder}/ must return {}, got {}",
+        article(expected),
+        article(got)
+    )]
+    FileKind {
+        folder: &'static str,
+        expected: &'static str,
+        got: String,
+    },
 
     #[error("is a list, so `{key}` names nothing")]
     NotAList { key: String },
@@ -162,7 +173,7 @@ pub enum ErrorKind {
 
     #[error(
         "osc slopes[{index}] returned a function, not a number: a curve \
-         constructor needs its (), as in synth.slope.exponential(2)"
+         constructor needs its (), as in daw.slope.exponential(2)"
     )]
     SlopeUncalled { index: usize },
 
@@ -174,7 +185,7 @@ pub enum ErrorKind {
 
     #[error(
         "envelope.{field} returned a function, not a number: a curve \
-         constructor needs its (), as in synth.slope.exponential(2)"
+         constructor needs its (), as in daw.slope.exponential(2)"
     )]
     CurveUncalled { field: &'static str },
 
@@ -197,36 +208,32 @@ pub enum ErrorKind {
     #[error(transparent)]
     Freqs(#[from] crate::spec::FreqsError),
 
-    #[error(
-        "no file {name}, and no scene {name} in {}; have {}",
-        custom.display(),
-        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
-    )]
+    /// A bare name with no scene in `custom`, the scene folder, which
+    /// holds `have`.
+    #[error("no scene {name}")]
     NoScene {
         name: String,
         custom: std::path::PathBuf,
         have: Vec<String>,
     },
 
-    #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
+    #[error("{name} is settings.lua, not a scene: `dawesome edit settings` opens it")]
     ReservedScene { name: String },
 
-    /// A home-relative name with no file at any path it could be.
-    #[error(
-        "no file {name}; looked for {}",
-        looked.iter().map(|path| path.display().to_string()).collect::<Vec<_>>().join(", ")
-    )]
+    /// A name with no file at any path it could be. `have` is what its
+    /// folder in the home folder holds, when there is one, and `error` the
+    /// OS's word on the read that failed.
+    #[error("no file {}", name_shown(name))]
     NoHomeFile {
         name: String,
         looked: Vec<std::path::PathBuf>,
+        have: Option<Vec<String>>,
+        error: Option<String>,
     },
 
     /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
-    #[error(
-        "no {kind} '{name}' in {kind}/; have {}",
-        match have.is_empty() { true => "none".to_string(), false => have.join(", ") }
-    )]
+    #[error("no {kind} '{name}' in {kind}/")]
     NoFile {
         kind: String,
         name: String,
@@ -235,8 +242,8 @@ pub enum ErrorKind {
     },
 
     /// A file in a folder whose name a builder's own field takes, as
-    /// `tuning/equal.lua` behind `synth.tuning.equal`.
-    #[error("{file} is never read: synth.{value}.{name} is the builder's; rename the file")]
+    /// `tuning/equal.lua` behind `daw.tuning.equal`.
+    #[error("{file} is never read: daw.{value}.{name} is the builder's; rename the file")]
     ShadowedFile {
         file: String,
         value: String,
@@ -248,7 +255,7 @@ pub enum ErrorKind {
     StockMissing { file: String, why: String },
 
     /// The source is shared so `Error` stays `Clone`.
-    #[error("{action} {}", path.display())]
+    #[error("{action} {}", crate::diagnostic::path_shown(path))]
     Io {
         action: &'static str,
         path: std::path::PathBuf,
@@ -266,28 +273,23 @@ pub enum ErrorKind {
         source: mlua::Error,
     },
 
-    #[error("SYNTH_HOME starts with ~/, but there is no home directory")]
-    SynthHomeNoHome,
+    #[error("DAWESOME_HOME starts with ~/, but there is no home directory")]
+    DawesomeHomeNoHome,
 
-    #[error("SYNTH_HOME is {value:?}; must be absolute or start with ~/")]
-    SynthHomeRelative { value: String },
+    #[error("DAWESOME_HOME is {value:?}; must be absolute or start with ~/")]
+    DawesomeHomeRelative { value: String },
 
     #[error(
         "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
     )]
     ConfigVersion { name: String, version: String },
 
-    /// A rebuilt file that would not load as the user's did; nothing is
-    /// written.
-    #[error("{name}: rebuilt from the template, it would not load the same")]
-    ConfigRebuild { name: String },
-
-    /// A file from a newer synth, which this one does not read or rewrite.
-    #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
+    /// A file from a newer release, which this one does not read or rewrite.
+    #[error("settings.lua is from dawesome {file}; this is {running}: run dawesome update")]
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails to load.
-    #[error("{name} is out of date; `synth edit settings` rebuilds it")]
+    #[error("{name} is out of date; `dawesome edit --sync` adds the newer options")]
     ConfigOutdated {
         name: String,
         #[source]
@@ -317,18 +319,6 @@ pub enum ErrorKind {
     #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
     BufferSize { size: u32, max: u32 },
 
-    #[error(
-        "settings.lua: buffer.fallback({at}) is {got}; each size must be a whole number above the last"
-    )]
-    BufferFallback { at: u32, got: String },
-
-    #[error("settings.lua: buffer.fallback({at}) failed")]
-    BufferFallbackRun {
-        at: u32,
-        #[source]
-        source: mlua::Error,
-    },
-
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
@@ -350,7 +340,7 @@ pub enum ErrorKind {
     #[error("assigning global '{name}'; declare it with `local {name}`")]
     AssigningGlobal { name: String },
 
-    #[error("synth has no module '{name}'")]
+    #[error("dawesome has no module '{name}'")]
     NoBuiltIn { name: String },
 
     /// `tried` is each path looked for, and `stock` the stock file, when
@@ -394,7 +384,7 @@ pub enum ErrorKind {
 
 /// Why a scene failed to load, and where: [`Error::kind`] is what a
 /// caller matches on, [`Error::path`] and [`Error::at`] place it.
-#[derive(Debug, Clone, miette::Diagnostic)]
+#[derive(Debug, Clone)]
 pub struct Error {
     // boxed so a `Result` carrying it stays small
     kind: Box<ErrorKind>,
@@ -402,6 +392,16 @@ pub struct Error {
     /// where each segment's value was made, beside `path`
     made: Vec<Option<At>>,
     at: Option<At>,
+    /// what the scene warned of before it failed
+    before: Option<Box<Before>>,
+}
+
+/// What a scene logged and fell back on before it failed, so the error is
+/// drawn with them.
+#[derive(Debug, Clone, Default)]
+struct Before {
+    logged: Vec<crate::spec::Diagnostic>,
+    fell_back: Vec<String>,
 }
 
 /// One step from the scene to the value an error is about.
@@ -458,6 +458,29 @@ impl std::fmt::Display for At {
 impl Error {
     pub fn kind(&self) -> &ErrorKind {
         &self.kind
+    }
+
+    /// What the scene passed to `daw.log` before it failed.
+    pub fn logged(&self) -> &[crate::spec::Diagnostic] {
+        self.before.as_ref().map_or(&[], |before| &before.logged)
+    }
+
+    /// The stock files whose built-in copies stood in before it failed.
+    pub fn fell_back(&self) -> &[String] {
+        self.before.as_ref().map_or(&[], |before| &before.fell_back)
+    }
+
+    /// The error, after the scene logged `logged` and fell back on
+    /// `fell_back`.
+    pub(super) fn after(
+        mut self,
+        logged: Vec<crate::spec::Diagnostic>,
+        fell_back: Vec<String>,
+    ) -> Self {
+        if !logged.is_empty() || !fell_back.is_empty() {
+            self.before = Some(Box::new(Before { logged, fell_back }));
+        }
+        self
     }
 
     /// From the outermost segment in, such as instrument `lead`, then
@@ -569,16 +592,76 @@ impl Error {
 }
 
 impl ErrorKind {
-    /// What to do about it, when there is something to do.
-    pub fn help(&self) -> Option<String> {
+    /// What to do about it, one step a line.
+    pub fn help(&self) -> Vec<String> {
         match self {
-            Self::StockMissing { file, .. }
-            | Self::NoFile {
-                stock: Some(file), ..
-            } => Some(format!("it's a stock file; restore it: {}", restore(file))),
-            _ => None,
+            Self::StockMissing { .. } => vec![stock_help()],
+            Self::NoFile {
+                kind, have, stock, ..
+            } => {
+                let mut help: Vec<String> = stock.iter().map(|_| stock_help()).collect();
+                help.push(match have.is_empty() {
+                    true => restore_all(kind),
+                    false => format!("have {}", have.join(", ")),
+                });
+                help
+            }
+            Self::NoScene { name, custom, have } if have.is_empty() => {
+                let file = std::path::Path::new(name).with_extension("lua");
+                vec![looked_in(&[custom.join(file)]), restore_all("scene")]
+            }
+            Self::NoScene { have, .. } => vec![format!("have {}", have.join(", "))],
+            Self::NoHomeFile {
+                name, looked, have, ..
+            } => {
+                let mut help = vec![looked_in(looked)];
+                match have {
+                    Some(have) if have.is_empty() => {
+                        let folder = std::path::Path::new(name)
+                            .parent()
+                            .map(|folder| folder.display().to_string())
+                            .unwrap_or_default();
+                        help.push(restore_all(&folder));
+                    }
+                    Some(have) => help.push(format!("have {}", have.join(", "))),
+                    None => {}
+                }
+                help
+            }
+            _ => Vec::new(),
         }
     }
+}
+
+/// The command that brings the home folder up to date, adding every
+/// missing stock file.
+pub const SYNC: &str = "dawesome edit --sync";
+
+fn stock_help() -> String {
+    format!("{SYNC} (adds it back)")
+}
+
+/// `name` as typed, or in the drawn form when it is a whole path.
+fn name_shown(name: &str) -> String {
+    let path = std::path::Path::new(name);
+    match path.is_absolute() {
+        true => crate::diagnostic::path_shown(path),
+        false => name.to_string(),
+    }
+}
+
+/// `looked in ~/a.lua, ~/a`.
+fn looked_in(paths: &[std::path::PathBuf]) -> String {
+    let shown: Vec<String> = paths
+        .iter()
+        .map(|path| crate::diagnostic::path_shown(path))
+        .collect();
+    format!("looked in {}", shown.join(", "))
+}
+
+/// The command that adds the stock files to an empty `folder`.
+fn restore_all(folder: &str) -> String {
+    format!("{SYNC} (your {folder} folder is empty)")
 }
 
 fn tried_text(tried: &[std::path::PathBuf]) -> String {
@@ -596,9 +679,9 @@ fn stock_text(stock: &Option<String>) -> String {
 }
 
 /// The command that writes the stock file `file` back.
-pub(super) fn restore(file: &str) -> String {
+pub fn restore(file: &str) -> String {
     format!(
-        "synth edit --restore {}",
+        "dawesome edit --restore {}",
         file.strip_suffix(".lua").unwrap_or(file)
     )
 }
@@ -610,6 +693,7 @@ impl From<ErrorKind> for Error {
             path: Vec::new(),
             made: Vec::new(),
             at: None,
+            before: None,
         }
     }
 }
@@ -912,11 +996,11 @@ fn article(kind: &str) -> String {
 pub(super) fn constructor(kind: &str) -> String {
     match kind {
         // filters have one constructor per type
-        "filter" => "synth.filter.lowpass({…}) or another synth.filter constructor".to_string(),
-        "input" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
-        "keyboard" | "midi" => format!("synth.input.{kind}({{…}})"),
-        "device" => "synth.input.midi.device({ name = … })".to_string(),
-        other => format!("synth.{other}({{…}})"),
+        "filter" => "daw.filter.lowpass({…}) or another daw.filter constructor".to_string(),
+        "input" => "daw.input.keyboard({…}) or daw.input.midi({…})".to_string(),
+        "keyboard" | "midi" => format!("daw.input.{kind}({{…}})"),
+        "device" => "daw.input.midi.device({ name = … })".to_string(),
+        other => format!("daw.{other}({{…}})"),
     }
 }
 

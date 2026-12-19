@@ -1,7 +1,7 @@
 use super::*;
 
 /// What `edit` did to the `.luarc.json` at `path` so the
-/// language server loads synth's definitions.
+/// language server loads dawesome's definitions.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Luarc {
@@ -24,27 +24,27 @@ impl Pretty for Luarc {
                 format!("added {} to {}\n", folder.display(), path.display())
             }
             Self::ByHand { path, line } => format!(
-                "to load synth's definitions, add to {}:\n  {line}\n",
+                "to load dawesome's definitions, add to {}:\n  {line}\n",
                 path.display()
             ),
         }
     }
 }
 
-/// `synth edit`: what it changed in the home folder at `path`.
+/// `dawesome edit`: what it changed in the home folder at `path`.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Custom {
     pub path: PathBuf,
     /// each file written or left behind, by its path in the folder
     pub files: Vec<FileChange>,
     pub luarc: Option<Luarc>,
-    /// `synth edit settings`: the settings the saved file gives
+    /// `dawesome edit settings`: the settings the saved file gives
     pub settings: Option<ConfigReport>,
     /// `path` as the user would type it
     pub location: String,
 }
 
-/// One file in the home folder and what `synth edit` did to it.
+/// One file in the home folder and what `dawesome edit` did to it.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FileChange {
     /// relative to the home folder, `/`-separated
@@ -127,7 +127,41 @@ impl Pretty for Custom {
     }
 }
 
-/// `synth edit --path`: the home folder, or the file named.
+/// `dawesome edit --sync --dry-run`: what sync would change in the home
+/// folder at `path`, which it leaves as it is.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct SyncPlan {
+    pub path: PathBuf,
+    /// `path` as the user would type it
+    pub location: String,
+    /// each file it would add or write again, by its path in the folder
+    pub files: Vec<FileChange>,
+    /// the options settings.lua would gain, by path
+    pub options: Vec<String>,
+}
+
+impl Pretty for SyncPlan {
+    fn pretty(&self, _color: bool) -> String {
+        let mut out = format!("{} (dry run: nothing written)\n", self.location);
+        if self.files.is_empty() {
+            out += "  up to date\n";
+        }
+        for file in &self.files {
+            let verb = match file.action {
+                FileAction::Added => "add",
+                FileAction::Updated => "rewrite",
+                FileAction::Kept => "keep",
+            };
+            out += &file_line(verb, &file.path);
+        }
+        for option in &self.options {
+            out += &format!("  {:<7}    + {option}\n", "");
+        }
+        out
+    }
+}
+
+/// `dawesome edit --path`: the home folder, or the file named.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct EditPath {
     pub path: PathBuf,

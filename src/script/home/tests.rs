@@ -37,7 +37,7 @@ fn an_existing_folder_gets_no_stock_file() {
         "-- mine"
     );
     assert!(!dir.join("instrument").exists());
-    assert!(dir.join(META).is_file(), "the index is synth's own");
+    assert!(dir.join(META).is_file(), "the index is dawesome's own");
 }
 
 #[test]
@@ -62,7 +62,7 @@ fn meta_is_rewritten_only_when_its_content_would_change() {
 
     fs::write(
         &path,
-        written.replace(&stamp(), "-- synth 0.0.1: rewritten by synth"),
+        written.replace(&stamp(), "-- dawesome 0.0.1: rewritten by dawesome"),
     )
     .unwrap();
     assert!(refresh(&dir).unwrap(), "another build wrote it");
@@ -79,10 +79,10 @@ fn the_index_has_a_class_per_folder_and_a_line_per_file() {
     fs::write(dir.join("scene/mine.lua"), "return {}").unwrap();
     refresh(&dir).unwrap();
     let meta = fs::read_to_string(dir.join(META)).unwrap();
-    let index = &meta[meta.find("-- the files of SYNTH_HOME").unwrap()..];
+    let index = &meta[meta.find("-- the files of DAWESOME_HOME").unwrap()..];
     assert!(
         index.contains(
-            "---@class synth.folder.instrument\n\
+            "---@class daw.folder.instrument\n\
              local files_instrument = {}\n\
              files_instrument.kit = require(\"instrument.kit\")\n\
              files_instrument.lead = require(\"instrument.lead\")\n"
@@ -90,16 +90,16 @@ fn the_index_has_a_class_per_folder_and_a_line_per_file() {
         "{index}"
     );
     assert!(
-        index.contains("---@class synth.instrument: synth.folder.instrument\n"),
+        index.contains("---@class daw.instrument: daw.folder.instrument\n"),
         "the builder's class inherits its files: {index}"
     );
     assert!(
-        index.contains("---@class synth.wave\nsynth.wave = {}\n"),
+        index.contains("---@class daw.wave\ndaw.wave = {}\n"),
         "{index}"
     );
     assert!(
         index.contains(
-            "synth.device[\"arturia-keystep-32\"] = require(\"device.arturia-keystep-32\")\n"
+            "daw.device[\"arturia-keystep-32\"] = require(\"device.arturia-keystep-32\")\n"
         ),
         "{index}"
     );
@@ -113,7 +113,7 @@ fn the_index_has_a_class_per_folder_and_a_line_per_file() {
 fn the_index_follows_an_add_a_rename_and_a_delete() {
     let dir = home("index-changes");
     ready(&dir).unwrap();
-    let line = |name: &str| format!("synth.wave.{name} = require(\"wave.{name}\")\n");
+    let line = |name: &str| format!("daw.wave.{name} = require(\"wave.{name}\")\n");
     let meta = || fs::read_to_string(dir.join(META)).unwrap();
 
     fs::write(dir.join("wave/buzz.lua"), "return function() return 0 end").unwrap();
@@ -143,11 +143,11 @@ fn names_come_from_the_folder_or_the_stock_files() {
 fn meta_types_the_global_and_the_settings() {
     let meta = meta().unwrap();
     assert!(
-        meta.contains("\n---@type synth\nsynth = module_synth\n"),
+        meta.contains("\n---@type daw\ndaw = module_daw\n"),
         "{meta}"
     );
-    assert!(meta.contains("---@class synth.Config"), "{meta}");
-    assert!(!meta.contains("require(\"synth"), "every module inlined");
+    assert!(meta.contains("---@class daw.Config"), "{meta}");
+    assert!(!meta.contains("require(\"daw"), "every module inlined");
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn each_module_comes_after_what_it_requires() {
             }
         }
     }
-    assert_eq!(order.last(), Some(&"synth"));
+    assert_eq!(order.last(), Some(&"daw"));
 }
 
 #[test]
@@ -176,6 +176,7 @@ fn a_stock_path_takes_its_name_without_lua() {
     assert_eq!(stock_path("wave/triangle"), Some("wave/triangle.lua"));
     assert_eq!(stock_path("wave/triangle.lua"), Some("wave/triangle.lua"));
     assert_eq!(stock_path("README.md"), Some("README.md"));
+    assert_eq!(stock_path(".gitignore"), Some(".gitignore"));
     assert_eq!(stock_path("wave/none"), None);
 }
 
@@ -299,13 +300,47 @@ fn find_names_every_path_it_looked_at() {
     let dir = home("find-none");
     ready(&dir).unwrap();
     let error = find(&dir, Path::new("instrument/nothing")).unwrap_err();
-    let want = [
-        dir.join("instrument/nothing.lua"),
-        dir.join("instrument/nothing"),
-    ];
+    let want = [dir.join("instrument/nothing.lua")];
     assert!(
-        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked }
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked, .. }
             if name == "instrument/nothing" && *looked == want),
+        "{:?}",
+        error.kind()
+    );
+}
+
+#[test]
+fn a_name_is_one_path() {
+    assert_eq!(candidate("foo/bar"), "foo/bar.lua");
+    assert_eq!(candidate("scene/lick.lua"), "scene/lick.lua");
+    assert_eq!(candidate("README.md"), "README.md");
+    assert_eq!(candidate(".gitignore"), ".gitignore");
+    assert_eq!(candidate(".luarc.json"), ".luarc.json");
+    assert_eq!(candidate("wave\\triangle"), "wave/triangle.lua");
+}
+
+#[test]
+fn find_takes_a_name_as_given_or_with_lua() {
+    let dir = home("find-each");
+    ready(&dir).unwrap();
+    fs::write(dir.join(".luarc.json"), "{}").unwrap();
+    for (name, path) in [
+        ("README.md", "README.md"),
+        (".gitignore", ".gitignore"),
+        (".luarc.json", ".luarc.json"),
+        ("wave/triangle", "wave/triangle.lua"),
+        ("scene/lick.lua", "scene/lick.lua"),
+    ] {
+        assert_eq!(
+            find(&dir, Path::new(name)).unwrap(),
+            dir.join(path),
+            "{name}"
+        );
+    }
+    let error = find(&dir, Path::new("wave/triangle.txt")).unwrap_err();
+    assert!(
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { looked, .. }
+            if *looked == [dir.join("wave/triangle.txt")]),
         "{:?}",
         error.kind()
     );

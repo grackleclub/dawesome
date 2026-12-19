@@ -9,25 +9,6 @@ use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap};
 #[serde(deny_unknown_fields)]
 struct KeyboardConfig {
     layout: Layout,
-    stop: Vec<String>,
-    #[serde(default)]
-    scope: Vec<String>,
-    #[serde(default)]
-    scroll_up: Vec<String>,
-    #[serde(default)]
-    scroll_down: Vec<String>,
-    #[serde(default)]
-    page_up: Vec<String>,
-    #[serde(default)]
-    page_down: Vec<String>,
-    #[serde(default)]
-    scroll_top: Vec<String>,
-    #[serde(default)]
-    scroll_end: Vec<String>,
-    #[serde(default)]
-    pick: Vec<String>,
-    quit: Vec<String>,
-    quit_now: Vec<String>,
     // ms, implied rather than spelled in the Lua name
     #[serde(rename = "gate")]
     gate_ms: f64,
@@ -41,9 +22,9 @@ struct KeyboardConfig {
     octave_high: i32,
 }
 
-/// Which character plays which note, and which keys a layout keeps for
+/// Which character plays which note, and every key a layout keeps for
 /// control, since a key one layout spends on a note another spends on an
-/// octave.
+/// octave. A missing control fails the load, as a missing octave key does.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Layout {
@@ -53,6 +34,19 @@ struct Layout {
     /// Character to MIDI note. A float survives here so the range check
     /// below can name it, rather than serde rejecting it unnamed.
     notes: HashMap<String, f64>,
+    stop: Vec<String>,
+    scope: Vec<String>,
+    scroll_up: Vec<String>,
+    scroll_down: Vec<String>,
+    page_up: Vec<String>,
+    page_down: Vec<String>,
+    scroll_top: Vec<String>,
+    scroll_end: Vec<String>,
+    /// Optional, so a layout written before the picker still loads.
+    #[serde(default)]
+    pick: Vec<String>,
+    quit: Vec<String>,
+    quit_now: Vec<String>,
     octave_up: Vec<String>,
     octave_down: Vec<String>,
     help: Vec<String>,
@@ -74,7 +68,8 @@ pub(super) fn keymap(
             },
         )?;
 
-    let notes = notes(config.layout.notes)?;
+    let layout = config.layout;
+    let notes = notes(layout.notes)?;
 
     // a binding is a character or a key name; an unrecognised name is an
     // error rather than a silently dead key
@@ -95,26 +90,32 @@ pub(super) fn keymap(
     };
 
     let mut controls = [
-        ("stop", bindings(config.stop, "stop")?),
-        ("scope", bindings(config.scope, "scope")?),
-        ("scroll_up", bindings(config.scroll_up, "scroll_up")?),
-        ("scroll_down", bindings(config.scroll_down, "scroll_down")?),
-        ("page_up", bindings(config.page_up, "page_up")?),
-        ("page_down", bindings(config.page_down, "page_down")?),
-        ("scroll_top", bindings(config.scroll_top, "scroll_top")?),
-        ("scroll_end", bindings(config.scroll_end, "scroll_end")?),
-        ("pick", bindings(config.pick, "pick")?),
-        ("quit", bindings(config.quit, "quit")?),
-        ("quit_now", bindings(config.quit_now, "quit_now")?),
+        ("stop", bindings(layout.stop, "layout.stop")?),
+        ("scope", bindings(layout.scope, "layout.scope")?),
+        ("scroll_up", bindings(layout.scroll_up, "layout.scroll_up")?),
         (
-            "octave_up",
-            bindings(config.layout.octave_up, "layout.octave_up")?,
+            "scroll_down",
+            bindings(layout.scroll_down, "layout.scroll_down")?,
         ),
+        ("page_up", bindings(layout.page_up, "layout.page_up")?),
+        ("page_down", bindings(layout.page_down, "layout.page_down")?),
+        (
+            "scroll_top",
+            bindings(layout.scroll_top, "layout.scroll_top")?,
+        ),
+        (
+            "scroll_end",
+            bindings(layout.scroll_end, "layout.scroll_end")?,
+        ),
+        ("pick", bindings(layout.pick, "layout.pick")?),
+        ("quit", bindings(layout.quit, "layout.quit")?),
+        ("quit_now", bindings(layout.quit_now, "layout.quit_now")?),
+        ("octave_up", bindings(layout.octave_up, "layout.octave_up")?),
         (
             "octave_down",
-            bindings(config.layout.octave_down, "layout.octave_down")?,
+            bindings(layout.octave_down, "layout.octave_down")?,
         ),
-        ("help", bindings(config.layout.help, "layout.help")?),
+        ("help", bindings(layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
     for warning in once_each(&mut controls, |what| set.contains(what))? {
@@ -141,18 +142,18 @@ pub(super) fn keymap(
     for (what, keys) in [
         ("layout.octave_up", &octave_up),
         ("layout.octave_down", &octave_down),
-        ("stop", &stop),
-        ("scope", &scope),
-        ("scroll_up", &scroll_up),
-        ("scroll_down", &scroll_down),
-        ("page_up", &page_up),
-        ("page_down", &page_down),
-        ("scroll_top", &scroll_top),
-        ("scroll_end", &scroll_end),
-        ("pick", &pick),
+        ("layout.stop", &stop),
+        ("layout.scope", &scope),
+        ("layout.scroll_up", &scroll_up),
+        ("layout.scroll_down", &scroll_down),
+        ("layout.page_up", &page_up),
+        ("layout.page_down", &page_down),
+        ("layout.scroll_top", &scroll_top),
+        ("layout.scroll_end", &scroll_end),
+        ("layout.pick", &pick),
         ("layout.help", &help),
-        ("quit", &quit),
-        ("quit_now", &quit_now),
+        ("layout.quit", &quit),
+        ("layout.quit_now", &quit_now),
     ] {
         for key in keys {
             if let Key::Char(ch) = key {
@@ -172,7 +173,7 @@ pub(super) fn keymap(
 
     Ok(Keymap {
         notes,
-        name: config.layout.name,
+        name: layout.name,
         octave_up,
         octave_down,
         stop,
@@ -264,7 +265,7 @@ fn notes(raw: HashMap<String, f64>) -> Result<HashMap<char, u8>, Error> {
 
 /// Parses a binding from the keymap. A single character is that key; anything
 /// longer is a name, because keys like backspace have no character to write.
-fn binding(name: &str) -> Option<Key> {
+pub(super) fn binding(name: &str) -> Option<Key> {
     let mut chars = name.chars();
     if let (Some(ch), None) = (chars.next(), chars.next()) {
         return Some(Key::Char(ch));

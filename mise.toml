@@ -25,40 +25,45 @@ AR_x86_64_pc_windows_gnu = "zig ar"
 ### RUN ###
 
 [tasks.doctor]
+depends = ["system"]
 description = "report terminal capabilities and gating mode"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- doctor"
 
 [tasks.edit]
-description = "open SYNTH_HOME, settings.lua, or a scene in your editor; arguments pass through"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+depends = ["system"]
+description = "open DAWESOME_HOME, settings.lua, or a scene in your editor; arguments pass through"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- edit"
 
 [tasks.log]
-description = "synth's log interleaved with the OS audio log"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+depends = ["system"]
+description = "dawesome's log interleaved with the OS audio log"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run --quiet -- log"
 
 # doctor, edit, log, play, and tui use target/home, written by the build that first
-# runs there, unless SYNTH_HOME is set.
+# runs there, unless DAWESOME_HOME is set.
 #
 # play and tui run the audio callback in real time. Debug by default: the
 # slowest render loop, a worst case to compare against. --release builds
 # optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
 
 [tasks.play]
+depends = ["system"]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/synth" -v play lick'
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/dawesome" -v play lick'
 
 [tasks.tui]
+depends = ["system"]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
 usage = '''
 flag "--release" help="build optimized, as releases are"
 arg "[scene]" help="the scene to play; the default scene without one"
 '''
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
 
 
@@ -79,22 +84,25 @@ depends = [
 description = "tests that need no network"
 
 [tasks."test:rust"]
+depends = ["system"]
 description = "cargo tests"
 run = "cargo test --verbose -- --show-output || { echo '::error title=test:rust::cargo test failed'; exit 1; }"
 
 # integration tests that reach GitHub are #[ignore]d and skipped;
 # update test runs them
 [tasks."test:update"]
+depends = ["system"]
 description = "update against GitHub releases"
-# they run target/debug/synth, which the other cargo tasks may be relinking
+# they run target/debug/dawesome, which the other cargo tasks may be relinking
 wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "synth check the stock lick scene in a fresh scratch SYNTH_HOME; nonzero exit on warnings"
+depends = ["system"]
+description = "dawesome check the stock lick scene in a fresh scratch DAWESOME_HOME; nonzero exit on warnings"
 # the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
 # recorded in the user's log, would also move mise's own state
-run = "cargo build && rm -rf \"$PWD/target/scene/home\" && SYNTH_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+run = "cargo build && rm -rf \"$PWD/target/scene/home\" && DAWESOME_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/dawesome check --strict lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::dawesome check found warnings'; exit 1; }"
 
 
 ### LINT ###
@@ -121,6 +129,7 @@ description = "cargo fmt check on the crate; any difference fails"
 run = "cargo fmt --check || { echo '::error title=lint:fmt::the crate is not formatted; run cargo fmt'; exit 1; }"
 
 [tasks."lint:rust"]
+depends = ["system"]
 description = "clippy on every target; any warning fails"
 run = "cargo clippy --all-targets -- -D warnings || { echo '::error title=lint:rust::clippy found warnings'; exit 1; }"
 
@@ -129,10 +138,12 @@ description = "clippy on every target, built for Windows; any warning fails"
 run = "cargo clippy --all-targets --target x86_64-pc-windows-gnu -- -D warnings || { echo '::error title=lint:windows::clippy found warnings for Windows'; exit 1; }"
 
 [tasks."lint:pedantic"]
+depends = ["system"]
 description = "clippy pedantic, for review; reports but never fails"
 run = "cargo clippy --all-targets -- -W clippy::pedantic"
 
 [tasks."lint:doc"]
+depends = ["system"]
 description = "cargo doc on the crate; any warning fails"
 env = { RUSTDOCFLAGS = "-D warnings" }
 run = "cargo doc --no-deps || { echo '::error title=lint:doc::cargo doc found warnings'; exit 1; }"

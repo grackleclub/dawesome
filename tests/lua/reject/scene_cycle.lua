@@ -1,4 +1,4 @@
 -- expect: - ErrorKind::Cycle
 local loop = {}
 loop.self = loop
-return synth.scene({ extra = loop })
+return daw.scene({ extra = loop })

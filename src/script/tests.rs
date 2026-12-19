@@ -4,6 +4,7 @@ use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
 
+mod defaults;
 mod envelope;
 mod errors;
 mod filters;
@@ -28,10 +29,10 @@ impl TempDir {
     }
 }
 
-/// Named `synth-{name}-*` so leftovers from a killed run stay recognisable.
+/// Named `dawesome-{name}-*` so leftovers from a killed run stay recognisable.
 pub(crate) fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
-        .prefix(&format!("synth-{name}-"))
+        .prefix(&format!("dawesome-{name}-"))
         .tempdir()
         .unwrap()
 }
@@ -54,7 +55,7 @@ impl AsRef<Path> for TempDir {
 pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
-        return synth.scene({{
+        return daw.scene({{
             input = {{ {keyboard} }},
         }})
         "#
@@ -62,9 +63,9 @@ pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     load_source(&source, "test", 48000)
 }
 
-/// The built-in many-instruments threshold.
-fn warn() -> usize {
-    config_defaults().instruments_warn
+/// The built-in settings.
+fn settings() -> crate::spec::Config {
+    config_defaults()
 }
 
 /// A scene in `tests/lua/loader/{case}/`, the folder its modules sit in.
@@ -174,15 +175,15 @@ pub(crate) fn matches_debug(debug: &str, pattern: &str) -> bool {
 fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
     let source = format!(
         r#"
-        local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ synth.wave.triangle }} }}),
-            envelope = synth.envelope({{
+        local a = daw.instrument({{
+            oscillator = daw.osc({{ waveforms = {{ daw.wave.triangle }} }}),
+            envelope = daw.envelope({{
                 attack = {attack_ms}, decay = 120,
                 sustain = 0.7, release = 250,
             }}),
         }})
-        return synth.scene({{
-            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
+        return daw.scene({{
+            play = {{ daw.sequence({{ steps = {{ a:note(60) }} }}) }},
         }})
         "#
     );
@@ -193,10 +194,10 @@ fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
 fn arranged(body: &str) -> Scene {
     let source = format!(
         r#"
-        local a, b = synth.instrument({{}}), synth.instrument({{}})
-        return synth.scene({{
+        local a, b = daw.instrument({{}}), daw.instrument({{}})
+        return daw.scene({{
             bpm = 60,
-            play = {{ synth.sequence({{
+            play = {{ daw.sequence({{
                 {body}
             }}) }},
         }})

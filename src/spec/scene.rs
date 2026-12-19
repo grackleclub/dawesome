@@ -6,7 +6,7 @@ pub struct Scene {
     /// hz for every midi note, baked from Lua so temperament stays there
     pub freqs: Freqs,
     pub(crate) keymap: Keymap,
-    /// the scene's `synth.input.midi` inputs, in `input` order
+    /// the scene's `daw.input.midi` inputs, in `input` order
     pub(crate) midi: Vec<MidiInput>,
     /// the one tempo every sequence follows
     pub bpm: f32,
@@ -21,7 +21,7 @@ pub struct Scene {
     pub filter_report: Option<FilterReport>,
     /// warnings about `freqs`, such as notes tuned above Nyquist
     pub tuning_diagnostics: Vec<Diagnostic>,
-    /// what the scene passed to `print` and `synth.log`, in call order
+    /// what the scene passed to `print` and `daw.log`, in call order
     pub logged: Vec<Diagnostic>,
     /// warnings about the scene as a whole, such as too many instruments
     pub diagnostics: Vec<Diagnostic>,

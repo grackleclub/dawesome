@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Installs the latest stable synth for this machine:
+# Installs the latest stable dawesome for this machine:
 #
-#   curl -fsSL https://raw.githubusercontent.com/turkosaurus/synth/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/grackleclub/dawesome/main/install.sh | bash
 #
 # Downloads the release archive, checks it against the sha256 digest GitHub
-# recorded on upload, and runs `synth install`, which copies the binary to
-# $XDG_BIN_HOME or ~/.local/bin. Arguments are passed to `synth install`.
+# recorded on upload, and runs `dawesome install`, which copies the binary to
+# $XDG_BIN_HOME or ~/.local/bin. Arguments are passed to `dawesome install`.
 # Needs bash 3.2 or later (macOS ships 3.2), curl, tar, and sha256sum or
 # shasum.
 
-repo=turkosaurus/synth
+repo=grackleclub/dawesome
 api="https://api.github.com/repos/$repo/releases/latest"
 downloads="https://github.com/$repo/releases/download"
-bin=synth
+bin=dawesome
 asset_prefix="$bin-"
 asset_suffix=.tar.gz
 # the release target built for each uname -s/uname -m
@@ -81,5 +81,5 @@ if ! tar -xzf "$tmp/$asset" -C "$tmp"; then
     fail "cannot unpack $asset"
 fi
 if ! "$tmp/$bin" install "$@"; then
-    fail "synth install failed"
+    fail "dawesome install failed"
 fi

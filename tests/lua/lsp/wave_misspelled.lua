@@ -1,3 +1,3 @@
 -- expect: undefined-field
-local lead = synth.instrument({ oscillator = synth.osc({ waveforms = { synth.wave.sien } }) })
-return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
+local lead = daw.instrument({ oscillator = daw.osc({ waveforms = { daw.wave.sien } }) })
+return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })

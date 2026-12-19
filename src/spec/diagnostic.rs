@@ -3,20 +3,29 @@
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
-    #[error("{}waveform exceeded -1.0..1.0 at {points} points and was flattened", waves(*.wave))]
+    #[error(
+        "{}waveform went outside -1..1 at {points} points (should stay within); flattened",
+        waves(*.wave)
+    )]
     WaveClamped { wave: Option<usize>, points: usize },
-    #[error("{}waveform does not wrap smoothly (seam {seam:.4}); expect a buzz", waves(*.wave))]
+    #[error(
+        "{}waveform jumps {seam:.4} where the cycle wraps (should be near 0); expect a buzz",
+        waves(*.wave)
+    )]
     Seam { wave: Option<usize>, seam: f32 },
-    #[error("{}waveform has a DC offset of {dc:.4}", waves(*.wave))]
+    #[error(
+        "{}waveform is off-centre by {dc:.4} (should be 0); costs headroom, thumps on note start",
+        waves(*.wave)
+    )]
     DcOffset { wave: Option<usize>, dc: f32 },
     #[error(
-        "{}waveform never rises through 0, so notes start at phase 0 as written",
+        "{}waveform never rises through 0 (should cross it once per cycle); notes may click",
         waves(*.wave)
     )]
     NoRisingZero { wave: Option<usize> },
-    #[error("{}waveform peaks at only {peak:.3}", waves(*.wave))]
+    #[error("{}waveform peaks at {peak:.4} (should be near 1); plays quiet", waves(*.wave))]
     LowPeak { wave: Option<usize>, peak: f32 },
-    #[error("release = 0 cuts the note mid-cycle and will click")]
+    #[error("release = 0 cuts notes mid-cycle (should be above 0, e.g. 5 ms); will click")]
     ReleaseZero,
     #[error("envelope.{field} left 0..1 at {points} points and was clamped")]
     CurveClamped { field: &'static str, points: usize },
@@ -50,7 +59,7 @@ pub enum DiagnosticKind {
     OneWaveform { field: &'static str },
     #[error(
         "the scene plays {built} instruments, more than {most}; each call to \
-         synth.instrument is a new one, so build it once and keep it in a `local`"
+         daw.instrument is a new one, so build it once and keep it in a `local`"
     )]
     Instruments { built: usize, most: usize },
     #[error(
@@ -73,7 +82,7 @@ pub enum DiagnosticKind {
     },
     #[error("instrument/{name}.lua is left out of the picker: {error}")]
     LeftOut { name: String, error: String },
-    /// what a scene passed to `synth.log` at this severity
+    /// what a scene passed to `daw.log` at this severity
     #[error("{message}")]
     Log { severity: Severity, message: String },
 }
@@ -109,7 +118,7 @@ pub enum Category {
     Range,
     /// a field set where it has no effect
     Unused,
-    /// what a scene passed to `synth.log` at this severity
+    /// what a scene passed to `daw.log` at this severity
     Log(Severity),
     /// a scene built in a way that is likely a mistake, such as a new
     /// instrument per note
@@ -117,7 +126,7 @@ pub enum Category {
 }
 
 /// How serious a diagnostic or log event is: one scale for tracing,
-/// diagnostics, and `synth.log`. Only [`Category::severity`] decides
+/// diagnostics, and `daw.log`. Only [`Category::severity`] decides
 /// a diagnostic's.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -209,13 +218,13 @@ impl DiagnosticKind {
 }
 
 /// Something the loader noticed about a scene that does not stop it loading.
-#[derive(Clone, Debug, PartialEq, miette::Diagnostic)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
     pub kind: DiagnosticKind,
     /// `file:line` of the constructor that built the value it is about,
     /// filled in once the scene's structure is known
     pub at: Option<String>,
-    /// what the scene attached, in its order: `synth.log` fields
+    /// what the scene attached, in its order: `daw.log` fields
     pub fields: Vec<(String, serde_json::Value)>,
 }
 

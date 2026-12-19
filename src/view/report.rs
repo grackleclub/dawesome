@@ -18,7 +18,7 @@ mod doctor;
 mod edit;
 
 pub use self::check::{
-    Check, DiagnosticReport, EnvelopeReport, FilterReport, InstrumentReport, NodeReport,
+    Check, Checks, DiagnosticReport, EnvelopeReport, FilterReport, InstrumentReport, NodeReport,
     SequenceReport,
 };
 pub use self::config::{
@@ -26,9 +26,9 @@ pub use self::config::{
     OUTDATED,
 };
 pub use self::doctor::{Doctor, Environment, GatingName, Midi, MidiPort, MissingStock};
-pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc};
+pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc, SyncPlan};
 
-/// `synth version`: the release, which also versions every other
+/// `dawesome version`: the release, which also versions every other
 /// command's fields.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
@@ -37,7 +37,7 @@ pub struct Version {
 
 impl Pretty for Version {
     fn pretty(&self, _color: bool) -> String {
-        format!("synth {}\n", self.version)
+        format!("dawesome {}\n", self.version)
     }
 }
 
@@ -90,17 +90,20 @@ impl Pretty for crate::update::Outcome {
     fn pretty(&self, _color: bool) -> String {
         use crate::update::Outcome;
         match self {
-            Outcome::Current { version } => format!("synth {version} is current\n"),
-            Outcome::Installed { from, to, .. } => format!("synth {from} -> {to}\n"),
-            Outcome::Checked { to, path } => {
-                format!("synth {to} verified; would replace {}\n", path.display())
+            Outcome::Current { version } => format!("dawesome {version} is current\n"),
+            Outcome::Installed { from, to, .. } => format!("dawesome {from} -> {to}\n"),
+            Outcome::Checked { from, to, .. } if from == to => {
+                format!("dawesome {from} is current (dry run: {to} downloaded and verified)\n")
+            }
+            Outcome::Checked { from, to, .. } => {
+                format!("dawesome {from} -> {to} (dry run: downloaded and verified)\n")
             }
         }
     }
 }
 
 /// Diagnostics from `least` up to below `warn`; warnings go to stderr,
-/// drawn by [`super::snippet`], and every one is in the data.
+/// drawn by [`super::diagnostics`], and every one is in the data.
 fn quiet(
     diagnostics: &[DiagnosticReport],
     least: Severity,

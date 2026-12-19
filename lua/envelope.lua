@@ -1,45 +1,60 @@
 -- Attack, Decay, Sustain, Release (ADSR) envelope generator,
 -- defined as a table of parameters and first-class functions,
 -- baked by Rust into an amplitude curve at load.
-local construct = require("synth.construct")
-
-local defaults -- defined below
+local construct = require("daw.construct")
 
 -- `file:line` of whoever called the constructor, read by Rust
-local site = require("synth.site")
+local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
-local stock = require("synth.stock")
+local stock = require("daw.stock")
 
+local fields = { "attack", "attack_curve", "decay", "decay_curve", "sustain", "release", "release_curve" }
 local curves = { "attack_curve", "decay_curve", "release_curve" }
 
----@class synth.envelope
----@overload fun(opts?: synth.Envelope): synth.Envelope
-local envelope = setmetatable({}, {
-	__call = function(_, opts)
-		local out = construct("envelope", site(), opts, defaults)
+local function fill(out)
+	local missing = false
+	for _, field in ipairs(fields) do
+		missing = missing or out[field] == nil
+	end
+	if not missing then
+		return
+	end
+	local default = stock("envelope.gate", "the defaults for an envelope's missing fields")
+	if default == nil then
+		-- envelope/gate.lua's own envelope: a number it leaves out is
+		-- named by Rust
 		for _, field in ipairs(curves) do
 			if out[field] == nil then
 				out[field] = stock("slope.linear", "the default curve for an envelope with no " .. field)
 			end
 		end
+		return
+	end
+	for _, field in ipairs(fields) do
+		if out[field] == nil then
+			out[field] = default[field]
+		end
+	end
+end
+
+---@class daw.envelope
+---@overload fun(opts?: daw.Envelope): daw.Envelope
+local envelope = setmetatable({}, {
+	__call = function(_, opts)
+		local out = construct("envelope", site(), opts, {})
+		fill(out)
 		return out
 	end,
 })
 
----@class synth.Envelope
+-- any field left out: envelope/gate.lua's
+---@class daw.Envelope
 ---@field attack? number ms
----@field attack_curve? synth.Curve
+---@field attack_curve? daw.Curve
 ---@field decay? number ms
----@field decay_curve? synth.Curve
+---@field decay_curve? daw.Curve
 ---@field sustain? number 0.0 to 1.0
 ---@field release? number ms
----@field release_curve? synth.Curve
--- a gate, its clicks smoothed off; 0 keeps a click
-defaults = {
-	attack = 1, -- ms
-	decay = 0, -- ms
-	sustain = 1, -- 0.0 to 1.0
-	release = 1, -- ms
-}
+---@field release_curve? daw.Curve
 
 return envelope

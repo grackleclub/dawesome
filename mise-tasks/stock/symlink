@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="symlink SYNTH_HOME's stock files to lua/stock here, so tweaking them edits the repo"
+#MISE description="symlink DAWESOME_HOME's stock files to lua/stock here, so tweaking them edits the repo"
+#MISE depends=["system"]
 
 # A file that differs from lua/stock is left as it is and named: copy it
 # into lua/stock first, or delete it, then run again.
@@ -10,7 +11,7 @@ fail() {
 }
 
 if ! home=$(cargo run -q -- edit --path </dev/null); then
-  fail "cannot resolve SYNTH_HOME"
+  fail "cannot resolve DAWESOME_HOME"
 fi
 stock="$PWD/lua/stock"
 if ! files=$(git ls-files lua/stock); then
@@ -21,7 +22,7 @@ linked=0
 kept=0
 for file in $files; do
   rel=${file#lua/stock/}
-  # written by `synth edit`, merged with the user's own
+  # written by `dawesome edit`, merged with the user's own
   if [ "$rel" = ".luarc.json" ]; then
     continue
   fi

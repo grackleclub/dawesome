@@ -1,13 +1,13 @@
 -- expect: 2 ErrorKind::SlopeUncalled { index: 1 }
-local a = synth.instrument({
-	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.saw },
-		slopes = { synth.slope.exponential },
+local a = daw.instrument({
+	oscillator = daw.osc({
+		waveforms = { daw.wave.sine, daw.wave.saw },
+		slopes = { daw.slope.exponential },
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

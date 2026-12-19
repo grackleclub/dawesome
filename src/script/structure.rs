@@ -165,7 +165,7 @@ pub(super) fn walk(root: &mlua::Table, source: &str) -> Result<Vec<Node>, Error>
     let mut nodes = Vec::new();
     let mut seen = std::collections::HashSet::new();
     visit(root, Vec::new(), &mut Vec::new(), &mut seen, &mut nodes)?;
-    // `return synth.scene({...})` is a tail call, which drops the file's
+    // `return daw.scene({...})` is a tail call, which drops the file's
     // own frame before the constructor runs, so the root names its file
     if let Some(root) = nodes.iter_mut().find(|node| node.path.is_empty()) {
         if root.at == super::BUILT_IN {

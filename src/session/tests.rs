@@ -542,23 +542,42 @@ fn the_picker_starts_on_the_keyboards_instrument_else_midis() {
     let scene = |source: &str| crate::script::load_source(source, "song.lua", 48000).unwrap();
     let keys = scene(
         r#"
-local first = synth.instrument({ name = "first" })
-local lead = synth.instrument({ name = "lead" })
-local keys = synth.input.keyboard()
+local first = daw.instrument({ name = "first" })
+local lead = daw.instrument({ name = "lead" })
+local keys = daw.input.keyboard()
 keys:connect(lead)
-return synth.scene({ input = { keys }, play = { synth.sequence({ steps = { first:note(60) } }) } })
+return daw.scene({ input = { keys }, play = { daw.sequence({ steps = { first:note(60) } }) } })
 "#,
     );
     assert_eq!(preselected(&keys), 1);
     let midi = scene(
         r#"
-local first = synth.instrument({ name = "first" })
-local pads = synth.instrument({ name = "pads" })
-local midi = synth.input.midi()
+local first = daw.instrument({ name = "first" })
+local pads = daw.instrument({ name = "pads" })
+local midi = daw.input.midi()
 midi:connect(pads)
-return synth.scene({ input = { midi }, play = { synth.sequence({ steps = { first:note(60) } }) } })
+return daw.scene({ input = { midi }, play = { daw.sequence({ steps = { first:note(60) } }) } })
 "#,
     );
     assert_eq!(preselected(&midi), 1);
-    assert_eq!(preselected(&scene("return synth.scene({})")), 0);
+    assert_eq!(preselected(&scene("return daw.scene({})")), 0);
+}
+
+/// A scene the TUI loads logs each diagnostic once, as the sink would,
+/// leaving out what is logged where it happens.
+#[test]
+fn a_loaded_scene_logs_each_diagnostic() {
+    let scene = crate::script::load_source(
+        "daw.log.warn(\"loud\")\nlocal keys = daw.input.keyboard()\nreturn daw.scene({ input = { keys } })\n",
+        "scene.lua",
+        48000,
+    )
+    .unwrap();
+    let events = crate::log::capture::captured(|| log_scene(&scene));
+    let kinds: Vec<_> = events
+        .iter()
+        .filter(|e| e.target == crate::diagnostic::events::TARGET)
+        .map(|e| e.field("kind"))
+        .collect();
+    assert_eq!(kinds, [Some("keyboard_unconnected")]);
 }

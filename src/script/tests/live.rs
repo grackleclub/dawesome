@@ -10,16 +10,16 @@ fn live_bakes_every_folder_instrument_after_the_scenes_own_once_each() {
     std::fs::write(
         &scene,
         r#"
-local own = synth.instrument({ name = "own" })
-local keys = synth.input.keyboard()
+local own = daw.instrument({ name = "own" })
+local keys = daw.input.keyboard()
 keys:connect(own)
-local midi = synth.input.midi()
-midi:connect(synth.instrument.sweep)
-return synth.scene({ input = { keys, midi } })
+local midi = daw.input.midi()
+midi:connect(daw.instrument.sweep)
+return daw.scene({ input = { keys, midi } })
 "#,
     )
     .unwrap();
-    let loaded = live(Some(&scene), 48000, Some(&home), warn()).unwrap();
+    let loaded = live(Some(&scene), 48000, Some(&home), &settings()).unwrap();
     let labels: Vec<&str> = loaded.reports.iter().map(|(l, _)| l.as_str()).collect();
     assert_eq!(labels, ["own", "sweep", "lead", "morph"]);
     assert_eq!(loaded.timeline.instruments.len(), 4);
@@ -32,6 +32,27 @@ return synth.scene({ input = { keys, midi } })
         "{:?}",
         loaded.diagnostics
     );
-    let plain = load(&scene, 48000, Some(&home), warn()).unwrap();
+    let plain = load(&scene, 48000, Some(&home), &settings()).unwrap();
     assert_eq!(plain.reports.len(), 2);
+}
+
+#[test]
+fn a_layout_written_before_the_picker_loads_without_a_pick_key() {
+    let scene = load_source(
+        r#"
+local layout = {
+    notes = { a = 60 },
+    stop = { "escape" }, scope = {}, scroll_up = {}, scroll_down = {},
+    page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
+    quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
+}
+local keys = daw.input.keyboard({ layout = layout })
+keys:connect(daw.instrument({}))
+return daw.scene({ input = { keys } })
+"#,
+        "old.lua",
+        48000,
+    )
+    .unwrap();
+    assert!(scene.keymap.pick.is_empty());
 }

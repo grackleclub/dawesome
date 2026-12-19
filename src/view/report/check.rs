@@ -1,6 +1,6 @@
 use super::*;
 
-/// `synth check`: everything known about a baked scene. Computes nothing:
+/// `dawesome check`: everything known about a baked scene. Computes nothing:
 /// every figure is already a field on [`Scene`] or its reports.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Check {
@@ -21,6 +21,23 @@ pub struct Check {
     /// the least severe diagnostic the human format shows
     #[serde(skip, default = "info")]
     pub least: Severity,
+}
+
+/// `dawesome check` of several files: one report per file that loaded.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Checks {
+    pub checks: Vec<Check>,
+}
+
+impl Pretty for Checks {
+    fn pretty(&self, color: bool) -> String {
+        let reports: Vec<String> = self
+            .checks
+            .iter()
+            .map(|check| check.pretty(color))
+            .collect();
+        reports.join("\n")
+    }
 }
 
 fn info() -> Severity {
@@ -72,7 +89,7 @@ pub struct DiagnosticReport {
     pub message: String,
     /// `file:line` of the constructor that built the value it is about
     pub at: Option<String>,
-    /// what the scene attached, in its order: `synth.log` fields
+    /// what the scene attached, in its order: `daw.log` fields
     pub fields: serde_json::Map<String, serde_json::Value>,
 }
 

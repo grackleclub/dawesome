@@ -1,43 +1,38 @@
 local fail = ...
 
-local construct = require("synth.construct")
+local construct = require("daw.construct")
 
-local new, defaults -- defined below
+local new -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
-local site = require("synth.site")
+local site = require("daw.site")
 
----@class synth.sequence
----@overload fun(opts: synth.SequenceOpts): synth.Sequence
+---@class daw.sequence
+---@overload fun(opts: daw.SequenceOpts): daw.Sequence
 local sequence = setmetatable({}, {
 	__call = function(_, opts)
-		local filled = construct("sequence", site(), opts, defaults)
+		local filled = construct("sequence", site(), opts, require("daw.defaults").sequence)
 		-- the flattened result is a new table, so it takes the stamp over
 		return setmetatable(new(filled), getmetatable(filled))
 	end,
 })
 
--- A note, a chord, `synth.rest`, or a list of these played together.
----@alias synth.Step synth.Note | synth.Note[] | synth.Rest | (synth.Note | synth.Note[] | synth.Rest)[]
+-- A note, a chord, `daw.rest`, or a list of these played together.
+---@alias daw.Step daw.Note | daw.Note[] | daw.Rest | (daw.Note | daw.Note[] | daw.Rest)[]
 
 -- Either a flat `steps` list, or patterns arranged by `chain`.
----@class synth.SequenceOpts
+---@class daw.SequenceOpts
 ---@field division? number steps per beat; 4 = sixteenths
----@field steps? synth.Step[]
----@field chain? synth.Step[][] patterns, in play order
+---@field steps? daw.Step[]
+---@field chain? daw.Step[][] patterns, in play order
 ---@field loop? integer times to play the chain
 
 -- Read by Rust: the chain flattened into steps, each a list of notes.
----@class synth.Sequence
+---@class daw.Sequence
 ---@field division number
----@field steps synth.Note[][]
+---@field steps daw.Note[][]
 ---@field chain integer how many patterns the chain held
 ---@field loop integer
-
-defaults = {
-	division = 1, -- steps per beat; 4 = sixteenths
-	loop = 1, -- times to play the chain
-}
 
 local function kind(value)
 	local meta = type(value) == "table" and getmetatable(value)
@@ -48,7 +43,7 @@ end
 local function shown(value)
 	local k = kind(value)
 	if k then
-		return "synth." .. k
+		return "daw." .. k
 	end
 	return type(value)
 end

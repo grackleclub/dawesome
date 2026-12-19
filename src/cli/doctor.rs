@@ -1,16 +1,14 @@
-use synth::script;
-use synth::view::report;
+use dawesome::script;
+use dawesome::view::report;
 
-/// `synth doctor`: the environment, MIDI, settings, and missing stock
+/// `dawesome doctor`: the environment, MIDI, settings, and missing stock
 /// files. A settings.lua that does not load is the error it is.
 pub(super) fn doctor() -> anyhow::Result<report::Doctor> {
     let environment = report::Environment::now(super::gating());
-    for warning in environment.warnings() {
-        synth::log::notice::doctor_warning(warning);
-    }
+    dawesome::log::notice::doctor_warnings(&environment.warnings());
     let config_path = script::settings_path()?;
     let config = script::config()?;
-    // a folder synth has written to gets a current index; none is made
+    // a folder dawesome has written to gets a current index; none is made
     if let Some(home) = config.custom.as_deref().filter(|home| home.is_dir()) {
         script::home::refresh(home)?;
     }

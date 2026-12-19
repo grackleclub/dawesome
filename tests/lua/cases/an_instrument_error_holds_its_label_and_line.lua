@@ -1,5 +1,5 @@
-local swell = synth.envelope({ sustain = 2 })
-local pad = synth.instrument({ name = "pad", envelope = swell })
-return synth.scene({
-	play = { synth.sequence({ steps = { pad:note(60) } }) },
+local swell = daw.envelope({ sustain = 2 })
+local pad = daw.instrument({ name = "pad", envelope = swell })
+return daw.scene({
+	play = { daw.sequence({ steps = { pad:note(60) } }) },
 })

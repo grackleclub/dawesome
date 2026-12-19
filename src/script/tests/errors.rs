@@ -2,12 +2,14 @@ use super::*;
 
 #[test]
 fn a_missing_scene_file_is_matched_by_variant() {
-    let path = std::env::temp_dir().join("synth-no-such-scene.lua");
-    let error = load(&path, 48000, None, warn()).err().expect("no file");
+    let path = std::env::temp_dir().join("dawesome-no-such-scene.lua");
+    let error = load(&path, 48000, None, &settings())
+        .err()
+        .expect("no file");
     assert!(
         matches!(
             error.kind(),
-            ErrorKind::Io { action: "reading", path: at, .. } if *at == path
+            ErrorKind::NoHomeFile { looked, error: Some(_), .. } if *looked == [path.clone()]
         ),
         "{error:#}"
     );
@@ -114,7 +116,7 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
 #[test]
 fn a_traceback_of_only_internal_frames_is_dropped() {
     let error = mlua::Error::RuntimeError(
-        "boom\nstack traceback:\n\t[C]: in ?\n\t[string \"synth.osc\"]:9: in function 'osc'"
+        "boom\nstack traceback:\n\t[C]: in ?\n\t[string \"daw.osc\"]:9: in function 'osc'"
             .to_string(),
     );
     assert!(
@@ -124,7 +126,7 @@ fn a_traceback_of_only_internal_frames_is_dropped() {
 
 #[test]
 fn a_required_module_is_named_by_its_path() {
-    let error = load(&fixture("bad_module"), 48000, None, warn())
+    let error = load(&fixture("bad_module"), 48000, None, &settings())
         .err()
         .expect("inner");
     // Lua cuts a long path to `...tail`, so only the file name is fixed

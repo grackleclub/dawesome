@@ -4,10 +4,6 @@ use std::time::Duration;
 use super::fx::{Lfo, Svf};
 use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
 
-/// How long a stolen voice's velocity takes to ease to the new note's own.
-/// Short enough to hear as the new note, long enough not to click.
-const GLIDE: Duration = Duration::from_millis(5);
-
 enum Stage {
     Attack,
     Decay,
@@ -41,7 +37,7 @@ struct Note {
     velocity: f32,
     target: f32,
     glide: f32, // velocity moved per sample toward `target`
-    ramp: f32,  // samples in GLIDE at this sample rate
+    ramp: f32,  // samples in the instrument's steal glide at this rate
     phase: f32, // 0.0..1.0
     /// the two frames either side of the table's position, and how far
     /// toward the second; set each sample while `lfo` moves `position`
@@ -85,7 +81,7 @@ impl Note {
             lfo,
             target: velocity,
             glide: 0.0,
-            ramp: (GLIDE.as_secs_f32() * sample_rate).max(1.0),
+            ramp: (instrument.steal_glide().as_secs_f32() * sample_rate).max(1.0),
             step: freq / sample_rate,
             hold_samples: hold.map(|d| (d.as_secs_f32() * sample_rate) as usize),
             lengths: Lengths {
@@ -217,7 +213,7 @@ impl Note {
     // The envelope cannot always land on that level: a soft note stealing a
     // loud one needs more than its peak, and an instrument with no attack
     // starts at decay. So velocity starts wherever makes the first sample
-    // match, then eases to this note's own over GLIDE.
+    // match, then eases to this note's own over its steal glide.
     fn take_over(&mut self, from: &Note) {
         let audible = from.level * from.velocity;
         let level = audible / self.target;

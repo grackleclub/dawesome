@@ -2,10 +2,10 @@ use anyhow::Context;
 use std::io::IsTerminal;
 
 use super::args::LogArgs;
-use synth::view::format::{self, Format};
-use synth::{script, view};
+use dawesome::view::format::{self, Format};
+use dawesome::{script, view};
 
-/// Writes the log as `synth log` reads it: to `report.jsonl` beside the
+/// Writes the log as `dawesome log` reads it: to `report.jsonl` beside the
 /// log, printing its path, or to `args.out`, where `-` is stdout; with
 /// `--follow` and no `--out`, to stdout as each entry comes. JSON is one
 /// entry a line, TOML one `[[event]]` table each, and a terminal gets
@@ -15,11 +15,11 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
 
     let file = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
-    let options = synth::log::read::Options {
+    let options = dawesome::log::read::Options {
         follow: args.follow,
         since: args.since,
         until: args.until,
-        skip: synth::log::read::Skip {
+        skip: dawesome::log::read::Skip {
             pipewire: args.no_pipewire,
             wireplumber: args.no_wireplumber,
             kernel: args.no_kernel,
@@ -49,7 +49,7 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     };
     let zone = jiff::tz::TimeZone::system();
     let shown = pretty(format, target.is_none(), std::io::stdout().is_terminal());
-    let read = synth::log::read::read(&file, &options, |entry| {
+    let read = dawesome::log::read::read(&file, &options, |entry| {
         match (format, shown) {
             (Format::Toml, _) => write!(out, "{}", view::log::toml(entry))?,
             (_, true) => writeln!(out, "{}", view::log::line(entry, &zone))?,
@@ -62,7 +62,7 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     })
     .and_then(|()| out.flush());
     match read {
-        // `synth log | head` ends here
+        // `dawesome log | head` ends here
         Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => return Ok(()),
         other => other.with_context(|| format!("read {}", file.display()))?,
     }
@@ -72,7 +72,7 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Whether `synth log` draws lines: for a terminal on stdout, unless
+/// Whether `dawesome log` draws lines: for a terminal on stdout, unless
 /// JSON or TOML is asked for.
 pub(super) fn pretty(format: Format, stdout: bool, terminal: bool) -> bool {
     format == Format::Pretty && stdout && terminal

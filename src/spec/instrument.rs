@@ -14,6 +14,8 @@ pub struct Instrument {
     release: Segment,
     /// notes sounding at once; 1 is mono
     voice_count: usize,
+    /// how long a stolen voice's velocity takes to ease to the new note's
+    steal_glide: std::time::Duration,
 }
 
 /// Why an instrument is not safe to play.
@@ -82,6 +84,7 @@ impl Instrument {
         sustain_level: f32,
         release: Segment,
         voice_count: usize,
+        steal_glide: std::time::Duration,
     ) -> Result<Self, InstrumentError> {
         let frames = wave.frame_count();
         if frames == 0 {
@@ -156,6 +159,7 @@ impl Instrument {
             sustain_level,
             release,
             voice_count,
+            steal_glide,
         })
     }
 
@@ -168,6 +172,7 @@ impl Instrument {
         sustain_level: f32,
         release: Segment,
         voice_count: usize,
+        steal_glide: std::time::Duration,
     ) -> Self {
         Self {
             wave,
@@ -176,6 +181,7 @@ impl Instrument {
             sustain_level,
             release,
             voice_count,
+            steal_glide,
         }
     }
 
@@ -189,6 +195,10 @@ impl Instrument {
 
     pub(crate) fn decay(&self) -> &Segment {
         &self.decay
+    }
+
+    pub(crate) fn steal_glide(&self) -> std::time::Duration {
+        self.steal_glide
     }
 
     pub(crate) fn sustain_level(&self) -> f32 {

@@ -1,7 +1,7 @@
 # effect
 
-Output filters, run on the summed output. `effect/lowpass.lua` is `synth.effect.lowpass`.
+Output filters, run on the summed output. `effect/lowpass.lua` is `daw.effect.lowpass`.
 
 ```lua
-synth.scene({ filter = synth.effect.lowpass })
+daw.scene({ filter = daw.effect.lowpass })
 ```

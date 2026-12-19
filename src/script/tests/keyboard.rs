@@ -1,8 +1,9 @@
 use super::*;
+use crate::script::keymap::binding;
 
 #[test]
 fn the_anchor_key_lands_on_its_note() {
-    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    let scene = with_keyboard("daw.input.keyboard({})").unwrap();
     let notes = &scene.keymap.notes;
 
     assert_eq!(notes.get(&'a'), Some(&69)); // concert A
@@ -32,11 +33,11 @@ fn changing_offset_keeps_the_anchor_on_pitch() {
 fn wired(wiring: &str) -> Scene {
     let source = format!(
         r#"
-        local a, b = synth.instrument({{}}), synth.instrument({{}})
-        local keys = synth.input.keyboard({{}})
+        local a, b = daw.instrument({{}}), daw.instrument({{}})
+        local keys = daw.input.keyboard({{}})
         {wiring}
-        return synth.scene({{
-            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
+        return daw.scene({{
+            play = {{ daw.sequence({{ steps = {{ a:note(60) }} }}) }},
             input = {{ keys }},
         }})
         "#
@@ -128,8 +129,11 @@ fn structure_records_an_instrument_only_the_keys_reach() {
 #[test]
 fn a_scene_can_write_its_own_notes() {
     let scene = with_keyboard(
-        r#"synth.input.keyboard({ layout = {
-            notes = { a = 60, ["é"] = 62 }, octave_up = {}, octave_down = {}, help = {},
+        r#"daw.input.keyboard({ layout = {
+            notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
+            scroll_up = {}, scroll_down = {}, page_up = {}, page_down = {},
+            scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
+            octave_up = {}, octave_down = {}, help = {},
         } })"#,
     )
     .unwrap();
@@ -142,7 +146,7 @@ fn a_scene_can_write_its_own_notes() {
 
 #[test]
 fn a_scene_with_no_play_has_no_sequences_or_events() {
-    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    let scene = with_keyboard("daw.input.keyboard({})").unwrap();
     assert!(scene.timeline.instruments.is_empty());
     assert!(scene.timeline.events.is_empty());
     assert!(scene.sequences.is_empty());
@@ -150,7 +154,7 @@ fn a_scene_with_no_play_has_no_sequences_or_events() {
 
 #[test]
 fn the_default_layout_is_named() {
-    let scene = with_keyboard("synth.input.keyboard({})").unwrap();
+    let scene = with_keyboard("daw.input.keyboard({})").unwrap();
     assert_eq!(scene.keymap.name.as_deref(), Some("qwerty"));
 }
 
@@ -175,7 +179,7 @@ fn every_built_in_layout_loads_with_a4_on_its_anchor() {
         ("colemak", 'a'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = synth.keyboard.{layout} }})"
+            "daw.input.keyboard({{ layout = daw.keyboard.{layout} }})"
         ))
         .unwrap_or_else(|error| panic!("{layout}: {error:#}"));
         let keymap = &scene.keymap;
@@ -194,7 +198,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
         ("colemak", 'p'),
     ] {
         let scene = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = synth.keyboard.{layout} }})"
+            "daw.input.keyboard({{ layout = daw.keyboard.{layout} }})"
         ))
         .unwrap();
         assert_eq!(scene.keymap.notes.get(&key), Some(&77), "{layout}");
@@ -204,7 +208,7 @@ fn a_position_plays_the_same_note_in_every_layout() {
 #[test]
 fn a_layout_brings_its_own_control_keys() {
     // qwerty's octave and help characters are notes on qwertz
-    let scene = with_keyboard("synth.input.keyboard({ layout = synth.keyboard.qwertz })").unwrap();
+    let scene = with_keyboard("daw.input.keyboard({ layout = daw.keyboard.qwertz })").unwrap();
     let keymap = &scene.keymap;
 
     assert!(keymap.notes.contains_key(&'='), "shift 0 plays");
@@ -230,7 +234,7 @@ fn a_keyboard_control_replaces_the_layouts() {
 
 #[test]
 fn the_keyboard_starts_an_octave_down_by_default() {
-    let keymap = with_keyboard("synth.input.keyboard({})").unwrap().keymap;
+    let keymap = with_keyboard("daw.input.keyboard({})").unwrap().keymap;
     assert_eq!(
         (keymap.octave, keymap.octave_low, keymap.octave_high),
         (-1, 2, 3)
@@ -240,7 +244,7 @@ fn the_keyboard_starts_an_octave_down_by_default() {
 #[test]
 fn octave_limits_are_set_separately() {
     let keymap =
-        with_keyboard("synth.input.keyboard({ octave = 0, octave_low = 3, octave_high = 4 })")
+        with_keyboard("daw.input.keyboard({ octave = 0, octave_low = 3, octave_high = 4 })")
             .unwrap()
             .keymap;
     assert_eq!(
@@ -269,7 +273,7 @@ fn an_octave_out_of_bounds_is_named() {
             r#"UnknownField { field: "octave_range", .. }"#,
         ),
     ] {
-        let error = with_keyboard(&format!("synth.input.keyboard({{ {field} }})"))
+        let error = with_keyboard(&format!("daw.input.keyboard({{ {field} }})"))
             .err()
             .expect(field);
         let got = format!("{:?}", error.kind());
@@ -281,8 +285,11 @@ fn an_octave_out_of_bounds_is_named() {
 fn a_note_outside_midi_is_named() {
     for (note, value) in [("128", 128.0), ("-1", -1.0), ("60.5", 60.5)] {
         let error = with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = {{
-                notes = {{ a = {note} }}, octave_up = {{}}, octave_down = {{}}, help = {{}},
+            "daw.input.keyboard({{ layout = {{
+                notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
+                scroll_up = {{}}, scroll_down = {{}}, page_up = {{}}, page_down = {{}},
+                scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
+                octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
         ))
         .err()
@@ -317,7 +324,7 @@ fn taken(key: &str, written: &'static str, default: &'static str, left: &[&str])
 
 #[test]
 fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
-    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
+    let scene = with_keyboard(r#"daw.input.keyboard({ octave_up = { "pageup" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
         [&taken("pageup", "octave_up", "page_up", &[])]
@@ -328,7 +335,7 @@ fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
 
 #[test]
 fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
-    let scene = with_keyboard(r#"synth.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
+    let scene = with_keyboard(r#"daw.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
         [&taken("ctrl-d", "scope", "quit_now", &["ctrl-c"])]
@@ -339,7 +346,7 @@ fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
 #[test]
 fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
     let Err(error) = with_keyboard(
-        r#"synth.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
+        r#"daw.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
     ) else {
         panic!("loaded");
     };
@@ -353,8 +360,69 @@ fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
 
 #[test]
 fn the_defaults_bind_no_key_twice() {
-    let scene = with_keyboard("synth.input.keyboard()").unwrap();
+    let scene = with_keyboard("daw.input.keyboard()").unwrap();
     assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
-    let scene = with_keyboard(r#"synth.input.keyboard({ octave_up = { "]" } })"#).unwrap();
+    let scene = with_keyboard(r#"daw.input.keyboard({ octave_up = { "]" } })"#).unwrap();
     assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
+}
+
+#[test]
+fn every_built_in_layout_binds_the_control_keys() {
+    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
+        let scene = with_keyboard(&format!(
+            "daw.input.keyboard({{ layout = daw.keyboard.{layout} }})"
+        ))
+        .unwrap();
+        let keymap = &scene.keymap;
+        let keys = |names: &[&str]| -> Vec<Key> {
+            names.iter().map(|name| binding(name).unwrap()).collect()
+        };
+        assert_eq!(keymap.stop, keys(&["escape"]), "{layout}");
+        assert_eq!(keymap.scope, keys(&["tab"]), "{layout}");
+        assert_eq!(keymap.scroll_up, keys(&["up"]), "{layout}");
+        assert_eq!(keymap.scroll_down, keys(&["down"]), "{layout}");
+        assert_eq!(keymap.page_up, keys(&["pageup"]), "{layout}");
+        assert_eq!(keymap.page_down, keys(&["pagedown"]), "{layout}");
+        assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
+        assert_eq!(keymap.scroll_end, keys(&["end"]), "{layout}");
+        assert_eq!(keymap.pick, keys(&["enter"]), "{layout}");
+        assert_eq!(keymap.quit, keys(&["ctrl-q"]), "{layout}");
+        assert_eq!(keymap.quit_now, keys(&["ctrl-c", "ctrl-d"]), "{layout}");
+        assert_eq!(
+            bound_twice(&scene),
+            Vec::<&DiagnosticKind>::new(),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn a_keyboard_rebinds_one_control_and_keeps_the_layouts_others() {
+    let scene = with_keyboard(r#"daw.input.keyboard({ stop = { "`" } })"#).unwrap();
+    assert_eq!(scene.keymap.stop, vec![Key::Char('`')]);
+    assert_eq!(scene.keymap.scope, vec![binding("tab").unwrap()]);
+}
+
+#[test]
+fn a_layout_missing_a_control_key_fails_to_load() {
+    let error = with_keyboard(
+        r#"daw.input.keyboard({ layout = {
+            notes = { a = 60 }, stop = { "escape" }, scroll_up = {}, scroll_down = {},
+            page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
+            quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
+        } })"#,
+    )
+    .err()
+    .expect("scope is missing");
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::Convert {
+                what: "keyboard layout",
+                ..
+            }
+        ),
+        "{:?}",
+        error.kind()
+    );
 }

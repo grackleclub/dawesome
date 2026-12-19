@@ -207,7 +207,7 @@ fn tell_on_path_says_where_and_how_to_play() {
     let (output, profile) = told(&home, Shell::Zsh, true, true);
     assert_eq!(
         output,
-        "synth installed to ~/.local/bin\nTo launch into play, run:\n  synth tui\n"
+        "dawesome installed to ~/.local/bin\nTo launch into play, run:\n  dawesome tui\n"
     );
     assert_eq!(profile, "");
 }
@@ -218,9 +218,9 @@ fn tell_adds_to_the_profile_once() {
     let (output, profile) = told(&home, Shell::Zsh, false, true);
     assert_eq!(
         output,
-        "synth installed to ~/.local/bin\n\
+        "dawesome installed to ~/.local/bin\n\
          added ~/.local/bin to $PATH in ~/.zshenv; open a new terminal to use it\n\
-         To launch into play, run:\n  ~/.local/bin/synth tui\n"
+         To launch into play, run:\n  ~/.local/bin/dawesome tui\n"
     );
     assert_eq!(profile, format!("{}\n", export(&home)));
 
@@ -235,10 +235,10 @@ fn tell_without_modify_says_how() {
     assert_eq!(
         output,
         format!(
-            "synth installed to ~/.local/bin\n\
+            "dawesome installed to ~/.local/bin\n\
              ~/.local/bin not in $PATH. To fix, run:\n  \
              printf '%s\\n' '{}' >> ~/.zshenv\n\
-             To launch into play, run:\n  ~/.local/bin/synth tui\n",
+             To launch into play, run:\n  ~/.local/bin/dawesome tui\n",
             export(&home)
         )
     );
@@ -321,7 +321,7 @@ fn restore_without_the_line_changes_nothing() {
     let mine = format!("export PATH=\"$PATH:{dir}\"\n");
     fs::write(&rc, &mine).unwrap();
     let Restore::Kept(reason) = restore(&fix, &dir) else {
-        panic!("a line naming the folder that synth did not write");
+        panic!("a line naming the folder that dawesome did not write");
     };
     assert!(
         matches!(&reason, Kept::NotWritten { file, dir: named } if file == "~/.zshenv" && *named == dir),
@@ -549,7 +549,7 @@ fn uninstall_removes_each_folder_it_is_given_and_skips_a_missing_one() {
     let env = machine(&temp, "");
     let folders: Vec<PathBuf> = ["data", "state", "music"]
         .iter()
-        .map(|name| temp.join(name).join("synth"))
+        .map(|name| temp.join(name).join("dawesome"))
         .collect();
     for folder in &folders[..2] {
         fs::create_dir_all(folder.join("custom")).unwrap();

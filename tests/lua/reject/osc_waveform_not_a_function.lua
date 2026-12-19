@@ -1,10 +1,10 @@
 -- expect: 2 ErrorKind::Spec { from: "table", to: "osc", problem: Entry { field: "waveforms", expected: "list of waveforms" } }
-local a = synth.instrument({
-	oscillator = synth.osc({ waveforms = { 3 } }),
+local a = daw.instrument({
+	oscillator = daw.osc({ waveforms = { 3 } }),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

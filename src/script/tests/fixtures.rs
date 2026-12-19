@@ -123,12 +123,12 @@ fn every_stock_scene_loads_clean_from_disk_and_from_memory() {
         if !path.starts_with("scene/") || !path.ends_with(".lua") {
             continue;
         }
-        let scene = load(&home.join(path), 48000, Some(&home), warn()).unwrap();
+        let scene = load(&home.join(path), 48000, Some(&home), &settings()).unwrap();
         assert!(scene.clean(), "{path}: {:?}", scene.diagnostics);
-        let scene = load_in(source, path, 48000, None, None, warn(), false).unwrap();
+        let scene = load_in(source, path, 48000, None, None, &settings()).unwrap();
         assert!(scene.clean(), "{path} from memory: {:?}", scene.diagnostics);
     }
-    assert!(live(None, 48000, None, warn()).unwrap().clean());
+    assert!(live(None, 48000, None, &settings()).unwrap().clean());
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn every_stock_module_loads() {
             continue;
         }
         let source = format!(
-            "require('{}') return synth.scene({{}})",
+            "require('{}') return daw.scene({{}})",
             name.replace('/', ".")
         );
         load_source(&source, path, 48000).unwrap_or_else(|e| panic!("{path}: {e:#}"));

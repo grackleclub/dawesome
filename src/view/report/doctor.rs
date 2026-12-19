@@ -1,6 +1,6 @@
 use super::*;
 
-/// The terminal synth runs in, and how it gates keyboard notes.
+/// The terminal dawesome runs in, and how it gates keyboard notes.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Environment {
     pub terminal: String,
@@ -72,7 +72,7 @@ impl Pretty for Environment {
     }
 }
 
-/// `synth doctor`: environment, MIDI ports, settings, and missing stock
+/// `dawesome doctor`: environment, MIDI ports, settings, and missing stock
 /// files
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Doctor {
@@ -92,10 +92,9 @@ pub struct MissingStock {
 
 impl MissingStock {
     pub fn new(path: &str) -> Self {
-        let name = path.strip_suffix(".lua").unwrap_or(path);
         Self {
             path: path.to_string(),
-            restore: format!("synth edit --restore {name}"),
+            restore: crate::script::SYNC.to_string(),
         }
     }
 }
@@ -131,7 +130,7 @@ pub struct Midi {
 pub struct MidiPort {
     pub name: String,
     pub pass_through: bool,
-    /// opened by `synth.input.midi.device.auto`
+    /// opened by `daw.input.midi.device.auto`
     pub auto: bool,
 }
 

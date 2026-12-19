@@ -1,5 +1,5 @@
 //! `log.jsonl`. Every session appends to it, and each start rotates a
-//! full one aside and prunes old ones; [`read`] is `synth log`.
+//! full one aside and prunes old ones; [`read`] is `dawesome log`.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -8,22 +8,19 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+#[doc(hidden)]
+pub mod capture;
 pub mod notice;
 pub mod queue;
 pub mod read;
 
 use tracing::warn;
 
-/// The event name of notices a command raises for the person running it,
-/// which reach stderr from every command and the log when one is open.
-/// The target stays the subject, so routing goes by name.
-pub const CLI: &str = "cli";
-
 /// Whether an event at `level` from `module_path` is kept when `requested`
-/// is asked for: synth's own at `requested`, and every other crate's (ureq,
+/// is asked for: dawesome's own at `requested`, and every other crate's (ureq,
 /// rustls, cpal) only at warn and above, whatever is asked.
 pub fn kept(module_path: Option<&str>, level: tracing::Level, requested: tracing::Level) -> bool {
-    let own = module_path.is_some_and(|path| path == "synth" || path.starts_with("synth::"));
+    let own = module_path.is_some_and(|path| path == "dawesome" || path.starts_with("dawesome::"));
     level <= requested && (own || level <= tracing::Level::WARN)
 }
 
@@ -55,13 +52,12 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     };
     match why {
         read::Unread::NotFound | read::Unread::NoOutput => {
-            warn!(name: CLI, target: "log", source, program, reason, "left out");
+            warn!(target: "log", source, program, reason, "left out");
         }
         read::Unread::NotStarted(error) => {
-            warn!(name: CLI, target: "log", source, program, reason, error, "left out");
+            warn!(target: "log", source, program, reason, error, "left out");
         }
         read::Unread::Failed { status, error } => warn!(
-            name: CLI,
             target: "log",
             source,
             program,
@@ -73,9 +69,14 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     }
 }
 
-/// The log file did not open, so this command records nothing.
+/// The log file did not open, so this command records nothing: drawn,
+/// since it cannot be logged.
 pub fn unlogged(error: &str) {
-    warn!(name: CLI, target: "log", error, "nothing is logged");
+    crate::view::diagnostics::emit(&[crate::diagnostic::Diagnostic::from(
+        crate::diagnostic::Cli::Unlogged {
+            error: error.to_string(),
+        },
+    )]);
 }
 
 /// The JSON layer the file gets, writing to `writer`.
@@ -113,8 +114,9 @@ fn open_at(path: &Path, keep: &Keep, now: SystemTime) -> io::Result<File> {
 }
 
 /// Renames a full `path` aside, so a process still writing it loses
-/// nothing. A rename that fails, as on Windows while another synth has the
-/// file open, or whose name is taken, waits for the next start.
+/// nothing. A rename that fails, as on Windows while another dawesome
+/// process has the file open, or whose name is taken, waits for the next
+/// start.
 fn rotate(path: &Path, size: u64, now: SystemTime) {
     let Ok(meta) = fs::metadata(path) else {
         return;

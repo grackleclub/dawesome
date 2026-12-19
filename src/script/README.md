@@ -9,16 +9,18 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`chunks.rs`](./chunks.rs) | short chunk names within Lua's 60-byte limit, mapped back to paths |
 | [`error.rs`](./error.rs) | `Error`: why a scene failed (`kind`) and where (`path`, `at`) |
 | [`fault.rs`](./fault.rs) | `LuaFault`: errors stock Lua raises with `fail(kind, data)` |
-| [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `synth` as a global, every other global strict |
+| [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `daw` as a global, every other global strict |
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
-| [`config.rs`](./config.rs) | `settings.lua`, read once at startup |
+| [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
-| [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
-| [`scenes.rs`](./scenes.rs) | scenes by name |
-| [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
+| [`folders.rs`](./folders.rs) | `daw.wave` and the like: `DAWESOME_HOME`'s files as values |
+| [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |
+| [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
+| [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
+| [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid
@@ -40,9 +42,9 @@ An instrument reaches [`audio`](../audio) as one cycle of waveform and an amplit
 
 ### waveform
 
-Rust calls the Lua waveform once per point across `TABLE_SIZE`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighbouring entries.
+Rust calls the Lua waveform once per point across `wave.table_size` in `settings.lua`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighbouring entries.
 
-`TABLE_SIZE` is large enough that every note above `sample_rate / TABLE_SIZE` advances at least one entry per sample, so no playable pitch stretches the shape, and small enough to stay in L1.
+The stock 2048 is large enough that every note above `sample_rate / 2048` advances at least one entry per sample, so no playable pitch stretches the shape, and small enough to stay in L1.
 
 ### envelope
 
@@ -54,4 +56,4 @@ The envelope is baked in four parts:
 
 [^sustain]: The waveform keeps looping while the note is held, or for a fixed duration, or until interrupted; the envelope just stops moving.
 
-Rust calls each stage's curve once per point across `CURVE_POINTS + 1`, with t from 0 to 1, and clamps each value to 0..1. The points are the same whatever the stage's length: render stretches the curve over the stage's `ms` at the device's rate and scales it from the stage's start level to its end. Neither length nor sample rate is baked in.
+Rust calls each stage's curve once per point across `slope.points + 1`, with t from 0 to 1, and clamps each value to 0..1. The points are the same whatever the stage's length: render stretches the curve over the stage's `ms` at the device's rate and scales it from the stage's start level to its end. Neither length nor sample rate is baked in.

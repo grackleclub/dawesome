@@ -1,20 +1,14 @@
 use std::ops::RangeInclusive;
 
-use crate::spec::{Diagnostic, DiagnosticKind, Instrument, Lfo, Report, Segment, Unit, Wavetable};
+use crate::spec::{
+    BakeConfig, Diagnostic, DiagnosticKind, Instrument, Lfo, Report, Segment, Unit, Wavetable,
+};
 
 use super::error::PathSegment;
 use super::{field, schema, structure, Error, ErrorKind, SpecProblem};
 
-// points per waveform cycle: enough that every note above 23.4 Hz
-// advances at least one entry per sample, small enough that 8 KB
-// stays in L1
-const TABLE_SIZE: usize = 2048;
-
-// points per envelope curve, plus one for t = 1, whatever the stage's
-// length; render reads between them
-const CURVE_POINTS: usize = 1024;
-
-// waves one table may hold: TABLE_SIZE f32 each, so 256 is 2 MB
+// waves one table may hold: `wave.table_size` f32 each, so 256 at 2048
+// points is 2 MB
 const MAX_WAVES: usize = 256;
 
 // An instrument table as Rust reads it. The struct is the schema: serde
@@ -102,8 +96,8 @@ impl mlua::FromLua for FrequencyLfoSpec {
 
 impl FrequencyLfoSpec {
     /// The baked LFO, its depth in `unit`, and how many points clamped.
-    pub(super) fn bake(&self) -> Result<(Lfo, Unit, usize), Error> {
-        let (lfo, count) = bake_lfo(&self.wave, self.rate, self.depth)?;
+    pub(super) fn bake(&self, table_size: usize) -> Result<(Lfo, Unit, usize), Error> {
+        let (lfo, count) = bake_lfo(&self.wave, self.rate, self.depth, table_size)?;
         Ok((lfo, self.unit, count))
     }
 }
@@ -248,7 +242,9 @@ pub(super) fn expect_only(
 pub(super) fn bake_instrument(
     spec: InstrumentSpec,
     sample_rate: u32,
+    bake: &BakeConfig,
 ) -> Result<(Instrument, Report), Error> {
+    let (table_size, points) = (bake.table_size, bake.curve_points);
     let env = spec.envelope;
 
     let osc = spec.oscillator;
@@ -272,11 +268,11 @@ pub(super) fn bake_instrument(
         }
     };
 
-    let mut frames = Vec::with_capacity(waves.len() * TABLE_SIZE);
+    let mut frames = Vec::with_capacity(waves.len() * table_size);
     let mut clamped = Vec::with_capacity(waves.len());
     {
         for (k, waveform) in waves.iter().enumerate() {
-            let (cycle, count) = bake_cycle(waveform, |source| match tabled {
+            let (cycle, count) = bake_cycle(waveform, table_size, |source| match tabled {
                 true => ErrorKind::Wave {
                     index: k + 1,
                     source,
@@ -289,24 +285,24 @@ pub(super) fn bake_instrument(
         }
     }
     let position_mod = position_mod
-        .map(|lfo| bake_lfo(&lfo.wave, lfo.rate, lfo.depth))
+        .map(|lfo| bake_lfo(&lfo.wave, lfo.rate, lfo.depth, table_size))
         .transpose()?;
     let slopes = slopes
         .iter()
         .enumerate()
-        .map(|(k, shape)| bake_slope(shape, k + 1))
+        .map(|(k, shape)| bake_slope(shape, k + 1, points))
         .collect::<Result<Vec<_>, _>>()?;
 
     // each curve is sampled at the same points whatever its stage's
     // length; render stretches it over the stage and scales it from the
     // stage's start level to its end
     let curve = |ms: f64, shape: &mlua::Function, field: &'static str| -> Result<_, Error> {
-        let ts = (0..=CURVE_POINTS).map(|i| i as f64 / CURVE_POINTS as f64);
+        let ts = (0..=points).map(|i| i as f64 / points as f64);
         let (curve, clamped) = sample(ts, 0.0..=1.0, |t| {
             let along = match shape.call::<mlua::Value>(t)? {
                 mlua::Value::Number(n) => n,
                 mlua::Value::Integer(n) => n as f64,
-                // `synth.slope.exponential` handed over without its (),
+                // `daw.slope.exponential` handed over without its (),
                 // which then returns a curve rather than a point on one
                 mlua::Value::Function(_) => return Err(ErrorKind::CurveUncalled { field }.into()),
                 other => {
@@ -340,7 +336,7 @@ pub(super) fn bake_instrument(
 
     let wave = Wavetable {
         frames,
-        points: TABLE_SIZE,
+        points: table_size,
         slopes: slopes.iter().map(|(curve, _)| curve.clone()).collect(),
         position: position as f32,
         position_mod: position_mod.as_ref().map(|(lfo, _)| lfo.clone()),
@@ -352,6 +348,7 @@ pub(super) fn bake_instrument(
         env.sustain_level as f32,
         release,
         spec.voice_count,
+        bake.steal_glide,
     )?;
     let curves = [
         (field::ATTACK_CURVE, attack_clamped),
@@ -389,13 +386,14 @@ pub(super) fn bake_instrument(
     Ok((instrument, report))
 }
 
-// One waveform cycle, TABLE_SIZE points from phase 0; phase 1 is phase 0
+// One waveform cycle, `size` points from phase 0; phase 1 is phase 0
 // again, so it stops one point short. `error` names which waveform failed.
 fn bake_cycle(
     waveform: &mlua::Function,
+    size: usize,
     error: impl Fn(mlua::Error) -> Error,
 ) -> Result<(Vec<f32>, usize), Error> {
-    let phases = (0..TABLE_SIZE).map(|i| i as f64 / TABLE_SIZE as f64);
+    let phases = (0..size).map(|i| i as f64 / size as f64);
     sample(phases, -1.0..=1.0, |phase| {
         waveform
             .call(phase)
@@ -405,8 +403,13 @@ fn bake_cycle(
 
 // The same cycle bake an oscillator gets, rotated to start from rest.
 // Also returns how many points clamped.
-fn bake_lfo(wave: &mlua::Function, rate: f64, depth: f64) -> Result<(Lfo, usize), Error> {
-    let (mut cycle, count) = bake_cycle(wave, |source| ErrorKind::LfoWave { source }.into())?;
+fn bake_lfo(
+    wave: &mlua::Function,
+    rate: f64,
+    depth: f64,
+    size: usize,
+) -> Result<(Lfo, usize), Error> {
+    let (mut cycle, count) = bake_cycle(wave, size, |source| ErrorKind::LfoWave { source }.into())?;
     if let Some(start) = rising_zero(&cycle) {
         cycle.rotate_left(start);
     }
@@ -425,8 +428,12 @@ pub(super) fn lfo_clamped(count: usize) -> Option<Diagnostic> {
 
 // A transition's slope, sampled like an envelope curve: the same points
 // whatever the table, read between them at playback.
-fn bake_slope(shape: &mlua::Function, index: usize) -> Result<(Vec<f32>, usize), Error> {
-    let ts = (0..=CURVE_POINTS).map(|i| i as f64 / CURVE_POINTS as f64);
+fn bake_slope(
+    shape: &mlua::Function,
+    index: usize,
+    points: usize,
+) -> Result<(Vec<f32>, usize), Error> {
+    let ts = (0..=points).map(|i| i as f64 / points as f64);
     sample(ts, 0.0..=1.0, |t| {
         let along = match shape.call::<mlua::Value>(t)? {
             mlua::Value::Number(n) => n,

@@ -6,6 +6,6 @@ assert(lead.voice_count == 5, "instrument/lead.lua from the home folder")
 assert(voice.from == "song", "the song's own voice.lua comes first")
 assert(rawequal(lead, require("instrument.lead")), "run once")
 
-return synth.scene({
-	play = { synth.sequence({ steps = { lead:note(60) } }) },
+return daw.scene({
+	play = { daw.sequence({ steps = { lead:note(60) } }) },
 })

@@ -4,45 +4,46 @@ use std::time::Duration;
 
 use super::args::{Args, Commands};
 use super::events;
-use synth::script;
-use synth::spec::Severity;
+use dawesome::script;
+use dawesome::spec::Severity;
 
-// The log records every source at one level; what reaches stderr is
-// shown, info and above, or debug with -v. `log` reads the file, so it
-// never opens it for writing; the TUI draws over stderr, so it shows the
-// same on its log pane, through the queue returned, and on stderr only CLI
-// notices, none of which is raised while it draws.
-pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
+// The log records every source at one level. stderr shows log events only
+// with -v, drawn as `dawesome log` draws them; diagnostics reach it drawn by
+// the sink instead. `log` reads the file, so it never opens it for
+// writing; the TUI draws over stderr, so it shows them on its log pane,
+// through the queue returned.
+pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
-    use tracing_subscriber::{EnvFilter, Layer};
+    use tracing_subscriber::Layer;
 
     let command = &args.command;
-    fn cli<S>() -> impl Layer<S>
+    let verbose = args.verbose;
+    let tui = matches!(command, Commands::Tui { .. });
+    let shown = shown(verbose, command);
+    fn stderr<S>(verbose: bool, shown: &str) -> impl Layer<S>
     where
         S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
     {
         tracing_subscriber::fmt::layer()
+            .event_format(dawesome::view::log::stderr::Notices)
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
-            .without_time()
-            .with_target(false)
-            .with_filter(filter_fn(|meta| {
-                meta.name() == synth::log::CLI && *meta.level() <= tracing::Level::INFO
-            }))
+            .with_filter(leveled(shown).and(filter_fn(move |meta| on_stderr(meta, verbose))))
     }
+    let on_screen = verbose && !tui;
     if matches!(command, Commands::Log(_)) {
-        tracing_subscriber::registry().with(cli()).init();
+        let stderr = on_screen.then(|| stderr(verbose, &shown));
+        tracing_subscriber::registry().with(stderr).init();
         return None;
     }
-    let tui = matches!(command, Commands::Tui { .. });
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let env = std::env::var(synth::env::RUST_LOG)
+    let env = std::env::var(dawesome::env::RUST_LOG)
         .ok()
-        .filter(|env| EnvFilter::try_new(env).is_ok());
+        .filter(|env| tracing_subscriber::EnvFilter::try_new(env).is_ok());
     let recorded = match (args.log_level, env) {
         (Some(level), _) => level.name().to_string(),
         (None, Some(env)) => env,
@@ -53,38 +54,37 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
             .name()
             .to_string(),
     };
-    let shown = shown(args.verbose, command);
-    let unnamed = || filter_fn(|meta| meta.name() != synth::log::CLI);
     let (file, unlogged) = match log_file(config) {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
+    let file = file.map(|file| dawesome::log::layer(file).with_filter(leveled(&recorded)));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
-            let (layer, queue) = synth::log::queue::queue(capacity);
-            let filter = leveled(&shown).and(unnamed());
-            (Some(layer.with_filter(filter)), Some(queue))
+            let (layer, queue) = dawesome::log::queue::queue(capacity);
+            (Some(layer.with_filter(leveled(&shown))), Some(queue))
         }
         None => (None, None),
     };
-    let stderr = (!tui).then(|| {
-        tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
-            .with_ansi(std::io::stderr().is_terminal())
-            .with_filter(leveled(&shown).and(unnamed()))
-    });
+    let stderr = on_screen.then(|| stderr(verbose, &shown));
     tracing_subscriber::registry()
         .with(file)
         .with(stderr)
         .with(pane)
-        .with(cli())
         .init();
     if let Some(e) = unlogged {
-        synth::log::unlogged(&format!("{e:#}"));
+        dawesome::log::unlogged(&format!("{e:#}"));
     }
     queue
+}
+
+/// Whether stderr shows an event: only with -v, and never one the sink
+/// draws.
+fn on_stderr(meta: &tracing::Metadata, verbose: bool) -> bool {
+    verbose
+        && meta.target() != dawesome::diagnostic::events::TARGET
+        && meta.name() != dawesome::diagnostic::DRAWN
 }
 
 /// What stderr and the TUI's pane show, as `RUST_LOG` directives.
@@ -94,8 +94,7 @@ fn shown(verbose: bool, command: &Commands) -> String {
         true => Severity::Debug.name().to_string(),
         false => format!("{},{}=off", Severity::Info.name(), events::TARGET),
     };
-    // `check` and the TUI show a scene's logging as its diagnostics; CLI
-    // notices have a separate layer
+    // `check` and the TUI show a scene's logging as its diagnostics
     if matches!(command, Commands::Check { .. } | Commands::Tui { .. }) {
         shown.push_str(",script=off");
     }
@@ -110,7 +109,7 @@ where
 {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
 
-    let named = synth::log::named(directives);
+    let named = dawesome::log::named(directives);
     let filter = tracing_subscriber::EnvFilter::new(directives);
     let requested = filter
         .max_level_hint()
@@ -120,14 +119,14 @@ where
         named
             .iter()
             .any(|target| meta.target().starts_with(target.as_str()))
-            || synth::log::kept(meta.module_path(), *meta.level(), requested)
+            || dawesome::log::kept(meta.module_path(), *meta.level(), requested)
     }))
 }
 
-/// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
-/// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
+/// `$XDG_STATE_HOME/dawesome/log.jsonl`, else `~/.local/state/dawesome/log.jsonl`,
+/// or `%APPDATA%\dawesome\log.jsonl` on Windows, rotated and pruned as
 /// `config` keeps it, and opened to append.
-fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
+fn log_file(config: Option<dawesome::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
     let path = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
     if let Some(dir) = path.parent() {
@@ -135,18 +134,18 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     }
     // a settings.lua that does not load leaves the log as it is
     let keep = match config {
-        Some(config) => synth::log::Keep {
+        Some(config) => dawesome::log::Keep {
             size: config.size_kb * 1024,
             age: Duration::from_secs(config.age_hours * 3600),
             strict: config.strict,
         },
-        None => synth::log::Keep {
+        None => dawesome::log::Keep {
             size: u64::MAX,
             age: Duration::MAX,
             strict: false,
         },
     };
-    synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
+    dawesome::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
 #[cfg(test)]

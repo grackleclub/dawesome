@@ -1,11 +1,11 @@
-# Installs the latest stable synth for this machine, from PowerShell:
+# Installs the latest stable dawesome for this machine, from PowerShell:
 #
-#   irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | iex
 #
 # Downloads the release archive, checks it against the sha256 digest GitHub
-# recorded on upload, and runs `synth install`, which copies the binary to
+# recorded on upload, and runs `dawesome install`, which copies the binary to
 # $env:XDG_BIN_HOME or %USERPROFILE%\.local\bin. Arguments are passed to
-# `synth install`. Needs Windows PowerShell 5.1 or PowerShell 7, and the
+# `dawesome install`. Needs Windows PowerShell 5.1 or PowerShell 7, and the
 # tar.exe that Windows 10 1803 and later ship.
 
 # iex runs this in the caller's session. The script block keeps variables
@@ -15,11 +15,11 @@
     # Windows PowerShell redraws its progress bar per chunk, slowing downloads
     $ProgressPreference = 'SilentlyContinue'
 
-    $repo = 'turkosaurus/synth'
+    $repo = 'grackleclub/dawesome'
     $api = "https://api.github.com/repos/$repo/releases/latest"
     $downloads = "https://github.com/$repo/releases/download"
-    $bin = 'synth.exe'
-    $assetPrefix = 'synth-'
+    $bin = 'dawesome.exe'
+    $assetPrefix = 'dawesome-'
     $assetSuffix = '.tar.gz'
     $digestPrefix = 'sha256:'
     # the release target built for each PROCESSOR_ARCHITECTURE
@@ -70,7 +70,7 @@
     # The session's protocols are restored on the way out.
     $protocols = [Net.ServicePointManager]::SecurityProtocol
     $tls12 = [Net.SecurityProtocolType]::Tls12
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) "synth-install-$([guid]::NewGuid())"
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "dawesome-install-$([guid]::NewGuid())"
     try {
         if ($protocols -ne 0 -and -not ($protocols -band $tls12)) {
             [Net.ServicePointManager]::SecurityProtocol = $protocols -bor $tls12
@@ -123,7 +123,7 @@
         }
         & (Join-Path $tmp $bin) install @args
         if ($LASTEXITCODE -ne 0) {
-            Fail "synth install exited with $LASTEXITCODE"
+            Fail "dawesome install exited with $LASTEXITCODE"
         }
     } finally {
         [Net.ServicePointManager]::SecurityProtocol = $protocols

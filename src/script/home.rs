@@ -1,5 +1,5 @@
-//! The home folder, `SYNTH_HOME`: settings.lua and every module a scene
-//! requires. Stock files are written once, when synth creates the
+//! The home folder, `DAWESOME_HOME`: settings.lua and every module a scene
+//! requires. Stock files are written once, when dawesome creates the
 //! folder; nothing is written into it later unasked, so a file the user
 //! deletes stays deleted. Without a home folder, the stock files are read
 //! from the binary.
@@ -13,9 +13,10 @@ use super::{Error, MODULES};
 pub mod events;
 
 /// The folder per kind of module, created in every home folder.
-pub const KINDS: [&str; 9] = [
+pub const KINDS: [&str; 10] = [
     "scene",
     "instrument",
+    "envelope",
     "keyboard",
     "wave",
     "slope",
@@ -25,10 +26,11 @@ pub const KINDS: [&str; 9] = [
     "device",
 ];
 
-/// The folders whose files are values, as `synth.wave.sine` is
+/// The folders whose files are values, as `daw.wave.sine` is
 /// `wave/sine.lua`. Scenes are played, never indexed.
-pub const FOLDERS: [&str; 8] = [
+pub const FOLDERS: [&str; 9] = [
     "instrument",
+    "envelope",
     "keyboard",
     "wave",
     "slope",
@@ -62,7 +64,7 @@ pub static STOCK: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
                         else {
                             continue;
                         };
-                        // written by `synth edit`, merged with the user's own
+                        // written by `dawesome edit`, merged with the user's own
                         if path != ".luarc.json" {
                             out.push((path, source));
                         }
@@ -90,13 +92,8 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 /// an existing one gets nothing but a current `.meta.lua`. Returns the
 /// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    let new = match fs::read_dir(home) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
-        Err(error) => return Err(Error::io("read", home, error)),
-    };
     let mut wrote = Vec::new();
-    if new {
+    if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
@@ -111,7 +108,16 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
     Ok(wrote)
 }
 
-/// The files in `folder` a scene reaches through `synth.wave` and the like,
+/// Whether `home` is missing or empty, so [`ready`] fills it.
+pub fn fresh(home: &Path) -> Result<bool, Error> {
+    match fs::read_dir(home) {
+        Ok(mut entries) => Ok(entries.next().is_none()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(Error::io("read", home, error)),
+    }
+}
+
+/// The files in `folder` a scene reaches through `daw.wave` and the like,
 /// sorted: each `name.lua`, and each `name/` holding an `init.lua`, in
 /// `home`, or among the stock files without one.
 pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
@@ -149,9 +155,9 @@ pub fn names(home: Option<&Path>, folder: &str) -> Vec<String> {
 /// The folder index: a class per folder and a field per file, typed by
 /// the file itself through its `require`.
 fn index(home: &Path) -> String {
-    let mut out = String::from("\n-- the files of SYNTH_HOME, by folder\n");
+    let mut out = String::from("\n-- the files of DAWESOME_HOME, by folder\n");
     for folder in FOLDERS {
-        let class = format!("synth.{folder}");
+        let class = format!("daw.{folder}");
         // a builder keeps its own class, which inherits its folder's files
         let builder = MODULES.iter().any(|(module, _)| *module == class);
         let table = match builder {
@@ -160,7 +166,7 @@ fn index(home: &Path) -> String {
         };
         match builder {
             true => out.push_str(&format!(
-                "\n---@class synth.folder.{folder}\nlocal {table} = {{}}\n"
+                "\n---@class daw.folder.{folder}\nlocal {table} = {{}}\n"
             )),
             false => out.push_str(&format!("\n---@class {class}\n{class} = {{}}\n")),
         }
@@ -175,7 +181,7 @@ fn index(home: &Path) -> String {
         }
         if builder {
             out.push_str(&format!(
-                "---@class {class}: synth.folder.{folder}\nlocal _{table}\n"
+                "---@class {class}: daw.folder.{folder}\nlocal _{table}\n"
             ));
         }
     }
@@ -241,7 +247,7 @@ impl Watch {
         // taken now, so a file added before the thread runs is a change
         let mut debounce = Debounce::new(listing(&home));
         let thread = std::thread::Builder::new()
-            .name("synth-index".to_string())
+            .name("dawesome-index".to_string())
             .spawn(move || {
                 // short naps, so a drop is not kept waiting a whole poll
                 let nap = every.min(std::time::Duration::from_millis(50));
@@ -276,40 +282,60 @@ impl Drop for Watch {
     }
 }
 
-/// The paths `name` names: with `.lua` added, then as given, as
-/// `wave/triangle` is `wave/triangle.lua`.
-fn candidates(name: &str) -> Vec<String> {
+/// The path `name` names: as given with an extension or as a dotfile,
+/// else with `.lua` added, as `wave/triangle` is `wave/triangle.lua`.
+fn candidate(name: &str) -> String {
     let name = name.replace('\\', "/");
-    match name.ends_with(".lua") {
-        true => vec![name],
-        false => vec![format!("{name}.lua"), name],
+    let file = Path::new(&name);
+    let dotfile = file
+        .file_name()
+        .is_some_and(|file| file.to_string_lossy().starts_with('.'));
+    match file.extension().is_some() || dotfile {
+        true => name,
+        false => format!("{name}.lua"),
     }
 }
 
 /// The stock path `name` names.
 pub fn stock_path(name: &str) -> Option<&'static str> {
-    let candidates = candidates(name);
+    let candidate = candidate(name);
     STOCK
         .iter()
         .map(|(path, _)| *path)
-        .find(|path| candidates.iter().any(|name| name == path))
+        .find(|path| *path == candidate)
 }
 
 /// The file `name` names in `home`, as `instrument/morph` is
 /// `instrument/morph.lua`.
 pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
-    let looked: Vec<PathBuf> = candidates(&name.to_string_lossy())
-        .iter()
-        .map(|candidate| home.join(candidate))
-        .collect();
-    if let Some(found) = looked.iter().find(|path| path.is_file()) {
-        return Ok(found.clone());
+    let path = home.join(candidate(&name.to_string_lossy()));
+    if path.is_file() {
+        return Ok(path);
     }
+    let looked = vec![path];
+    let have = looked
+        .first()
+        .and_then(|path| path.parent())
+        .filter(|folder| folder.is_dir())
+        .map(super::scenes::names)
+        .transpose()?;
     Err(super::ErrorKind::NoHomeFile {
         name: name.display().to_string(),
         looked,
+        have,
+        error: None,
     }
     .into())
+}
+
+/// Whether the stock file `path` is in `home` and differs from stock.
+pub fn differs(home: &Path, path: &str) -> Result<bool, Error> {
+    let file = home.join(path);
+    match fs::read(&file) {
+        Ok(bytes) => Ok(bytes != stock(path).unwrap_or_default().as_bytes()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(Error::io("read", &file, error)),
+    }
 }
 
 /// The stock files `home` lacks: deleted, or new since the folder was
@@ -382,7 +408,10 @@ fn create(path: &Path, source: &str) -> Result<bool, Error> {
 
 /// The line that dates `.meta.lua` to the build that wrote it.
 fn stamp() -> String {
-    format!("-- synth {}: rewritten by synth", crate::release::VERSION)
+    format!(
+        "-- dawesome {}: rewritten by dawesome",
+        crate::release::VERSION
+    )
 }
 
 /// Rewrites `.meta.lua` when its content would change: another build
@@ -417,18 +446,18 @@ pub(super) fn meta() -> Result<String, Error> {
             inlined(source)
         ));
     }
-    out.push_str(&format!("\n---@type synth\nsynth = {}\n\n", local("synth")));
+    out.push_str(&format!("\n---@type daw\ndaw = {}\n\n", local("daw")));
     out.push_str(&super::config::meta()?);
     Ok(out)
 }
 
-/// The local a module is held in: `synth.input.midi` is
-/// `module_synth_input_midi`, apart from the global `synth`.
+/// The local a module is held in: `daw.input.midi` is
+/// `module_daw_input_midi`, apart from the global `daw`.
 fn local(name: &str) -> String {
     format!("module_{}", name.replace('.', "_"))
 }
 
-/// Every `synth` module a source requires, in order.
+/// Every `daw` module a source requires, in order.
 fn required(source: &str) -> Vec<&str> {
     let mut names = Vec::new();
     let mut rest = source;
@@ -436,7 +465,7 @@ fn required(source: &str) -> Vec<&str> {
         rest = &rest[at + "require(\"".len()..];
         let Some(end) = rest.find("\")") else { break };
         let name = &rest[..end];
-        if name == "synth" || name.starts_with("synth.") {
+        if name == "daw" || name.starts_with("daw.") {
             names.push(name);
         }
         rest = &rest[end..];

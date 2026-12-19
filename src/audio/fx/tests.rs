@@ -13,6 +13,7 @@ fn lowpass(cutoff: f32, damping: f32) -> Filter {
         damping,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     }
 }
 
@@ -23,6 +24,7 @@ fn at(kind: Kind) -> Filter {
         damping: SQRT_2,
         root: 1.0,
         cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
     }
 }
 
@@ -223,8 +225,8 @@ fn an_lfo_repeats_every_period() {
 fn an_lfo_plays_a_lua_waveform_baked_like_an_oscillators() {
     let scene = crate::script::load_source(
         r#"
-        local a = synth.instrument({ oscillator = synth.osc({ waveforms = { synth.wave.triangle } }) })
-        return synth.scene({ play = { synth.sequence({ steps = { a:note(60) } }) } })
+        local a = daw.instrument({ oscillator = daw.osc({ waveforms = { daw.wave.triangle } }) })
+        return daw.scene({ play = { daw.sequence({ steps = { a:note(60) } }) } })
         "#,
         "scene.lua",
         48000,

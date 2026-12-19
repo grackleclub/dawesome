@@ -1,12 +1,12 @@
-local a = synth.instrument({
-	oscillator = synth.osc({
-		waveforms = { synth.wave.saw },
-		position_mod = synth.lfo({}),
+local a = daw.instrument({
+	oscillator = daw.osc({
+		waveforms = { daw.wave.saw },
+		position_mod = daw.lfo({}),
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

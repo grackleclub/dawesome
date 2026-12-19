@@ -1,9 +1,9 @@
-local a = synth.instrument({})
-local b = synth.instrument({})
-return synth.scene({
+local a = daw.instrument({})
+local b = daw.instrument({})
+return daw.scene({
 	bpm = 60,
 	play = {
-		synth.sequence({ steps = { a:note(60), a:note(62) } }),
-		synth.sequence({ division = 2, steps = { b:note(48) } }),
+		daw.sequence({ steps = { a:note(60), a:note(62) } }),
+		daw.sequence({ division = 2, steps = { b:note(48) } }),
 	},
 })

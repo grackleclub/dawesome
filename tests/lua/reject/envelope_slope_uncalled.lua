@@ -1,11 +1,11 @@
 -- expect: 3 ErrorKind::CurveUncalled { field: "attack_curve" }
 -- the mistake is the missing (): the constructor is sampled as if it were the curve
-local a = synth.instrument({
-	envelope = synth.envelope({ attack = 10, attack_curve = synth.slope.exponential }),
+local a = daw.instrument({
+	envelope = daw.envelope({ attack = 10, attack_curve = daw.slope.exponential }),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

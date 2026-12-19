@@ -2,10 +2,10 @@
 -- and validating build output aurally.
 
 -- define the synthesizer; each call builds a new instrument, so keep it in a local
-local tri = synth.instrument({
+local tri = daw.instrument({
 	name = "tri", -- shown in reports
-	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
-	envelope = synth.envelope({
+	oscillator = daw.osc({ waveforms = { daw.wave.triangle } }),
+	envelope = daw.envelope({
 		attack = 100, -- ms
 		decay = 150,
 		sustain = 0.7,
@@ -22,21 +22,21 @@ end
 -- one step is one grid slot; duration is slots to sound, so >1 holds over
 -- "chop" is an arbitrary variable name with musical significance,
 -- allowing phrases to be composed by placing them in a chain.
-local chop = synth.sequence.list(function(add)
+local chop = daw.sequence.list(function(add)
 	for _ = 1, 2 do
-		add(short(60), synth.rest)
-		add(short(60), synth.rest)
+		add(short(60), daw.rest)
+		add(short(60), daw.rest)
 	end
 end)
 
 -- You know the one. A finishing cliché.
-local lick = synth.pattern.lick(tri)
+local lick = daw.pattern.lick(tri)
 
-local lead = synth.sequence({
+local lead = daw.sequence({
 	division = 4, -- subdivisions per beat; 4 = 16th notes, 8 = 32nd notes, etc.
 
 	-- patterns in play order
-	chain = synth.sequence.list(function(add)
+	chain = daw.sequence.list(function(add)
 		for _ = 1, 1 do
 			add(chop)
 		end
@@ -45,9 +45,9 @@ local lead = synth.sequence({
 })
 
 -- played by hand: the keys send their notes to whatever they connect to
-local keys = synth.input.keyboard({
+local keys = daw.input.keyboard({
 	-- keyboard/: qwerty, qwertz, azerty, dvorak, colemak, or your own
-	layout = synth.keyboard.qwerty,
+	layout = daw.keyboard.qwerty,
 	octave_up = { "]" }, -- shift up one octave (unset: layout's)
 	octave_down = { "[" }, -- shift down one octave (unset: layout's)
 	octave = 0, -- starting octave offset (0: layout default)
@@ -63,9 +63,9 @@ local keys = synth.input.keyboard({
 keys:connect(tri) -- connect again to layer another instrument
 
 -- the whole scene: one tempo, the sequences it plays, and how it is played
-return synth.scene({
+return daw.scene({
 	bpm = 140,
 	play = { lead },
-	filter = synth.filter.lowpass({ cutoff = 2000, resonance = 0.3 }), -- on the summed output
+	filter = daw.filter.lowpass({ cutoff = 2000, resonance = 0.3 }), -- on the summed output
 	input = { keys },
 })

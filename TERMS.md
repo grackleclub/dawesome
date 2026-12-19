@@ -12,8 +12,8 @@
 | envelope (follower) | `AR` | attack and release rates, no sections (defines reactivity for a compressor) |
 | slope | `lua:func` | points along a sloped curve between two points |
 | waveform | `lua:func` | phase (`0.0` to `1.0`) to amplitude (`-1.0` to `1.0`) |
-| oscillator | `synth.osc` | an instrument's tone: one waveform is a fixed cycle, and several are cycles blended by position |
-| wavetable | `[][]f32` | waveforms baked one cycle each, `TABLE_SIZE` points apiece, and blended by position |
+| oscillator | `daw.osc` | an instrument's tone: one waveform is a fixed cycle, and several are cycles blended by position |
+| wavetable | `[][]f32` | waveforms baked one cycle each, `wave.table_size` points apiece, and blended by position |
 | position | `0.0` - `1.0` | where a wavetable sounds, from its first wave to its last |
 | phase | `0.0` - `1.0` | position in oscillation cycle |
 | phase increment | `0.0` - `1.0` | phase advanced per frame: frequency / sample rate |
@@ -65,18 +65,19 @@
 
 | term | type | definition |
 | ---  | ---  | ---        |
-| scene | `synth.scene` | what one lua file returns, and its baked result: tempo, the sequences it plays, instruments, timeline, keymap |
+| scene | `daw.scene` | what one lua file returns, and its baked result: tempo, the sequences it plays, instruments, timeline, keymap |
+| preset | `daw.<folder>.<name>` | reusable file a scene loads by name, from `instrument/`, `wave/`, `envelope/`, etc. |
 | session | | one live run of a scene on the output device, from open until drop: device, stream, rings, input |
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.midi`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
-| instrument | `synth.instrument` | lua-defined sound: waveform and envelope, baked once |
+| instrument | `daw.instrument` | lua-defined sound: waveform and envelope, baked once |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
 | chord | `instrument:notes` | notes of one instrument started together |
-| step | | one grid slot of a sequence: a note, a chord, `synth.rest`, or a list of these played together |
+| step | | one grid slot of a sequence: a note, a chord, `daw.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
-| rest | `synth.rest` | a step that starts no note |
-| input | `synth.input.*` | input `:connect`ed to instruments |
-| device | `synth.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: every non-passthrough port) |
+| rest | `daw.rest` | a step that starts no note |
+| input | `daw.input.*` | input `:connect`ed to instruments |
+| device | `daw.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: every non-passthrough port) |
 | channel | `1` - `16` | the MIDI channel an input reads from (omitted: all) |
 | connect | `keys:connect(lead)` | connection through which an audio signal travels |
 | voice | | one slot that can sound one note at a time |

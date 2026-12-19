@@ -1,8 +1,9 @@
-//! `synth.log` and `print`: what a scene reports while it builds. Every
+//! `daw.log` and `print`: what a scene reports while it builds. Every
 //! call is a log event and a diagnostic.
 
 use mlua::{Lua, MultiValue, Table, Value};
 
+use crate::diagnostic::DRAWN;
 use crate::spec::{Diagnostic, DiagnosticKind, Severity};
 
 const TARGET: &str = "script";
@@ -25,13 +26,13 @@ const SEVERITIES: [Severity; 4] = [
     Severity::Error,
 ];
 
-/// Where the level constants sit on `synth.log`.
+/// Where the level constants sit on `daw.log`.
 const LEVEL: &str = "level";
 
 /// What a constant's metatable names it by.
 const CONSTANT: &str = "constant";
 
-/// The `synth.log` table: one function per severity, and `level`, a
+/// The `daw.log` table: one function per severity, and `level`, a
 /// constant per severity for `settings.lua`.
 pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     let table = lua.create_table()?;
@@ -54,12 +55,12 @@ pub(super) fn table(lua: &Lua) -> mlua::Result<Table> {
     Ok(table)
 }
 
-/// How `settings.lua` names `severity`: `synth.log.level.debug`.
+/// How `settings.lua` names `severity`: `daw.log.level.debug`.
 pub(super) fn constant(severity: Severity) -> String {
-    format!("synth.log.level.{}", severity.name())
+    format!("daw.log.level.{}", severity.name())
 }
 
-/// The severity whose `synth.log.level` constant is `value`, the very
+/// The severity whose `daw.log.level` constant is `value`, the very
 /// table; `None` for any other value.
 pub(super) fn level(lua: &Lua, value: &Value) -> mlua::Result<Option<Severity>> {
     let loaded: Table = lua
@@ -75,7 +76,7 @@ pub(super) fn level(lua: &Lua, value: &Value) -> mlua::Result<Option<Severity>> 
     Ok(None)
 }
 
-/// `print`: `synth.log.info` of its arguments joined by tabs, as Lua's own
+/// `print`: `daw.log.info` of its arguments joined by tabs, as Lua's own
 /// are. Never stdout, which the TUI draws over.
 pub(super) fn print(lua: &Lua, args: MultiValue) -> mlua::Result<()> {
     let parts = args
@@ -91,7 +92,7 @@ fn json(lua: &Lua, fields: Table) -> mlua::Result<serde_json::Value> {
     value(lua, &Value::Table(fields), &mut Vec::new())
 }
 
-/// `value` as JSON: a synth value by its constructor, a function by where
+/// `value` as JSON: a daw value by its constructor, a function by where
 /// it was defined, anything else JSON cannot hold by its type.
 fn value(lua: &Lua, value: &Value, open: &mut Vec<Table>) -> mlua::Result<serde_json::Value> {
     use serde_json::Value as Json;
@@ -163,8 +164,8 @@ fn object(mut pairs: Vec<(String, serde_json::Value)>) -> serde_json::Value {
     serde_json::Value::Object(pairs.into_iter().collect())
 }
 
-/// How a synth value was made, as errors name its constructor:
-/// `synth.instrument({…})`. `None` for a table no constructor stamped.
+/// How a daw value was made, as errors name its constructor:
+/// `daw.instrument({…})`. `None` for a table no constructor stamped.
 fn made(table: &Table) -> mlua::Result<Option<String>> {
     let Some(meta) = table.metatable() else {
         return Ok(None);
@@ -176,10 +177,10 @@ fn made(table: &Table) -> mlua::Result<Option<String>> {
         return Ok(None);
     };
     Ok(Some(match kind.as_str() {
-        "rest" => "synth.rest".to_string(),
+        "rest" => "daw.rest".to_string(),
         "note" => "instrument:note(…)".to_string(),
         "filter" => match table.raw_get::<Option<String>>(super::field::KIND)? {
-            Some(filter) => format!("synth.filter.{filter}({{…}})"),
+            Some(filter) => format!("daw.filter.{filter}({{…}})"),
             None => super::error::constructor(&kind),
         },
         _ => super::error::constructor(&kind),
@@ -233,8 +234,8 @@ fn emit(severity: Severity, message: &str, at: Option<&str>, fields: Option<&ser
     match severity {
         Severity::Debug => tracing::debug!(target: TARGET, at, fields, "{message}"),
         Severity::Info => tracing::info!(target: TARGET, at, fields, "{message}"),
-        Severity::Warn => tracing::warn!(target: TARGET, at, fields, "{message}"),
-        Severity::Error => tracing::error!(target: TARGET, at, fields, "{message}"),
+        Severity::Warn => tracing::warn!(name: DRAWN, target: TARGET, at, fields, "{message}"),
+        Severity::Error => tracing::error!(name: DRAWN, target: TARGET, at, fields, "{message}"),
     }
 }
 

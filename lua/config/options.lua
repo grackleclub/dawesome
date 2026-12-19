@@ -1,10 +1,9 @@
--- Every settings.lua option, in the order `synth edit settings` writes them.
+-- Every settings.lua option, in the order `dawesome edit settings` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
--- its path: `tui.source` is synth.ConfigTuiSource. A setting with
--- `code = true` holds its default as Lua source, for a function.
+-- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.37.0", "string", "the release that last changed this file" },
+	{ "version", "0.39.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -12,21 +11,13 @@ return {
 			{ "fixed", false, "boolean", "true: never change size, even when failing; false: auto size-up" },
 			{ "max", 1024, "integer", "frames, the largest size fallback may step to" },
 			{
-				"fallback",
-				"function(n) return 2 * n end",
-				"fun(n: integer): integer",
-				"the size to try after two failures at n",
-				code = true,
+				"fallback_factor",
+				2,
+				"integer",
+				"after two failures at n frames, try n * fallback_factor",
 			},
 		},
 		comment = "audio callback size",
-	},
-	{ "queue", 256, "integer", "events queued from input.* for the audio thread" },
-	{
-		"instruments_warn",
-		1024,
-		"integer",
-		"warn when a scene builds more instruments than this (e.g. built inside a loop)",
 	},
 	{
 		"editor",
@@ -38,11 +29,39 @@ return {
 		"index_poll",
 		1000,
 		"number",
-		"ms between looks for added, renamed, or deleted files in SYNTH_HOME while edit or tui runs",
+		"ms between looks for added, renamed, or deleted files in DAWESOME_HOME while edit or tui runs",
 	},
 	{
 		"input",
 		{
+			{
+				"queue",
+				256,
+				"integer",
+				"events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port",
+			},
+			{
+				"keyboard",
+				{
+					{ "velocity_default", 127, "integer", "1 to 127, for every note; a key has no depth to time" },
+					{ "gate_default", 200, "number", "ms; note length when the terminal cannot report key release" },
+					{
+						"autorepeat_threshold_default",
+						60,
+						"number",
+						"ms; without key release, a press this soon after the key's last is OS autorepeat (0: off)",
+					},
+					{
+						"doubletap_threshold_default",
+						400,
+						"number",
+						"ms; a second press this soon is a double tap, 0 to 1000 (0: off)",
+					},
+					{ "octave_default", -1, "integer", "the octave shift to start at; 0 plays the layout as written" },
+					{ "octave_low_default", 2, "integer", "octaves octave_down may move from the start" },
+					{ "octave_high_default", 3, "integer", "octaves octave_up may move from the start" },
+				},
+			},
 			{
 				"audio",
 				{
@@ -151,7 +170,7 @@ return {
 			{
 				"source",
 				{
-					{ "stream", synth.output.audio, "synth.input.audio|synth.output.audio", "scope stream at start" },
+					{ "stream", daw.output.audio, "daw.input.audio|daw.output.audio", "scope stream at start" },
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
@@ -183,7 +202,7 @@ return {
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
 				},
-				comment = "the stats pane's log: synth's events and the scene's diagnostics",
+				comment = "the stats pane's log: dawesome's events and the scene's diagnostics",
 			},
 		},
 	},
@@ -192,8 +211,8 @@ return {
 		{
 			{
 				"level",
-				synth.log.level.debug,
-				"synth.log.level.debug|synth.log.level.info|synth.log.level.warn|synth.log.level.error",
+				daw.log.level.debug,
+				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
 				"the least severe event log.jsonl records; RUST_LOG and --log-level override it",
 			},
 			{ "age", 24, "integer", "hours of rotated log kept" },
@@ -204,6 +223,59 @@ return {
 				"boolean",
 				"true: prune past either age or size (embedded); false: only past both (desktop)",
 			},
+		},
+	},
+	{ "scene", { { "bpm_default", 120, "number", "beats per minute" } } },
+	{
+		"instrument",
+		{
+			{ "voice_count_default", 32, "integer", "notes it can sound at once; 1 is mono" },
+			{
+				"count_warn",
+				1024,
+				"integer",
+				"warn when a scene builds more instruments than this (e.g. built inside a loop)",
+			},
+			{ "steal_glide", 5, "number", "ms a stolen voice takes to ease to the new note's velocity, 1 to 50" },
+		},
+	},
+	{
+		"note",
+		{
+			{ "duration_default", 0.5, "number", "steps to sound; may exceed 1" },
+			{ "velocity_default", 127, "integer", "1 to 127" },
+		},
+	},
+	{
+		"sequence",
+		{
+			{ "division_default", 1, "number", "steps per beat; 4 = sixteenths" },
+			{ "loop_default", 1, "integer", "times to play the chain" },
+		},
+	},
+	{ "lfo", { { "rate_default", 1, "number", "Hz" } } },
+	{
+		"osc",
+		{ { "position_mod", { { "depth_default", 0.25, "number", "0 to 1, either side of position" } } } },
+	},
+	{
+		"filter",
+		{
+			{ "resonance_default", 0, "number", "0 (flat) to 1 (rings hard); not on shelves" },
+			{ "gain_default", 0, "number", "dB; only on bell and shelves" },
+			{ "cutoff_glide", 5, "number", "ms the cutoff takes to glide to a new value, 1 to 100" },
+		},
+	},
+	{
+		"wave",
+		{
+			{ "table_size", 2048, "integer", "points per waveform cycle, 256 to 8192" },
+		},
+	},
+	{
+		"slope",
+		{
+			{ "points", 1024, "integer", "points per envelope curve and osc slope, 16 to 8192" },
 		},
 	},
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="lua-language-server and Neovim in a SYNTH_HOME: each tests/lua/lsp/ case flagged, all else clean"
+#MISE description="lua-language-server and Neovim in a DAWESOME_HOME: each tests/lua/lsp/ case flagged, all else clean"
 #MISE depends=["lsp:folder"]
 
 # lint:lua checks the modules themselves. This checks what a user gets: a
-# SYNTH_HOME written by `synth edit`, where .luarc.json loads .meta.lua,
+# DAWESOME_HOME written by `dawesome edit`, where .luarc.json loads .meta.lua,
 # the language's annotations, and `require` finds the stock files.
 
 fail() {
@@ -12,7 +12,7 @@ fail() {
 }
 
 scratch="$PWD/target/lsp"
-home="$scratch/data/synth"
+home="$scratch/data/dawesome"
 cases="$PWD/tests/lua/lsp"
 
 if ! rm -rf "$home/expect"; then

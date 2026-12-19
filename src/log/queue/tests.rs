@@ -8,8 +8,7 @@ use super::*;
 #[test]
 fn a_full_queue_drops_and_counts_what_follows() {
     let (layer, mut queue) = queue(2);
-    let subscriber = tracing_subscriber::registry().with(layer);
-    tracing::subscriber::with_default(subscriber, || {
+    crate::log::capture::under(tracing_subscriber::registry().with(layer), || {
         tracing::warn!(device = "pads", "first");
         tracing::error!(frames = 512, "second");
         tracing::error!("third");

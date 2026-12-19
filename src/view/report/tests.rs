@@ -19,7 +19,7 @@ fn version_names_the_release() {
     let (pretty, json, toml) = formats(&Version {
         version: "1.2.3".to_string(),
     });
-    assert_eq!(pretty, "synth 1.2.3\n");
+    assert_eq!(pretty, "dawesome 1.2.3\n");
     assert_eq!(json, serde_json::json!({"version": "1.2.3"}));
     assert_eq!(toml["version"].as_str(), Some("1.2.3"));
 }
@@ -27,13 +27,13 @@ fn version_names_the_release() {
 #[test]
 fn update_outcomes() {
     use crate::update::Outcome;
-    let path = PathBuf::from("/bin/synth");
+    let path = PathBuf::from("/bin/dawesome");
     let cases = [
         (
             Outcome::Current {
                 version: "1.0.0".into(),
             },
-            "synth 1.0.0 is current\n",
+            "dawesome 1.0.0 is current\n",
             "current",
         ),
         (
@@ -42,15 +42,25 @@ fn update_outcomes() {
                 to: "1.1.0".into(),
                 path: path.clone(),
             },
-            "synth 1.0.0 -> 1.1.0\n",
+            "dawesome 1.0.0 -> 1.1.0\n",
             "installed",
         ),
         (
             Outcome::Checked {
+                from: "1.0.0".into(),
                 to: "1.1.0".into(),
-                path,
+                path: path.clone(),
             },
-            "synth 1.1.0 verified; would replace /bin/synth\n",
+            "dawesome 1.0.0 -> 1.1.0 (dry run: downloaded and verified)\n",
+            "verified",
+        ),
+        (
+            Outcome::Checked {
+                from: "1.1.0".into(),
+                to: "1.1.0".into(),
+                path: path.clone(),
+            },
+            "dawesome 1.1.0 is current (dry run: 1.1.0 downloaded and verified)\n",
             "verified",
         ),
     ];
@@ -63,6 +73,32 @@ fn update_outcomes() {
 }
 
 #[test]
+fn a_dry_run_keeps_its_versions_and_path_in_data() {
+    let checked = crate::update::Outcome::Checked {
+        from: "1.0.0".into(),
+        to: "1.1.0".into(),
+        path: PathBuf::from("/bin/dawesome"),
+    };
+    let (_, json, toml) = formats(&checked);
+    for (from, to, path) in [
+        (
+            json["from"].as_str(),
+            json["to"].as_str(),
+            json["path"].as_str(),
+        ),
+        (
+            toml["from"].as_str(),
+            toml["to"].as_str(),
+            toml["path"].as_str(),
+        ),
+    ] {
+        assert_eq!(from, Some("1.0.0"));
+        assert_eq!(to, Some("1.1.0"));
+        assert_eq!(path, Some("/bin/dawesome"));
+    }
+}
+
+#[test]
 fn custom_lists_each_file_under_the_folder() {
     let files = vec![
         FileChange::added("scene/lick.lua".into()),
@@ -70,11 +106,11 @@ fn custom_lists_each_file_under_the_folder() {
         FileChange::updated("settings.lua".into()),
     ];
     let custom = Custom {
-        path: "/h/.local/share/synth".into(),
-        location: "~/.local/share/synth".into(),
+        path: "/h/.local/share/dawesome".into(),
+        location: "~/.local/share/dawesome".into(),
         files,
         luarc: Some(Luarc::Added {
-            path: "/h/.local/share/synth/.luarc.json".into(),
+            path: "/h/.local/share/dawesome/.luarc.json".into(),
             folder: ".meta.lua".into(),
         }),
         settings: None,
@@ -82,7 +118,7 @@ fn custom_lists_each_file_under_the_folder() {
     let (pretty, json, toml) = formats(&custom);
     assert_eq!(
         pretty,
-        "~/.local/share/synth\n\
+        "~/.local/share/dawesome\n\
          \x20 added    scene/lick.lua\n\
          \x20 added    wave/sine.lua\n\
          \x20 updated  settings.lua\n\
@@ -103,7 +139,7 @@ fn luarc_by_hand_gives_the_line() {
     let (pretty, json, _) = formats(&luarc);
     assert_eq!(
         pretty,
-        "to load synth's definitions, add to /c/.luarc.json:\n  \"/defs\"\n"
+        "to load dawesome's definitions, add to /c/.luarc.json:\n  \"/defs\"\n"
     );
     assert_eq!(json["action"], "by_hand");
 }
@@ -112,7 +148,7 @@ fn luarc_by_hand_gives_the_line() {
 fn install_says_where_and_how_to_play() {
     use crate::install::InstallReport;
     let report = |on_path, added_to: Option<&str>, fix: Option<&str>, launch: &str| InstallReport {
-        path: "/h/.local/bin/synth".into(),
+        path: "/h/.local/bin/dawesome".into(),
         on_path,
         added_to: added_to.map(str::to_string),
         fix: fix.map(str::to_string),
@@ -120,23 +156,23 @@ fn install_says_where_and_how_to_play() {
         location: "~/.local/bin".into(),
     };
 
-    let added = report(false, Some("~/.zshenv"), None, "~/.local/bin/synth tui");
+    let added = report(false, Some("~/.zshenv"), None, "~/.local/bin/dawesome tui");
     let (pretty, json, toml) = formats(&added);
     assert_eq!(
         pretty,
-        "synth installed to ~/.local/bin\n\
+        "dawesome installed to ~/.local/bin\n\
          added ~/.local/bin to $PATH in ~/.zshenv; open a new terminal to use it\n\
-         To launch into play, run:\n  ~/.local/bin/synth tui\n"
+         To launch into play, run:\n  ~/.local/bin/dawesome tui\n"
     );
-    assert_eq!(json["path"], "/h/.local/bin/synth");
+    assert_eq!(json["path"], "/h/.local/bin/dawesome");
     assert_eq!(json["on_path"], false);
     assert_eq!(json["added_to"], "~/.zshenv");
     assert_eq!(json["fix"], serde_json::Value::Null);
     assert!(json.get("location").is_none());
-    assert_eq!(toml["launch"].as_str(), Some("~/.local/bin/synth tui"));
+    assert_eq!(toml["launch"].as_str(), Some("~/.local/bin/dawesome tui"));
     assert!(toml.get("fix").is_none(), "TOML leaves out a null");
 
-    let off = report(false, None, Some("fix it"), "~/.local/bin/synth tui");
+    let off = report(false, None, Some("fix it"), "~/.local/bin/dawesome tui");
     let (pretty, json, _) = formats(&off);
     assert!(
         pretty.contains("~/.local/bin not in $PATH. To fix, run:\n  fix it\n"),
@@ -144,10 +180,10 @@ fn install_says_where_and_how_to_play() {
     );
     assert_eq!(json["fix"], "fix it");
 
-    let (pretty, json, toml) = formats(&report(true, None, None, "synth tui"));
+    let (pretty, json, toml) = formats(&report(true, None, None, "dawesome tui"));
     assert_eq!(
         pretty,
-        "synth installed to ~/.local/bin\nTo launch into play, run:\n  synth tui\n"
+        "dawesome installed to ~/.local/bin\nTo launch into play, run:\n  dawesome tui\n"
     );
     assert_eq!(json["on_path"], true);
     assert_eq!(toml["on_path"].as_bool(), Some(true));
@@ -160,21 +196,21 @@ fn uninstall_says_what_went() {
     assert_eq!(json["binary"], serde_json::Value::Null);
 
     let removed = crate::install::UninstallReport {
-        binary: Some("/b/synth".into()),
+        binary: Some("/b/dawesome".into()),
         unpath: Some(crate::install::Unpath {
             dir: "/h/.local/bin".into(),
             profile: "~/.zshenv".into(),
             location: "~/.local/bin".into(),
         }),
-        folders: vec!["/h/.config/synth".into()],
+        folders: vec!["/h/.config/dawesome".into()],
         not_removed: vec![],
     };
     let (pretty, json, toml) = formats(&removed);
     assert_eq!(
         pretty,
-        "removed /b/synth\n\
+        "removed /b/dawesome\n\
          removed ~/.local/bin from $PATH in ~/.zshenv\n\
-         removed /h/.config/synth\n"
+         removed /h/.config/dawesome\n"
     );
     assert_eq!(json["unpath"]["profile"], "~/.zshenv");
     assert!(json["unpath"].get("location").is_none());
@@ -187,7 +223,7 @@ fn config_names_follow_settings_lua() {
     let report = ConfigReport::new(None, &config);
     let (pretty, json, toml) = formats(&report);
     assert!(pretty.starts_with("settings\n"), "{pretty}");
-    assert!(pretty.contains("no SYNTH_HOME, XDG_DATA_HOME, or HOME (defaults)"));
+    assert!(pretty.contains("no DAWESOME_HOME, XDG_DATA_HOME, or HOME (defaults)"));
     assert_eq!(json["editor"], "");
     assert_eq!(json["tui"]["meter_latency"]["input"]["warn"], 1.0);
     assert_eq!(json["file"], serde_json::Value::Null);
@@ -225,14 +261,11 @@ fn doctor_holds_each_section() {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
     assert!(pretty.contains("/c/settings.lua (none; defaults)"));
-    assert!(
-        pretty.contains("synth edit --restore wave/triangle"),
-        "{pretty}"
-    );
+    assert!(pretty.contains(crate::script::SYNC), "{pretty}");
     assert_eq!(json["missing"][0]["path"], "wave/triangle.lua");
     assert_eq!(
         toml["missing"][0]["restore"].as_str(),
-        Some("synth edit --restore wave/triangle")
+        Some(crate::script::SYNC)
     );
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["midi"]["ports"][0]["pass_through"], true);

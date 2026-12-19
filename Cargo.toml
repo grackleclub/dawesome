@@ -1,6 +1,6 @@
 [package]
-name = "synth"
-version = "0.37.0"
+name = "dawesome"
+version = "0.39.2"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
 rust-version = "1.88"
@@ -16,7 +16,7 @@ flate2 = "1.1.11"
 include_dir = "0.7.4"
 jiff = "1.0.3"
 midir = "0.11.2"
-miette = { version = "7.6.0", default-features = false, features = ["derive", "fancy-no-syscall"] }
+miette = { version = "7.6.0", default-features = false, features = ["fancy-no-syscall"] }
 ratatui = "0.30"
 realfft = "3.5.1"
 rtrb = "0.4.0"
@@ -38,7 +38,7 @@ features = ["luajit", "vendored", "serialize", "error-send"]
 version = "1.0.229"
 features = ["derive"]
 
-# `synth log` prints fields in the order they were logged
+# `dawesome log` prints fields in the order they were logged
 [dependencies.serde_json]
 version = "1.0.154"
 features = ["preserve_order"]

@@ -1,4 +1,4 @@
 -- expect: assign-type-mismatch
-return synth.scene({
-	play = { synth.instrument({}) },
+return daw.scene({
+	play = { daw.instrument({}) },
 })

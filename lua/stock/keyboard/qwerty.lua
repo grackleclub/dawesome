@@ -1,11 +1,25 @@
 -- A keyboard layout. A scene plays it with
---   synth.input.keyboard({ layout = synth.keyboard.qwerty })
-return synth.input.keyboard.grid({
+--   daw.input.keyboard({ layout = daw.keyboard.qwerty })
+return daw.input.keyboard.grid({
 	template = {
 		name = "qwerty",
 		anchor = "a",
 		rows = { "zxcvbnm,.", "asdfghjkl;", "qwertyuiop", "1234567890" },
 		shifted = { "ZXCVBNM<>", "ASDFGHJKL:", "QWERTYUIOP", "!@#$%^&*()" },
+		stop = { "escape" }, -- silence everything; must not be empty
+		scope = { "tab" }, -- move the scope to the next channel, mix, or stream
+		-- the scroll keys act on the window under the pointer: the log, or
+		-- the instrument picker, whose cursor they move
+		scroll_up = { "up" }, -- a line
+		scroll_down = { "down" }, -- a line
+		page_up = { "pageup" },
+		page_down = { "pagedown" },
+		scroll_top = { "home" }, -- the oldest line
+		scroll_end = { "end" }, -- the newest line, following again
+		pick = { "enter" }, -- over the picker: play the instrument under its cursor
+		-- either may be empty, not both
+		quit = { "ctrl-q" }, -- quit after a y/n prompt
+		quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
 		octave_down = { "-", "_" },
 		octave_up = { "=", "+" },
 		help = { "/", "?" },

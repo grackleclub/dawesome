@@ -17,7 +17,7 @@ impl Device {
     }
 }
 
-/// One `synth.input.midi` input, with connections baked to instrument indices.
+/// One `daw.input.midi` input, with connections baked to instrument indices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MidiInput {
     pub device: Device,

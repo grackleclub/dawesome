@@ -165,15 +165,13 @@ fn buffer() -> BufferConfig {
     doubling(Some(48), 1024)
 }
 
-/// Doubling from `size` up to `max`, as the default `fallback` bakes.
+/// Doubling from `size` up to `max`, as the default `fallback_factor` does.
 fn doubling(size: Option<u32>, max: u32) -> BufferConfig {
     BufferConfig {
         size,
         fixed: false,
         max,
-        steps: (0..=max)
-            .map(|n| if n > 0 && 2 * n <= max { 2 * n } else { 0 })
-            .collect(),
+        factor: 2,
     }
 }
 

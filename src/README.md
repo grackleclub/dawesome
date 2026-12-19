@@ -2,9 +2,10 @@
 
 | module | purpose |
 | --- | --- |
-| [`main.rs`](./main.rs) | prints a failed command's error |
+| [`main.rs`](./main.rs) | reports a failed command's error |
 | [`cli.rs`](./cli.rs) | parses a command, runs it, and prints its result; one file per command in [`cli/`](./cli) |
 | [`script`](./script) | Lua in, `spec` out |
+| [`diagnostic.rs`](./diagnostic.rs) | one value for every error and warning: logged, then drawn |
 | [`spec`](./spec) | plain data every module shares; names nothing else in the crate |
 | [`audio`](./audio) | the realtime path: render and device |
 | [`input`](./input) | `input.*`: inputs: keyboard, midi, audio |
@@ -16,9 +17,9 @@
 | [`install.rs`](./install.rs) | `install`, `uninstall`, `uninstall --purge` |
 | [`update.rs`](./update.rs) | `update` from GitHub releases |
 | [`edit.rs`](./edit.rs) | `edit`'s notices |
-| [`log.rs`](./log.rs) | `$XDG_STATE_HOME/synth/log.jsonl`, appended each session, rotated when full and pruned at start; [`read.rs`](./log/read.rs): `synth log`, interleaved with the OS audio log; [`queue.rs`](./log/queue.rs): events queued for the TUI's log pane |
+| [`log`](./log.rs) | `log.jsonl` and readers: [`read`](./log/read.rs), [`queue`](./log/queue.rs) |
 | [`release.rs`](./release.rs) | build identity for `--version` |
-| [`env.rs`](./env.rs) | every environment variable synth reads |
+| [`env.rs`](./env.rs) | every environment variable dawesome reads |
 
 ```mermaid
 flowchart LR
@@ -46,4 +47,4 @@ flowchart LR
     version --> release
 ```
 
-`mlua` stays in `script`, `cpal` in `audio/device.rs`, `input/audio.rs`, and `output/audio.rs`, `crossterm` in `view` and `terminal.rs`, and `spec` depends on nothing else in the crate; [`test:separation`](../mise-tasks/test/separation) checks it.
+`mlua` stays in `script`, `cpal` in `audio/device.rs`, `input/audio.rs`, and `output/audio.rs`, `crossterm` in `view` and `terminal.rs`, `miette` in `view`, stderr writers in `view/diagnostics`, `view/prompt`, and `cli/logging.rs`, and `spec` depends on nothing else in the crate; [`test:separation`](../mise-tasks/test/separation) checks it.

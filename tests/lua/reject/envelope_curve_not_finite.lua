@@ -1,14 +1,14 @@
 -- expect: 2 ErrorKind::CurveNotFinite { field: "attack_curve", value: NaN, t: 0.0 }
-local a = synth.instrument({
-	envelope = synth.envelope({
+local a = daw.instrument({
+	envelope = daw.envelope({
 		attack_curve = function(t)
 			return t / t
 		end,
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

@@ -1,6 +1,6 @@
--- synth/filter.lua sits beside this file, but the language is the binary's
-assert(not synth.filter.shadowed, "the built-in, never the file")
+-- daw/filter.lua sits beside this file, but the language is the binary's
+assert(not daw.filter.shadowed, "the built-in, never the file")
 
-return synth.scene({
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+return daw.scene({
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

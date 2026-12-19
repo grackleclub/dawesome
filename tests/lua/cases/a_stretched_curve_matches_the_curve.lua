@@ -1,12 +1,12 @@
-local a = synth.instrument({
-	envelope = synth.envelope({
+local a = daw.instrument({
+	envelope = daw.envelope({
 		attack = 2000,
-		attack_curve = synth.slope.exponential(3),
+		attack_curve = daw.slope.exponential(3),
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

@@ -478,14 +478,10 @@ impl Session {
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
         let started = std::time::Instant::now();
-        let scene = script::live(
-            path,
-            output.sample_rate,
-            config.custom.as_deref(),
-            config.instruments_warn,
-        )?;
+        let scene = script::live(path, output.sample_rate, config.custom.as_deref(), config)?;
         let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
         script::log::loaded(shown, started.elapsed());
+        log_scene(&scene);
         let picked = preselected(&scene);
         let pick = Arc::new(AtomicUsize::new(picked));
 
@@ -758,6 +754,12 @@ pub enum Error {
 
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
+}
+
+/// Logs `scene`'s diagnostics as the sink would; the TUI draws them in its
+/// own pane, never on stderr.
+fn log_scene(scene: &crate::spec::Scene) {
+    crate::diagnostic::log_all(&crate::diagnostic::scene(scene));
 }
 
 #[cfg(test)]

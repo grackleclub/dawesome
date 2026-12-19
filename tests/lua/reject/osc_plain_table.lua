@@ -1,10 +1,10 @@
 -- expect: - ErrorKind::PlainTable { expected: "osc" }
-local a = synth.instrument({
-	oscillator = { waveforms = { synth.wave.sine } },
+local a = daw.instrument({
+	oscillator = { waveforms = { daw.wave.sine } },
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

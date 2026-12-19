@@ -1,7 +1,6 @@
 //! `settings.lua`: settings for the machine, read once at startup from
 //! the home folder.
 
-use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -11,20 +10,20 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    Budget, BufferConfig, Config, InputAudioConfig, InputConfig, LogConfig, StreamName, TuiConfig,
-    WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
+    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
 };
 
-/// synth's folder under each base directory.
-const DIR: &str = "synth";
+/// dawesome's folder under each base directory.
+const DIR: &str = "dawesome";
 /// `settings.lua` at the home folder's root.
 pub const SETTINGS: &str = "settings.lua";
-/// The home folder under the data directory, unless `SYNTH_HOME` moves it.
+/// The home folder under the data directory, unless `DAWESOME_HOME` moves it.
 const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
-const LOG: [&str; 2] = ["synth", "log.jsonl"];
-/// What `synth log` writes, beside the log.
-const REPORT: [&str; 2] = ["synth", "report.jsonl"];
+const LOG: [&str; 2] = ["dawesome", "log.jsonl"];
+/// What `dawesome log` writes, beside the log.
+const REPORT: [&str; 2] = ["dawesome", "report.jsonl"];
 
 /// Where the home folder and the config, data, and state directories
 /// are, from the environment. The XDG
@@ -32,7 +31,7 @@ const REPORT: [&str; 2] = ["synth", "report.jsonl"];
 /// defaults under `HOME`, and Windows, which sets neither, uses `APPDATA`.
 /// Values are taken as given so the rules can be tested on any platform.
 struct Dirs {
-    synth_home: Option<OsString>,
+    dawesome_home: Option<OsString>,
     xdg_config: Option<OsString>,
     xdg_data: Option<OsString>,
     xdg_state: Option<OsString>,
@@ -56,7 +55,7 @@ fn absolute(value: &Option<OsString>) -> Option<PathBuf> {
 impl Dirs {
     fn current() -> Self {
         Self {
-            synth_home: env::var_os(crate::env::SYNTH_HOME),
+            dawesome_home: env::var_os(crate::env::DAWESOME_HOME),
             xdg_config: env::var_os(crate::env::XDG_CONFIG_HOME),
             xdg_data: env::var_os(crate::env::XDG_DATA_HOME),
             xdg_state: env::var_os(crate::env::XDG_STATE_HOME),
@@ -72,20 +71,24 @@ impl Dirs {
         absolute(&self.home).or_else(|| self.windows.then(|| absolute(&self.userprofile)).flatten())
     }
 
-    /// The home folder: `$SYNTH_HOME`, absolute or starting `~/`, else
-    /// `synth` under the data directory. `None` when neither is set.
+    /// The home folder: `$DAWESOME_HOME`, absolute or starting `~/`, else
+    /// `dawesome` under the data directory. `None` when neither is set.
     fn custom(&self) -> Result<Option<PathBuf>, Error> {
-        let Some(value) = self.synth_home.as_ref().filter(|value| !value.is_empty()) else {
+        let Some(value) = self
+            .dawesome_home
+            .as_ref()
+            .filter(|value| !value.is_empty())
+        else {
             return Ok(self.data().map(|dir| under(dir, &CUSTOM)));
         };
         let text = value.to_string_lossy();
         if let Some(rest) = text.strip_prefix("~/") {
-            let home = self.home().ok_or(ErrorKind::SynthHomeNoHome)?;
+            let home = self.home().ok_or(ErrorKind::DawesomeHomeNoHome)?;
             return Ok(Some(home.join(rest)));
         }
         let path = PathBuf::from(value);
         if !path.is_absolute() {
-            return Err(ErrorKind::SynthHomeRelative {
+            return Err(ErrorKind::DawesomeHomeRelative {
                 value: text.into_owned(),
             }
             .into());
@@ -122,48 +125,10 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
     parts.iter().fold(dir, |dir, part| dir.join(part))
 }
 
-/// What `synth edit` writes when there is no file yet: every option
+/// What `dawesome edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)
-}
-
-/// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, and the template's `version`. Options this
-/// version no longer has are dropped, and named in `dropped` whether or
-/// not the rebuild then fails. It fails rather than return a file that
-/// would load differently.
-pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
-    let lua = lua()?;
-    let user = run(&lua, source, name)?;
-    since(&user, name)?;
-    let mut dropped = Vec::new();
-    write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
-    dropped.sort();
-    let text = (|| {
-        check(&user)?;
-        let mut set = write::values(&lua, &user, name)?;
-        set.remove(field::VERSION);
-        let rebuilt = write::write(&lua, set, name)?;
-        let loaded = resolve(Some((&rebuilt, name)))?;
-        if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-            return Err(ErrorKind::ConfigRebuild {
-                name: name.to_string(),
-            }
-            .into());
-        }
-        Ok(rebuilt)
-    })();
-    Ok(Rebuilt { text, dropped })
-}
-
-/// A user's file rebuilt from the template.
-#[derive(Debug)]
-pub struct Rebuilt {
-    /// the file, or why it could not be rebuilt
-    pub text: Result<String, Error>,
-    /// options this version no longer has, by path, sorted
-    pub dropped: Vec<String>,
+    write::write(&lua()?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -214,8 +179,8 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
-/// The home folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
-/// else `~/.local/share/synth`, or `%APPDATA%\synth` on
+/// The home folder: `$DAWESOME_HOME`, else `$XDG_DATA_HOME/dawesome`,
+/// else `~/.local/share/dawesome`, or `%APPDATA%\dawesome` on
 /// Windows. `None` when the environment names none.
 pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
     Dirs::current().custom()
@@ -227,22 +192,22 @@ pub fn settings_path() -> Result<Option<PathBuf>, Error> {
     Ok(custom_folder()?.map(|dir| dir.join(SETTINGS)))
 }
 
-/// Where the log goes: `$XDG_STATE_HOME/synth/log.jsonl`, else
-/// `~/.local/state/synth/log.jsonl`, or `%APPDATA%\synth\log.jsonl` on
+/// Where the log goes: `$XDG_STATE_HOME/dawesome/log.jsonl`, else
+/// `~/.local/state/dawesome/log.jsonl`, or `%APPDATA%\dawesome\log.jsonl` on
 /// Windows. `None` when the environment names none.
 pub fn log_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &LOG))
 }
 
-/// Where `synth log` writes by default: `report.jsonl` beside the log.
+/// Where `dawesome log` writes by default: `report.jsonl` beside the log.
 pub fn report_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &REPORT))
 }
 
-/// Every folder synth writes, each named once: `synth` under the config,
+/// Every folder dawesome writes, each named once: `dawesome` under the config,
 /// data, and state directories, as the paths above resolve them, then the
-/// home folder when `SYNTH_HOME` puts it outside them.
-/// On Windows the first three are all `%APPDATA%\synth`.
+/// home folder when `DAWESOME_HOME` puts it outside them.
+/// On Windows the first three are all `%APPDATA%\dawesome`.
 pub fn folders() -> Vec<PathBuf> {
     folders_in(&Dirs::current())
 }
@@ -256,7 +221,7 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
             folders.push(folder);
         }
     }
-    // a SYNTH_HOME of ~ or above it would take the home folder with it
+    // a DAWESOME_HOME of ~ or above it would take the home folder with it
     let custom = dirs.custom().ok().flatten().filter(|custom| {
         !folders.iter().any(|folder| custom.starts_with(folder))
             && !dirs.home().is_some_and(|home| home.starts_with(custom))
@@ -287,10 +252,22 @@ pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in settings.lua loads")
 }
 
+/// `source`, named `name`, over the defaults, for tests elsewhere in
+/// the crate.
+#[cfg(test)]
+pub(crate) fn resolved(source: &str, name: &str) -> Result<Config, Error> {
+    resolve(Some((source, name)))
+}
+
+/// The built-in file's settings alone, ignoring any user's file.
+pub fn built_in_config() -> Result<Config, Error> {
+    resolve(None)
+}
+
 /// A Lua state to run config files in.
 fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    // settings.lua sees `synth` as every file does, from the built-ins
+    // settings.lua sees `daw` as every file does, from the built-ins
     // alone, so a custom file cannot change the settings it is read by
     super::lua_register(&lua, None, None)?;
     Ok(lua)
@@ -353,7 +330,7 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
 
 /// The `version` a user's run file names. A version that will not read
 /// fails as the schema names it, when the schema does. A file from a newer
-/// synth fails before any field is checked: its fields may mean what this
+/// dawesome fails before any field is checked: its fields may mean what this
 /// release cannot know.
 fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
     let since = version(table, name).or_else(|error| {
@@ -397,6 +374,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(audio) = input.get::<Option<mlua::Table>>(field::AUDIO)? {
             super::schema::CONFIG_INPUT_AUDIO.check(&audio, None)?;
         }
+        if let Some(keyboard) = input.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_KEYBOARD.check(&keyboard, None)?;
+        }
     }
     if let Some(buffer) = table.get::<Option<mlua::Table>>(field::BUFFER)? {
         super::schema::CONFIG_BUFFER.check(&buffer, None)?;
@@ -407,6 +387,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
+    check_defaults(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
         if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
@@ -434,6 +415,85 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+fn check_defaults(table: &mlua::Table) -> Result<(), Error> {
+    use super::schema;
+    let groups = [
+        (field::SCENE, &schema::CONFIG_SCENE),
+        (field::INSTRUMENT, &schema::CONFIG_INSTRUMENT),
+        (field::NOTE, &schema::CONFIG_NOTE),
+        (field::SEQUENCE, &schema::CONFIG_SEQUENCE),
+        (field::LFO, &schema::CONFIG_LFO),
+        (field::OSC, &schema::CONFIG_OSC),
+        (field::FILTER, &schema::CONFIG_FILTER),
+        (field::WAVE_GROUP, &schema::CONFIG_WAVE),
+        (field::SLOPE, &schema::CONFIG_SLOPE),
+    ];
+    for (key, schema) in groups {
+        if let Some(group) = table.get::<Option<mlua::Table>>(key)? {
+            schema.check(&group, None)?;
+        }
+    }
+    let osc: Option<mlua::Table> = table.get(field::OSC)?;
+    if let Some(position_mod) = osc
+        .map(|osc| osc.get::<Option<mlua::Table>>(field::POSITION_MOD))
+        .transpose()?
+        .flatten()
+    {
+        schema::CONFIG_POSITION_MOD.check(&position_mod, None)?;
+    }
+    Ok(())
+}
+
+/// The constructors' defaults from a checked, complete settings table.
+fn constructor_defaults(table: &mlua::Table) -> Result<DefaultsConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let (note, sequence, filter) = (
+        group(field::NOTE)?,
+        group(field::SEQUENCE)?,
+        group(field::FILTER)?,
+    );
+    let position_mod: mlua::Table = group(field::OSC)?.get(field::POSITION_MOD)?;
+    Ok(DefaultsConfig {
+        bpm: group(field::SCENE)?.get(field::BPM_DEFAULT)?,
+        voice_count: group(field::INSTRUMENT)?.get(field::VOICE_COUNT_DEFAULT)?,
+        note_duration: note.get(field::DURATION_DEFAULT)?,
+        note_velocity: note.get(field::VELOCITY_DEFAULT)?,
+        sequence_division: sequence.get(field::DIVISION_DEFAULT)?,
+        sequence_loop: sequence.get(field::LOOP_DEFAULT)?,
+        lfo_rate: group(field::LFO)?.get(field::RATE_DEFAULT)?,
+        position_mod_depth: position_mod.get(field::DEPTH_DEFAULT)?,
+        filter_resonance: filter.get(field::RESONANCE_DEFAULT)?,
+        filter_gain: filter.get(field::GAIN_DEFAULT)?,
+        keyboard: keyboard_defaults(&group(field::INPUT)?.get(field::KEYBOARD)?)?,
+    })
+}
+
+/// What loading bakes in, from a checked, complete settings table.
+fn bake(table: &mlua::Table) -> Result<BakeConfig, Error> {
+    let group = |key: &str| table.get::<mlua::Table>(key);
+    let ms = |group: mlua::Table, key: &str| -> Result<Duration, Error> {
+        Ok(Duration::from_secs_f64(group.get::<f64>(key)? / 1000.0))
+    };
+    Ok(BakeConfig {
+        table_size: group(field::WAVE_GROUP)?.get(field::TABLE_SIZE)?,
+        curve_points: group(field::SLOPE)?.get(field::POINTS)?,
+        steal_glide: ms(group(field::INSTRUMENT)?, field::STEAL_GLIDE)?,
+        cutoff_glide: ms(group(field::FILTER)?, field::CUTOFF_GLIDE)?,
+    })
+}
+
+fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> {
+    Ok(KeyboardDefaults {
+        velocity: keyboard.get(field::VELOCITY_DEFAULT)?,
+        gate: keyboard.get(field::GATE_DEFAULT)?,
+        autorepeat_threshold: keyboard.get(field::AUTOREPEAT_THRESHOLD_DEFAULT)?,
+        doubletap_threshold: keyboard.get(field::DOUBLETAP_THRESHOLD_DEFAULT)?,
+        octave: keyboard.get(field::OCTAVE_DEFAULT)?,
+        octave_low: keyboard.get(field::OCTAVE_LOW_DEFAULT)?,
+        octave_high: keyboard.get(field::OCTAVE_HIGH_DEFAULT)?,
+    })
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
@@ -497,9 +557,9 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-/// The stream whose constant on `synth` is `value`, the very table.
+/// The stream whose constant on `daw` is `value`, the very table.
 fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
-    let constant = |stream: StreamName| format!("synth.{}", stream.name());
+    let constant = |stream: StreamName| format!("daw.{}", stream.name());
     for stream in StreamName::ALL {
         let named: mlua::Value =
             super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
@@ -518,7 +578,7 @@ fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
     .into())
 }
 
-/// The severity whose `synth.log.level` constant is `value`.
+/// The severity whose `daw.log.level` constant is `value`.
 fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, Error> {
     if let Some(severity) = super::log::level(lua, value)? {
         return Ok(severity);
@@ -540,43 +600,6 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
         expected,
     }
     .into())
-}
-
-/// Where `fallback` steps from each size up to `max`, by size: 0 past
-/// `max`. Every size, since the platform's size, from which `size = 0`
-/// steps, is only known once a stream opens; called here, once, so no Lua
-/// runs while playing.
-fn steps(max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
-    let mut steps = vec![0; max as usize + 1];
-    for at in 1..=max {
-        let next = match fallback.call::<mlua::Value>(at) {
-            Ok(next) => next,
-            Err(source) => {
-                return Err(ErrorKind::BufferFallbackRun {
-                    at,
-                    source: super::error::trimmed(source),
-                }
-                .into())
-            }
-        };
-        let number = match next {
-            mlua::Value::Integer(n) => n as f64,
-            mlua::Value::Number(n) => n,
-            ref other => {
-                let got = super::schema::shown(other);
-                return Err(ErrorKind::BufferFallback { at, got }.into());
-            }
-        };
-        if number > f64::from(max) {
-            continue;
-        }
-        if number.fract() != 0.0 || number <= f64::from(at) {
-            let got = number.to_string();
-            return Err(ErrorKind::BufferFallback { at, got }.into());
-        }
-        steps[at as usize] = number as u32;
-    }
-    Ok(steps)
 }
 
 /// The settings from a checked, complete table.
@@ -616,10 +639,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size: Some(frames).filter(|&frames| frames > 0),
             fixed: buffer.get(field::FIXED)?,
             max,
-            steps: steps(max, &buffer.get(field::FALLBACK)?)?,
+            factor: buffer.get(field::FALLBACK_FACTOR)?,
         },
-        queue: table.get(field::QUEUE)?,
-        instruments_warn: table.get(field::INSTRUMENTS_WARN)?,
+        queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        instruments_warn: table
+            .get::<mlua::Table>(field::INSTRUMENT)?
+            .get(field::COUNT_WARN)?,
         // the folder the file was read from, filled in by `config_in`
         custom: None,
         index_poll: Duration::from_secs_f64(table.get::<f64>(field::INDEX_POLL)? / 1000.0),
@@ -676,12 +701,21 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
         },
+        defaults: constructor_defaults(table)?,
+        bake: bake(table)?,
     })
 }
 
+mod lacking;
 mod luarc;
+mod rewrite;
 #[cfg(test)]
 mod tests;
 mod write;
 
+pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
+#[cfg(test)]
+use rewrite::verified;
+pub use rewrite::Refusal;
+pub(super) use rewrite::{rewrite, Rewritten};

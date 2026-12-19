@@ -10,16 +10,16 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     assert!(meta.starts_with("-- settings.lua\n"), "{meta}");
     assert!(!meta.contains("class = "), "{meta}");
     let at = |line: &str| meta.find(line).unwrap_or_else(|| panic!("{line}\n{meta}"));
-    assert!(at("---@class synth.ConfigTui\n") < at("---@class synth.Config\n"));
-    assert!(at("---@class synth.ConfigTuiSource\n") < at("---@class synth.ConfigTui\n"));
-    at("---@class synth.ConfigInputAudio\n");
-    at("---@field render? synth.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
-    at("---@field queue? integer events queued from input.* for the audio thread\n");
-    at("---@field stream? synth.input.audio|synth.output.audio scope stream at start\n");
-    at("---@field meter_fps? synth.ConfigTuiMeterFps frames per second; the view warns below these\n");
-    at("---@field tui? synth.ConfigTui\n");
+    assert!(at("---@class daw.ConfigTui\n") < at("---@class daw.Config\n"));
+    assert!(at("---@class daw.ConfigTuiSource\n") < at("---@class daw.ConfigTui\n"));
+    at("---@class daw.ConfigInputAudio\n");
+    at("---@field render? daw.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
+    at("---@field queue? integer events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port\n");
+    at("---@field stream? daw.input.audio|daw.output.audio scope stream at start\n");
+    at("---@field meter_fps? daw.ConfigTuiMeterFps frames per second; the view warns below these\n");
+    at("---@field tui? daw.ConfigTui\n");
     let template = template().unwrap();
-    assert!(template.contains("\n---@type synth.Config\nreturn {\n"));
+    assert!(template.contains("\n---@type daw.Config\nreturn {\n"));
 }
 
 /// `.luarc.json` holding `source`, or none, against the folder `/d/meta`.
@@ -111,7 +111,7 @@ fn the_library_line_is_json() {
 }
 
 #[test]
-fn a_config_sees_synth_as_a_global() {
-    let source = "return { queue = synth.scene and 32 or 64 }";
+fn a_config_sees_daw_as_a_global() {
+    let source = "return { input = { queue = daw.scene and 32 or 64 } }";
     assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
 }

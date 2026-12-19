@@ -1,6 +1,6 @@
 -- expect: 5 ErrorKind::UndefinedVariable { name: "brigth" }
-local bright = synth.instrument({})
-return synth.scene({
+local bright = daw.instrument({})
+return daw.scene({
 	---@diagnostic disable-next-line: undefined-global
-	play = { synth.sequence({ steps = { brigth:note(60) } }) },
+	play = { daw.sequence({ steps = { brigth:note(60) } }) },
 })

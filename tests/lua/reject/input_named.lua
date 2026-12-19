@@ -1,4 +1,4 @@
 -- expect: - ErrorKind::NotAList { key: "keyboard" }
-return synth.scene({
-	input = { keyboard = synth.input.keyboard({}) },
+return daw.scene({
+	input = { keyboard = daw.input.keyboard({}) },
 })

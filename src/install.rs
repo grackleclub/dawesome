@@ -1,4 +1,4 @@
-//! `synth install` and `synth uninstall`: put the running binary on PATH,
+//! `dawesome install` and `dawesome uninstall`: put the running binary on PATH,
 //! or take it off. `update` swaps binaries with the same `place`.
 
 use std::env;
@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// The binary's name, without the platform's executable suffix.
-pub(crate) const BIN: &str = "synth";
+pub(crate) const BIN: &str = "dawesome";
 
 /// The binary's file name, installed and inside release archives.
 #[cfg(windows)]
-pub(crate) const FILE: &str = "synth.exe";
+pub(crate) const FILE: &str = "dawesome.exe";
 #[cfg(not(windows))]
-pub(crate) const FILE: &str = "synth";
+pub(crate) const FILE: &str = "dawesome";
 
 use crate::env::{HOME, PATH, SHELL, USERPROFILE, XDG_BIN_HOME, XDG_CONFIG_HOME};
 
@@ -42,7 +42,7 @@ enum Shell {
     Fish,
     /// PowerShell, which `install.ps1` runs in.
     Windows,
-    /// Any other Unix shell; synth does not edit its profile.
+    /// Any other Unix shell; dawesome does not edit its profile.
     Other,
 }
 
@@ -70,7 +70,7 @@ enum Target {
     Profile(PathBuf),
     /// the Windows user PATH
     UserPath,
-    /// nothing synth can edit
+    /// nothing dawesome can edit
     Unknown,
 }
 
@@ -179,7 +179,7 @@ pub fn tilde(dir: &Path) -> String {
 }
 
 /// `dir` as the user would type it, with `~` on Unix.
-fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
+pub(crate) fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
     match home.filter(|_| !windows).map(|home| dir.strip_prefix(home)) {
         Some(Ok(rest)) if rest.as_os_str().is_empty() => "~".to_owned(),
         Some(Ok(rest)) => {
@@ -221,7 +221,7 @@ enum Restore {
 /// Why `uninstall` left PATH alone.
 #[derive(Debug, thiserror::Error)]
 enum Kept {
-    #[error("no shell profile synth can edit")]
+    #[error("no shell profile dawesome can edit")]
     NoProfile,
     #[error("{}", chain(.0))]
     Powershell(Error),
@@ -235,7 +235,7 @@ enum Kept {
         file: String,
         source: std::io::Error,
     },
-    #[error("{file} names {dir} only in lines synth did not write")]
+    #[error("{file} names {dir} only in lines dawesome did not write")]
     NotWritten { file: String, dir: String },
 }
 
@@ -342,7 +342,7 @@ fn without(text: &str, line: &str) -> Option<String> {
     text.strip_suffix(&format!("\n{line}")).map(str::to_owned)
 }
 
-/// What `install` did, as `synth install` prints it.
+/// What `install` did, as `dawesome install` prints it.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct InstallReport {
     /// the installed binary
@@ -528,7 +528,7 @@ pub fn install(env: &Env) -> Result<Installed, Error> {
     Ok(Installed::Copied(to))
 }
 
-/// What `uninstall` removed, as `synth uninstall` prints it.
+/// What `uninstall` removed, as `dawesome uninstall` prints it.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct UninstallReport {
     /// `None` when nothing was removed
@@ -605,7 +605,7 @@ fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 /// An environment variable's path, when it is absolute.
-fn absolute(var: &str) -> Option<PathBuf> {
+pub(crate) fn absolute(var: &str) -> Option<PathBuf> {
     env::var_os(var)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -619,7 +619,7 @@ fn remove_running(exe: &Path) -> std::io::Result<()> {
 
 /// Windows refuses to delete a running `.exe` but lets it be renamed. It
 /// moves into the temp folder, which Windows cleans, or, when that is on
-/// another drive a rename cannot cross, to `synth.exe.old` beside it, which
+/// another drive a rename cannot cross, to `dawesome.exe.old` beside it, which
 /// the next install or update removes.
 #[cfg(windows)]
 fn remove_running(exe: &Path) -> std::io::Result<()> {
@@ -665,7 +665,7 @@ fn set_aside(_to: &Path) -> std::io::Result<()> {
 fn remove_old(_exe: &Path) {}
 
 /// Windows refuses to replace a running `.exe` but lets it be renamed, so
-/// the old one moves to `synth.exe.old` first.
+/// the old one moves to `dawesome.exe.old` first.
 #[cfg(windows)]
 fn set_aside(to: &Path) -> std::io::Result<()> {
     remove_old(to);
@@ -755,7 +755,7 @@ impl Error {
 }
 
 /// `error` and each of its sources, as `a: b: c`.
-pub(crate) fn chain(error: &dyn std::error::Error) -> String {
+pub fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {

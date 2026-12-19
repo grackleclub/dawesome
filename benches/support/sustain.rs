@@ -9,10 +9,10 @@
 
 use std::path::Path;
 
-use synth::audio::bench::{fill, live as live_player};
-use synth::audio::{Feed, Player};
-use synth::script;
-use synth::spec::{Event, Scene};
+use dawesome::audio::bench::{fill, live as live_player};
+use dawesome::audio::{Feed, Player};
+use dawesome::script;
+use dawesome::spec::{Event, Scene};
 
 pub(crate) const RATE: u32 = 48_000;
 const RATE_HZ: f32 = 48_000.0;
@@ -24,7 +24,13 @@ const WARM_UP: usize = 2 * RATE as usize / FRAMES;
 
 fn fixture(voices: usize) -> Scene {
     let fixture = format!("tests/lua/bench/voices_{voices}.lua");
-    script::load(Path::new(&fixture), RATE, None, usize::MAX).expect("bench fixture loads")
+    script::load(
+        Path::new(&fixture),
+        RATE,
+        None,
+        &dawesome::script::built_in_config().unwrap(),
+    )
+    .expect("bench fixture loads")
 }
 
 pub(crate) fn player(voices: usize, filtered: bool) -> Player {

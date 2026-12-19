@@ -28,7 +28,7 @@ fn a_scene_tuning_replaces_equal_temperament() {
 fn with_tuning(tuning: &str, rate: u32) -> Result<Scene, Error> {
     let source = format!(
         r#"
-        return synth.scene({{ tuning = {tuning} }})
+        return daw.scene({{ tuning = {tuning} }})
         "#
     );
     load_source(&source, "test", rate)
@@ -36,7 +36,7 @@ fn with_tuning(tuning: &str, rate: u32) -> Result<Scene, Error> {
 
 #[test]
 fn equal_temperament_is_clean_at_48k() {
-    let scene = with_tuning("synth.tuning.equal({})", 48000).unwrap();
+    let scene = with_tuning("daw.tuning.equal({})", 48000).unwrap();
     assert!(
         scene.tuning_diagnostics.is_empty(),
         "{:?}",
@@ -69,7 +69,7 @@ fn a_tuning_that_is_not_a_positive_finite_hz_is_named() {
 #[test]
 fn notes_above_nyquist_warn_with_their_range() {
     // equal temperament reaches 12.5 kHz at note 127, over 8 kHz's Nyquist
-    let scene = with_tuning("synth.tuning.equal({})", 16000).unwrap();
+    let scene = with_tuning("daw.tuning.equal({})", 16000).unwrap();
     assert!(!scene.clean());
     assert_eq!(
         scene.tuning_diagnostics[0].kind,

@@ -10,17 +10,17 @@ fn the_root_reexports_every_module() {
         .iter()
         .filter(|(name, _)| ![module::CONSTRUCT, module::CONNECT].contains(name))
     {
-        let Some(short) = name.strip_prefix("synth.") else {
+        let Some(short) = name.strip_prefix("daw.") else {
             continue;
         };
         // the same table, not a copy: a module is loaded once per state
         let same: bool = lua
             .load(format!(
-                r#"return rawequal(require("synth").{short}, require("{name}"))"#
+                r#"return rawequal(require("daw").{short}, require("{name}"))"#
             ))
             .eval()
             .unwrap();
-        assert!(same, "synth.{short} is not re-exported by the root");
+        assert!(same, "daw.{short} is not re-exported by the root");
     }
 }
 
@@ -61,8 +61,8 @@ fn structure_records_every_constructed_table_by_path() {
 
 #[test]
 fn the_default_scene_loads_clean() {
-    // what `synth tui` plays with no file; nothing else exercises it
-    let scene = live(None, 48000, None, warn()).unwrap();
+    // what `dawesome tui` plays with no file; nothing else exercises it
+    let scene = live(None, 48000, None, &settings()).unwrap();
     assert!(scene.clean(), "default.lua raised warnings");
     assert_eq!(scene.structure[0].kind, "scene");
     // plays from any controller plugged in
@@ -91,13 +91,14 @@ fn every_lua_default_passes_rust_validation() {
     // from drifting apart
     let lua = mlua::Lua::new();
     lua_register(&lua, None, None).unwrap();
+    set_defaults(&lua, &settings().defaults).unwrap();
     let empty = || lua.create_table().unwrap();
 
-    let envelope = construct(&lua, "synth.envelope", empty());
+    let envelope = construct(&lua, "daw.envelope", empty());
     super::schema::ENVELOPE.check(&envelope, None).unwrap();
-    let instrument = construct(&lua, "synth.instrument", empty());
+    let instrument = construct(&lua, "daw.instrument", empty());
     super::schema::INSTRUMENT.check(&instrument, None).unwrap();
-    let keyboard = construct(&lua, "synth.input.keyboard", empty());
+    let keyboard = construct(&lua, "daw.input.keyboard", empty());
     super::schema::KEYBOARD.check(&keyboard, None).unwrap();
 
     // a sequence needs one note to resolve, which takes every note default
@@ -105,7 +106,7 @@ fn every_lua_default_passes_rust_validation() {
         .load(case("every_lua_default_passes_rust_validation"))
         .eval()
         .unwrap();
-    let sequence = construct(&lua, "synth.sequence", opts);
+    let sequence = construct(&lua, "daw.sequence", opts);
     super::schema::SEQUENCE.check(&sequence, None).unwrap();
     let steps: mlua::Table = sequence.get("steps").unwrap();
     for step in steps.sequence_values::<mlua::Table>() {

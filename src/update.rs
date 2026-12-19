@@ -1,4 +1,4 @@
-//! `synth update`: install a release channel's build from GitHub releases.
+//! `dawesome update`: install a release channel's build from GitHub releases.
 //!
 //! Every push to `main` publishes a release, and its tag names the channel:
 //! `v0.4.0` is stable, `v0.4.0-beta.1` is beta,
@@ -22,7 +22,7 @@ use crate::release::VERSION;
 
 pub mod events;
 
-const RELEASES: &str = "https://api.github.com/repos/turkosaurus/synth/releases";
+const RELEASES: &str = "https://api.github.com/repos/grackleclub/dawesome/releases";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
 
 /// A token lifts the API's limit from 60 requests an hour per IP to 5,000.
@@ -30,7 +30,7 @@ const ACCEPT_JSON: &str = "application/vnd.github+json";
 /// It is sent to the API only, never with a download.
 const GH: &str = "gh";
 const UNAUTHORIZED: u16 = 401;
-const USER_AGENT: &str = concat!("synth/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("dawesome/", env!("CARGO_PKG_VERSION"));
 
 /// GitHub serves at most 100 releases a page.
 /// Ten pages bounds the requests until old dev builds are pruned.
@@ -56,8 +56,8 @@ pub const DEV_NEWEST: &str = "main";
 /// GitHub's asset digest is `sha256:<hex>`.
 const DIGEST_PREFIX: &str = "sha256:";
 
-/// Release assets are `synth-<target>.tar.gz`, holding the binary at the root.
-const ASSET_PREFIX: &str = "synth-";
+/// Release assets are `dawesome-<target>.tar.gz`, holding the binary at the root.
+const ASSET_PREFIX: &str = "dawesome-";
 const ASSET_SUFFIX: &str = ".tar.gz";
 
 /// The target this binary was built for, if the release workflow builds one.
@@ -95,9 +95,13 @@ pub enum Outcome {
         path: PathBuf,
     },
     /// `--dry-run`: the build was downloaded, verified, and unpacked,
-    /// and would replace `path`.
+    /// and would replace `path`, even when it is the installed one.
     #[serde(rename = "verified")]
-    Checked { to: String, path: PathBuf },
+    Checked {
+        from: String,
+        to: String,
+        path: PathBuf,
+    },
 }
 
 /// `update`'s result, with the sync that followed an install.
@@ -267,7 +271,11 @@ pub(crate) fn update(
     })?;
 
     if dry_run {
-        return Ok(Outcome::Checked { to, path: exe });
+        return Ok(Outcome::Checked {
+            from: VERSION.to_string(),
+            to,
+            path: exe,
+        });
     }
     install::place(&binary, &exe)?;
     Ok(Outcome::Installed {
@@ -426,7 +434,7 @@ fn verify(asset: &Asset, bytes: &[u8]) -> Result<(), Error> {
 }
 
 /// The binary at the root of a release archive.
-/// Release archives hold it as `./synth`, or `./synth.exe` for Windows; only
+/// Release archives hold it as `./dawesome`, or `./dawesome.exe` for Windows; only
 /// that entry is read.
 fn unpack(archive: &[u8]) -> Result<Vec<u8>, Error> {
     let mut tar = tar::Archive::new(GzDecoder::new(archive));

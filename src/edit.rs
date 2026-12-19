@@ -1,51 +1,38 @@
-//! `synth edit`'s notices to the person running it.
+//! `dawesome edit`'s notices to the person running it.
 
 use std::path::Path;
 
-use tracing::{info, warn};
+use tracing::info;
 
-use crate::log::CLI;
+use crate::diagnostic::{report, Cli, Diagnostic};
 
-/// settings.lua is older than this version.
-pub fn outdated() {
-    warn!(name: CLI, target: "edit", "{}", crate::view::report::OUTDATED);
-}
-
-/// No terminal to ask, so settings.lua is not rebuilt.
-pub fn settings_kept() {
-    warn!(
-        name: CLI,
-        target: "edit",
-        "not a terminal, so settings.lua is left as it is; pass --yes to rebuild it"
-    );
-}
-
-/// No terminal to ask, so the stock file at `path` is not restored.
-pub fn file_kept(path: &str) {
-    warn!(
-        name: CLI,
-        target: "edit",
-        path,
-        "not a terminal, so the file is kept; pass --yes to replace it"
-    );
+/// No terminal to ask, so the stock files at `paths` are not restored.
+pub fn files_kept(paths: &[&str]) {
+    let all = match paths {
+        [path] => format!("{} --yes", crate::script::restore(path)),
+        _ => "dawesome edit --restore --yes".to_string(),
+    };
+    let kept: Vec<Diagnostic> = paths
+        .iter()
+        .map(|path| {
+            Diagnostic::from(Cli::FileKept {
+                path: path.to_string(),
+            })
+            .with_item(*path)
+            .with_help(all.clone())
+        })
+        .collect();
+    report(&kept);
 }
 
 pub fn luarc_unreadable(path: &Path, error: &str) {
-    warn!(name: CLI, target: "edit", path = %path.display(), error, "cannot read .luarc.json");
+    report(&[Diagnostic::from(Cli::LuarcUnreadable {
+        path: path.display().to_string(),
+        error: error.to_string(),
+    })]);
 }
 
 /// The editor about to open, and which setting chose it.
 pub fn opening(editor: &str, reason: &str) {
-    info!(name: CLI, target: "edit", editor, reason, "opening");
-}
-
-/// A rebuild of `file` left out the options this version no longer has.
-pub fn dropped(file: &str, paths: &[String]) {
-    warn!(
-        name: CLI,
-        target: "edit",
-        file,
-        ?paths,
-        "dropped options this version no longer has"
-    );
+    info!(target: "edit", editor, reason, "opening");
 }

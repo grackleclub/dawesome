@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-#MISE description="open a scratch SYNTH_HOME from this build in $VISUAL or $EDITOR"
+#MISE description="open a scratch DAWESOME_HOME from this build in $VISUAL or $EDITOR"
 #MISE depends=["lsp:folder"]
 
 # lsp:folder makes the folder fresh each run, with this build's stock
 # files and .meta.lua.
 
-home="$PWD/target/lsp/data/synth"
+home="$PWD/target/lsp/data/dawesome"
 editor="${VISUAL:-${EDITOR:-nvim}}"
 if ! cd "$home"; then
   echo "::error title=lsp:edit::cannot enter $home"
   exit 1
 fi
-echo "SYNTH_HOME: $home"
+echo "DAWESOME_HOME: $home"
 # word splitting is wanted: an editor may come with flags, as `code -w`
 # shellcheck disable=SC2086
 exec $editor .

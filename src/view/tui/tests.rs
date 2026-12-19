@@ -288,7 +288,7 @@ fn help_lists_the_controls_and_no_notes() {
 fn help_reads_quit_off_every_shipped_layout() {
     for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
         let scene = crate::script::tests::with_keyboard(&format!(
-            "synth.input.keyboard({{ layout = synth.input.keyboard.{layout} }})"
+            "daw.input.keyboard({{ layout = daw.input.keyboard.{layout} }})"
         ))
         .unwrap();
         let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
@@ -381,7 +381,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 }
 
 #[test]
-fn a_row_is_coloured_as_synth_log_colours_it() {
+fn a_row_is_coloured_as_dawesome_log_colours_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
     let row = &log_tail(&log, 1)[0];

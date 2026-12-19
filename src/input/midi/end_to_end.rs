@@ -16,7 +16,7 @@ const WAIT: Duration = Duration::from_secs(2);
 #[ignore = "makes a virtual MIDI port; mise run test:midi"]
 fn a_virtual_port_plays_note_on_and_off() {
     use midir::os::unix::VirtualOutput;
-    let name = format!("synth-test {}", std::process::id());
+    let name = format!("dawesome-test {}", std::process::id());
     let output = midir::MidiOutput::new(&name).expect("MIDI output");
     let mut out = output.create_virtual(&name).expect("a virtual MIDI port");
     let start = Instant::now();

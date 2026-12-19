@@ -1,9 +1,9 @@
 //! Every value Rust reads from Lua, declared once: its fields, their types,
 //! and the ranges they may take.
 //!
-//! Defaults live in the Lua modules; this decides only what is valid. A scene
-//! can override any Lua module, so Lua may choose a value but Rust says
-//! whether it is allowed.
+//! Defaults live in Lua, most as `settings.lua`'s `*_default` settings; this decides
+//! only what is valid. A scene can override any Lua module, so Lua may
+//! choose a value but Rust says whether it is allowed.
 
 use super::error::PathSegment;
 use super::{field, Error, ErrorKind};
@@ -16,11 +16,11 @@ enum Ty {
     Function,
     Table,
     Text,
-    /// a `synth.osc`, whose stamp the structure walk checks
+    /// a `daw.osc`, whose stamp the structure walk checks
     Osc,
-    /// a `synth.lfo`, whose stamp the structure walk checks
+    /// a `daw.lfo`, whose stamp the structure walk checks
     Lfo,
-    /// one of a fixed set of constants on `synth`, which the loader matches
+    /// one of a fixed set of constants on `daw`, which the loader matches
     /// by identity and names when it does not
     Constant,
     Boolean,
@@ -34,9 +34,9 @@ impl Ty {
             Self::Function => "a function",
             Self::Table => "a table",
             Self::Text => "a string",
-            Self::Osc => "a synth.osc({…})",
-            Self::Lfo => "a synth.lfo({…})",
-            Self::Constant => "a constant on synth",
+            Self::Osc => "a daw.osc({…})",
+            Self::Lfo => "a daw.lfo({…})",
+            Self::Constant => "a constant on daw",
             Self::Boolean => "true or false",
         }
     }
@@ -73,6 +73,37 @@ impl Bound {
             Self::Between(low, high) => format!("{low} to {high}"),
         }
     }
+}
+
+/// Bounds a constructor's field and the setting that fills it in share.
+mod bound {
+    use super::Bound;
+    pub(super) const BPM: Bound = Bound::Above(0.0);
+    // a pool of zero voices could never sound
+    pub(super) const VOICE_COUNT: Bound = Bound::AtLeast(1.0);
+    pub(super) const DURATION: Bound = Bound::Above(0.0);
+    pub(super) const VELOCITY: Bound = Bound::Between(1.0, 127.0);
+    pub(super) const DIVISION: Bound = Bound::Above(0.0);
+    pub(super) const LOOP: Bound = Bound::AtLeast(1.0);
+    pub(super) const RATE: Bound = Bound::AtLeast(0.0);
+    // position's units
+    pub(super) const DEPTH: Bound = Bound::Between(0.0, 1.0);
+    // a zero gate would end each note on the poll after it starts
+    pub(super) const GATE: Bound = Bound::Above(0.0);
+    // zero turns autorepeat detection off
+    pub(super) const AUTOREPEAT_THRESHOLD: Bound = Bound::AtLeast(0.0);
+    // zero turns the double tap off; past a second it is two taps
+    pub(super) const DOUBLETAP_THRESHOLD: Bound = Bound::Between(0.0, 1000.0);
+    // past 10 octaves every shift leaves MIDI's note range
+    pub(super) const OCTAVE: Bound = Bound::Between(-10.0, 10.0);
+    pub(super) const OCTAVE_SPAN: Bound = Bound::Between(0.0, 10.0);
+    // 8192 points of f32 is 32 KB, an L1 data cache, and with MAX_WAVES an
+    // 8 MB table; below 256 a cycle's shape blurs
+    pub(super) const TABLE_SIZE: Bound = Bound::Between(256.0, 8192.0);
+    pub(super) const CURVE_POINTS: Bound = Bound::Between(16.0, 8192.0);
+    // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
+    pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
+    pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
 }
 
 pub(super) struct Field {
@@ -125,8 +156,7 @@ pub(super) const INSTRUMENT: Schema = Schema {
         optional(field::NAME, Ty::Text, Bound::Any),
         field(field::OSCILLATOR, Ty::Osc, Bound::Any),
         field(field::ENVELOPE, Ty::Table, Bound::Any),
-        // a pool of zero voices could never sound
-        field(field::VOICE_COUNT, Ty::Integer, Bound::AtLeast(1.0)),
+        field(field::VOICE_COUNT, Ty::Integer, bound::VOICE_COUNT),
     ],
 };
 
@@ -137,10 +167,6 @@ pub(super) const CONFIG: Schema = Schema {
         // a release, parsed once read
         optional(field::VERSION, Ty::Text, Bound::Any),
         optional(field::BUFFER, Ty::Table, Bound::Any),
-        // fewer slots than a chord's worth of events would drop keys
-        optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
-        // 0 would warn on every scene that plays a note
-        optional(field::INSTRUMENTS_WARN, Ty::Integer, Bound::AtLeast(1.0)),
         // "" falls through to the next editor in line
         optional(field::EDITOR, Ty::Text, Bound::Any),
         // faster costs a folder listing each time; slower leaves completion stale
@@ -149,12 +175,117 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::WATCHDOG, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+        optional(field::SCENE, Ty::Table, Bound::Any),
+        optional(field::INSTRUMENT, Ty::Table, Bound::Any),
+        optional(field::NOTE, Ty::Table, Bound::Any),
+        optional(field::SEQUENCE, Ty::Table, Bound::Any),
+        optional(field::LFO, Ty::Table, Bound::Any),
+        optional(field::OSC, Ty::Table, Bound::Any),
+        optional(field::FILTER, Ty::Table, Bound::Any),
+        optional(field::WAVE_GROUP, Ty::Table, Bound::Any),
+        optional(field::SLOPE, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_WAVE: Schema = Schema {
+    what: "settings.lua wave",
+    fields: &[optional(field::TABLE_SIZE, Ty::Integer, bound::TABLE_SIZE)],
+};
+
+pub(super) const CONFIG_SLOPE: Schema = Schema {
+    what: "settings.lua slope",
+    fields: &[optional(field::POINTS, Ty::Integer, bound::CURVE_POINTS)],
+};
+
+pub(super) const CONFIG_KEYBOARD: Schema = Schema {
+    what: "settings.lua input.keyboard",
+    fields: &[
+        optional(field::VELOCITY_DEFAULT, Ty::Integer, bound::VELOCITY),
+        optional(field::GATE_DEFAULT, Ty::Number, bound::GATE),
+        optional(
+            field::AUTOREPEAT_THRESHOLD_DEFAULT,
+            Ty::Number,
+            bound::AUTOREPEAT_THRESHOLD,
+        ),
+        optional(
+            field::DOUBLETAP_THRESHOLD_DEFAULT,
+            Ty::Number,
+            bound::DOUBLETAP_THRESHOLD,
+        ),
+        optional(field::OCTAVE_DEFAULT, Ty::Integer, bound::OCTAVE),
+        optional(field::OCTAVE_LOW_DEFAULT, Ty::Integer, bound::OCTAVE_SPAN),
+        optional(field::OCTAVE_HIGH_DEFAULT, Ty::Integer, bound::OCTAVE_SPAN),
+    ],
+};
+
+pub(super) const CONFIG_SCENE: Schema = Schema {
+    what: "settings.lua scene",
+    fields: &[optional(field::BPM_DEFAULT, Ty::Number, bound::BPM)],
+};
+
+pub(super) const CONFIG_INSTRUMENT: Schema = Schema {
+    what: "settings.lua instrument",
+    fields: &[
+        optional(field::VOICE_COUNT_DEFAULT, Ty::Integer, bound::VOICE_COUNT),
+        optional(field::STEAL_GLIDE, Ty::Number, bound::STEAL_GLIDE),
+        // 0 would warn on every scene that plays a note
+        optional(field::COUNT_WARN, Ty::Integer, Bound::AtLeast(1.0)),
+    ],
+};
+
+pub(super) const CONFIG_NOTE: Schema = Schema {
+    what: "settings.lua note",
+    fields: &[
+        optional(field::DURATION_DEFAULT, Ty::Number, bound::DURATION),
+        optional(field::VELOCITY_DEFAULT, Ty::Integer, bound::VELOCITY),
+    ],
+};
+
+pub(super) const CONFIG_SEQUENCE: Schema = Schema {
+    what: "settings.lua sequence",
+    fields: &[
+        optional(field::DIVISION_DEFAULT, Ty::Number, bound::DIVISION),
+        optional(field::LOOP_DEFAULT, Ty::Integer, bound::LOOP),
+    ],
+};
+
+pub(super) const CONFIG_LFO: Schema = Schema {
+    what: "settings.lua lfo",
+    fields: &[optional(field::RATE_DEFAULT, Ty::Number, bound::RATE)],
+};
+
+pub(super) const CONFIG_OSC: Schema = Schema {
+    what: "settings.lua osc",
+    fields: &[optional(field::POSITION_MOD, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_POSITION_MOD: Schema = Schema {
+    what: "settings.lua osc position_mod",
+    fields: &[optional(field::DEPTH_DEFAULT, Ty::Number, bound::DEPTH)],
+};
+
+pub(super) const CONFIG_FILTER: Schema = Schema {
+    what: "settings.lua filter",
+    fields: &[
+        // the range the filter reader checks; gain need only be finite
+        optional(
+            field::RESONANCE_DEFAULT,
+            Ty::Number,
+            Bound::Between(0.0, 1.0),
+        ),
+        optional(field::GAIN_DEFAULT, Ty::Number, Bound::Any),
+        optional(field::CUTOFF_GLIDE, Ty::Number, bound::CUTOFF_GLIDE),
     ],
 };
 
 pub(super) const CONFIG_INPUT: Schema = Schema {
     what: "settings.lua input",
-    fields: &[optional(field::AUDIO, Ty::Table, Bound::Any)],
+    fields: &[
+        // fewer slots than a chord's worth of events would drop keys
+        optional(field::QUEUE, Ty::Integer, Bound::AtLeast(16.0)),
+        optional(field::KEYBOARD, Ty::Table, Bound::Any),
+        optional(field::AUDIO, Ty::Table, Bound::Any),
+    ],
 };
 
 pub(super) const CONFIG_INPUT_AUDIO: Schema = Schema {
@@ -174,8 +305,11 @@ pub(super) const CONFIG_BUFFER: Schema = Schema {
         optional(field::SIZE, Ty::Integer, Bound::AtLeast(0.0)),
         optional(field::FIXED, Ty::Boolean, Bound::Any),
         optional(field::MAX, Ty::Integer, Bound::Between(16.0, 16_384.0)),
-        // called once per size at load, each result checked then
-        optional(field::FALLBACK, Ty::Function, Bound::Any),
+        optional(
+            field::FALLBACK_FACTOR,
+            Ty::Integer,
+            Bound::Between(2.0, 8.0),
+        ),
     ],
 };
 
@@ -314,37 +448,24 @@ pub(super) const CONFIG_BUDGET: Schema = Schema {
 pub(super) const KEYBOARD: Schema = Schema {
     what: "keyboard",
     fields: &[
-        // its name and notes are checked by keymap
+        // its name, notes, and control keys are checked by keymap
         field(field::LAYOUT, Ty::Table, Bound::Any),
-        field(field::STOP, Ty::Table, Bound::Any),
-        // optional, so a keyboard table written before it still loads
-        optional(field::SCOPE, Ty::Table, Bound::Any),
-        optional(field::SCROLL_UP, Ty::Table, Bound::Any),
-        optional(field::SCROLL_DOWN, Ty::Table, Bound::Any),
-        optional(field::PAGE_UP, Ty::Table, Bound::Any),
-        optional(field::PAGE_DOWN, Ty::Table, Bound::Any),
-        optional(field::SCROLL_TOP, Ty::Table, Bound::Any),
-        optional(field::SCROLL_END, Ty::Table, Bound::Any),
-        optional(field::PICK, Ty::Table, Bound::Any),
-        // at least one of them is checked by keymap
-        field(field::QUIT, Ty::Table, Bound::Any),
-        field(field::QUIT_NOW, Ty::Table, Bound::Any),
-        // a zero gate would end each note on the poll after it starts
-        field(field::GATE, Ty::Number, Bound::Above(0.0)),
-        // zero turns autorepeat detection off
-        field(field::AUTOREPEAT_THRESHOLD, Ty::Number, Bound::AtLeast(0.0)),
-        // zero turns the double tap off; past a second it is two taps
+        field(field::GATE, Ty::Number, bound::GATE),
+        field(
+            field::AUTOREPEAT_THRESHOLD,
+            Ty::Number,
+            bound::AUTOREPEAT_THRESHOLD,
+        ),
         field(
             field::DOUBLETAP_THRESHOLD,
             Ty::Number,
-            Bound::Between(0.0, 1000.0),
+            bound::DOUBLETAP_THRESHOLD,
         ),
         // 0 is MIDI's note-off spelled as a note-on; above 127 is not MIDI
-        field(field::VELOCITY, Ty::Integer, Bound::Between(1.0, 127.0)),
-        // past 10 octaves every shift leaves MIDI's note range
-        field(field::OCTAVE, Ty::Integer, Bound::Between(-10.0, 10.0)),
-        field(field::OCTAVE_LOW, Ty::Integer, Bound::Between(0.0, 10.0)),
-        field(field::OCTAVE_HIGH, Ty::Integer, Bound::Between(0.0, 10.0)),
+        field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+        field(field::OCTAVE, Ty::Integer, bound::OCTAVE),
+        field(field::OCTAVE_LOW, Ty::Integer, bound::OCTAVE_SPAN),
+        field(field::OCTAVE_HIGH, Ty::Integer, bound::OCTAVE_SPAN),
     ],
 };
 
@@ -358,22 +479,22 @@ pub(super) const MIDI: Schema = Schema {
     ],
 };
 
-/// A `synth.input.midi.device({ name })`; `device.auto` is known by
+/// A `daw.input.midi.device({ name })`; `device.auto` is known by
 /// identity and never checked here.
 pub(super) const DEVICE: Schema = Schema {
     what: "device",
     fields: &[field(field::NAME, Ty::Text, Bound::Any)],
 };
 
-/// The table `synth.sequence` builds, not the one a scene passes it: the
+/// The table `daw.sequence` builds, not the one a scene passes it: the
 /// Lua constructor checks its own input's field names.
 pub(super) const SEQUENCE: Schema = Schema {
     what: "sequence",
     fields: &[
-        field(field::DIVISION, Ty::Number, Bound::Above(0.0)),
+        field(field::DIVISION, Ty::Number, bound::DIVISION),
         field(field::STEPS, Ty::Table, Bound::Any),
         field(field::CHAIN, Ty::Integer, Bound::AtLeast(0.0)),
-        field(field::LOOP, Ty::Integer, Bound::AtLeast(1.0)),
+        field(field::LOOP, Ty::Integer, bound::LOOP),
     ],
 };
 
@@ -381,38 +502,38 @@ pub(super) const SEQUENCE: Schema = Schema {
 pub(super) const SCENE: Schema = Schema {
     what: "scene",
     fields: &[
-        field(field::BPM, Ty::Number, Bound::Above(0.0)),
+        field(field::BPM, Ty::Number, bound::BPM),
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
-        optional(field::TUNING, Ty::Function, Bound::Any),
+        field(field::TUNING, Ty::Function, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
     ],
 };
 
-/// A `synth.lfo` on `position`, as its constructor and `synth.osc` fill
+/// A `daw.lfo` on `position`, as its constructor and `daw.osc` fill
 /// it. `depth` is in position's units, so 0 to 1.
 pub(super) const LFO: Schema = Schema {
     what: "lfo",
     fields: &[
         field(field::WAVE, Ty::Function, Bound::Any),
-        field(field::RATE, Ty::Number, Bound::AtLeast(0.0)),
-        field(field::DEPTH, Ty::Number, Bound::Between(0.0, 1.0)),
+        field(field::RATE, Ty::Number, bound::RATE),
+        field(field::DEPTH, Ty::Number, bound::DEPTH),
     ],
 };
 
-/// A `synth.lfo` on a frequency such as cutoff. Exactly one depth is
+/// A `daw.lfo` on a frequency such as cutoff. Exactly one depth is
 /// given, which the reader checks; past the cutoff's range it clamps.
 pub(super) const LFO_FREQUENCY: Schema = Schema {
     what: "lfo",
     fields: &[
         field(field::WAVE, Ty::Function, Bound::Any),
-        field(field::RATE, Ty::Number, Bound::AtLeast(0.0)),
+        field(field::RATE, Ty::Number, bound::RATE),
         optional(field::DEPTH_HZ, Ty::Number, Bound::AtLeast(0.0)),
         optional(field::DEPTH_OCTAVES, Ty::Number, Bound::AtLeast(0.0)),
     ],
 };
 
-/// A `synth.osc`, as its constructor fills it.
+/// A `daw.osc`, as its constructor fills it.
 pub(super) const OSC: Schema = Schema {
     what: "osc",
     fields: &[
@@ -430,8 +551,8 @@ pub(super) const NOTE: Schema = Schema {
     fields: &[
         field(field::INSTRUMENT, Ty::Table, Bound::Any),
         field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
-        field(field::DURATION, Ty::Number, Bound::Above(0.0)),
-        field(field::VELOCITY, Ty::Integer, Bound::Between(1.0, 127.0)),
+        field(field::DURATION, Ty::Number, bound::DURATION),
+        field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
     ],
 };
 

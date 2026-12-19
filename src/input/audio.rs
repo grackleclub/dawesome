@@ -32,7 +32,7 @@ pub enum Channel {
     One(usize),
 }
 
-/// `device`'s default input, if it has one in a format synth reads. Its
+/// `device`'s default input, if it has one in a format dawesome reads. Its
 /// buffer is the output's when the input takes that size, and the
 /// platform's when not, since a scope needs no particular one.
 pub(crate) fn negotiate(

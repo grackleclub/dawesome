@@ -68,20 +68,20 @@ fn dev_newest_or_by_sha() {
 
 #[test]
 fn digest() {
-    // `printf synth | sha256sum`
-    let sum = "sha256:e8c3e4faa6b27058ee06d25eabe8643618863a992a216ed57d9f6a58021e01c4";
+    // `printf dawesome | sha256sum`
+    let sum = "sha256:cc86493bb2d29aebc69faf420d89a5ee38248bcfb8ddb9582f86fdc471848975";
     let asset = |digest: Option<&str>| Asset {
         name: "a.tar.gz".to_string(),
         browser_download_url: String::new(),
         digest: digest.map(str::to_string),
     };
-    assert!(verify(&asset(Some(sum)), b"synth").is_ok());
+    assert!(verify(&asset(Some(sum)), b"dawesome").is_ok());
     assert!(matches!(
-        verify(&asset(Some(sum)), b"synth!"),
+        verify(&asset(Some(sum)), b"dawesome!"),
         Err(Error::Digest { .. })
     ));
     assert!(matches!(
-        verify(&asset(None), b"synth"),
+        verify(&asset(None), b"dawesome"),
         Err(Error::NoDigest { .. })
     ));
 }
@@ -103,7 +103,7 @@ fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn unpack_reads_the_root_binary() {
-    // the platform's own name: synth, or synth.exe on Windows
+    // the platform's own name: dawesome, or dawesome.exe on Windows
     let nested = format!("./nested/{}", install::FILE);
     let root = format!("./{}", install::FILE);
     let files: [(&str, &[u8]); 3] = [
@@ -170,7 +170,7 @@ impl Source for Fake {
     }
 }
 
-/// `update` from the fixture over a scratch `synth`: the outcome, what
+/// `update` from the fixture over a scratch `dawesome`: the outcome, what
 /// the binary holds after, the fake, and the binary's path.
 fn updated(channel: Channel, dry_run: bool) -> (Result<Outcome, Error>, Vec<u8>, Fake, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
@@ -209,6 +209,7 @@ fn a_dry_run_verifies_and_replaces_nothing() {
     assert_eq!(
         outcome.unwrap(),
         Outcome::Checked {
+            from: VERSION.to_string(),
             to: "99.0.0-beta.1".to_string(),
             path: exe,
         }
