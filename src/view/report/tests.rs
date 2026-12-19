@@ -47,10 +47,20 @@ fn update_outcomes() {
         ),
         (
             Outcome::Checked {
+                from: "1.0.0".into(),
                 to: "1.1.0".into(),
-                path,
+                path: path.clone(),
             },
-            "dawesome 1.1.0 verified; would replace /bin/dawesome\n",
+            "dawesome 1.0.0 -> 1.1.0 (dry run: downloaded and verified)\n",
+            "verified",
+        ),
+        (
+            Outcome::Checked {
+                from: "1.1.0".into(),
+                to: "1.1.0".into(),
+                path: path.clone(),
+            },
+            "dawesome 1.1.0 is current (dry run: 1.1.0 downloaded and verified)\n",
             "verified",
         ),
     ];
@@ -59,6 +69,32 @@ fn update_outcomes() {
         assert_eq!(pretty, said);
         assert_eq!(json["outcome"], name);
         assert_eq!(toml["outcome"].as_str(), Some(name));
+    }
+}
+
+#[test]
+fn a_dry_run_keeps_its_versions_and_path_in_data() {
+    let checked = crate::update::Outcome::Checked {
+        from: "1.0.0".into(),
+        to: "1.1.0".into(),
+        path: PathBuf::from("/bin/dawesome"),
+    };
+    let (_, json, toml) = formats(&checked);
+    for (from, to, path) in [
+        (
+            json["from"].as_str(),
+            json["to"].as_str(),
+            json["path"].as_str(),
+        ),
+        (
+            toml["from"].as_str(),
+            toml["to"].as_str(),
+            toml["path"].as_str(),
+        ),
+    ] {
+        assert_eq!(from, Some("1.0.0"));
+        assert_eq!(to, Some("1.1.0"));
+        assert_eq!(path, Some("/bin/dawesome"));
     }
 }
 

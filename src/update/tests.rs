@@ -209,6 +209,7 @@ fn a_dry_run_verifies_and_replaces_nothing() {
     assert_eq!(
         outcome.unwrap(),
         Outcome::Checked {
+            from: VERSION.to_string(),
             to: "99.0.0-beta.1".to_string(),
             path: exe,
         }

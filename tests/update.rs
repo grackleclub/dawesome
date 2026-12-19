@@ -65,6 +65,7 @@ fn update_dry_run() {
     assert_eq!(
         outcome,
         Outcome::Checked {
+            from: dawesome::release::VERSION.to_string(),
             to: to.clone(),
             path: exe
         }

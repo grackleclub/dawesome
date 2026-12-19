@@ -95,9 +95,13 @@ pub enum Outcome {
         path: PathBuf,
     },
     /// `--dry-run`: the build was downloaded, verified, and unpacked,
-    /// and would replace `path`.
+    /// and would replace `path`, even when it is the installed one.
     #[serde(rename = "verified")]
-    Checked { to: String, path: PathBuf },
+    Checked {
+        from: String,
+        to: String,
+        path: PathBuf,
+    },
 }
 
 /// `update`'s result, with the sync that followed an install.
@@ -267,7 +271,11 @@ pub(crate) fn update(
     })?;
 
     if dry_run {
-        return Ok(Outcome::Checked { to, path: exe });
+        return Ok(Outcome::Checked {
+            from: VERSION.to_string(),
+            to,
+            path: exe,
+        });
     }
     install::place(&binary, &exe)?;
     Ok(Outcome::Installed {
