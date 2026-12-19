@@ -19,16 +19,17 @@ mod sandbox;
 pub mod scenes;
 mod schema;
 mod structure;
+pub mod sync;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    built_in_config, config, custom_folder, folders, library_line, log_path, luarc,
-    outdated as config_outdated, rebuild as config_rebuild, report_path, settings_path,
-    template as config_template, Luarc, SETTINGS,
+    built_in_config, config, custom_folder, folders, lacking as config_lacking,
+    lacking_now as config_lacking_now, library_line, log_path, luarc, outdated as config_outdated,
+    report_path, settings_path, template as config_template, Lacking, Luarc, SETTINGS,
 };
-pub use error::{path_text, At, Error, ErrorKind, Frame, PathSegment, SpecProblem};
+pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
@@ -221,7 +222,7 @@ fn lua_register(
         loaded.set(name.as_str(), mlua::Value::Nil)?;
         copies.set(name.as_str(), value.clone())?;
         let file = format!("{}.lua", name.replace('.', "/"));
-        home::events::stock_missing(&file, &why, &error::restore(&file));
+        home::events::stock_missing(&file, &why, error::SYNC);
         if let Some(mut fallbacks) = lua.app_data_mut::<Fallbacks>() {
             fallbacks.0.push(file);
         }
@@ -474,7 +475,7 @@ mod field {
     pub(super) const BUFFER: &str = "buffer";
     pub(super) const FIXED: &str = "fixed";
     pub(super) const MAX: &str = "max";
-    pub(super) const FALLBACK: &str = "fallback";
+    pub(super) const FALLBACK_FACTOR: &str = "fallback_factor";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";
@@ -583,8 +584,16 @@ pub fn load(
     custom: Option<&std::path::Path>,
     config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
-    let source =
-        std::fs::read_to_string(path).map_err(|source| Error::io("reading", path, source))?;
+    let source = std::fs::read_to_string(path).map_err(|source| match source.kind() {
+        std::io::ErrorKind::NotFound => ErrorKind::NoHomeFile {
+            name: path.display().to_string(),
+            looked: vec![path.to_path_buf()],
+            have: None,
+            error: Some(source.to_string()),
+        }
+        .into(),
+        _ => Error::io("reading", path, source),
+    })?;
     load_in(
         &source,
         &path.display().to_string(),
@@ -660,13 +669,17 @@ fn load_in(
         custom.map(std::path::Path::to_path_buf),
     )?;
     set_defaults(&lua, &config.defaults)?;
-    let mut scene =
-        scene(&lua, source, name, sample_rate, custom, config).map_err(|error| match lua
-            .app_data_ref::<chunks::Chunks>(
-        ) {
+    let mut scene = scene(&lua, source, name, sample_rate, custom, config).map_err(|error| {
+        let error = match lua.app_data_ref::<chunks::Chunks>() {
             Some(chunks) => error.resolved(|id| chunks.path(id)),
             None => error,
-        })?;
+        };
+        let fell_back = lua
+            .remove_app_data::<Fallbacks>()
+            .map(|fallbacks| fallbacks.0)
+            .unwrap_or_default();
+        error.after(log::logged(&lua), fell_back)
+    })?;
     scene.fallbacks = lua
         .remove_app_data::<Fallbacks>()
         .map(|fallbacks| fallbacks.0)

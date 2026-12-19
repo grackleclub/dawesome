@@ -28,13 +28,6 @@ const HEADER: [&str; 2] = [
 /// else, and any number that is not finite.
 const LITERAL: &str = include_str!("../../../lua/config/literal.lua");
 
-/// What a user's file sets: literals, and tables of them.
-#[derive(Debug, PartialEq)]
-pub(super) enum Set {
-    Literal(String),
-    Table(BTreeMap<String, Set>),
-}
-
 /// The options list, run in `lua`.
 pub(super) fn options(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     super::super::sandbox::chunk(lua, OPTIONS, OPTIONS_NAME)
@@ -53,7 +46,7 @@ pub(super) fn nested(table: &mlua::Table) -> bool {
 }
 
 /// The table of options an option holds, if it holds them.
-fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
+pub(super) fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     Ok(match option.get::<mlua::Value>(2)? {
         mlua::Value::Table(inner) if nested(&inner) => Some(inner),
         _ => None,
@@ -101,6 +94,43 @@ pub(super) fn prune(
     Ok(())
 }
 
+/// Appends the path of each option in `options` that `table`, a user's
+/// settings, does not set.
+pub(super) fn absent(
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    out: &mut Vec<String>,
+) -> mlua::Result<()> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let key: String = option.get(1)?;
+        let path = format!("{prefix}{key}");
+        match (inner(&option)?, table.get::<mlua::Value>(key.as_str())?) {
+            (Some(inner), mlua::Value::Table(value)) if nested(&value) => {
+                absent(&inner, &value, &format!("{path}."), out)?;
+            }
+            (Some(inner), mlua::Value::Nil) => every(&inner, &format!("{path}."), out)?,
+            (_, mlua::Value::Nil) => out.push(path),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Appends the path of every option in `options`.
+fn every(options: &mlua::Table, prefix: &str, out: &mut Vec<String>) -> mlua::Result<()> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let path = format!("{prefix}{}", option.get::<String>(1)?);
+        match inner(&option)? {
+            Some(inner) => every(&inner, &format!("{path}."), out)?,
+            None => out.push(path),
+        }
+    }
+    Ok(())
+}
+
 /// The path of each value in `value`, a table by its leaves.
 fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Result<()> {
     match value {
@@ -127,81 +157,33 @@ pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<m
         let key: String = option.get(1)?;
         match inner(&option)? {
             Some(inner) => table.set(key, defaults(lua, &inner)?)?,
-            None if code(&option)? => {
-                let source = format!("return {}", option.get::<String>(2)?);
-                let value: mlua::Value =
-                    super::super::sandbox::chunk(lua, &source, OPTIONS_NAME)?.eval()?;
-                table.set(key, value)?;
-            }
             None => table.set(key, option.get::<mlua::Value>(2)?)?,
         }
     }
     Ok(table)
 }
 
-/// Whether `option` holds its default as Lua source.
-fn code(option: &mlua::Table) -> mlua::Result<bool> {
-    Ok(option.get::<Option<bool>>("code")?.unwrap_or(false))
-}
-
-/// Everything `table` sets, as literals written by `lua`. `name` names the
-/// file in errors.
-pub(super) fn values(
-    lua: &mlua::Lua,
-    table: &mlua::Table,
-    name: &str,
-) -> Result<BTreeMap<String, Set>, Error> {
-    collect(&literal(lua)?, table, name)
-}
-
-fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
+pub(super) fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
     lua.load(LITERAL).set_name("literal").into_function()
 }
 
-fn refused(name: &str) -> Error {
-    ErrorKind::ConfigRebuild {
-        name: name.to_string(),
-    }
-    .into()
-}
-
-fn collect(
-    literal: &mlua::Function,
-    table: &mlua::Table,
-    name: &str,
-) -> Result<BTreeMap<String, Set>, Error> {
-    let mut set = BTreeMap::new();
-    for pair in table.pairs::<mlua::Value, mlua::Value>() {
-        let (key, value) = pair?;
-        // the schema ignores array entries, and so does loading
-        let Some(key) = key.as_string().and_then(|s| s.to_str().ok()) else {
-            continue;
-        };
-        let value = match value {
-            mlua::Value::Table(inner) if nested(&inner) => {
-                Set::Table(collect(literal, &inner, name)?)
-            }
-            other => Set::Literal(written(literal, other, name)?),
-        };
-        set.insert(key.to_string(), value);
-    }
-    Ok(set)
-}
-
-fn written(literal: &mlua::Function, value: mlua::Value, name: &str) -> Result<String, Error> {
+/// `value`, the default of the option `key`, as Lua source.
+fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<String, Error> {
     let text: Option<mlua::LuaString> = literal.call(value)?;
-    Ok(text.ok_or_else(|| refused(name))?.to_str()?.to_string())
+    let text = text.ok_or_else(|| {
+        Error::from(ErrorKind::WrongType {
+            expected: "a literal",
+            got: "a value it cannot write".to_string(),
+        })
+        .under(super::PathSegment::Field(key.to_string()))
+    })?;
+    Ok(text.to_str()?.to_string())
 }
 
-/// `settings.lua` with `set` live and every other option commented out at
-/// its default. `version` is always live, at the
-/// built-in release. A value with no option to hold it fails, naming
-/// `name`.
-pub(super) fn write(
-    lua: &mlua::Lua,
-    set: BTreeMap<String, Set>,
-    name: &str,
-) -> Result<String, Error> {
+/// `settings.lua` with each option in `set`, by path, live as its Lua
+/// source; every other one commented out at its default; and `version`
+/// live, at the built-in release.
+pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
@@ -210,7 +192,7 @@ pub(super) fn write(
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
-    block(&mut out, &literal, &options(lua)?, set, 1, name)?;
+    block(&mut out, &literal, &options(lua)?, set, "")?;
     out.push_str("}\n");
     Ok(out)
 }
@@ -277,44 +259,34 @@ fn block(
     out: &mut String,
     literal: &mlua::Function,
     options: &mlua::Table,
-    mut set: BTreeMap<String, Set>,
-    depth: usize,
-    name: &str,
+    set: &BTreeMap<String, String>,
+    prefix: &str,
 ) -> Result<(), Error> {
+    let depth = prefix.matches('.').count() + 1;
     let indent = "\t".repeat(depth);
     for option in options.sequence_values::<mlua::Table>() {
         let option = option?;
         let key: String = option.get(1)?;
-        let line = match (inner(&option)?, set.remove(&key)) {
-            (Some(inner), set) => {
-                let set = match set {
-                    Some(Set::Table(set)) => set,
-                    None => BTreeMap::new(),
-                    Some(Set::Literal(_)) => return Err(refused(name)),
-                };
+        let path = format!("{prefix}{key}");
+        let line = match inner(&option)? {
+            Some(inner) => {
                 let comment = option
                     .get::<Option<String>>("comment")?
                     .map(|comment| format!(" -- {comment}"))
                     .unwrap_or_default();
                 out.push_str(&format!("{indent}{key} = {{{comment}\n"));
-                block(out, literal, &inner, set, depth + 1, name)?;
+                block(out, literal, &inner, set, &format!("{path}."))?;
                 out.push_str(&format!("{indent}}},\n"));
                 continue;
             }
-            (_, Some(Set::Table(_))) => return Err(refused(name)),
-            (_, Some(Set::Literal(value))) => format!("{key} = {value},"),
-            (None, None) if depth == 1 && key == field::VERSION => {
-                format!("{key} = {},", written(literal, option.get(2)?, name)?)
+            None if depth == 1 && key == field::VERSION => {
+                format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
-            (_, None) if code(&option)? => format!("-- {key} = {},", option.get::<String>(2)?),
-            (_, None) => format!("-- {key} = {},", written(literal, option.get(2)?, name)?),
+            None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
+            None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));
     }
-    if set.is_empty() {
-        Ok(())
-    } else {
-        Err(refused(name))
-    }
+    Ok(())
 }

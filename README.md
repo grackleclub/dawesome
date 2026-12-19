@@ -41,7 +41,7 @@ synth edit settings
 > Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default).
 >
 > Try specifying the lowest value that runs without error (`128` is often ideal) to reduce latency to acceptable responsiveness (<10ms).
-> Re-establish crashed devices with a larger buffer when `buffer.fallback` is true.
+> Re-establish crashed devices with a larger buffer, `buffer.fallback_factor` times the size that failed, unless `buffer.fixed` is true.
 
 Edit instruments:
 ```sh

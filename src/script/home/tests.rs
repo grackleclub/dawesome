@@ -176,6 +176,7 @@ fn a_stock_path_takes_its_name_without_lua() {
     assert_eq!(stock_path("wave/triangle"), Some("wave/triangle.lua"));
     assert_eq!(stock_path("wave/triangle.lua"), Some("wave/triangle.lua"));
     assert_eq!(stock_path("README.md"), Some("README.md"));
+    assert_eq!(stock_path(".gitignore"), Some(".gitignore"));
     assert_eq!(stock_path("wave/none"), None);
 }
 
@@ -299,13 +300,47 @@ fn find_names_every_path_it_looked_at() {
     let dir = home("find-none");
     ready(&dir).unwrap();
     let error = find(&dir, Path::new("instrument/nothing")).unwrap_err();
-    let want = [
-        dir.join("instrument/nothing.lua"),
-        dir.join("instrument/nothing"),
-    ];
+    let want = [dir.join("instrument/nothing.lua")];
     assert!(
-        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked }
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { name, looked, .. }
             if name == "instrument/nothing" && *looked == want),
+        "{:?}",
+        error.kind()
+    );
+}
+
+#[test]
+fn a_name_is_one_path() {
+    assert_eq!(candidate("foo/bar"), "foo/bar.lua");
+    assert_eq!(candidate("scene/lick.lua"), "scene/lick.lua");
+    assert_eq!(candidate("README.md"), "README.md");
+    assert_eq!(candidate(".gitignore"), ".gitignore");
+    assert_eq!(candidate(".luarc.json"), ".luarc.json");
+    assert_eq!(candidate("wave\\triangle"), "wave/triangle.lua");
+}
+
+#[test]
+fn find_takes_a_name_as_given_or_with_lua() {
+    let dir = home("find-each");
+    ready(&dir).unwrap();
+    fs::write(dir.join(".luarc.json"), "{}").unwrap();
+    for (name, path) in [
+        ("README.md", "README.md"),
+        (".gitignore", ".gitignore"),
+        (".luarc.json", ".luarc.json"),
+        ("wave/triangle", "wave/triangle.lua"),
+        ("scene/lick.lua", "scene/lick.lua"),
+    ] {
+        assert_eq!(
+            find(&dir, Path::new(name)).unwrap(),
+            dir.join(path),
+            "{name}"
+        );
+    }
+    let error = find(&dir, Path::new("wave/triangle.txt")).unwrap_err();
+    assert!(
+        matches!(error.kind(), crate::script::ErrorKind::NoHomeFile { looked, .. }
+            if *looked == [dir.join("wave/triangle.txt")]),
         "{:?}",
         error.kind()
     );

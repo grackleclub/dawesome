@@ -1,8 +1,7 @@
 -- Every settings.lua option, in the order `synth edit settings` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
--- its path: `tui.source` is synth.ConfigTuiSource. A setting with
--- `code = true` holds its default as Lua source, for a function.
+-- its path: `tui.source` is synth.ConfigTuiSource.
 return {
 	{ "version", "0.37.0", "string", "the release that last changed this file" },
 	{
@@ -12,11 +11,10 @@ return {
 			{ "fixed", false, "boolean", "true: never change size, even when failing; false: auto size-up" },
 			{ "max", 1024, "integer", "frames, the largest size fallback may step to" },
 			{
-				"fallback",
-				"function(n) return 2 * n end",
-				"fun(n: integer): integer",
-				"the size to try after two failures at n",
-				code = true,
+				"fallback_factor",
+				2,
+				"integer",
+				"after two failures at n frames, try n * fallback_factor",
 			},
 		},
 		comment = "audio callback size",

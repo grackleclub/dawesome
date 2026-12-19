@@ -2,24 +2,11 @@ use anyhow::Context;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
+use synth::diagnostic::{Cli, Diagnostic, Place};
+use synth::script::sync::Settings as Synced;
 use synth::view::format::{self, Format};
 use synth::view::report;
 use synth::{install, script, view};
-
-/// Whether to rebuild an out-of-date settings.lua. No one at a terminal
-/// to answer is no.
-fn ask_rebuild() -> anyhow::Result<bool> {
-    if !std::io::stdin().is_terminal() {
-        synth::edit::settings_kept();
-        return Ok(false);
-    }
-    Ok(view::prompt::confirm(
-        view::prompt::REBUILD,
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )?)
-}
 
 /// Writes the `.luarc.json` at `path` so the language server loads the
 /// definition files in `folder`, or adds `folder` to one there if the user
@@ -69,26 +56,22 @@ fn ask_luarc() -> anyhow::Result<bool> {
     if !std::io::stdin().is_terminal() {
         return Ok(false);
     }
-    Ok(view::prompt::confirm(
-        view::prompt::LUARC,
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )?)
+    Ok(view::prompt::ask(view::prompt::LUARC, false)?)
 }
 
 /// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
 /// the folder and opens one of them in the user's editor. The folder gets
 /// the stock files when synth creates it, settings.lua, and a `.luarc.json`
-/// that loads `.meta.lua`. `settings` is rebuilt first when out of date, if
-/// the user agrees or `yes` is set, and its settings reported once saved.
+/// that loads `.meta.lua`; `settings` is reported once saved. With `sync`,
+/// the folder is brought up to date and nothing opens, or with `dry_run`
+/// only said what would change; false when it left a problem for the user.
 pub(super) fn edit(
     name: Option<&Path>,
     print_path: bool,
     sync: bool,
-    yes: bool,
+    dry_run: bool,
     format: Format,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     let dir = script::custom_folder()?
         .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let settings = dir.join(script::SETTINGS);
@@ -98,51 +81,76 @@ pub(super) fn edit(
         Ok(match name {
             None => dir.to_path_buf(),
             Some(_) if opens_settings => settings.clone(),
-            Some(name) if name.exists() => name.to_path_buf(),
-            Some(name) if name.components().count() == 1 => {
-                script::scenes::resolve(name, Some(dir))?
-            }
-            Some(name) => script::home::find(dir, name)?,
+            Some(name) => script::scenes::resolve(name, Some(dir))?,
         })
     };
     if print_path {
-        return format::print(
+        format::print(
             &report::EditPath {
                 path: target(&dir)?,
             },
             format,
-        );
+        )?;
+        return Ok(true);
     }
-    // a file from a newer synth is left as it is, not opened or rebuilt
-    let outdated = match script::config_outdated() {
-        Err(error) if matches!(error.kind(), script::ErrorKind::ConfigNewer { .. }) => {
-            return Err(error.into())
+    let mut problems = Vec::new();
+    let mut files: Vec<_>;
+    if sync {
+        let synced = script::sync::sync(&dir, dry_run)?;
+        files = synced
+            .added
+            .into_iter()
+            .map(report::FileChange::added)
+            .collect();
+        let mut options = Vec::new();
+        let not_rewritten = |reason: &script::sync::Refusal, help: &str| {
+            Diagnostic::from(Cli::SettingsNotRewritten {
+                reason: refusal_shown(reason),
+                cause: install::chain(reason),
+            })
+            .with_help(help)
+        };
+        match synced.settings {
+            Synced::Added => files.push(report::FileChange::added(script::SETTINGS.to_string())),
+            Synced::Rewrote { added } => {
+                files.push(report::FileChange::updated(script::SETTINGS.to_string()));
+                if !dry_run {
+                    problems.push(Diagnostic::from(Cli::SettingsRewritten {
+                        added: added.len(),
+                    }));
+                }
+                options = added;
+            }
+            Synced::Kept { dropped } => {
+                problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
+            }
+            Synced::Refused { reason } => {
+                problems.push(not_rewritten(&reason, Fix::of(&reason).help()));
+            }
+            Synced::Current => {}
         }
-        outdated => outdated.is_ok_and(|outdated| outdated),
-    };
-    let mut files: Vec<_> = script::home::ready(&dir)?
-        .into_iter()
-        .map(report::FileChange::added)
-        .collect();
+        if dry_run {
+            let plan = report::SyncPlan {
+                location: install::tilde(&dir),
+                path: dir,
+                files,
+                options,
+            };
+            format::print(&plan, format)?;
+            return Ok(reported(&problems));
+        }
+    } else {
+        files = script::home::ready(&dir)?
+            .into_iter()
+            .map(report::FileChange::added)
+            .collect();
+    }
     let target = target(&dir)?;
-    if !settings.exists() {
+    // sync writes settings.lua itself, or leaves it for the user
+    if !sync && !settings.exists() {
         std::fs::write(&settings, script::config_template()?)
             .with_context(|| format!("write {}", settings.display()))?;
         files.push(report::FileChange::added(script::SETTINGS.to_string()));
-    } else if outdated && opens_settings {
-        synth::edit::outdated();
-        if yes || ask_rebuild()? {
-            let source = std::fs::read_to_string(&settings)
-                .with_context(|| format!("read {}", settings.display()))?;
-            let name = settings.display().to_string();
-            let rebuilt = script::config_rebuild(&source, &name)?;
-            if !rebuilt.dropped.is_empty() {
-                synth::edit::dropped(&name, &rebuilt.dropped);
-            }
-            std::fs::write(&settings, rebuilt.text?)
-                .with_context(|| format!("write {}", settings.display()))?;
-            files.push(report::FileChange::updated(script::SETTINGS.to_string()));
-        }
     }
     let mut custom = report::Custom {
         location: install::tilde(&dir),
@@ -177,35 +185,66 @@ pub(super) fn edit(
         custom.settings = Some(report::ConfigReport::new(Some(&settings), &config));
     }
     match (format, &custom.settings) {
-        (Format::Pretty, Some(settings)) => format::print(settings, format),
-        (Format::Pretty, None) => Ok(()),
-        _ => format::print(&custom, format),
+        (Format::Pretty, Some(settings)) => format::print(settings, format)?,
+        (Format::Pretty, None) => {}
+        _ => format::print(&custom, format)?,
     }
+    Ok(reported(&problems))
+}
+
+/// Reports `problems`; whether none is an error.
+fn reported(problems: &[Diagnostic]) -> bool {
+    synth::diagnostic::report(problems);
+    !problems
+        .iter()
+        .any(|d| d.severity == synth::spec::Severity::Error)
+}
+
+/// `dropped`, a key in `settings` this version has no option for.
+fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
+    let field = dropped.key.rsplit('.').next().map(str::to_string);
+    Diagnostic::from(Cli::SettingDropped {
+        key: dropped.key.clone(),
+    })
+    .with_help("synth edit settings (move or remove it by hand, then synth edit --sync)")
+    .placed(
+        Place {
+            file: settings.display().to_string(),
+            line: dropped.line,
+            field,
+            call: None,
+        },
+        "no such option",
+    )
 }
 
 /// `synth edit --restore`: writes back the stock version of the file `name`
-/// names, asking before replacing one that differs, or every missing
-/// stock file when `name` is empty, in the home folder `dir`, shown as
-/// `location`. `replace` says whether to replace a file that differs.
+/// names, or of every stock file when `name` is empty, in the home folder
+/// `dir`, shown as `location`. `replace` is asked once, with every file
+/// that differs from stock, whether to replace them.
 pub(super) fn restore(
     dir: PathBuf,
     location: String,
     name: &str,
-    mut replace: impl FnMut(&str) -> bool,
+    replace: impl FnOnce(&[&str]) -> anyhow::Result<bool>,
 ) -> anyhow::Result<report::Custom> {
     use script::home::{self, Restored};
 
     let paths: Vec<&'static str> = match name {
-        "" => home::STOCK
-            .iter()
-            .map(|(path, _)| *path)
-            .filter(|path| dir.join(path).symlink_metadata().is_err())
-            .collect(),
+        "" => home::STOCK.iter().map(|(path, _)| *path).collect(),
         name => vec![home::stock_path(name).with_context(|| format!("no stock file {name}"))?],
     };
+    let mut differ = Vec::new();
+    for &path in &paths {
+        if home::differs(&dir, path)? {
+            differ.push(path);
+        }
+    }
+    differ.sort_unstable();
+    let replace = differ.is_empty() || replace(&differ)?;
     let mut files = Vec::new();
     for path in paths {
-        let change = match home::restore(&dir, path, || replace(path))? {
+        let change = match home::restore(&dir, path, || replace)? {
             Some(Restored::Written) => report::FileChange::added(path.to_string()),
             Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
             Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
@@ -222,23 +261,21 @@ pub(super) fn restore(
     })
 }
 
-/// Whether to replace the stock file at `path`: yes with `yes`, no off a
-/// terminal, else as the user answers.
-pub(super) fn ask_replace(yes: bool, path: &str) -> bool {
+/// Whether to replace the stock files at `paths`, which differ from stock:
+/// yes with `yes`, no off a terminal, else as the user answers, once.
+pub(super) fn ask_replace(yes: bool, paths: &[&str]) -> anyhow::Result<bool> {
     if yes {
-        return true;
+        return Ok(true);
     }
     if !std::io::stdin().is_terminal() {
-        synth::edit::file_kept(path);
-        return false;
+        synth::edit::files_kept(paths);
+        return Ok(false);
     }
-    view::prompt::confirm(
-        &view::prompt::restore(path),
-        false,
-        &mut std::io::stdin().lock(),
-        &mut std::io::stderr(),
-    )
-    .unwrap_or(false)
+    let question = match paths {
+        [path] => view::prompt::restore(path),
+        paths => view::prompt::restore_all(paths),
+    };
+    Ok(view::prompt::ask(&question, false)?)
 }
 
 /// Opens `path`, a file or a folder, in the user's editor and waits for
@@ -260,6 +297,8 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
     synth::edit::opening(&shown, source.reason());
+    // a terminal editor owns the screen until it exits
+    let _hold = view::diagnostics::hold();
     let status = std::process::Command::new(program)
         .args(args)
         .arg(path)
@@ -325,3 +364,56 @@ pub(super) fn editor(
     let fallback = if windows { "notepad" } else { "vi" };
     (split(fallback), EditorSource::Fallback)
 }
+
+/// `refusal` as stderr shows it: a Lua error as `settings.lua:N: message`,
+/// without the chunk name or traceback the log keeps.
+fn refusal_shown(refusal: &script::sync::Refusal) -> String {
+    use script::sync::Refusal;
+    let (Refusal::Invalid(error) | Refusal::Broken(error)) = refusal else {
+        return refusal.to_string();
+    };
+    let shown = match error.kind() {
+        script::ErrorKind::Run { source, .. } => {
+            let lua = script::Error::from(source.clone());
+            match lua.at().and_then(|at| at.line) {
+                Some(line) => format!("{}:{line}: {}", script::SETTINGS, lua.unplaced()),
+                None => lua.unplaced(),
+            }
+        }
+        _ => install::chain(error),
+    };
+    format!("{refusal}: {shown}")
+}
+
+/// What a person does about a settings.lua sync would not rewrite.
+#[derive(Debug, PartialEq, Eq)]
+enum Fix {
+    /// it does not load: mend it, then sync again
+    Repair,
+    /// it loads, but cannot be written again: add the options by hand
+    ByHand,
+    /// it cannot be written
+    Writable,
+}
+
+impl Fix {
+    fn of(refusal: &script::sync::Refusal) -> Self {
+        use script::sync::Refusal;
+        match refusal {
+            Refusal::Invalid(_) => Self::Repair,
+            Refusal::Unwritable => Self::Writable,
+            _ => Self::ByHand,
+        }
+    }
+
+    fn help(&self) -> &'static str {
+        match self {
+            Self::Repair => "synth edit settings (fix it, then synth edit --sync)",
+            Self::ByHand => "synth edit settings (add the newer options by hand)",
+            Self::Writable => "make it writable, then synth edit --sync",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

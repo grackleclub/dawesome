@@ -179,7 +179,7 @@ pub fn tilde(dir: &Path) -> String {
 }
 
 /// `dir` as the user would type it, with `~` on Unix.
-fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
+pub(crate) fn location(dir: &Path, home: Option<&Path>, windows: bool) -> String {
     match home.filter(|_| !windows).map(|home| dir.strip_prefix(home)) {
         Some(Ok(rest)) if rest.as_os_str().is_empty() => "~".to_owned(),
         Some(Ok(rest)) => {
@@ -605,7 +605,7 @@ fn remove_folders(folders: &[PathBuf]) -> (Vec<PathBuf>, Vec<PathBuf>) {
 }
 
 /// An environment variable's path, when it is absolute.
-fn absolute(var: &str) -> Option<PathBuf> {
+pub(crate) fn absolute(var: &str) -> Option<PathBuf> {
     env::var_os(var)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -755,7 +755,7 @@ impl Error {
 }
 
 /// `error` and each of its sources, as `a: b: c`.
-pub(crate) fn chain(error: &dyn std::error::Error) -> String {
+pub fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {

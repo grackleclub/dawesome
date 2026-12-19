@@ -2,23 +2,22 @@
 
 use std::path::Path;
 
-use tracing::warn;
-
-use crate::log::CLI;
+use crate::diagnostic::{report, Cli, Diagnostic};
 
 /// The PATH line install added stays, for this reason.
 pub(crate) fn path_not_restored(why: &str) {
-    warn!(name: CLI, target: "install", why, "path not restored");
+    report(&[Diagnostic::from(Cli::PathNotRestored {
+        why: why.to_string(),
+    })]);
 }
 
 pub(crate) fn not_removed(folder: &Path, error: &str) {
-    warn!(name: CLI, target: "install", folder = %folder.display(), error, "not removed");
+    report(&[Diagnostic::from(Cli::NotRemoved {
+        folder: folder.display().to_string(),
+        error: error.to_string(),
+    })]);
 }
 
 pub fn folders_kept() {
-    warn!(
-        name: CLI,
-        target: "install",
-        "not a terminal, so nothing is removed; pass --yes to remove synth's folders"
-    );
+    report(&[Diagnostic::from(Cli::FoldersKept).with_help("synth uninstall --purge --yes")]);
 }

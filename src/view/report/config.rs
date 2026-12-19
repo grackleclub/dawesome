@@ -1,7 +1,7 @@
 use super::*;
 
 /// The line naming an out-of-date `settings.lua` and what brings it up to date.
-pub const OUTDATED: &str = "settings.lua is old; `synth edit settings` adds newer options";
+pub const OUTDATED: &str = "settings.lua is old; `synth edit --sync` adds newer options";
 
 /// Where `settings.lua` is looked for, and the settings in effect, by the
 /// names `settings.lua` gives them; times are in ms.

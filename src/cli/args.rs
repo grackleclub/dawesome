@@ -15,7 +15,7 @@ use synth::{release, update};
 pub(super) struct Args {
     #[command(subcommand)]
     pub(super) command: Commands,
-    /// include debug diagnostics
+    /// show log events, debug included
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// debug, info, warn, error (also: RUST_LOG, settings.lua)
@@ -79,12 +79,13 @@ impl FormatArgs {
 pub(super) enum Commands {
     /// Run and live play a scene in Terminal User Interface
     Tui {
-        /// scene file or name (default: scene/default)
+        /// a scene, or a path in $SYNTH_HOME like scene/lick (default:
+        /// scene/default)
         path: Option<PathBuf>,
     },
     /// Play a scene sequence, then exit
     Play {
-        /// scene file or name
+        /// a scene, or a path in $SYNTH_HOME like scene/lick
         path: PathBuf,
     },
     /// Open and edit files to customize anything
@@ -95,11 +96,21 @@ pub(super) enum Commands {
         /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// create $SYNTH_HOME if missing, refresh .meta.lua, open nothing
+        /// bring $SYNTH_HOME up to date: add missing stock files, and
+        /// rewrite an outdated settings.lua with your values (the old one
+        /// kept as settings.lua.bak); opens nothing
         #[arg(long, conflicts_with = "name")]
         sync: bool,
-        /// write back stock NAME, like wave/triangle, open nothing
-        /// (default: every missing stock file)
+        /// with --sync, say what it would change and write nothing
+        #[arg(
+            short = 'n',
+            long,
+            requires = "sync",
+            conflicts_with_all = ["name", "path"]
+        )]
+        dry_run: bool,
+        /// put stock NAME back, like wave/triangle, asking if it differs
+        /// (default: every stock file; never your own)
         #[arg(
             long,
             value_name = "NAME",
@@ -108,20 +119,24 @@ pub(super) enum Commands {
             conflicts_with_all = ["name", "path", "sync"]
         )]
         restore: Option<String>,
-        /// add newer options to an out-of-date settings.lua, or replace a
-        /// --restore file, without asking
-        #[arg(long)]
+        /// replace --restore files without asking
+        // clap skips `requires` when a conflicting arg is given, so --yes
+        // conflicts with them too
+        #[arg(long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
         yes: bool,
     },
     /// Diagnose environment, settings, and files
     Doctor,
     /// Lint a scene file (scripts and CI)
     Check {
-        /// scene file, or a name in $SYNTH_HOME/scene/
+        /// a scene, or a path in $SYNTH_HOME like scene/lick
         path: PathBuf,
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
         rate: u32,
+        /// print the scene report (--json and --toml always do)
+        #[arg(long)]
+        report: bool,
     },
     /// Write report.jsonl, including application and OS logs
     Log(LogArgs),
@@ -145,8 +160,9 @@ pub(super) enum Commands {
     Update {
         #[command(flatten)]
         channel: ChannelArgs,
-        /// download, verify, and unpack, keep this binary
-        #[arg(long)]
+        /// download, verify, and unpack, keep this binary; settings are not
+        /// synced
+        #[arg(short = 'n', long)]
         dry_run: bool,
     },
     /// Print version

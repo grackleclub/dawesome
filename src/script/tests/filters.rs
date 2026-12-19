@@ -128,3 +128,18 @@ fn cutoff_below_floor_warns() {
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(!scene.clean());
 }
+
+#[test]
+fn the_cutoff_ceiling_is_exact() {
+    let scene = load_source(
+        "return synth.scene({ filter = synth.filter.lowpass({ cutoff = 90000 }) })",
+        "scene.lua",
+        48000,
+    )
+    .unwrap();
+    let report = scene.filter_report.expect("a filter");
+    assert!(matches!(
+        report.diagnostics[0].kind,
+        crate::spec::DiagnosticKind::CutoffAbove { ceiling, .. } if ceiling == 23520.0
+    ));
+}

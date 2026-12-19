@@ -76,10 +76,9 @@ fn a_missing_stock_file_used_by_name_fails_after_a_default_fell_back() {
         &home,
         "synth.envelope({})\nlocal linear = synth.slope.linear\nreturn synth.scene({})",
     );
-    assert_eq!(
-        error.kind().help().as_deref(),
-        Some("it's a stock file; restore it: synth edit --restore slope/linear")
-    );
+    let help = error.kind().help();
+    assert!(help[0].starts_with(crate::script::SYNC), "{help:?}");
+    assert_eq!(help.len(), 2, "and what the folder has: {help:?}");
     assert_eq!(error.at().and_then(|at| at.line), Some(2));
 }
 
@@ -140,7 +139,8 @@ fn an_unknown_name_lists_the_files_there_are() {
         "{:?}",
         error.kind()
     );
-    assert_eq!(error.kind().help(), None, "not a stock file");
+    // what the folder has
+    assert_eq!(error.kind().help().len(), 1);
     assert_eq!(error.at().and_then(|at| at.line), Some(1));
 }
 

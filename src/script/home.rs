@@ -92,13 +92,8 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 /// an existing one gets nothing but a current `.meta.lua`. Returns the
 /// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    let new = match fs::read_dir(home) {
-        Ok(mut entries) => entries.next().is_none(),
-        Err(error) if error.kind() == ErrorKind::NotFound => true,
-        Err(error) => return Err(Error::io("read", home, error)),
-    };
     let mut wrote = Vec::new();
-    if new {
+    if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
@@ -111,6 +106,15 @@ pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
     }
     refresh(home)?;
     Ok(wrote)
+}
+
+/// Whether `home` is missing or empty, so [`ready`] fills it.
+pub fn fresh(home: &Path) -> Result<bool, Error> {
+    match fs::read_dir(home) {
+        Ok(mut entries) => Ok(entries.next().is_none()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(Error::io("read", home, error)),
+    }
 }
 
 /// The files in `folder` a scene reaches through `synth.wave` and the like,
@@ -278,40 +282,60 @@ impl Drop for Watch {
     }
 }
 
-/// The paths `name` names: with `.lua` added, then as given, as
-/// `wave/triangle` is `wave/triangle.lua`.
-fn candidates(name: &str) -> Vec<String> {
+/// The path `name` names: as given with an extension or as a dotfile,
+/// else with `.lua` added, as `wave/triangle` is `wave/triangle.lua`.
+fn candidate(name: &str) -> String {
     let name = name.replace('\\', "/");
-    match name.ends_with(".lua") {
-        true => vec![name],
-        false => vec![format!("{name}.lua"), name],
+    let file = Path::new(&name);
+    let dotfile = file
+        .file_name()
+        .is_some_and(|file| file.to_string_lossy().starts_with('.'));
+    match file.extension().is_some() || dotfile {
+        true => name,
+        false => format!("{name}.lua"),
     }
 }
 
 /// The stock path `name` names.
 pub fn stock_path(name: &str) -> Option<&'static str> {
-    let candidates = candidates(name);
+    let candidate = candidate(name);
     STOCK
         .iter()
         .map(|(path, _)| *path)
-        .find(|path| candidates.iter().any(|name| name == path))
+        .find(|path| *path == candidate)
 }
 
 /// The file `name` names in `home`, as `instrument/morph` is
 /// `instrument/morph.lua`.
 pub fn find(home: &Path, name: &Path) -> Result<PathBuf, Error> {
-    let looked: Vec<PathBuf> = candidates(&name.to_string_lossy())
-        .iter()
-        .map(|candidate| home.join(candidate))
-        .collect();
-    if let Some(found) = looked.iter().find(|path| path.is_file()) {
-        return Ok(found.clone());
+    let path = home.join(candidate(&name.to_string_lossy()));
+    if path.is_file() {
+        return Ok(path);
     }
+    let looked = vec![path];
+    let have = looked
+        .first()
+        .and_then(|path| path.parent())
+        .filter(|folder| folder.is_dir())
+        .map(super::scenes::names)
+        .transpose()?;
     Err(super::ErrorKind::NoHomeFile {
         name: name.display().to_string(),
         looked,
+        have,
+        error: None,
     }
     .into())
+}
+
+/// Whether the stock file `path` is in `home` and differs from stock.
+pub fn differs(home: &Path, path: &str) -> Result<bool, Error> {
+    let file = home.join(path);
+    match fs::read(&file) {
+        Ok(bytes) => Ok(bytes != stock(path).unwrap_or_default().as_bytes()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(Error::io("read", &file, error)),
+    }
 }
 
 /// The stock files `home` lacks: deleted, or new since the folder was

@@ -1,20 +1,23 @@
-//! The question `synth edit settings` asks before rebuilding an
-//! out-of-date settings.lua, the one `synth edit` asks about
-//! `.luarc.json`, and the one `synth uninstall --purge` asks before
-//! removing synth's folders. Reads and writes through any `BufRead` and
-//! `Write`, so a test can answer it.
+//! The questions `synth edit --restore` asks before replacing changed
+//! stock files, the one `synth edit` asks about `.luarc.json`, and the one
+//! `synth uninstall --purge` asks before removing synth's folders.
+//! Reads and writes through any `BufRead` and `Write`, so a test can
+//! answer it.
 
 use std::io::{self, BufRead, Write};
 use std::path::Path;
-
-/// What `synth edit settings` asks before rebuilding an out-of-date file.
-pub const REBUILD: &str =
-    "Prior values will be kept, formatting and comments will be lost. Continue? [y/N]";
 
 /// What `synth edit --restore` asks before replacing a stock file the
 /// user changed.
 pub fn restore(path: &str) -> String {
     format!("{path} differs from stock; replace it? [y/N]")
+}
+
+/// What `synth edit --restore` asks before replacing every stock file in
+/// `paths` the user changed.
+pub fn restore_all(paths: &[&str]) -> String {
+    let list: String = paths.iter().map(|path| format!("  {path}\n")).collect();
+    format!("{list}These differ from stock; replace them? [y/N]")
 }
 
 /// What `synth edit` asks when the home folder's `.luarc.json` does not
@@ -58,6 +61,21 @@ pub fn uninstall(
         true => Uninstall::Binary,
         false => Uninstall::Nothing,
     })
+}
+
+/// [`confirm`] at the terminal: stdin answers, stderr asks.
+pub fn ask(question: &str, default: bool) -> io::Result<bool> {
+    confirm(
+        question,
+        default,
+        &mut io::stdin().lock(),
+        &mut io::stderr(),
+    )
+}
+
+/// [`uninstall`] at the terminal: stdin answers, stderr asks.
+pub fn ask_uninstall(folders: &[impl AsRef<Path>]) -> io::Result<Uninstall> {
+    uninstall(folders, &mut io::stdin().lock(), &mut io::stderr())
 }
 
 /// Asks `question` until answered y or n. Enter alone is `default`; the

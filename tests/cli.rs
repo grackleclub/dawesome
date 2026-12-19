@@ -5,7 +5,7 @@ use std::time::Duration;
 use synth::install::{InstallReport, UninstallReport};
 use synth::log::read::Entry;
 use synth::spec::Severity;
-use synth::view::report::{Check, Custom, EditPath, FileAction, Luarc, Version};
+use synth::view::report::{Check, Custom, EditPath, FileAction, Luarc, SyncPlan, Version};
 
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
@@ -234,7 +234,8 @@ fn every_command_prints_each_format() {
     let version: Version = serde_json::from_str(&out).expect(&out);
     assert_eq!(version.version, synth::release::VERSION);
 
-    // without a terminal to ask, `edit settings` leaves an old file alone
+    // `edit settings` only opens an old file; `edit --sync` adds the newer
+    // options
     let old = "return { version = \"0.20.0\" }";
     let rebuilt = |edit: &Custom| edit.files.iter().any(|file| file.path == "settings.lua");
     let (ok, out, err) = synth(home, old, &["edit", "settings", "--toml"]);
@@ -242,7 +243,7 @@ fn every_command_prints_each_format() {
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(!rebuilt(&edit), "{edit:?}");
     assert!(edit.settings.and_then(|settings| settings.file).is_some());
-    let (ok, out, err) = synth(home, old, &["edit", "settings", "--yes", "--toml"]);
+    let (ok, out, err) = synth(home, old, &["edit", "--sync", "--toml"]);
     assert!(ok, "{err}");
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(rebuilt(&edit), "{edit:?}");
@@ -395,9 +396,12 @@ const VERBOSE: &str = "tests/lua/cases/check_shows_debug_only_when_verbose.lua";
 fn check_shows_debug_only_when_verbose() {
     let temp = scratch("verbose");
     let home = temp.path();
-    let (quiet, _) = checked(home, &["check", VERBOSE]);
+    let (quiet, _) = checked(home, &["check", "--report", VERBOSE]);
     // the scene logs one debug line, which only `-v` adds
-    for args in [["check", "-v", VERBOSE], ["-v", "check", VERBOSE]] {
+    for args in [
+        ["check", "--report", "-v", VERBOSE],
+        ["-v", "check", "--report", VERBOSE],
+    ] {
         let (verbose, _) = checked(home, &args);
         assert_eq!(
             verbose.lines().count(),
@@ -527,4 +531,333 @@ fn the_editor_starts_in_synth_home() {
     std::fs::remove_file(&out).unwrap();
     assert!(!edit(&["edit", "instrument/none"]).status.success());
     assert!(!out.exists(), "editor ran");
+}
+
+/// Each line of the log `home`'s run recorded.
+fn log_entries(home: &Path) -> Vec<Entry> {
+    let log = std::fs::read_to_string(home.join("state/synth/log.jsonl")).unwrap_or_default();
+    log.lines().filter_map(synth::log::read::synth).collect()
+}
+
+/// A diagnostic's kind, as the log records it.
+fn diagnostic_kinds(home: &Path) -> Vec<String> {
+    log_entries(home)
+        .into_iter()
+        .filter(|entry| entry.target.as_deref() == Some(synth::diagnostic::events::TARGET))
+        .filter_map(|entry| Some(entry.fields.get("kind")?.as_str()?.to_string()))
+        .collect()
+}
+
+/// A command's failure lands in the log as a diagnostic, and on stderr.
+#[test]
+fn a_failed_command_is_logged() {
+    let temp = scratch("failed");
+    let home = temp.path();
+    let (ok, _, err) = synth(home, "return {}", &["edit", "instrument/none"]);
+    assert!(!ok);
+    assert!(!err.is_empty());
+    assert_eq!(diagnostic_kinds(home).len(), 1, "{err}");
+}
+
+/// `check` logs each scene warning as a diagnostic as well as drawing it.
+#[test]
+fn check_logs_its_warnings() {
+    let temp = scratch("check-logged");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
+    let (ok, _, err) = synth(home, &current, &["check", scene.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(!err.is_empty());
+    assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
+}
+
+/// `play` logs a scene's warnings before it plays. It needs an output
+/// device, and plays through it.
+#[test]
+#[ignore = "plays audio on the default output"]
+fn play_reports_scene_warnings_before_playing() {
+    let temp = scratch("play-warned");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
+    synth(home, &current, &["play", scene.to_str().unwrap()]);
+    assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
+}
+/// Opening the editor prints nothing; the log says which editor opened.
+#[test]
+fn edit_that_succeeds_prints_nothing_to_stderr() {
+    let temp = scratch("edit-quiet");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, _, err) = synth(home, &current, &["edit", "instrument/morph"]);
+    assert!(ok, "{err}");
+    assert_eq!(err, "");
+    let opened = log_entries(home).into_iter().any(|entry| {
+        entry.target.as_deref() == Some("edit") && entry.fields.contains_key("editor")
+    });
+    assert!(opened);
+}
+
+/// `check` finds a path in the home folder as `edit` does, and a missing
+/// one is the no-file diagnostic, never an I/O error.
+#[test]
+fn check_resolves_a_home_path() {
+    let temp = scratch("check-home-path");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (_, out, err) = synth(home, &current, &["check", "scene/lick", "--json"]);
+    serde_json::from_str::<Check>(&out).expect(&err);
+    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    assert!(!ok);
+    assert_eq!(diagnostic_kinds(home), ["no_home_file"]);
+}
+
+/// `edit --sync` adds every missing stock file and lists it.
+#[test]
+fn sync_adds_missing_stock_files() {
+    let temp = scratch("sync-stock");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    synth(home, &current, &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
+    assert!(ok, "{err}");
+    let synced: Custom = serde_json::from_str(&out).expect(&out);
+    assert_eq!(files(&synced, FileAction::Added), ["wave/sine.lua"]);
+    assert!(dir.join("wave/sine.lua").is_file());
+}
+
+/// `edit --sync` leaves a settings.lua it would lose keys from as it is,
+/// and fails with one diagnostic per key, at its line.
+#[test]
+fn sync_keeps_settings_it_would_drop_keys_from() {
+    let temp = scratch("sync-dropped");
+    let home = temp.path();
+    let old = "return {\n\tversion = \"0.0.1\",\n\tqueue = 512,\n}\n";
+    synth(home, old, &["version"]);
+    let settings = home.join("data/synth/settings.lua");
+    std::fs::write(&settings, old).unwrap();
+    let (ok, _, _) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(!ok);
+    assert_eq!(std::fs::read_to_string(&settings).unwrap(), old);
+    let dropped: Vec<_> = log_entries(home)
+        .into_iter()
+        .filter(|entry| {
+            entry.fields.get("kind").and_then(|k| k.as_str()) == Some("setting_dropped")
+        })
+        .map(|entry| (entry.fields["key"].clone(), entry.fields["line"].clone()))
+        .collect();
+    assert_eq!(
+        dropped,
+        [(serde_json::json!("queue"), serde_json::json!(3))]
+    );
+}
+
+/// An out-of-date settings.lua and a missing stock file each warn in
+/// `check`, until `edit --sync`.
+#[test]
+fn sync_clears_drift_warnings() {
+    let temp = scratch("sync-drift");
+    let home = temp.path();
+    synth(home, "return { version = \"0.0.1\" }", &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("slope/linear.lua")).unwrap();
+    let scene = home.join("drift.lua");
+    std::fs::write(
+        &scene,
+        "local e = synth.envelope({})\nreturn synth.scene({})\n",
+    )
+    .unwrap();
+    let scene = scene.to_str().unwrap();
+    let log = home.join("state/synth/log.jsonl");
+    let drift = |home: &Path| {
+        let entries = log_entries(home);
+        let outdated = entries
+            .iter()
+            .filter(|entry| entry.fields.get("kind").and_then(|k| k.as_str()) == Some("outdated"))
+            .filter_map(|entry| entry.fields.get("missing")?.as_u64())
+            .collect::<Vec<_>>();
+        let fallbacks = entries
+            .iter()
+            .filter(|entry| entry.target.as_deref() == Some("home"))
+            .filter_map(|entry| Some(entry.fields.get("why")?.as_str()?.to_string()))
+            .count();
+        (outdated, fallbacks)
+    };
+
+    synth_in(home, None, &["check", scene]);
+    let (outdated, fallbacks) = drift(home);
+    assert_eq!(outdated.len(), 1);
+    assert!(outdated[0] > 0);
+    assert_eq!(fallbacks, 1);
+
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    std::fs::remove_file(&log).unwrap();
+    synth_in(home, None, &["check", scene]);
+    assert_eq!(drift(home), (Vec::new(), 0));
+}
+
+/// `check` prints nothing on success; `--report` prints the report, and
+/// `--json` and `--toml` its data.
+#[test]
+fn check_is_silent_unless_asked_for_its_report() {
+    let temp = scratch("check-silent");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, out, err) = synth(home, &current, &["check", "lick"]);
+    assert!(ok, "{err}");
+    assert_eq!(out, "");
+    let (ok, out, _) = synth(home, &current, &["check", "lick", "--report"]);
+    assert!(ok);
+    assert!(!out.is_empty());
+    let (ok, out, _) = synth(home, &current, &["check", "lick", "--json"]);
+    assert!(ok);
+    let check: Check = serde_json::from_str(&out).expect(&out);
+    assert!(check.ok);
+}
+
+/// `check` logs one `checked` event when it finishes, after its
+/// diagnostics, with their counts.
+#[test]
+fn check_logs_its_finish_after_its_diagnostics() {
+    let temp = scratch("checked");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    assert!(!ok);
+    let entries = log_entries(home);
+    let at = |target: &str| {
+        entries
+            .iter()
+            .position(|e| e.target.as_deref() == Some(target))
+    };
+    let (diagnostic, checked) = (at("diagnostic").unwrap(), at("check").unwrap());
+    assert!(diagnostic < checked);
+    let fields = &entries[checked].fields;
+    assert_eq!(fields["errors"], 1);
+    assert_eq!(fields["warnings"], 0);
+    assert!(fields["check_ms"].as_f64().is_some());
+}
+
+/// An out-of-date settings.lua is one of `check`'s warnings: counted in
+/// its finish.
+#[test]
+fn check_counts_an_outdated_settings_among_its_warnings() {
+    let temp = scratch("check-outdated");
+    let home = temp.path();
+    synth(home, "return { version = \"0.0.1\" }", &["version"]);
+    synth_in(home, None, &["check", "lick"]);
+    let entries = log_entries(home);
+    let checked = entries
+        .iter()
+        .find(|e| e.target.as_deref() == Some("check"))
+        .expect("checked");
+    assert_eq!(checked.fields["warnings"], 1);
+}
+
+/// A settings.lua sync cannot rewrite is a warning; sync still succeeds.
+#[test]
+fn sync_warns_of_settings_it_cannot_rewrite() {
+    let temp = scratch("sync-refused");
+    let home = temp.path();
+    let source = "return { version = '0.0.1', buffer = { size = 'big' } }\n";
+    synth(home, source, &["version"]);
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert_eq!(diagnostic_kinds(home), ["settings_not_rewritten"]);
+    assert!(!home.join("data/synth/settings.lua.bak").exists());
+}
+
+/// A Lua error in settings.lua is drawn short and logged in full.
+#[test]
+fn a_refusal_logs_the_cause_in_full() {
+    let temp = scratch("sync-boom");
+    let home = temp.path();
+    synth(
+        home,
+        "error('boom') return { version = '0.0.1' }\n",
+        &["version"],
+    );
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    let entries = log_entries(home);
+    let refused = entries
+        .iter()
+        .find(|e| e.fields.get("kind").and_then(|k| k.as_str()) == Some("settings_not_rewritten"))
+        .expect("refused");
+    assert_ne!(refused.fields["reason"], refused.fields["cause"]);
+}
+
+/// A rewrite says so on stderr, as a diagnostic, and keeps the old file.
+#[test]
+fn sync_tells_of_a_rewrite() {
+    let temp = scratch("sync-rewrote");
+    let home = temp.path();
+    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    synth(home, source, &["version"]);
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert_eq!(diagnostic_kinds(home), ["settings_rewritten"]);
+    assert_eq!(
+        std::fs::read_to_string(home.join("data/synth/settings.lua.bak")).unwrap(),
+        source
+    );
+}
+
+/// `edit --sync -n` lists what it would change and writes nothing.
+#[test]
+fn a_sync_dry_run_writes_nothing() {
+    let temp = scratch("sync-dry");
+    let home = temp.path();
+    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    synth(home, source, &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "-n", "--json"]);
+    assert!(ok, "{err}");
+    let plan: SyncPlan = serde_json::from_str(&out).expect(&out);
+    let paths: Vec<&str> = plan.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["wave/sine.lua", "settings.lua"]);
+    assert!(!plan.options.is_empty());
+    assert!(!dir.join("wave/sine.lua").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("settings.lua")).unwrap(),
+        source
+    );
+}
+
+/// With -v, each diagnostic reaches stderr once, drawn: neither its own log
+/// event nor a `synth.log` warning's shows as a log line too.
+#[test]
+fn verbose_check_draws_each_diagnostic_once() {
+    let temp = scratch("verbose-once");
+    let home = temp.path();
+    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let scene = home.join("once.lua");
+    std::fs::write(
+        &scene,
+        "synth.log.warn(\"loud\", { hz = 1 })\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+    )
+    .unwrap();
+    let (_, _, err) = synth(home, &current, &["-v", "check", scene.to_str().unwrap()]);
+    let logged: Vec<&str> = err
+        .lines()
+        .filter(|line| {
+            line.starts_with(" INFO") || line.starts_with(" WARN") || line.starts_with("DEBUG")
+        })
+        .collect();
+    assert!(!logged.is_empty(), "-v shows log events: {err}");
+    assert!(
+        logged
+            .iter()
+            .all(|line| !line.contains(" kind=") && !line.contains(" at=")),
+        "{err}"
+    );
+    let heads = err.lines().filter(|line| line.starts_with("  ⚠")).count();
+    assert_eq!(heads, diagnostic_kinds(home).len() + 1, "{err}");
 }

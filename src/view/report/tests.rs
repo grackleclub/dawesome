@@ -225,14 +225,11 @@ fn doctor_holds_each_section() {
         assert!(pretty.contains(section), "{section}: {pretty}");
     }
     assert!(pretty.contains("/c/settings.lua (none; defaults)"));
-    assert!(
-        pretty.contains("synth edit --restore wave/triangle"),
-        "{pretty}"
-    );
+    assert!(pretty.contains(crate::script::SYNC), "{pretty}");
     assert_eq!(json["missing"][0]["path"], "wave/triangle.lua");
     assert_eq!(
         toml["missing"][0]["restore"].as_str(),
-        Some("synth edit --restore wave/triangle")
+        Some(crate::script::SYNC)
     );
     assert_eq!(json["environment"]["gating"], "fixed");
     assert_eq!(json["midi"]["ports"][0]["pass_through"], true);

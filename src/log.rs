@@ -8,16 +8,13 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+#[doc(hidden)]
+pub mod capture;
 pub mod notice;
 pub mod queue;
 pub mod read;
 
 use tracing::warn;
-
-/// The event name of notices a command raises for the person running it,
-/// which reach stderr from every command and the log when one is open.
-/// The target stays the subject, so routing goes by name.
-pub const CLI: &str = "cli";
 
 /// Whether an event at `level` from `module_path` is kept when `requested`
 /// is asked for: synth's own at `requested`, and every other crate's (ureq,
@@ -55,13 +52,12 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     };
     match why {
         read::Unread::NotFound | read::Unread::NoOutput => {
-            warn!(name: CLI, target: "log", source, program, reason, "left out");
+            warn!(target: "log", source, program, reason, "left out");
         }
         read::Unread::NotStarted(error) => {
-            warn!(name: CLI, target: "log", source, program, reason, error, "left out");
+            warn!(target: "log", source, program, reason, error, "left out");
         }
         read::Unread::Failed { status, error } => warn!(
-            name: CLI,
             target: "log",
             source,
             program,
@@ -73,9 +69,14 @@ pub(crate) fn left_out(source: &str, program: &str, why: &read::Unread) {
     }
 }
 
-/// The log file did not open, so this command records nothing.
+/// The log file did not open, so this command records nothing: drawn,
+/// since it cannot be logged.
 pub fn unlogged(error: &str) {
-    warn!(name: CLI, target: "log", error, "nothing is logged");
+    crate::view::diagnostics::emit(&[crate::diagnostic::Diagnostic::from(
+        crate::diagnostic::Cli::Unlogged {
+            error: error.to_string(),
+        },
+    )]);
 }
 
 /// The JSON layer the file gets, writing to `writer`.

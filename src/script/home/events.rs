@@ -14,7 +14,11 @@ pub(crate) fn device_written(file: &str) {
 
 /// The session plays without a device file.
 pub(crate) fn device_not_written(error: &str) {
-    warn!(target: "home", error, "no device file written");
+    crate::diagnostic::report(&[crate::diagnostic::Diagnostic::from(
+        crate::diagnostic::Cli::DeviceNotWritten {
+            error: error.to_string(),
+        },
+    )]);
 }
 
 pub(crate) fn index_refreshed(home: &Path) {
@@ -22,13 +26,18 @@ pub(crate) fn index_refreshed(home: &Path) {
 }
 
 pub(crate) fn index_not_refreshed(error: &str) {
-    warn!(target: "home", error, "index not refreshed");
+    crate::diagnostic::report(&[crate::diagnostic::Diagnostic::from(
+        crate::diagnostic::Cli::IndexNotRefreshed {
+            error: error.to_string(),
+        },
+    )]);
 }
 
 /// A default needed `file`, which is gone, so the built-in copy stood in;
 /// `restore` is the command that puts it back.
 pub fn stock_missing(file: &str, why: &str, restore: &str) {
     warn!(
+        name: crate::diagnostic::DRAWN,
         target: "home",
         file,
         why,

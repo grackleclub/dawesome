@@ -119,7 +119,8 @@ pub(crate) fn reopen_failed(stream: StreamName, device: &str, error: &str, retry
     );
 }
 
-/// What a finished `play` counted on `device`; stderr shows the same.
+/// What a finished `play` counted on `device`; what was heard wrong is
+/// drawn as diagnostics too.
 pub fn played(device: &str, snap: &super::Snapshot) {
     info!(
         target: "output.audio",

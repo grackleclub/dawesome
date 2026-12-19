@@ -26,7 +26,7 @@ pub use self::config::{
     OUTDATED,
 };
 pub use self::doctor::{Doctor, Environment, GatingName, Midi, MidiPort, MissingStock};
-pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc};
+pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc, SyncPlan};
 
 /// `synth version`: the release, which also versions every other
 /// command's fields.
@@ -100,7 +100,7 @@ impl Pretty for crate::update::Outcome {
 }
 
 /// Diagnostics from `least` up to below `warn`; warnings go to stderr,
-/// drawn by [`super::snippet`], and every one is in the data.
+/// drawn by [`super::diagnostics`], and every one is in the data.
 fn quiet(
     diagnostics: &[DiagnosticReport],
     least: Severity,

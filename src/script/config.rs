@@ -1,7 +1,6 @@
 //! `settings.lua`: settings for the machine, read once at startup from
 //! the home folder.
 
-use std::collections::BTreeMap;
 use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -125,45 +124,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 /// What `synth edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?, BTreeMap::new(), write::OPTIONS_NAME)
-}
-
-/// `source`, a user's file, rebuilt from the template: each value it sets
-/// in place of the default, and the template's `version`. Options this
-/// version no longer has are dropped, and named in `dropped` whether or
-/// not the rebuild then fails. It fails rather than return a file that
-/// would load differently.
-pub fn rebuild(source: &str, name: &str) -> Result<Rebuilt, Error> {
-    let lua = lua()?;
-    let user = run(&lua, source, name)?;
-    since(&user, name)?;
-    let mut dropped = Vec::new();
-    write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
-    dropped.sort();
-    let text = (|| {
-        check(&user)?;
-        let mut set = write::values(&lua, &user, name)?;
-        set.remove(field::VERSION);
-        let rebuilt = write::write(&lua, set, name)?;
-        let loaded = resolve(Some((&rebuilt, name)))?;
-        if outdated_in(&rebuilt, name)? || loaded != overlaid(&lua, &user)? {
-            return Err(ErrorKind::ConfigRebuild {
-                name: name.to_string(),
-            }
-            .into());
-        }
-        Ok(rebuilt)
-    })();
-    Ok(Rebuilt { text, dropped })
-}
-
-/// A user's file rebuilt from the template.
-#[derive(Debug)]
-pub struct Rebuilt {
-    /// the file, or why it could not be rebuilt
-    pub text: Result<String, Error>,
-    /// options this version no longer has, by path, sorted
-    pub dropped: Vec<String>,
+    write::write(&lua()?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -285,6 +246,13 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
     resolve(None).expect("the built-in settings.lua loads")
+}
+
+/// `source`, named `name`, over the defaults, for tests elsewhere in
+/// the crate.
+#[cfg(test)]
+pub(crate) fn resolved(source: &str, name: &str) -> Result<Config, Error> {
+    resolve(Some((source, name)))
 }
 
 /// The built-in file's settings alone, ignoring any user's file.
@@ -630,43 +598,6 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
-/// Where `fallback` steps from each size up to `max`, by size: 0 past
-/// `max`. Every size, since the platform's size, from which `size = 0`
-/// steps, is only known once a stream opens; called here, once, so no Lua
-/// runs while playing.
-fn steps(max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
-    let mut steps = vec![0; max as usize + 1];
-    for at in 1..=max {
-        let next = match fallback.call::<mlua::Value>(at) {
-            Ok(next) => next,
-            Err(source) => {
-                return Err(ErrorKind::BufferFallbackRun {
-                    at,
-                    source: super::error::trimmed(source),
-                }
-                .into())
-            }
-        };
-        let number = match next {
-            mlua::Value::Integer(n) => n as f64,
-            mlua::Value::Number(n) => n,
-            ref other => {
-                let got = super::schema::shown(other);
-                return Err(ErrorKind::BufferFallback { at, got }.into());
-            }
-        };
-        if number > f64::from(max) {
-            continue;
-        }
-        if number.fract() != 0.0 || number <= f64::from(at) {
-            let got = number.to_string();
-            return Err(ErrorKind::BufferFallback { at, got }.into());
-        }
-        steps[at as usize] = number as u32;
-    }
-    Ok(steps)
-}
-
 /// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
@@ -704,7 +635,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size: Some(frames).filter(|&frames| frames > 0),
             fixed: buffer.get(field::FIXED)?,
             max,
-            steps: steps(max, &buffer.get(field::FALLBACK)?)?,
+            factor: buffer.get(field::FALLBACK_FACTOR)?,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
         instruments_warn: table
@@ -771,9 +702,16 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod lacking;
 mod luarc;
+mod rewrite;
 #[cfg(test)]
 mod tests;
 mod write;
 
+pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
+#[cfg(test)]
+use rewrite::verified;
+pub use rewrite::Refusal;
+pub(super) use rewrite::{rewrite, Rewritten};

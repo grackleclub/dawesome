@@ -3,9 +3,11 @@ use crate::script::tests::{matches_debug, TempDir};
 
 mod buffer;
 mod errors;
+mod lacking;
+mod loading;
 mod lsp;
 mod paths;
-mod rebuild;
+mod rewrite;
 mod streams;
 mod values;
 mod versions;
@@ -110,10 +112,4 @@ fn fields(error: &Error) -> Vec<&str> {
             other => panic!("{other:?}"),
         })
         .collect()
-}
-
-fn rebuilt(source: &str) -> String {
-    rebuild(source, "test")
-        .and_then(|rebuilt| rebuilt.text)
-        .unwrap_or_else(|e| panic!("{source}: {e:#}"))
 }

@@ -20,6 +20,7 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     let started = std::time::Instant::now();
     let scene = script::load(path, sample_rate, config.custom.as_deref(), config)?;
     script::log::loaded(path, started.elapsed());
+    synth::diagnostic::report(&synth::diagnostic::scene(&scene));
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
             "{} has no notes to play: play it by hand with `synth tui {}`, \
@@ -56,6 +57,8 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
 
     faults.drain();
 
-    audio::events::played(&output.name, &stats.snapshot());
+    let snap = stats.snapshot();
+    audio::events::played(&output.name, &snap);
+    synth::diagnostic::report(&synth::diagnostic::played(&snap));
     Ok(())
 }

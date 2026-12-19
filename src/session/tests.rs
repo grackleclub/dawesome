@@ -421,3 +421,22 @@ fn a_new_device_gets_a_file_and_an_existing_one_is_kept() {
     assert!(capture(&dir, &names).is_empty());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "-- mine");
 }
+
+/// A scene the TUI loads logs each diagnostic once, as the sink would,
+/// leaving out what is logged where it happens.
+#[test]
+fn a_loaded_scene_logs_each_diagnostic() {
+    let scene = crate::script::load_source(
+        "synth.log.warn(\"loud\")\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+        "scene.lua",
+        48000,
+    )
+    .unwrap();
+    let events = crate::log::capture::captured(|| log_scene(&scene));
+    let kinds: Vec<_> = events
+        .iter()
+        .filter(|e| e.target == crate::diagnostic::events::TARGET)
+        .map(|e| e.field("kind"))
+        .collect();
+    assert_eq!(kinds, [Some("keyboard_unconnected")]);
+}

@@ -50,11 +50,5 @@ pub fn print_text(text: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A line for the person at the keys, which is never part of a result.
-#[allow(clippy::print_stderr)]
-pub fn note(line: &str) {
-    eprintln!("{line}");
-}
-
 #[cfg(test)]
 mod tests;
