@@ -92,8 +92,11 @@ impl Pretty for crate::update::Outcome {
         match self {
             Outcome::Current { version } => format!("dawesome {version} is current\n"),
             Outcome::Installed { from, to, .. } => format!("dawesome {from} -> {to}\n"),
-            Outcome::Checked { to, path } => {
-                format!("dawesome {to} verified; would replace {}\n", path.display())
+            Outcome::Checked { from, to, .. } if from == to => {
+                format!("dawesome {from} is current (dry run: {to} downloaded and verified)\n")
+            }
+            Outcome::Checked { from, to, .. } => {
+                format!("dawesome {from} -> {to} (dry run: downloaded and verified)\n")
             }
         }
     }

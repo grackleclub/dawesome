@@ -32,16 +32,16 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^dawesome \d') {
 # after back-to-back version bumps the newest dev build predates this
 # release and runs older update code, so the round trip waits for a dev
 # build of this version
-$checked = @(& $exe update --dev --dry-run)
+$checked = & $exe update --dev --dry-run --json | Out-String
 $checked
 if ($LASTEXITCODE -ne 0) {
-    Fail "$exe update --dev --dry-run failed"
+    Fail "$exe update --dev --dry-run --json failed"
 }
-$verified = @($checked -match '^dawesome \S+ verified')
-if ($verified.Count -eq 0) {
-    Fail "$exe update --dev --dry-run printed no verified line"
+$verified = $checked | ConvertFrom-Json
+if ($verified.outcome -ne 'verified') {
+    Fail "$exe update --dev --dry-run --json verified nothing"
 }
-$dev = $verified[0] -replace '^dawesome (\S+) verified.*$', '$1'
+$dev = $verified.to
 $stable = $version -replace '^dawesome ', ''
 if ([version]($dev -replace '[-+].*$', '') -lt
     [version]($stable -replace '[-+].*$', '')) {
