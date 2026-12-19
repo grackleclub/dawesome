@@ -1,7 +1,7 @@
 -- The language: every constructor, as the global `daw`.
 
--- `values` with a folder's files behind its own fields: `daw.tuning.equal`
--- is the builder, `daw.tuning.a440_12tet` is tuning/a440_12tet.lua.
+-- `values` with a folder's files behind its own fields: `daw.temperament.equal`
+-- is the builder, `daw.temperament.just_12` is temperament/just_12.lua.
 ---@generic T
 ---@param values? T
 ---@param folder table
@@ -26,6 +26,7 @@ local daw = {
 	scene = require("daw.scene"),
 	sequence = require("daw.sequence"),
 	slope = require("daw.slope"),
+	temperament = require("daw.temperament"),
 	tuning = require("daw.tuning"),
 }
 

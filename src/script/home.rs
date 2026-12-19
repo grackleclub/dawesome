@@ -13,13 +13,14 @@ use super::{Error, MODULES};
 pub mod events;
 
 /// The folder per kind of module, created in every home folder.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 11] = [
     "scene",
     "instrument",
     "envelope",
     "keyboard",
     "wave",
     "slope",
+    "temperament",
     "tuning",
     "pattern",
     "effect",
@@ -28,12 +29,13 @@ pub const KINDS: [&str; 10] = [
 
 /// The folders whose files are values, as `daw.wave.sine` is
 /// `wave/sine.lua`. Scenes are played, never indexed.
-pub const FOLDERS: [&str; 9] = [
+pub const FOLDERS: [&str; 10] = [
     "instrument",
     "envelope",
     "keyboard",
     "wave",
     "slope",
+    "temperament",
     "tuning",
     "pattern",
     "effect",

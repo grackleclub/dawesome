@@ -98,6 +98,8 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("scene", "input") => Expect::ListOf("input"),
         ("midi", "device") => Expect::One("device"),
         ("scene", "filter") => Expect::One("filter"),
+        ("scene", "tuning") => Expect::One("tuning"),
+        ("tuning", "temperament") => Expect::One("temperament"),
         ("note", "instrument") => Expect::One("instrument"),
         _ => return None,
     })

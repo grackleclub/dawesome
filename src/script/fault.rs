@@ -25,9 +25,6 @@ pub enum LuaFault {
     #[error("notes takes a list of MIDI notes: lead:notes({{ 60, 64, 67 }})")]
     NotesNotAList,
 
-    #[error("tuning.equal: unknown field '{field}'")]
-    TuningUnknownField { field: String },
-
     #[error("keyboard.grid: unknown field '{field}'")]
     GridUnknownField { field: String },
 
