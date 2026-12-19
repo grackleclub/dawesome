@@ -136,8 +136,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::Json { name, source } => script::json(w, name, source),
         ErrorKind::Luarc { name } => script::luarc(w, name),
         ErrorKind::BufferSize { size, max } => script::buffer_size(w, *size, *max),
-        ErrorKind::BufferFallback { at, got } => script::buffer_fallback(w, *at, got),
-        ErrorKind::BufferFallbackRun { at, source } => script::buffer_fallback_run(w, *at, source),
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
         ErrorKind::UnknownStream { stream, expected } => {
             script::unknown_stream(w, stream, expected)

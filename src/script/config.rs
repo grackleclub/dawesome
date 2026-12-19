@@ -598,43 +598,6 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
-/// Where `fallback` steps from each size up to `max`, by size: 0 past
-/// `max`. Every size, since the platform's size, from which `size = 0`
-/// steps, is only known once a stream opens; called here, once, so no Lua
-/// runs while playing.
-fn steps(max: u32, fallback: &mlua::Function) -> Result<Vec<u32>, Error> {
-    let mut steps = vec![0; max as usize + 1];
-    for at in 1..=max {
-        let next = match fallback.call::<mlua::Value>(at) {
-            Ok(next) => next,
-            Err(source) => {
-                return Err(ErrorKind::BufferFallbackRun {
-                    at,
-                    source: super::error::trimmed(source),
-                }
-                .into())
-            }
-        };
-        let number = match next {
-            mlua::Value::Integer(n) => n as f64,
-            mlua::Value::Number(n) => n,
-            ref other => {
-                let got = super::schema::shown(other);
-                return Err(ErrorKind::BufferFallback { at, got }.into());
-            }
-        };
-        if number > f64::from(max) {
-            continue;
-        }
-        if number.fract() != 0.0 || number <= f64::from(at) {
-            let got = number.to_string();
-            return Err(ErrorKind::BufferFallback { at, got }.into());
-        }
-        steps[at as usize] = number as u32;
-    }
-    Ok(steps)
-}
-
 /// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
@@ -672,7 +635,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             size: Some(frames).filter(|&frames| frames > 0),
             fixed: buffer.get(field::FIXED)?,
             max,
-            steps: steps(max, &buffer.get(field::FALLBACK)?)?,
+            factor: buffer.get(field::FALLBACK_FACTOR)?,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
         instruments_warn: table
@@ -751,4 +714,4 @@ pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]
 use rewrite::verified;
 pub use rewrite::Refusal;
-pub(super) use rewrite::{assigned, rewrite, Rewritten};
+pub(super) use rewrite::{rewrite, Rewritten};

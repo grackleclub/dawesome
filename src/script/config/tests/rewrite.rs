@@ -49,34 +49,6 @@ fn the_version_is_this_one() {
 }
 
 #[test]
-fn a_function_options_source_is_copied() {
-    let source = "return {\n\tversion = '0.0.1',\n\tbuffer = {\n\t\tfallback = function(n)\n\t\t\treturn 3 * n\n\t\tend,\n\t},\n}\n";
-    let (text, _) = updated(source);
-    assert!(
-        text.contains("function(n)\n\t\t\treturn 3 * n\n\t\tend"),
-        "{text}"
-    );
-    assert_eq!(user(&text).unwrap(), user(source).unwrap());
-}
-
-#[test]
-fn a_function_set_from_a_local_is_copied() {
-    let source = "local f = function(n) return 4 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
-    let (text, _) = updated(source);
-    assert!(text.contains("function(n) return 4 * n end"), "{text}");
-}
-
-#[test]
-fn a_function_that_reads_its_files_locals_is_refused() {
-    let source = "local k = 3\nreturn { version = '0.0.1', buffer = { fallback = function(n) return k * n end } }\n";
-    let got = rewrite(source, "test").unwrap();
-    assert!(
-        matches!(got, Rewritten::Refused(Refusal::Broken(_))),
-        "{got:?}"
-    );
-}
-
-#[test]
 fn a_rewrite_that_loads_differently_is_refused() {
     let source = "return { version = '0.0.1', buffer = { size = 128 } }";
     let (text, _) = updated(source);
@@ -157,13 +129,6 @@ fn strings_and_floats_are_written_back_exactly() {
     assert_eq!(editor.as_bytes().as_ref(), b"a\"b\nc\0d'");
     let note: mlua::Table = new.get("note").unwrap();
     assert_eq!(note.get::<f64>("duration_default").unwrap(), 0.1);
-}
-
-#[test]
-fn a_function_beside_another_on_its_line_is_copied() {
-    let source = "local h = function(n) return n end; return { version = '0.0.1', buffer = { fallback = function(n) return 3 * n end } }\n";
-    let (text, _) = updated(source);
-    assert!(text.contains("function(n) return 3 * n end"), "{text}");
 }
 
 #[test]

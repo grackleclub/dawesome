@@ -157,21 +157,10 @@ pub(super) fn defaults(lua: &mlua::Lua, options: &mlua::Table) -> mlua::Result<m
         let key: String = option.get(1)?;
         match inner(&option)? {
             Some(inner) => table.set(key, defaults(lua, &inner)?)?,
-            None if code(&option)? => {
-                let source = format!("return {}", option.get::<String>(2)?);
-                let value: mlua::Value =
-                    super::super::sandbox::chunk(lua, &source, OPTIONS_NAME)?.eval()?;
-                table.set(key, value)?;
-            }
             None => table.set(key, option.get::<mlua::Value>(2)?)?,
         }
     }
     Ok(table)
-}
-
-/// Whether `option` holds its default as Lua source.
-pub(super) fn code(option: &mlua::Table) -> mlua::Result<bool> {
-    Ok(option.get::<Option<bool>>("code")?.unwrap_or(false))
 }
 
 pub(super) fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
@@ -294,7 +283,6 @@ fn block(
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
-            None if code(&option)? => format!("-- {key} = {},", option.get::<String>(2)?),
             None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
         };
         let comment: String = option.get(4)?;

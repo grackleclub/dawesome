@@ -168,7 +168,12 @@ fn key_line(source: &str, key: &str) -> Option<u32> {
 
 /// Whether `line`, before any comment, sets `name`.
 fn sets(line: &str, name: &str) -> bool {
-    config::assigned(line, name).is_some()
+    let code = line.split("--").next().unwrap_or_default();
+    let named = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    code.match_indices(name).any(|(at, _)| {
+        let rest = code[at + name.len()..].trim_start();
+        !named(code[..at].chars().next_back()) && rest.starts_with('=') && !rest.starts_with("==")
+    })
 }
 
 #[cfg(test)]

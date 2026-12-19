@@ -28,46 +28,34 @@ fn the_ladder_doubles_from_the_size_up_to_max() {
 }
 
 #[test]
-fn a_custom_fallback_builds_its_own_ladder() {
-    let config = user(
-        "return { buffer = { size = 32, max = 200, fallback = function(n) return n + 48 end } }",
-    )
-    .unwrap();
-    assert_eq!(config.buffer.ladder(32), [32, 80, 128, 176]);
+fn the_fallback_factor_builds_the_ladder() {
+    let config =
+        user("return { buffer = { size = 32, max = 2048, fallback_factor = 4 } }").unwrap();
+    assert_eq!(config.buffer.ladder(32), [32, 128, 512, 2048]);
 }
 
 #[test]
-fn a_bad_fallback_fails_the_load_naming_it() {
+fn a_bad_buffer_fails_the_load_naming_it() {
     for (source, path, expected) in [
         (
-            "return { buffer = { size = 48, fallback = function(n) return n end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "1" }"#,
+            "return { buffer = { fallback_factor = 1 } }",
+            "buffer.fallback_factor",
+            r#"OutOfRange { value: 1.0, bound: "2 to 8" }"#,
         ),
         (
-            "return { buffer = { size = 48, fallback = function(n) return n + 0.5 end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "1.5" }"#,
+            "return { buffer = { fallback_factor = 9 } }",
+            "buffer.fallback_factor",
+            r#"OutOfRange { value: 9.0, bound: "2 to 8" }"#,
         ),
         (
-            "return { buffer = { size = 48, fallback = function(n) return 'more' end } }",
-            "",
-            r#"BufferFallback { at: 1, got: "a string" }"#,
-        ),
-        (
-            "return { buffer = { size = 48, fallback = function(n) error('no') end } }",
-            "",
-            r#"BufferFallbackRun { at: 1, .. }"#,
+            "return { buffer = { fallback_factor = 2.5 } }",
+            "buffer.fallback_factor",
+            r#"WrongType { .. }"#,
         ),
         (
             "return { buffer = { size = 2048 } }",
             "",
             r#"BufferSize { size: 2048, max: 1024 }"#,
-        ),
-        (
-            "return { buffer = { fallback = 2 } }",
-            "buffer.fallback",
-            r#"WrongType { expected: "a function", got: "2" }"#,
         ),
     ] {
         let error = inner(user(source).expect_err(source));

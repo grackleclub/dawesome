@@ -765,7 +765,7 @@ fn check_counts_an_outdated_settings_among_its_warnings() {
 fn sync_warns_of_settings_it_cannot_rewrite() {
     let temp = scratch("sync-refused");
     let home = temp.path();
-    let source = "local k = 3\nreturn { version = '0.0.1', buffer = { fallback = function(n) return k * n end } }\n";
+    let source = "return { version = '0.0.1', buffer = { size = 'big' } }\n";
     synth(home, source, &["version"]);
     let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");

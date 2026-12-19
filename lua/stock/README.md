@@ -89,7 +89,7 @@ synth writes the stock files when it creates this folder. A file you change is y
 
 `synth edit --sync` adds every stock file missing here, deleted or new in a later synth. It never replaces a stock file. `synth update` runs it.
 
-When your `settings.lua` lacks options a later synth added, `--sync` writes it again: each option you set, with your value, and every other one commented out at its default. Comments, locals, and expressions of yours are not kept, but a function's source is. The file it replaces is kept as `settings.lua.bak`, and the new one keeps its permissions. A read-only `settings.lua`, or one that would not load the same once rewritten, is left as it is, with a warning. `-n` (`--dry-run`) lists what would change and writes nothing.
+When your `settings.lua` lacks options a later synth added, `--sync` writes it again: each option you set, with your value, and every other one commented out at its default. `settings.lua` holds only values, so comments, locals, and expressions of yours are not kept, only the values they give. The file it replaces is kept as `settings.lua.bak`, and the new one keeps its permissions. A `settings.lua` you cannot write, or one that would not load the same once rewritten, is left as it is, with a warning. `-n` (`--dry-run`) lists what would change and writes nothing.
 
 `synth edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Your own files are never touched.
 

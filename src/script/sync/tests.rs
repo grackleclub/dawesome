@@ -115,14 +115,14 @@ fn settings_that_cannot_be_rewritten_are_kept_and_stock_files_still_added() {
     let dir = made("refused");
     std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
     let file = dir.join(SETTINGS);
-    let source = "local k = 3\nreturn { version = '0.0.1', buffer = { fallback = function(n) return k * n end } }\n";
+    let source = "return { version = '0.0.1', buffer = { size = 'big' } }\n";
     std::fs::write(&file, source).unwrap();
     let synced = sync(&dir, false).unwrap();
     assert!(
         matches!(
             synced.settings,
             Settings::Refused {
-                reason: Refusal::Broken(_)
+                reason: Refusal::Invalid(_)
             }
         ),
         "{:?}",

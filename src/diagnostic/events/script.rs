@@ -796,36 +796,6 @@ pub(super) fn buffer_size(w: &Where, size: u32, max: u32) {
     );
 }
 
-pub(super) fn buffer_fallback(w: &Where, at: u32, got: &str) {
-    error!(
-        target: TARGET,
-        kind = "buffer_fallback",
-        at,
-        got = got,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
-pub(super) fn buffer_fallback_run(w: &Where, at: u32, error: &dyn std::fmt::Display) {
-    error!(
-        target: TARGET,
-        kind = "buffer_fallback_run",
-        at,
-        error = %error,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
 pub(super) fn spectrum_size(w: &Where, size: usize) {
     error!(
         target: TARGET,
