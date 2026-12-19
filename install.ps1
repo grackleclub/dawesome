@@ -1,6 +1,6 @@
 # Installs the latest stable synth for this machine, from PowerShell:
 #
-#   irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | iex
 #
 # Downloads the release archive, checks it against the sha256 digest GitHub
 # recorded on upload, and runs `synth install`, which copies the binary to
@@ -15,7 +15,7 @@
     # Windows PowerShell redraws its progress bar per chunk, slowing downloads
     $ProgressPreference = 'SilentlyContinue'
 
-    $repo = 'turkosaurus/synth'
+    $repo = 'grackleclub/dawesome'
     $api = "https://api.github.com/repos/$repo/releases/latest"
     $downloads = "https://github.com/$repo/releases/download"
     $bin = 'synth.exe'

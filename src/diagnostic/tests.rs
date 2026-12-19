@@ -74,7 +74,10 @@ fn an_error_keeps_its_primary_and_related_places() {
     let files: Vec<_> = d
         .related
         .iter()
-        .map(|r| (r.place.file.rsplit('/').next().unwrap(), r.place.line))
+        .map(|r| {
+            let file = std::path::Path::new(&r.place.file).file_name().unwrap();
+            (file.to_str().unwrap(), r.place.line)
+        })
         .collect();
     assert_eq!(files, [("lead.lua", Some(2)), ("scene.lua", Some(1))]);
 }

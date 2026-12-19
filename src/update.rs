@@ -22,7 +22,7 @@ use crate::release::VERSION;
 
 pub mod events;
 
-const RELEASES: &str = "https://api.github.com/repos/turkosaurus/synth/releases";
+const RELEASES: &str = "https://api.github.com/repos/grackleclub/dawesome/releases";
 const ACCEPT_JSON: &str = "application/vnd.github+json";
 
 /// A token lifts the API's limit from 60 requests an hour per IP to 5,000.
