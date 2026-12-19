@@ -11,8 +11,34 @@ if [ "$(uname -s)" != Linux ]; then
   exit 0
 fi
 
+# bold red and dim on a terminal, plain otherwise or with NO_COLOR set
+if [ -t 2 ] && [ -z "${NO_COLOR:-}" ]; then
+  red=$'\e[1;31m' dim=$'\e[2m' reset=$'\e[0m'
+else
+  red='' dim='' reset=''
+fi
+
+install='sudo apt install libasound2-dev pkg-config build-essential'
+
+# $1: what is missing, one line
 missing() {
-  echo "::error title=system::$1; install it with your package manager, e.g. sudo apt install libasound2-dev pkg-config build-essential (see CONTRIBUTING.md)"
+  # Actions turns this line into an annotation on the run; elsewhere it is noise
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    echo "::error title=system::$1; install with: $install"
+  fi
+  cat >&2 <<EOF
+
+${red}error:${reset} $1
+
+  dawesome's audio output builds against ALSA, found through pkg-config.
+  Install them, then run the task again:
+
+    $install
+
+  ${dim}Debian and Ubuntu names; other distros package the same libraries
+  under their own names. See CONTRIBUTING.md.${reset}
+
+EOF
   exit 1
 }
 
