@@ -31,12 +31,11 @@ missing() {
 ${red}error:${reset} $1
 
   dawesome's audio output builds against ALSA, found through pkg-config.
-  Install them, then run the task again:
+  Install and try again:
 
     $install
 
-  ${dim}Debian and Ubuntu names; other distros package the same libraries
-  under their own names. See CONTRIBUTING.md.${reset}
+  ${dim}(Debian and Ubuntu) See CONTRIBUTING.md.${reset}
 
 EOF
   exit 1
