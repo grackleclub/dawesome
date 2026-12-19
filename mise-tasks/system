@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="the system libraries a host build needs are installed: on Linux, ALSA's headers through pkg-config"
+#MISE hide=true
+
+# mise installs the toolchain but not system packages, which need root and
+# differ by distro. Tasks that build for the host depend on this, so a
+# missing package stops them with the command to run, not a build-script
+# panic. See CONTRIBUTING.md.
+
+if [ "$(uname -s)" != Linux ]; then
+  exit 0
+fi
+
+missing() {
+  echo "::error title=system::$1; install it with your package manager, e.g. sudo apt install libasound2-dev pkg-config build-essential (see CONTRIBUTING.md)"
+  exit 1
+}
+
+if ! command -v pkg-config >/dev/null; then
+  missing "pkg-config is not installed"
+fi
+if ! pkg-config --exists alsa; then
+  missing "ALSA's development headers (alsa.pc) are not installed"
+fi
