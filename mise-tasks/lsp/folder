@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="write a fresh scratch DAWESOME_HOME at target/lsp from this build"
+#MISE depends=["system"]
 #MISE hide=true
 
 # The user's own DAWESOME_HOME and log are left alone: dawesome uses

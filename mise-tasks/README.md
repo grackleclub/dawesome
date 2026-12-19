@@ -4,6 +4,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 
 | task | checks |
 | --- | --- |
+| [`system`](./system) | on Linux, `pkg-config` finds ALSA's headers; every task that builds for the host depends on it, so a missing system package fails with the command that installs it. Hidden from `mise tasks` |
 | [`test:separation`](./test/separation) | `mlua` only in `script`, `cpal` only in `audio/device.rs`, `input/audio.rs`, and `output/audio.rs`, and `spec` names neither |
 | [`test:core`](./test/core) | `src/audio/fx/` uses `core` alone: no `std`, no std-only float methods |
 | [`test:midi`](./test/midi) | MIDI input end to end through a virtual port; warns and passes where none can be made: Linux without `/dev/snd/seq`, and Windows |

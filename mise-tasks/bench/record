@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="time the render path, count its instructions, and save benches/results/<stamp>.toml; extra args go to criterion, e.g. dry/8 or --quick"
+#MISE depends=["system"]
 #
 # Writes one file per run, holding only the cases this run measured, beside
 # the machine and commit that produced them. Results from every machine go

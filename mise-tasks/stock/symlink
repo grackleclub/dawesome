@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="symlink DAWESOME_HOME's stock files to lua/stock here, so tweaking them edits the repo"
+#MISE depends=["system"]
 
 # A file that differs from lua/stock is left as it is and named: copy it
 # into lua/stock first, or delete it, then run again.

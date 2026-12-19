@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="MIDI input end to end through a virtual port; warns and passes where none can be made"
+#MISE depends=["system"]
 
 # Linux needs the ALSA sequencer, which GitHub's Linux runners lack;
 # Windows has no virtual ports.
