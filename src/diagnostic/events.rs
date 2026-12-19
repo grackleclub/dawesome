@@ -212,7 +212,9 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::DoctorWarning { warning } => cli::doctor_warning(w, warning),
         Cli::LuarcUnreadable { path, error } => cli::luarc_unreadable(w, path, error),
         Cli::SettingDropped { key } => cli::setting_dropped(w, key),
-        Cli::SettingsNotRewritten { reason } => cli::settings_not_rewritten(w, reason),
+        Cli::SettingsNotRewritten { reason, cause } => {
+            cli::settings_not_rewritten(w, reason, cause)
+        }
         Cli::SettingsRewritten { added } => cli::settings_rewritten(w, *added),
         Cli::Overruns { count, buffer } => cli::overruns(w, *count, *buffer),
         Cli::Stalls { count } => cli::stalls(w, *count),

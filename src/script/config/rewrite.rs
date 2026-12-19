@@ -38,6 +38,10 @@ pub enum Refusal {
     /// written again, it would load other values
     #[error("written again, it would not load the same")]
     Mismatch,
+    /// written again, it would still lack an option or name an older
+    /// release
+    #[error("written again, it would still be out of date")]
+    Incomplete,
 }
 
 /// `source`, named `name`, written again when it lacks an option.
@@ -152,9 +156,10 @@ pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<()
     let (after, since) = after;
     let current = lacking(text, name).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
-    Ok(match after == before && current {
-        true => Ok(()),
-        false => Err(Refusal::Mismatch),
+    Ok(match (after == before, current) {
+        (false, _) => Err(Refusal::Mismatch),
+        (true, false) => Err(Refusal::Incomplete),
+        (true, true) => Ok(()),
     })
 }
 

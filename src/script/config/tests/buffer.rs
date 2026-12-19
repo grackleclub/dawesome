@@ -35,32 +35,43 @@ fn the_fallback_factor_builds_the_ladder() {
 }
 
 #[test]
-fn a_bad_buffer_fails_the_load_naming_it() {
-    for (source, path, expected) in [
-        (
-            "return { buffer = { fallback_factor = 1 } }",
-            "buffer.fallback_factor",
-            r#"OutOfRange { value: 1.0, bound: "2 to 8" }"#,
-        ),
-        (
-            "return { buffer = { fallback_factor = 9 } }",
-            "buffer.fallback_factor",
-            r#"OutOfRange { value: 9.0, bound: "2 to 8" }"#,
-        ),
-        (
-            "return { buffer = { fallback_factor = 2.5 } }",
-            "buffer.fallback_factor",
-            r#"WrongType { .. }"#,
-        ),
-        (
-            "return { buffer = { size = 2048 } }",
-            "",
-            r#"BufferSize { size: 2048, max: 1024 }"#,
-        ),
-    ] {
-        let error = inner(user(source).expect_err(source));
-        let got = format!("{:?}", error.kind());
-        assert_eq!(fields(&error).join("."), path, "{source}");
-        assert!(matches_debug(&got, expected), "{source}: {got}");
+fn the_fallback_factor_is_bounded_two_to_eight() {
+    for factor in [2, 8] {
+        let source = format!("return {{ buffer = {{ fallback_factor = {factor} }} }}");
+        assert_eq!(user(&source).unwrap().buffer.factor, factor);
     }
+    for factor in [1, 9] {
+        let source = format!("return {{ buffer = {{ fallback_factor = {factor} }} }}");
+        let error = inner(user(&source).expect_err(&source));
+        assert_eq!(fields(&error).join("."), "buffer.fallback_factor");
+        assert!(
+            matches!(error.kind(), ErrorKind::OutOfRange { value, .. } if *value == f64::from(factor)),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn a_fractional_fallback_factor_is_the_wrong_type() {
+    let error = inner(user("return { buffer = { fallback_factor = 2.5 } }").unwrap_err());
+    assert_eq!(fields(&error).join("."), "buffer.fallback_factor");
+    assert!(
+        matches!(error.kind(), ErrorKind::WrongType { .. }),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn a_size_past_max_fails_the_load() {
+    let error = inner(user("return { buffer = { size = 2048 } }").unwrap_err());
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::BufferSize {
+                size: 2048,
+                max: 1024
+            }
+        ),
+        "{error:?}"
+    );
 }

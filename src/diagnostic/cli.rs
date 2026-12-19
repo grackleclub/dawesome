@@ -47,9 +47,10 @@ pub enum Cli {
     /// sync leaves the file as it is
     #[error("{key} is no option in this synth, so settings.lua is left as it is")]
     SettingDropped { key: String },
-    /// settings.lua cannot be written again safely, so sync leaves it
+    /// settings.lua cannot be written again safely, so sync leaves it:
+    /// `reason` as drawn, short; `cause` in full, for the log
     #[error("settings.lua is left as it is: {reason}")]
-    SettingsNotRewritten { reason: String },
+    SettingsNotRewritten { reason: String, cause: String },
     /// sync wrote settings.lua again, naming `added` more options
     #[error("rewrote settings.lua ({added} options added; yours kept in settings.lua.bak)")]
     SettingsRewritten { added: usize },

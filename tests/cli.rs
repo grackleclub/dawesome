@@ -773,6 +773,26 @@ fn sync_warns_of_settings_it_cannot_rewrite() {
     assert!(!home.join("data/synth/settings.lua.bak").exists());
 }
 
+/// A Lua error in settings.lua is drawn short and logged in full.
+#[test]
+fn a_refusal_logs_the_cause_in_full() {
+    let temp = scratch("sync-boom");
+    let home = temp.path();
+    synth(
+        home,
+        "error('boom') return { version = '0.0.1' }\n",
+        &["version"],
+    );
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    let entries = log_entries(home);
+    let refused = entries
+        .iter()
+        .find(|e| e.fields.get("kind").and_then(|k| k.as_str()) == Some("settings_not_rewritten"))
+        .expect("refused");
+    assert_ne!(refused.fields["reason"], refused.fields["cause"]);
+}
+
 /// A rewrite says so on stderr, as a diagnostic, and keeps the old file.
 #[test]
 fn sync_tells_of_a_rewrite() {

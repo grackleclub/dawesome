@@ -203,11 +203,12 @@ pub(super) fn setting_dropped(w: &Where, key: &str) {
     );
 }
 
-pub(super) fn settings_not_rewritten(w: &Where, reason: &str) {
+pub(super) fn settings_not_rewritten(w: &Where, reason: &str, cause: &str) {
     warn!(
         target: TARGET,
         kind = "settings_not_rewritten",
         reason,
+        cause,
         file = w.file,
         line = w.line,
         col = w.col,

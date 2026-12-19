@@ -105,7 +105,8 @@ pub(super) fn edit(
         let mut options = Vec::new();
         let not_rewritten = |reason: &script::sync::Refusal, help: &str| {
             Diagnostic::from(Cli::SettingsNotRewritten {
-                reason: install::chain(reason),
+                reason: refusal_shown(reason),
+                cause: install::chain(reason),
             })
             .with_help(help)
         };
@@ -366,4 +367,24 @@ pub(super) fn editor(
     }
     let fallback = if windows { "notepad" } else { "vi" };
     (split(fallback), EditorSource::Fallback)
+}
+
+/// `refusal` as stderr shows it: a Lua error as `settings.lua:N: message`,
+/// without the chunk name or traceback the log keeps.
+fn refusal_shown(refusal: &script::sync::Refusal) -> String {
+    use script::sync::Refusal;
+    let (Refusal::Invalid(error) | Refusal::Broken(error)) = refusal else {
+        return refusal.to_string();
+    };
+    let shown = match error.kind() {
+        script::ErrorKind::Run { source, .. } => {
+            let lua = script::Error::from(source.clone());
+            match lua.at().and_then(|at| at.line) {
+                Some(line) => format!("{}:{line}: {}", script::SETTINGS, lua.unplaced()),
+                None => lua.unplaced(),
+            }
+        }
+        _ => install::chain(error),
+    };
+    format!("{refusal}: {shown}")
 }
