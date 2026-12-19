@@ -1,7 +1,7 @@
 use super::*;
 use crate::script::tests::TempDir;
 
-/// A home folder synth made, with every stock file.
+/// A home folder dawesome made, with every stock file.
 fn made(test: &str) -> TempDir {
     let dir = TempDir::new(&format!("sync-{test}"));
     home::ready(&dir).unwrap();

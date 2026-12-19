@@ -1,8 +1,8 @@
 -- expect: - ErrorKind::NoteKey { key: "ab" }
 -- a key event carries one character, so "ab" could never be pressed
-return synth.scene({
+return daw.scene({
 	input = {
-		synth.input.keyboard({
+		daw.input.keyboard({
 			layout = {
 				notes = { ab = 60 },
 				stop = { "escape" },
@@ -21,5 +21,5 @@ return synth.scene({
 			},
 		}),
 	},
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

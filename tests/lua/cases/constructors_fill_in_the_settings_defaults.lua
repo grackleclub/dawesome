@@ -1,14 +1,14 @@
-local lead = synth.instrument({
-	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.square },
-		slopes = { synth.slope.exponential(2) },
-		position_mod = synth.lfo(),
+local lead = daw.instrument({
+	oscillator = daw.osc({
+		waveforms = { daw.wave.sine, daw.wave.square },
+		slopes = { daw.slope.exponential(2) },
+		position_mod = daw.lfo(),
 	}),
 })
-local keys = synth.input.keyboard()
+local keys = daw.input.keyboard()
 keys:connect(lead)
-return synth.scene({
+return daw.scene({
 	input = { keys },
-	play = { synth.sequence({ chain = { { lead:note(60), synth.rest, synth.rest } } }) },
-	filter = synth.filter.bell({ cutoff = 800 }),
+	play = { daw.sequence({ chain = { { lead:note(60), daw.rest, daw.rest } } }) },
+	filter = daw.filter.bell({ cutoff = 800 }),
 })

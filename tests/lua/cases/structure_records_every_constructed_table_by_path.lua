@@ -1,8 +1,8 @@
-local tri = synth.instrument({
-	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
-	envelope = synth.envelope({}),
+local tri = daw.instrument({
+	oscillator = daw.osc({ waveforms = { daw.wave.triangle } }),
+	envelope = daw.envelope({}),
 })
-local lead = synth.sequence({
+local lead = daw.sequence({
 	steps = { tri:note(60), tri:note(62) },
 })
-return synth.scene({ play = { lead } })
+return daw.scene({ play = { lead } })

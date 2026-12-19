@@ -1,2 +1,2 @@
--- the home folder holds synth/extra.lua, which require must not find
-return require("synth.extra")
+-- the home folder holds daw/extra.lua, which require must not find
+return require("daw.extra")

@@ -1,3 +1,3 @@
--- run outside the sandbox, where `synth` is not a global
-local lib = require("synth")
+-- run outside the sandbox, where `daw` is not a global
+local lib = require("daw")
 return { steps = { lib.instrument({}):note(60) } }

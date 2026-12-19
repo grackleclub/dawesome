@@ -1,2 +1,2 @@
--- expect: - ErrorKind::NoBuiltIn { name: "synth.nope" }
-return require("synth.nope")
+-- expect: - ErrorKind::NoBuiltIn { name: "daw.nope" }
+return require("daw.nope")

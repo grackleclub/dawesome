@@ -1,5 +1,5 @@
--- expect: - ErrorKind::Fault { fault: StepNotAStep { chain: None, step: 1, got: "synth.instrument", .. }, .. }
-local a = synth.instrument({})
-return synth.scene({
-	play = { synth.sequence({ steps = { a } }) },
+-- expect: - ErrorKind::Fault { fault: StepNotAStep { chain: None, step: 1, got: "daw.instrument", .. }, .. }
+local a = daw.instrument({})
+return daw.scene({
+	play = { daw.sequence({ steps = { a } }) },
 })

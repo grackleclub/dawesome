@@ -1,6 +1,6 @@
 use super::*;
 
-/// `synth check`: everything known about a baked scene. Computes nothing:
+/// `dawesome check`: everything known about a baked scene. Computes nothing:
 /// every figure is already a field on [`Scene`] or its reports.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Check {
@@ -23,7 +23,7 @@ pub struct Check {
     pub least: Severity,
 }
 
-/// `synth check` of several files: one report per file that loaded.
+/// `dawesome check` of several files: one report per file that loaded.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Checks {
     pub checks: Vec<Check>,
@@ -89,7 +89,7 @@ pub struct DiagnosticReport {
     pub message: String,
     /// `file:line` of the constructor that built the value it is about
     pub at: Option<String>,
-    /// what the scene attached, in its order: `synth.log` fields
+    /// what the scene attached, in its order: `daw.log` fields
     pub fields: serde_json::Map<String, serde_json::Value>,
 }
 

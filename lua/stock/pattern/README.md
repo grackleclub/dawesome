@@ -1,8 +1,8 @@
 # pattern
 
-Reusable steps: a function from an instrument to a list of steps. `pattern/lick.lua` is `synth.pattern.lick`.
+Reusable steps: a function from an instrument to a list of steps. `pattern/lick.lua` is `daw.pattern.lick`.
 
 ```lua
-local lick = synth.pattern.lick(lead)
-synth.sequence({ division = 4, chain = { lick } })
+local lick = daw.pattern.lick(lead)
+daw.sequence({ division = 4, chain = { lick } })
 ```

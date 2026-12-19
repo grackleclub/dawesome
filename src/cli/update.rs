@@ -1,6 +1,6 @@
-use synth::{script, update};
+use dawesome::{script, update};
 
-/// `synth update`: installs the channel's build, then syncs `.meta.lua`
+/// `dawesome update`: installs the channel's build, then syncs `.meta.lua`
 /// from the new binary.
 pub(super) fn update(channel: update::Channel, dry_run: bool) -> anyhow::Result<update::Updated> {
     let outcome = update::run(&channel, dry_run)?;

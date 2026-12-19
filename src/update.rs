@@ -1,4 +1,4 @@
-//! `synth update`: install a release channel's build from GitHub releases.
+//! `dawesome update`: install a release channel's build from GitHub releases.
 //!
 //! Every push to `main` publishes a release, and its tag names the channel:
 //! `v0.4.0` is stable, `v0.4.0-beta.1` is beta,
@@ -30,7 +30,7 @@ const ACCEPT_JSON: &str = "application/vnd.github+json";
 /// It is sent to the API only, never with a download.
 const GH: &str = "gh";
 const UNAUTHORIZED: u16 = 401;
-const USER_AGENT: &str = concat!("synth/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("dawesome/", env!("CARGO_PKG_VERSION"));
 
 /// GitHub serves at most 100 releases a page.
 /// Ten pages bounds the requests until old dev builds are pruned.
@@ -56,8 +56,8 @@ pub const DEV_NEWEST: &str = "main";
 /// GitHub's asset digest is `sha256:<hex>`.
 const DIGEST_PREFIX: &str = "sha256:";
 
-/// Release assets are `synth-<target>.tar.gz`, holding the binary at the root.
-const ASSET_PREFIX: &str = "synth-";
+/// Release assets are `dawesome-<target>.tar.gz`, holding the binary at the root.
+const ASSET_PREFIX: &str = "dawesome-";
 const ASSET_SUFFIX: &str = ".tar.gz";
 
 /// The target this binary was built for, if the release workflow builds one.
@@ -426,7 +426,7 @@ fn verify(asset: &Asset, bytes: &[u8]) -> Result<(), Error> {
 }
 
 /// The binary at the root of a release archive.
-/// Release archives hold it as `./synth`, or `./synth.exe` for Windows; only
+/// Release archives hold it as `./dawesome`, or `./dawesome.exe` for Windows; only
 /// that entry is read.
 fn unpack(archive: &[u8]) -> Result<Vec<u8>, Error> {
     let mut tar = tar::Archive::new(GzDecoder::new(archive));

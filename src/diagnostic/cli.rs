@@ -24,9 +24,9 @@ pub enum Cli {
     NoToken { looked: String, per_hour: u32 },
     #[error("GitHub rejected the token; retrying unauthenticated")]
     TokenRejected,
-    #[error("synth edit --sync failed: {status}")]
+    #[error("dawesome edit --sync failed: {status}")]
     SyncFailed { status: String },
-    #[error("could not run synth edit --sync: {error}")]
+    #[error("could not run dawesome edit --sync: {error}")]
     SyncNotRun { error: String },
     #[error("PATH line not restored: {why}")]
     PathNotRestored { why: String },
@@ -45,7 +45,7 @@ pub enum Cli {
     LuarcUnreadable { path: String, error: String },
     /// a key settings.lua sets that this version has no option for, so
     /// sync leaves the file as it is
-    #[error("{key} is no option in this synth, so settings.lua is left as it is")]
+    #[error("{key} is no option in this release, so settings.lua is left as it is")]
     SettingDropped { key: String },
     /// settings.lua cannot be written again safely, so sync leaves it:
     /// `reason` as drawn, short; `cause` in full, for the log

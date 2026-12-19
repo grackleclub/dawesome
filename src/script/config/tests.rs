@@ -33,7 +33,7 @@ fn var(value: &str) -> OsString {
 /// A Unix environment with these XDG and HOME values.
 fn unix(xdg: Option<&str>, home: Option<&str>) -> Dirs {
     Dirs {
-        synth_home: None,
+        dawesome_home: None,
         xdg_config: xdg.map(var),
         xdg_data: xdg.map(var),
         xdg_state: xdg.map(var),
@@ -47,7 +47,7 @@ fn unix(xdg: Option<&str>, home: Option<&str>) -> Dirs {
 /// A Windows environment with these APPDATA and USERPROFILE values.
 fn windows(appdata: Option<&str>, userprofile: Option<&str>) -> Dirs {
     Dirs {
-        synth_home: None,
+        dawesome_home: None,
         xdg_config: None,
         xdg_data: None,
         xdg_state: None,

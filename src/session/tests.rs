@@ -427,7 +427,7 @@ fn a_new_device_gets_a_file_and_an_existing_one_is_kept() {
 #[test]
 fn a_loaded_scene_logs_each_diagnostic() {
     let scene = crate::script::load_source(
-        "synth.log.warn(\"loud\")\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+        "daw.log.warn(\"loud\")\nlocal keys = daw.input.keyboard()\nreturn daw.scene({ input = { keys } })\n",
         "scene.lua",
         48000,
     )

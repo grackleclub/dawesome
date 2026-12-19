@@ -1,7 +1,7 @@
 local fail = ...
 
-local construct = require("synth.construct")
-local input = require("synth.input.connect")
+local construct = require("daw.construct")
+local input = require("daw.input.connect")
 
 local override -- defined below
 
@@ -24,17 +24,17 @@ local controls = {
 }
 
 -- `file:line` of whoever called the constructor, read by Rust
-local site = require("synth.site")
+local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
-local stock = require("synth.stock")
+local stock = require("daw.stock")
 
----@class synth.input.keyboard
----@overload fun(opts?: synth.KeyboardOpts): synth.Keyboard
+---@class daw.input.keyboard
+---@overload fun(opts?: daw.KeyboardOpts): daw.Keyboard
 local keyboard = setmetatable({}, {
 	__call = function(_, opts)
 		-- copied by construct, as every default is
 		local with = {}
-		for key, value in pairs(require("synth.defaults").keyboard) do
+		for key, value in pairs(require("daw.defaults").keyboard) do
 			with[key] = value
 		end
 		if opts == nil or opts.layout == nil then
@@ -64,7 +64,7 @@ local keyboard = setmetatable({}, {
 --
 -- The octave and help keys are the layout's own, so none of them falls in
 -- its note rows.
----@class synth.Template
+---@class daw.Template
 ---@field name string
 ---@field anchor string
 ---@field rows string[]
@@ -88,7 +88,7 @@ local keyboard = setmetatable({}, {
 -- table, so a scene may write its own. A key in a control and a note is an
 -- error. A binding is a character or a key name; "ctrl-c" names a key
 -- pressed with ctrl.
----@class synth.Layout
+---@class daw.Layout
 ---@field name string
 ---@field notes table<string, integer>
 ---@field stop string[] silence everything; must not be empty
@@ -112,8 +112,8 @@ local keyboard = setmetatable({}, {
 --   7 (perfect fifth):   mandolin or violin (also good for character keyboards)
 -- Note is the MIDI note of the template's anchor key, around which all others
 -- are derived.
----@class synth.Grid
----@field template synth.Template
+---@class daw.Grid
+---@field template daw.Template
 ---@field offset? integer semitones offset between rows
 ---@field note? integer MIDI note of the template's anchor key
 
@@ -137,8 +137,8 @@ end
 -- name and control keys. Along a row each key is a semitone up, each row is
 -- `offset` above the one below it, and a shifted key is its plain key an
 -- octave up. Keys that land outside MIDI's 0 to 127 are left out.
----@param opts? synth.Grid
----@return synth.Layout
+---@param opts? daw.Grid
+---@return daw.Layout
 function keyboard.grid(opts)
 	opts = opts or {}
 	for key in pairs(opts) do
@@ -201,8 +201,8 @@ end
 -- A control key set here replaces the layout's. A key bound here that
 -- the layout spends on another action is taken from it, with a warning;
 -- two actions bound here on one key is an error.
----@class synth.KeyboardOpts
----@field layout? synth.Layout
+---@class daw.KeyboardOpts
+---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
 ---@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
 ---@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
@@ -250,6 +250,6 @@ override = function(out)
 end
 
 -- An input played on the computer keyboard.
----@class synth.Keyboard: synth.KeyboardOpts, synth.Input
+---@class daw.Keyboard: daw.KeyboardOpts, daw.Input
 
 return keyboard

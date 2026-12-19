@@ -62,7 +62,7 @@ fn an_error_logs_at_error_with_its_help() {
 fn a_placed_diagnostic_logs_its_file_line_and_column() {
     let dir = TempDir::new("events-place");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local pad = synth.instrument({ release = 0 })\n").unwrap();
+    std::fs::write(&file, "local pad = daw.instrument({ release = 0 })\n").unwrap();
     let mut d = spec::Diagnostic::new(DiagnosticKind::ReleaseZero);
     d.at = Some(format!("{}:1", file.display()));
     let file = file.display().to_string();
@@ -70,7 +70,7 @@ fn a_placed_diagnostic_logs_its_file_line_and_column() {
     assert_eq!(events[0].field("kind"), Some("release_zero"));
     assert_eq!(events[0].field("file"), Some(file.as_str()));
     assert_eq!(events[0].field("line"), Some("1"));
-    let col = "local pad = synth.instrument({ ".len() + 1;
+    let col = "local pad = daw.instrument({ ".len() + 1;
     assert_eq!(events[0].field("col"), Some(col.to_string().as_str()));
 }
 

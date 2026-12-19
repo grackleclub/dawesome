@@ -1,4 +1,4 @@
-//! `synth edit`'s notices to the person running it.
+//! `dawesome edit`'s notices to the person running it.
 
 use std::path::Path;
 
@@ -10,7 +10,7 @@ use crate::diagnostic::{report, Cli, Diagnostic};
 pub fn files_kept(paths: &[&str]) {
     let all = match paths {
         [path] => format!("{} --yes", crate::script::restore(path)),
-        _ => "synth edit --restore --yes".to_string(),
+        _ => "dawesome edit --restore --yes".to_string(),
     };
     let kept: Vec<Diagnostic> = paths
         .iter()

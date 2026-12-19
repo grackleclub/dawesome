@@ -3,12 +3,12 @@ local function rise_and_fall(phase)
 	return (1 - math.cos(2 * math.pi * phase)) / 2
 end
 
-return synth.instrument({
+return daw.instrument({
 	name = "morph",
-	oscillator = synth.osc({
-		waveforms = { synth.wave.saw, synth.wave.sine },
+	oscillator = daw.osc({
+		waveforms = { daw.wave.saw, daw.wave.sine },
 		position = 0,
-		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
+		position_mod = daw.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
 	}),
-	envelope = synth.envelope({ attack = 10, release = 400 }),
+	envelope = daw.envelope({ attack = 10, release = 400 }),
 })

@@ -4,15 +4,15 @@ use std::time::Duration;
 
 use super::args::{Args, Commands};
 use super::events;
-use synth::script;
-use synth::spec::Severity;
+use dawesome::script;
+use dawesome::spec::Severity;
 
 // The log records every source at one level. stderr shows log events only
-// with -v, drawn as `synth log` draws them; diagnostics reach it drawn by
+// with -v, drawn as `dawesome log` draws them; diagnostics reach it drawn by
 // the sink instead. `log` reads the file, so it never opens it for
 // writing; the TUI draws over stderr, so it shows them on its log pane,
 // through the queue returned.
-pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
+pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
@@ -27,7 +27,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
     {
         tracing_subscriber::fmt::layer()
-            .event_format(synth::view::log::stderr::Notices)
+            .event_format(dawesome::view::log::stderr::Notices)
             .with_writer(std::io::stderr)
             .with_ansi(std::io::stderr().is_terminal())
             .with_filter(leveled(shown).and(filter_fn(move |meta| on_stderr(meta, verbose))))
@@ -41,7 +41,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
     let config = script::config().ok();
     let queue = config.as_ref().map(|config| config.tui.log_queue);
     let config = config.map(|config| config.log);
-    let env = std::env::var(synth::env::RUST_LOG)
+    let env = std::env::var(dawesome::env::RUST_LOG)
         .ok()
         .filter(|env| tracing_subscriber::EnvFilter::try_new(env).is_ok());
     let recorded = match (args.log_level, env) {
@@ -58,11 +58,11 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         Ok(file) => (Some(file), None),
         Err(e) => (None, Some(e)),
     };
-    let file = file.map(|file| synth::log::layer(file).with_filter(leveled(&recorded)));
+    let file = file.map(|file| dawesome::log::layer(file).with_filter(leveled(&recorded)));
     // a settings.lua that does not load stops the TUI before it draws
     let (pane, queue) = match queue.filter(|_| tui) {
         Some(capacity) => {
-            let (layer, queue) = synth::log::queue::queue(capacity);
+            let (layer, queue) = dawesome::log::queue::queue(capacity);
             (Some(layer.with_filter(leveled(&shown))), Some(queue))
         }
         None => (None, None),
@@ -74,7 +74,7 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
         .with(pane)
         .init();
     if let Some(e) = unlogged {
-        synth::log::unlogged(&format!("{e:#}"));
+        dawesome::log::unlogged(&format!("{e:#}"));
     }
     queue
 }
@@ -83,8 +83,8 @@ pub(super) fn init(args: &Args) -> Option<synth::log::queue::Queue> {
 /// draws.
 fn on_stderr(meta: &tracing::Metadata, verbose: bool) -> bool {
     verbose
-        && meta.target() != synth::diagnostic::events::TARGET
-        && meta.name() != synth::diagnostic::DRAWN
+        && meta.target() != dawesome::diagnostic::events::TARGET
+        && meta.name() != dawesome::diagnostic::DRAWN
 }
 
 /// What stderr and the TUI's pane show, as `RUST_LOG` directives.
@@ -109,7 +109,7 @@ where
 {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
 
-    let named = synth::log::named(directives);
+    let named = dawesome::log::named(directives);
     let filter = tracing_subscriber::EnvFilter::new(directives);
     let requested = filter
         .max_level_hint()
@@ -119,14 +119,14 @@ where
         named
             .iter()
             .any(|target| meta.target().starts_with(target.as_str()))
-            || synth::log::kept(meta.module_path(), *meta.level(), requested)
+            || dawesome::log::kept(meta.module_path(), *meta.level(), requested)
     }))
 }
 
-/// `$XDG_STATE_HOME/synth/log.jsonl`, else `~/.local/state/synth/log.jsonl`,
-/// or `%APPDATA%\synth\log.jsonl` on Windows, rotated and pruned as
+/// `$XDG_STATE_HOME/dawesome/log.jsonl`, else `~/.local/state/dawesome/log.jsonl`,
+/// or `%APPDATA%\dawesome\log.jsonl` on Windows, rotated and pruned as
 /// `config` keeps it, and opened to append.
-fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
+fn log_file(config: Option<dawesome::spec::LogConfig>) -> anyhow::Result<std::fs::File> {
     let path = script::log_path()
         .context("no log directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows")?;
     if let Some(dir) = path.parent() {
@@ -134,18 +134,18 @@ fn log_file(config: Option<synth::spec::LogConfig>) -> anyhow::Result<std::fs::F
     }
     // a settings.lua that does not load leaves the log as it is
     let keep = match config {
-        Some(config) => synth::log::Keep {
+        Some(config) => dawesome::log::Keep {
             size: config.size_kb * 1024,
             age: Duration::from_secs(config.age_hours * 3600),
             strict: config.strict,
         },
-        None => synth::log::Keep {
+        None => dawesome::log::Keep {
             size: u64::MAX,
             age: Duration::MAX,
             strict: false,
         },
     };
-    synth::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
+    dawesome::log::open(&path, &keep).with_context(|| format!("open {}", path.display()))
 }
 
 #[cfg(test)]

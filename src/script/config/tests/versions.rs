@@ -51,7 +51,7 @@ fn a_file_as_new_is_current_and_loads() {
 const NEWER: &str = "return { version = '999.0.0', tui = { pol = 16 } }";
 
 #[test]
-fn a_file_from_a_newer_synth_fails_before_its_fields_are_checked() {
+fn a_file_from_a_newer_dawesome_fails_before_its_fields_are_checked() {
     let newer = |error: Error| {
         matches!(error.kind(), ErrorKind::ConfigNewer { file, running }
             if file == "999.0.0" && running == env!("CARGO_PKG_VERSION"))
@@ -76,7 +76,7 @@ fn an_old_option_is_unknown_on_load_and_dropped_on_sync() {
 
 #[test]
 fn a_log_level_is_a_constant_known_by_identity() {
-    let config = user(&current("log = { level = synth.log.level.error }")).unwrap();
+    let config = user(&current("log = { level = daw.log.level.error }")).unwrap();
     assert_eq!(config.log.level, crate::spec::Severity::Error);
     let error = user(&current("log = { level = 'debug' }")).unwrap_err();
     assert!(

@@ -7,7 +7,7 @@
 use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion, Throughput};
-use synth::audio::bench::fill;
+use dawesome::audio::bench::fill;
 
 #[path = "support/sustain.rs"]
 mod sustain;

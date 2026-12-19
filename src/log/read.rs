@@ -1,4 +1,4 @@
-//! `synth log`: `log.jsonl` interleaved with the OS audio stack's log, one
+//! `dawesome log`: `log.jsonl` interleaved with the OS audio stack's log, one
 //! timeline sorted by time. Each OS log is read as JSON lines from a child
 //! process; a source that cannot be read is said once, and the rest
 //! still show.
@@ -22,10 +22,10 @@ pub struct Entry {
         deserialize_with = "deserialize_time"
     )]
     pub time: i64,
-    /// `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`, synth's only
+    /// `ERROR`, `WARN`, `INFO`, `DEBUG`, or `TRACE`, dawesome's only
     pub level: String,
     pub source: String,
-    /// the subject, on synth's own lines: `output.audio`
+    /// the subject, on dawesome's own lines: `output.audio`
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
     pub message: String,
@@ -33,7 +33,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// What the source column shows: the target on synth's lines, else
+    /// What the source column shows: the target on dawesome's lines, else
     /// the source.
     pub fn name(&self) -> &str {
         self.target.as_deref().unwrap_or(&self.source)
@@ -61,7 +61,7 @@ pub struct Skip {
     pub coreaudio: bool,
 }
 
-/// What `synth log` prints.
+/// What `dawesome log` prints.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Options {
     /// keep reading as each source grows
@@ -75,7 +75,7 @@ pub struct Options {
     pub skip: Skip,
 }
 
-/// Where `synth log` starts.
+/// Where `dawesome log` starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Begin {
     /// the first event in `log.jsonl`
@@ -86,7 +86,7 @@ pub enum Begin {
     Now,
 }
 
-/// Where `synth log` starts: at `since`, else now when it follows, else at
+/// Where `dawesome log` starts: at `since`, else now when it follows, else at
 /// the first event.
 pub fn begin(follow: bool, since: Option<i64>) -> Begin {
     match (follow, since) {
@@ -105,7 +105,7 @@ pub fn read(
     mut out: impl FnMut(&Entry) -> io::Result<()>,
 ) -> io::Result<()> {
     let (lines, end) = super::lines(file)?;
-    let mut entries: Vec<Entry> = lines.iter().filter_map(|line| synth(line)).collect();
+    let mut entries: Vec<Entry> = lines.iter().filter_map(|line| dawesome(line)).collect();
     let until = match options.follow {
         true => options.until,
         false => options.until.or(entries.iter().map(|e| e.time).max()),
@@ -142,7 +142,7 @@ pub fn read(
         }
     }
     if let Some(now) = now {
-        entries.retain(|entry| entry.source == SYNTH || entry.time < now);
+        entries.retain(|entry| entry.source == DAWESOME || entry.time < now);
     }
     for entry in &merge(entries, since, until) {
         out(entry)?;
@@ -152,13 +152,13 @@ pub fn read(
     };
 
     let (tx, rx) = mpsc::channel();
-    let synth_tx = tx.clone();
+    let dawesome_tx = tx.clone();
     let file = file.to_path_buf();
     std::thread::Builder::new()
         .name("log follow".into())
         .spawn(move || {
-            super::tail(&file, end, |line| match synth(line) {
-                Some(entry) => synth_tx.send(entry).map_err(io::Error::other),
+            super::tail(&file, end, |line| match dawesome(line) {
+                Some(entry) => dawesome_tx.send(entry).map_err(io::Error::other),
                 None => Ok(()),
             })
         })?;
@@ -176,7 +176,7 @@ pub fn read(
     let followed = rx
         .into_iter()
         .filter(|entry| {
-            within(entry.time, since, until) && (entry.source == SYNTH || entry.time >= now)
+            within(entry.time, since, until) && (entry.source == DAWESOME || entry.time >= now)
         })
         .try_for_each(|entry| out(&entry));
     for child in children {
@@ -200,10 +200,10 @@ fn within(time: i64, since: Option<i64>, until: Option<i64>) -> bool {
 }
 
 /// The tag on `log.jsonl`'s lines.
-pub const SYNTH: &str = "synth";
+pub const DAWESOME: &str = "dawesome";
 
 /// `line` of `log.jsonl`.
-pub fn synth(line: &str) -> Option<Entry> {
+pub fn dawesome(line: &str) -> Option<Entry> {
     let Ok(Value::Object(event)) = serde_json::from_str::<Value>(line) else {
         return None;
     };
@@ -220,7 +220,7 @@ pub fn synth(line: &str) -> Option<Entry> {
     Some(Entry {
         time,
         level: text("level")?.to_string(),
-        source: SYNTH.to_string(),
+        source: DAWESOME.to_string(),
         target: text("target").map(str::to_string),
         message,
         fields,

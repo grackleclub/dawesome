@@ -101,7 +101,7 @@ fn a_bad_value_is_named() {
         (
             "return { tui = { source = { stream = 'mic' } } }",
             "",
-            r#"UnknownStream { stream: "\"mic\"", expected: "synth.input.audio, synth.output.audio" }"#,
+            r#"UnknownStream { stream: "\"mic\"", expected: "daw.input.audio, daw.output.audio" }"#,
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
@@ -310,7 +310,7 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 fn input_audio_is_a_source_and_its_meter_takes_a_channel() {
     let config =
         user(
-        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = synth.input.audio } } }",
+        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = daw.input.audio } } }",
     )
             .unwrap();
     assert_eq!(config.input.audio.channel, 2);

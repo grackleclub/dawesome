@@ -1,4 +1,4 @@
 -- expect: param-type-mismatch
-local keys = synth.input.keyboard({})
+local keys = daw.input.keyboard({})
 keys:connect("lead")
-return synth.scene({ input = { keys } })
+return daw.scene({ input = { keys } })

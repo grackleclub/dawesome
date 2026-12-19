@@ -12,7 +12,7 @@ const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
 pub(super) const OPTIONS_NAME: &str = "config/options.lua (built in)";
 
 /// The class `settings.lua` returns, as the definition file names it.
-const CLASS: &str = "synth.Config";
+const CLASS: &str = "daw.Config";
 
 /// What heads the settings' part of `.meta.lua`.
 const META_HEADER: &str = "-- settings.lua";
@@ -40,7 +40,7 @@ pub(super) fn options(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
 }
 
 /// Whether `table` holds options, or a user's settings for them, rather
-/// than being one value: a constant on `synth` carries a metatable.
+/// than being one value: a constant on `daw` carries a metatable.
 pub(super) fn nested(table: &mlua::Table) -> bool {
     table.metatable().is_none()
 }
@@ -216,8 +216,8 @@ pub(super) fn meta(lua: &mlua::Lua) -> Result<String, Error> {
 }
 
 /// Appends `name`'s class to `classes` after the classes its fields name,
-/// each named for its path: `tui.source` in `synth.Config` is
-/// `synth.ConfigTuiSource`.
+/// each named for its path: `tui.source` in `daw.Config` is
+/// `daw.ConfigTuiSource`.
 fn class(
     options: &mlua::Table,
     name: &str,

@@ -1,13 +1,13 @@
 -- expect: 5 ErrorKind::UnknownField { field: "depth_hz", expected: ["wave", "rate", "depth"] }
-local a = synth.instrument({
-	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.saw },
-		position_mod = synth.lfo({ depth_hz = 200 }),
+local a = daw.instrument({
+	oscillator = daw.osc({
+		waveforms = { daw.wave.sine, daw.wave.saw },
+		position_mod = daw.lfo({ depth_hz = 200 }),
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

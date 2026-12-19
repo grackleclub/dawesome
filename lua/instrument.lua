@@ -1,20 +1,20 @@
 local fail = ...
 
-local osc = require("synth.osc")
-local construct = require("synth.construct")
+local osc = require("daw.osc")
+local construct = require("daw.construct")
 
 local methods -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
-local site = require("synth.site")
+local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
-local stock = require("synth.stock")
+local stock = require("daw.stock")
 
----@class synth.instrument
----@overload fun(opts?: synth.InstrumentOpts): synth.Instrument
+---@class daw.instrument
+---@overload fun(opts?: daw.InstrumentOpts): daw.Instrument
 local instrument = setmetatable({}, {
 	__call = function(_, opts)
-		local defaults = require("synth.defaults").instrument
+		local defaults = require("daw.defaults").instrument
 		local with = defaults
 		if opts == nil or opts.envelope == nil then
 			-- copied by construct, as every default is
@@ -32,28 +32,28 @@ local instrument = setmetatable({}, {
 	end,
 })
 
----@class synth.InstrumentOpts
+---@class daw.InstrumentOpts
 ---@field name? string shown in reports; nothing looks an instrument up by it
----@field oscillator? synth.Osc
----@field envelope? synth.Envelope
+---@field oscillator? daw.Osc
+---@field envelope? daw.Envelope
 ---@field voice_count? integer notes it can sound at once; 1 is mono
 
--- Each call to synth.instrument is a new instrument with its own voices,
+-- Each call to daw.instrument is a new instrument with its own voices,
 -- baked once however many notes it plays.
----@class synth.Instrument: synth.InstrumentOpts
+---@class daw.Instrument: daw.InstrumentOpts
 local Instrument = {}
 
----@class synth.NoteOpts
+---@class daw.NoteOpts
 ---@field duration? number steps to sound; may exceed 1
 ---@field velocity? integer 1 to 127
 
----@class synth.Note
----@field instrument synth.Instrument
+---@class daw.Note
+---@field instrument daw.Instrument
 ---@field note integer MIDI note, 0 to 127
 ---@field duration number
 ---@field velocity integer
 
--- oscillator: synth.osc() when none is given; envelope: envelope/gate.lua
+-- oscillator: daw.osc() when none is given; envelope: envelope/gate.lua
 
 -- `at` is read by the public method, so a chord's notes share its line.
 local function play(self, n, opts, at)
@@ -73,21 +73,21 @@ local function play(self, n, opts, at)
 	end
 	fields.note = n
 	fields.instrument = self
-	return construct("note", at, fields, require("synth.defaults").note)
+	return construct("note", at, fields, require("daw.defaults").note)
 end
 
 -- One note played by this instrument.
 ---@param n integer MIDI note, 0 to 127
----@param opts? synth.NoteOpts
----@return synth.Note
+---@param opts? daw.NoteOpts
+---@return daw.Note
 function Instrument:note(n, opts)
 	return play(self, n, opts, site())
 end
 
 -- A chord: every note at once, with the same options.
 ---@param ns integer[] MIDI notes, 0 to 127
----@param opts? synth.NoteOpts
----@return synth.Note[]
+---@param opts? daw.NoteOpts
+---@return daw.Note[]
 function Instrument:notes(ns, opts)
 	local at = site()
 	if type(ns) ~= "table" then

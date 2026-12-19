@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-/// Settings for the machine synth runs on, from `settings.lua`, as opposed to
+/// Settings for the machine dawesome runs on, from `settings.lua`, as opposed to
 /// a scene, which a song carries from one machine to another. Every field is set:
 /// the embedded `lua/config/options.lua` supplies whatever a user file omits.
 #[derive(Clone, Debug, PartialEq)]
@@ -15,10 +15,10 @@ pub struct Config {
     /// folder: not a setting, but where `settings.lua` was looked for.
     /// `None` when there is no home directory to put the default in.
     pub custom: Option<PathBuf>,
-    /// The command `synth edit` opens with when `VISUAL` and `EDITOR` are
+    /// The command `dawesome edit` opens with when `VISUAL` and `EDITOR` are
     /// unset, split on whitespace; empty falls through to the platform's.
     pub editor: Vec<String>,
-    /// Time between looks at SYNTH_HOME's folders while `edit` or `tui`
+    /// Time between looks at DAWESOME_HOME's folders while `edit` or `tui`
     /// runs, to keep the editor's index of files current.
     pub index_poll: Duration,
     /// A scene playing more instruments than this gets a warning:

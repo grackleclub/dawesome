@@ -9,18 +9,18 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`chunks.rs`](./chunks.rs) | short chunk names within Lua's 60-byte limit, mapped back to paths |
 | [`error.rs`](./error.rs) | `Error`: why a scene failed (`kind`) and where (`path`, `at`) |
 | [`fault.rs`](./fault.rs) | `LuaFault`: errors stock Lua raises with `fail(kind, data)` |
-| [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `synth` as a global, every other global strict |
+| [`sandbox.rs`](./sandbox.rs) | the allowlisted environment user Lua runs in: `daw` as a global, every other global strict |
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
-| [`folders.rs`](./folders.rs) | `synth.wave` and the like: `SYNTH_HOME`'s files as values |
+| [`folders.rs`](./folders.rs) | `daw.wave` and the like: `DAWESOME_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |
 | [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
 | [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
-| [`log.rs`](./log.rs) | `synth.log` and `print`: log events and diagnostics |
+| [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid

@@ -1,14 +1,14 @@
-local a = synth.instrument({
-	envelope = synth.envelope({
+local a = daw.instrument({
+	envelope = daw.envelope({
 		attack = 10,
 		attack_curve = function()
 			return 1000
 		end,
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

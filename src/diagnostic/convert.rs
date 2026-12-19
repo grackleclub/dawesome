@@ -143,12 +143,12 @@ pub(super) fn owner(kind: &DiagnosticKind) -> Option<&'static str> {
 /// The constructor that made the value a warning is about.
 pub(super) fn call(kind: &DiagnosticKind) -> Option<&'static str> {
     match owner(kind)? {
-        "osc" => Some("synth.osc"),
-        "envelope" => Some("synth.envelope"),
-        "filter" => Some("synth.filter."),
-        "keyboard" => Some("synth.input.keyboard"),
-        "midi input" => Some("synth.input.midi"),
-        "scene" => Some("synth.scene"),
+        "osc" => Some("daw.osc"),
+        "envelope" => Some("daw.envelope"),
+        "filter" => Some("daw.filter."),
+        "keyboard" => Some("daw.input.keyboard"),
+        "midi input" => Some("daw.input.midi"),
+        "scene" => Some("daw.scene"),
         _ => None,
     }
 }

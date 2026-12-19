@@ -21,22 +21,22 @@ fn messages(entries: &[Entry]) -> Vec<&str> {
 }
 
 #[test]
-fn a_synth_line_keeps_its_level_target_message_and_fields() {
+fn a_dawesome_line_keeps_its_level_target_message_and_fields() {
     let line = r#"{"timestamp":"2026-12-15T23:38:07.715000Z","level":"WARN","fields":{"message":"underrun","frames":512},"target":"output.audio"}"#;
     let mut fields = Map::new();
     fields.insert("frames".to_string(), 512.into());
     assert_eq!(
-        synth(line),
+        dawesome(line),
         Some(Entry {
             time: parse_time("2026-12-15T23:38:07.715000Z").unwrap(),
             level: "WARN".to_string(),
-            source: SYNTH.to_string(),
+            source: DAWESOME.to_string(),
             target: Some("output.audio".to_string()),
             message: "underrun".to_string(),
             fields,
         })
     );
-    assert_eq!(synth("plain text"), None);
+    assert_eq!(dawesome("plain text"), None);
 }
 
 #[test]
@@ -125,8 +125,8 @@ fn levels_map_to_tracing_names() {
 fn entries_merge_by_time_keeping_order_at_a_tie() {
     let merged = merge(
         vec![
-            entry(3, "synth", "c"),
-            entry(1, "synth", "a"),
+            entry(3, "dawesome", "c"),
+            entry(1, "dawesome", "a"),
             entry(2, "pipewire", "b"),
             entry(3, "kernel", "d"),
         ],
@@ -138,7 +138,9 @@ fn entries_merge_by_time_keeping_order_at_a_tie() {
 
 #[test]
 fn since_and_until_bound_the_merge_inclusively() {
-    let all: Vec<Entry> = (1..=5).map(|t| entry(t, "synth", &t.to_string())).collect();
+    let all: Vec<Entry> = (1..=5)
+        .map(|t| entry(t, "dawesome", &t.to_string()))
+        .collect();
     assert_eq!(
         messages(&merge(all.clone(), Some(2), Some(4))),
         ["2", "3", "4"]
@@ -201,7 +203,7 @@ fn the_reader_bounds_the_log_by_since_and_until() {
 fn a_missing_tool_is_not_found() {
     let os = Os {
         name: "pipewire",
-        program: "synth-no-such-tool",
+        program: "dawesome-no-such-tool",
         args: Vec::new(),
         parse: journal,
     };

@@ -1,6 +1,6 @@
 //! settings.lua brought up to date by writing it again from the values it
 //! loads as: each option the user set live with their value, every other
-//! one commented out at its default, as `synth edit settings` writes it.
+//! one commented out at its default, as `dawesome edit settings` writes it.
 
 use std::collections::BTreeMap;
 

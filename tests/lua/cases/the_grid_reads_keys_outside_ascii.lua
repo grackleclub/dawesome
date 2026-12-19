@@ -1,7 +1,7 @@
-return synth.scene({
+return daw.scene({
 	input = {
-		synth.input.keyboard({
-			layout = synth.input.keyboard.grid({
+		daw.input.keyboard({
+			layout = daw.input.keyboard.grid({
 				note = 60,
 				template = {
 					anchor = "ö",

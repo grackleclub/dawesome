@@ -1,5 +1,5 @@
-local keys = synth.input.keyboard({})
-local a = synth.instrument({ envelope = keys })
-return synth.scene({
-	play = { synth.sequence({ steps = { a:note(60) } }) },
+local keys = daw.input.keyboard({})
+local a = daw.instrument({ envelope = keys })
+return daw.scene({
+	play = { daw.sequence({ steps = { a:note(60) } }) },
 })

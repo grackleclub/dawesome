@@ -16,11 +16,11 @@ enum Ty {
     Function,
     Table,
     Text,
-    /// a `synth.osc`, whose stamp the structure walk checks
+    /// a `daw.osc`, whose stamp the structure walk checks
     Osc,
-    /// a `synth.lfo`, whose stamp the structure walk checks
+    /// a `daw.lfo`, whose stamp the structure walk checks
     Lfo,
-    /// one of a fixed set of constants on `synth`, which the loader matches
+    /// one of a fixed set of constants on `daw`, which the loader matches
     /// by identity and names when it does not
     Constant,
     Boolean,
@@ -34,9 +34,9 @@ impl Ty {
             Self::Function => "a function",
             Self::Table => "a table",
             Self::Text => "a string",
-            Self::Osc => "a synth.osc({…})",
-            Self::Lfo => "a synth.lfo({…})",
-            Self::Constant => "a constant on synth",
+            Self::Osc => "a daw.osc({…})",
+            Self::Lfo => "a daw.lfo({…})",
+            Self::Constant => "a constant on daw",
             Self::Boolean => "true or false",
         }
     }
@@ -479,14 +479,14 @@ pub(super) const MIDI: Schema = Schema {
     ],
 };
 
-/// A `synth.input.midi.device({ name })`; `device.auto` is known by
+/// A `daw.input.midi.device({ name })`; `device.auto` is known by
 /// identity and never checked here.
 pub(super) const DEVICE: Schema = Schema {
     what: "device",
     fields: &[field(field::NAME, Ty::Text, Bound::Any)],
 };
 
-/// The table `synth.sequence` builds, not the one a scene passes it: the
+/// The table `daw.sequence` builds, not the one a scene passes it: the
 /// Lua constructor checks its own input's field names.
 pub(super) const SEQUENCE: Schema = Schema {
     what: "sequence",
@@ -510,7 +510,7 @@ pub(super) const SCENE: Schema = Schema {
     ],
 };
 
-/// A `synth.lfo` on `position`, as its constructor and `synth.osc` fill
+/// A `daw.lfo` on `position`, as its constructor and `daw.osc` fill
 /// it. `depth` is in position's units, so 0 to 1.
 pub(super) const LFO: Schema = Schema {
     what: "lfo",
@@ -521,7 +521,7 @@ pub(super) const LFO: Schema = Schema {
     ],
 };
 
-/// A `synth.lfo` on a frequency such as cutoff. Exactly one depth is
+/// A `daw.lfo` on a frequency such as cutoff. Exactly one depth is
 /// given, which the reader checks; past the cutoff's range it clamps.
 pub(super) const LFO_FREQUENCY: Schema = Schema {
     what: "lfo",
@@ -533,7 +533,7 @@ pub(super) const LFO_FREQUENCY: Schema = Schema {
     ],
 };
 
-/// A `synth.osc`, as its constructor fills it.
+/// A `daw.osc`, as its constructor fills it.
 pub(super) const OSC: Schema = Schema {
     what: "osc",
     fields: &[

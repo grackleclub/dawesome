@@ -1,3 +1,3 @@
-local keys = synth.input.keyboard()
-keys:connect(synth.instrument.morph)
-return synth.scene({ input = { keys } })
+local keys = daw.input.keyboard()
+keys:connect(daw.instrument.morph)
+return daw.scene({ input = { keys } })

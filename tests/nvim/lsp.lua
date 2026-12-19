@@ -13,12 +13,12 @@ end
 -- 0-based, as LSP counts them.
 local probe = home .. "/probe.lua"
 local lines = {
-	"local scene = synth.scene({})",
-	"local env = synth.envelope({  })",
-	"local cut = synth.filter.",
-	"local new = synth.",
-	"local dev = synth.device.",
-	"local inst = synth.instrument.",
+	"local scene = daw.scene({})",
+	"local env = daw.envelope({  })",
+	"local cut = daw.filter.",
+	"local new = daw.",
+	"local dev = daw.device.",
+	"local inst = daw.instrument.",
 }
 vim.fn.writefile(lines, probe)
 
@@ -71,21 +71,21 @@ local function hover_text(result)
 end
 
 local ok, result = ask("textDocument/hover", 1, 20, function(r)
-	return hover_text(r):find("synth.Envelope", 1, true) ~= nil
+	return hover_text(r):find("daw.Envelope", 1, true) ~= nil
 end)
 if not ok then
-	fail("hover on synth.envelope does not name synth.Envelope: " .. (result and hover_text(result) or "no reply"))
+	fail("hover on daw.envelope does not name daw.Envelope: " .. (result and hover_text(result) or "no reply"))
 end
 
-ok = ask("textDocument/completion", 1, 29, function(r)
+ok = ask("textDocument/completion", 1, 27, function(r)
 	return labels(r).attack_curve ~= nil
 end)
 if not ok then
-	fail("completion in synth.envelope({ }) does not offer attack_curve")
+	fail("completion in daw.envelope({ }) does not offer attack_curve")
 end
 
 local filters = { "lowpass", "highpass", "bandpass", "notch", "bell", "low_shelf", "high_shelf" }
-ok, result = ask("textDocument/completion", 2, 25, function(r)
+ok, result = ask("textDocument/completion", 2, 23, function(r)
 	local have = labels(r)
 	for _, name in ipairs(filters) do
 		if not have[name] then
@@ -95,30 +95,30 @@ ok, result = ask("textDocument/completion", 2, 25, function(r)
 	return true
 end)
 if not ok then
-	fail("completion after synth.filter. does not offer every filter")
+	fail("completion after daw.filter. does not offer every filter")
 end
 
--- `synth` is a global, typed without a require
-ok = ask("textDocument/completion", 3, 18, function(r)
+-- `daw` is a global, typed without a require
+ok = ask("textDocument/completion", 3, 16, function(r)
 	return labels(r).scene ~= nil
 end)
 if not ok then
-	fail("completion after the global synth. does not offer scene")
+	fail("completion after the global daw. does not offer scene")
 end
 
 -- the home folder's own files, from the index in .meta.lua
-ok = ask("textDocument/completion", 4, 25, function(r)
+ok = ask("textDocument/completion", 4, 23, function(r)
 	return labels(r).keystep ~= nil
 end)
 if not ok then
-	fail("completion after synth.device. does not offer keystep")
+	fail("completion after daw.device. does not offer keystep")
 end
 
-ok, result = ask("textDocument/completion", 5, 30, function(r)
+ok, result = ask("textDocument/completion", 5, 28, function(r)
 	return labels(r).lead ~= nil
 end)
 if not ok then
-	fail("completion after synth.instrument. does not offer lead")
+	fail("completion after daw.instrument. does not offer lead")
 end
 
 client:stop(true)

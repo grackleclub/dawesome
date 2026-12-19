@@ -5,10 +5,10 @@ use super::*;
 fn seq(steps: &str) -> Scene {
     let source = format!(
         r#"
-        local a, b = synth.instrument({{}}), synth.instrument({{}})
-        return synth.scene({{
+        local a, b = daw.instrument({{}}), daw.instrument({{}})
+        return daw.scene({{
             bpm = 60,
-            play = {{ synth.sequence({{ steps = {steps} }}) }},
+            play = {{ daw.sequence({{ steps = {steps} }}) }},
         }})
         "#
     );
@@ -17,7 +17,7 @@ fn seq(steps: &str) -> Scene {
 
 #[test]
 fn steps_land_one_beat_apart() {
-    let scene = seq("{ a:note(69), synth.rest, a:note(69) }");
+    let scene = seq("{ a:note(69), daw.rest, a:note(69) }");
     let ons: Vec<u64> = scene
         .timeline
         .events
@@ -135,7 +135,7 @@ fn an_instrument_bakes_once_however_many_notes_it_plays() {
 
 #[test]
 fn two_calls_with_the_same_options_are_two_instruments() {
-    let scene = seq("{ synth.instrument({}):note(60), synth.instrument({}):note(60) }");
+    let scene = seq("{ daw.instrument({}):note(60), daw.instrument({}):note(60) }");
     assert_eq!(scene.timeline.instruments.len(), 2);
 }
 
@@ -148,7 +148,7 @@ fn instruments_are_numbered_in_the_order_the_notes_reach_them() {
 
 #[test]
 fn a_chord_and_a_list_start_together_on_one_step() {
-    let scene = seq("{ { a:notes({ 60, 64 }), b:note(36) }, synth.rest, a:note(67) }");
+    let scene = seq("{ { a:notes({ 60, 64 }), b:note(36) }, daw.rest, a:note(67) }");
     assert_eq!(
         note_ons(&scene),
         vec![(0, 0, 60), (0, 0, 64), (0, 1, 36), (96_000, 0, 67)]
@@ -158,7 +158,7 @@ fn a_chord_and_a_list_start_together_on_one_step() {
 
 #[test]
 fn a_name_labels_the_report() {
-    let scene = seq(r#"{ synth.instrument({ name = "kit" }):note(36) }"#);
+    let scene = seq(r#"{ daw.instrument({ name = "kit" }):note(36) }"#);
     assert_eq!(scene.reports[0].0, "kit");
 }
 
@@ -171,8 +171,8 @@ fn an_unnamed_instrument_is_labelled_by_its_line() {
 #[test]
 fn two_instruments_with_one_name_show_their_lines() {
     let scene = seq(r#"{
-            synth.instrument({ name = "kit" }):note(36),
-            synth.instrument({ name = "kit" }):note(38),
+            daw.instrument({ name = "kit" }):note(36),
+            daw.instrument({ name = "kit" }):note(38),
         }"#);
     let labels: Vec<&str> = scene
         .reports
@@ -212,10 +212,10 @@ fn a_scene_playing_many_instruments_warns() {
 fn with_voices(voice_count: &str) -> Result<Scene, Error> {
     let source = format!(
         r#"
-        return synth.scene({{
+        return daw.scene({{
             bpm = 60,
-            play = {{ synth.sequence({{
-                steps = {{ synth.instrument({{ {voice_count} }}):note(69) }},
+            play = {{ daw.sequence({{
+                steps = {{ daw.instrument({{ {voice_count} }}):note(69) }},
             }}) }},
         }})
         "#
@@ -280,7 +280,7 @@ fn a_chain_concatenates_patterns() {
 fn loop_repeats_the_whole_chain() {
     let scene = arranged(
         r#"
-        chain = { { a:note(60), synth.rest } },
+        chain = { { a:note(60), daw.rest } },
         loop = 3,
         "#,
     );

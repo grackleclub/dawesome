@@ -1,4 +1,4 @@
 -- expect: 3 ErrorKind::Fault { fault: ConnectWithDot, traceback: [] }
-local keys = synth.input.keyboard({})
-keys.connect(synth.instrument({}))
-return synth.scene({ input = { keys } })
+local keys = daw.input.keyboard({})
+keys.connect(daw.instrument({}))
+return daw.scene({ input = { keys } })

@@ -24,7 +24,7 @@ mise tui        # live from the keyboard
 mise play       # default sequence sound
 ```
 
-Dev runs use `target/home`; `SYNTH_HOME=~/elsewhere mise run tui` points elsewhere.
+Dev runs use `target/home`; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere.
 
 ### test
 Local:

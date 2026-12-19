@@ -9,8 +9,8 @@ fn with_filter(filter: &str) -> Result<Scene, Error> {
     };
     let source = format!(
         r#"
-        local filter = synth.filter
-        return synth.scene({{ {field} }})
+        local filter = daw.filter
+        return daw.scene({{ {field} }})
         "#
     );
     load_source(&source, "test", 48000)
@@ -43,7 +43,7 @@ fn cutoff_mod_bakes_an_lfo_in_its_unit() {
         ("depth_hz = 300", crate::spec::Unit::Hz),
         ("depth_octaves = 1.5", crate::spec::Unit::Octaves),
     ] {
-        let lfo = format!("synth.lfo({{ rate = 0.5, {depth} }})");
+        let lfo = format!("daw.lfo({{ rate = 0.5, {depth} }})");
         let scene = with_filter(&format!(
             "filter.lowpass({{ cutoff = 800, cutoff_mod = {lfo} }})"
         ))
@@ -132,7 +132,7 @@ fn cutoff_below_floor_warns() {
 #[test]
 fn the_cutoff_ceiling_is_exact() {
     let scene = load_source(
-        "return synth.scene({ filter = synth.filter.lowpass({ cutoff = 90000 }) })",
+        "return daw.scene({ filter = daw.filter.lowpass({ cutoff = 90000 }) })",
         "scene.lua",
         48000,
     )

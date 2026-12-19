@@ -60,11 +60,11 @@ fn an_error_keeps_its_primary_and_related_places() {
         "places",
         &[(
             "lead.lua",
-            "return function(envelope)\n\tlocal lead = synth.instrument({ name = \"lead\", envelope = envelope })\n\treturn lead\nend\n",
+            "return function(envelope)\n\tlocal lead = daw.instrument({ name = \"lead\", envelope = envelope })\n\treturn lead\nend\n",
         )],
-        "local swell = synth.envelope({ sustain = 2 })\n\
+        "local swell = daw.envelope({ sustain = 2 })\n\
          local lead = require(\"lead\")(swell)\n\
-         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })\n",
+         return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })\n",
     );
     let d = Diagnostic::from(&error);
     let place = d.place.as_ref().expect("placed");
@@ -147,9 +147,9 @@ fn a_fallback_is_placeless_and_lists_its_file() {
 
 #[test]
 fn a_cli_notice_takes_its_severity_from_its_variant() {
-    let d = Diagnostic::from(Cli::TokenRejected).with_help("synth update");
+    let d = Diagnostic::from(Cli::TokenRejected).with_help("dawesome update");
     assert_eq!(d.severity, Severity::Warn);
-    assert_eq!(d.help, ["synth update"]);
+    assert_eq!(d.help, ["dawesome update"]);
     let d = Diagnostic::from(Cli::Command {
         error: "x".to_string(),
     });
@@ -182,7 +182,7 @@ fn events_the_sink_draws_are_named_drawn() {
     let path = dir.join("scene.lua");
     std::fs::write(
         &path,
-        "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nreturn synth.scene({})\n",
+        "daw.log.warn(\"loud\")\ndaw.log.info(\"fine\")\nreturn daw.scene({})\n",
     )
     .unwrap();
     let logged = names(|| {
@@ -214,7 +214,7 @@ fn warnings_before_a_load_error_are_drawn_with_it() {
     let error = load_error(
         "before",
         &[],
-        "synth.log.warn(\"loud\")\nsynth.log.info(\"fine\")\nerror(\"boom\")\n",
+        "daw.log.warn(\"loud\")\ndaw.log.info(\"fine\")\nerror(\"boom\")\n",
     );
     let found = from_error(&anyhow::Error::from(error));
     assert_eq!(found.len(), 2);

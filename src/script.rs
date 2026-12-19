@@ -54,7 +54,7 @@ const LUA_FILTER: &str = include_str!("../lua/filter.lua");
 const LUA_OSC: &str = include_str!("../lua/osc.lua");
 const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
-const LUA_ROOT: &str = include_str!("../lua/synth.lua");
+const LUA_ROOT: &str = include_str!("../lua/daw.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
@@ -84,7 +84,7 @@ const MODULES: [(&str, &str); 18] = [
 /// so nothing resolves from the shell's cwd, the system's Lua folders, or a
 /// native library.
 ///
-/// `synth` and `synth.*` are the binary's own. Every other name is looked
+/// `daw` and `daw.*` are the binary's own. Every other name is looked
 /// for in `dir`, then in `home`; with no home folder, among the stock
 /// files in the binary. On disk `a.b` is `a/b.lua` or `a/b/init.lua`.
 fn lua_register(
@@ -106,7 +106,7 @@ fn lua_register(
         let Some(relative) = module_path(&name) else {
             return Err(raise(lua, ErrorKind::ModuleName { name }));
         };
-        if name == module::ROOT || name.starts_with("synth.") {
+        if name == module::ROOT || name.starts_with("daw.") {
             return match MODULES.iter().find(|(module, _)| *module == name) {
                 Some((module, src)) => Ok(mlua::Value::Function(
                     lua.load(*src)
@@ -189,7 +189,7 @@ fn lua_register(
     package.set(field::PATH, "")?;
     package.set(field::CPATH, "")?;
 
-    // `synth.site` is a Rust function, not Lua: it names the line that
+    // `daw.site` is a Rust function, not Lua: it names the line that
     // called a constructor by reading the call stack directly, so no scene
     // ever needs Lua's debug library, which mlua leaves out anyway
     let loaded: mlua::Table = package.get(field::LOADED)?;
@@ -236,26 +236,26 @@ fn lua_register(
 }
 
 /// `fail`, kept so a test can look for it where a scene could reach.
-const FAIL: &str = "synth.fail";
+const FAIL: &str = "daw.fail";
 
-/// Why a stock file is being required, set by `synth.stock` for the
+/// Why a stock file is being required, set by `daw.stock` for the
 /// searcher to name when the file is missing.
-const WHY: &str = "synth.stock.why";
+const WHY: &str = "daw.stock.why";
 
-/// The module `synth.stock` is requiring as a language default, which
+/// The module `daw.stock` is requiring as a language default, which
 /// falls back to the built-in copy when missing from the home folder.
-const DEFAULT: &str = "synth.stock.default";
+const DEFAULT: &str = "daw.stock.default";
 
 /// The modules the searcher gave a built-in copy for, by name: a set, as
 /// one default's file can need another, as envelope/gate.lua needs
 /// slope/linear.lua.
-const FELL_BACK: &str = "synth.stock.fell_back";
+const FELL_BACK: &str = "daw.stock.fell_back";
 
 /// The stock files a built-in copy stood in for, in this load.
 struct Fallbacks(Vec<String>);
 
 /// Built-in copies used as defaults, by module name.
-const BUILT_IN_COPIES: &str = "synth.stock.built_in";
+const BUILT_IN_COPIES: &str = "daw.stock.built_in";
 
 /// `file:line` of the innermost user file on the stack: the line a
 /// missing module was needed by.
@@ -302,19 +302,19 @@ const BUILT_IN: &str = "built in";
 
 /// The registry stack of files `require` is running, innermost last, and
 /// the name of the chunk that keeps it.
-const LOADING: &str = "synth.loading";
+const LOADING: &str = "daw.loading";
 
-/// The modules whose files are running now, by name: `synth.stock` gives
+/// The modules whose files are running now, by name: `daw.stock` gives
 /// nil for one, as envelope/gate.lua builds the envelope that is
 /// every other envelope's default.
-const REQUIRING: &str = "synth.requiring";
+const REQUIRING: &str = "daw.requiring";
 
 /// `file:line` of the code that called a constructor. Level 0 is this
 /// function, 1 the constructor, 2 whoever called the constructor.
 fn site(lua: &mlua::Lua) -> String {
     // called from Rust, as the default keyboard is
     let at = at(lua, 2).unwrap_or_else(|| BUILT_IN.to_string());
-    // a module ending in `return synth.instrument({…})` tail-calls it, which
+    // a module ending in `return daw.instrument({…})` tail-calls it, which
     // leaves the wrapper that runs the module as the caller
     if at.starts_with(&format!("{LOADING}:")) {
         let loading: mlua::Table = match lua.named_registry_value(LOADING) {
@@ -348,7 +348,7 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
         Some(id) => chunks::path_of(lua, id),
         None => {
             let short = short_src.unwrap_or_default();
-            // embedded modules show as [string "synth.instrument"]
+            // embedded modules show as [string "daw.instrument"]
             short
                 .strip_prefix("[string \"")
                 .and_then(|rest| rest.strip_suffix("\"]"))
@@ -364,40 +364,40 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
 /// them and to require them, so the two cannot drift.
 mod module {
     /// The helper every constructor builds its value with; not re-exported.
-    pub(super) const CONSTRUCT: &str = "synth.construct";
-    pub(super) const SLOPE: &str = "synth.slope";
-    pub(super) const ENVELOPE: &str = "synth.envelope";
-    pub(super) const TUNING: &str = "synth.tuning";
-    pub(super) const INSTRUMENT: &str = "synth.instrument";
-    pub(super) const SEQUENCE: &str = "synth.sequence";
-    pub(super) const INPUT: &str = "synth.input";
+    pub(super) const CONSTRUCT: &str = "daw.construct";
+    pub(super) const SLOPE: &str = "daw.slope";
+    pub(super) const ENVELOPE: &str = "daw.envelope";
+    pub(super) const TUNING: &str = "daw.tuning";
+    pub(super) const INSTRUMENT: &str = "daw.instrument";
+    pub(super) const SEQUENCE: &str = "daw.sequence";
+    pub(super) const INPUT: &str = "daw.input";
     /// `:connect`, shared by every input; not re-exported.
-    pub(super) const CONNECT: &str = "synth.input.connect";
-    pub(super) const KEYBOARD: &str = "synth.input.keyboard";
-    pub(super) const MIDI: &str = "synth.input.midi";
-    pub(super) const INPUT_AUDIO: &str = "synth.input.audio";
-    pub(super) const OUTPUT: &str = "synth.output";
-    pub(super) const OUTPUT_AUDIO: &str = "synth.output.audio";
-    pub(super) const FILTER: &str = "synth.filter";
-    pub(super) const OSC: &str = "synth.osc";
-    pub(super) const SCENE: &str = "synth.scene";
-    pub(super) const LFO: &str = "synth.lfo";
-    /// Re-exports every other module; the sandbox sets it as `synth`.
-    pub(super) const ROOT: &str = "synth";
+    pub(super) const CONNECT: &str = "daw.input.connect";
+    pub(super) const KEYBOARD: &str = "daw.input.keyboard";
+    pub(super) const MIDI: &str = "daw.input.midi";
+    pub(super) const INPUT_AUDIO: &str = "daw.input.audio";
+    pub(super) const OUTPUT: &str = "daw.output";
+    pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
+    pub(super) const FILTER: &str = "daw.filter";
+    pub(super) const OSC: &str = "daw.osc";
+    pub(super) const SCENE: &str = "daw.scene";
+    pub(super) const LFO: &str = "daw.lfo";
+    /// Re-exports every other module; the sandbox sets it as `daw`.
+    pub(super) const ROOT: &str = "daw";
     /// a Rust function, set straight into `package.loaded`
-    pub(super) const SITE: &str = "synth.site";
+    pub(super) const SITE: &str = "daw.site";
     /// a Rust function, set straight into `package.loaded`: requires a
     /// stock module as a default, or its built-in copy when missing; nil
     /// while that module's own file runs
-    pub(super) const STOCK: &str = "synth.stock";
+    pub(super) const STOCK: &str = "daw.stock";
     /// a Rust table, set straight into `package.loaded`: each folder of
-    /// `SYNTH_HOME` by the name it shares, as `wave` for `wave/`
-    pub(super) const FOLDERS: &str = "synth.folders";
+    /// `DAWESOME_HOME` by the name it shares, as `wave` for `wave/`
+    pub(super) const FOLDERS: &str = "daw.folders";
     /// a Rust table, set straight into `package.loaded`
-    pub(super) const LOG: &str = "synth.log";
+    pub(super) const LOG: &str = "daw.log";
     /// a Rust table, set straight into `package.loaded`: the `*_default`
     /// settings by field name, read by each constructor when called
-    pub(super) const DEFAULTS: &str = "synth.defaults";
+    pub(super) const DEFAULTS: &str = "daw.defaults";
 }
 
 mod field {
@@ -451,7 +451,7 @@ mod field {
     pub(super) const TUNING: &str = "tuning";
 
     pub(super) const FILTER: &str = "filter";
-    // reserved: stamped by the synth.filter constructors, never by users
+    // reserved: stamped by the daw.filter constructors, never by users
     pub(super) const KIND: &str = "_kind";
 
     // what constructors stamp on the metatable of the table they return
@@ -730,7 +730,7 @@ fn load_as(
     Ok(scene)
 }
 
-/// Sets `synth.defaults`, which every constructor reads when called.
+/// Sets `daw.defaults`, which every constructor reads when called.
 fn set_defaults(lua: &mlua::Lua, defaults: &crate::spec::DefaultsConfig) -> mlua::Result<()> {
     let package: mlua::Table = lua.globals().get(field::PACKAGE)?;
     let loaded: mlua::Table = package.get(field::LOADED)?;

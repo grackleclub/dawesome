@@ -1,5 +1,5 @@
 -- Runs a module's chunk with its path on `loading`. A constructor the chunk
--- tail-calls, as `return synth.instrument({…})`, loses the chunk's frame,
+-- tail-calls, as `return daw.instrument({…})`, loses the chunk's frame,
 -- so Rust names it by this path instead.
 local loading, chunk, path, requiring, name = ...
 

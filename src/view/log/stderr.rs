@@ -10,7 +10,7 @@ use super::{painted, Piece, Pretty};
 use crate::log::queue::Text;
 
 /// Level, message, then `key=value` fields, coloured as the log pane and
-/// `synth log` colour them, when the writer takes ANSI.
+/// `dawesome log` colour them, when the writer takes ANSI.
 pub struct Notices;
 
 impl<S, N> FormatEvent<S, N> for Notices

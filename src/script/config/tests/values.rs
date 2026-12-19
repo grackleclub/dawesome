@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn a_missing_file_reads_as_none() {
     assert_eq!(
-        read(Path::new("/nonexistent/synth/settings.lua")).unwrap(),
+        read(Path::new("/nonexistent/dawesome/settings.lua")).unwrap(),
         None
     );
 }

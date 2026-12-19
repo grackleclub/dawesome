@@ -2,11 +2,11 @@ use anyhow::Context;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 
-use synth::diagnostic::{Cli, Diagnostic, Place};
-use synth::script::sync::Settings as Synced;
-use synth::view::format::{self, Format};
-use synth::view::report;
-use synth::{install, script, view};
+use dawesome::diagnostic::{Cli, Diagnostic, Place};
+use dawesome::script::sync::Settings as Synced;
+use dawesome::view::format::{self, Format};
+use dawesome::view::report;
+use dawesome::{install, script, view};
 
 /// Writes the `.luarc.json` at `path` so the language server loads the
 /// definition files in `folder`, or adds `folder` to one there if the user
@@ -44,7 +44,7 @@ fn load_definitions(path: &Path, folder: &Path, yes: bool) -> anyhow::Result<rep
         // the file is the user's to fix; the rest of the command goes on
         Err(error) => {
             let error = anyhow::Error::new(error);
-            synth::edit::luarc_unreadable(path, &format!("{error:#}"));
+            dawesome::edit::luarc_unreadable(path, &format!("{error:#}"));
             by_hand()
         }
     })
@@ -59,9 +59,9 @@ fn ask_luarc() -> anyhow::Result<bool> {
     Ok(view::prompt::ask(view::prompt::LUARC, false)?)
 }
 
-/// `synth edit`: prints SYNTH_HOME, or the file `name` names, or readies
+/// `dawesome edit`: prints DAWESOME_HOME, or the file `name` names, or readies
 /// the folder and opens one of them in the user's editor. The folder gets
-/// the stock files when synth creates it, settings.lua, and a `.luarc.json`
+/// the stock files when dawesome creates it, settings.lua, and a `.luarc.json`
 /// that loads `.meta.lua`; `settings` is reported once saved. With `sync`,
 /// the folder is brought up to date and nothing opens, or with `dry_run`
 /// only said what would change; false when it left a problem for the user.
@@ -73,7 +73,7 @@ pub(super) fn edit(
     format: Format,
 ) -> anyhow::Result<bool> {
     let dir = script::custom_folder()?
-        .context("no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
+        .context("no DAWESOME_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows")?;
     let settings = dir.join(script::SETTINGS);
     let opens_settings =
         name.is_some_and(|name| name.with_extension("lua") == Path::new(script::SETTINGS));
@@ -194,10 +194,10 @@ pub(super) fn edit(
 
 /// Reports `problems`; whether none is an error.
 fn reported(problems: &[Diagnostic]) -> bool {
-    synth::diagnostic::report(problems);
+    dawesome::diagnostic::report(problems);
     !problems
         .iter()
-        .any(|d| d.severity == synth::spec::Severity::Error)
+        .any(|d| d.severity == dawesome::spec::Severity::Error)
 }
 
 /// `dropped`, a key in `settings` this version has no option for.
@@ -206,7 +206,7 @@ fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
     Diagnostic::from(Cli::SettingDropped {
         key: dropped.key.clone(),
     })
-    .with_help("synth edit settings (move or remove it by hand, then synth edit --sync)")
+    .with_help("dawesome edit settings (move or remove it by hand, then dawesome edit --sync)")
     .placed(
         Place {
             file: settings.display().to_string(),
@@ -218,7 +218,7 @@ fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
     )
 }
 
-/// `synth edit --restore`: writes back the stock version of the file `name`
+/// `dawesome edit --restore`: writes back the stock version of the file `name`
 /// names, or of every stock file when `name` is empty, in the home folder
 /// `dir`, shown as `location`. `replace` is asked once, with every file
 /// that differs from stock, whether to replace them.
@@ -268,7 +268,7 @@ pub(super) fn ask_replace(yes: bool, paths: &[&str]) -> anyhow::Result<bool> {
         return Ok(true);
     }
     if !std::io::stdin().is_terminal() {
-        synth::edit::files_kept(paths);
+        dawesome::edit::files_kept(paths);
         return Ok(false);
     }
     let question = match paths {
@@ -288,15 +288,15 @@ fn open_in_editor(path: &Path, dir: &Path) -> anyhow::Result<()> {
         .map(|config| config.editor)
         .unwrap_or_default();
     let (command, source) = editor(
-        var(synth::env::VISUAL),
-        var(synth::env::EDITOR),
+        var(dawesome::env::VISUAL),
+        var(dawesome::env::EDITOR),
         setting,
-        var(synth::env::TERM_PROGRAM),
+        var(dawesome::env::TERM_PROGRAM),
         cfg!(windows),
     );
     let (program, args) = command.split_first().context("empty editor command")?;
     let shown = command.join(" ");
-    synth::edit::opening(&shown, source.reason());
+    dawesome::edit::opening(&shown, source.reason());
     // a terminal editor owns the screen until it exits
     let _hold = view::diagnostics::hold();
     let status = std::process::Command::new(program)
@@ -322,8 +322,8 @@ pub(super) enum EditorSource {
 impl EditorSource {
     pub(super) fn reason(&self) -> &'static str {
         match self {
-            Self::Visual => synth::env::VISUAL,
-            Self::Editor => synth::env::EDITOR,
+            Self::Visual => dawesome::env::VISUAL,
+            Self::Editor => dawesome::env::EDITOR,
             Self::Setting => "editor in settings.lua",
             Self::VsCode => "TERM_PROGRAM=vscode",
             Self::Fallback => "VISUAL and EDITOR unset",
@@ -408,9 +408,9 @@ impl Fix {
 
     fn help(&self) -> &'static str {
         match self {
-            Self::Repair => "synth edit settings (fix it, then synth edit --sync)",
-            Self::ByHand => "synth edit settings (add the newer options by hand)",
-            Self::Writable => "make it writable, then synth edit --sync",
+            Self::Repair => "dawesome edit settings (fix it, then dawesome edit --sync)",
+            Self::ByHand => "dawesome edit settings (add the newer options by hand)",
+            Self::Writable => "make it writable, then dawesome edit --sync",
         }
     }
 }

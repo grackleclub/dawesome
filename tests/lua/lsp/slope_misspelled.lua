@@ -1,3 +1,3 @@
 -- expect: undefined-field
-local lead = synth.instrument({ envelope = synth.envelope({ attack_curve = synth.slope.lineer }) })
-return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
+local lead = daw.instrument({ envelope = daw.envelope({ attack_curve = daw.slope.lineer }) })
+return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })

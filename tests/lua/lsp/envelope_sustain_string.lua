@@ -1,8 +1,8 @@
 -- expect: assign-type-mismatch
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
-			steps = { synth.instrument({ envelope = synth.envelope({ sustain = "loud" }) }):note(60) },
+		daw.sequence({
+			steps = { daw.instrument({ envelope = daw.envelope({ sustain = "loud" }) }):note(60) },
 		}),
 	},
 })

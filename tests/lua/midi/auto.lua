@@ -1,4 +1,4 @@
-local lead = synth.instrument({})
-local played = synth.input.midi()
+local lead = daw.instrument({})
+local played = daw.input.midi()
 played:connect(lead)
-return synth.scene({ input = { played } })
+return daw.scene({ input = { played } })

@@ -1,7 +1,7 @@
 -- a mandolin layout: rows a 5th apart instead of a 4th
-local instrument = synth.instrument
-local envelope = synth.envelope
-local keyboard = synth.input.keyboard
+local instrument = daw.instrument
+local envelope = daw.envelope
+local keyboard = daw.input.keyboard
 local qwerty = {
 	name = "qwerty",
 	anchor = "a",
@@ -22,13 +22,13 @@ local qwerty = {
 	help = { "/", "?" },
 }
 local a = instrument({
-	oscillator = synth.osc({ waveforms = { synth.wave.triangle } }),
+	oscillator = daw.osc({ waveforms = { daw.wave.triangle } }),
 	envelope = envelope({}),
 })
-return synth.scene({
+return daw.scene({
 	input = { keyboard({ layout = keyboard.grid({ template = qwerty, offset = 7 }) }) },
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

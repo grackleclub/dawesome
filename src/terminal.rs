@@ -37,7 +37,7 @@ pub fn require() -> io::Result<()> {
         return Ok(());
     }
     Err(io::Error::other(
-        "synth tui needs a terminal on stdin and stdout",
+        "dawesome tui needs a terminal on stdin and stdout",
     ))
 }
 

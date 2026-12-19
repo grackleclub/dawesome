@@ -4,16 +4,18 @@ use super::*;
 fn a_file_is_named_from_the_nearest_folder() {
     let chunks = Chunks::new(
         Some(PathBuf::from("/home/me/scene")),
-        Some(PathBuf::from("/home/me/.local/share/synth")),
+        Some(PathBuf::from("/home/me/.local/share/dawesome")),
     );
     assert_eq!(chunks.id(Path::new("/home/me/scene/lick.lua")), "lick.lua");
     assert_eq!(
-        chunks.id(Path::new("/home/me/.local/share/synth/instrument/bass.lua")),
-        "$SYNTH_HOME/instrument/bass.lua"
+        chunks.id(Path::new(
+            "/home/me/.local/share/dawesome/instrument/bass.lua"
+        )),
+        "$DAWESOME_HOME/instrument/bass.lua"
     );
     assert_eq!(
-        chunks.path("$SYNTH_HOME/instrument/bass.lua").as_deref(),
-        Some("/home/me/.local/share/synth/instrument/bass.lua")
+        chunks.path("$DAWESOME_HOME/instrument/bass.lua").as_deref(),
+        Some("/home/me/.local/share/dawesome/instrument/bass.lua")
     );
 }
 

@@ -1,4 +1,4 @@
 -- expect: assign-type-mismatch
-return synth.scene({
-	input = { synth.input.keyboard({ stop = "escape" }) },
+return daw.scene({
+	input = { daw.input.keyboard({ stop = "escape" }) },
 })

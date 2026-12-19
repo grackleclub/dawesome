@@ -50,7 +50,7 @@ pub enum LuaFault {
     SequenceStepsAndChain,
 
     /// `at` is where the sequence was made; `got` names a type or
-    /// `synth.` kind.
+    /// `daw.` kind.
     #[error("sequence made at {at}: `chain` is a {got}; it lists patterns")]
     ChainNotAList { at: String, got: String },
 
@@ -88,7 +88,7 @@ pub enum LuaFault {
     },
 }
 
-const STEP: &str = "a step is a note, a chord, synth.rest, or a list of these";
+const STEP: &str = "a step is a note, a chord, daw.rest, or a list of these";
 
 fn pattern(chain: Option<usize>) -> String {
     match chain {

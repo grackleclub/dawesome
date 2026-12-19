@@ -17,9 +17,9 @@ trap 'rm -f "$config"' EXIT
 
 failed=0
 for runtime in LuaJIT 'Lua 5.4'; do
-  # synth sets `synth` in every file it runs; lint:lsp checks it typed,
+  # dawesome sets `daw` in every file it runs; lint:lsp checks it typed,
   # with tests/lua/lsp/, whose cases are flagged on purpose
-  if ! printf '{"runtime.version": "%s", "diagnostics.globals": ["synth"], "workspace.ignoreDir": ["lsp"]}' \
+  if ! printf '{"runtime.version": "%s", "diagnostics.globals": ["daw"], "workspace.ignoreDir": ["lsp"]}' \
     "$runtime" >"$config"; then
     fail "cannot write $config"
   fi

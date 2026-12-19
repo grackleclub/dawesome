@@ -1,18 +1,18 @@
 use std::path::Path;
 
+use dawesome::spec::{Diagnostic, DiagnosticKind, Severity};
 use serde_json::json;
-use synth::spec::{Diagnostic, DiagnosticKind, Severity};
 
-/// `print` and each `synth.log` level become a diagnostic with the scene's
+/// `print` and each `daw.log` level become a diagnostic with the scene's
 /// own message, its line, and its fields.
 #[test]
 fn print_and_every_log_level_are_diagnostics() {
     let path = Path::new("tests/lua/cases/print_and_every_log_level_reach_the_log.lua");
-    let scene = synth::script::load(
+    let scene = dawesome::script::load(
         path,
         48000,
         None,
-        &synth::script::built_in_config().unwrap(),
+        &dawesome::script::built_in_config().unwrap(),
     )
     .unwrap();
     let logged =

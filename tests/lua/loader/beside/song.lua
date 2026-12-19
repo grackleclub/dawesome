@@ -7,9 +7,9 @@ assert(voice.voice_count == 3, "voice.lua")
 assert(bass.voice_count == 2, "instrument/bass.lua")
 assert(kit == "kit", "kit/init.lua")
 
-local a = synth.instrument({
+local a = daw.instrument({
 	voice_count = voice.voice_count,
 })
-return synth.scene({
-	play = { synth.sequence({ steps = { a:note(60) } }) },
+return daw.scene({
+	play = { daw.sequence({ steps = { a:note(60) } }) },
 })

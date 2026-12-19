@@ -1,5 +1,5 @@
 -- expect: - ErrorKind::WrongKind { expected: "instrument", got: "envelope", at: "note_instrument_wrong_kind.lua:4" }
-local lead = synth.instrument({})
+local lead = daw.instrument({})
 local note = lead:note(60)
-note.instrument = synth.envelope({})
-return synth.scene({ play = { synth.sequence({ steps = { note } }) } })
+note.instrument = daw.envelope({})
+return daw.scene({ play = { daw.sequence({ steps = { note } }) } })

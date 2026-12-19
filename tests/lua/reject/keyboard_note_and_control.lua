@@ -1,7 +1,7 @@
 -- expect: - ErrorKind::KeyConflict { what: "layout.octave_up", key: '=', note: 60 }
-return synth.scene({
+return daw.scene({
 	input = {
-		synth.input.keyboard({
+		daw.input.keyboard({
 			layout = {
 				notes = { ["="] = 60 },
 				stop = { "escape" },
@@ -20,5 +20,5 @@ return synth.scene({
 			},
 		}),
 	},
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

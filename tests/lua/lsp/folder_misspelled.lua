@@ -1,3 +1,3 @@
 -- expect: undefined-field
-local lead = synth.instrument.laed
-return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })
+local lead = daw.instrument.laed
+return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })

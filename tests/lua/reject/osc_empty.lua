@@ -1,9 +1,9 @@
 -- expect: 2 ErrorKind::Spec { from: "table", to: "osc", problem: NoWaveforms }
-local a = synth.instrument({
-	oscillator = synth.osc({ waveforms = {} }),
+local a = daw.instrument({
+	oscillator = daw.osc({ waveforms = {} }),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({ steps = { a:note(60) } }),
+		daw.sequence({ steps = { a:note(60) } }),
 	},
 })

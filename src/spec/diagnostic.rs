@@ -59,7 +59,7 @@ pub enum DiagnosticKind {
     OneWaveform { field: &'static str },
     #[error(
         "the scene plays {built} instruments, more than {most}; each call to \
-         synth.instrument is a new one, so build it once and keep it in a `local`"
+         daw.instrument is a new one, so build it once and keep it in a `local`"
     )]
     Instruments { built: usize, most: usize },
     #[error(
@@ -80,7 +80,7 @@ pub enum DiagnosticKind {
         /// the keys `default` keeps
         left: Vec<String>,
     },
-    /// what a scene passed to `synth.log` at this severity
+    /// what a scene passed to `daw.log` at this severity
     #[error("{message}")]
     Log { severity: Severity, message: String },
 }
@@ -116,7 +116,7 @@ pub enum Category {
     Range,
     /// a field set where it has no effect
     Unused,
-    /// what a scene passed to `synth.log` at this severity
+    /// what a scene passed to `daw.log` at this severity
     Log(Severity),
     /// a scene built in a way that is likely a mistake, such as a new
     /// instrument per note
@@ -124,7 +124,7 @@ pub enum Category {
 }
 
 /// How serious a diagnostic or log event is: one scale for tracing,
-/// diagnostics, and `synth.log`. Only [`Category::severity`] decides
+/// diagnostics, and `daw.log`. Only [`Category::severity`] decides
 /// a diagnostic's.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -221,7 +221,7 @@ pub struct Diagnostic {
     /// `file:line` of the constructor that built the value it is about,
     /// filled in once the scene's structure is known
     pub at: Option<String>,
-    /// what the scene attached, in its order: `synth.log` fields
+    /// what the scene attached, in its order: `daw.log` fields
     pub fields: Vec<(String, serde_json::Value)>,
 }
 

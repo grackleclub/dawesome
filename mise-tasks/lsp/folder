@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="write a fresh scratch SYNTH_HOME at target/lsp from this build"
+#MISE description="write a fresh scratch DAWESOME_HOME at target/lsp from this build"
 #MISE hide=true
 
-# The user's own SYNTH_HOME and log are left alone: synth uses
-# SYNTH_HOME and XDG folders under target/lsp.
+# The user's own DAWESOME_HOME and log are left alone: dawesome uses
+# DAWESOME_HOME and XDG folders under target/lsp.
 
 fail() {
   echo "::error title=lsp:folder::$*"
@@ -19,19 +19,19 @@ if ! mkdir -p "$scratch"; then
   fail "cannot make $scratch"
 fi
 sync() {
-  SYNTH_HOME="$scratch/data/synth" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
+  DAWESOME_HOME="$scratch/data/dawesome" XDG_DATA_HOME="$scratch/data" XDG_STATE_HOME="$scratch/state" \
     cargo run -q -- edit --sync </dev/null
 }
-# synth writes the stock files only into a folder it creates
+# dawesome writes the stock files only into a folder it creates
 if ! sync; then
-  fail "synth edit --sync failed"
+  fail "dawesome edit --sync failed"
 fi
 # a device file as a session writes one, since CI has no MIDI device
-device="$scratch/data/synth/device"
-if ! echo 'return synth.input.midi.device({ name = "KeyStep" })' >"$device/keystep.lua"; then
+device="$scratch/data/dawesome/device"
+if ! echo 'return daw.input.midi.device({ name = "KeyStep" })' >"$device/keystep.lua"; then
   fail "cannot write $device/keystep.lua"
 fi
 # again, so .meta.lua indexes the device
 if ! sync; then
-  fail "synth edit --sync failed"
+  fail "dawesome edit --sync failed"
 fi

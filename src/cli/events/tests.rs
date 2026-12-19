@@ -1,5 +1,5 @@
-use synth::log::capture::captured;
-use synth::spec::Severity;
+use dawesome::log::capture::captured;
+use dawesome::spec::Severity;
 
 use super::*;
 

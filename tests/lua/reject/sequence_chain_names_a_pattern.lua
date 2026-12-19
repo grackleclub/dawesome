@@ -1,8 +1,8 @@
 -- expect: - ErrorKind::Fault { fault: PatternNotAList { chain: Some(1), got: "string", .. }, .. }
-local a = synth.instrument({})
+local a = daw.instrument({})
 local riff = { a:note(60) }
-return synth.scene({
-	play = { synth.sequence({
+return daw.scene({
+	play = { daw.sequence({
 		chain = { "riff", riff },
 	}) },
 })

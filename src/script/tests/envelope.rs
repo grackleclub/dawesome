@@ -15,10 +15,10 @@ fn levels(stage: &crate::spec::Segment, rate: f64, from: f32, to: f32) -> Vec<f3
 fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
     let source = format!(
         r#"
-        local slope = synth.slope
-        local a = synth.instrument({{
-            oscillator = synth.osc({{ waveforms = {{ synth.wave.triangle }} }}),
-            envelope = synth.envelope({{
+        local slope = daw.slope
+        local a = daw.instrument({{
+            oscillator = daw.osc({{ waveforms = {{ daw.wave.triangle }} }}),
+            envelope = daw.envelope({{
                 attack = {ms},
                 attack_curve = {ctor},
                 sustain = 1,
@@ -26,8 +26,8 @@ fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
                 release_curve = {ctor},
             }}),
         }})
-        return synth.scene({{
-            play = {{ synth.sequence({{ steps = {{ a:note(60) }} }}) }},
+        return daw.scene({{
+            play = {{ daw.sequence({{ steps = {{ a:note(60) }} }}) }},
         }})
         "#
     );

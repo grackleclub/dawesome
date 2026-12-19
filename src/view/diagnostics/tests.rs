@@ -16,7 +16,7 @@ fn placed(kind: DiagnosticKind, line: u32, field: Option<&str>) -> Diagnostic {
 
 #[test]
 fn column_spans_the_field_and_its_value() {
-    let line = "\tplay = { synth.sequence({ steps = 4, division = -1 }) },";
+    let line = "\tplay = { daw.sequence({ steps = 4, division = -1 }) },";
     let range = column(line, "steps").unwrap();
     assert_eq!(&line[range], "steps = 4");
     let range = column(line, "division").unwrap();
@@ -25,11 +25,11 @@ fn column_spans_the_field_and_its_value() {
 
 #[test]
 fn column_spans_a_nested_value_whole() {
-    let line = "\tenvelope = synth.envelope({ attack = 1, decay = 2 }), bpm = 3";
+    let line = "\tenvelope = daw.envelope({ attack = 1, decay = 2 }), bpm = 3";
     let range = column(line, "envelope").unwrap();
     assert_eq!(
         &line[range],
-        "envelope = synth.envelope({ attack = 1, decay = 2 })"
+        "envelope = daw.envelope({ attack = 1, decay = 2 })"
     );
 }
 
@@ -158,28 +158,22 @@ fn a_group_of_values_one_constructor_made_is_named_for_it() {
 
 #[test]
 fn a_call_spans_the_constructor_and_its_arguments() {
-    let line = "\tinput = { synth.input.keyboard() },";
+    let line = "\tinput = { daw.input.keyboard() },";
     assert_eq!(
-        &line[call(line, "synth.input.keyboard").unwrap()],
-        "synth.input.keyboard()"
+        &line[call(line, "daw.input.keyboard").unwrap()],
+        "daw.input.keyboard()"
     );
-    let line = "\tfilter = synth.filter.lowpass({ cutoff = (1 + 2) }),";
+    let line = "\tfilter = daw.filter.lowpass({ cutoff = (1 + 2) }),";
     assert_eq!(
-        &line[call(line, "synth.filter.").unwrap()],
-        "synth.filter.lowpass({ cutoff = (1 + 2) })"
+        &line[call(line, "daw.filter.").unwrap()],
+        "daw.filter.lowpass({ cutoff = (1 + 2) })"
     );
     assert_eq!(
-        call(
-            "\tlocal k = mysynth.input.keyboard()",
-            "synth.input.keyboard"
-        ),
+        call("\tlocal k = mydaw.input.keyboard()", "daw.input.keyboard"),
         None
     );
     assert_eq!(
-        call(
-            "\tlocal k = synth.input.keyboards()",
-            "synth.input.keyboard"
-        ),
+        call("\tlocal k = daw.input.keyboards()", "daw.input.keyboard"),
         None
     );
 }

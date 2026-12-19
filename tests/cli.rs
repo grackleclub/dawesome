@@ -2,10 +2,12 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
-use synth::install::{InstallReport, UninstallReport};
-use synth::log::read::Entry;
-use synth::spec::Severity;
-use synth::view::report::{Check, Checks, Custom, EditPath, FileAction, Luarc, SyncPlan, Version};
+use dawesome::install::{InstallReport, UninstallReport};
+use dawesome::log::read::Entry;
+use dawesome::spec::Severity;
+use dawesome::view::report::{
+    Check, Checks, Custom, EditPath, FileAction, Luarc, SyncPlan, Version,
+};
 
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
@@ -16,25 +18,25 @@ fn output(command: &mut Command) -> Output {
             Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
                 std::thread::sleep(Duration::from_millis(50));
             }
-            out => return out.expect("run synth"),
+            out => return out.expect("run dawesome"),
         }
     }
-    command.output().expect("run synth")
+    command.output().expect("run dawesome")
 }
 
 /// `--version` and `version` print one line a script can split on the space.
 #[test]
 fn version() {
-    let expected = format!("synth {}\n", synth::release::VERSION);
+    let expected = format!("dawesome {}\n", dawesome::release::VERSION);
     let state = scratch("version");
     for arg in ["--version", "version"] {
-        let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+        let out = Command::new(env!("CARGO_BIN_EXE_dawesome"))
             .arg(arg)
             // every command records to the log
-            .env(synth::env::XDG_STATE_HOME, state.path())
-            .env_remove(synth::env::SYNTH_HOME)
+            .env(dawesome::env::XDG_STATE_HOME, state.path())
+            .env_remove(dawesome::env::DAWESOME_HOME)
             .output()
-            .expect("run synth");
+            .expect("run dawesome");
         assert!(out.status.success(), "{arg}");
         assert_eq!(String::from_utf8_lossy(&out.stdout), expected, "{arg}");
     }
@@ -49,21 +51,21 @@ fn install_then_uninstall() {
     let root = temp.path();
     let (src, bin, home) = (root.join("src"), root.join("bin"), root.join("home"));
     std::fs::create_dir_all(&src).unwrap();
-    let file = format!("synth{}", std::env::consts::EXE_SUFFIX);
+    let file = format!("dawesome{}", std::env::consts::EXE_SUFFIX);
     let exe = src.join(&file);
-    std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_dawesome"), &exe).unwrap();
     let run = |exe: &Path, args: &[&str]| {
         let out = output(
             Command::new(exe)
                 .args(args)
                 .stdin(std::process::Stdio::null())
-                .env(synth::env::XDG_BIN_HOME, &bin)
-                .env(synth::env::HOME, &home)
-                .env(synth::env::USERPROFILE, &home)
-                .env(synth::env::XDG_CONFIG_HOME, home.join(".config"))
-                .env(synth::env::XDG_STATE_HOME, home.join(".local/state"))
-                .env_remove(synth::env::SYNTH_HOME)
-                .env(synth::env::SHELL, "/bin/zsh"),
+                .env(dawesome::env::XDG_BIN_HOME, &bin)
+                .env(dawesome::env::HOME, &home)
+                .env(dawesome::env::USERPROFILE, &home)
+                .env(dawesome::env::XDG_CONFIG_HOME, home.join(".config"))
+                .env(dawesome::env::XDG_STATE_HOME, home.join(".local/state"))
+                .env_remove(dawesome::env::DAWESOME_HOME)
+                .env(dawesome::env::SHELL, "/bin/zsh"),
         );
         assert!(
             out.status.success(),
@@ -92,21 +94,21 @@ fn uninstall_purge_without_a_terminal_keeps_everything() {
     let root = temp.path();
     let (bin, home) = (root.join("bin"), root.join("home"));
     std::fs::create_dir_all(&bin).unwrap();
-    let exe = bin.join(format!("synth{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).unwrap();
-    let data = home.join("data").join("synth");
+    let exe = bin.join(format!("dawesome{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_dawesome"), &exe).unwrap();
+    let data = home.join("data").join("dawesome");
     std::fs::create_dir_all(&data).unwrap();
     let out = output(
         Command::new(&exe)
             .args(["uninstall", "--purge", "--json"])
             .stdin(std::process::Stdio::null())
-            .env(synth::env::XDG_BIN_HOME, &bin)
-            .env(synth::env::HOME, &home)
-            .env(synth::env::USERPROFILE, &home)
-            .env(synth::env::XDG_DATA_HOME, home.join("data"))
-            .env(synth::env::XDG_STATE_HOME, home.join("state"))
-            .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
-            .env_remove(synth::env::SYNTH_HOME),
+            .env(dawesome::env::XDG_BIN_HOME, &bin)
+            .env(dawesome::env::HOME, &home)
+            .env(dawesome::env::USERPROFILE, &home)
+            .env(dawesome::env::XDG_DATA_HOME, home.join("data"))
+            .env(dawesome::env::XDG_STATE_HOME, home.join("state"))
+            .env(dawesome::env::XDG_CONFIG_HOME, home.join("config"))
+            .env_remove(dawesome::env::DAWESOME_HOME),
     );
     assert!(
         out.status.success(),
@@ -119,22 +121,22 @@ fn uninstall_purge_without_a_terminal_keeps_everything() {
 }
 
 /// A command's stdout and stderr, run with `home` as every XDG folder
-/// and `settings` as settings.lua in the default home folder, which synth
+/// and `settings` as settings.lua in the default home folder, which dawesome
 /// creates first, never at a terminal.
-fn synth(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
-    let dir = home.join("data").join("synth");
+fn dawesome(home: &Path, settings: &str, args: &[&str]) -> (bool, String, String) {
+    let dir = home.join("data").join("dawesome");
     if !dir.exists() {
-        // synth writes the stock files only into a folder it creates
-        let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+        // dawesome writes the stock files only into a folder it creates
+        let (ok, _, err) = dawesome_in(home, None, &["edit", "--sync"]);
         assert!(ok, "{err}");
     }
     std::fs::write(dir.join("settings.lua"), settings).unwrap();
-    synth_in(home, None, args)
+    dawesome_in(home, None, args)
 }
 
-/// A command's stdout and stderr, as for [`synth`], with `SYNTH_HOME` at
+/// A command's stdout and stderr, as for [`dawesome`], with `DAWESOME_HOME` at
 /// `custom` when given; nothing is written first.
-fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String, String) {
+fn dawesome_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String, String) {
     let out = run_in(home, custom, args);
     (
         out.status.success(),
@@ -143,9 +145,9 @@ fn synth_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> (bool, String,
     )
 }
 
-/// The exit code of a command run as for [`synth`].
+/// The exit code of a command run as for [`dawesome`].
 fn code(home: &Path, settings: &str, args: &[&str]) -> Option<i32> {
-    synth(home, settings, &["version"]);
+    dawesome(home, settings, &["version"]);
     run_in(home, None, args).status.code()
 }
 
@@ -153,30 +155,30 @@ fn code(home: &Path, settings: &str, args: &[&str]) -> Option<i32> {
 const USAGE: Option<i32> = Some(2);
 
 fn run_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_synth"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_dawesome"));
     match custom {
-        Some(custom) => command.env(synth::env::SYNTH_HOME, custom),
-        None => command.env_remove(synth::env::SYNTH_HOME),
+        Some(custom) => command.env(dawesome::env::DAWESOME_HOME, custom),
+        None => command.env_remove(dawesome::env::DAWESOME_HOME),
     };
     command
         .args(args)
         .stdin(std::process::Stdio::null())
-        .env(synth::env::HOME, home)
-        .env(synth::env::APPDATA, home.join("appdata"))
-        .env(synth::env::XDG_CONFIG_HOME, home.join("config"))
-        .env(synth::env::XDG_DATA_HOME, home.join("data"))
-        .env(synth::env::XDG_STATE_HOME, home.join("state"))
-        .env(synth::env::VISUAL, "true")
-        .env_remove(synth::env::RUST_LOG)
+        .env(dawesome::env::HOME, home)
+        .env(dawesome::env::APPDATA, home.join("appdata"))
+        .env(dawesome::env::XDG_CONFIG_HOME, home.join("config"))
+        .env(dawesome::env::XDG_DATA_HOME, home.join("data"))
+        .env(dawesome::env::XDG_STATE_HOME, home.join("state"))
+        .env(dawesome::env::VISUAL, "true")
+        .env_remove(dawesome::env::RUST_LOG)
         .output()
-        .expect("run synth")
+        .expect("run dawesome")
 }
 
-/// Named `synth-cli-{name}-*` so leftovers from a killed run stay
+/// Named `dawesome-cli-{name}-*` so leftovers from a killed run stay
 /// recognisable.
 fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
-        .prefix(&format!("synth-cli-{name}-"))
+        .prefix(&format!("dawesome-cli-{name}-"))
         .tempdir()
         .unwrap()
 }
@@ -196,7 +198,7 @@ fn parses<T: serde::de::DeserializeOwned>(json: &str, toml: &str) -> Result<(), 
 fn every_command_prints_each_format() {
     let temp = scratch("formats");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     // a home folder of its own, whose stock lick scene `check` writes first
     let moved = home.join("moved");
     let moved = Some(moved.as_path());
@@ -212,8 +214,8 @@ fn every_command_prints_each_format() {
     ];
     for (custom, args, parse) in commands {
         let run = |args: &[&str]| match custom {
-            Some(_) => synth_in(home, custom, args),
-            None => synth(home, &current, args),
+            Some(_) => dawesome_in(home, custom, args),
+            None => dawesome(home, &current, args),
         };
         let (ok, pretty, err) = run(args);
         assert!(ok, "{args:?}: {err}");
@@ -227,25 +229,25 @@ fn every_command_prints_each_format() {
         parse(&out, &toml_out).unwrap_or_else(|e| panic!("{args:?} {e}: {out}\n{toml_out}"));
     }
 
-    let (_, out, _) = synth_in(home, moved, &["check", "lick"]);
+    let (_, out, _) = dawesome_in(home, moved, &["check", "lick"]);
     assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
-    let (_, out, _) = synth_in(home, moved, &["check", "lick", "--json"]);
+    let (_, out, _) = dawesome_in(home, moved, &["check", "lick", "--json"]);
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(check.ok);
-    let (_, out, _) = synth(home, &current, &["--json", "version"]);
+    let (_, out, _) = dawesome(home, &current, &["--json", "version"]);
     let version: Version = serde_json::from_str(&out).expect(&out);
-    assert_eq!(version.version, synth::release::VERSION);
+    assert_eq!(version.version, dawesome::release::VERSION);
 
     // `edit settings` only opens an old file; `edit --sync` adds the newer
     // options
     let old = "return { version = \"0.20.0\" }";
     let rebuilt = |edit: &Custom| edit.files.iter().any(|file| file.path == "settings.lua");
-    let (ok, out, err) = synth(home, old, &["edit", "settings", "--toml"]);
+    let (ok, out, err) = dawesome(home, old, &["edit", "settings", "--toml"]);
     assert!(ok, "{err}");
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(!rebuilt(&edit), "{edit:?}");
     assert!(edit.settings.and_then(|settings| settings.file).is_some());
-    let (ok, out, err) = synth(home, old, &["edit", "--sync", "--toml"]);
+    let (ok, out, err) = dawesome(home, old, &["edit", "--sync", "--toml"]);
     assert!(ok, "{err}");
     let edit: Custom = toml::from_str(&out).expect(&out);
     assert!(rebuilt(&edit), "{edit:?}");
@@ -257,7 +259,7 @@ fn every_command_prints_each_format() {
 fn format_flags() {
     let temp = scratch("flags");
     let home = temp.path();
-    let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let config = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     assert_eq!(code(home, &config, &["--json", "version", "--toml"]), USAGE);
     // a command with no result ignores them: tui gets as far as its
     // terminal check, which refuses here, as stdin and stdout are not one
@@ -268,10 +270,10 @@ fn format_flags() {
         "--pretty is not a flag"
     );
     // the log flags sit beside them
-    let (ok, out, err) = synth(home, &config, &["-v", "version", "--json"]);
+    let (ok, out, err) = dawesome(home, &config, &["-v", "version", "--json"]);
     assert!(ok, "{err}");
     serde_json::from_str::<Version>(&out).expect(&out);
-    let (ok, out, err) = synth(home, &config, &["--toml", "--log-level", "warn", "version"]);
+    let (ok, out, err) = dawesome(home, &config, &["--toml", "--log-level", "warn", "version"]);
     assert!(ok, "{err}");
     toml::from_str::<Version>(&out).expect(&out);
 }
@@ -283,7 +285,7 @@ fn format_flags() {
 fn log_writes_a_report() {
     let temp = scratch("log-report");
     let home = temp.path();
-    let state = home.join("state").join("synth");
+    let state = home.join("state").join("dawesome");
     std::fs::create_dir_all(&state).unwrap();
     let event = |time: &str, message: &str| {
         format!(
@@ -303,7 +305,7 @@ fn log_writes_a_report() {
             "--no-kernel",
             "--no-coreaudio",
         ];
-        let (ok, out, err) = synth_in(home, None, &[&only[..], more].concat());
+        let (ok, out, err) = dawesome_in(home, None, &[&only[..], more].concat());
         assert!(ok, "{more:?}: {err}");
         out
     };
@@ -321,9 +323,9 @@ fn log_writes_a_report() {
     assert_eq!(messages, ["first", "second"]);
     assert_eq!(
         read[0].time,
-        synth::log::read::parse_time("2026-12-15T10:00:00Z").unwrap()
+        dawesome::log::read::parse_time("2026-12-15T10:00:00Z").unwrap()
     );
-    assert_eq!(read[0].source, "synth");
+    assert_eq!(read[0].source, "dawesome");
     assert_eq!(read[0].fields.get("frames"), Some(&serde_json::json!(64)));
 
     let elsewhere = home.join("bug.jsonl");
@@ -348,16 +350,16 @@ fn log_writes_a_report() {
 fn check_warnings_are_data() {
     let temp = scratch("warnings");
     let home = temp.path();
-    let config = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let config = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/warn/log_warn_at_the_callers_line.lua");
     let scene = scene.to_str().unwrap();
-    let (ok, _, err) = synth(home, &config, &["check", scene]);
+    let (ok, _, err) = dawesome(home, &config, &["check", scene]);
     assert!(ok, "a warning passes check");
     assert!(!err.is_empty());
-    let (ok, _, _) = synth(home, &config, &["check", scene, "--strict"]);
+    let (ok, _, _) = dawesome(home, &config, &["check", scene, "--strict"]);
     assert!(!ok, "a warning fails check --strict");
-    let (ok, out, _) = synth(home, &config, &["check", scene, "--json"]);
+    let (ok, out, _) = dawesome(home, &config, &["check", scene, "--json"]);
     assert!(ok);
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(!check.ok);
@@ -368,27 +370,27 @@ fn check_warnings_are_data() {
     assert_eq!(warning.fields.get("hz"), Some(&serde_json::json!(800)));
 }
 
-/// `synth check` on the verbose case scene, with a fake home; its stdout,
+/// `dawesome check` on the verbose case scene, with a fake home; its stdout,
 /// and the log it recorded.
 fn checked(home: &std::path::Path, args: &[&str]) -> (String, String) {
     let state = home.join(".local/state");
     let _ = std::fs::remove_dir_all(&state);
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let out = Command::new(env!("CARGO_BIN_EXE_dawesome"))
         .args(args)
-        .env(synth::env::HOME, home)
-        .env(synth::env::XDG_CONFIG_HOME, home.join(".config"))
-        .env(synth::env::XDG_DATA_HOME, home.join(".local/share"))
-        .env(synth::env::XDG_STATE_HOME, &state)
-        .env_remove(synth::env::SYNTH_HOME)
-        .env_remove(synth::env::RUST_LOG)
+        .env(dawesome::env::HOME, home)
+        .env(dawesome::env::XDG_CONFIG_HOME, home.join(".config"))
+        .env(dawesome::env::XDG_DATA_HOME, home.join(".local/share"))
+        .env(dawesome::env::XDG_STATE_HOME, &state)
+        .env_remove(dawesome::env::DAWESOME_HOME)
+        .env_remove(dawesome::env::RUST_LOG)
         .output()
-        .expect("run synth");
+        .expect("run dawesome");
     assert!(
         out.status.success(),
         "{args:?}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let log = std::fs::read_to_string(state.join("synth/log.jsonl")).unwrap_or_default();
+    let log = std::fs::read_to_string(state.join("dawesome/log.jsonl")).unwrap_or_default();
     (String::from_utf8_lossy(&out.stdout).into_owned(), log)
 }
 
@@ -430,7 +432,7 @@ fn check_records_every_level_unless_told_otherwise() {
 /// The level of each line the scene logged, in order.
 fn scene_levels(log: &str) -> Vec<String> {
     log.lines()
-        .map(|line| synth::log::read::synth(line).expect(line))
+        .map(|line| dawesome::log::read::dawesome(line).expect(line))
         .filter(|entry| entry.target.as_deref() == Some("script"))
         .map(|entry| entry.level)
         .collect()
@@ -442,7 +444,7 @@ fn edit_lists_files_under_the_folder() {
     let temp = scratch("custom-list");
     let home = temp.path();
     let synced = || {
-        let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
+        let (ok, out, err) = dawesome_in(home, None, &["edit", "--sync", "--json"]);
         assert!(ok, "{err}");
         serde_json::from_str::<Custom>(&out).expect(&out)
     };
@@ -460,8 +462,8 @@ fn edit_lists_files_under_the_folder() {
     assert!(matches!(edit.luarc, Some(Luarc::Wrote { .. })), "{edit:?}");
     // the folder as the user would type it: `~` for HOME, off Windows
     let location = match cfg!(windows) {
-        true => home.join("data").join("synth").display().to_string(),
-        false => "~/data/synth".to_string(),
+        true => home.join("data").join("dawesome").display().to_string(),
+        false => "~/data/dawesome".to_string(),
     };
     assert_eq!(edit.location, location);
     let edit = synced();
@@ -477,15 +479,15 @@ fn files(edit: &Custom, action: FileAction) -> Vec<&str> {
         .collect()
 }
 
-/// `edit` runs the editor in SYNTH_HOME, for the folder and for a named
-/// file, whatever folder synth itself was run from.
+/// `edit` runs the editor in DAWESOME_HOME, for the folder and for a named
+/// file, whatever folder dawesome itself was run from.
 #[cfg(unix)]
 #[test]
-fn the_editor_starts_in_synth_home() {
+fn the_editor_starts_in_dawesome_home() {
     use std::os::unix::fs::PermissionsExt;
     let temp = scratch("editor-cwd");
     let home = temp.path();
-    let dir = home.join("data").join("synth");
+    let dir = home.join("data").join("dawesome");
     let elsewhere = home.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     let out = home.join("seen");
@@ -497,7 +499,7 @@ fn the_editor_starts_in_synth_home() {
     .unwrap();
     std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
     let edit = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_synth"))
+        Command::new(env!("CARGO_BIN_EXE_dawesome"))
             .args(args)
             .current_dir(&elsewhere)
             .stdin(std::process::Stdio::null())
@@ -506,10 +508,10 @@ fn the_editor_starts_in_synth_home() {
             .env("XDG_STATE_HOME", home.join("state"))
             .env("VISUAL", &editor)
             .env("SEEN", &out)
-            .env_remove("SYNTH_HOME")
+            .env_remove("DAWESOME_HOME")
             .env_remove("RUST_LOG")
             .output()
-            .expect("run synth")
+            .expect("run dawesome")
     };
     for (args, opened) in [
         (&["edit"][..], dir.clone()),
@@ -539,15 +541,17 @@ fn the_editor_starts_in_synth_home() {
 
 /// Each line of the log `home`'s run recorded.
 fn log_entries(home: &Path) -> Vec<Entry> {
-    let log = std::fs::read_to_string(home.join("state/synth/log.jsonl")).unwrap_or_default();
-    log.lines().filter_map(synth::log::read::synth).collect()
+    let log = std::fs::read_to_string(home.join("state/dawesome/log.jsonl")).unwrap_or_default();
+    log.lines()
+        .filter_map(dawesome::log::read::dawesome)
+        .collect()
 }
 
 /// A diagnostic's kind, as the log records it.
 fn diagnostic_kinds(home: &Path) -> Vec<String> {
     log_entries(home)
         .into_iter()
-        .filter(|entry| entry.target.as_deref() == Some(synth::diagnostic::events::TARGET))
+        .filter(|entry| entry.target.as_deref() == Some(dawesome::diagnostic::events::TARGET))
         .filter_map(|entry| Some(entry.fields.get("kind")?.as_str()?.to_string()))
         .collect()
 }
@@ -557,7 +561,7 @@ fn diagnostic_kinds(home: &Path) -> Vec<String> {
 fn a_failed_command_is_logged() {
     let temp = scratch("failed");
     let home = temp.path();
-    let (ok, _, err) = synth(home, "return {}", &["edit", "instrument/none"]);
+    let (ok, _, err) = dawesome(home, "return {}", &["edit", "instrument/none"]);
     assert!(!ok);
     assert!(!err.is_empty());
     assert_eq!(diagnostic_kinds(home).len(), 1, "{err}");
@@ -568,10 +572,10 @@ fn a_failed_command_is_logged() {
 fn check_logs_its_warnings() {
     let temp = scratch("check-logged");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
-    let (ok, _, err) = synth(home, &current, &["check", scene.to_str().unwrap()]);
+    let (ok, _, err) = dawesome(home, &current, &["check", scene.to_str().unwrap()]);
     assert!(ok, "{err}");
     assert!(!err.is_empty());
     assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
@@ -584,10 +588,10 @@ fn check_logs_its_warnings() {
 fn play_reports_scene_warnings_before_playing() {
     let temp = scratch("play-warned");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/lua/warn/a_keyboard_connected_to_nothing.lua");
-    synth(home, &current, &["play", scene.to_str().unwrap()]);
+    dawesome(home, &current, &["play", scene.to_str().unwrap()]);
     assert_eq!(diagnostic_kinds(home), ["keyboard_unconnected"]);
 }
 /// Opening the editor prints nothing; the log says which editor opened.
@@ -595,8 +599,8 @@ fn play_reports_scene_warnings_before_playing() {
 fn edit_that_succeeds_prints_nothing_to_stderr() {
     let temp = scratch("edit-quiet");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (ok, _, err) = synth(home, &current, &["edit", "instrument/morph"]);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    let (ok, _, err) = dawesome(home, &current, &["edit", "instrument/morph"]);
     assert!(ok, "{err}");
     assert_eq!(err, "");
     let opened = log_entries(home).into_iter().any(|entry| {
@@ -611,10 +615,10 @@ fn edit_that_succeeds_prints_nothing_to_stderr() {
 fn check_resolves_a_home_path() {
     let temp = scratch("check-home-path");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (_, out, err) = synth(home, &current, &["check", "scene/lick", "--json"]);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    let (_, out, err) = dawesome(home, &current, &["check", "scene/lick", "--json"]);
     serde_json::from_str::<Check>(&out).expect(&err);
-    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    let (ok, _, _) = dawesome(home, &current, &["check", "scene/nothing"]);
     assert!(!ok);
     assert_eq!(diagnostic_kinds(home), ["no_home_file"]);
 }
@@ -624,11 +628,11 @@ fn check_resolves_a_home_path() {
 fn sync_adds_missing_stock_files() {
     let temp = scratch("sync-stock");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    synth(home, &current, &["version"]);
-    let dir = home.join("data").join("synth");
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    dawesome(home, &current, &["version"]);
+    let dir = home.join("data").join("dawesome");
     std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
-    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "--json"]);
+    let (ok, out, err) = dawesome_in(home, None, &["edit", "--sync", "--json"]);
     assert!(ok, "{err}");
     let synced: Custom = serde_json::from_str(&out).expect(&out);
     assert_eq!(files(&synced, FileAction::Added), ["wave/sine.lua"]);
@@ -642,10 +646,10 @@ fn sync_keeps_settings_it_would_drop_keys_from() {
     let temp = scratch("sync-dropped");
     let home = temp.path();
     let old = "return {\n\tversion = \"0.0.1\",\n\tqueue = 512,\n}\n";
-    synth(home, old, &["version"]);
-    let settings = home.join("data/synth/settings.lua");
+    dawesome(home, old, &["version"]);
+    let settings = home.join("data/dawesome/settings.lua");
     std::fs::write(&settings, old).unwrap();
-    let (ok, _, _) = synth_in(home, None, &["edit", "--sync"]);
+    let (ok, _, _) = dawesome_in(home, None, &["edit", "--sync"]);
     assert!(!ok);
     assert_eq!(std::fs::read_to_string(&settings).unwrap(), old);
     let dropped: Vec<_> = log_entries(home)
@@ -667,17 +671,13 @@ fn sync_keeps_settings_it_would_drop_keys_from() {
 fn sync_clears_drift_warnings() {
     let temp = scratch("sync-drift");
     let home = temp.path();
-    synth(home, "return { version = \"0.0.1\" }", &["version"]);
-    let dir = home.join("data").join("synth");
+    dawesome(home, "return { version = \"0.0.1\" }", &["version"]);
+    let dir = home.join("data").join("dawesome");
     std::fs::remove_file(dir.join("slope/linear.lua")).unwrap();
     let scene = home.join("drift.lua");
-    std::fs::write(
-        &scene,
-        "local e = synth.envelope({})\nreturn synth.scene({})\n",
-    )
-    .unwrap();
+    std::fs::write(&scene, "local e = daw.envelope({})\nreturn daw.scene({})\n").unwrap();
     let scene = scene.to_str().unwrap();
-    let log = home.join("state/synth/log.jsonl");
+    let log = home.join("state/dawesome/log.jsonl");
     let drift = |home: &Path| {
         let entries = log_entries(home);
         let outdated = entries
@@ -693,16 +693,16 @@ fn sync_clears_drift_warnings() {
         (outdated, fallbacks)
     };
 
-    synth_in(home, None, &["check", scene]);
+    dawesome_in(home, None, &["check", scene]);
     let (outdated, fallbacks) = drift(home);
     assert_eq!(outdated.len(), 1);
     assert!(outdated[0] > 0);
     assert_eq!(fallbacks, 1);
 
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    let (ok, _, err) = dawesome_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");
     std::fs::remove_file(&log).unwrap();
-    synth_in(home, None, &["check", scene]);
+    dawesome_in(home, None, &["check", scene]);
     assert_eq!(drift(home), (Vec::new(), 0));
 }
 
@@ -712,14 +712,14 @@ fn sync_clears_drift_warnings() {
 fn check_is_silent_unless_asked_for_its_report() {
     let temp = scratch("check-silent");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (ok, out, err) = synth(home, &current, &["check", "lick"]);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    let (ok, out, err) = dawesome(home, &current, &["check", "lick"]);
     assert!(ok, "{err}");
     assert_eq!(out, "");
-    let (ok, out, _) = synth(home, &current, &["check", "lick", "--report"]);
+    let (ok, out, _) = dawesome(home, &current, &["check", "lick", "--report"]);
     assert!(ok);
     assert!(!out.is_empty());
-    let (ok, out, _) = synth(home, &current, &["check", "lick", "--json"]);
+    let (ok, out, _) = dawesome(home, &current, &["check", "lick", "--json"]);
     assert!(ok);
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(check.ok);
@@ -731,8 +731,8 @@ fn check_is_silent_unless_asked_for_its_report() {
 fn check_logs_its_finish_after_its_diagnostics() {
     let temp = scratch("checked");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (ok, _, _) = synth(home, &current, &["check", "scene/nothing"]);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    let (ok, _, _) = dawesome(home, &current, &["check", "scene/nothing"]);
     assert!(!ok);
     let entries = log_entries(home);
     let at = |target: &str| {
@@ -754,21 +754,21 @@ fn check_logs_its_finish_after_its_diagnostics() {
 fn check_with_no_path_checks_every_file() {
     let temp = scratch("check-all");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    let (ok, out, err) = synth(home, &current, &["check"]);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    let (ok, out, err) = dawesome(home, &current, &["check"]);
     assert!(ok, "{err}");
     assert_eq!((out.as_str(), err.as_str()), ("", ""));
 
-    let dir = home.join("data/synth");
-    std::fs::write(dir.join("instrument/wrong.lua"), "return synth.wave.sine\n").unwrap();
+    let dir = home.join("data/dawesome");
+    std::fs::write(dir.join("instrument/wrong.lua"), "return daw.wave.sine\n").unwrap();
     std::fs::write(dir.join("effect/broken.lua"), "return nil + 1\n").unwrap();
     std::fs::write(
         dir.join("wave/ramp.lua"),
         "return function(t) return 2 * t - 1 end\n",
     )
     .unwrap();
-    std::fs::remove_file(home.join("state/synth/log.jsonl")).unwrap();
-    let (ok, _, _) = synth_in(home, None, &["check"]);
+    std::fs::remove_file(home.join("state/dawesome/log.jsonl")).unwrap();
+    let (ok, _, _) = dawesome_in(home, None, &["check"]);
     assert!(!ok);
     let kinds = diagnostic_kinds(home);
     for kind in ["file_kind", "runtime", "seam"] {
@@ -783,7 +783,7 @@ fn check_with_no_path_checks_every_file() {
     };
     let files: usize = ["scene"]
         .into_iter()
-        .chain(synth::script::home::FOLDERS)
+        .chain(dawesome::script::home::FOLDERS)
         .map(lua)
         .sum();
     let checked = log_entries(home)
@@ -799,17 +799,17 @@ fn check_with_no_path_checks_every_file() {
 fn check_of_a_folder_checks_each_file() {
     let temp = scratch("check-folder");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
-    synth(home, &current, &["version"]);
-    let wave = home.join("data/synth/wave");
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
+    dawesome(home, &current, &["version"]);
+    let wave = home.join("data/dawesome/wave");
     std::fs::write(
         wave.join("ramp.lua"),
         "return function(t) return 2 * t - 1 end\n",
     )
     .unwrap();
-    let (ok, out, err) = synth_in(home, None, &["check", "wave", "--json"]);
+    let (ok, out, err) = dawesome_in(home, None, &["check", "wave", "--json"]);
     assert!(ok, "{err}");
-    let (ok, _, _) = synth_in(home, None, &["check", "wave", "--strict"]);
+    let (ok, _, _) = dawesome_in(home, None, &["check", "wave", "--strict"]);
     assert!(!ok, "the warning fails check --strict");
     let checks: Checks = serde_json::from_str(&out).expect(&out);
     let count = std::fs::read_dir(&wave)
@@ -821,7 +821,7 @@ fn check_of_a_folder_checks_each_file() {
     assert_eq!(checks.checks.iter().filter(|check| !check.ok).count(), 1);
 
     std::fs::write(wave.join("wrong.lua"), "return 1\n").unwrap();
-    let (ok, _, _) = synth_in(home, None, &["check", wave.to_str().unwrap()]);
+    let (ok, _, _) = dawesome_in(home, None, &["check", wave.to_str().unwrap()]);
     assert!(!ok);
 }
 
@@ -831,8 +831,8 @@ fn check_of_a_folder_checks_each_file() {
 fn check_counts_an_outdated_settings_among_its_warnings() {
     let temp = scratch("check-outdated");
     let home = temp.path();
-    synth(home, "return { version = \"0.0.1\" }", &["version"]);
-    synth_in(home, None, &["check", "lick"]);
+    dawesome(home, "return { version = \"0.0.1\" }", &["version"]);
+    dawesome_in(home, None, &["check", "lick"]);
     let entries = log_entries(home);
     let checked = entries
         .iter()
@@ -847,11 +847,11 @@ fn sync_warns_of_settings_it_cannot_rewrite() {
     let temp = scratch("sync-refused");
     let home = temp.path();
     let source = "return { version = '0.0.1', buffer = { size = 'big' } }\n";
-    synth(home, source, &["version"]);
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    dawesome(home, source, &["version"]);
+    let (ok, _, err) = dawesome_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");
     assert_eq!(diagnostic_kinds(home), ["settings_not_rewritten"]);
-    assert!(!home.join("data/synth/settings.lua.bak").exists());
+    assert!(!home.join("data/dawesome/settings.lua.bak").exists());
 }
 
 /// A Lua error in settings.lua is drawn short and logged in full.
@@ -859,12 +859,12 @@ fn sync_warns_of_settings_it_cannot_rewrite() {
 fn a_refusal_logs_the_cause_in_full() {
     let temp = scratch("sync-boom");
     let home = temp.path();
-    synth(
+    dawesome(
         home,
         "error('boom') return { version = '0.0.1' }\n",
         &["version"],
     );
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    let (ok, _, err) = dawesome_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");
     let entries = log_entries(home);
     let refused = entries
@@ -880,12 +880,12 @@ fn sync_tells_of_a_rewrite() {
     let temp = scratch("sync-rewrote");
     let home = temp.path();
     let source = "return { version = '0.0.1', buffer = { size = 128 } }";
-    synth(home, source, &["version"]);
-    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    dawesome(home, source, &["version"]);
+    let (ok, _, err) = dawesome_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");
     assert_eq!(diagnostic_kinds(home), ["settings_rewritten"]);
     assert_eq!(
-        std::fs::read_to_string(home.join("data/synth/settings.lua.bak")).unwrap(),
+        std::fs::read_to_string(home.join("data/dawesome/settings.lua.bak")).unwrap(),
         source
     );
 }
@@ -896,10 +896,10 @@ fn a_sync_dry_run_writes_nothing() {
     let temp = scratch("sync-dry");
     let home = temp.path();
     let source = "return { version = '0.0.1', buffer = { size = 128 } }";
-    synth(home, source, &["version"]);
-    let dir = home.join("data").join("synth");
+    dawesome(home, source, &["version"]);
+    let dir = home.join("data").join("dawesome");
     std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
-    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "-n", "--json"]);
+    let (ok, out, err) = dawesome_in(home, None, &["edit", "--sync", "-n", "--json"]);
     assert!(ok, "{err}");
     let plan: SyncPlan = serde_json::from_str(&out).expect(&out);
     let paths: Vec<&str> = plan.files.iter().map(|file| file.path.as_str()).collect();
@@ -913,19 +913,19 @@ fn a_sync_dry_run_writes_nothing() {
 }
 
 /// With -v, each diagnostic reaches stderr once, drawn: neither its own log
-/// event nor a `synth.log` warning's shows as a log line too.
+/// event nor a `daw.log` warning's shows as a log line too.
 #[test]
 fn verbose_check_draws_each_diagnostic_once() {
     let temp = scratch("verbose-once");
     let home = temp.path();
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     let scene = home.join("once.lua");
     std::fs::write(
         &scene,
-        "synth.log.warn(\"loud\", { hz = 1 })\nlocal keys = synth.input.keyboard()\nreturn synth.scene({ input = { keys } })\n",
+        "daw.log.warn(\"loud\", { hz = 1 })\nlocal keys = daw.input.keyboard()\nreturn daw.scene({ input = { keys } })\n",
     )
     .unwrap();
-    let (_, _, err) = synth(home, &current, &["-v", "check", scene.to_str().unwrap()]);
+    let (_, _, err) = dawesome(home, &current, &["-v", "check", scene.to_str().unwrap()]);
     let logged: Vec<&str> = err
         .lines()
         .filter(|line| {
@@ -958,12 +958,12 @@ fn check_strict_fails_on_every_warning_it_draws() {
     );
     assert_eq!(code(home, outdated, &["check", "--strict"]), Some(1));
 
-    let current = format!("return {{ version = \"{}\" }}", synth::release::VERSION);
+    let current = format!("return {{ version = \"{}\" }}", dawesome::release::VERSION);
     assert_eq!(
         code(home, &current, &["check", "lick", "--strict"]),
         Some(0)
     );
-    std::fs::remove_file(home.join("data/synth/envelope/gate.lua")).unwrap();
+    std::fs::remove_file(home.join("data/dawesome/envelope/gate.lua")).unwrap();
     assert_eq!(code(home, &current, &["check", "lick"]), Some(0));
     assert_eq!(
         code(home, &current, &["check", "lick", "--strict"]),

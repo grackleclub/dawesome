@@ -28,7 +28,7 @@ pub use self::config::{
 pub use self::doctor::{Doctor, Environment, GatingName, Midi, MidiPort, MissingStock};
 pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc, SyncPlan};
 
-/// `synth version`: the release, which also versions every other
+/// `dawesome version`: the release, which also versions every other
 /// command's fields.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Version {
@@ -37,7 +37,7 @@ pub struct Version {
 
 impl Pretty for Version {
     fn pretty(&self, _color: bool) -> String {
-        format!("synth {}\n", self.version)
+        format!("dawesome {}\n", self.version)
     }
 }
 
@@ -90,10 +90,10 @@ impl Pretty for crate::update::Outcome {
     fn pretty(&self, _color: bool) -> String {
         use crate::update::Outcome;
         match self {
-            Outcome::Current { version } => format!("synth {version} is current\n"),
-            Outcome::Installed { from, to, .. } => format!("synth {from} -> {to}\n"),
+            Outcome::Current { version } => format!("dawesome {version} is current\n"),
+            Outcome::Installed { from, to, .. } => format!("dawesome {from} -> {to}\n"),
             Outcome::Checked { to, path } => {
-                format!("synth {to} verified; would replace {}\n", path.display())
+                format!("dawesome {to} verified; would replace {}\n", path.display())
             }
         }
     }

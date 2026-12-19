@@ -1,6 +1,6 @@
-local instrument = synth.instrument
+local instrument = daw.instrument
 local a = instrument({
-	oscillator = synth.osc({
+	oscillator = daw.osc({
 		waveforms = {
 			function(phase)
 				return 2 * phase - 1
@@ -8,9 +8,9 @@ local a = instrument({
 		},
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

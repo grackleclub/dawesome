@@ -1,8 +1,8 @@
-//! What a run of synth logs about itself.
+//! What a run of dawesome logs about itself.
 
 use tracing::info;
 
-use synth::release;
+use dawesome::release;
 
 /// [`started`]'s target.
 pub(super) const TARGET: &str = "run";
@@ -19,7 +19,7 @@ pub(super) fn started(command: &str) {
     );
 }
 
-/// `synth check` finished with the scene at `path`, pass or fail, finding
+/// `dawesome check` finished with the scene at `path`, pass or fail, finding
 /// `errors` and `warnings` in `took`.
 pub(super) fn checked(
     path: &std::path::Path,

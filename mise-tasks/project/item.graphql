@@ -10,6 +10,6 @@ query ($id: ID!, $endCursor: String) {
 }
 
 fragment items on ProjectV2ItemConnection {
-  nodes { id project { number owner { ... on User { login } } } }
+  nodes { id project { number owner { ... on Organization { login } ... on User { login } } } }
   pageInfo { hasNextPage endCursor }
 }

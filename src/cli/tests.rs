@@ -2,18 +2,18 @@ use super::args::Args;
 use super::edit::{editor, EditorSource};
 use super::log::pretty;
 use clap::Parser;
-use synth::view::format::Format;
-use synth::view::report::{FileAction, FileChange};
+use dawesome::view::format::Format;
+use dawesome::view::report::{FileAction, FileChange};
 
 #[test]
 fn doctor_takes_no_file() {
-    assert!(Args::try_parse_from(["synth", "doctor"]).is_ok());
-    assert!(Args::try_parse_from(["synth", "doctor", "scene.lua"]).is_err());
+    assert!(Args::try_parse_from(["dawesome", "doctor"]).is_ok());
+    assert!(Args::try_parse_from(["dawesome", "doctor", "scene.lua"]).is_err());
 }
 
 #[test]
 fn edit_syncs_only_the_folder() {
-    let parse = |args: &[&str]| Args::try_parse_from([&["synth", "edit"], args].concat());
+    let parse = |args: &[&str]| Args::try_parse_from([&["dawesome", "edit"], args].concat());
     assert!(parse(&[]).is_ok());
     assert!(parse(&["settings", "--path"]).is_ok());
     assert!(parse(&["--sync"]).is_ok());
@@ -27,9 +27,9 @@ fn edit_syncs_only_the_folder() {
     assert!(parse(&["--sync", "--dry-run"]).is_ok());
     assert!(parse(&["-n"]).is_err());
     assert!(parse(&["settings", "-n"]).is_err());
-    assert!(Args::try_parse_from(["synth", "update", "-n"]).is_ok());
+    assert!(Args::try_parse_from(["dawesome", "update", "-n"]).is_ok());
     for gone in ["config", "custom"] {
-        assert!(Args::try_parse_from(["synth", gone]).is_err());
+        assert!(Args::try_parse_from(["dawesome", gone]).is_err());
     }
 }
 
@@ -97,12 +97,12 @@ fn vs_code_then_the_platform_follow_the_setting() {
 
 #[test]
 fn the_reason_names_where_the_editor_came_from() {
-    assert_eq!(EditorSource::Visual.reason(), synth::env::VISUAL);
+    assert_eq!(EditorSource::Visual.reason(), dawesome::env::VISUAL);
     assert_eq!(EditorSource::Fallback.reason(), "VISUAL and EDITOR unset");
 }
 
 #[test]
-fn synth_log_draws_lines_only_on_a_terminal() {
+fn dawesome_log_draws_lines_only_on_a_terminal() {
     assert!(pretty(Format::Pretty, true, true));
     assert!(!pretty(Format::Json, true, true));
     assert!(!pretty(Format::Pretty, true, false), "piped is JSON lines");
@@ -112,7 +112,7 @@ fn synth_log_draws_lines_only_on_a_terminal() {
 
 #[test]
 fn log_follows_with_f() {
-    for args in [["synth", "log", "-f"], ["synth", "log", "--follow"]] {
+    for args in [["dawesome", "log", "-f"], ["dawesome", "log", "--follow"]] {
         let Ok(Args {
             command: super::Commands::Log(log),
             ..
@@ -122,7 +122,7 @@ fn log_follows_with_f() {
         };
         assert!(log.follow, "{args:?}");
     }
-    assert!(Args::try_parse_from(["synth", "log", "--tail"]).is_err());
+    assert!(Args::try_parse_from(["dawesome", "log", "--tail"]).is_err());
 }
 
 /// What `edit --restore {name}` did in `dir`, answering `replace`.
@@ -142,8 +142,8 @@ fn change(path: &str, action: FileAction) -> FileChange {
 #[test]
 fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
     let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("synth");
-    synth::script::home::ready(&dir).unwrap();
+    let dir = temp.path().join("dawesome");
+    dawesome::script::home::ready(&dir).unwrap();
     let triangle = dir.join("wave/triangle.lua");
     let stock = std::fs::read_to_string(&triangle).unwrap();
     std::fs::remove_file(&triangle).unwrap();
@@ -167,12 +167,12 @@ fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
 }
 
 #[test]
-fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
+fn restore_into_a_folder_dawesome_did_not_create_writes_only_the_file_named() {
     let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("synth");
+    let dir = temp.path().join("dawesome");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("mine.lua"), "return {}").unwrap();
-    synth::script::home::ready(&dir).unwrap();
+    dawesome::script::home::ready(&dir).unwrap();
     assert!(!dir.join("wave").exists());
 
     let added = restored(&dir, "keyboard/qwerty", false);
@@ -184,8 +184,8 @@ fn restore_into_a_folder_synth_did_not_create_writes_only_the_file_named() {
 #[test]
 fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
     let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("synth");
-    synth::script::home::ready(&dir).unwrap();
+    let dir = temp.path().join("dawesome");
+    dawesome::script::home::ready(&dir).unwrap();
     std::fs::write(dir.join("wave/triangle.lua"), "-- mine").unwrap();
     std::fs::write(dir.join("wave/sine.lua"), "-- mine").unwrap();
     std::fs::remove_file(dir.join("wave/square.lua")).unwrap();
@@ -225,8 +225,8 @@ fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
 #[test]
 fn restore_asks_nothing_when_nothing_differs() {
     let temp = tempfile::tempdir().unwrap();
-    let dir = temp.path().join("synth");
-    synth::script::home::ready(&dir).unwrap();
+    let dir = temp.path().join("dawesome");
+    dawesome::script::home::ready(&dir).unwrap();
     let mut asked = 0;
     super::edit::restore(dir.clone(), String::new(), "", |_| {
         asked += 1;

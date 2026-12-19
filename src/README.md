@@ -19,7 +19,7 @@
 | [`edit.rs`](./edit.rs) | `edit`'s notices |
 | [`log`](./log.rs) | `log.jsonl` and readers: [`read`](./log/read.rs), [`queue`](./log/queue.rs) |
 | [`release.rs`](./release.rs) | build identity for `--version` |
-| [`env.rs`](./env.rs) | every environment variable synth reads |
+| [`env.rs`](./env.rs) | every environment variable dawesome reads |
 
 ```mermaid
 flowchart LR

@@ -1,6 +1,6 @@
 -- A waveform: phase (0 to 1) to amplitude (-1 to 1).
 -- 0 at phase 0
----@type synth.Waveform
+---@type daw.Waveform
 return function(phase)
 	if phase < 0.25 then
 		return 4 * phase

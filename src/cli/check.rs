@@ -3,10 +3,10 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use anyhow::Context;
-use synth::diagnostic::Diagnostic;
-use synth::script;
-use synth::spec::Severity;
-use synth::view::{diagnostics, format, report};
+use dawesome::diagnostic::Diagnostic;
+use dawesome::script;
+use dawesome::spec::Severity;
+use dawesome::view::{diagnostics, format, report};
 
 /// A file to check: a scene, or a preset of the folder it is in.
 struct File {
@@ -14,7 +14,7 @@ struct File {
     folder: Option<&'static str>,
 }
 
-/// What `synth check` was asked to check.
+/// What `dawesome check` was asked to check.
 enum Target {
     /// one scene, reported on its own
     Scene(PathBuf),
@@ -22,7 +22,7 @@ enum Target {
     Files(Vec<File>),
 }
 
-/// How `synth check` runs, as its flags set it.
+/// How `dawesome check` runs, as its flags set it.
 pub(super) struct Options {
     pub(super) rate: u32,
     pub(super) report: bool,
@@ -31,7 +31,7 @@ pub(super) struct Options {
     pub(super) verbose: bool,
 }
 
-/// `synth check`: bakes each file `path` names and reports them. Every
+/// `dawesome check`: bakes each file `path` names and reports them. Every
 /// file is checked, each up to its first error. Fails on an error, and
 /// with `strict` on a warning too.
 pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<ExitCode> {
@@ -48,8 +48,8 @@ pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<Exit
     let (config, target) = match prepare(path, &mut found) {
         Ok(prepared) => prepared,
         Err(error) => {
-            found.extend(synth::diagnostic::from_error(&error));
-            synth::diagnostic::report(&found);
+            found.extend(dawesome::diagnostic::from_error(&error));
+            dawesome::diagnostic::report(&found);
             let (errors, warnings) = diagnostics::count(&found);
             let path = path.unwrap_or(Path::new(""));
             super::events::checked(path, errors, warnings, started.elapsed());
@@ -73,9 +73,9 @@ pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<Exit
         match load(file, rate, &config) {
             Ok(scene) => {
                 checks.push(report::Check::new(&file.path, &scene, rate, least));
-                found.extend(synth::diagnostic::scene(&scene));
+                found.extend(dawesome::diagnostic::scene(&scene));
             }
-            Err(error) => found.extend(synth::diagnostic::from_error(&error.into())),
+            Err(error) => found.extend(dawesome::diagnostic::from_error(&error.into())),
         }
         let (errors, warnings) = diagnostics::count(&found[first..]);
         first = found.len();
@@ -88,7 +88,7 @@ pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<Exit
             (false, _) => format::print(&report::Checks { checks }, format)?,
         }
     }
-    synth::diagnostic::report_in(&found, files.len());
+    dawesome::diagnostic::report_in(&found, files.len());
     for (path, errors, warnings, took) in finished {
         super::events::checked(path, errors, warnings, took);
     }
@@ -104,11 +104,11 @@ pub(super) fn run(path: Option<&Path>, options: &Options) -> anyhow::Result<Exit
 fn prepare(
     path: Option<&Path>,
     found: &mut Vec<Diagnostic>,
-) -> anyhow::Result<(synth::spec::Config, Target)> {
+) -> anyhow::Result<(dawesome::spec::Config, Target)> {
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
     if let Some(lacking) = script::config_lacking_now()? {
-        found.push(synth::log::notice::outdated(&lacking));
+        found.push(dawesome::log::notice::outdated(&lacking));
     }
     let home = config.custom.as_deref();
     let target = match path {
@@ -177,8 +177,8 @@ fn files(dir: &Path) -> anyhow::Result<Vec<File>> {
 fn load(
     file: &File,
     rate: u32,
-    config: &synth::spec::Config,
-) -> Result<synth::spec::Scene, script::Error> {
+    config: &dawesome::spec::Config,
+) -> Result<dawesome::spec::Scene, script::Error> {
     let custom = config.custom.as_deref();
     let started = Instant::now();
     let scene = match file.folder {

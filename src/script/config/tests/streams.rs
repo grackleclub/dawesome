@@ -5,7 +5,7 @@ fn an_unknown_stream_names_the_streams() {
     let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
     assert!(
         matches!(error.kind(), ErrorKind::UnknownStream { stream, expected }
-            if stream == "\"output\"" && expected == "synth.input.audio, synth.output.audio"),
+            if stream == "\"output\"" && expected == "daw.input.audio, daw.output.audio"),
         "{:?}",
         error.kind()
     );
@@ -39,9 +39,6 @@ fn a_constant_is_known_by_identity_not_by_shape() {
         "{:?}",
         error.kind()
     );
-    let config = user(&current(
-        "tui = { source = { stream = synth.input.audio } }",
-    ))
-    .unwrap();
+    let config = user(&current("tui = { source = { stream = daw.input.audio } }")).unwrap();
     assert_eq!(config.tui.source_stream, StreamName::InputAudio);
 }
