@@ -26,7 +26,7 @@ pub use self::config::{
     OUTDATED,
 };
 pub use self::doctor::{Doctor, Environment, GatingName, Midi, MidiPort, MissingStock};
-pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc};
+pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc, SyncPlan};
 
 /// `synth version`: the release, which also versions every other
 /// command's fields.

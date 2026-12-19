@@ -28,8 +28,7 @@ pub(crate) use config::defaults as config_defaults;
 pub use config::{
     built_in_config, config, custom_folder, folders, lacking as config_lacking,
     lacking_now as config_lacking_now, library_line, log_path, luarc, outdated as config_outdated,
-    rebuild as config_rebuild, report_path, settings_path, template as config_template, Lacking,
-    Luarc, SETTINGS,
+    report_path, settings_path, template as config_template, Lacking, Luarc, SETTINGS,
 };
 pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;
@@ -477,7 +476,7 @@ mod field {
     pub(super) const BUFFER: &str = "buffer";
     pub(super) const FIXED: &str = "fixed";
     pub(super) const MAX: &str = "max";
-    pub(super) const FALLBACK: &str = "fallback";
+    pub(super) const FALLBACK_FACTOR: &str = "fallback_factor";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";

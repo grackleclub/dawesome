@@ -27,7 +27,12 @@ pub(super) struct Where<'a> {
 /// compile.
 pub(crate) fn logged(d: &Diagnostic) {
     let place = d.place.as_ref();
-    let message = match &d.about {
+    // the place is in file, line and col; a subject such as `filter` leads
+    let subject = d
+        .about
+        .as_deref()
+        .filter(|about| crate::script::At::parse(about).line.is_none());
+    let message = match subject {
         Some(about) => format!("{about}: {}", d.message),
         None => d.message.clone(),
     };
@@ -125,7 +130,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::SynthHomeNoHome => script::synth_home_no_home(w),
         ErrorKind::SynthHomeRelative { value } => script::synth_home_relative(w, value),
         ErrorKind::ConfigVersion { name, version } => script::config_version(w, name, version),
-        ErrorKind::ConfigRebuild { name } => script::config_rebuild(w, name),
         ErrorKind::ConfigNewer { file, running } => script::config_newer(w, file, running),
         ErrorKind::ConfigOutdated { name, source } => script::config_outdated(w, name, source),
         ErrorKind::ConfigOrder {
@@ -137,8 +141,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::Json { name, source } => script::json(w, name, source),
         ErrorKind::Luarc { name } => script::luarc(w, name),
         ErrorKind::BufferSize { size, max } => script::buffer_size(w, *size, *max),
-        ErrorKind::BufferFallback { at, got } => script::buffer_fallback(w, *at, got),
-        ErrorKind::BufferFallbackRun { at, source } => script::buffer_fallback_run(w, *at, source),
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
         ErrorKind::UnknownStream { stream, expected } => {
             script::unknown_stream(w, stream, expected)
@@ -215,7 +217,10 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::DoctorWarning { warning } => cli::doctor_warning(w, warning),
         Cli::LuarcUnreadable { path, error } => cli::luarc_unreadable(w, path, error),
         Cli::SettingDropped { key } => cli::setting_dropped(w, key),
-        Cli::SettingsUnbuilt { reason } => cli::settings_unbuilt(w, reason),
+        Cli::SettingsNotRewritten { reason, cause } => {
+            cli::settings_not_rewritten(w, reason, cause)
+        }
+        Cli::SettingsRewritten { added } => cli::settings_rewritten(w, *added),
         Cli::Overruns { count, buffer } => cli::overruns(w, *count, *buffer),
         Cli::Stalls { count } => cli::stalls(w, *count),
         Cli::DeviceErrors { count } => cli::device_errors(w, *count),
@@ -225,6 +230,12 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::IndexNotRefreshed { error } => cli::index_not_refreshed(w, error),
         Cli::Unlogged { error } => cli::unlogged(w, error),
     }
+}
+
+/// `x` as the f64 its shortest decimal form reads as, so a log shows
+/// 0.2, not the widened 0.20000000298023224.
+fn short(x: f32) -> f64 {
+    x.to_string().parse().unwrap_or(f64::from(x))
 }
 
 fn shown(paths: &[std::path::PathBuf]) -> Vec<String> {

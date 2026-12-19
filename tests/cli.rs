@@ -5,7 +5,7 @@ use std::time::Duration;
 use synth::install::{InstallReport, UninstallReport};
 use synth::log::read::Entry;
 use synth::spec::Severity;
-use synth::view::report::{Check, Checks, Custom, EditPath, FileAction, Luarc, Version};
+use synth::view::report::{Check, Checks, Custom, EditPath, FileAction, Luarc, SyncPlan, Version};
 
 /// Runs a binary this test just copied. Linux ETXTBSY race: a fork from
 /// another test thread can hold the copy's write fd until it execs, so a
@@ -841,16 +841,75 @@ fn check_counts_an_outdated_settings_among_its_warnings() {
     assert_eq!(checked.fields["warnings"], 1);
 }
 
-/// A settings.lua sync cannot rebuild is a warning; sync still succeeds.
+/// A settings.lua sync cannot rewrite is a warning; sync still succeeds.
 #[test]
-fn sync_warns_of_settings_it_cannot_rebuild() {
-    let temp = scratch("sync-unbuilt");
+fn sync_warns_of_settings_it_cannot_rewrite() {
+    let temp = scratch("sync-refused");
     let home = temp.path();
-    let source = "local f = function(n) return 3 * n end\nreturn { version = '0.0.1', buffer = { fallback = f } }\n";
+    let source = "return { version = '0.0.1', buffer = { size = 'big' } }\n";
     synth(home, source, &["version"]);
     let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
     assert!(ok, "{err}");
-    assert_eq!(diagnostic_kinds(home), ["settings_unbuilt"]);
+    assert_eq!(diagnostic_kinds(home), ["settings_not_rewritten"]);
+    assert!(!home.join("data/synth/settings.lua.bak").exists());
+}
+
+/// A Lua error in settings.lua is drawn short and logged in full.
+#[test]
+fn a_refusal_logs_the_cause_in_full() {
+    let temp = scratch("sync-boom");
+    let home = temp.path();
+    synth(
+        home,
+        "error('boom') return { version = '0.0.1' }\n",
+        &["version"],
+    );
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    let entries = log_entries(home);
+    let refused = entries
+        .iter()
+        .find(|e| e.fields.get("kind").and_then(|k| k.as_str()) == Some("settings_not_rewritten"))
+        .expect("refused");
+    assert_ne!(refused.fields["reason"], refused.fields["cause"]);
+}
+
+/// A rewrite says so on stderr, as a diagnostic, and keeps the old file.
+#[test]
+fn sync_tells_of_a_rewrite() {
+    let temp = scratch("sync-rewrote");
+    let home = temp.path();
+    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    synth(home, source, &["version"]);
+    let (ok, _, err) = synth_in(home, None, &["edit", "--sync"]);
+    assert!(ok, "{err}");
+    assert_eq!(diagnostic_kinds(home), ["settings_rewritten"]);
+    assert_eq!(
+        std::fs::read_to_string(home.join("data/synth/settings.lua.bak")).unwrap(),
+        source
+    );
+}
+
+/// `edit --sync -n` lists what it would change and writes nothing.
+#[test]
+fn a_sync_dry_run_writes_nothing() {
+    let temp = scratch("sync-dry");
+    let home = temp.path();
+    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    synth(home, source, &["version"]);
+    let dir = home.join("data").join("synth");
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let (ok, out, err) = synth_in(home, None, &["edit", "--sync", "-n", "--json"]);
+    assert!(ok, "{err}");
+    let plan: SyncPlan = serde_json::from_str(&out).expect(&out);
+    let paths: Vec<&str> = plan.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["wave/sine.lua", "settings.lua"]);
+    assert!(!plan.options.is_empty());
+    assert!(!dir.join("wave/sine.lua").exists());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("settings.lua")).unwrap(),
+        source
+    );
 }
 
 /// With -v, each diagnostic reaches stderr once, drawn: neither its own log

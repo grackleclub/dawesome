@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 
 use tracing_subscriber::fmt::MakeWriter;
 
+#[doc(hidden)]
+pub mod capture;
 pub mod notice;
 pub mod queue;
 pub mod read;

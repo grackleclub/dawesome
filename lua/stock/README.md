@@ -32,7 +32,8 @@ synth edit settings   # settings.lua
 synth edit lick       # scene/lick.lua
 synth edit instrument/morph   # instrument/morph.lua
 synth edit --path     # print the path instead of opening it
-synth edit --sync     # add missing stock files and newer settings; replaces nothing
+synth edit --sync     # add missing stock files; rewrite an outdated settings.lua
+synth edit --sync -n  # say what --sync would change, write nothing
 synth edit --restore wave/triangle   # the stock version, back
 synth edit --restore  # every stock file back; asks before replacing yours
 ```
@@ -86,7 +87,9 @@ flowchart TD
 
 synth writes the stock files when it creates this folder. A file you change is yours. A default (an osc's wave, an envelope's fields, a keyboard's layout, a scene's tuning) uses synth's built-in copy when its file is missing, and warns.
 
-`synth edit --sync` adds every stock file missing here, deleted or new in a later synth, and the options newer than your `settings.lua`, keeping your values. It never replaces a file. `synth update` runs it.
+`synth edit --sync` adds every stock file missing here, deleted or new in a later synth. It never replaces a stock file. `synth update` runs it.
+
+When your `settings.lua` lacks options a later synth added, `--sync` writes it again: each option you set, with your value, and every other one commented out at its default. `settings.lua` holds only values, so comments, locals, and expressions of yours are not kept, only the values they give. The file it replaces is kept as `settings.lua.bak`, and the new one keeps its permissions. A `settings.lua` you cannot write, or one that would not load the same once rewritten, is left as it is, with a warning. `-n` (`--dry-run`) lists what would change and writes nothing.
 
 `synth edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Your own files are never touched.
 

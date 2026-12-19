@@ -721,20 +721,6 @@ pub(super) fn config_version(w: &Where, name: &str, version: &str) {
     );
 }
 
-pub(super) fn config_rebuild(w: &Where, name: &str) {
-    error!(
-        target: TARGET,
-        kind = "config_rebuild",
-        name = name,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
 pub(super) fn config_newer(w: &Where, version: &str, running: &str) {
     error!(
         target: TARGET,
@@ -817,36 +803,6 @@ pub(super) fn buffer_size(w: &Where, size: u32, max: u32) {
         kind = "buffer_size",
         size,
         max,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
-pub(super) fn buffer_fallback(w: &Where, at: u32, got: &str) {
-    error!(
-        target: TARGET,
-        kind = "buffer_fallback",
-        at,
-        got = got,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
-pub(super) fn buffer_fallback_run(w: &Where, at: u32, error: &dyn std::fmt::Display) {
-    error!(
-        target: TARGET,
-        kind = "buffer_fallback_run",
-        at,
-        error = %error,
         file = w.file,
         line = w.line,
         col = w.col,

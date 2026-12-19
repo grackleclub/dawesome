@@ -107,17 +107,16 @@ pub struct BufferConfig {
     /// Never fall back to a larger size, even when failing.
     pub fixed: bool,
     pub max: u32,
-    /// The size `fallback` steps to from each size, by size; 0 past `max`.
-    pub steps: Vec<u32>,
+    /// What a failing size is multiplied by for the next: `fallback_factor`.
+    pub factor: u32,
 }
 
 impl BufferConfig {
-    /// The size `fallback` steps to from `frames`, if not past `max`.
+    /// The size to try after `frames` fails, if not past `max`.
     pub fn next(&self, frames: u32) -> Option<u32> {
-        self.steps
-            .get(frames as usize)
-            .copied()
-            .filter(|&next| next > 0)
+        frames
+            .checked_mul(self.factor)
+            .filter(|&next| next > frames && next <= self.max)
     }
 
     /// `from`, then each size it steps through, up to `max`.

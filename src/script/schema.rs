@@ -305,8 +305,11 @@ pub(super) const CONFIG_BUFFER: Schema = Schema {
         optional(field::SIZE, Ty::Integer, Bound::AtLeast(0.0)),
         optional(field::FIXED, Ty::Boolean, Bound::Any),
         optional(field::MAX, Ty::Integer, Bound::Between(16.0, 16_384.0)),
-        // called once per size at load, each result checked then
-        optional(field::FALLBACK, Ty::Function, Bound::Any),
+        optional(
+            field::FALLBACK_FACTOR,
+            Ty::Integer,
+            Bound::Between(2.0, 8.0),
+        ),
     ],
 };
 

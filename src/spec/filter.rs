@@ -65,6 +65,12 @@ pub const MIN_CUTOFF: f32 = 10.0;
 /// Highest cutoff as a share of the sample rate. `tan` diverges at 0.5.
 pub const MAX_CUTOFF: f32 = 0.49;
 
+/// [`MAX_CUTOFF`] as an f64, so a ceiling in Hz reads 23520, not the
+/// widened f32's 23520.0005.
+pub const MAX_CUTOFF_F64: f64 = 0.49;
+
+const _: () = assert!(MAX_CUTOFF_F64 as f32 == MAX_CUTOFF);
+
 /// What `check` shows about a scene's filter, in the units Lua used.
 #[derive(Debug)]
 pub struct FilterReport {

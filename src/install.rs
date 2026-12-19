@@ -755,7 +755,7 @@ impl Error {
 }
 
 /// `error` and each of its sources, as `a: b: c`.
-pub(crate) fn chain(error: &dyn std::error::Error) -> String {
+pub fn chain(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
     let mut source = error.source();
     while let Some(cause) = source {

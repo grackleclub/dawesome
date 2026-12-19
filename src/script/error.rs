@@ -284,17 +284,12 @@ pub enum ErrorKind {
     )]
     ConfigVersion { name: String, version: String },
 
-    /// A rebuilt file that would not load as the user's did; nothing is
-    /// written.
-    #[error("{name}: rebuilt from the template, it would not load the same")]
-    ConfigRebuild { name: String },
-
     /// A file from a newer synth, which this one does not read or rewrite.
     #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails to load.
-    #[error("{name} is out of date; `synth edit settings` rebuilds it")]
+    #[error("{name} is out of date; `synth edit --sync` adds the newer options")]
     ConfigOutdated {
         name: String,
         #[source]
@@ -323,18 +318,6 @@ pub enum ErrorKind {
 
     #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
     BufferSize { size: u32, max: u32 },
-
-    #[error(
-        "settings.lua: buffer.fallback({at}) is {got}; each size must be a whole number above the last"
-    )]
-    BufferFallback { at: u32, got: String },
-
-    #[error("settings.lua: buffer.fallback({at}) failed")]
-    BufferFallbackRun {
-        at: u32,
-        #[source]
-        source: mlua::Error,
-    },
 
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
