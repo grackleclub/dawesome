@@ -4,7 +4,7 @@ Plain data between [`script`](../script) and [`audio`](../audio). Names no other
 
 | file | purpose |
 | --- | --- |
-| [`scene.rs`](./scene.rs) | `Scene`: everything a loaded file becomes |
+| [`scene.rs`](./scene.rs) | `Scene`: everything a loaded file becomes; `Names`: each note as its key spells it |
 | [`instrument.rs`](./instrument.rs) | `Instrument` and its checks, `Event`, `Timeline`, `Freqs` |
 | [`keymap.rs`](./keymap.rs) | key to note |
 | [`filter.rs`](./filter.rs) | filter request and its report |
@@ -17,6 +17,7 @@ classDiagram
     Scene *-- Keymap
     Scene *-- Filter
     Scene *-- Freqs
+    Scene *-- Names
     Scene *-- Report
     Timeline *-- Instrument
     Timeline *-- Event

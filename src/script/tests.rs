@@ -17,6 +17,7 @@ mod osc;
 mod sandboxed;
 mod sequence;
 mod shapes;
+mod theory;
 mod tuning;
 
 /// A scratch folder, removed on drop so a panicking test cleans up too.

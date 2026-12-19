@@ -40,6 +40,47 @@ pub enum LuaFault {
     #[error("keyboard.grid: anchor key '{anchor}' does not appear in the template")]
     GridAnchor { anchor: String },
 
+    #[error("system: `tones` is a whole number above 0, `note` a table, `spell` a function")]
+    SystemShape,
+
+    #[error("scale: `system` is a daw.system, `tones` whole numbers rising from 0 below its tones, `nickname` text")]
+    ScaleShape,
+
+    #[error("scale: unknown field '{field}'")]
+    ScaleUnknownField { field: String },
+
+    #[error("call it on a scale with a colon: daw.scale.ionian:mode(2)")]
+    ScaleWithDot,
+
+    #[error("mode takes a degree from 1 to {count}")]
+    ModeOutOfRange { count: usize },
+
+    #[error("mode: unknown option '{field}'; it takes `nickname`")]
+    ModeUnknownField { field: String },
+
+    #[error("key: `scale` is a daw.scale, `tonic` a note number, `spelled` daw.sharp or daw.flat")]
+    KeyShape,
+
+    #[error("key: unknown field '{field}'")]
+    KeyUnknownField { field: String },
+
+    #[error("call it on a key with a colon: d:degree(3)")]
+    KeyWithDot,
+
+    #[error("transpose takes a whole number of tones: d:transpose(2)")]
+    TransposeNotWhole,
+
+    #[error("degree takes a whole number from 1: d:degree(3)")]
+    DegreeOutOfRange,
+
+    #[error("spell and name take a note number: d:name(66)")]
+    NotANote,
+
+    #[error(
+        "spelling '{spelling}' starts with a mark that is not one of the system's accidentals"
+    )]
+    SpellingMark { spelling: String },
+
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
 
