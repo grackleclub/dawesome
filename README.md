@@ -1,6 +1,6 @@
 # synth
-![GitHub Release](https://img.shields.io/github/v/release/turkosaurus/synth)
-[![ci](https://github.com/turkosaurus/synth/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/turkosaurus/synth/actions/workflows/release.yml)
+![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
+[![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
 _Lua-defined, Rust-driven synthesizer and sequencer_
 
@@ -15,11 +15,11 @@ A real-time Rust digital instrument and audio workstation configured and compose
 
 Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
 ```sh
-curl -fsSL https://raw.githubusercontent.com/turkosaurus/synth/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/grackleclub/dawesome/main/install.sh | bash
 ```
 Windows auto-install: [`install.ps1`](./install.ps1)
 ```powershell
-irm https://raw.githubusercontent.com/turkosaurus/synth/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | iex
 ```
 
 [^requires]: requires `GLIBC_2.34+`
