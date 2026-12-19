@@ -125,11 +125,7 @@ pub(super) fn edit(
                 problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
             }
             Synced::Refused { reason } => {
-                let help = match reason {
-                    script::sync::Refusal::Unwritable => "make it writable, then synth edit --sync",
-                    _ => "synth edit settings (add the newer options by hand)",
-                };
-                problems.push(not_rewritten(&reason, help));
+                problems.push(not_rewritten(&reason, Fix::of(&reason).help()));
             }
             Synced::Current => {}
         }
@@ -388,3 +384,36 @@ fn refusal_shown(refusal: &script::sync::Refusal) -> String {
     };
     format!("{refusal}: {shown}")
 }
+
+/// What a person does about a settings.lua sync would not rewrite.
+#[derive(Debug, PartialEq, Eq)]
+enum Fix {
+    /// it does not load: mend it, then sync again
+    Repair,
+    /// it loads, but cannot be written again: add the options by hand
+    ByHand,
+    /// it cannot be written
+    Writable,
+}
+
+impl Fix {
+    fn of(refusal: &script::sync::Refusal) -> Self {
+        use script::sync::Refusal;
+        match refusal {
+            Refusal::Invalid(_) => Self::Repair,
+            Refusal::Unwritable => Self::Writable,
+            _ => Self::ByHand,
+        }
+    }
+
+    fn help(&self) -> &'static str {
+        match self {
+            Self::Repair => "synth edit settings (fix it, then synth edit --sync)",
+            Self::ByHand => "synth edit settings (add the newer options by hand)",
+            Self::Writable => "make it writable, then synth edit --sync",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
