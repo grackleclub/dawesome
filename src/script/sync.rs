@@ -6,12 +6,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use super::{config, home, Error, SETTINGS};
+pub use config::Refusal;
 
 /// Where the settings.lua a rewrite replaced is kept, beside it.
 pub const BACKUP: &str = "settings.lua.bak";
 
 /// What [`sync`] did, or would do.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub struct Synced {
     /// stock files written, by path in the home folder
     pub added: Vec<String>,
@@ -19,7 +20,7 @@ pub struct Synced {
 }
 
 /// What became of settings.lua.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 pub enum Settings {
     Current,
     /// there was none, so the template was written
@@ -34,10 +35,8 @@ pub enum Settings {
     },
     /// left as it is: it cannot be written again safely, for `reason`
     Refused {
-        reason: String,
+        reason: Refusal,
     },
-    /// left as it is: it is read-only
-    ReadOnly,
 }
 
 /// A key in settings.lua this version has no option for.
@@ -86,7 +85,9 @@ pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
                     .map_err(|error| Error::io("reading", &target, error))?
                     .permissions();
                 if perms.readonly() || !writable(&target) {
-                    Settings::ReadOnly
+                    Settings::Refused {
+                        reason: Refusal::Unwritable,
+                    }
                 } else {
                     if !dry {
                         put(&dir.join(BACKUP), source.as_bytes(), &perms)?;

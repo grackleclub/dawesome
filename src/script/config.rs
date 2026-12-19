@@ -750,4 +750,5 @@ pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]
 use rewrite::verified;
+pub use rewrite::Refusal;
 pub(super) use rewrite::{assigned, rewrite, Rewritten};

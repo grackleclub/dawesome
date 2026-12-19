@@ -27,7 +27,7 @@ fn a_missing_home_is_made_with_every_stock_file_and_settings() {
     let home = dir.join("home");
     let synced = sync(&home, false).unwrap();
     assert!(synced.added.contains(&"wave/sine.lua".to_string()));
-    assert_eq!(synced.settings, Settings::Added);
+    assert!(matches!(synced.settings, Settings::Added));
     assert!(home.join(SETTINGS).is_file());
 }
 
@@ -53,7 +53,7 @@ fn a_current_settings_is_untouched() {
     let before = std::fs::metadata(&file).unwrap().modified().unwrap();
     let again = sync(&dir, false).unwrap();
     assert_eq!(again.added, Vec::<String>::new());
-    assert_eq!(again.settings, Settings::Current);
+    assert!(matches!(again.settings, Settings::Current));
     assert_eq!(
         std::fs::metadata(&file).unwrap().modified().unwrap(),
         before
@@ -91,14 +91,14 @@ fn a_key_with_no_option_keeps_settings_as_written() {
     let source = "return {\n\tversion = '0.0.1',\n\tqueue = 512,\n}\n";
     std::fs::write(&file, source).unwrap();
     let synced = sync(&dir, false).unwrap();
-    assert_eq!(
-        synced.settings,
-        Settings::Kept {
-            dropped: vec![Dropped {
-                key: "queue".to_string(),
-                line: Some(3),
-            }]
-        }
+    let want = [Dropped {
+        key: "queue".to_string(),
+        line: Some(3),
+    }];
+    assert!(
+        matches!(&synced.settings, Settings::Kept { dropped } if dropped == &want),
+        "{:?}",
+        synced.settings
     );
     assert_eq!(std::fs::read_to_string(&file).unwrap(), source);
 }
@@ -119,7 +119,12 @@ fn settings_that_cannot_be_rewritten_are_kept_and_stock_files_still_added() {
     std::fs::write(&file, source).unwrap();
     let synced = sync(&dir, false).unwrap();
     assert!(
-        matches!(synced.settings, Settings::Refused { .. }),
+        matches!(
+            synced.settings,
+            Settings::Refused {
+                reason: Refusal::Broken(_)
+            }
+        ),
         "{:?}",
         synced.settings
     );
@@ -146,7 +151,7 @@ fn a_dry_run_makes_no_home() {
     let home = dir.join("home");
     let synced = sync(&home, true).unwrap();
     assert!(synced.added.contains(&"wave/sine.lua".to_string()));
-    assert_eq!(synced.settings, Settings::Added);
+    assert!(matches!(synced.settings, Settings::Added));
     assert!(!home.exists());
 }
 
@@ -183,7 +188,12 @@ fn a_read_only_settings_is_refused() {
     let mut perms = std::fs::metadata(&file).unwrap().permissions();
     perms.set_readonly(true);
     std::fs::set_permissions(&file, perms).unwrap();
-    assert_eq!(sync(&dir, false).unwrap().settings, Settings::ReadOnly);
+    assert!(matches!(
+        sync(&dir, false).unwrap().settings,
+        Settings::Refused {
+            reason: Refusal::Unwritable
+        }
+    ));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), OLD);
     assert!(!bak(&dir).exists());
 }

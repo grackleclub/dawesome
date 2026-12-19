@@ -15,8 +15,33 @@ pub(crate) enum Rewritten {
     Updated { text: String, added: Vec<String> },
     /// it sets these keys this version has no option for, by path
     Dropped(Vec<String>),
-    /// it cannot be written again safely, for this reason
-    Refused(String),
+    /// it cannot be written again safely
+    Refused(Refusal),
+}
+
+/// Why settings.lua cannot be written again safely.
+#[derive(Debug, Clone, thiserror::Error)]
+#[non_exhaustive]
+pub enum Refusal {
+    /// it does not load, as it is
+    #[error("it does not load")]
+    Invalid(#[source] Error),
+    /// this user cannot write it
+    #[error("it is not writable")]
+    Unwritable,
+    /// a function it sets, by path, whose source cannot be found
+    #[error("the function {path} is set to cannot be copied")]
+    Function { path: String },
+    /// a value it sets, by path, has no Lua literal
+    #[error("{path} is set to a value that cannot be written")]
+    Value { path: String },
+    /// written again, it would not load, as when a function it sets
+    /// reads its file's locals
+    #[error("written again, it would not load")]
+    Broken(#[source] Error),
+    /// written again, it would load other values
+    #[error("written again, it would not load the same")]
+    Mismatch,
 }
 
 /// `source`, named `name`, written again when it lacks an option.
@@ -28,7 +53,7 @@ pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
     });
     let user = match loaded {
         Ok(user) => user,
-        Err(error) => return Ok(refused("it does not load", &error)),
+        Err(error) => return Ok(Rewritten::Refused(invalid(error))),
     };
     let mut dropped = Vec::new();
     write::prune(&write::options(&lua)?, &user, "", &mut dropped)?;
@@ -40,41 +65,31 @@ pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
         return Ok(Rewritten::Current);
     };
     if let Err(error) = resolve(Some((source, name))) {
-        return Ok(refused("it does not load", &error));
+        return Ok(Rewritten::Refused(invalid(error)));
     }
     let literal = write::literal(&lua)?;
     let mut set = BTreeMap::new();
-    if let Err(reason) = values(
-        &literal,
-        &write::options(&lua)?,
-        &user,
-        source,
-        "",
-        &mut set,
-    ) {
-        return Ok(Rewritten::Refused(reason));
+    let options = write::options(&lua)?;
+    if let Err(refusal) = values(&literal, &options, &user, source, "", &mut set)? {
+        return Ok(Rewritten::Refused(refusal));
     }
     let text = write::write(&lua, &set)?;
-    Ok(match verified(source, &text, name) {
+    Ok(match verified(source, &text, name)? {
         Ok(()) => Rewritten::Updated {
             text,
             added: lacking.options,
         },
-        Err(reason) => Rewritten::Refused(reason),
+        Err(refusal) => Rewritten::Refused(refusal),
     })
 }
 
-fn refused(what: &str, error: &Error) -> Rewritten {
-    Rewritten::Refused(format!("{what}: {}", cause(error)))
-}
-
-/// `error` with its causes; for an outdated file, its own fault, not the
-/// advice to sync that this refusal would contradict.
-fn cause(error: &Error) -> String {
-    match error.kind() {
-        ErrorKind::ConfigOutdated { source, .. } => crate::install::chain(source.as_ref()),
-        _ => crate::install::chain(error),
-    }
+/// [`Refusal::Invalid`], for `error`: for an outdated file, its own
+/// fault, not the advice to sync that this refusal would contradict.
+fn invalid(error: Error) -> Refusal {
+    Refusal::Invalid(match error.kind() {
+        ErrorKind::ConfigOutdated { source, .. } => (**source).clone(),
+        _ => error,
+    })
 }
 
 /// Adds to `set`, by path, each option `user` sets, as Lua source: a
@@ -86,33 +101,39 @@ fn values(
     source: &str,
     prefix: &str,
     set: &mut BTreeMap<String, String>,
-) -> Result<(), String> {
-    let lua_error = |error: mlua::Error| error.to_string();
+) -> Result<Result<(), Refusal>, Error> {
     for option in options.sequence_values::<mlua::Table>() {
-        let option = option.map_err(lua_error)?;
-        let key: String = option.get(1).map_err(lua_error)?;
+        let option = option?;
+        let key: String = option.get(1)?;
         let path = format!("{prefix}{key}");
         if prefix.is_empty() && key == super::field::VERSION {
             continue;
         }
-        let value: mlua::Value = user.get(key.as_str()).map_err(lua_error)?;
-        let inner = write::inner(&option).map_err(lua_error)?;
+        let value: mlua::Value = user.get(key.as_str())?;
+        let inner = write::inner(&option)?;
         let text = match (inner, value) {
             (_, mlua::Value::Nil) => continue,
             (Some(inner), mlua::Value::Table(value)) if write::nested(&value) => {
-                values(literal, &inner, &value, source, &format!("{path}."), set)?;
+                let inner = values(literal, &inner, &value, source, &format!("{path}."), set)?;
+                if inner.is_err() {
+                    return Ok(inner);
+                }
                 continue;
             }
-            (_, mlua::Value::Function(function)) => function_source(source, &function, &key)
-                .ok_or_else(|| format!("the function {path} is set to cannot be copied"))?,
-            (_, value) => literal
-                .call::<Option<String>>(value)
-                .map_err(lua_error)?
-                .ok_or_else(|| format!("{path} is set to a value that cannot be written"))?,
+            (_, mlua::Value::Function(function)) => {
+                match function_source(source, &function, &key) {
+                    Some(text) => text,
+                    None => return Ok(Err(Refusal::Function { path })),
+                }
+            }
+            (_, value) => match literal.call::<Option<String>>(value)? {
+                Some(text) => text,
+                None => return Ok(Err(Refusal::Value { path })),
+            },
         };
         set.insert(path, text);
     }
-    Ok(())
+    Ok(Ok(()))
 }
 
 /// The source of `function`, set to `key`: a function expression cut from
@@ -172,26 +193,36 @@ fn words<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
 
 /// Whether `text`, written from `source`, loads as `source` does and is
 /// current, or why not.
-pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<(), String> {
-    let lua = lua().map_err(|error| cause(&error))?;
-    let old = run(&lua, source, name).map_err(|error| cause(&error))?;
-    let new = run(&lua, text, name)
-        .map_err(|error| format!("written again, it would not load: {}", cause(&error)))?;
-    let literal = write::literal(&lua).map_err(|error| error.to_string())?;
-    let differs = || "written again, it would not load the same".to_string();
+pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<(), Refusal>, Error> {
+    let lua = lua()?;
+    let old = match run(&lua, source, name) {
+        Ok(old) => old,
+        Err(error) => return Ok(Err(invalid(error))),
+    };
+    let new = match run(&lua, text, name) {
+        Ok(new) => new,
+        Err(error) => return Ok(Err(Refusal::Broken(error))),
+    };
+    let literal = write::literal(&lua)?;
     if !same(&literal, &old, &new, source, text) {
-        return Err(differs());
+        return Ok(Err(Refusal::Mismatch));
     }
-    let before = resolve(Some((source, name))).map_err(|error| cause(&error))?;
-    let after = resolve(Some((text, name)))
-        .map_err(|error| format!("written again, it would not load: {}", cause(&error)))?;
-    let since = since(&new, name).map_err(|error| cause(&error))?;
+    let before = match resolve(Some((source, name))) {
+        Ok(before) => before,
+        Err(error) => return Ok(Err(invalid(error))),
+    };
+    let after = match resolve(Some((text, name))).and_then(|after| Ok((after, since(&new, name)?)))
+    {
+        Ok(after) => after,
+        Err(error) => return Ok(Err(Refusal::Broken(error))),
+    };
+    let (after, since) = after;
     let current = lacking(text, name).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
-    match after == before && current {
+    Ok(match after == before && current {
         true => Ok(()),
-        false => Err(differs()),
-    }
+        false => Err(Refusal::Mismatch),
+    })
 }
 
 /// Whether `old`, from `source`, and `new`, from `text`, set the same

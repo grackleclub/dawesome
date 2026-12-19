@@ -69,10 +69,11 @@ fn a_function_set_from_a_local_is_copied() {
 #[test]
 fn a_function_that_reads_its_files_locals_is_refused() {
     let source = "local k = 3\nreturn { version = '0.0.1', buffer = { fallback = function(n) return k * n end } }\n";
-    assert!(matches!(
-        rewrite(source, "test").unwrap(),
-        Rewritten::Refused(_)
-    ));
+    let got = rewrite(source, "test").unwrap();
+    assert!(
+        matches!(got, Rewritten::Refused(Refusal::Broken(_))),
+        "{got:?}"
+    );
 }
 
 #[test]
@@ -80,8 +81,11 @@ fn a_rewrite_that_loads_differently_is_refused() {
     let source = "return { version = '0.0.1', buffer = { size = 128 } }";
     let (text, _) = updated(source);
     let changed = text.replace("size = 128", "size = 256");
-    assert!(verified(source, &changed, "test").is_err());
-    assert!(verified(source, &text, "test").is_ok());
+    assert!(matches!(
+        verified(source, &changed, "test").unwrap(),
+        Err(Refusal::Mismatch)
+    ));
+    assert!(matches!(verified(source, &text, "test").unwrap(), Ok(())));
 }
 
 #[test]
@@ -134,7 +138,10 @@ fn a_file_that_does_not_load_is_refused() {
         "return { version = '0.0.1', buffer = { size = 'big' } }",
     ] {
         assert!(
-            matches!(rewrite(source, "test").unwrap(), Rewritten::Refused(_)),
+            matches!(
+                rewrite(source, "test").unwrap(),
+                Rewritten::Refused(Refusal::Invalid(_))
+            ),
             "{source}"
         );
     }
@@ -162,22 +169,29 @@ fn a_function_beside_another_on_its_line_is_copied() {
 #[test]
 fn an_outdated_file_that_does_not_load_gives_its_own_fault() {
     let source = "return { version = '0.0.1', buffer = { size = 'big' } }";
-    let Rewritten::Refused(reason) = rewrite(source, "test").unwrap() else {
-        panic!("not refused");
+    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test").unwrap() else {
+        panic!("not refused as invalid");
     };
-    let advice = ErrorKind::ConfigOutdated {
-        name: "test".to_string(),
-        source: Box::new(ErrorKind::MissingField.into()),
-    }
-    .to_string();
-    assert!(!reason.contains(&advice), "{reason}");
+    assert!(
+        !matches!(cause.kind(), ErrorKind::ConfigOutdated { .. }),
+        "{cause:?}"
+    );
 }
 
 #[test]
 fn a_lua_error_is_carried_as_the_cause() {
-    let source = "error('boom-7') return { version = '0.0.1' }";
-    let Rewritten::Refused(reason) = rewrite(source, "test").unwrap() else {
-        panic!("not refused");
+    let source = "error('boom') return { version = '0.0.1' }";
+    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test").unwrap() else {
+        panic!("not refused as invalid");
     };
-    assert!(reason.contains("boom-7"), "{reason}");
+    assert!(
+        matches!(
+            cause.kind(),
+            ErrorKind::Run {
+                source: mlua::Error::RuntimeError(_),
+                ..
+            }
+        ),
+        "{cause:?}"
+    );
 }

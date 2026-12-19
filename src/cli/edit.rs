@@ -103,9 +103,9 @@ pub(super) fn edit(
             .map(report::FileChange::added)
             .collect();
         let mut options = Vec::new();
-        let not_rewritten = |reason: &str, help: &str| {
+        let not_rewritten = |reason: &script::sync::Refusal, help: &str| {
             Diagnostic::from(Cli::SettingsNotRewritten {
-                reason: reason.to_string(),
+                reason: install::chain(reason),
             })
             .with_help(help)
         };
@@ -123,14 +123,13 @@ pub(super) fn edit(
             Synced::Kept { dropped } => {
                 problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
             }
-            Synced::Refused { reason } => problems.push(not_rewritten(
-                &reason,
-                "synth edit settings (add the newer options by hand)",
-            )),
-            Synced::ReadOnly => problems.push(not_rewritten(
-                "it is read-only",
-                "make it writable, then synth edit --sync",
-            )),
+            Synced::Refused { reason } => {
+                let help = match reason {
+                    script::sync::Refusal::Unwritable => "make it writable, then synth edit --sync",
+                    _ => "synth edit settings (add the newer options by hand)",
+                };
+                problems.push(not_rewritten(&reason, help));
+            }
             Synced::Current => {}
         }
         if dry_run {
