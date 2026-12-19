@@ -11,6 +11,12 @@ on:
         description: runner image, such as macos-latest or windows-latest
         required: true
         type: string
+  workflow_dispatch:
+    inputs:
+      os:
+        description: runner image, such as macos-latest or windows-latest
+        required: true
+        type: string
 
 permissions:
   contents: read
