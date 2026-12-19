@@ -9,6 +9,7 @@ _Lua-defined, Rust-driven synthesizer and sequencer_
 A real-time Rust digital instrument and audio workstation configured and composed with Lua.
 - Design principles: [`RULES.md`](RULES.md)
 - Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- Dictionary: [`TERMS.md`](TERMS.md)
 - Roadmap: [project](https://github.com/orgs/grackleclub/projects/5/views/1)
 
 ## installation
