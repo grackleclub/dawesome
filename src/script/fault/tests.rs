@@ -24,68 +24,68 @@ type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
 const KINDS: [Kind; 18] = [
-    ("connect_with_dot", "synth.input.keyboard().connect(synth.instrument())", |f| {
+    ("connect_with_dot", "daw.input.keyboard().connect(daw.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
-    ("connect_not_an_instrument", "synth.input.keyboard():connect({})", |f| {
+    ("connect_not_an_instrument", "daw.input.keyboard():connect({})", |f| {
         *f == LuaFault::ConnectNotAnInstrument
     }),
-    ("note_with_dot", "synth.instrument().note(60)", |f| {
+    ("note_with_dot", "daw.instrument().note(60)", |f| {
         *f == LuaFault::NoteWithDot
     }),
-    ("note_options_not_a_table", "synth.instrument():note(60, 1)", |f| {
+    ("note_options_not_a_table", "daw.instrument():note(60, 1)", |f| {
         *f == LuaFault::NoteOptionsNotATable
     }),
-    ("note_option_field", "synth.instrument():note(60, { note = 1 })", |f| {
+    ("note_option_field", "daw.instrument():note(60, { note = 1 })", |f| {
         *f == LuaFault::NoteOptionField
     }),
-    ("notes_not_a_list", "synth.instrument():notes(60)", |f| {
+    ("notes_not_a_list", "daw.instrument():notes(60)", |f| {
         *f == LuaFault::NotesNotAList
     }),
-    ("tuning_unknown_field", "synth.tuning.equal({ hz = 1 })", |f| {
+    ("tuning_unknown_field", "daw.tuning.equal({ hz = 1 })", |f| {
         matches!(f, LuaFault::TuningUnknownField { field } if field == "hz")
     }),
-    ("grid_unknown_field", "synth.input.keyboard.grid({ achor = 1 })", |f| {
+    ("grid_unknown_field", "daw.input.keyboard.grid({ achor = 1 })", |f| {
         matches!(f, LuaFault::GridUnknownField { field } if field == "achor")
     }),
-    ("grid_no_template", "synth.input.keyboard.grid({})", |f| {
+    ("grid_no_template", "daw.input.keyboard.grid({})", |f| {
         *f == LuaFault::GridNoTemplate
     }),
     (
         "grid_row_count",
-        "synth.input.keyboard.grid({ template = { rows = { 'a' }, shifted = {} } })",
+        "daw.input.keyboard.grid({ template = { rows = { 'a' }, shifted = {} } })",
         |f| *f == LuaFault::GridRowCount,
     ),
     (
         "grid_row_length",
-        "synth.input.keyboard.grid({ template = { rows = { 'ab' }, shifted = { 'A' } } })",
+        "daw.input.keyboard.grid({ template = { rows = { 'ab' }, shifted = { 'A' } } })",
         |f| *f == LuaFault::GridRowLength { row: 1 },
     ),
     (
         "grid_anchor",
-        "synth.input.keyboard.grid({ template = { rows = { 'a' }, shifted = { 'A' }, anchor = 'z' } })",
+        "daw.input.keyboard.grid({ template = { rows = { 'a' }, shifted = { 'A' }, anchor = 'z' } })",
         |f| matches!(f, LuaFault::GridAnchor { anchor } if anchor == "z"),
     ),
-    ("sequence_unknown_field", "synth.sequence({ stesp = {} })", |f| {
+    ("sequence_unknown_field", "daw.sequence({ stesp = {} })", |f| {
         matches!(f, LuaFault::SequenceUnknownField { field } if field == "stesp")
     }),
     (
         "sequence_steps_and_chain",
-        "synth.sequence({ steps = {}, chain = {} })",
+        "daw.sequence({ steps = {}, chain = {} })",
         |f| *f == LuaFault::SequenceStepsAndChain,
     ),
-    ("chain_not_a_list", "synth.sequence({ chain = 1 })", |f| {
+    ("chain_not_a_list", "daw.sequence({ chain = 1 })", |f| {
         matches!(f, LuaFault::ChainNotAList { got, .. } if got == "number")
     }),
-    ("pattern_not_a_list", "synth.sequence({ chain = { {}, true } })", |f| {
+    ("pattern_not_a_list", "daw.sequence({ chain = { {}, true } })", |f| {
         matches!(f, LuaFault::PatternNotAList { chain: Some(2), got, .. } if got == "boolean")
     }),
-    ("step_key", "synth.sequence({ steps = { { x = 1 } } })", |f| {
+    ("step_key", "daw.sequence({ steps = { { x = 1 } } })", |f| {
         matches!(f, LuaFault::StepKey { chain: None, step: 1, key, .. } if key == "x")
     }),
     (
         "step_not_a_step",
-        "synth.sequence({ chain = { { synth.rest, 3 } } })",
+        "daw.sequence({ chain = { { daw.rest, 3 } } })",
         |f| {
             matches!(f, LuaFault::StepNotAStep { chain: Some(1), step: 2, got, .. } if got == "number")
         },
@@ -128,14 +128,14 @@ fn an_unknown_kind_fails_loudly() {
 
 #[test]
 fn a_fault_is_placed_at_the_scene_line_that_called_stock_lua() {
-    let error = failed("local a = 1\nsynth.input.keyboard.grid({ achor = 1 })");
+    let error = failed("local a = 1\ndaw.input.keyboard.grid({ achor = 1 })");
     assert_eq!(line(&error), Some(("f.lua", Some(2))));
 }
 
 #[test]
 fn a_fault_through_a_stock_helper_is_placed_at_the_scene_line() {
     // `note` reaches the check through `play`, a frame deeper
-    let error = failed("local lead = synth.instrument()\nlead.note(60)");
+    let error = failed("local lead = daw.instrument()\nlead.note(60)");
     assert_eq!(*fault(&error), LuaFault::NoteWithDot);
     assert_eq!(line(&error), Some(("f.lua", Some(2))));
 }
@@ -143,7 +143,7 @@ fn a_fault_through_a_stock_helper_is_placed_at_the_scene_line() {
 #[test]
 fn a_fault_in_a_sequence_constructor_is_placed_at_the_scene_line() {
     // `new` is called by the constructor's `__call`, itself stock Lua
-    let error = failed("local a = 1\nsynth.sequence({ stesp = {} })");
+    let error = failed("local a = 1\ndaw.sequence({ stesp = {} })");
     assert_eq!(line(&error), Some(("f.lua", Some(2))));
 }
 
@@ -160,7 +160,7 @@ fn a_fault_in_a_scene_helper_keeps_the_calling_frame() {
 
 #[test]
 fn a_step_fault_names_its_sequence_not_a_line() {
-    let error = failed("local a = 1\nsynth.sequence({ steps = { 1 } })");
+    let error = failed("local a = 1\ndaw.sequence({ steps = { 1 } })");
     assert_eq!(line(&error), None);
     assert!(
         matches!(fault(&error), LuaFault::StepNotAStep { at, .. } if at == "f.lua:2"),

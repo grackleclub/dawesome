@@ -1,4 +1,4 @@
 -- expect: - ErrorKind::Keyboards { count: 2 }
-return synth.scene({
-	input = { synth.input.keyboard({}), synth.input.keyboard({}) },
+return daw.scene({
+	input = { daw.input.keyboard({}), daw.input.keyboard({}) },
 })

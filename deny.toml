@@ -1,5 +1,5 @@
 # cargo-deny: `mise run lint:licenses`. Every crate in the dependency tree,
-# for every release target, must carry a license synth may ship under
+# for every release target, must carry a license dawesome may ship under
 # GPL-3.0-or-later, and come from crates.io.
 
 [graph]

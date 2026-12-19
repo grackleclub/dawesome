@@ -1,5 +1,5 @@
 [package]
-name = "synth"
+name = "dawesome"
 version = "0.38.0"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
@@ -38,7 +38,7 @@ features = ["luajit", "vendored", "serialize", "error-send"]
 version = "1.0.229"
 features = ["derive"]
 
-# `synth log` prints fields in the order they were logged
+# `dawesome log` prints fields in the order they were logged
 [dependencies.serde_json]
 version = "1.0.154"
 features = ["preserve_order"]

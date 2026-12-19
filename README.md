@@ -1,4 +1,4 @@
-# synth
+# dawesome
 ![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
 [![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
@@ -29,12 +29,12 @@ irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | ie
 
 Open TUI from the terminal:
 ```sh
-synth tui
+dawesome tui
 ```
 
 Edit settings:
 ```sh
-synth edit settings
+dawesome edit settings
 ```
 
 > [!TIP]
@@ -45,27 +45,27 @@ synth edit settings
 
 Edit instruments:
 ```sh
-synth edit instrument/morph
+dawesome edit instrument/morph
 ```
 ```lua
 local function rise_and_fall(phase)
 	return (1 - math.cos(2 * math.pi * phase)) / 2
 end
 
-return synth.instrument({
+return daw.instrument({
 	name = "morph",
-	oscillator = synth.osc({
-		waveforms = { synth.wave.saw, synth.wave.sine },
+	oscillator = daw.osc({
+		waveforms = { daw.wave.saw, daw.wave.sine },
 		position = 0,
-		position_mod = synth.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
+		position_mod = daw.lfo({ wave = rise_and_fall, rate = 0.4, depth = 1 }),
 	}),
-	envelope = synth.envelope({ attack = 10, release = 400 }),
+	envelope = daw.envelope({ attack = 10, release = 400 }),
 })
 ```
 
 Uninstall and purge:
 ```sh
-synth uninstall --purge
+dawesome uninstall --purge
 ```
 
 ### components

@@ -1,9 +1,9 @@
 -- expect: 2 ErrorKind::OutOfRange { value: 2.0, bound: "0 to 1" }
-local swell = synth.envelope({ sustain = 2 })
-local pad = synth.instrument({ name = "pad", envelope = swell })
-return synth.scene({
+local swell = daw.envelope({ sustain = 2 })
+local pad = daw.instrument({ name = "pad", envelope = swell })
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { pad:note(60) },
 		}),
 	},

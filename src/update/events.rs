@@ -1,10 +1,10 @@
-//! `synth update`'s notices to the person running it.
+//! `dawesome update`'s notices to the person running it.
 
 use tracing::debug;
 
 use crate::diagnostic::{report, Cli, Diagnostic};
 
-const SYNC: &str = "synth edit --sync";
+const SYNC: &str = "dawesome edit --sync";
 
 /// None found where `looked` says, so requests go unauthenticated.
 pub(crate) fn no_token(looked: &str) {
@@ -35,5 +35,5 @@ pub fn sync_not_run(error: &str) {
 
 /// What the new binary's `edit --sync` printed.
 pub fn synced(output: &str) {
-    debug!(target: "update", output, "synth edit --sync");
+    debug!(target: "update", output, "dawesome edit --sync");
 }

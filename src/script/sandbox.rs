@@ -35,7 +35,7 @@ const BASE: [&str; 19] = [
 const LIBRARIES: [&str; 5] = ["string", "table", "math", "bit", "coroutine"];
 
 /// Where the environment is kept, so every chunk in a state shares one.
-const REGISTRY: &str = "synth.sandbox";
+const REGISTRY: &str = "daw.sandbox";
 
 /// The sandbox environment for `lua`, made on first use.
 pub(super) fn environment(lua: &Lua) -> mlua::Result<Table> {
@@ -57,15 +57,15 @@ pub(super) fn environment(lua: &Lua) -> mlua::Result<Table> {
     env.set("loadstring", text)?;
     env.set("print", lua.create_function(super::log::print)?)?;
     env.set("_G", &env)?;
-    // stored before `synth` loads to facilitate reuse
+    // stored before `daw` loads to facilitate reuse
     lua.set_named_registry_value(REGISTRY, &env)?;
     let require: mlua::Function = globals.get(super::field::REQUIRE)?;
-    let synth: Table = require.call(super::module::ROOT)?;
+    let daw: Table = require.call(super::module::ROOT)?;
     let home = lua
         .app_data_ref::<super::chunks::Chunks>()
         .and_then(|chunks| chunks.home().map(std::path::Path::to_path_buf));
-    super::folders::shadowed(&synth, home.as_deref())?;
-    env.set(GLOBAL, synth)?;
+    super::folders::shadowed(&daw, home.as_deref())?;
+    env.set(GLOBAL, daw)?;
     let strict = lua.create_table()?;
     strict.set("__index", lua.create_function(undefined)?)?;
     strict.set("__newindex", lua.create_function(assigned)?)?;
@@ -74,7 +74,7 @@ pub(super) fn environment(lua: &Lua) -> mlua::Result<Table> {
 }
 
 /// The one name the environment adds to Lua's own, as `vim` in Neovim.
-const GLOBAL: &str = "synth";
+const GLOBAL: &str = "daw";
 
 /// `__index`: reading a name nothing defined. Lua's own answer is `nil`,
 /// which hides a typo until the value is used far from it.

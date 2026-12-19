@@ -1,11 +1,11 @@
 use clap::{CommandFactory, Parser, Subcommand};
 use std::path::PathBuf;
 
-use synth::spec::Severity;
-use synth::view::format::Format;
-use synth::{release, update};
+use dawesome::spec::Severity;
+use dawesome::view::format::Format;
+use dawesome::{release, update};
 
-/// synth | rust+luaJIT audio workstation
+/// dawesome | rust+luaJIT audio workstation
 #[derive(Parser)]
 #[command(
     version = release::VERSION,
@@ -79,24 +79,24 @@ impl FormatArgs {
 pub(super) enum Commands {
     /// Run and live play a scene in Terminal User Interface
     Tui {
-        /// a scene, or a path in $SYNTH_HOME like scene/lick (default:
+        /// a scene, or a path in $DAWESOME_HOME like scene/lick (default:
         /// scene/default)
         path: Option<PathBuf>,
     },
     /// Play a scene sequence, then exit
     Play {
-        /// a scene, or a path in $SYNTH_HOME like scene/lick
+        /// a scene, or a path in $DAWESOME_HOME like scene/lick
         path: PathBuf,
     },
     /// Open and edit files to customize anything
     Edit {
-        /// settings, a scene, or a path in $SYNTH_HOME like instrument/morph
+        /// settings, a scene, or a path in $DAWESOME_HOME like instrument/morph
         /// (default: the folder)
         name: Option<PathBuf>,
         /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// bring $SYNTH_HOME up to date: add missing stock files, and
+        /// bring $DAWESOME_HOME up to date: add missing stock files, and
         /// rewrite an outdated settings.lua with your values (the old one
         /// kept as settings.lua.bak); opens nothing
         #[arg(long, conflicts_with = "name")]
@@ -129,7 +129,7 @@ pub(super) enum Commands {
     Doctor,
     /// Lint scenes and presets (scripts and CI)
     Check {
-        /// a scene, a folder, or a path in $SYNTH_HOME like scene/lick (default: all of $SYNTH_HOME)
+        /// a scene, a folder, or a path in $DAWESOME_HOME like scene/lick (default: all of $DAWESOME_HOME)
         path: Option<PathBuf>,
         /// bake sample rate, sets envelope lengths
         #[arg(long, default_value_t = 48000)]
@@ -151,7 +151,7 @@ pub(super) enum Commands {
     },
     /// Remove this binary and its PATH line
     Uninstall {
-        /// also remove config, data, state, $SYNTH_HOME, and the log
+        /// also remove config, data, state, $DAWESOME_HOME, and the log
         /// (asks first; on no, offers the binary alone)
         #[arg(long)]
         purge: bool,
@@ -172,7 +172,7 @@ pub(super) enum Commands {
     Version,
 }
 
-/// What `synth log` reads, and where it writes.
+/// What `dawesome log` reads, and where it writes.
 #[derive(clap::Args)]
 pub(super) struct LogArgs {
     /// stream new events (with --since: history first)
@@ -205,7 +205,7 @@ pub(super) struct LogArgs {
 
 fn time(text: &str) -> Result<i64, String> {
     let now = jiff::Timestamp::now().as_microsecond();
-    synth::log::read::bound(text, now).ok_or_else(|| {
+    dawesome::log::read::bound(text, now).ok_or_else(|| {
         "expected a duration ago, as 3h, or RFC 3339, as 2026-12-15T10:00:00Z".into()
     })
 }

@@ -26,21 +26,21 @@ AR_x86_64_pc_windows_gnu = "zig ar"
 
 [tasks.doctor]
 description = "report terminal capabilities and gating mode"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- doctor"
 
 [tasks.edit]
-description = "open SYNTH_HOME, settings.lua, or a scene in your editor; arguments pass through"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+description = "open DAWESOME_HOME, settings.lua, or a scene in your editor; arguments pass through"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run -- edit"
 
 [tasks.log]
-description = "synth's log interleaved with the OS audio log"
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+description = "dawesome's log interleaved with the OS audio log"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run --quiet -- log"
 
 # doctor, edit, log, play, and tui use target/home, written by the build that first
-# runs there, unless SYNTH_HOME is set.
+# runs there, unless DAWESOME_HOME is set.
 #
 # play and tui run the audio callback in real time. Debug by default: the
 # slowest render loop, a worst case to compare against. --release builds
@@ -49,8 +49,8 @@ run = "cargo run --quiet -- log"
 [tasks.play]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/synth" -v play lick'
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/dawesome" -v play lick'
 
 [tasks.tui]
 description = "play live from the keyboard, a scene or the default one; --release builds optimized"
@@ -58,7 +58,7 @@ usage = '''
 flag "--release" help="build optimized, as releases are"
 arg "[scene]" help="the scene to play; the default scene without one"
 '''
-env = { SYNTH_HOME = "{{ get_env(name='SYNTH_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
 
 
@@ -86,15 +86,15 @@ run = "cargo test --verbose -- --show-output || { echo '::error title=test:rust:
 # update test runs them
 [tasks."test:update"]
 description = "update against GitHub releases"
-# they run target/debug/synth, which the other cargo tasks may be relinking
+# they run target/debug/dawesome, which the other cargo tasks may be relinking
 wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
 [tasks."test:example"]
-description = "synth check the stock lick scene in a fresh scratch SYNTH_HOME; nonzero exit on warnings"
+description = "dawesome check the stock lick scene in a fresh scratch DAWESOME_HOME; nonzero exit on warnings"
 # the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
 # recorded in the user's log, would also move mise's own state
-run = "cargo build && rm -rf \"$PWD/target/scene/home\" && SYNTH_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/synth check --strict lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::synth check found warnings'; exit 1; }"
+run = "cargo build && rm -rf \"$PWD/target/scene/home\" && DAWESOME_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/dawesome check --strict lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::dawesome check found warnings'; exit 1; }"
 
 
 ### LINT ###

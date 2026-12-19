@@ -1,4 +1,4 @@
-//! One value for everything synth tells a person went wrong or looks
+//! One value for everything dawesome tells a person went wrong or looks
 //! wrong: scene errors and warnings, command errors, and CLI notices.
 
 use crate::script;
@@ -66,8 +66,8 @@ pub struct Place {
     pub line: Option<u32>,
     pub field: Option<String>,
     /// the constructor that made the value, to point at when no field is
-    /// on the line, as `synth.input.keyboard`; ending in `.` for a family,
-    /// as `synth.filter.`
+    /// on the line, as `daw.input.keyboard`; ending in `.` for a family,
+    /// as `daw.filter.`
     pub call: Option<&'static str>,
 }
 
@@ -88,7 +88,7 @@ pub enum Role {
     Failed,
     /// a frame of a runtime error's traceback
     Called,
-    /// a `synth.log` call
+    /// a `daw.log` call
     Logged,
 }
 
@@ -237,15 +237,15 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
                 count: late,
                 buffer: snap.buffer_frames,
             })
-            .with_help("synth edit settings (raise buffer.size)"),
+            .with_help("dawesome edit settings (raise buffer.size)"),
         );
     }
     if snap.stalls > 0 {
-        found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("synth log"));
+        found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("dawesome log"));
     }
     if snap.errors > 0 {
         found.push(
-            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("synth log"),
+            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("dawesome log"),
         );
     }
     found

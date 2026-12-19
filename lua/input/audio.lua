@@ -1,5 +1,5 @@
 -- `input.audio`: hardware device input.
----@class synth.input.audio
-local audio = setmetatable({}, { constant = "synth.input.audio" })
+---@class daw.input.audio
+local audio = setmetatable({}, { constant = "daw.input.audio" })
 
 return audio

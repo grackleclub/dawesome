@@ -144,8 +144,8 @@ fn a_bare_file_that_is_no_lua_is_in_the_home_root() {
     let dir = home("root-files");
     // names the working folder, the repo, has no file for
     std::fs::write(dir.join("GUIDE.md"), "#").unwrap();
-    std::fs::write(dir.join(".synthrc.json"), "{}").unwrap();
-    for name in ["GUIDE.md", ".synthrc.json"] {
+    std::fs::write(dir.join(".dawesomerc.json"), "{}").unwrap();
+    for name in ["GUIDE.md", ".dawesomerc.json"] {
         assert_eq!(
             resolve(Path::new(name), Some(&dir)).unwrap(),
             dir.join(name)

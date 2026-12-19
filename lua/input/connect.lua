@@ -1,14 +1,14 @@
--- `:connect`, shared by every input. Not part of `synth`; the input
+-- `:connect`, shared by every input. Not part of `daw`; the input
 -- constructors use it.
 
 local fail = ...
 
 -- An input: plays nothing until connected to an instrument.
----@class synth.Input
+---@class daw.Input
 local Input = {}
 
 -- Routes this input's notes to `target`. Connecting twice layers both.
----@param target synth.Instrument
+---@param target daw.Instrument
 function Input:connect(target)
 	local meta = getmetatable(self)
 	if type(meta) ~= "table" or type(meta.connected) ~= "table" then

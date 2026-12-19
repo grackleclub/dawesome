@@ -33,7 +33,7 @@ fn a_span_covers_one_line_without_its_ending() {
 fn without_color_there_are_no_escape_codes() {
     let dir = scratch("nocolor");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local pad = synth.instrument({ release = 0 })\n").unwrap();
+    std::fs::write(&file, "local pad = daw.instrument({ release = 0 })\n").unwrap();
     let ds = [
         warning(
             DiagnosticKind::ReleaseZero,
@@ -51,7 +51,7 @@ fn without_color_there_are_no_escape_codes() {
 
 #[test]
 fn an_unreadable_source_still_draws_every_diagnostic() {
-    let d = Diagnostic::from(Cli::TokenRejected).with_help("synth update");
+    let d = Diagnostic::from(Cli::TokenRejected).with_help("dawesome update");
     let d = Diagnostic {
         place: Some(Place {
             file: "/nonexistent/scene.lua".to_string(),
@@ -63,7 +63,7 @@ fn an_unreadable_source_still_draws_every_diagnostic() {
     };
     let drawn = draw(std::slice::from_ref(&d), false);
     assert!(drawn.contains(&d.message), "{drawn}");
-    assert!(drawn.contains("synth update"), "{drawn}");
+    assert!(drawn.contains("dawesome update"), "{drawn}");
 }
 
 #[test]
@@ -82,13 +82,13 @@ fn the_count_counts_errors_and_warnings() {
 fn a_label_points_at_the_value_on_its_line() {
     let dir = scratch("column");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local pad = synth.instrument({ release = 0 })\n").unwrap();
+    std::fs::write(&file, "local pad = daw.instrument({ release = 0 })\n").unwrap();
     let d = warning(
         DiagnosticKind::ReleaseZero,
         Some(format!("{}:1", file.display())),
     );
     let drawn = draw(&[d], false);
-    let col = "local pad = synth.instrument({ ".len() + 1;
+    let col = "local pad = daw.instrument({ ".len() + 1;
     assert!(drawn.contains(&format!("scene.lua:1:{col}]")), "{drawn}");
 }
 
@@ -110,7 +110,7 @@ fn a_warning_from_an_unread_file_is_drawn_without_a_snippet() {
 fn a_logged_warning_shows_its_fields_where_it_was_logged() {
     let dir = scratch("log");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "synth.log.warn(\"bright\", { hz = 800 })\n").unwrap();
+    std::fs::write(&file, "daw.log.warn(\"bright\", { hz = 800 })\n").unwrap();
     let mut warning = spec::Diagnostic::new(DiagnosticKind::Log {
         severity: Severity::Warn,
         message: "bright".to_string(),
@@ -128,15 +128,15 @@ fn an_error_draws_each_file_it_names() {
     std::fs::write(
         dir.join("lead.lua"),
         // not a tail call, which would drop this file's frame
-        "return function(envelope)\n\tlocal lead = synth.instrument({ name = \"lead\", envelope = envelope })\n\treturn lead\nend\n",
+        "return function(envelope)\n\tlocal lead = daw.instrument({ name = \"lead\", envelope = envelope })\n\treturn lead\nend\n",
     )
     .unwrap();
     let scene = dir.join("scene.lua");
     std::fs::write(
         &scene,
-        "local swell = synth.envelope({ sustain = 2 })\n\
+        "local swell = daw.envelope({ sustain = 2 })\n\
          local lead = require(\"lead\")(swell)\n\
-         return synth.scene({ play = { synth.sequence({ steps = { lead:note(60) } }) } })\n",
+         return daw.scene({ play = { daw.sequence({ steps = { lead:note(60) } }) } })\n",
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
@@ -160,7 +160,7 @@ fn a_raised_error_is_drawn_at_its_line_without_its_traceback() {
     let scene = dir.join("lick.lua");
     std::fs::write(
         &scene,
-        "local x = 1\nerror(\"no pattern 'lick'; have example\")\nreturn synth.scene({})\n",
+        "local x = 1\nerror(\"no pattern 'lick'; have example\")\nreturn daw.scene({})\n",
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
@@ -189,7 +189,7 @@ fn an_error_in_a_required_file_hangs_its_caller_beneath() {
     let scene = dir.join("scene.lua");
     std::fs::write(
         &scene,
-        "local helper = require(\"helper\")\nhelper()\nreturn synth.scene({})\n",
+        "local helper = require(\"helper\")\nhelper()\nreturn daw.scene({})\n",
     )
     .unwrap();
     let error = script::load(&scene, 48000, None, &crate::script::config_defaults())
@@ -224,7 +224,7 @@ fn a_file_deep_in_the_home_folder_gets_its_snippet() {
     let scene = beside.join("scene.lua");
     std::fs::write(
         &scene,
-        "local broken = synth.pattern.broken\nreturn synth.scene({})\n",
+        "local broken = daw.pattern.broken\nreturn daw.scene({})\n",
     )
     .unwrap();
     let error = script::load(
@@ -250,7 +250,7 @@ fn a_missing_stock_file_is_drawn_with_its_restore_line() {
     let scene = home.join("scene.lua");
     std::fs::write(
         &scene,
-        "local sine = require(\"wave.sine\")\nreturn synth.scene({})\n",
+        "local sine = require(\"wave.sine\")\nreturn daw.scene({})\n",
     )
     .unwrap();
     let error = script::load(
@@ -276,11 +276,7 @@ fn a_missing_value_is_labelled_where_it_is_used() {
     script::home::ready(&home).unwrap();
     std::fs::remove_file(home.join("wave/saw.lua")).unwrap();
     let scene = home.join("scene.lua");
-    std::fs::write(
-        &scene,
-        "local saw = synth.wave.saw\nreturn synth.scene({})\n",
-    )
-    .unwrap();
+    std::fs::write(&scene, "local saw = daw.wave.saw\nreturn daw.scene({})\n").unwrap();
     let error = script::load(
         &scene,
         48000,
@@ -331,7 +327,7 @@ fn one_diagnostic_from_several_files_closes_with_a_count() {
 fn warnings_at_one_line_share_one_snippet() {
     let dir = scratch("shared");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    std::fs::write(&file, "local osc = daw.osc({ waveforms = { w } })\n").unwrap();
     let at = || Some(format!("{}:1", file.display()));
     let seam = warning(
         DiagnosticKind::Seam {
@@ -358,7 +354,7 @@ fn warnings_at_one_line_share_one_snippet() {
 fn items_under_a_snippet_carry_their_level() {
     let dir = scratch("levels");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    std::fs::write(&file, "local osc = daw.osc({ waveforms = { w } })\n").unwrap();
     let at = || Some(format!("{}:1", file.display()));
     let seam = warning(
         DiagnosticKind::Seam {
@@ -388,7 +384,7 @@ fn items_under_a_snippet_carry_their_level() {
 fn an_item_under_a_snippet_drops_what_it_is_about() {
     let dir = scratch("about");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    std::fs::write(&file, "local osc = daw.osc({ waveforms = { w } })\n").unwrap();
     let mut seam = spec::Diagnostic::new(DiagnosticKind::Seam {
         wave: None,
         seam: 0.5,
@@ -405,24 +401,24 @@ fn an_item_under_a_snippet_drops_what_it_is_about() {
 fn a_warning_with_no_field_labels_its_constructor_call() {
     let dir = scratch("call");
     let file = dir.join("scene.lua");
-    let line = "\tinput = { synth.input.keyboard() },";
-    std::fs::write(&file, format!("return synth.scene({{\n{line}\n}})\n")).unwrap();
+    let line = "\tinput = { daw.input.keyboard() },";
+    std::fs::write(&file, format!("return daw.scene({{\n{line}\n}})\n")).unwrap();
     let d = warning(
         DiagnosticKind::KeyboardUnconnected,
         Some(format!("{}:2", file.display())),
     );
     let name = file.display().to_string();
     let (_, labels) = super::source::snippet(&name, &name, &d.related).unwrap();
-    let start = "return synth.scene({\n".len() + line.find("synth.input").unwrap();
+    let start = "return daw.scene({\n".len() + line.find("daw.input").unwrap();
     assert_eq!(labels[0].offset(), start);
-    assert_eq!(labels[0].len(), "synth.input.keyboard()".len());
+    assert_eq!(labels[0].len(), "daw.input.keyboard()".len());
 }
 
 #[test]
 fn members_at_one_line_keep_what_each_is_about() {
     let dir = scratch("owners");
     let file = dir.join("scene.lua");
-    std::fs::write(&file, "local osc = synth.osc({ waveforms = { w } })\n").unwrap();
+    std::fs::write(&file, "local osc = daw.osc({ waveforms = { w } })\n").unwrap();
     let mut seam = spec::Diagnostic::new(DiagnosticKind::Seam {
         wave: None,
         seam: 0.5,

@@ -1,14 +1,14 @@
 use std::path::Path;
 
-use synth::log::queue::Queue;
-use synth::session::Session;
-use synth::spec::Severity;
-use synth::view::report;
-use synth::{script, view};
+use dawesome::log::queue::Queue;
+use dawesome::session::Session;
+use dawesome::spec::Severity;
+use dawesome::view::report;
+use dawesome::{script, view};
 
-/// `synth tui`: plays live from the keyboard until the user quits.
+/// `dawesome tui`: plays live from the keyboard until the user quits.
 pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> anyhow::Result<()> {
-    synth::terminal::require()?;
+    dawesome::terminal::require()?;
     // the TUI owns the screen; the session and watch report under it, and
     // drop first
     let _hold = view::diagnostics::hold();

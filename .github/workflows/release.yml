@@ -138,7 +138,7 @@ jobs:
       # --version prints the tag without its v
       - name: Build ${{ matrix.target }}
         env:
-          SYNTH_VERSION: ${{ needs.version.outputs.build }}
+          DAWESOME_VERSION: ${{ needs.version.outputs.build }}
         run: cargo build --release --target ${{ matrix.target }}
 
       - name: Download notices
@@ -155,22 +155,22 @@ jobs:
             exit 1
           }
           dir=target/${{ matrix.target }}/release
-          if [ "$RUNNER_OS" = Windows ]; then bin=synth.exe; else bin=synth; fi
+          if [ "$RUNNER_OS" = Windows ]; then bin=dawesome.exe; else bin=dawesome; fi
           if ! mkdir pkg; then
             fail "cannot make pkg/"
           fi
           if ! cp "$dir/$bin" LICENSE THIRD-PARTY-NOTICES.txt pkg/; then
             fail "cannot copy $bin and its notices to pkg/"
           fi
-          if ! tar -czf synth-${{ matrix.target }}.tar.gz -C pkg .; then
-            fail "cannot pack synth-${{ matrix.target }}.tar.gz"
+          if ! tar -czf dawesome-${{ matrix.target }}.tar.gz -C pkg .; then
+            fail "cannot pack dawesome-${{ matrix.target }}.tar.gz"
           fi
 
       - name: Upload ${{ matrix.target }}
         uses: actions/upload-artifact@v7
         with:
-          name: synth-${{ matrix.target }}
-          path: synth-${{ matrix.target }}.tar.gz
+          name: dawesome-${{ matrix.target }}
+          path: dawesome-${{ matrix.target }}.tar.gz
 
   release:
     needs: [version, build]
@@ -204,20 +204,20 @@ jobs:
       - name: Download the Linux build
         uses: actions/download-artifact@v8
         with:
-          name: synth-x86_64-unknown-linux-gnu
+          name: dawesome-x86_64-unknown-linux-gnu
 
       - name: Update dry run to ${{ needs.version.outputs.tag }}
         env:
           TAG: ${{ needs.version.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          tar -xzf synth-x86_64-unknown-linux-gnu.tar.gz
+          tar -xzf dawesome-x86_64-unknown-linux-gnu.tar.gz
           case $TAG in
           *+*) channel=(--dev "${TAG##*+}") ;;
           *-*) channel=(--beta) ;;
           *) channel=(--stable) ;;
           esac
-          if ! out=$(./synth update --dry-run --json "${channel[@]}"); then
+          if ! out=$(./dawesome update --dry-run --json "${channel[@]}"); then
             echo "::error::update --dry-run ${channel[*]} failed"
             exit 1
           fi

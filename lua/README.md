@@ -5,33 +5,33 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 | file | purpose |
 | --- | --- |
-| [`synth.lua`](./synth.lua) | the `synth` global every file sees: every module below in one table |
-| [`construct.lua`](./construct.lua) | `constructor` helper: fields, defaults, stamp; internal, not on `synth` |
+| [`daw.lua`](./daw.lua) | the `daw` global every file sees: every module below in one table |
+| [`construct.lua`](./construct.lua) | `constructor` helper: fields, defaults, stamp; internal, not on `daw` |
 | [`slope.lua`](./slope.lua) | envelope curves: shapes from 0 to 1, scaled per stage |
 | [`osc.lua`](./osc.lua) | the oscillator: one waveform, or several blended by position |
 | [`envelope.lua`](./envelope.lua) | envelope generator; missing fields from `envelope/gate.lua` |
 | [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz; `equal` builds one |
-| [`scene.lua`](./scene.lua) | `synth.scene`: a complete scene: tempo, sequences, input, tuning, filter |
-| [`instrument.lua`](./instrument.lua) | `synth.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
-| [`input.lua`](./input.lua) | `synth.input`: keyboard, midi, and audio |
+| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, filter |
+| [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
+| [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
-| [`input/midi.lua`](./input/midi.lua) | `synth.input.midi`: a MIDI device's notes, by `device` and `channel`; `pads:connect(drums)` |
-| [`input/audio.lua`](./input/audio.lua) | `synth.input.audio`: hardware device input |
-| [`output.lua`](./output.lua) | `synth.output`: outputs: audio |
-| [`output/audio.lua`](./output/audio.lua) | `synth.output.audio`: hardware device output |
+| [`input/midi.lua`](./input/midi.lua) | `daw.input.midi`: a MIDI device's notes, by `device` and `channel`; `pads:connect(drums)` |
+| [`input/audio.lua`](./input/audio.lua) | `daw.input.audio`: hardware device input |
+| [`output.lua`](./output.lua) | `daw.output`: outputs: audio |
+| [`output/audio.lua`](./output/audio.lua) | `daw.output.audio`: hardware device output |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
-| [`sequence.lua`](./sequence.lua) | `synth.sequence`: steps, or a chain of patterns, resolved to note starts |
+| [`sequence.lua`](./sequence.lua) | `daw.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |
-| [`check.lua`](./check.lua) | the scene `synth check` bakes one preset in |
-| [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `synth edit settings` builds its LuaLS defs and file from them |
-| [`config/literal.lua`](./config/literal.lua) | a setting's value as Lua source, for `synth edit settings` |
-| [`stock/`](./stock) | starters and guides written to `SYNTH_HOME` when synth creates it |
+| [`check.lua`](./check.lua) | the scene `dawesome check` bakes one preset in |
+| [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `dawesome edit settings` builds its LuaLS defs and file from them |
+| [`config/literal.lua`](./config/literal.lua) | a setting's value as Lua source, for `dawesome edit settings` |
+| [`stock/`](./stock) | starters and guides written to `DAWESOME_HOME` when dawesome creates it |
 
 ## terms
 
 | term | type | definition |
 | ---  | ---  | ---        |
 | cycle | `[]f32` | one wavetable waveform, baked `wave.table_size` points long; `waveforms` gives one cycle each |
-| constant | table | a fixed choice: a value on `synth`, never a string: `stream = synth.output.audio` |
+| constant | table | a fixed choice: a value on `daw`, never a string: `stream = daw.output.audio` |
 | `repeats` | | a sequence's note events play again; a clip loops instead |

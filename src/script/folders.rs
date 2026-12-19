@@ -1,5 +1,5 @@
-//! `synth.wave` and the like: each file in a folder of the home folder as a value,
-//! `synth.instrument.lead` for `instrument/lead.lua`, run through
+//! `daw.wave` and the like: each file in a folder of the home folder as a value,
+//! `daw.instrument.lead` for `instrument/lead.lua`, run through
 //! `require` on first read and kept.
 
 use std::path::PathBuf;
@@ -18,13 +18,13 @@ pub(super) fn table(lua: &Lua, home: Option<PathBuf>) -> mlua::Result<Table> {
 }
 
 /// Fails on a file of the home folder that a builder's own field hides,
-/// as `tuning/equal.lua` behind `synth.tuning.equal`.
-pub(super) fn shadowed(synth: &Table, home: Option<&std::path::Path>) -> mlua::Result<()> {
+/// as `tuning/equal.lua` behind `daw.tuning.equal`.
+pub(super) fn shadowed(daw: &Table, home: Option<&std::path::Path>) -> mlua::Result<()> {
     let Some(home) = home else {
         return Ok(());
     };
     for folder in home::FOLDERS {
-        let Ok(values) = synth.get::<Table>(folder) else {
+        let Ok(values) = daw.get::<Table>(folder) else {
             continue;
         };
         for name in home::names(Some(home), folder) {

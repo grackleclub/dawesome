@@ -1,13 +1,13 @@
 -- expect: 5 ErrorKind::OutOfRange { value: 2.0, bound: "0 to 1" }
-local a = synth.instrument({
-	oscillator = synth.osc({
-		waveforms = { synth.wave.sine, synth.wave.saw },
-		position_mod = synth.lfo({ depth = 2 }),
+local a = daw.instrument({
+	oscillator = daw.osc({
+		waveforms = { daw.wave.sine, daw.wave.saw },
+		position_mod = daw.lfo({ depth = 2 }),
 	}),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

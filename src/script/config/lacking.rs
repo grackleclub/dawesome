@@ -3,7 +3,7 @@
 
 use super::{lua, older, read, run, settings_path, since, write, Error};
 
-/// The options a file older than this synth never names, and the version
+/// The options a file older than this release never names, and the version
 /// it names.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lacking {

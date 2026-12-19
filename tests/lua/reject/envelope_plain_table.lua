@@ -1,7 +1,7 @@
 -- expect: - ErrorKind::PlainTable { expected: "envelope" }
-local a = synth.instrument({
+local a = daw.instrument({
 	envelope = { attack = 5 },
 })
-return synth.scene({
-	play = { synth.sequence({ steps = { a:note(60) } }) },
+return daw.scene({
+	play = { daw.sequence({ steps = { a:note(60) } }) },
 })

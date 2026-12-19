@@ -1,12 +1,12 @@
 -- Attack, Decay, Sustain, Release (ADSR) envelope generator,
 -- defined as a table of parameters and first-class functions,
 -- baked by Rust into an amplitude curve at load.
-local construct = require("synth.construct")
+local construct = require("daw.construct")
 
 -- `file:line` of whoever called the constructor, read by Rust
-local site = require("synth.site")
+local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
-local stock = require("synth.stock")
+local stock = require("daw.stock")
 
 local fields = { "attack", "attack_curve", "decay", "decay_curve", "sustain", "release", "release_curve" }
 local curves = { "attack_curve", "decay_curve", "release_curve" }
@@ -37,8 +37,8 @@ local function fill(out)
 	end
 end
 
----@class synth.envelope
----@overload fun(opts?: synth.Envelope): synth.Envelope
+---@class daw.envelope
+---@overload fun(opts?: daw.Envelope): daw.Envelope
 local envelope = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("envelope", site(), opts, {})
@@ -48,13 +48,13 @@ local envelope = setmetatable({}, {
 })
 
 -- any field left out: envelope/gate.lua's
----@class synth.Envelope
+---@class daw.Envelope
 ---@field attack? number ms
----@field attack_curve? synth.Curve
+---@field attack_curve? daw.Curve
 ---@field decay? number ms
----@field decay_curve? synth.Curve
+---@field decay_curve? daw.Curve
 ---@field sustain? number 0.0 to 1.0
 ---@field release? number ms
----@field release_curve? synth.Curve
+---@field release_curve? daw.Curve
 
 return envelope

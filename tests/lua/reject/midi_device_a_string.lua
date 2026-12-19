@@ -1,3 +1,3 @@
 -- expect: 2 ErrorKind::WrongType { expected: "a table", got: "a string" }
-local pads = synth.input.midi({ device = "KeyStep" })
-return synth.scene({ input = { pads } })
+local pads = daw.input.midi({ device = "KeyStep" })
+return daw.scene({ input = { pads } })

@@ -46,7 +46,7 @@ pub(crate) fn midi_status(status: &midi::Status) -> Option<Diagnostic> {
             Diagnostic::from(Cli::MidiNotFound {
                 device: device.clone(),
             })
-            .with_help("synth doctor (lists MIDI ports)"),
+            .with_help("dawesome doctor (lists MIDI ports)"),
         ),
         midi::Status::Failed(error) => Some(Diagnostic::from(Cli::MidiFailed {
             error: error.clone(),

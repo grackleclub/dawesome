@@ -679,10 +679,10 @@ pub(super) fn run(w: &Where, name: &str, error: &dyn std::fmt::Display) {
     );
 }
 
-pub(super) fn synth_home_no_home(w: &Where) {
+pub(super) fn dawesome_home_no_home(w: &Where) {
     error!(
         target: TARGET,
-        kind = "synth_home_no_home",
+        kind = "dawesome_home_no_home",
         file = w.file,
         line = w.line,
         col = w.col,
@@ -692,10 +692,10 @@ pub(super) fn synth_home_no_home(w: &Where) {
     );
 }
 
-pub(super) fn synth_home_relative(w: &Where, value: &str) {
+pub(super) fn dawesome_home_relative(w: &Where, value: &str) {
     error!(
         target: TARGET,
-        kind = "synth_home_relative",
+        kind = "dawesome_home_relative",
         value = value,
         file = w.file,
         line = w.line,

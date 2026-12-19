@@ -1,7 +1,7 @@
-local sequence = synth.sequence
-local instrument = synth.instrument
-local filter = synth.filter
-return synth.scene({
+local sequence = daw.sequence
+local instrument = daw.instrument
+local filter = daw.filter
+return daw.scene({
 	bpm = 60,
 	filter = filter.highpass({ cutoff = 200 }),
 	play = { sequence({

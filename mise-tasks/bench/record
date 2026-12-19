@@ -17,7 +17,7 @@
 
 results=benches/results
 criterion=target/criterion/callback
-gungraun=target/gungraun/synth/instructions/render
+gungraun=target/gungraun/dawesome/instructions/render
 
 # stderr, since stdout carries only the saved file's path
 fail() {

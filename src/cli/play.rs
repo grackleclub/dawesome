@@ -2,9 +2,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use synth::{audio, output, script};
+use dawesome::{audio, output, script};
 
-/// `synth play`: plays the scene at `path`, or one named in the home
+/// `dawesome play`: plays the scene at `path`, or one named in the home
 /// folder's scene/, through the default output.
 pub(super) fn run(path: &Path) -> anyhow::Result<()> {
     let config = script::config()?;
@@ -13,17 +13,17 @@ pub(super) fn run(path: &Path) -> anyhow::Result<()> {
     play(&path, &config)
 }
 
-fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<()> {
+fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Result<()> {
     let output = output::audio::open(config.buffer.size)?;
     let sample_rate = output.sample_rate;
 
     let started = std::time::Instant::now();
     let scene = script::load(path, sample_rate, config.custom.as_deref(), config)?;
     script::log::loaded(path, started.elapsed());
-    synth::diagnostic::report(&synth::diagnostic::scene(&scene));
+    dawesome::diagnostic::report(&dawesome::diagnostic::scene(&scene));
     if scene.timeline.events.is_empty() {
         anyhow::bail!(
-            "{} has no notes to play: play it by hand with `synth tui {}`, \
+            "{} has no notes to play: play it by hand with `dawesome tui {}`, \
              or give its scene a sequence in `play`",
             path.display(),
             path.display(),
@@ -52,13 +52,13 @@ fn play(path: &std::path::Path, config: &synth::spec::Config) -> anyhow::Result<
     )?;
 
     // the device event already gave the rate and channels
-    synth::log::notice::playing(notes, length);
+    dawesome::log::notice::playing(notes, length);
     std::thread::sleep(length + Duration::from_millis(300));
 
     faults.drain();
 
     let snap = stats.snapshot();
     audio::events::played(&output.name, &snap);
-    synth::diagnostic::report(&synth::diagnostic::played(&snap));
+    dawesome::diagnostic::report(&dawesome::diagnostic::played(&snap));
     Ok(())
 }

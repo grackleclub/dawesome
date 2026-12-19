@@ -1,4 +1,4 @@
-use synth::log::capture::captured_with;
+use dawesome::log::capture::captured_with;
 
 use super::*;
 
@@ -28,7 +28,7 @@ fn on_screen(verbose: bool) -> Vec<String> {
     let filter = filter_fn(move |meta| on_stderr(meta, verbose));
     captured_with(filter, || {
         tracing::info!(target: "home", "other");
-        tracing::warn!(target: synth::diagnostic::events::TARGET, "drawn already");
+        tracing::warn!(target: dawesome::diagnostic::events::TARGET, "drawn already");
     })
     .into_iter()
     .map(|event| event.target)
@@ -50,7 +50,7 @@ fn with_verbose_drawn_events_are_not_shown_twice() {
     use tracing_subscriber::filter::filter_fn;
     let filter = filter_fn(move |meta| on_stderr(meta, true));
     let events = captured_with(filter, || {
-        synth::script::home::events::stock_missing("wave/sine.lua", "x", "y");
+        dawesome::script::home::events::stock_missing("wave/sine.lua", "x", "y");
     });
     assert_eq!(events.len(), 0);
 }

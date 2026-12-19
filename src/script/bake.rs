@@ -302,7 +302,7 @@ pub(super) fn bake_instrument(
             let along = match shape.call::<mlua::Value>(t)? {
                 mlua::Value::Number(n) => n,
                 mlua::Value::Integer(n) => n as f64,
-                // `synth.slope.exponential` handed over without its (),
+                // `daw.slope.exponential` handed over without its (),
                 // which then returns a curve rather than a point on one
                 mlua::Value::Function(_) => return Err(ErrorKind::CurveUncalled { field }.into()),
                 other => {

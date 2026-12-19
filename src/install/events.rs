@@ -1,4 +1,4 @@
-//! `synth uninstall`'s notices to the person running it.
+//! `dawesome uninstall`'s notices to the person running it.
 
 use std::path::Path;
 
@@ -19,5 +19,5 @@ pub(crate) fn not_removed(folder: &Path, error: &str) {
 }
 
 pub fn folders_kept() {
-    report(&[Diagnostic::from(Cli::FoldersKept).with_help("synth uninstall --purge --yes")]);
+    report(&[Diagnostic::from(Cli::FoldersKept).with_help("dawesome uninstall --purge --yes")]);
 }

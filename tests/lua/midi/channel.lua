@@ -1,4 +1,4 @@
-local lead = synth.instrument({})
-local played = synth.input.midi({ device = synth.input.midi.device({ name = "{port}" }), channel = 2 })
+local lead = daw.instrument({})
+local played = daw.input.midi({ device = daw.input.midi.device({ name = "{port}" }), channel = 2 })
 played:connect(lead)
-return synth.scene({ input = { played } })
+return daw.scene({ input = { played } })

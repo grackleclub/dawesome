@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use synth::diagnostic;
+use dawesome::diagnostic;
 
 mod cli;
 

@@ -1,6 +1,6 @@
 //! Device files: `device/<slug>.lua` in the home folder, one per MIDI
 //! device seen, so a scene names a device by value,
-//! `synth.device.keystep`, never by the string it reports.
+//! `daw.device.keystep`, never by the string it reports.
 
 use std::fs;
 use std::path::Path;
@@ -49,10 +49,10 @@ fn slug(name: &str) -> String {
 /// The source of the file for the device reporting `name`.
 fn file(name: &str, slug: &str) -> String {
     format!(
-        "-- Written by synth when it first saw this device.\n\
+        "-- Written by dawesome when it first saw this device.\n\
          -- A scene plays from it with\n\
-         --   synth.input.midi({{ device = synth.device[\"{slug}\"] }})\n\
-         return synth.input.midi.device({{ name = {} }})\n",
+         --   daw.input.midi({{ device = daw.device[\"{slug}\"] }})\n\
+         return daw.input.midi.device({{ name = {} }})\n",
         quoted(name)
     )
 }

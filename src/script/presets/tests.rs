@@ -30,7 +30,7 @@ fn a_preset_of_the_wrong_kind_names_expected_and_got() {
 
 #[test]
 fn a_constructed_preset_of_the_wrong_kind_is_named_by_its_stamp() {
-    let (loaded, _) = load("effect", "lead", "return synth.instrument({})");
+    let (loaded, _) = load("effect", "lead", "return daw.instrument({})");
     let Err(error) = loaded else { panic!("loaded") };
     assert!(matches!(
         error.kind(),
@@ -52,22 +52,22 @@ fn a_buzzing_wave_warns_at_its_own_file() {
 #[test]
 fn every_kind_of_preset_loads_when_sound() {
     let cases = [
-        ("instrument", "return synth.instrument({})"),
+        ("instrument", "return daw.instrument({})"),
         (
             "envelope",
-            "return synth.envelope({ attack = 5, release = 50 })",
+            "return daw.envelope({ attack = 5, release = 50 })",
         ),
         (
             "wave",
             "return function(t) return math.sin(2 * math.pi * t) end",
         ),
         ("slope", "return function(t) return t end"),
-        ("tuning", "return synth.tuning.equal({ tones = 19 })"),
-        ("effect", "return synth.filter.lowpass({ cutoff = 800 })"),
-        ("keyboard", "return synth.keyboard.qwerty"),
+        ("tuning", "return daw.tuning.equal({ tones = 19 })"),
+        ("effect", "return daw.filter.lowpass({ cutoff = 800 })"),
+        ("keyboard", "return daw.keyboard.qwerty"),
         (
             "device",
-            r#"return synth.input.midi.device({ name = "pads" })"#,
+            r#"return daw.input.midi.device({ name = "pads" })"#,
         ),
         (
             "pattern",

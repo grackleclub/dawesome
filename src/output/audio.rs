@@ -24,7 +24,7 @@ pub struct Device {
     pub(crate) buffer: cpal::BufferSize,
     pub sample_rate: u32,
     pub channels: usize,
-    /// the same device's input, when it has one synth can read
+    /// the same device's input, when it has one dawesome can read
     pub input: Option<input::audio::Device>,
 }
 

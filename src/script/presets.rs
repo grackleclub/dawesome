@@ -9,7 +9,7 @@ use crate::spec::{DiagnosticKind, Scene};
 const LUA_CHECK: &str = include_str!("../../lua/check.lua");
 
 /// The chunk name of the scene a preset bakes in, as places name it.
-const CHECK: &str = "synth.check";
+const CHECK: &str = "daw.check";
 
 /// The preset `name` holding `source`, from `folder`, baked as that
 /// folder's presets are used.
@@ -23,7 +23,7 @@ pub(super) fn scene(
     config: &crate::spec::Config,
 ) -> Result<Scene, Error> {
     let path = std::path::Path::new(name);
-    // `wave/saw/init.lua` is `synth.wave.saw`
+    // `wave/saw/init.lua` is `daw.wave.saw`
     let file = match path.file_stem() {
         Some(stem) if stem == "init" => path.parent().and_then(std::path::Path::file_name),
         stem => stem,

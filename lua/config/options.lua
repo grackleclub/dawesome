@@ -1,9 +1,9 @@
--- Every settings.lua option, in the order `synth edit settings` writes them.
+-- Every settings.lua option, in the order `dawesome edit settings` writes them.
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
--- its path: `tui.source` is synth.ConfigTuiSource.
+-- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.37.0", "string", "the release that last changed this file" },
+	{ "version", "0.38.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -29,7 +29,7 @@ return {
 		"index_poll",
 		1000,
 		"number",
-		"ms between looks for added, renamed, or deleted files in SYNTH_HOME while edit or tui runs",
+		"ms between looks for added, renamed, or deleted files in DAWESOME_HOME while edit or tui runs",
 	},
 	{
 		"input",
@@ -170,7 +170,7 @@ return {
 			{
 				"source",
 				{
-					{ "stream", synth.output.audio, "synth.input.audio|synth.output.audio", "scope stream at start" },
+					{ "stream", daw.output.audio, "daw.input.audio|daw.output.audio", "scope stream at start" },
 					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
@@ -202,7 +202,7 @@ return {
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
 				},
-				comment = "the stats pane's log: synth's events and the scene's diagnostics",
+				comment = "the stats pane's log: dawesome's events and the scene's diagnostics",
 			},
 		},
 	},
@@ -211,8 +211,8 @@ return {
 		{
 			{
 				"level",
-				synth.log.level.debug,
-				"synth.log.level.debug|synth.log.level.info|synth.log.level.warn|synth.log.level.error",
+				daw.log.level.debug,
+				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
 				"the least severe event log.jsonl records; RUST_LOG and --log-level override it",
 			},
 			{ "age", 24, "integer", "hours of rotated log kept" },

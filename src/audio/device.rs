@@ -1,5 +1,5 @@
 //! What `output.audio` and `input.audio` share: opening the device, the
-//! counters, the error for why the output failed, the formats synth reads,
+//! counters, the error for why the output failed, the formats dawesome reads,
 //! and the buffer request. Their streams are
 //! [`crate::output::audio`] and [`crate::input::audio`].
 

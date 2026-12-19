@@ -1,7 +1,7 @@
 -- Outputs: audio.
----@class synth.output
+---@class daw.output
 local output = {
-	audio = require("synth.output.audio"),
+	audio = require("daw.output.audio"),
 }
 
 return output

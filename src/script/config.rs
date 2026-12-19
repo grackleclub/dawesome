@@ -14,16 +14,16 @@ use crate::spec::{
     KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
 };
 
-/// synth's folder under each base directory.
-const DIR: &str = "synth";
+/// dawesome's folder under each base directory.
+const DIR: &str = "dawesome";
 /// `settings.lua` at the home folder's root.
 pub const SETTINGS: &str = "settings.lua";
-/// The home folder under the data directory, unless `SYNTH_HOME` moves it.
+/// The home folder under the data directory, unless `DAWESOME_HOME` moves it.
 const CUSTOM: [&str; 1] = [DIR];
 /// The debug log under the state directory.
-const LOG: [&str; 2] = ["synth", "log.jsonl"];
-/// What `synth log` writes, beside the log.
-const REPORT: [&str; 2] = ["synth", "report.jsonl"];
+const LOG: [&str; 2] = ["dawesome", "log.jsonl"];
+/// What `dawesome log` writes, beside the log.
+const REPORT: [&str; 2] = ["dawesome", "report.jsonl"];
 
 /// Where the home folder and the config, data, and state directories
 /// are, from the environment. The XDG
@@ -31,7 +31,7 @@ const REPORT: [&str; 2] = ["synth", "report.jsonl"];
 /// defaults under `HOME`, and Windows, which sets neither, uses `APPDATA`.
 /// Values are taken as given so the rules can be tested on any platform.
 struct Dirs {
-    synth_home: Option<OsString>,
+    dawesome_home: Option<OsString>,
     xdg_config: Option<OsString>,
     xdg_data: Option<OsString>,
     xdg_state: Option<OsString>,
@@ -55,7 +55,7 @@ fn absolute(value: &Option<OsString>) -> Option<PathBuf> {
 impl Dirs {
     fn current() -> Self {
         Self {
-            synth_home: env::var_os(crate::env::SYNTH_HOME),
+            dawesome_home: env::var_os(crate::env::DAWESOME_HOME),
             xdg_config: env::var_os(crate::env::XDG_CONFIG_HOME),
             xdg_data: env::var_os(crate::env::XDG_DATA_HOME),
             xdg_state: env::var_os(crate::env::XDG_STATE_HOME),
@@ -71,20 +71,24 @@ impl Dirs {
         absolute(&self.home).or_else(|| self.windows.then(|| absolute(&self.userprofile)).flatten())
     }
 
-    /// The home folder: `$SYNTH_HOME`, absolute or starting `~/`, else
-    /// `synth` under the data directory. `None` when neither is set.
+    /// The home folder: `$DAWESOME_HOME`, absolute or starting `~/`, else
+    /// `dawesome` under the data directory. `None` when neither is set.
     fn custom(&self) -> Result<Option<PathBuf>, Error> {
-        let Some(value) = self.synth_home.as_ref().filter(|value| !value.is_empty()) else {
+        let Some(value) = self
+            .dawesome_home
+            .as_ref()
+            .filter(|value| !value.is_empty())
+        else {
             return Ok(self.data().map(|dir| under(dir, &CUSTOM)));
         };
         let text = value.to_string_lossy();
         if let Some(rest) = text.strip_prefix("~/") {
-            let home = self.home().ok_or(ErrorKind::SynthHomeNoHome)?;
+            let home = self.home().ok_or(ErrorKind::DawesomeHomeNoHome)?;
             return Ok(Some(home.join(rest)));
         }
         let path = PathBuf::from(value);
         if !path.is_absolute() {
-            return Err(ErrorKind::SynthHomeRelative {
+            return Err(ErrorKind::DawesomeHomeRelative {
                 value: text.into_owned(),
             }
             .into());
@@ -121,7 +125,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
     parts.iter().fold(dir, |dir, part| dir.join(part))
 }
 
-/// What `synth edit` writes when there is no file yet: every option
+/// What `dawesome edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
     write::write(&lua()?, &std::collections::BTreeMap::new())
@@ -175,8 +179,8 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
-/// The home folder: `$SYNTH_HOME`, else `$XDG_DATA_HOME/synth`,
-/// else `~/.local/share/synth`, or `%APPDATA%\synth` on
+/// The home folder: `$DAWESOME_HOME`, else `$XDG_DATA_HOME/dawesome`,
+/// else `~/.local/share/dawesome`, or `%APPDATA%\dawesome` on
 /// Windows. `None` when the environment names none.
 pub fn custom_folder() -> Result<Option<PathBuf>, Error> {
     Dirs::current().custom()
@@ -188,22 +192,22 @@ pub fn settings_path() -> Result<Option<PathBuf>, Error> {
     Ok(custom_folder()?.map(|dir| dir.join(SETTINGS)))
 }
 
-/// Where the log goes: `$XDG_STATE_HOME/synth/log.jsonl`, else
-/// `~/.local/state/synth/log.jsonl`, or `%APPDATA%\synth\log.jsonl` on
+/// Where the log goes: `$XDG_STATE_HOME/dawesome/log.jsonl`, else
+/// `~/.local/state/dawesome/log.jsonl`, or `%APPDATA%\dawesome\log.jsonl` on
 /// Windows. `None` when the environment names none.
 pub fn log_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &LOG))
 }
 
-/// Where `synth log` writes by default: `report.jsonl` beside the log.
+/// Where `dawesome log` writes by default: `report.jsonl` beside the log.
 pub fn report_path() -> Option<PathBuf> {
     Dirs::current().state().map(|dir| under(dir, &REPORT))
 }
 
-/// Every folder synth writes, each named once: `synth` under the config,
+/// Every folder dawesome writes, each named once: `dawesome` under the config,
 /// data, and state directories, as the paths above resolve them, then the
-/// home folder when `SYNTH_HOME` puts it outside them.
-/// On Windows the first three are all `%APPDATA%\synth`.
+/// home folder when `DAWESOME_HOME` puts it outside them.
+/// On Windows the first three are all `%APPDATA%\dawesome`.
 pub fn folders() -> Vec<PathBuf> {
     folders_in(&Dirs::current())
 }
@@ -217,7 +221,7 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
             folders.push(folder);
         }
     }
-    // a SYNTH_HOME of ~ or above it would take the home folder with it
+    // a DAWESOME_HOME of ~ or above it would take the home folder with it
     let custom = dirs.custom().ok().flatten().filter(|custom| {
         !folders.iter().any(|folder| custom.starts_with(folder))
             && !dirs.home().is_some_and(|home| home.starts_with(custom))
@@ -263,7 +267,7 @@ pub fn built_in_config() -> Result<Config, Error> {
 /// A Lua state to run config files in.
 fn lua() -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    // settings.lua sees `synth` as every file does, from the built-ins
+    // settings.lua sees `daw` as every file does, from the built-ins
     // alone, so a custom file cannot change the settings it is read by
     super::lua_register(&lua, None, None)?;
     Ok(lua)
@@ -326,7 +330,7 @@ fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, E
 
 /// The `version` a user's run file names. A version that will not read
 /// fails as the schema names it, when the schema does. A file from a newer
-/// synth fails before any field is checked: its fields may mean what this
+/// dawesome fails before any field is checked: its fields may mean what this
 /// release cannot know.
 fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
     let since = version(table, name).or_else(|error| {
@@ -553,9 +557,9 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-/// The stream whose constant on `synth` is `value`, the very table.
+/// The stream whose constant on `daw` is `value`, the very table.
 fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
-    let constant = |stream: StreamName| format!("synth.{}", stream.name());
+    let constant = |stream: StreamName| format!("daw.{}", stream.name());
     for stream in StreamName::ALL {
         let named: mlua::Value =
             super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
@@ -574,7 +578,7 @@ fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
     .into())
 }
 
-/// The severity whose `synth.log.level` constant is `value`.
+/// The severity whose `daw.log.level` constant is `value`.
 fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, Error> {
     if let Some(severity) = super::log::level(lua, value)? {
         return Ok(severity);

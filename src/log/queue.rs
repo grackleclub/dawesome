@@ -19,7 +19,7 @@ use crate::spec::Severity;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
     pub severity: Severity,
-    /// the subject: which part of synth spoke, as `output.audio`
+    /// the subject: which part of dawesome spoke, as `output.audio`
     pub target: String,
     pub message: String,
     /// `key`, then the value as the JSON log writes it

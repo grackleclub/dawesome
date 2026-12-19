@@ -1,7 +1,7 @@
 // integration tests link the library crate, so they see only the public API —
 // which is the point: this would not compile against a bin-only crate
+use dawesome::script::{self, ErrorKind};
 use std::path::Path;
-use synth::script::{self, ErrorKind};
 
 #[test]
 fn the_stock_lick_scene_bakes_clean() {
@@ -10,7 +10,7 @@ fn the_stock_lick_scene_bakes_clean() {
         48000,
         // no home folder: the stock files it requires come from the binary
         None,
-        &synth::script::built_in_config().unwrap(),
+        &dawesome::script::built_in_config().unwrap(),
     )
     .unwrap();
 
@@ -32,7 +32,7 @@ fn a_file_that_returns_the_wrong_type_is_rejected() {
         Path::new("Cargo.toml"),
         48000,
         None,
-        &synth::script::built_in_config().unwrap(),
+        &dawesome::script::built_in_config().unwrap(),
     )
     .err()
     .expect("Cargo.toml is not valid Lua");

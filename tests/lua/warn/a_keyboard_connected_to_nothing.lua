@@ -1,3 +1,3 @@
 -- expect: 2 KeyboardUnconnected
-local keys = synth.input.keyboard({})
-return synth.scene({ input = { keys } })
+local keys = daw.input.keyboard({})
+return daw.scene({ input = { keys } })

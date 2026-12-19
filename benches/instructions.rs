@@ -10,9 +10,9 @@
 use std::hint::black_box;
 
 #[cfg(target_os = "linux")]
-use gungraun::prelude::*;
+use dawesome::audio::{bench::fill, Player};
 #[cfg(target_os = "linux")]
-use synth::audio::{bench::fill, Player};
+use gungraun::prelude::*;
 
 #[cfg(target_os = "linux")]
 #[path = "support/sustain.rs"]

@@ -18,7 +18,7 @@ pub enum SpecProblem {
     NoWaveforms,
     #[error("`waveforms` holds {count}; at most {most}")]
     TooManyWaveforms { count: usize, most: usize },
-    #[error("unknown kind `{kind}`; build it with synth.filter")]
+    #[error("unknown kind `{kind}`; build it with daw.filter")]
     FilterKind { kind: String },
     #[error("`cutoff` must be positive Hz, got {hz}")]
     Cutoff { hz: f64 },
@@ -71,12 +71,12 @@ pub enum ErrorKind {
     },
 
     #[error(
-        "a file must return synth.scene({{…}}), got {} made at {at}",
+        "a file must return daw.scene({{…}}), got {} made at {at}",
         article(got)
     )]
     RootKind { got: String, at: String },
 
-    #[error("a file must return synth.scene({{…}}), got a plain table")]
+    #[error("a file must return daw.scene({{…}}), got a plain table")]
     RootPlainTable,
 
     #[error(
@@ -173,7 +173,7 @@ pub enum ErrorKind {
 
     #[error(
         "osc slopes[{index}] returned a function, not a number: a curve \
-         constructor needs its (), as in synth.slope.exponential(2)"
+         constructor needs its (), as in daw.slope.exponential(2)"
     )]
     SlopeUncalled { index: usize },
 
@@ -185,7 +185,7 @@ pub enum ErrorKind {
 
     #[error(
         "envelope.{field} returned a function, not a number: a curve \
-         constructor needs its (), as in synth.slope.exponential(2)"
+         constructor needs its (), as in daw.slope.exponential(2)"
     )]
     CurveUncalled { field: &'static str },
 
@@ -217,7 +217,7 @@ pub enum ErrorKind {
         have: Vec<String>,
     },
 
-    #[error("{name} is settings.lua, not a scene: `synth edit settings` opens it")]
+    #[error("{name} is settings.lua, not a scene: `dawesome edit settings` opens it")]
     ReservedScene { name: String },
 
     /// A name with no file at any path it could be. `have` is what its
@@ -242,8 +242,8 @@ pub enum ErrorKind {
     },
 
     /// A file in a folder whose name a builder's own field takes, as
-    /// `tuning/equal.lua` behind `synth.tuning.equal`.
-    #[error("{file} is never read: synth.{value}.{name} is the builder's; rename the file")]
+    /// `tuning/equal.lua` behind `daw.tuning.equal`.
+    #[error("{file} is never read: daw.{value}.{name} is the builder's; rename the file")]
     ShadowedFile {
         file: String,
         value: String,
@@ -273,23 +273,23 @@ pub enum ErrorKind {
         source: mlua::Error,
     },
 
-    #[error("SYNTH_HOME starts with ~/, but there is no home directory")]
-    SynthHomeNoHome,
+    #[error("DAWESOME_HOME starts with ~/, but there is no home directory")]
+    DawesomeHomeNoHome,
 
-    #[error("SYNTH_HOME is {value:?}; must be absolute or start with ~/")]
-    SynthHomeRelative { value: String },
+    #[error("DAWESOME_HOME is {value:?}; must be absolute or start with ~/")]
+    DawesomeHomeRelative { value: String },
 
     #[error(
         "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
     )]
     ConfigVersion { name: String, version: String },
 
-    /// A file from a newer synth, which this one does not read or rewrite.
-    #[error("settings.lua is from synth {file}; this is {running}: run synth update")]
+    /// A file from a newer release, which this one does not read or rewrite.
+    #[error("settings.lua is from dawesome {file}; this is {running}: run dawesome update")]
     ConfigNewer { file: String, running: String },
 
     /// An older file that fails to load.
-    #[error("{name} is out of date; `synth edit --sync` adds the newer options")]
+    #[error("{name} is out of date; `dawesome edit --sync` adds the newer options")]
     ConfigOutdated {
         name: String,
         #[source]
@@ -340,7 +340,7 @@ pub enum ErrorKind {
     #[error("assigning global '{name}'; declare it with `local {name}`")]
     AssigningGlobal { name: String },
 
-    #[error("synth has no module '{name}'")]
+    #[error("dawesome has no module '{name}'")]
     NoBuiltIn { name: String },
 
     /// `tried` is each path looked for, and `stock` the stock file, when
@@ -460,7 +460,7 @@ impl Error {
         &self.kind
     }
 
-    /// What the scene passed to `synth.log` before it failed.
+    /// What the scene passed to `daw.log` before it failed.
     pub fn logged(&self) -> &[crate::spec::Diagnostic] {
         self.before.as_ref().map_or(&[], |before| &before.logged)
     }
@@ -635,7 +635,7 @@ impl ErrorKind {
 
 /// The command that brings the home folder up to date, adding every
 /// missing stock file.
-pub const SYNC: &str = "synth edit --sync";
+pub const SYNC: &str = "dawesome edit --sync";
 
 fn stock_help() -> String {
     format!("{SYNC} (adds it back)")
@@ -681,7 +681,7 @@ fn stock_text(stock: &Option<String>) -> String {
 /// The command that writes the stock file `file` back.
 pub fn restore(file: &str) -> String {
     format!(
-        "synth edit --restore {}",
+        "dawesome edit --restore {}",
         file.strip_suffix(".lua").unwrap_or(file)
     )
 }
@@ -996,11 +996,11 @@ fn article(kind: &str) -> String {
 pub(super) fn constructor(kind: &str) -> String {
     match kind {
         // filters have one constructor per type
-        "filter" => "synth.filter.lowpass({…}) or another synth.filter constructor".to_string(),
-        "input" => "synth.input.keyboard({…}) or synth.input.midi({…})".to_string(),
-        "keyboard" | "midi" => format!("synth.input.{kind}({{…}})"),
-        "device" => "synth.input.midi.device({ name = … })".to_string(),
-        other => format!("synth.{other}({{…}})"),
+        "filter" => "daw.filter.lowpass({…}) or another daw.filter constructor".to_string(),
+        "input" => "daw.input.keyboard({…}) or daw.input.midi({…})".to_string(),
+        "keyboard" | "midi" => format!("daw.input.{kind}({{…}})"),
+        "device" => "daw.input.midi.device({ name = … })".to_string(),
+        other => format!("daw.{other}({{…}})"),
     }
 }
 

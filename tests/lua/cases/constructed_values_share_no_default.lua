@@ -1,14 +1,14 @@
-local first = synth.input.keyboard({})
+local first = daw.input.keyboard({})
 first.layout.notes.a = 0
 first.layout.stop[1] = "q"
-assert(synth.input.keyboard({}).layout.notes.a ~= 0, "layout shared")
-assert(synth.input.keyboard({}).layout.stop[1] == "escape", "stop shared")
-assert(synth.keyboard.qwerty.notes.a ~= 0, "template edited")
+assert(daw.input.keyboard({}).layout.notes.a ~= 0, "layout shared")
+assert(daw.input.keyboard({}).layout.stop[1] == "escape", "stop shared")
+assert(daw.keyboard.qwerty.notes.a ~= 0, "template edited")
 
-local bass = synth.instrument({})
+local bass = daw.instrument({})
 bass.envelope.attack = 999
-assert(synth.instrument({}).envelope.attack ~= 999, "envelope shared")
+assert(daw.instrument({}).envelope.attack ~= 999, "envelope shared")
 assert(getmetatable(bass.envelope).kind == "envelope", "stamp lost")
-return synth.scene({
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+return daw.scene({
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

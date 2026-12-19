@@ -141,7 +141,7 @@ fn every_stock_module_loads() {
             continue;
         }
         let source = format!(
-            "require('{}') return synth.scene({{}})",
+            "require('{}') return daw.scene({{}})",
             name.replace('/', ".")
         );
         load_source(&source, path, 48000).unwrap_or_else(|e| panic!("{path}: {e:#}"));

@@ -1,7 +1,7 @@
 -- expect: - ErrorKind::NoteRange { key: "a", value: 128.0 }
-return synth.scene({
+return daw.scene({
 	input = {
-		synth.input.keyboard({
+		daw.input.keyboard({
 			layout = {
 				notes = { a = 128 },
 				stop = { "escape" },
@@ -20,5 +20,5 @@ return synth.scene({
 			},
 		}),
 	},
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

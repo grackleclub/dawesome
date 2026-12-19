@@ -143,7 +143,7 @@ impl Played {
         // so the grid and the gate length share a unit.
         let step_len = sample_rate as f64 * 60.0 / bpm / division;
 
-        // `synth.sequence` resolves each step to the list of notes it starts
+        // `daw.sequence` resolves each step to the list of notes it starts
         let mut notes = Vec::new();
         let mut count = 0;
         for (step, started) in steps.sequence_values::<mlua::Table>().enumerate() {

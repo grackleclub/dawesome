@@ -13,7 +13,7 @@ fn severities_map_to_the_first_otel_number_of_their_range() {
     assert_eq!(numbers, [5, 9, 13, 17]);
 }
 
-/// A field JSON cannot hold is named, never dropped: a synth value by its
+/// A field JSON cannot hold is named, never dropped: a daw value by its
 /// constructor, a function by where it was defined, any other by its type.
 #[test]
 fn a_log_field_json_cannot_hold_is_named() {
@@ -25,10 +25,10 @@ fn a_log_field_json_cannot_hold_is_named() {
         serde_json::json!({
             "fn": "function lick.lua:1",
             "native": "function",
-            "lead": "synth.instrument({…})",
-            "low": "synth.filter.lowpass({…})",
-            "rest": "synth.rest",
-            "level": "synth.log.level.warn",
+            "lead": "daw.instrument({…})",
+            "low": "daw.filter.lowpass({…})",
+            "rest": "daw.rest",
+            "level": "daw.log.level.warn",
             "co": "thread",
             "nan": "number",
             "nested": { "inner": { "fn": "function lick.lua:1", "n": 1 } },

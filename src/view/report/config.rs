@@ -1,7 +1,7 @@
 use super::*;
 
 /// The line naming an out-of-date `settings.lua` and what brings it up to date.
-pub const OUTDATED: &str = "settings.lua is old; `synth edit --sync` adds newer options";
+pub const OUTDATED: &str = "settings.lua is old; `dawesome edit --sync` adds newer options";
 
 /// Where `settings.lua` is looked for, and the settings in effect, by the
 /// names `settings.lua` gives them; times are in ms.
@@ -17,7 +17,7 @@ pub struct ConfigReport {
     pub custom: Option<PathBuf>,
     /// empty: the next editor in line
     pub editor: String,
-    /// ms between looks at SYNTH_HOME's folders while edit or tui runs
+    /// ms between looks at DAWESOME_HOME's folders while edit or tui runs
     pub index_poll: f64,
     pub input: InputReport,
     pub tui: TuiReport,
@@ -136,7 +136,7 @@ impl Pretty for ConfigReport {
         let file = match &self.file {
             Some(path) if self.file_exists => path.display().to_string(),
             Some(path) => format!("{} (none; defaults)", path.display()),
-            None => "no SYNTH_HOME, XDG_DATA_HOME, or HOME (defaults)".to_string(),
+            None => "no DAWESOME_HOME, XDG_DATA_HOME, or HOME (defaults)".to_string(),
         };
         let buffer = match self.buffer_frames {
             0 => "platform default".to_string(),

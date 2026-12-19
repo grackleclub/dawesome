@@ -5,18 +5,18 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use synth::update::{Outcome, Sync, Updated};
+use dawesome::update::{Outcome, Sync, Updated};
 
 /// `exe {args}` in `dir`'s XDG folders; its stdout, once it succeeds.
-fn synth(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
+fn dawesome(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
     let out = Command::new(exe)
         .args(args)
-        .env(synth::env::XDG_CONFIG_HOME, dir.join("config"))
-        .env(synth::env::XDG_DATA_HOME, dir.join("data"))
-        .env(synth::env::XDG_STATE_HOME, dir.join("state"))
-        .env_remove(synth::env::SYNTH_HOME)
+        .env(dawesome::env::XDG_CONFIG_HOME, dir.join("config"))
+        .env(dawesome::env::XDG_DATA_HOME, dir.join("data"))
+        .env(dawesome::env::XDG_STATE_HOME, dir.join("state"))
+        .env_remove(dawesome::env::DAWESOME_HOME)
         .output()
-        .expect("run synth");
+        .expect("run dawesome");
     assert!(
         out.status.success(),
         "{}",
@@ -27,7 +27,7 @@ fn synth(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
 
 /// `exe update {args} --json`, as what it did.
 fn update(exe: &Path, dir: &Path, args: &[&str]) -> Updated {
-    let out = synth(exe, dir, &[&["update", "--json"], args].concat());
+    let out = dawesome(exe, dir, &[&["update", "--json"], args].concat());
     serde_json::from_slice(&out).expect("update --json")
 }
 
@@ -35,8 +35,8 @@ fn update(exe: &Path, dir: &Path, args: &[&str]) -> Updated {
 fn installed(dir: &Path) -> PathBuf {
     let bin = dir.join("bin");
     std::fs::create_dir_all(&bin).expect("create bin");
-    let exe = bin.join(format!("synth{}", std::env::consts::EXE_SUFFIX));
-    std::fs::copy(env!("CARGO_BIN_EXE_synth"), &exe).expect("copy synth");
+    let exe = bin.join(format!("dawesome{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_dawesome"), &exe).expect("copy dawesome");
     exe.canonicalize().expect("canonical path")
 }
 
@@ -70,7 +70,7 @@ fn update_dry_run() {
 fn update_replaces_itself() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
-    synth(&exe, dir.path(), &["edit", "--sync"]);
+    dawesome(&exe, dir.path(), &["edit", "--sync"]);
     let updated = update(&exe, dir.path(), &["--dev"]);
     assert!(
         matches!(updated.sync, Some(Sync::Synced | Sync::Failed { .. })),
@@ -80,11 +80,11 @@ fn update_replaces_itself() {
     let Outcome::Installed { to, .. } = &outcome else {
         panic!("{outcome:?}");
     };
-    assert_ne!(to, synth::release::VERSION);
+    assert_ne!(to, dawesome::release::VERSION);
     assert_eq!(
         outcome,
         Outcome::Installed {
-            from: synth::release::VERSION.to_string(),
+            from: dawesome::release::VERSION.to_string(),
             to: to.clone(),
             path: exe,
         }

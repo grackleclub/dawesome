@@ -233,7 +233,7 @@ pub(crate) struct Midir;
 
 impl System for Midir {
     fn names(&self) -> Result<Vec<String>, String> {
-        let input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
+        let input = midir::MidiInput::new("dawesome").map_err(|e| e.to_string())?;
         Ok(input
             .ports()
             .iter()
@@ -243,7 +243,7 @@ impl System for Midir {
 
     fn connect(&self, name: &str, mut message: Listener) -> Result<Connection, String> {
         // a connection takes its MidiInput, so each port gets its own
-        let mut input = midir::MidiInput::new("synth").map_err(|e| e.to_string())?;
+        let mut input = midir::MidiInput::new("dawesome").map_err(|e| e.to_string())?;
         // some gear sends it every 300 ms; it plays nothing
         input.ignore(midir::Ignore::ActiveSense);
         let found = input
@@ -253,7 +253,7 @@ impl System for Midir {
             .ok_or_else(|| format!("{name} is gone"))?;
         let callback = move |_: u64, bytes: &[u8], _: &mut ()| message(bytes);
         input
-            .connect(&found, "synth input", callback, ())
+            .connect(&found, "dawesome input", callback, ())
             .map(|port| Connection {
                 _port: Box::new(port),
             })

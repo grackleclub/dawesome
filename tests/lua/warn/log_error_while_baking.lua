@@ -3,16 +3,16 @@ local logged = false
 local function wave(phase)
 	if not logged then
 		logged = true
-		synth.log.error("phase", { phase = phase })
+		daw.log.error("phase", { phase = phase })
 	end
-	return synth.wave.sine(phase)
+	return daw.wave.sine(phase)
 end
-local a = synth.instrument({
-	oscillator = synth.osc({ waveforms = { wave } }),
+local a = daw.instrument({
+	oscillator = daw.osc({ waveforms = { wave } }),
 })
-return synth.scene({
+return daw.scene({
 	play = {
-		synth.sequence({
+		daw.sequence({
 			steps = { a:note(60) },
 		}),
 	},

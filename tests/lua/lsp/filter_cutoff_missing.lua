@@ -1,4 +1,4 @@
 -- expect: missing-fields
-return synth.scene({
-	filter = synth.filter.lowpass({ resonance = 0.2 }),
+return daw.scene({
+	filter = daw.filter.lowpass({ resonance = 0.2 }),
 })

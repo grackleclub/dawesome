@@ -7,7 +7,7 @@ use crate::log::read::{self, Entry};
 
 pub mod stderr;
 
-/// One event as the TUI's log pane, `synth log` on a terminal, and a CLI
+/// One event as the TUI's log pane, `dawesome log` on a terminal, and a CLI
 /// notice on stderr draw it.
 pub struct Pretty<'a> {
     /// time of day, as [`clock`] or [`local`] gives it; `None` draws none
@@ -24,7 +24,7 @@ pub struct Pretty<'a> {
 /// follow; a longer one prints in full and pushes only its own line.
 pub const COLUMN: usize = 16;
 
-/// The source column: synth's target, or an outside source, dimmed.
+/// The source column: dawesome's target, or an outside source, dimmed.
 #[derive(Clone, Copy, Debug)]
 pub struct Column<'a> {
     pub name: &'a str,
@@ -99,12 +99,12 @@ pub fn local(time: i64, zone: &TimeZone) -> String {
     }
 }
 
-/// `entry` as `synth log` prints it on a terminal: its [`Entry::name`]
-/// padded to [`COLUMN`], its time in `zone`, and only synth's own fields,
+/// `entry` as `dawesome log` prints it on a terminal: its [`Entry::name`]
+/// padded to [`COLUMN`], its time in `zone`, and only dawesome's own fields,
 /// coloured.
 pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     let time = local(entry.time, zone);
-    let fields: Vec<(&str, String)> = match entry.source == read::SYNTH {
+    let fields: Vec<(&str, String)> = match entry.source == read::DAWESOME {
         true => entry
             .fields
             .iter()
@@ -117,7 +117,7 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
         level: &entry.level,
         source: Some(Column {
             name: entry.name(),
-            outside: entry.source != read::SYNTH,
+            outside: entry.source != read::DAWESOME,
         }),
         message: &entry.message,
         fields: fields.iter().map(|(k, v)| (*k, v.as_str())).collect(),
@@ -147,7 +147,7 @@ fn level_color(level: &str) -> Color {
     }
 }
 
-/// `entry` as one `[[event]]` table, so every entry `synth log --toml`
+/// `entry` as one `[[event]]` table, so every entry `dawesome log --toml`
 /// prints adds to one TOML document. One holding a null, which TOML has
 /// no word for, is left out.
 pub fn toml(entry: &Entry) -> String {

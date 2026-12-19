@@ -7,10 +7,10 @@ use std::process::ExitCode;
 use anyhow::Context;
 use clap::{CommandFactory, FromArgMatches};
 
-use synth::input::Gating;
-use synth::view::format;
-use synth::view::report;
-use synth::{release, script, terminal};
+use dawesome::input::Gating;
+use dawesome::view::format;
+use dawesome::view::report;
+use dawesome::{release, script, terminal};
 
 mod args;
 mod check;
@@ -61,7 +61,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             ..
         } => {
             let dir = script::custom_folder()?.context(NO_HOME)?;
-            let location = synth::install::tilde(&dir);
+            let location = dawesome::install::tilde(&dir);
             let restored =
                 edit::restore(dir, location, &name, |paths| edit::ask_replace(yes, paths))?;
             format::print(&restored, format)?;
@@ -85,7 +85,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
             let removed = install::uninstall(purge, yes)?;
             format::print(&removed, format)?;
             if !removed.not_removed.is_empty() {
-                return Err(synth::install::Error::FoldersNotRemoved {
+                return Err(dawesome::install::Error::FoldersNotRemoved {
                     failed: removed.not_removed.len(),
                 }
                 .into());
@@ -105,7 +105,7 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-const NO_HOME: &str = "no SYNTH_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows";
+const NO_HOME: &str = "no DAWESOME_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows";
 
 /// The terminal reports a capability; the keyboard decides the policy.
 /// Probing switches the terminal to raw mode, which stops the process when
@@ -119,7 +119,7 @@ fn gating() -> Gating {
     }
 }
 
-/// Readies the home folder, when there is one: the stock files when synth
+/// Readies the home folder, when there is one: the stock files when dawesome
 /// creates it, and `.meta.lua` for this build. Returns the stock files written, each
 /// logged.
 fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {

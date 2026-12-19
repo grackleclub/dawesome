@@ -9,10 +9,10 @@
 
 use std::path::Path;
 
-use synth::audio::bench::{fill, live as live_player};
-use synth::audio::{Feed, Player};
-use synth::script;
-use synth::spec::{Event, Scene};
+use dawesome::audio::bench::{fill, live as live_player};
+use dawesome::audio::{Feed, Player};
+use dawesome::script;
+use dawesome::spec::{Event, Scene};
 
 pub(crate) const RATE: u32 = 48_000;
 const RATE_HZ: f32 = 48_000.0;
@@ -28,7 +28,7 @@ fn fixture(voices: usize) -> Scene {
         Path::new(&fixture),
         RATE,
         None,
-        &synth::script::built_in_config().unwrap(),
+        &dawesome::script::built_in_config().unwrap(),
     )
     .expect("bench fixture loads")
 }

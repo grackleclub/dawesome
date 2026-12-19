@@ -1,4 +1,4 @@
-//! Scenes in the home folder's `scene/`, played by name: `synth play lick`
+//! Scenes in the home folder's `scene/`, played by name: `dawesome play lick`
 //! is `scene/lick.lua`. `settings` is `settings.lua`, never a scene.
 
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use super::{config::SETTINGS, Error, ErrorKind};
 
 /// The folder scenes are played from by name.
 pub const DIR: &str = "scene";
-/// What a bare `synth tui` plays, in the home folder.
+/// What a bare `dawesome tui` plays, in the home folder.
 pub const DEFAULT: &str = "scene/default.lua";
 
 /// The file `path` names, for every command: `path` itself when it

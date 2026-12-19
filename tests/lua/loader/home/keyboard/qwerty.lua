@@ -1,6 +1,6 @@
 -- A keyboard layout. A scene plays it with
---   synth.input.keyboard({ layout = synth.keyboard.qwerty })
-return synth.input.keyboard.grid({
+--   daw.input.keyboard({ layout = daw.keyboard.qwerty })
+return daw.input.keyboard.grid({
 	template = {
 		name = "qwerty",
 		anchor = "a",

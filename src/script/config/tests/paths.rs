@@ -4,11 +4,11 @@ use super::*;
 fn the_path_prefers_xdg() {
     assert_eq!(
         at(Some("/x"), Some("/h")),
-        Some(abs("/x/synth/settings.lua"))
+        Some(abs("/x/dawesome/settings.lua"))
     );
     assert_eq!(
         at(None, Some("/h")),
-        Some(abs("/h/.local/share/synth/settings.lua"))
+        Some(abs("/h/.local/share/dawesome/settings.lua"))
     );
 }
 
@@ -16,7 +16,7 @@ fn the_path_prefers_xdg() {
 fn the_path_ignores_relative_dirs() {
     assert_eq!(
         at(Some("x"), Some("/h")),
-        Some(abs("/h/.local/share/synth/settings.lua"))
+        Some(abs("/h/.local/share/dawesome/settings.lua"))
     );
     assert_eq!(at(None, Some("h")), None);
     assert_eq!(at(None, None), None);
@@ -25,23 +25,26 @@ fn the_path_ignores_relative_dirs() {
 #[test]
 fn the_log_prefers_xdg_state() {
     let log = |xdg, home| unix(xdg, home).state().map(|dir| under(dir, &LOG));
-    assert_eq!(log(Some("/x"), Some("/h")), Some(abs("/x/synth/log.jsonl")));
+    assert_eq!(
+        log(Some("/x"), Some("/h")),
+        Some(abs("/x/dawesome/log.jsonl"))
+    );
     assert_eq!(
         log(None, Some("/h")),
-        Some(abs("/h/.local/state/synth/log.jsonl"))
+        Some(abs("/h/.local/state/dawesome/log.jsonl"))
     );
     assert_eq!(log(Some("x"), None), None);
 }
 
-/// The home folder with `SYNTH_HOME` at `synth_home`, an absolute one
+/// The home folder with `DAWESOME_HOME` at `dawesome_home`, an absolute one
 /// made absolute on the host, as `var` does.
 fn custom(
-    synth_home: &str,
+    dawesome_home: &str,
     xdg: Option<&str>,
     home: Option<&str>,
 ) -> Result<Option<PathBuf>, Error> {
     let dirs = Dirs {
-        synth_home: Some(var(synth_home)),
+        dawesome_home: Some(var(dawesome_home)),
         ..unix(xdg, home)
     };
     dirs.custom()
@@ -51,11 +54,11 @@ fn custom(
 fn the_custom_folder_defaults_to_the_data_dir() {
     assert_eq!(
         custom("", Some("/d"), Some("/h")).unwrap(),
-        Some(abs("/d/synth"))
+        Some(abs("/d/dawesome"))
     );
     assert_eq!(
         custom("", None, Some("/h")).unwrap(),
-        Some(abs("/h/.local/share/synth"))
+        Some(abs("/h/.local/share/dawesome"))
     );
     assert_eq!(custom("", Some("d"), None).unwrap(), None);
 }
@@ -71,10 +74,10 @@ fn the_template_names_no_folder() {
 }
 
 #[test]
-fn synth_home_takes_absolute_and_home_paths() {
+fn dawesome_home_takes_absolute_and_home_paths() {
     assert_eq!(
-        custom("/music/synth", Some("/d"), Some("/h")).unwrap(),
-        Some(abs("/music/synth"))
+        custom("/music/dawesome", Some("/d"), Some("/h")).unwrap(),
+        Some(abs("/music/dawesome"))
     );
     assert_eq!(
         custom("~/music", None, Some("/h")).unwrap(),
@@ -86,10 +89,10 @@ fn synth_home_takes_absolute_and_home_paths() {
 fn windows_uses_appdata_for_config_and_custom() {
     let dirs = windows(Some("/appdata"), Some("/users/me"));
     assert_eq!(dirs.config(), Some(abs("/appdata")));
-    assert_eq!(dirs.custom().unwrap(), Some(abs("/appdata/synth")));
+    assert_eq!(dirs.custom().unwrap(), Some(abs("/appdata/dawesome")));
     // with no HOME, ~/ is the user profile
     let moved = Dirs {
-        synth_home: Some(var("~/music")),
+        dawesome_home: Some(var("~/music")),
         ..dirs
     };
     assert_eq!(moved.custom().unwrap(), Some(abs("/users/me/music")));
@@ -116,21 +119,21 @@ fn userprofile_stands_in_for_home_only_on_windows() {
 }
 
 #[test]
-fn a_relative_synth_home_is_named() {
+fn a_relative_dawesome_home_is_named() {
     let error = custom("music", None, Some("/h")).unwrap_err();
     assert!(
-        matches!(error.kind(), ErrorKind::SynthHomeRelative { value } if value == "music"),
+        matches!(error.kind(), ErrorKind::DawesomeHomeRelative { value } if value == "music"),
         "{error}"
     );
     let error = custom("~/music", None, None).unwrap_err();
     assert!(
-        matches!(error.kind(), ErrorKind::SynthHomeNoHome),
+        matches!(error.kind(), ErrorKind::DawesomeHomeNoHome),
         "{error}"
     );
 }
 
 #[test]
-fn folders_are_synth_under_each_directory() {
+fn folders_are_dawesome_under_each_directory() {
     let dirs = Dirs {
         xdg_config: Some(var("/c")),
         xdg_data: Some(var("/d")),
@@ -139,40 +142,40 @@ fn folders_are_synth_under_each_directory() {
     };
     assert_eq!(
         folders_in(&dirs),
-        ["/c/synth", "/d/synth", "/s/synth"].map(abs)
+        ["/c/dawesome", "/d/dawesome", "/s/dawesome"].map(abs)
     );
     assert_eq!(
         folders_in(&unix(None, Some("/h"))),
         [
-            "/h/.config/synth",
-            "/h/.local/share/synth",
-            "/h/.local/state/synth"
+            "/h/.config/dawesome",
+            "/h/.local/share/dawesome",
+            "/h/.local/state/dawesome"
         ]
         .map(abs)
     );
     assert_eq!(
         folders_in(&windows(Some("/appdata"), None)),
-        [abs("/appdata/synth")]
+        [abs("/appdata/dawesome")]
     );
     assert!(folders_in(&unix(None, None)).is_empty());
 }
 
 #[test]
-fn folders_include_synth_home_outside_them() {
-    let moved = |synth_home: &str| Dirs {
-        synth_home: Some(var(synth_home)),
+fn folders_include_dawesome_home_outside_them() {
+    let moved = |dawesome_home: &str| Dirs {
+        dawesome_home: Some(var(dawesome_home)),
         ..unix(None, Some("/h"))
     };
     let bases = [
-        "/h/.config/synth",
-        "/h/.local/share/synth",
-        "/h/.local/state/synth",
+        "/h/.config/dawesome",
+        "/h/.local/share/dawesome",
+        "/h/.local/state/dawesome",
     ];
     let mut expected = bases.map(abs).to_vec();
     expected.push(abs("/h/music"));
     assert_eq!(folders_in(&moved("/h/music")), expected);
     assert_eq!(
-        folders_in(&moved("/h/.local/share/synth/mine")),
+        folders_in(&moved("/h/.local/share/dawesome/mine")),
         bases.map(abs),
         "inside a folder already named"
     );

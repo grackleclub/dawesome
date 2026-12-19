@@ -1,4 +1,4 @@
-//! A `synth.input.midi` input, read into a [`MidiInput`].
+//! A `daw.input.midi` input, read into a [`MidiInput`].
 
 use super::error::PathSegment;
 use super::{field, module, schema, structure, Error, ErrorKind};

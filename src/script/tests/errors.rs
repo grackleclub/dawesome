@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_missing_scene_file_is_matched_by_variant() {
-    let path = std::env::temp_dir().join("synth-no-such-scene.lua");
+    let path = std::env::temp_dir().join("dawesome-no-such-scene.lua");
     let error = load(&path, 48000, None, &settings())
         .err()
         .expect("no file");
@@ -116,7 +116,7 @@ fn an_error_from_an_embedded_module_keeps_only_the_scene_frames() {
 #[test]
 fn a_traceback_of_only_internal_frames_is_dropped() {
     let error = mlua::Error::RuntimeError(
-        "boom\nstack traceback:\n\t[C]: in ?\n\t[string \"synth.osc\"]:9: in function 'osc'"
+        "boom\nstack traceback:\n\t[C]: in ?\n\t[string \"daw.osc\"]:9: in function 'osc'"
             .to_string(),
     );
     assert!(

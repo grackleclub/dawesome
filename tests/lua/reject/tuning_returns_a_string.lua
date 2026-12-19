@@ -1,7 +1,7 @@
 -- expect: - ErrorKind::TuningCall { note: 0, .. }
-return synth.scene({
+return daw.scene({
 	tuning = function()
 		return "a"
 	end,
-	play = { synth.sequence({ steps = { synth.instrument({}):note(60) } }) },
+	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })
