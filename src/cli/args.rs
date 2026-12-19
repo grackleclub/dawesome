@@ -160,7 +160,8 @@ pub(super) enum Commands {
     Update {
         #[command(flatten)]
         channel: ChannelArgs,
-        /// download, verify, and unpack, keep this binary
+        /// download, verify, and unpack, keep this binary; settings are not
+        /// synced
         #[arg(short = 'n', long)]
         dry_run: bool,
     },

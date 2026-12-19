@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{lacking, lua, older, resolve, run, since, write, Error};
+use super::{lacking, lua, older, resolve, run, since, write, Error, ErrorKind};
 
 /// What became of a user's settings.
 #[derive(Debug)]
@@ -65,7 +65,16 @@ pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
 }
 
 fn refused(what: &str, error: &Error) -> Rewritten {
-    Rewritten::Refused(format!("{what}: {error:#}"))
+    Rewritten::Refused(format!("{what}: {}", cause(error)))
+}
+
+/// `error` with its causes; for an outdated file, its own fault, not the
+/// advice to sync that this refusal would contradict.
+fn cause(error: &Error) -> String {
+    match error.kind() {
+        ErrorKind::ConfigOutdated { source, .. } => crate::install::chain(source.as_ref()),
+        _ => crate::install::chain(error),
+    }
 }
 
 /// Adds to `set`, by path, each option `user` sets, as Lua source: a
@@ -94,7 +103,7 @@ fn values(
                 values(literal, &inner, &value, source, &format!("{path}."), set)?;
                 continue;
             }
-            (_, mlua::Value::Function(function)) => function_source(source, &function)
+            (_, mlua::Value::Function(function)) => function_source(source, &function, &key)
                 .ok_or_else(|| format!("the function {path} is set to cannot be copied"))?,
             (_, value) => literal
                 .call::<Option<String>>(value)
@@ -106,9 +115,9 @@ fn values(
     Ok(())
 }
 
-/// The source of `function`, a function expression cut from the lines
-/// of `source` that define it.
-fn function_source(source: &str, function: &mlua::Function) -> Option<String> {
+/// The source of `function`, set to `key`: a function expression cut from
+/// the lines of `source` that define it, after `key =` when it is there.
+fn function_source(source: &str, function: &mlua::Function, key: &str) -> Option<String> {
     let info = function.info();
     if info.what != "Lua" {
         return None;
@@ -118,7 +127,10 @@ fn function_source(source: &str, function: &mlua::Function) -> Option<String> {
     let text = lines.get(first.checked_sub(1)?..last)?.join("\n");
     let head = lines[first - 1].len();
     let tail = text.len() - lines[last - 1].len();
-    let starts: Vec<usize> = words(&text, "function").filter(|&at| at < head).collect();
+    let from = assigned(lines[first - 1], key).unwrap_or(0);
+    let starts: Vec<usize> = words(&text, "function")
+        .filter(|&at| from <= at && at < head)
+        .collect();
     let ends: Vec<usize> = words(&text, "end")
         .map(|at| at + "end".len())
         .filter(|&at| at > tail)
@@ -137,6 +149,17 @@ fn function_source(source: &str, function: &mlua::Function) -> Option<String> {
     })
 }
 
+/// Where the value starts that `line`, before any comment, sets `name` to.
+pub(crate) fn assigned(line: &str, name: &str) -> Option<usize> {
+    let code = line.split("--").next().unwrap_or_default();
+    words(code, name).find_map(|at| {
+        let after = at + name.len();
+        let rest = code[after..].trim_start();
+        let eq = after + (code.len() - after - rest.len());
+        (rest.starts_with('=') && !rest.starts_with("==")).then_some(eq + 1)
+    })
+}
+
 /// Where `word` starts in `text` as a whole name.
 fn words<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
     let name = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
@@ -150,19 +173,19 @@ fn words<'a>(text: &'a str, word: &'a str) -> impl Iterator<Item = usize> + 'a {
 /// Whether `text`, written from `source`, loads as `source` does and is
 /// current, or why not.
 pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<(), String> {
-    let lua = lua().map_err(|error| format!("{error:#}"))?;
-    let old = run(&lua, source, name).map_err(|error| format!("{error:#}"))?;
+    let lua = lua().map_err(|error| cause(&error))?;
+    let old = run(&lua, source, name).map_err(|error| cause(&error))?;
     let new = run(&lua, text, name)
-        .map_err(|error| format!("written again, it would not load: {error:#}"))?;
+        .map_err(|error| format!("written again, it would not load: {}", cause(&error)))?;
     let literal = write::literal(&lua).map_err(|error| error.to_string())?;
     let differs = || "written again, it would not load the same".to_string();
     if !same(&literal, &old, &new, source, text) {
         return Err(differs());
     }
-    let before = resolve(Some((source, name))).map_err(|error| format!("{error:#}"))?;
+    let before = resolve(Some((source, name))).map_err(|error| cause(&error))?;
     let after = resolve(Some((text, name)))
-        .map_err(|error| format!("written again, it would not load: {error:#}"))?;
-    let since = since(&new, name).map_err(|error| format!("{error:#}"))?;
+        .map_err(|error| format!("written again, it would not load: {}", cause(&error)))?;
+    let since = since(&new, name).map_err(|error| cause(&error))?;
     let current = lacking(text, name).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
     match after == before && current {
@@ -201,7 +224,8 @@ fn leaves(
     let mut out = BTreeMap::new();
     for pair in table.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair.ok()?;
-        let path = format!("{prefix}{}", key.to_string().ok()?);
+        let key = key.to_string().ok()?;
+        let path = format!("{prefix}{key}");
         if path == super::field::VERSION {
             continue;
         }
@@ -210,7 +234,7 @@ fn leaves(
                 out.extend(leaves(literal, &inner, source, &format!("{path}."))?);
                 continue;
             }
-            mlua::Value::Function(function) => function_source(source, &function)?,
+            mlua::Value::Function(function) => function_source(source, &function, &key)?,
             value => literal.call::<Option<String>>(value).ok()??,
         };
         out.insert(path, text);

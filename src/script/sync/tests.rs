@@ -210,3 +210,36 @@ fn a_symlinked_settings_is_rewritten_through_its_link() {
         None
     );
 }
+
+#[test]
+fn a_dry_run_on_an_empty_home_names_each_stock_file_once() {
+    let dir = TempDir::new("sync-dry-empty");
+    let synced = sync(&dir, true).unwrap();
+    assert_eq!(synced.added.len(), home::STOCK.len());
+}
+
+#[test]
+fn a_bak_that_is_a_folder_stops_the_rewrite() {
+    let dir = outdated("bak-folder");
+    std::fs::create_dir_all(bak(&dir).join("inside")).unwrap();
+    assert!(sync(&dir, false).is_err());
+    assert_eq!(std::fs::read_to_string(dir.join(SETTINGS)).unwrap(), OLD);
+    assert!(!temp(&bak(&dir)).exists());
+    assert!(!temp(&dir.join(SETTINGS)).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_read_only_folder_stops_the_rewrite() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = outdated("folder-read-only");
+    std::fs::set_permissions(&*dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+    // root writes anyway
+    let probe = std::fs::File::create(dir.join("probe")).is_ok();
+    let result = (!probe).then(|| sync(&dir, false));
+    std::fs::set_permissions(&*dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let Some(result) = result else { return };
+    assert!(result.is_err());
+    assert_eq!(std::fs::read_to_string(dir.join(SETTINGS)).unwrap(), OLD);
+    assert!(!bak(&dir).exists());
+}

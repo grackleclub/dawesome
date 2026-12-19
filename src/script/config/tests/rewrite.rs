@@ -139,3 +139,45 @@ fn a_file_that_does_not_load_is_refused() {
         );
     }
 }
+
+#[test]
+fn strings_and_floats_are_written_back_exactly() {
+    let source = "return { version = '0.0.1', editor = 'a\"b\\nc\\0d\\'', note = { duration_default = 0.1 } }";
+    let (text, _) = updated(source);
+    let lua = lua().unwrap();
+    let new = table(&lua, &text);
+    let editor: mlua::LuaString = new.get("editor").unwrap();
+    assert_eq!(editor.as_bytes().as_ref(), b"a\"b\nc\0d'");
+    let note: mlua::Table = new.get("note").unwrap();
+    assert_eq!(note.get::<f64>("duration_default").unwrap(), 0.1);
+}
+
+#[test]
+fn a_function_beside_another_on_its_line_is_copied() {
+    let source = "local h = function(n) return n end; return { version = '0.0.1', buffer = { fallback = function(n) return 3 * n end } }\n";
+    let (text, _) = updated(source);
+    assert!(text.contains("function(n) return 3 * n end"), "{text}");
+}
+
+#[test]
+fn an_outdated_file_that_does_not_load_gives_its_own_fault() {
+    let source = "return { version = '0.0.1', buffer = { size = 'big' } }";
+    let Rewritten::Refused(reason) = rewrite(source, "test").unwrap() else {
+        panic!("not refused");
+    };
+    let advice = ErrorKind::ConfigOutdated {
+        name: "test".to_string(),
+        source: Box::new(ErrorKind::MissingField.into()),
+    }
+    .to_string();
+    assert!(!reason.contains(&advice), "{reason}");
+}
+
+#[test]
+fn a_lua_error_is_carried_as_the_cause() {
+    let source = "error('boom-7') return { version = '0.0.1' }";
+    let Rewritten::Refused(reason) = rewrite(source, "test").unwrap() else {
+        panic!("not refused");
+    };
+    assert!(reason.contains("boom-7"), "{reason}");
+}

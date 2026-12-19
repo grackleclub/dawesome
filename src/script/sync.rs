@@ -53,15 +53,16 @@ pub struct Dropped {
 /// stock file already there is never replaced. With `dry`, says what it
 /// would do and writes nothing.
 pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
-    let mut added = match dry {
-        true if home::fresh(dir)? => home::STOCK
+    let fresh = dry && home::fresh(dir)?;
+    let mut added = match (dry, fresh) {
+        (true, true) => home::STOCK
             .iter()
             .map(|(path, _)| path.to_string())
             .collect(),
-        true => Vec::new(),
-        false => home::ready(dir)?,
+        (true, false) => Vec::new(),
+        (false, _) => home::ready(dir)?,
     };
-    for path in home::missing(dir) {
+    for path in home::missing(dir).into_iter().filter(|_| !fresh) {
         if dry || home::restore(dir, path, || false)? == Some(home::Restored::Written) {
             added.push(path.to_string());
         }
@@ -84,7 +85,7 @@ pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
                 let perms = std::fs::metadata(&target)
                     .map_err(|error| Error::io("reading", &target, error))?
                     .permissions();
-                if perms.readonly() {
+                if perms.readonly() || !writable(&target) {
                     Settings::ReadOnly
                 } else {
                     if !dry {
@@ -138,6 +139,12 @@ fn put(path: &Path, bytes: &[u8], perms: &std::fs::Permissions) -> Result<(), Er
     })
 }
 
+/// Whether this user may write `path`, whatever its mode says: a file
+/// another user owns may have a writable mode. Opening it changes nothing.
+fn writable(path: &Path) -> bool {
+    std::fs::OpenOptions::new().append(true).open(path).is_ok()
+}
+
 /// The file `put` writes beside `path` first.
 fn temp(path: &Path) -> PathBuf {
     let name = path
@@ -160,12 +167,7 @@ fn key_line(source: &str, key: &str) -> Option<u32> {
 
 /// Whether `line`, before any comment, sets `name`.
 fn sets(line: &str, name: &str) -> bool {
-    let code = line.split("--").next().unwrap_or_default();
-    let named = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
-    code.match_indices(name).any(|(at, _)| {
-        let rest = code[at + name.len()..].trim_start();
-        !named(code[..at].chars().next_back()) && rest.starts_with('=') && !rest.starts_with("==")
-    })
+    config::assigned(line, name).is_some()
 }
 
 #[cfg(test)]
