@@ -25,9 +25,6 @@ local bound_methods, unbound_methods -- defined below
 
 local kind, whole = shape.kind, shape.whole
 
--- Worked out once per system and quality, and once per key.
-local cache = { triads = setmetatable({}, { __mode = "k" }), numerals = setmetatable({}, { __mode = "k" }) }
-
 local function bound(notes, key, at)
 	local made = construct("chord", at, { notes = notes, key = key }, {})
 	getmetatable(made).__index = bound_methods
@@ -72,10 +69,6 @@ end
 -- The tones above a root that a triad's spellings name, read off the
 -- system's intervals: { "1", "♭3", "5" } is 0, 3, 7 in 12-tone.
 local function triad(system, quality)
-	local known = cache.triads[system]
-	if known and known[quality] then
-		return known[quality]
-	end
 	local spellings = type(system.triads) == "table" and system.triads[quality] or nil
 	if type(spellings) ~= "table" or type(system.intervals) ~= "table" then
 		fail("system_triad", { quality = quality })
@@ -94,8 +87,6 @@ local function triad(system, quality)
 			fail("system_triad", { quality = quality })
 		end
 	end
-	cache.triads[system] = known or {}
-	cache.triads[system][quality] = tones
 	return tones
 end
 
@@ -115,14 +106,11 @@ end
 
 -- `key.chord`, whose fields are numerals on that key.
 local function on(key)
-	if cache.numerals[key] == nil then
-		cache.numerals[key] = setmetatable({}, {
-			__index = function(_, text)
-				return numeral(key, text, site())
-			end,
-		})
-	end
-	return cache.numerals[key]
+	return setmetatable({}, {
+		__index = function(_, text)
+			return numeral(key, text, site())
+		end,
+	})
 end
 
 ---@class daw.chord
