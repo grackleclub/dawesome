@@ -165,9 +165,6 @@ fn the_screen_places_each_node_where_its_label_draws() {
         );
     }
     assert_eq!(hits.target(0, 0), Some(Target::Tree));
-    // inside the focus pane, under its title on the tree's bottom border
-    let (column, row) = cell_of(&buffer, " focus: ");
-    assert_eq!(hits.target(column, row + 1), None);
 }
 
 #[test]
@@ -345,6 +342,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.tuner,
             &normal.debug,
             &normal.verbosity,
+            &normal.maximize,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
@@ -619,7 +617,7 @@ fn screen_hits(
     let topology = crate::tree::Topology::new(&scene, false, "test device", &streams);
     let channels = [0, 2].into_iter().chain(std::iter::repeat_n(1, pools));
     let mut model = crate::session::Model::new(
-        crate::input::keyboard::Keyboard::new(scene.keymap, Gating::Held),
+        crate::input::keyboard::Keyboard::new(scene.keymap, crate::input::keyboard::Gating::Held),
         scene.freqs,
         scene.names,
         crate::session::Selection {
@@ -654,7 +652,6 @@ fn screen_hits(
         activity: &activity,
         freqs: &model.freqs,
         names: &model.names,
-        gating: Gating::Held,
         floor_db: config.meter_floor_db,
         latency: &[],
         fps: 60,
@@ -722,14 +719,16 @@ fn the_status_row_has_no_fault_counters() {
 }
 
 #[test]
-fn the_screen_shows_the_tree_and_the_focused_node() {
-    let text = drawn_screen(DEFAULT_SCENE, false);
-    assert!(text.contains(" tree "), "{text}");
-    assert!(text.contains(" focus: morph "), "{text}");
-    assert!(
-        text.lines().last().unwrap().starts_with(" INSTRUMENT "),
-        "{text}"
-    );
+fn maximizing_replaces_the_tree_with_the_focused_node() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert_eq!(cell_of(&buffer, " tree "), (1, 0));
+    assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.maximized = true;
+    });
+    assert_eq!(cell_of(&buffer, " morph "), (1, 0));
+    assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
+    assert_eq!(hits.target(10, 5), Some(Target::Tree));
 }
 
 /// Each fault logged by `Faults::drain`, and the counts the footer reads.
@@ -1041,7 +1040,10 @@ fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
 
 #[test]
 fn the_debug_title_leaves_both_spectrum_axis_labels_readable() {
-    let buffer = screen(DEFAULT_SCENE, true, normal);
+    let buffer = screen(DEFAULT_SCENE, true, |model| {
+        normal(model);
+        model.maximized = true;
+    });
     let (x, y) = cell_of(&buffer, " debug ");
     let width = buffer.area.width;
     let row: Vec<&str> = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
@@ -1119,12 +1121,13 @@ fn an_unbound_key_leaves_the_word_plain() {
 }
 
 #[test]
-fn the_focus_pane_titles_its_monitors_by_key_in_normal() {
+fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         normal(model);
+        model.maximized = true;
         model.shown[model.focus][Monitor::Tuner as usize] = true;
     });
-    for title in [" o scope ", " s spectrum ", " t tuner "] {
+    for title in [" o scope ", " s spectrum ", " t tuner ", " g gain "] {
         let (x, y) = cell_of(&buffer, title);
         assert_eq!(buffer[(x + 1, y)].fg, shortcut(), "{title}");
         assert_ne!(buffer[(x + 3, y)].fg, shortcut(), "{title}");
@@ -1132,11 +1135,12 @@ fn the_focus_pane_titles_its_monitors_by_key_in_normal() {
 }
 
 #[test]
-fn the_focus_pane_titles_keep_their_keys_plain_in_instrument() {
+fn a_maximized_nodes_titles_keep_their_keys_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
+        model.maximized = true;
         model.shown[model.focus][Monitor::Tuner as usize] = true;
     });
-    for title in [" o scope ", " s spectrum ", " t tuner "] {
+    for title in [" o scope ", " s spectrum ", " t tuner ", " g gain "] {
         let (x, y) = cell_of(&buffer, title);
         assert_eq!(buffer[(x + 1, y)].fg, Color::Reset, "{title}");
     }

@@ -13,13 +13,12 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, Cell, Clear, Gauge, Padding, Paragraph, RenderDirection, Row, Sparkline, SparklineBar,
-    Table,
+    Block, Clear, Gauge, Padding, Paragraph, RenderDirection, Sparkline, SparklineBar,
 };
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
-use crate::input::keyboard::{Gating, Kind, Stroke};
+use crate::input::keyboard::{Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
     Glance, Input, Jump, Latency, Mode, Msg, Pick, Published, Scroll, Selection, Session, Sources,
@@ -32,7 +31,7 @@ use self::log::Log;
 use super::fft::Transform;
 use super::look::Look;
 use super::meter::{self, Activity, Meter};
-use super::monitor::{finite, Tiny};
+use super::monitor::{finite, gain_bar, gain_style, Tiny};
 use super::scope::{Oscilloscope, Scope};
 use super::spectrum::Spectrum;
 use super::tree::Tree;
@@ -58,10 +57,6 @@ use self::title::{keyed, prefixed, shortcut};
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;
 
-const VALUE_WIDTH: u16 = 16;
-const LABEL_WIDTH: u16 = 6;
-const INPUT_WIDTH: u16 = LABEL_WIDTH + COLUMN_GAP + VALUE_WIDTH + 2;
-const COLUMN_GAP: u16 = 2;
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 4 + SPARK_ROWS;
 /// the header and five stages
@@ -107,7 +102,6 @@ pub fn run(
         keymap: model.keyboard.keymap().clone(),
         freqs: model.freqs.clone(),
         names: model.names.clone(),
-        gating,
         glance: model.glance(),
         notice,
         midi: session
@@ -371,7 +365,6 @@ struct Still {
     keymap: Keymap,
     freqs: Freqs,
     names: Names,
-    gating: Gating,
     /// before the first key
     glance: Glance,
     notice: Option<&'static str>,
@@ -497,7 +490,6 @@ fn drive(
             activity: &activity,
             freqs: &still.freqs,
             names: &still.names,
-            gating: still.gating,
             floor_db: config.meter_floor_db,
             latency: &latency,
             fps,

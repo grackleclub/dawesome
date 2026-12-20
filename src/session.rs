@@ -108,6 +108,8 @@ pub(crate) struct Model {
     pub(crate) debug: bool,
     /// the least severe event the log shows
     pub(crate) verbosity: Severity,
+    /// whether the focused node shows in place of the tree
+    pub(crate) maximized: bool,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
     /// what the last key could not do, for the footer
@@ -180,6 +182,7 @@ impl Model {
             published: Published::new(topology.nodes.len()),
             debug: false,
             verbosity: Severity::Info,
+            maximized: false,
             grid: Grid::new(&topology),
             topology,
             notice: None,
@@ -191,6 +194,7 @@ impl Model {
     /// scope's starting stream names.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.on_log = false;
+        self.maximized = false;
         self.debug = config.debug_visible;
         let show = &config.monitor_show;
         self.shown = self
@@ -231,6 +235,8 @@ impl Model {
     /// mix.
     fn focus_on(&mut self, node: usize) {
         self.on_log = false;
+        // a move off a maximized node minimizes it first
+        self.maximized &= node == self.focus;
         self.focus = node;
         if let Some(stream) = self.topology.nodes[node].stream {
             self.scope = Selection {
@@ -338,6 +344,7 @@ impl Model {
                 // a hidden log cannot keep focus
                 self.on_log &= self.debug;
             }
+            Action::Maximize => self.maximized = true,
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,
@@ -393,6 +400,7 @@ impl Model {
                     }
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Normal;
+                        self.maximized = false;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
@@ -426,6 +434,11 @@ impl Model {
     fn key(&mut self, stroke: Stroke, events: &mut Vec<Event>) -> Option<Outcome> {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
+        }
+        // maximize minimizes in every mode, over a note on its key
+        if self.maximized && self.keyboard.normal(stroke) == Some(Action::Maximize) {
+            self.maximized = false;
+            return None;
         }
         if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.debug) {
             self.scroll.by(by, self.page);
@@ -463,6 +476,7 @@ impl Model {
             on_log: self.on_log,
             debug: self.debug,
             verbosity: self.verbosity,
+            maximized: self.maximized,
             notice: self.notice,
             shown_epoch: self.shown_epoch,
         }
@@ -488,6 +502,7 @@ pub(crate) struct Glance {
     pub(crate) on_log: bool,
     pub(crate) debug: bool,
     pub(crate) verbosity: Severity,
+    pub(crate) maximized: bool,
     pub(crate) notice: Option<&'static str>,
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed
     pub(crate) shown_epoch: u32,

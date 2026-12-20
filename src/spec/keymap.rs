@@ -66,6 +66,9 @@ pub(crate) struct Normal {
     pub debug: Vec<Key>,
     /// Cycles the log's shown level.
     pub verbosity: Vec<Key>,
+    /// Shows the focused node in place of the tree; while one shows, it
+    /// minimizes from any mode.
+    pub maximize: Vec<Key>,
     /// `rows[n]` focuses row `n + 1`. A row whose key another control took
     /// is `None`, so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,

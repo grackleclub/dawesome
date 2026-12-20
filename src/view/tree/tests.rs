@@ -280,36 +280,6 @@ fn collapsed_badges_take_the_shortcut_colour_in_normal() {
 }
 
 #[test]
-fn the_height_is_every_line_and_its_monitors_under_the_header() {
-    let t = topology(DEFAULT_SCENE, false);
-    let grid = Grid::new(&t);
-    let shown = shown(&t);
-    let monitors = |_node: usize, monitor: Monitor| Tiny {
-        monitor,
-        wave: &[],
-        amplitudes: &[],
-        level: 0.0,
-        clipped: false,
-        reading: None,
-        floors: &FLOORS,
-    };
-    let look = look();
-    let tree = Tree {
-        topology: &t,
-        grid: &grid,
-        focus: 0,
-        mode: Mode::Normal,
-        shown: &shown,
-        monitors: &monitors,
-        floors: &FLOORS,
-        look: &look,
-    };
-    // the header, the keyboard's line and its voice's two-row monitors,
-    // then midi
-    assert_eq!(tree.height(120), 5);
-}
-
-#[test]
 fn each_nodes_area_starts_where_its_label_draws() {
     let t = topology(DEFAULT_SCENE, true);
     let grid = Grid::new(&t);

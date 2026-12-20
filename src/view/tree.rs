@@ -109,14 +109,6 @@ struct Layout {
 }
 
 impl Tree<'_> {
-    /// The rows the tree takes `width` cells wide, every monitor that the
-    /// width allows at its floor.
-    pub(crate) fn height(&self, width: u16) -> u16 {
-        let parts = self.parts();
-        let layout = self.layout(&parts, usize::from(width), usize::MAX);
-        u16::try_from(layout.height).unwrap_or(u16::MAX)
-    }
-
     /// Each node's label and the monitors under it, in cells of `area`, as
     /// `render` places them there: what a click on the node lands on. A
     /// node clipped out of `area` has an empty one.

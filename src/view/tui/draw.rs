@@ -7,7 +7,7 @@ use super::*;
 /// and whatever a second screen needs will land here too.
 #[derive(Clone, Copy)]
 pub(super) struct View<'a> {
-    /// the focus pane's scope window, oldest first
+    /// the maximized node's scope window, oldest first
     pub(super) wave: &'a [f32],
     pub(super) transform: &'a Transform,
     /// the focused stream's, which places its bins in hz
@@ -21,7 +21,6 @@ pub(super) struct View<'a> {
     pub(super) activity: &'a Activity,
     pub(super) freqs: &'a Freqs,
     pub(super) names: &'a Names,
-    pub(super) gating: Gating,
     /// the meter's floor, from `settings.lua`
     pub(super) floor_db: f32,
     pub(super) latency: &'a [Stage],
@@ -95,7 +94,7 @@ pub(super) fn status(
     ])
 }
 
-/// Top to bottom: the tree, the focused node, the debug pane while it
+/// Top to bottom: the tree or the maximized node, the debug pane while it
 /// shows, then the footer, which has no border.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
@@ -138,10 +137,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         look,
     };
 
-    // the tree is sized to what it draws; the focus pane takes the rest,
-    // so the graphs grow with the window
-    let tree_rows = tree.height(panes.width.saturating_sub(2)) + 2;
-    let mut rows = vec![Constraint::Length(tree_rows), Constraint::Min(0)];
+    let mut rows = vec![Constraint::Min(0)];
     if glance.debug {
         rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
     }
@@ -149,18 +145,24 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         .spacing(Spacing::Overlap(1))
         .split(panes);
 
-    let tree_block = pane().title(" tree ");
-    let tree_inner = tree_block.inner(areas[0]);
-    frame.render_widget(tree_block, areas[0]);
+    // a click anywhere here hands focus back from the log
     hits.tree.set(areas[0]);
-    for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
-        at.set(area);
+    if glance.maximized {
+        for at in &hits.nodes {
+            at.set(Rect::default());
+        }
+        maximized(frame, areas[0], view);
+    } else {
+        let tree_block = pane().title(" tree ");
+        let tree_inner = tree_block.inner(areas[0]);
+        frame.render_widget(tree_block, areas[0]);
+        for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
+            at.set(area);
+        }
+        frame.render_widget(tree, tree_inner);
     }
-    frame.render_widget(tree, tree_inner);
 
-    focus(frame, areas[1], view);
-
-    match areas.get(2) {
+    match areas.get(1) {
         Some(&area) => debug(frame, area, view),
         // nothing to scroll while it is hidden
         None => hits.log.set(Rect::default()),
@@ -193,17 +195,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 }
 
 /// The focused node at full size: its scope over its spectrum, titled by
-/// its label, beside the notes while the keyboard plays it.
-fn focus(frame: &mut Frame, area: Rect, view: &View) {
+/// its label, with its tuner and gain while they show.
+fn maximized(frame: &mut Frame, area: Rect, view: &View) {
     let View {
         wave,
         transform,
         sample_rate,
         keymap,
         glance,
-        freqs,
-        names,
-        gating,
         config,
         topology,
         shown,
@@ -219,21 +218,6 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
         None => Line::from(format!(" {word} ")),
     };
 
-    let area = match glance.mode {
-        Mode::Instrument => {
-            let [notes, rest] =
-                Layout::horizontal([Constraint::Length(INPUT_WIDTH), Constraint::Min(0)])
-                    .spacing(Spacing::Overlap(1))
-                    .areas(area);
-            let block = pane().title(" notes ");
-            let inner = block.inner(notes);
-            frame.render_widget(block, notes);
-            frame.render_widget(state(keymap, glance, freqs, names, gating), inner);
-            rest
-        }
-        Mode::Normal => area,
-    };
-
     // the scope reads the focused node's stream, so a channel picked on it
     // is named beside its label
     let pick = match (node.stream, glance.scope) {
@@ -243,7 +227,7 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
         },
         _ => String::new(),
     };
-    let title = format!(" focus: {}{pick} ", node.label);
+    let title = format!(" {}{pick} ", node.label);
     if node.stream.is_none() {
         let block = pane().title(title);
         let inner = block.inner(area);
@@ -266,17 +250,22 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
     let mut scope_block = pane()
         .title(title)
         .title(titled("scope", &keymap.normal.scope).right_aligned());
-    let tuner = shown
-        .get(glance.focus)
-        .is_some_and(|shown| shown[Monitor::Tuner as usize]);
-    if tuner {
-        let reading = taps
+    let shows = |monitor: Monitor| {
+        shown
             .get(glance.focus)
-            .and_then(Option::as_ref)
-            .and_then(Tap::reading)
-            .unwrap_or("—");
+            .is_some_and(|shown| shown[monitor as usize])
+    };
+    let tap = taps.get(glance.focus).and_then(Option::as_ref);
+    if shows(Monitor::Tuner) {
+        let reading = tap.and_then(Tap::reading).unwrap_or("—");
         let tuner = titled(&format!("tuner {reading}"), &keymap.normal.tuner);
         scope_block = scope_block.title_bottom(tuner.right_aligned());
+    }
+    if let Some(tap) = tap.filter(|_| shows(Monitor::Gain)) {
+        let bar = gain_bar(tap.meter.level());
+        let mut gain = titled("gain", &keymap.normal.gain);
+        gain.push_span(Span::styled(format!("{bar} "), gain_style(tap.clipped)));
+        scope_block = scope_block.title_bottom(gain.right_aligned());
     }
     let scope_inner = scope_block.inner(scope_area);
     frame.render_widget(scope_block, scope_area);
@@ -564,7 +553,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NORMAL` actions in the order help lists them, each with its keys.
-pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 11] {
+pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
     let normal = &keymap.normal;
     [
         ("move left", normal.left.clone()),
@@ -578,85 +567,6 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 11]
         ("toggle tuner", normal.tuner.clone()),
         ("debug pane", normal.debug.clone()),
         ("log level", normal.verbosity.clone()),
+        ("maximize", normal.maximize.clone()),
     ]
-}
-
-/// Live input state as a centred table.
-///
-/// Colour carries meaning rather than decoration: the label column is dim so
-/// the values read first, a sounding note is green, a shifted octave is cyan
-/// because it is modal state that is easy to forget, and `fixed` gating is
-/// yellow because it means the terminal will not report key release, so note
-/// length is not the player's choice.
-pub(super) fn state(
-    keymap: &Keymap,
-    glance: &Glance,
-    freqs: &Freqs,
-    names: &Names,
-    gating: Gating,
-) -> Table<'static> {
-    let dim = Style::new().fg(Color::DarkGray);
-
-    let note = match glance.sounding {
-        // the scene's tuning defines frequency
-        Some(note) => {
-            let hz = freqs.hz(note).unwrap_or(0.0);
-            (
-                format!("{} ({hz:.1} Hz)", names.name(note).unwrap_or("?")),
-                Style::new().fg(Color::Green),
-            )
-        }
-        None => ("—".to_string(), dim),
-    };
-
-    let (octave, at_start) = glance.octave;
-    let (low, high) = glance.reach;
-    let octave = (
-        format!("{octave:+}  ({low:+}..{high:+})"),
-        // dim at the start, so the row lights up only once it has moved
-        if at_start {
-            dim
-        } else {
-            Style::new().fg(Color::Cyan)
-        },
-    );
-
-    let gating = match gating {
-        Gating::Held => ("gated".to_string(), dim),
-        Gating::Fixed => (
-            format!("{}ms", keymap.gate.as_millis()),
-            Style::new().fg(Color::Yellow),
-        ),
-    };
-
-    let char = match glance.last_key {
-        Some(ch) => (ch.to_string(), Style::new().fg(Color::Reset)),
-        None => ("—".to_string(), dim),
-    };
-
-    let layout = match keymap.name.as_deref() {
-        Some(name) => (name.to_string(), Style::new().fg(Color::Reset)),
-        // a scene supplying its own notes without a name
-        None => ("custom".to_string(), dim),
-    };
-
-    let rows = [
-        ("note", note),
-        ("char", char),
-        ("octave", octave),
-        ("gating", gating),
-        ("layout", layout),
-    ];
-    // fixed rather than measured, so the table's width matches the pane's
-    // and neither drifts when a row is added
-    Table::new(
-        rows.into_iter().map(|(label, (value, style))| {
-            Row::new([Cell::from(label).style(dim), Cell::from(value).style(style)])
-        }),
-        [
-            Constraint::Length(LABEL_WIDTH),
-            Constraint::Length(VALUE_WIDTH),
-        ],
-    )
-    .column_spacing(COLUMN_GAP)
 }

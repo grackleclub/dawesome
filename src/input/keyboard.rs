@@ -72,6 +72,8 @@ pub(crate) enum Action {
     Debug,
     /// cycle the log's shown level
     Verbosity,
+    /// show the focused node in place of the tree
+    Maximize,
     /// focus the voice of the row with this number, from 1
     Row(usize),
 }
@@ -199,6 +201,7 @@ impl Keyboard {
             (&normal.tuner, Action::Toggle(Monitor::Tuner)),
             (&normal.debug, Action::Debug),
             (&normal.verbosity, Action::Verbosity),
+            (&normal.maximize, Action::Maximize),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {
             pairs

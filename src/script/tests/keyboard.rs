@@ -448,6 +448,7 @@ fn qwerty_has_normal_defaults() {
     let keymap = load_layout("qwerty");
     assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
+    assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
 }
@@ -513,6 +514,21 @@ fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
     )));
     assert_eq!(keymap.normal.verbosity, [Key::Char('d')]);
     assert!(keymap.normal.debug.is_empty());
+}
+
+#[test]
+fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { maximize = { "i" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "normal.maximize",
+            default: "normal.instrument",
+            ..
+        }
+    )));
+    assert_eq!(keymap.normal.maximize, [Key::Char('i')]);
+    assert!(keymap.normal.instrument.is_empty());
 }
 
 #[test]

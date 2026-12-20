@@ -103,6 +103,25 @@ impl Widget for Tiny<'_> {
     }
 }
 
+/// A level as one of `▁` to `█`: 0.0..1.0, anything else clamped, and
+/// NaN as 0.0.
+pub(crate) fn gain_bar(level: f32) -> &'static str {
+    const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+    let level = if level.is_nan() {
+        0.0
+    } else {
+        level.clamp(0.0, 1.0)
+    };
+    // rounded by hand: f32::round is not in core
+    BARS[(level * (BARS.len() - 1) as f32 + 0.5) as usize]
+}
+
+/// A gain bar's colour: red when it clipped.
+pub(crate) fn gain_style(clipped: bool) -> Style {
+    let color = if clipped { Color::Red } else { Color::Green };
+    Style::new().fg(color)
+}
+
 /// A level as one cell, `▁` to `█`, red when it clipped.
 pub(crate) struct Gain {
     /// 0.0..1.0; anything else is clamped, and NaN reads as 0.0
@@ -112,23 +131,11 @@ pub(crate) struct Gain {
 
 impl Widget for Gain {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        const BARS: [&str; 8] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
         if area.is_empty() {
             return;
         }
-        let level = if self.level.is_nan() {
-            0.0
-        } else {
-            self.level.clamp(0.0, 1.0)
-        };
-        // rounded by hand: f32::round is not in core
-        let bar = (level * (BARS.len() - 1) as f32 + 0.5) as usize;
-        let color = if self.clipped {
-            Color::Red
-        } else {
-            Color::Green
-        };
-        buf.set_stringn(area.x, area.y, BARS[bar], 1, Style::new().fg(color));
+        let (bar, style) = (gain_bar(self.level), gain_style(self.clipped));
+        buf.set_stringn(area.x, area.y, bar, 1, style);
     }
 }
 

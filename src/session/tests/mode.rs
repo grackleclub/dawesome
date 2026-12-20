@@ -560,6 +560,54 @@ fn v_cycles_the_shown_level_in_normal() {
     );
 }
 
+/// `DEFAULT_SCENE` in `NORMAL` with its voice maximized.
+fn maximized() -> Model {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, 'm');
+    assert!(model.glance().maximized);
+    model
+}
+
+#[test]
+fn m_in_instrument_plays_and_maximizes_nothing() {
+    let mut model = launched(DEFAULT_SCENE);
+    assert!(!press(&mut model, 'm').is_empty());
+    assert!(!model.maximized);
+}
+
+#[test]
+fn m_minimizes_from_any_mode_and_focus() {
+    let mut model = maximized();
+    let voice = model.focus;
+    press(&mut model, 'i');
+    assert_eq!(model.mode, Mode::Instrument);
+    assert!(press(&mut model, 'm').is_empty());
+    assert!(!model.maximized);
+    let mut model = maximized();
+    click(&mut model, Target::Log);
+    press(&mut model, 'm');
+    assert!(!model.maximized);
+    assert_eq!(model.focus, voice);
+}
+
+#[test]
+fn escape_minimizes_and_still_counts_toward_the_double_tap() {
+    let mut model = maximized();
+    let second = press_key(&mut model, Key::Esc);
+    assert!(!model.maximized);
+    assert!(sound_off(&second));
+}
+
+#[test]
+fn a_move_while_maximized_minimizes_first() {
+    let mut model = maximized();
+    let voice = model.focus;
+    press(&mut model, 'h');
+    assert!(!model.maximized);
+    assert_ne!(model.focus, voice);
+}
+
 fn sound_off(cmds: &[Cmd]) -> bool {
     cmds.iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _)))
