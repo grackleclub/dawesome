@@ -4,7 +4,7 @@
 
 local fail = ...
 
-local shape = require("daw.shape")
+local vet = require("daw.vet")
 -- requires a stock module, or its built-in copy when missing
 local stock = require("daw.stock")
 
@@ -14,7 +14,7 @@ local stock = require("daw.stock")
 ---@param key? daw.Key
 ---@return table?
 return function(layout, key)
-	if key ~= nil and shape.kind(key) ~= "key" then
+	if key ~= nil and vet.kind(key) ~= "key" then
 		fail("input_key")
 	end
 	if type(layout) ~= "table" or type(layout.degrees) ~= "function" then

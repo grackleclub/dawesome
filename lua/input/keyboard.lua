@@ -3,7 +3,7 @@ local fail = ...
 local construct = require("daw.construct")
 local input = require("daw.input.connect")
 local resolve = require("daw.input.layout")
-local shape = require("daw.shape")
+local vet = require("daw.vet")
 
 local override -- defined below
 
@@ -162,7 +162,7 @@ function keyboard.grid(opts)
 		fail("grid_no_template")
 	end
 	local offset = opts.offset or grid_defaults.offset
-	if not shape.whole(offset) then
+	if not vet.whole(offset) then
 		fail("grid_offset")
 	end
 	local note = opts.note or grid_defaults.note
