@@ -38,16 +38,17 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
         Some(map) => {
             let mut notes = MidiNotes([None; 128]);
             for (key, note) in map {
-                let fits = |n: f64| n.fract() == 0.0 && (0.0..=127.0).contains(&n);
-                if !(fits(key as f64) && fits(note)) {
+                let (Some(key), Some(played)) =
+                    (schema::midi_note(key as f64), schema::midi_note(note))
+                else {
                     return Err(Error::from(ErrorKind::NoteRange {
                         key: key.to_string(),
                         value: note,
                     })
                     .within(PathSegment::Field(field::NOTES.to_string()))
                     .within(PathSegment::Field(field::LAYOUT.to_string())));
-                }
-                notes.0[key as usize] = Some(note as u8);
+                };
+                notes.0[usize::from(key)] = Some(played);
             }
             notes
         }

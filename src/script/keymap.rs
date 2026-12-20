@@ -57,22 +57,13 @@ pub(super) fn keymap(
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<Keymap, Error> {
     super::schema::KEYBOARD.check(table, None)?;
-    // Lua has played the key into the layout's notes already
-    let read = lua.create_table()?;
-    for pair in table.pairs::<mlua::Value, mlua::Value>() {
-        let (field, value) = pair?;
-        if field
-            .as_string()
-            .is_none_or(|name| name != super::field::KEY)
-        {
-            read.raw_set(field, value)?;
-        }
-    }
-    let config: KeyboardConfig = mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(read))
-        .map_err(|source| ErrorKind::Convert {
-            what: "keyboard layout",
-            source,
-        })?;
+    let config: KeyboardConfig =
+        mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(table.clone())).map_err(
+            |source| ErrorKind::Convert {
+                what: "keyboard layout",
+                source,
+            },
+        )?;
 
     let layout = config.layout;
     let notes = notes(layout.notes)?;
@@ -258,10 +249,10 @@ fn notes(raw: HashMap<String, f64>) -> Result<HashMap<char, u8>, Error> {
         let (Some(ch), None) = (chars.next(), chars.next()) else {
             return Err(ErrorKind::NoteKey { key }.into());
         };
-        if !(note.fract() == 0.0 && (0.0..=127.0).contains(&note)) {
+        let Some(note) = super::schema::midi_note(note) else {
             return Err(ErrorKind::NoteRange { key, value: note }.into());
-        }
-        notes.insert(ch, note as u8);
+        };
+        notes.insert(ch, note);
     }
     Ok(notes)
 }

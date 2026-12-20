@@ -3,6 +3,7 @@ local fail = ...
 local construct = require("daw.construct")
 local input = require("daw.input.connect")
 local resolve = require("daw.input.layout")
+local shape = require("daw.shape")
 
 local override -- defined below
 
@@ -56,6 +57,7 @@ local keyboard = setmetatable({}, {
 		getmetatable(made).set = set
 		made = override(made)
 		made.layout = resolve(made.layout, made.key) or made.layout
+		made.key = nil
 		return input(made)
 	end,
 })
@@ -159,7 +161,7 @@ function keyboard.grid(opts)
 		fail("grid_no_template")
 	end
 	local offset = opts.offset or grid_defaults.offset
-	if type(offset) ~= "number" or offset ~= math.floor(offset) then
+	if not shape.whole(offset) then
 		fail("grid_offset")
 	end
 	local note = opts.note or grid_defaults.note
@@ -185,23 +187,10 @@ function keyboard.grid(opts)
 		fail("grid_anchor", { anchor = tostring(template.anchor) })
 	end
 
-	-- `n` tones above the tonic as degrees of `scale`, rounded down to one
-	-- in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic
-	local function degrees_in(scale, n)
-		local period = scale.system.tones
-		local count = 0
-		for _, tone in ipairs(scale.tones) do
-			if tone <= n % period then
-				count = count + 1
-			end
-		end
-		return math.floor(n / period) * #scale.tones + count - 1
-	end
-
 	local function degrees(scale)
 		local length = #scale.tones
 		-- the degree each row starts on, from the bottom row's 0
-		local step = degrees_in(scale, offset)
+		local step = getmetatable(scale).degrees_in(scale, offset)
 		local starts = { 0 }
 		for r = 2, #rows do
 			starts[r] = starts[r - 1] + step

@@ -8,7 +8,7 @@ local construct = require("daw.construct")
 local key = require("daw.key")
 local vet = require("daw.vet")
 
-local methods -- defined below
+local methods, degrees_in -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -55,6 +55,8 @@ local function make(opts, at)
 	end
 	local made = construct("scale", at, opts, {})
 	getmetatable(made).__index = methods
+	-- for an input's grid, unchecked; on the scale, as key.note_at is
+	getmetatable(made).degrees_in = degrees_in
 	return made
 end
 
@@ -112,6 +114,19 @@ end
 function Scale:on(tonic, opts)
 	check(self)
 	return getmetatable(key).on(self, tonic, opts, site())
+end
+
+-- `n` tones above the root as degrees of `scale`, rounded down to one
+-- in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic.
+function degrees_in(self, n)
+	local period = self.system.tones
+	local count = 0
+	for _, tone in ipairs(self.tones) do
+		if tone <= n % period then
+			count = count + 1
+		end
+	end
+	return math.floor(n / period) * #self.tones + count - 1
 end
 
 methods = Scale

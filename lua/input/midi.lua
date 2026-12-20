@@ -57,6 +57,7 @@ local midi = setmetatable({ device = device }, {
 			made.layout = stock("layout.piano", "the default layout for a MIDI input with no layout")
 		end
 		made.layout = resolve(made.layout, made.key) or made.layout
+		made.key = nil
 		return input(made)
 	end,
 })
