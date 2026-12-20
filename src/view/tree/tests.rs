@@ -114,27 +114,26 @@ fn at(buffer: &Buffer, label: &str) -> (u16, u16) {
 
 #[test]
 fn the_default_scene_draws_one_row_into_the_device() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 80, 6);
-    assert!(text.contains("qwerty ──┬─▶ morph"), "{text}");
-    assert!(text.contains("Σ ─▶ lowpass"), "{text}");
-    assert!(text.lines().nth(1).unwrap().starts_with(" 1"), "{text}");
+    let text = drawn_tree(DEFAULT_SCENE, false, 80, 10);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].contains("┌qwerty┐"), "{text}");
+    assert!(lines[2].starts_with(" 1 │      │ ──┬─▶ │"), "{text}");
+    assert!(lines[2].contains("│ ─▶ │ │ ─▶ │"), "{text}");
 }
 
 #[test]
 fn audio_in_draws_a_muted_through() {
-    let text = drawn_tree(DEFAULT_SCENE, true, 80, 10);
-    assert!(text.contains("mic ─"), "{text}");
-    assert!(text.contains("through"), "{text}");
-    assert!(
-        text.lines()
-            .any(|l| l.contains("through") && l.contains('x')),
-        "{text}"
-    );
+    let text = drawn_tree(DEFAULT_SCENE, true, 120, 14);
+    let lines: Vec<&str> = text.lines().collect();
+    let at = lines.iter().position(|l| l.contains("┌through")).unwrap();
+    assert!(lines[at].contains("┌mic┐"), "{text}");
+    // the edge on the row inside, muted on its way to the sum
+    assert!(lines[at + 1].contains('x'), "{text}");
 }
 
 #[test]
 fn a_narrow_tree_truncates_labels_then_collapses_monitors() {
-    let text = drawn_tree(DEFAULT_SCENE, true, 40, 10);
+    let text = drawn_tree(DEFAULT_SCENE, true, 40, 14);
     assert!(text.contains('…'), "{text}");
     assert!(text.contains("·o·"), "{text}");
 }
@@ -159,7 +158,7 @@ fn every_small_size_draws_without_panic() {
 
 #[test]
 fn the_header_names_the_columns() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 80, 6);
+    let text = drawn_tree(DEFAULT_SCENE, false, 80, 10);
     let header = text.lines().next().unwrap();
     let names: Vec<_> = header.split_whitespace().collect();
     assert_eq!(names, ["in", "voice", "sum", "mix", "out"]);
@@ -167,23 +166,24 @@ fn the_header_names_the_columns() {
 
 #[test]
 fn the_header_names_an_empty_column_too() {
-    let text = drawn_tree(NO_FILTER, false, 80, 6);
+    let text = drawn_tree(NO_FILTER, false, 80, 10);
     let header = text.lines().next().unwrap();
     let names: Vec<_> = header.split_whitespace().collect();
     assert_eq!(names, ["in", "voice", "sum", "mix", "out"]);
-    assert!(text.contains("Σ ─"), "{text}");
+    assert!(text.contains("│ │ ────────▶ │"), "{text}");
 }
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 80, 6);
-    let midi = text.lines().find(|l| l.contains("midi")).unwrap();
-    assert!(midi.trim_end().ends_with("──┘"), "{text}");
+    let text = drawn_tree(DEFAULT_SCENE, false, 80, 10);
+    let lines: Vec<&str> = text.lines().collect();
+    let midi = lines.iter().position(|l| l.contains("┌midi┐")).unwrap();
+    assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
 }
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_tree(TWO_VOICES_ONE_KEYBOARD, false, 120, 10);
+    let text = drawn_tree(TWO_VOICES_ONE_KEYBOARD, false, 120, 12);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
     assert!(text.lines().any(|l| l.starts_with(" 2")), "{text}");
@@ -263,11 +263,11 @@ fn normal_mode_colours_the_focused_label() {
 fn row_numbers_take_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
-    let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 80, 6));
-    assert_eq!(buffer[(1, 1)].symbol(), "1");
-    assert_eq!(buffer[(1, 1)].fg, look.shortcut);
-    let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 80, 6));
-    assert_ne!(buffer[(1, 1)].fg, look.shortcut);
+    let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 80, 10));
+    assert_eq!(buffer[(1, 2)].symbol(), "1");
+    assert_eq!(buffer[(1, 2)].fg, look.shortcut);
+    let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 80, 10));
+    assert_ne!(buffer[(1, 2)].fg, look.shortcut);
 }
 
 #[test]
@@ -310,11 +310,113 @@ fn each_nodes_area_starts_where_its_label_draws() {
     let buffer = render(&t, 0, Mode::Normal, area);
     assert_eq!(areas.len(), t.nodes.len());
     for (node, spot) in t.nodes.iter().zip(&areas) {
+        // the label starts one in, after the box's corner
         let (x, y) = at(&buffer, &node.label);
-        assert_eq!((spot.x, spot.y), (area.x + x, area.y + y), "{}", node.label);
-        assert!(spot.width >= 1);
+        assert_eq!(
+            (spot.x + 1, spot.y),
+            (area.x + x, area.y + y),
+            "{}",
+            node.label
+        );
     }
-    // a tapped node's monitors sit under its label, inside its area
+}
+
+/// A full-scale square wave, which a scope draws top to bottom.
+const SQUARE: [f32; 32] = {
+    let mut wave = [1.0; 32];
+    let mut i = 1;
+    while i < 32 {
+        wave[i] = -1.0;
+        i += 2;
+    }
+    wave
+};
+
+/// Each node's area in a `width` by `height` tree, and the tree drawn.
+fn boxes(source: &str, audio_in: bool, width: u16, height: u16) -> (Topology, Vec<Rect>, Buffer) {
+    let t = topology(source, audio_in);
+    let grid = Grid::new(&t);
+    let shown = shown(&t);
+    let monitors = |_node: usize, monitor: Monitor| Tiny {
+        monitor,
+        wave: &SQUARE,
+        amplitudes: &[],
+        level: 0.5,
+        clipped: false,
+        reading: None,
+        floors: &FLOORS,
+    };
+    let look = look();
+    let area = Rect::new(0, 0, width, height);
+    let tree = Tree {
+        topology: &t,
+        grid: &grid,
+        focus: 0,
+        mode: Mode::Normal,
+        shown: &shown,
+        monitors: &monitors,
+        floors: &FLOORS,
+        look: &look,
+    };
+    let areas = tree.areas(area);
+    let mut buffer = Buffer::empty(area);
+    tree.render(area, &mut buffer);
+    (t, areas, buffer)
+}
+
+#[test]
+fn every_node_is_a_four_row_box_labelled_on_its_top_border() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 200, 16);
+    for (node, area) in t.nodes.iter().zip(&areas) {
+        let (x, y, right) = (area.x, area.y, area.right() - 1);
+        assert_eq!(area.height, 4, "{}", node.label);
+        let first = node.label.chars().next().unwrap().to_string();
+        assert_eq!(buffer[(x, y)].symbol(), "┌", "{}", node.label);
+        assert_eq!(buffer[(x + 1, y)].symbol(), first, "{}", node.label);
+        assert_eq!(buffer[(right, y)].symbol(), "┐", "{}", node.label);
+        assert_eq!(buffer[(x, y + 1)].symbol(), "│", "{}", node.label);
+        assert_eq!(buffer[(right, y + 2)].symbol(), "│", "{}", node.label);
+        assert_eq!(buffer[(x, y + 3)].symbol(), "└", "{}", node.label);
+        assert_eq!(buffer[(right, y + 3)].symbol(), "┘", "{}", node.label);
+    }
+}
+
+#[test]
+fn an_edge_arrives_on_a_boxs_first_inner_row() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 200, 16);
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(morph.x - 2, morph.y + 1)].symbol(), "▶");
+}
+
+#[test]
+fn scope_and_spectrum_draw_two_rows_inside_the_box() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 200, 16);
     let out = areas[node(&t, "test device")];
-    assert!(out.height > 1);
+    let (x, y) = (out.x + 1, out.y + 1);
+    assert_eq!(buffer[(x, y)].symbol(), "o");
+    // the scope's braille fills both inner rows after its letter
+    for row in [y, y + 1] {
+        let cell = buffer[(x + 1, row)].symbol().chars().next().unwrap();
+        assert!(('\u{2800}'..='\u{28ff}').contains(&cell), "{row}: {cell:?}");
+    }
+    let spectrum = x + 1 + FLOORS[Monitor::Scope as usize].0 + 1;
+    assert_eq!(buffer[(spectrum, y)].symbol(), "s");
+    assert_eq!(buffer[(x, y + 2)].symbol(), "─");
+}
+
+#[test]
+fn a_collapsed_monitor_shows_only_its_letter_inside_the_box() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 80, 16);
+    let out = areas[node(&t, "test device")];
+    let row: String = (out.x + 1..out.right() - 1)
+        .map(|x| buffer[(x, out.y + 1)].symbol())
+        .collect();
+    assert!(row.starts_with("·o·s·g·"), "{row:?}");
+}
+
+#[test]
+fn a_row_number_sits_on_its_line_of_edges() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 200, 16);
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(1, morph.y + 1)].symbol(), "1");
 }

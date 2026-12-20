@@ -1,11 +1,10 @@
 //! The tree: a scene's signal path drawn left to right in five column
-//! bands, with the tiny monitors of each tapped node under its label.
+//! bands. Each node is a box four rows tall, its label on the top border
+//! and its tiny monitors on the two rows inside.
 //!
 //! When the area is too narrow, labels truncate first, down to three
 //! cells, then nodes collapse their monitors to letters, widest first, then
-//! the edges' bends tighten. Too short for the monitors at their floors,
-//! those taller than a line collapse first. Whatever still does not fit is
-//! clipped.
+//! the edges' bends tighten. Whatever still does not fit is clipped.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -44,6 +43,10 @@ const STRAIGHT: usize = 4;
 const BENT: usize = 7;
 /// Labels never truncate below this many cells.
 const LABEL_MIN: usize = 3;
+/// A node's rows: its box's borders and two rows inside.
+const TALL: usize = 4;
+/// The rows inside a node's box, where its monitors draw.
+const INNER: u16 = 2;
 
 /// A node's edge out of each side of a cell.
 const LEFT: u8 = 1;
@@ -70,8 +73,8 @@ struct Part {
     line: usize,
     label: Vec<char>,
     monitors: Vec<Monitor>,
-    /// width and height of the monitors at their floors, with their letters
-    full: (usize, usize),
+    /// the width of the monitors at their floors, with their letters
+    full: usize,
 }
 
 impl Part {
@@ -80,16 +83,13 @@ impl Part {
             (true, _) => 0,
             // `·o·g·`
             (false, true) => 2 * self.monitors.len() + 1,
-            (false, false) => self.full.0,
+            (false, false) => self.full,
         }
     }
 
-    fn depth(&self, collapsed: bool) -> usize {
-        match (self.monitors.is_empty(), collapsed) {
-            (true, _) => 0,
-            (false, true) => 1,
-            (false, false) => self.full.1,
-        }
+    /// The box's width, borders included.
+    fn wide(&self, collapsed: bool, cap: usize) -> usize {
+        self.label.len().min(cap).max(self.strip(collapsed)) + 2
     }
 }
 
@@ -109,27 +109,23 @@ struct Layout {
 }
 
 impl Tree<'_> {
-    /// Each node's label and the monitors under it, in cells of `area`, as
-    /// `render` places them there: what a click on the node lands on. A
-    /// node clipped out of `area` has an empty one.
+    /// Each node's box, in cells of `area`, as `render` places it there:
+    /// what a click on the node lands on. A node clipped out of `area` has
+    /// an empty one.
     pub(crate) fn areas(&self, area: Rect) -> Vec<Rect> {
         let parts = self.parts();
-        let width = usize::from(area.width);
-        let height = usize::from(area.height);
-        let layout = self.layout(&parts, width, height);
+        let layout = self.layout(&parts, usize::from(area.width));
         parts
             .iter()
             .enumerate()
             .map(|(i, part)| {
                 let (x, y) = spot(part, &layout);
-                let collapsed = layout.collapsed[i];
-                let wide = part.label.len().min(layout.cap).max(part.strip(collapsed));
-                let tall = 1 + part.depth(collapsed);
+                let wide = part.wide(layout.collapsed[i], layout.cap);
                 let Some((cx, cy)) = cell(area, x, y) else {
                     return Rect::default();
                 };
                 let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
-                Rect::new(cx, cy, size(wide), size(tall)).intersection(area)
+                Rect::new(cx, cy, size(wide), size(TALL)).intersection(area)
             })
             .collect()
     }
@@ -149,20 +145,18 @@ impl Tree<'_> {
                     Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
                     None => Vec::new(),
                 };
-                let sizes = monitors.iter().map(|&m| self.floors[m as usize]);
                 // each after its letter, a space between them
-                let width = sizes
-                    .clone()
-                    .map(|(w, _)| usize::from(w) + 1)
+                let width = monitors
+                    .iter()
+                    .map(|&m| usize::from(self.floors[m as usize].0) + 1)
                     .sum::<usize>()
                     + monitors.len().saturating_sub(1);
-                let height = sizes.map(|(_, h)| usize::from(h)).max().unwrap_or(0);
                 Part {
                     column,
                     line: self.grid.line(i),
                     label: node.label.chars().collect(),
                     monitors,
-                    full: (width, height),
+                    full: width,
                 }
             })
             .collect()
@@ -181,13 +175,13 @@ impl Tree<'_> {
     }
 
     /// The widest layout that fits `width`, by the order in the module doc.
-    fn layout(&self, parts: &[Part], width: usize, height: usize) -> Layout {
+    fn layout(&self, parts: &[Part], width: usize) -> Layout {
         let bent = self.bent(parts);
         let longest = parts.iter().map(|p| p.label.len()).max().unwrap_or(0);
         let mut widest: Vec<usize> = (0..parts.len())
             .filter(|&i| !parts[i].monitors.is_empty())
             .collect();
-        widest.sort_by_key(|&i| core::cmp::Reverse(parts[i].full.0));
+        widest.sort_by_key(|&i| core::cmp::Reverse(parts[i].full));
 
         let mut stages: Vec<(Vec<bool>, bool)> = (0..=widest.len())
             .map(|k| {
@@ -200,17 +194,6 @@ impl Tree<'_> {
             .collect();
         let all = stages.last().map(|(c, _)| c.clone()).unwrap_or_default();
         stages.push((all, true));
-
-        // too short for every monitor at its floor: fold each taller than
-        // its letters from the start, so the labels keep what room is left
-        let none = vec![false; parts.len()];
-        if place(parts, bent, &none, false, longest).height > height {
-            for (collapsed, _) in &mut stages {
-                for (i, part) in parts.iter().enumerate() {
-                    collapsed[i] |= part.full.1 > 1;
-                }
-            }
-        }
 
         let caps = || (LABEL_MIN..=longest.max(LABEL_MIN)).rev();
         let chosen = stages.iter().find_map(|(collapsed, tight)| {
@@ -238,9 +221,7 @@ fn place(parts: &[Part], bent: [bool; 5], collapsed: &[bool], tight: bool, cap: 
         }
     });
     for (i, part) in parts.iter().enumerate() {
-        let label = part.label.len().min(cap);
-        let band = label.max(part.strip(collapsed[i]));
-        widths[part.column] = widths[part.column].max(band);
+        widths[part.column] = widths[part.column].max(part.wide(collapsed[i], cap));
     }
     let mut bands = [0; 5];
     let mut gaps = [0; 5];
@@ -255,17 +236,8 @@ fn place(parts: &[Part], bent: [bool; 5], collapsed: &[bool], tight: bool, cap: 
     }
 
     let lines = parts.iter().map(|p| p.line + 1).max().unwrap_or(0);
-    let mut depths = vec![0; lines];
-    for (i, part) in parts.iter().enumerate() {
-        depths[part.line] = depths[part.line].max(part.depth(collapsed[i]));
-    }
     // the header takes the first row
-    let mut rows = Vec::with_capacity(lines);
-    let mut y = 1;
-    for depth in depths {
-        rows.push(y);
-        y += 1 + depth;
-    }
+    let rows: Vec<usize> = (0..lines).map(|line| 1 + line * TALL).collect();
     Layout {
         bands,
         gaps,
@@ -273,11 +245,11 @@ fn place(parts: &[Part], bent: [bool; 5], collapsed: &[bool], tight: bool, cap: 
         collapsed: collapsed.to_vec(),
         rows,
         width: x,
-        height: y,
+        height: 1 + lines * TALL,
     }
 }
 
-/// Where a node's label starts, in cells from the area's corner.
+/// Where a node's box starts, in cells from the area's corner.
 fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
 }
@@ -361,6 +333,24 @@ fn cell(area: Rect, x: usize, y: usize) -> Option<(u16, u16)> {
     Some((area.x + x, area.y + y))
 }
 
+/// A node's box `wide` cells across from `(x, y)`, clipped to `area`.
+fn frame(buf: &mut Buffer, area: Rect, (x, y): (usize, usize), wide: usize) {
+    let across = "─".repeat(wide.saturating_sub(2));
+    put(buf, area, x, y, &format!("┌{across}┐"), Style::new());
+    for row in y + 1..y + TALL - 1 {
+        put(buf, area, x, row, "│", Style::new());
+        put(buf, area, x + wide - 1, row, "│", Style::new());
+    }
+    put(
+        buf,
+        area,
+        x,
+        y + TALL - 1,
+        &format!("└{across}┘"),
+        Style::new(),
+    );
+}
+
 /// Draw `text` at a cell from `area`'s corner, clipped to `area`.
 fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Style) {
     if let Some((cx, cy)) = cell(area, x, y) {
@@ -376,8 +366,7 @@ impl Widget for Tree<'_> {
         }
         let parts = self.parts();
         let width = usize::from(area.width);
-        let height = usize::from(area.height);
-        let layout = self.layout(&parts, width, height);
+        let layout = self.layout(&parts, width);
 
         for (c, &(_, name)) in COLUMNS.iter().enumerate() {
             let x = layout.bands[c];
@@ -395,7 +384,7 @@ impl Widget for Tree<'_> {
         };
         for number in 1..=9 {
             if let Some(voice) = self.grid.row_voice(number) {
-                let y = layout.rows[parts[voice].line];
+                let y = layout.rows[parts[voice].line] + 1;
                 put(buf, area, 0, y, &format!("{number:>2}"), shortcut);
             }
         }
@@ -407,8 +396,17 @@ impl Widget for Tree<'_> {
                 (true, Mode::Normal) => Style::new().reversed().fg(self.look.normal),
                 (true, Mode::Instrument) => Style::new().reversed().fg(self.look.instrument),
             };
-            put(buf, area, x, y, &truncated(&part.label, layout.cap), style);
-            self.strip(buf, area, i, part, (x, y + 1), layout.collapsed[i]);
+            let collapsed = layout.collapsed[i];
+            frame(buf, area, (x, y), part.wide(collapsed, layout.cap));
+            put(
+                buf,
+                area,
+                x + 1,
+                y,
+                &truncated(&part.label, layout.cap),
+                style,
+            );
+            self.strip(buf, area, i, part, (x + 1, y + 1), collapsed);
         }
     }
 }
@@ -419,8 +417,10 @@ impl Tree<'_> {
         let mut marks = Vec::new();
         for edge in &self.topology.edges {
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
-            let (fy, ty) = (layout.rows[from.line], layout.rows[to.line]);
-            let start = layout.bands[from.column] + from.label.len().min(layout.cap) + 1;
+            // edges run along each box's first row inside
+            let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
+            let wide = from.wide(layout.collapsed[edge.from], layout.cap);
+            let start = layout.bands[from.column] + wide + 1;
             let (target, gap) = (layout.bands[to.column], layout.gaps[to.column]);
             let arrow = target.saturating_sub(2);
             let bend = match gap {
@@ -453,7 +453,7 @@ impl Tree<'_> {
         }
     }
 
-    /// A node's monitors under its label: each at its floor after its
+    /// A node's monitors inside its box: each at its floor after its
     /// letter, or `·o·g·`.
     fn strip(
         &self,
@@ -487,7 +487,7 @@ impl Tree<'_> {
             put(buf, area, at, y, letter(monitor), badge);
             // a clipped area collapses the drawing to the letter just put
             if let Some((cx, cy)) = cell(area, at + 1, y) {
-                let rect = Rect::new(cx, cy, w, h).intersection(area);
+                let rect = Rect::new(cx, cy, w, h.min(INNER)).intersection(area);
                 if fits(monitor, rect, self.floors) {
                     (self.monitors)(node, monitor).render(rect, buf);
                 }
