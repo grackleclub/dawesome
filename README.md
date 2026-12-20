@@ -65,7 +65,12 @@ return daw.instrument({
 })
 ```
 
-Report a bug; view a log report bundle:
+View logs in realtime from another window:
+```sh
+dawesome log --follow
+```
+
+View log report folder (attach to bug report):
 ```sh
 dawesome log --show
 ```
