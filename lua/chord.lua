@@ -7,7 +7,7 @@
 local fail = ...
 
 local construct = require("daw.construct")
-local shape = require("daw.shape")
+local vet = require("daw.vet")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -23,7 +23,7 @@ local bound_methods, unbound_methods -- defined below
 ---@field degree? integer a key degree, for `daw.degree(n)`
 ---@field bass? integer|daw.Chord|daw.UnboundChord from `:over`
 
-local kind, whole = shape.kind, shape.whole
+local kind, whole = vet.kind, vet.whole
 
 local function bound(notes, key, at)
 	local made = construct("chord", at, { notes = notes, key = key }, {})
@@ -182,7 +182,7 @@ function Bound:over(bass)
 	if index == nil or index > #notes then
 		fail("chord_over", { count = #notes })
 	end
-	return bound(shape.rotate(notes, index, period), self.key, site())
+	return bound(vet.rotate(notes, index, period), self.key, site())
 end
 
 ---@class daw.UnboundChord

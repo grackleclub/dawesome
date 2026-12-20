@@ -36,8 +36,8 @@ local sequence = setmetatable({}, {
 ---@field loop integer
 local Sequence = {}
 
-local shape = require("daw.shape")
-local kind = shape.kind
+local vet = require("daw.vet")
+local kind = vet.kind
 
 -- a step's value, as an error names it
 local function shown(value)
@@ -273,7 +273,7 @@ end
 ---@return daw.Sequence
 function Sequence:transpose(tones)
 	local meta = stamp(self)
-	if not shape.whole(tones) then
+	if not vet.whole(tones) then
 		fail("transpose_not_whole")
 	end
 	return new(meta.source, meta.shift + tones, { kind = "sequence", at = site() })

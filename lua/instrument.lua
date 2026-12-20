@@ -68,8 +68,8 @@ local Instrument = {}
 
 -- oscillator: daw.osc() when none is given; envelope: envelope/gate.lua
 
-local shape = require("daw.shape")
-local kind = shape.kind
+local vet = require("daw.vet")
+local kind = vet.kind
 
 -- `at` is read by the public method, so a chord's notes share its line.
 local function play(self, n, opts, at)
@@ -124,7 +124,7 @@ function Instrument:transpose(tones)
 	if kind(self) ~= "instrument" then
 		fail("instrument_with_dot")
 	end
-	if not shape.whole(tones) then
+	if not vet.whole(tones) then
 		fail("transpose_not_whole")
 	end
 	local fields = {}

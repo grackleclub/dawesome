@@ -18,7 +18,7 @@ local scene = setmetatable({}, {
 		if type(out.play) == "table" then
 			local play = {}
 			for i, value in pairs(out.play) do
-				play[i] = require("daw.shape").kind(value) == "sequence" and bind(value, out.key) or value
+				play[i] = require("daw.vet").kind(value) == "sequence" and bind(value, out.key) or value
 			end
 			out.play = play
 		end
