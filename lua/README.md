@@ -15,7 +15,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`system.lua`](./system.lua) | tone systems: tones and their names |
 | [`scale.lua`](./scale.lua) | scales: tones above a root |
 | [`key.lua`](./key.lua) | keys: a scale on a tonic |
-| [`chord.lua`](./chord.lua) | `d.chord.V`, `daw.chord.V`, `daw.degree`: numerals and `:over` |
+| [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
