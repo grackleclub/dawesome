@@ -209,35 +209,6 @@ return {
 				{
 					{ "tuner_interval", 100, "number", "ms between a tuner's pitch detections" },
 					{
-						"floor",
-						{
-							{
-								"scope",
-								{ 16, 2 },
-								"[integer, integer]",
-								"cells, width and height, below which the scope shows only its letter",
-							},
-							{
-								"spectrum",
-								{ 16, 2 },
-								"[integer, integer]",
-								"cells, width and height, below which the spectrum shows only its letter",
-							},
-							{
-								"tuner",
-								{ 5, 1 },
-								"[integer, integer]",
-								"cells, width and height, below which the tuner shows only its letter",
-							},
-							{
-								"gain",
-								{ 1, 1 },
-								"[integer, integer]",
-								"cells, width and height, below which the gain shows only its letter",
-							},
-						},
-					},
-					{
 						"show",
 						{
 							{ "voice", "og", "string", "monitors each instrument shows at start: o s g t" },

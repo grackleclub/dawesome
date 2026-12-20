@@ -398,19 +398,7 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
     fields: &[
         // ms; 0 would detect every frame
         optional(field::TUNER_INTERVAL, Ty::Number, Bound::Above(0.0)),
-        optional(field::FLOOR, Ty::Table, Bound::Any),
         optional(field::SHOW, Ty::Table, Bound::Any),
-    ],
-};
-
-pub(super) const CONFIG_MONITOR_FLOOR: Schema = Schema {
-    what: "settings.lua tui monitor floor",
-    fields: &[
-        // each a { width, height } pair, checked once read
-        optional(field::SCOPE, Ty::Table, Bound::Any),
-        optional(field::SPECTRUM, Ty::Table, Bound::Any),
-        optional(field::TUNER, Ty::Table, Bound::Any),
-        optional(field::GAIN, Ty::Table, Bound::Any),
     ],
 };
 

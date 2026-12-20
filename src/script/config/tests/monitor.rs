@@ -1,13 +1,8 @@
 use super::*;
-use crate::tree::Monitor;
 
 #[test]
 fn monitor_and_footer_defaults() {
     let tui = resolve(None).unwrap().tui;
-    assert_eq!(tui.monitor_floor[Monitor::Scope as usize], (16, 2));
-    assert_eq!(tui.monitor_floor[Monitor::Spectrum as usize], (16, 2));
-    assert_eq!(tui.monitor_floor[Monitor::Tuner as usize], (5, 1));
-    assert_eq!(tui.monitor_floor[Monitor::Gain as usize], (1, 1));
     assert_eq!(tui.monitor_show.voice, [true, false, true, false]);
     assert_eq!(tui.monitor_show.through, [true, false, true, true]);
     assert_eq!(tui.monitor_show.out, [true, true, true, false]);
@@ -18,12 +13,21 @@ fn monitor_and_footer_defaults() {
 }
 
 #[test]
-fn a_user_sets_a_floor_and_a_show() {
-    let source =
-        current("tui = { monitor = { floor = { tuner = { 9, 3 } }, show = { out = 's' } } }");
+fn a_user_sets_a_show() {
+    let source = current("tui = { monitor = { show = { out = 's' } } }");
     let tui = user(&source).unwrap().tui;
-    assert_eq!(tui.monitor_floor[Monitor::Tuner as usize], (9, 3));
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
+}
+
+#[test]
+fn a_monitor_floor_is_no_setting() {
+    let source = current("tui = { monitor = { floor = { tuner = { 9, 3 } } } }");
+    let error = user(&source).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "floor"),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]
@@ -36,22 +40,6 @@ fn a_show_letter_outside_osgt_is_an_error() {
         "{:?}",
         error.kind()
     );
-}
-
-#[test]
-fn a_floor_that_is_not_two_cells_is_an_error() {
-    for floor in ["{ 9 }", "{ 'wide', 2 }", "{ 1, 2, 3 }"] {
-        let source = current(&format!(
-            "tui = {{ monitor = {{ floor = {{ scope = {floor} }} }} }}"
-        ));
-        let error = user(&source).unwrap_err();
-        assert!(
-            matches!(error.kind(), ErrorKind::MonitorFloor { field, .. }
-                if field == "tui.monitor.floor.scope"),
-            "{floor}: {:?}",
-            error.kind()
-        );
-    }
 }
 
 #[test]

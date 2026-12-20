@@ -547,7 +547,6 @@ mod field {
     pub(super) const VOICE: &str = "voice";
     pub(super) const THROUGH: &str = "through";
     pub(super) const OUT: &str = "out";
-    pub(super) const TUNER: &str = "tuner";
     pub(super) const FOOTER: &str = "footer";
     pub(super) const FADE: &str = "fade";
     pub(super) const FLASH: &str = "flash";

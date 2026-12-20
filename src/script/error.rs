@@ -324,9 +324,6 @@ pub enum ErrorKind {
     #[error("settings.lua: {field} is {got}; must be a string of the letters o s g t")]
     MonitorShow { field: String, got: String },
 
-    #[error("settings.lua: {field} is {got}; must be {{ width, height }} in whole cells")]
-    MonitorFloor { field: String, got: String },
-
     #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
     UnknownColour { field: String, got: String },
 

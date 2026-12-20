@@ -211,9 +211,6 @@ pub struct TuiConfig {
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
-    /// Cells, width and height, below which each monitor shows only its
-    /// letter; indexed scope, spectrum, gain, tuner.
-    pub monitor_floor: [(u16, u16); 4],
     /// The monitors each kind of node shows at start.
     pub monitor_show: Show,
     /// Time between a tuner's pitch detections; it holds its reading

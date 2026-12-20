@@ -144,7 +144,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::BufferSize { size, max } => script::buffer_size(w, *size, *max),
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
         ErrorKind::MonitorShow { field, got } => script::monitor_show(w, field, got),
-        ErrorKind::MonitorFloor { field, got } => script::monitor_floor(w, field, got),
         ErrorKind::UnknownColour { field, got } => script::unknown_colour(w, field, got),
         ErrorKind::UnknownStream { stream, expected } => {
             script::unknown_stream(w, stream, expected)
