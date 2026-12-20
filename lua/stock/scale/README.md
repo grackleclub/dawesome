@@ -21,6 +21,8 @@ d:degree(3)      -- 65
 d:transpose(2)   -- E dorian
 d:spell(71)      -- "6"
 d:name(71)       -- "B", 4
+daw.scale.ionian:on(daw.note.D4):name(66)  -- "F♯", 4: D major
+daw.scale.ionian:on(daw.note.F4):name(70)  -- "B♭", 4: F major
 daw.scale.ionian:on(daw.note.Cs4, { spelled = daw.sharp }):name(61)  -- "C♯", 4
 ```
 
