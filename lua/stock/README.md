@@ -16,6 +16,7 @@ DAWESOME_HOME/
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
+├── layout/          MIDI layouts
 ├── temperament/     tone ratios
 ├── tuning/          note to Hz
 ├── system/          tones, naming, and theory

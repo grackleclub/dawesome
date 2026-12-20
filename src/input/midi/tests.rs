@@ -5,6 +5,8 @@ fn input(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiInpu
         device,
         channel,
         instruments: instruments.to_vec(),
+        notes: crate::spec::MidiNotes::pressed(),
+        root: None,
     }
 }
 
@@ -24,6 +26,8 @@ fn every_channel() -> Routes {
     Routes(vec![Route {
         channel: None,
         instruments: vec![0],
+        notes: crate::spec::MidiNotes::pressed(),
+        root: None,
     }])
 }
 
@@ -38,6 +42,35 @@ fn a_note_on_plays_at_the_controllers_velocity() {
             root: None,
         }]
     );
+}
+
+#[test]
+fn a_layout_moves_both_ends_of_a_note_and_mutes_a_key_it_leaves_out() {
+    let mut notes = crate::spec::MidiNotes([None; 128]);
+    notes.0[60] = Some(62);
+    let routes = Routes(vec![Route {
+        channel: None,
+        instruments: vec![0],
+        notes,
+        root: Some(62),
+    }]);
+    assert_eq!(
+        events(&routes, &[0x90, 60, 37]),
+        vec![Event::NoteOn {
+            instrument: 0,
+            note: 62,
+            velocity: 37,
+            root: Some(62),
+        }]
+    );
+    assert_eq!(
+        events(&routes, &[0x80, 60, 0]),
+        vec![Event::NoteOff {
+            instrument: 0,
+            note: 62,
+        }]
+    );
+    assert_eq!(events(&routes, &[0x90, 61, 37]), vec![]);
 }
 
 #[test]
@@ -57,10 +90,14 @@ fn a_channel_takes_only_its_own_notes() {
         Route {
             channel: Some(10),
             instruments: vec![1],
+            notes: crate::spec::MidiNotes::pressed(),
+            root: None,
         },
         Route {
             channel: Some(1),
             instruments: vec![0],
+            notes: crate::spec::MidiNotes::pressed(),
+            root: None,
         },
     ]);
     let on = |instrument| Event::NoteOn {
@@ -79,6 +116,8 @@ fn each_connected_instrument_plays_the_note() {
     let routes = Routes(vec![Route {
         channel: None,
         instruments: vec![2, 0],
+        notes: crate::spec::MidiNotes::pressed(),
+        root: None,
     }]);
     let off = |instrument| Event::NoteOff {
         instrument,
@@ -186,10 +225,14 @@ fn inputs_on_one_device_share_one_port() {
                 Route {
                     channel: Some(2),
                     instruments: vec![0],
+                    notes: crate::spec::MidiNotes::pressed(),
+                    root: None,
                 },
                 Route {
                     channel: Some(10),
                     instruments: vec![1],
+                    notes: crate::spec::MidiNotes::pressed(),
+                    root: None,
                 },
             ]),
         }]

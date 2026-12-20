@@ -21,6 +21,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
+| [`input/layout.lua`](./input/layout.lua) | a layout's presses to notes, through the input's key |
 | [`input/keyboard.lua`](./input/keyboard.lua) | mapping character keyboards to MIDI; `keys:connect(lead)` |
 | [`input/midi.lua`](./input/midi.lua) | `daw.input.midi`: a MIDI device's notes, by `device` and `channel`; `pads:connect(drums)` |
 | [`input/audio.lua`](./input/audio.lua) | `daw.input.audio`: hardware device input |

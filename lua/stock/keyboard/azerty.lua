@@ -22,6 +22,6 @@ return daw.input.keyboard.grid({
 		octave_up = { "=", "+" },
 		help = { "!", "§" },
 	},
-	-- offset = 5, -- semitones between rows
-	-- note = 69, -- MIDI note of the anchor key
+	offset = daw.tones(5), -- a 4th between rows, as a bass's strings
+	-- note = 69, -- MIDI note of the anchor key when the keyboard has no key
 })

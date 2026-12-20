@@ -25,4 +25,23 @@ pub(crate) struct MidiInput {
     pub channel: Option<u8>,
     /// every instrument it is connected to; each note plays them all
     pub instruments: Vec<usize>,
+    /// the note each pressed key plays, by its own; `None` plays nothing
+    pub notes: MidiNotes,
+    /// the tonic of the input's key; none: the scene's
+    pub root: Option<u8>,
+}
+
+/// What each of MIDI's 128 keys plays.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MidiNotes(pub [Option<u8>; 128]);
+
+impl MidiNotes {
+    /// Every key its own note.
+    pub(crate) fn pressed() -> Self {
+        Self(std::array::from_fn(|key| u8::try_from(key).ok()))
+    }
+
+    pub(crate) fn note(&self, key: u8) -> Option<u8> {
+        self.0.get(usize::from(key)).copied().flatten()
+    }
 }

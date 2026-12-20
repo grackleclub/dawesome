@@ -6,7 +6,7 @@
 use std::fmt;
 use std::time::Instant;
 
-use crate::spec::{Device, Event, MidiInput};
+use crate::spec::{Device, Event, MidiInput, MidiNotes};
 
 /// Ports that echo what other clients send rather than a controller:
 /// ALSA's, then CoreMIDI's. Windows has none built in.
@@ -21,6 +21,8 @@ struct Route {
     /// 1 to 16; `None` takes every channel
     channel: Option<u8>,
     instruments: Vec<usize>,
+    notes: MidiNotes,
+    root: Option<u8>,
 }
 
 /// Every input on one device.
@@ -50,13 +52,16 @@ impl Routes {
             .iter()
             .filter(|route| route.channel.is_none_or(|wanted| wanted == channel));
         for route in routes {
+            let Some(note) = route.notes.note(note) else {
+                continue;
+            };
             for &instrument in &route.instruments {
                 play(if on {
                     Event::NoteOn {
                         instrument,
                         note,
                         velocity,
-                        root: None,
+                        root: route.root,
                     }
                 } else {
                     Event::NoteOff { instrument, note }
@@ -152,6 +157,8 @@ impl Plan {
                 plan.ports[port].routes.0.push(Route {
                     channel: input.channel,
                     instruments: input.instruments.clone(),
+                    notes: input.notes.clone(),
+                    root: input.root,
                 });
             }
         }

@@ -23,7 +23,7 @@ fn line(error: &Error) -> Option<(&str, Option<u32>)> {
 type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
-const KINDS: [Kind; 37] = [
+const KINDS: [Kind; 40] = [
     ("connect_with_dot", "daw.input.keyboard().connect(daw.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
@@ -153,6 +153,15 @@ const KINDS: [Kind; 37] = [
         "daw.scene({ play = { daw.sequence({ steps = { daw.instrument():note(daw.chord.I) } }) } })",
         |f| matches!(f, LuaFault::PendingWithoutKey { .. }),
     ),
+    ("tones_not_whole", "daw.tones(4.5)", |f| *f == LuaFault::TonesNotWhole),
+    (
+        "grid_offset",
+        "daw.input.keyboard.grid({ template = { rows = { 'a' }, shifted = { 'A' }, anchor = 'a' }, offset = '5' })",
+        |f| *f == LuaFault::GridOffset,
+    ),
+    ("input_key", "daw.input.keyboard({ key = daw.scale.ionian })", |f| {
+        *f == LuaFault::InputKey
+    }),
 ];
 
 #[test]

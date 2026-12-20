@@ -1,5 +1,7 @@
 -- The language: every constructor, as the global `daw`.
 
+local fail = ...
+
 -- `values` with a folder's files behind its own fields: `daw.temperament.equal`
 -- is the builder, `daw.temperament.just_12` is temperament/just_12.lua.
 ---@generic T
@@ -86,5 +88,19 @@ daw.note = setmetatable({}, {
 		return require("daw.stock")("system.tone_12", "daw.note").note[name]
 	end,
 })
+
+-- A distance in tones of the system rather than scale degrees: a grid's
+-- `offset = daw.tones(5)` keeps rows a 4th apart in any key.
+---@class daw.Tones
+---@field tones integer
+
+---@param n integer tones; one is a semitone in 12-tone
+---@return daw.Tones
+function daw.tones(n)
+	if type(n) ~= "number" or n ~= math.floor(n) then
+		fail("tones_not_whole")
+	end
+	return setmetatable({ tones = n }, { kind = "tones", at = require("daw.site")() })
+end
 
 return daw

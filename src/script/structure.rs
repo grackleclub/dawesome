@@ -102,6 +102,8 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("tuning", "temperament") => Expect::One("temperament"),
         ("note", "instrument") => Expect::One("instrument"),
         ("scene", "key") => Expect::One("key"),
+        ("keyboard", "key") => Expect::One("key"),
+        ("midi", "key") => Expect::One("key"),
         ("key", "scale") => Expect::One("scale"),
         ("scale", "system") => Expect::One("system"),
         ("scale", "parent") => Expect::One("scale"),

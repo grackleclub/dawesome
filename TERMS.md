@@ -83,6 +83,8 @@
 | input | `daw.input.*` | input `:connect`ed to instruments |
 | device | `daw.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: every non-passthrough port) |
 | channel | `1` - `16` | the MIDI channel an input reads from (omitted: all) |
+| layout | `daw.keyboard.*`, `daw.layout.*` | which press plays which degree, or note; a degree layout plays in the input's `key`, else as pressed |
+| offset | degrees, `daw.tones(n)` | a grid layout's step from one row to the next |
 | connect | `keys:connect(lead)` | connection through which an audio signal travels |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |

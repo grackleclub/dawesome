@@ -57,13 +57,22 @@ pub(super) fn keymap(
     warnings: &mut Vec<Diagnostic>,
 ) -> Result<Keymap, Error> {
     super::schema::KEYBOARD.check(table, None)?;
-    let config: KeyboardConfig =
-        mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(table.clone())).map_err(
-            |source| ErrorKind::Convert {
-                what: "keyboard layout",
-                source,
-            },
-        )?;
+    // Lua has played the key into the layout's notes already
+    let read = lua.create_table()?;
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (field, value) = pair?;
+        if field
+            .as_string()
+            .is_none_or(|name| name != super::field::KEY)
+        {
+            read.raw_set(field, value)?;
+        }
+    }
+    let config: KeyboardConfig = mlua::LuaSerdeExt::from_value(lua, mlua::Value::Table(read))
+        .map_err(|source| ErrorKind::Convert {
+            what: "keyboard layout",
+            source,
+        })?;
 
     let layout = config.layout;
     let notes = notes(layout.notes)?;
@@ -168,6 +177,7 @@ pub(super) fn keymap(
 
     Ok(Keymap {
         notes,
+        root: super::root(table)?,
         name: layout.name,
         octave_up,
         octave_down,

@@ -12,6 +12,7 @@ mod filters;
 mod fixtures;
 mod key;
 mod keyboard;
+mod layout;
 mod loader;
 mod logging;
 mod modules;

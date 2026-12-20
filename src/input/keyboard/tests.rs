@@ -8,6 +8,7 @@ const INSTRUMENT: usize = 0;
 
 fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
     let keymap = Keymap {
+        root: None,
         notes: HashMap::from([('a', 60), ('s', 62), ('A', 72)]),
         name: None,
         octave_up: vec![],

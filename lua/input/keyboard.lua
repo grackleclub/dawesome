@@ -2,6 +2,7 @@ local fail = ...
 
 local construct = require("daw.construct")
 local input = require("daw.input.connect")
+local resolve = require("daw.input.layout")
 
 local override -- defined below
 
@@ -53,7 +54,9 @@ local keyboard = setmetatable({}, {
 			end
 		end
 		getmetatable(made).set = set
-		return input(override(made))
+		made = override(made)
+		made.layout = resolve(made.layout, made.key) or made.layout
+		return input(made)
 	end,
 })
 
@@ -84,13 +87,16 @@ local keyboard = setmetatable({}, {
 ---@field help string[]
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to
--- a MIDI note, and every control key is bound here. Rust reads only this
--- table, so a scene may write its own. A key in a control and a note is an
--- error. A binding is a character or a key name; "ctrl-c" names a key
--- pressed with ctrl.
+-- a MIDI note, and every control key is bound here. A layout with
+-- `degrees` instead has its notes filled in by the keyboard's key; one
+-- with `notes` plays them as written, whatever the key. A key in a
+-- control and a note is an error. A binding is a character or a key name;
+-- "ctrl-c" names a key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
----@field notes table<string, integer>
+---@field notes? table<string, integer> each character's note, whatever the key
+---@field degrees? fun(scale: daw.Scale): table<string, integer> each character's degree of the key
+---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
 ---@field scope string[] move the scope to the next channel, mix, or stream; may be empty
 ---@field scroll_up string[] scroll the window under the pointer, for now the log, up a line; may be empty
@@ -105,21 +111,23 @@ local keyboard = setmetatable({}, {
 ---@field octave_down string[]
 ---@field help string[] may be empty
 
--- A fretboard like layout, where each row is a string.
--- Offset represents the semitones between rows.
---   4 (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
---   5 (perfect fourth):  bass or guitar (good for character keyboards)
---   7 (perfect fifth):   mandolin or violin (also good for character keyboards)
--- Note is the MIDI note of the template's anchor key, around which all others
--- are derived.
+-- A fretboard like layout, where each row is a string and each key the
+-- next degree of the keyboard's key. The anchor key plays degree 1, the
+-- tonic. `offset` is the step between rows, in degrees, or in tones:
+--   daw.tones(4) (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
+--   daw.tones(5) (perfect fourth):  bass or guitar (good for character keyboards)
+--   daw.tones(7) (perfect fifth):   mandolin or violin (also good for character keyboards)
+-- Without one, a row is an octave above the one below when the scale fits
+-- in that row, else it starts where that row ends.
+-- `note` is what the anchor plays when the keyboard has no key.
 ---@class daw.Grid
 ---@field template daw.Template
----@field offset? integer semitones offset between rows
----@field note? integer MIDI note of the template's anchor key
+---@field offset? integer|daw.Tones between rows: degrees, or daw.tones(n)
+---@field note? integer MIDI note of the anchor key when the keyboard has no key
 
 local grid_defaults = {
 	template = false, -- required
-	offset = 5, -- semitones offset between rows
+	offset = false, -- an octave, or the row's length; see above
 	note = 69, -- MIDI A4, on the second string "open"
 }
 
@@ -134,7 +142,7 @@ local function chars(text)
 end
 
 -- A layout from a template laid out as a fretboard, carrying the template's
--- name and control keys. Along a row each key is a semitone up, each row is
+-- name and control keys. Along a row each key is a degree up, each row is
 -- `offset` above the one below it, and a shifted key is its plain key an
 -- octave up. Keys that land outside MIDI's 0 to 127 are left out.
 ---@param opts? daw.Grid
@@ -150,48 +158,77 @@ function keyboard.grid(opts)
 	if type(template) ~= "table" then
 		fail("grid_no_template")
 	end
-	local offset = opts.offset or grid_defaults.offset
+	local offset, tones = opts.offset, nil
+	local meta = type(offset) == "table" and getmetatable(offset)
+	if type(meta) == "table" and meta.kind == "tones" then
+		offset, tones = nil, opts.offset.tones
+	elseif offset ~= nil and (type(offset) ~= "number" or offset ~= math.floor(offset)) then
+		fail("grid_offset")
+	end
 	local note = opts.note or grid_defaults.note
 
 	if #template.rows ~= #template.shifted then
 		fail("grid_row_count")
 	end
 	local rows, shifted = {}, {}
+	local anchor
 	for r = 1, #template.rows do
 		rows[r] = chars(template.rows[r])
 		shifted[r] = chars(template.shifted[r])
 		if #rows[r] ~= #shifted[r] then
 			fail("grid_row_length", { row = r })
 		end
-	end
-
-	-- the anchor fixes the grid, so changing `offset` keeps that key on pitch
-	local base
-	for r = 1, #rows do
 		for c, ch in ipairs(rows[r]) do
 			if ch == template.anchor then
-				base = note - (r - 1) * offset - (c - 1)
+				anchor = { row = r, column = c }
 			end
 		end
 	end
-	if base == nil then
+	if anchor == nil then
 		fail("grid_anchor", { anchor = tostring(template.anchor) })
 	end
 
-	local notes = {}
-	local function put(ch, n)
-		if n >= 0 and n <= 127 then
-			notes[ch] = n
+	-- `n` tones above the tonic, as degrees of `scale`, rounded down to a
+	-- degree in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic
+	local function degrees_in(scale, n)
+		local period = scale.system.tones
+		local count = 0
+		for _, tone in ipairs(scale.tones) do
+			if tone <= n % period then
+				count = count + 1
+			end
 		end
+		return math.floor(n / period) * #scale.tones + count - 1
 	end
-	for r = 1, #rows do
-		for c = 1, #rows[r] do
-			local n = base + (r - 1) * offset + (c - 1)
-			put(rows[r][c], n)
-			put(shifted[r][c], n + 12)
+
+	local function degrees(scale)
+		local length = #scale.tones
+		-- the degree each row starts on, from the bottom row's 0
+		local starts = { 0 }
+		for r = 2, #rows do
+			local step = offset
+			if tones ~= nil then
+				step = degrees_in(scale, tones)
+			elseif offset == nil then
+				local below = #rows[r - 1]
+				step = length <= below and length or below
+			end
+			starts[r] = starts[r - 1] + step
 		end
+		-- the anchor plays degree 1, and the grid hangs off it
+		local base = 1 - starts[anchor.row] - (anchor.column - 1)
+		local out = {}
+		for r = 1, #rows do
+			for c = 1, #rows[r] do
+				local degree = base + starts[r] + c - 1
+				out[rows[r][c]] = degree
+				out[shifted[r][c]] = degree + length -- an octave up
+			end
+		end
+		return out
 	end
-	local layout = { name = template.name, notes = notes }
+
+	local layout = { name = template.name, degrees = degrees, note = note }
 	for _, key in ipairs(controls) do
 		layout[key] = template[key]
 	end
@@ -223,6 +260,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
+---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
 -- octave_high: settings.lua's input.keyboard.*_default

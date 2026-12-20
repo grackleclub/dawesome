@@ -31,6 +31,8 @@ fn a_virtual_port_plays_note_on_and_off() {
         device: crate::spec::Device::Named(port.clone()),
         channel: None,
         instruments: vec![0],
+        notes: crate::spec::MidiNotes::pressed(),
+        root: None,
     }];
     let plan = Plan::new(names(), &inputs);
     let (tx, events) = mpsc::channel();
