@@ -388,6 +388,10 @@ impl Model {
                         self.tab(events);
                         ControlFlow::Continue(())
                     }
+                    // stop is the panic key wherever focus is: a press
+                    // that hands focus back from the log still silences
+                    // and counts toward the double tap, so a panic never
+                    // loses a tap to where focus happened to be
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Normal;
                         self.on_log = false;

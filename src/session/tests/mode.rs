@@ -600,3 +600,36 @@ fn the_wheel_scrolls_the_log_without_moving_focus() {
     assert_eq!(model.scroll.lines, 2);
     assert_eq!((model.focus, model.mode, model.on_log), before);
 }
+
+fn sound_off(cmds: &[Cmd]) -> bool {
+    cmds.iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _)))
+}
+
+fn notes_off(cmds: &[Cmd]) -> bool {
+    cmds.iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _)))
+}
+
+#[test]
+fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
+    let mut model = launched(DEFAULT_SCENE);
+    press(&mut model, 'a');
+    let first = press_key(&mut model, Key::Esc);
+    assert_eq!(model.mode, Mode::Normal);
+    assert!(notes_off(&first) && !sound_off(&first));
+    assert!(sound_off(&press_key(&mut model, Key::Esc)));
+}
+
+#[test]
+fn an_escape_that_returns_focus_from_the_log_counts_toward_the_double_tap() {
+    let mut model = launched(DEFAULT_SCENE);
+    // a click, not an escape, so no tap is pending
+    click(&mut model, Target::Log);
+    let first = press_key(&mut model, Key::Esc);
+    assert!(!model.on_log);
+    assert!(notes_off(&first) && !sound_off(&first));
+    let second = press_key(&mut model, Key::Esc);
+    assert!(sound_off(&second));
+    assert_eq!(model.mode, Mode::Normal);
+}
