@@ -117,7 +117,11 @@ pub struct Updated {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Sync {
-    Synced,
+    /// it ran, changing `files` in the home folder
+    Synced {
+        #[serde(default)]
+        files: Vec<crate::view::report::FileChange>,
+    },
     /// it ran and exited with `status`
     Failed {
         status: String,
@@ -125,6 +129,14 @@ pub enum Sync {
     NotRun {
         error: String,
     },
+}
+
+/// The files `edit --sync --json` printed in `output` that it changed;
+/// none from output it cannot read, as an older build's.
+pub fn synced_files(output: &str) -> Vec<crate::view::report::FileChange> {
+    serde_json::from_str::<crate::view::report::Custom>(output)
+        .map(|custom| custom.files)
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Deserialize)]

@@ -292,3 +292,48 @@ fn doctor_midi_says_why_it_lists_no_ports() {
     let (pretty, ..) = formats(&Midi::new(Ok(Vec::new())));
     assert!(pretty.contains("none"), "{pretty}");
 }
+
+#[test]
+fn an_update_lists_the_files_its_sync_changed() {
+    let updated = crate::update::Updated {
+        outcome: crate::update::Outcome::Installed {
+            from: "1.0.0".into(),
+            to: "1.1.0".into(),
+            path: PathBuf::from("/bin/dawesome"),
+        },
+        sync: Some(crate::update::Sync::Synced {
+            files: vec![
+                FileChange::added("wave/saw.lua".into()),
+                FileChange::replaced("tuning/equal.lua".into()),
+                FileChange::removed("tuning/a440_12tet.lua".into()),
+            ],
+        }),
+    };
+    let (pretty, json, _) = formats(&updated);
+    assert_eq!(
+        pretty,
+        "dawesome 1.0.0 -> 1.1.0\n\
+         \x20 added     wave/saw.lua\n\
+         \x20 replaced  tuning/equal.lua\n\
+         \x20 removed   tuning/a440_12tet.lua\n"
+    );
+    assert_eq!(json["sync"]["result"], "synced");
+    assert_eq!(json["sync"]["files"][2]["action"], "removed");
+}
+
+#[test]
+fn a_sync_report_is_read_back_from_its_json() {
+    let custom = Custom {
+        path: "/h/dawesome".into(),
+        location: "~/dawesome".into(),
+        files: vec![FileChange::removed("tuning/a440_12tet.lua".into())],
+        luarc: None,
+        settings: None,
+    };
+    let json = serde_json::to_string(&custom).unwrap();
+    assert_eq!(
+        crate::update::synced_files(&json),
+        [FileChange::removed("tuning/a440_12tet.lua".into())]
+    );
+    assert_eq!(crate::update::synced_files("not json"), []);
+}

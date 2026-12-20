@@ -82,7 +82,13 @@ impl Pretty for crate::install::UninstallReport {
 
 impl Pretty for crate::update::Updated {
     fn pretty(&self, color: bool) -> String {
-        self.outcome.pretty(color)
+        let mut out = self.outcome.pretty(color);
+        if let Some(crate::update::Sync::Synced { files }) = &self.sync {
+            for file in files {
+                out += &edit::file_line(file.action.verb(), &file.path);
+            }
+        }
+        out
     }
 }
 

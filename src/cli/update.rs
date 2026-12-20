@@ -12,8 +12,9 @@ pub(super) fn update(channel: update::Channel, dry_run: bool) -> anyhow::Result<
 }
 
 /// After an update, runs `edit --sync` from the new binary at `exe`, so
-/// `.meta.lua` has the new build's types. Its result goes to the log, since
-/// stdout holds the update's; it draws its own diagnostics. Only for a home
+/// `.meta.lua` has the new build's types and stock files are current. Its
+/// output goes to the log, and the files it changed into the update's
+/// report; it draws its own diagnostics. Only for a home
 /// folder that exists; a failure here is reported, but the update itself
 /// has succeeded.
 fn sync_custom(exe: &std::path::Path) -> Option<update::Sync> {
@@ -26,14 +27,17 @@ fn sync_custom(exe: &std::path::Path) -> Option<update::Sync> {
     // current_exe would name the replaced binary, which Linux reports as
     // deleted
     let ran = std::process::Command::new(exe)
-        .args(["edit", "--sync"])
+        .args(["edit", "--sync", "--json"])
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::inherit())
         .output();
     Some(match ran {
         Ok(out) if out.status.success() => {
-            update::events::synced(&String::from_utf8_lossy(&out.stdout));
-            update::Sync::Synced
+            let output = String::from_utf8_lossy(&out.stdout);
+            update::events::synced(&output);
+            update::Sync::Synced {
+                files: update::synced_files(&output),
+            }
         }
         Ok(out) => {
             let status = out.status.to_string();

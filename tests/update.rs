@@ -74,7 +74,10 @@ fn update_replaces_itself() {
     dawesome(&exe, dir.path(), &["edit", "--sync"]);
     let updated = update(&exe, dir.path(), &["--dev"]);
     assert!(
-        matches!(updated.sync, Some(Sync::Synced | Sync::Failed { .. })),
+        matches!(
+            updated.sync,
+            Some(Sync::Synced { .. } | Sync::Failed { .. })
+        ),
         "{updated:?}"
     );
     let outcome = updated.outcome;
