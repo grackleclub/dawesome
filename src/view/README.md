@@ -4,12 +4,12 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | drives a `Session` and draws the screen: the tree, a `focus` pane with the focused node's scope and spectrum (and its notes in `INSTRUMENT`), the `debug` pane while it shows, and a one-line footer; [`tui/`](./tui): drawing, the footer (mode, the newest warning or error, which fades and flashes when an alert, and the warn and error counts), each tap's tiny monitors, keys, latency, meters, and the log pane |
+| [`tui.rs`](./tui.rs) | drives a `Session` and draws the screen: the tree, or in its place a maximized node's scope over its spectrum with its gain and tuner, the `debug` pane while it shows, and a one-line footer; [`tui/`](./tui): drawing, the footer (mode, the newest warning or error, which fades and flashes when an alert, and the warn and error counts), each tap's tiny monitors, keys, latency, meters, and the log pane |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
 | [`scope.rs`](./scope.rs) | oscilloscope widget and trigger: a source's newest samples, held still on a rising zero crossing |
 | [`spectrum.rs`](./spectrum.rs) | spectrum widget: amplitude per bin as bars on a log frequency axis |
-| [`monitor.rs`](./monitor.rs) | tiny monitors beside tree nodes: scope, spectrum, gain, tuner; each collapses to its letter below its floor size |
-| [`tree.rs`](./tree.rs) | the tree widget: the signal graph in five column bands (`in voice sum mix out`), its edges, forks, joins and muted marks, row numbers, focus, and each tapped node's tiny monitors; labels truncate, then monitors collapse, when narrow |
+| [`monitor.rs`](./monitor.rs) | tiny monitors inside tree nodes: scope, spectrum, gain, tuner; each collapses to its letter below its floor size |
+| [`tree.rs`](./tree.rs) | the tree widget: the signal graph in five column bands (`in voice sum mix out`), each node a four-row box with its label on the top border, its tiny monitors on the two rows inside, and a caption on the bottom border (the keyboard's octave and last key, the sounding voice's note and Hz); its edges, forks, joins and muted marks, row numbers, and focus; labels truncate, then monitors collapse, when narrow |
 | [`pitch.rs`](./pitch.rs) | the strongest period in a window of samples, by autocorrelation, and the note and cents it sounds nearest; the tuner monitor's reading, run only while a node's `t` shows |
 | [`fft.rs`](./fft.rs) | the spectrum's transform, with `realfft`, run by the TUI |
 | [`format.rs`](./format.rs) | command output: pretty, JSON, or TOML |

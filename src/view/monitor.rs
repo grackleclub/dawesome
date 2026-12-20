@@ -1,4 +1,4 @@
-//! Tiny monitors: the small views of a tap that sit beside a tree node.
+//! Tiny monitors: the small views of a tap that sit inside a tree node.
 //!
 //! Each draws when its area meets its configured minimum and collapses to
 //! its letter otherwise.
