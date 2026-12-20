@@ -1,7 +1,5 @@
 use super::*;
 
-const FLOORS: [(u16, u16); 4] = [(16, 2), (16, 2), (1, 1), (5, 1)];
-
 fn rows(buffer: &Buffer, area: Rect) -> String {
     (0..area.height)
         .map(|y| {
@@ -28,7 +26,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
         level: 0.0,
         clipped: false,
         reading: None,
-        floors: &FLOORS,
+        floor_db: -60.0,
     }
 }
 
@@ -37,28 +35,14 @@ fn drawn_tiny(monitor: Monitor, width: u16, height: u16) -> String {
 }
 
 fn drawn_gain(level: f32, clipped: bool) -> String {
-    let area = Rect::new(0, 0, 1, 1);
+    let area = Rect::new(0, 0, 3, 2);
     let mut buffer = Buffer::empty(area);
     Gain { level, clipped }.render(area, &mut buffer);
     rows(&buffer, area)
 }
 
 #[test]
-fn a_scope_below_its_floor_draws_its_letter() {
-    assert_eq!(
-        drawn_tiny(Monitor::Scope, 15, 2),
-        "o              \n               "
-    );
-}
-
-#[test]
-fn each_monitor_below_its_floor_draws_its_letter() {
-    assert_eq!(drawn_tiny(Monitor::Spectrum, 16, 1).trim_end(), "s");
-    assert_eq!(drawn_tiny(Monitor::Tuner, 4, 1).trim_end(), "t");
-}
-
-#[test]
-fn a_scope_at_its_floor_draws_the_wave() {
+fn a_scope_draws_the_wave() {
     let wave: Vec<f32> = (0..32)
         .map(|i| if i % 2 == 0 { 0.9 } else { -0.9 })
         .collect();
@@ -70,14 +54,13 @@ fn a_scope_at_its_floor_draws_the_wave() {
         16,
         2,
     );
-    assert!(!shown.starts_with('o'), "{shown:?}");
     assert!(shown
         .chars()
         .any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
 }
 
 #[test]
-fn a_spectrum_at_its_floor_draws_bars() {
+fn a_spectrum_draws_bars() {
     let amplitudes = vec![1.0; 65];
     let shown = drawn(
         Tiny {
@@ -91,9 +74,11 @@ fn a_spectrum_at_its_floor_draws_bars() {
 }
 
 #[test]
-fn gain_is_one_cell() {
-    assert_eq!(drawn_gain(1.0, false), "█");
-    assert_eq!(drawn_gain(0.0, false), "▁");
+fn gain_is_a_bar_up_the_middle_column() {
+    assert_eq!(drawn_gain(1.0, false), " █ \n █ ");
+    assert_eq!(drawn_gain(0.5, false), "   \n █ ");
+    assert_eq!(drawn_gain(0.25, false), "   \n ▄ ");
+    assert_eq!(drawn_gain(0.0, false), "   \n   ");
 }
 
 #[test]
@@ -106,24 +91,25 @@ fn gain_clipped_is_red() {
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(0, 0)].fg, Color::Red);
+    assert_eq!(buffer[(0, 0)].symbol(), "█");
 }
 
 #[test]
 fn a_tuner_without_a_reading_shows_a_dash() {
-    assert_eq!(drawn_tiny(Monitor::Tuner, 5, 1).trim_end(), "—");
+    assert_eq!(drawn_tiny(Monitor::Tuner, 1, 1), "—");
 }
 
 #[test]
-fn a_tuner_shows_its_reading() {
+fn a_tuner_centres_its_reading_a_word_a_row() {
     let shown = drawn(
         Tiny {
-            reading: Some("A4 +3"),
+            reading: Some("A4+3 440.0"),
             ..tiny(Monitor::Tuner)
         },
-        5,
-        1,
+        7,
+        2,
     );
-    assert_eq!(shown, "A4 +3");
+    assert_eq!(shown, " A4+3  \n 440.0 ");
 }
 
 #[test]
@@ -169,5 +155,5 @@ fn non_finite_samples_never_panic() {
             );
         }
     }
-    assert_eq!(drawn_gain(f32::NAN, false), "▁");
+    assert_eq!(drawn_gain(f32::NAN, false), "   \n   ");
 }

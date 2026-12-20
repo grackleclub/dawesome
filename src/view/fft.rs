@@ -73,10 +73,6 @@ impl Transform {
         Ok(())
     }
 
-    pub(crate) fn size(&self) -> usize {
-        self.size
-    }
-
     /// Amplitude per bin, DC to nyquist, as of the last [`Transform::update`].
     pub(crate) fn amplitudes(&self) -> &[f32] {
         &self.amplitudes

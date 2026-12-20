@@ -16,8 +16,8 @@ pub(super) struct Tap {
     pub(super) meter: Meter,
     /// whether the newest samples reached full scale
     pub(super) clipped: bool,
-    /// the tuner's reading, empty when there is no pitch or it is hidden;
-    /// kept to reuse its allocation
+    /// the tuner's reading, its note then its Hz, empty when there is no
+    /// pitch or it is hidden; kept to reuse its allocation
     reading: String,
     /// time since the tuner last ran; `None` runs it on the next frame
     since: Option<Duration>,
@@ -68,7 +68,7 @@ impl Tap {
                 self.missed = false;
                 self.reading.clear();
                 // writing to a String cannot fail
-                let _ = write!(self.reading, "{}", pitch::name(hz));
+                let _ = write!(self.reading, "{} {hz:.1}", pitch::name(hz));
             }
             None if self.missed => self.reading.clear(),
             None => self.missed = true,

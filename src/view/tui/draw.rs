@@ -10,8 +10,6 @@ pub(super) struct View<'a> {
     /// the maximized node's scope window, oldest first
     pub(super) wave: &'a [f32],
     pub(super) transform: &'a Transform,
-    /// the focused stream's, which places its bins in hz
-    pub(super) sample_rate: f32,
     pub(super) keymap: &'a Keymap,
     pub(super) glance: &'a Glance,
     pub(super) snap: &'a Snapshot,
@@ -113,20 +111,31 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let [panes, footer_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
 
-    let floors = &config.monitor_floor;
+    // a maximized node draws the scope's own source, so a picked channel
+    // shows
+    let wave: Vec<f32> = view.wave.iter().copied().map(finite).collect();
     let monitors = |node: usize, monitor: Monitor| {
         let tap = taps.get(node).and_then(Option::as_ref);
+        let picked = glance.maximized && node == glance.focus;
         Tiny {
             monitor,
-            wave: tap.map_or(&[], |tap| &tap.wave),
-            amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
+            wave: match picked {
+                true => &wave,
+                false => tap.map_or(&[], |tap| &tap.wave),
+            },
+            amplitudes: match picked {
+                true => view.transform.amplitudes(),
+                false => tap.map_or(&[], |tap| tap.transform.amplitudes()),
+            },
             level: tap.map_or(0.0, |tap| tap.meter.level()),
             clipped: tap.is_some_and(|tap| tap.clipped),
             reading: tap.and_then(Tap::reading),
-            floors,
+            floor_db: config.spectrum_floor_db,
         }
     };
-    let captions = captions(topology, glance, view.freqs, view.names);
+    let (captions, bodies) = notes(topology, glance, view.freqs, view.names);
+    let n = &keymap.normal;
+    let keys = [&n.scope, &n.spectrum, &n.gain, &n.tuner].map(|keys| keys.first().copied());
     let tree = Tree {
         topology,
         grid,
@@ -134,9 +143,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         mode: glance.mode,
         shown,
         monitors: &monitors,
-        floors,
         look,
+        keys: &keys,
         captions: &captions,
+        bodies: &bodies,
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -149,11 +159,39 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     // a click anywhere here hands focus back from the log
     hits.tree.set(areas[0]);
-    if glance.maximized {
+    if let Some(node) = topology
+        .nodes
+        .get(glance.focus)
+        .filter(|_| glance.maximized)
+    {
         for at in &hits.nodes {
             at.set(Rect::default());
         }
-        maximized(frame, areas[0], view);
+        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.focus));
+        let row = row.map_or(String::new(), |n| format!("{n} "));
+        // the scope reads the focused node's stream, so a channel picked on
+        // it is named beside its label
+        let pick = match (node.stream, glance.scope) {
+            (Some(stream), Selection { stream: at, pick }) if stream == at => match pick {
+                Pick::Channel(channel) => format!(" ch {}", channel + 1),
+                Pick::Mix => String::new(),
+            },
+            _ => String::new(),
+        };
+        let shows = shown.get(glance.focus).copied().unwrap_or_default();
+        let tiny = |monitor| monitors(glance.focus, monitor);
+        let node = Node {
+            title: &format!("{row}{}{pick}", node.label),
+            focus: Style::new(),
+            caption: &captions[glance.focus],
+            body: &bodies[glance.focus],
+            monitors: &crate::view::tree::monitors(node, shows),
+            keys: &keys,
+            badge: shortcut(glance.mode, look),
+            tiny: &tiny,
+            spectrum: config.spectrum_height.round() as u16,
+        };
+        frame.render_widget(node, areas[0]);
     } else {
         let tree_block = pane().title(" tree ");
         let tree_inner = tree_block.inner(areas[0]);
@@ -196,26 +234,27 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 }
 
-/// What each node's box says under it: the keyboard's octave and last
-/// key, and the sounding note and its Hz on the focused voice that plays
-/// it.
-pub(super) fn captions(
+/// What each node's box says: the keyboard lists its octave and last
+/// key, a MIDI input its device, and the focused voice that plays the
+/// sounding note captions it with its Hz.
+pub(super) fn notes(
     topology: &Topology,
     glance: &Glance,
     freqs: &Freqs,
     names: &Names,
-) -> Vec<String> {
-    let mut captions: Vec<String> = topology
+) -> (Vec<String>, Vec<Vec<String>>) {
+    let bodies = topology
         .nodes
         .iter()
         .map(|node| match node.role {
             Role::Keyboard => {
                 let key = glance.last_key.map_or("—".to_string(), String::from);
-                format!("oct {:+} {key}", glance.octave.0)
+                vec![format!("oct {:+}", glance.octave.0), format!("last  {key}")]
             }
-            _ => String::new(),
+            _ => node.device.iter().cloned().collect(),
         })
         .collect();
+    let mut captions = vec![String::new(); topology.nodes.len()];
     let sounding = glance.sounding.and_then(|note| {
         // the scene's tuning defines frequency
         let hz = freqs.hz(note)?;
@@ -224,102 +263,7 @@ pub(super) fn captions(
     if let (Some(caption), Some(sounding)) = (captions.get_mut(glance.focus), sounding) {
         *caption = sounding;
     }
-    captions
-}
-
-/// The focused node at full size: its scope over its spectrum, titled by
-/// its label, with its tuner and gain while they show.
-fn maximized(frame: &mut Frame, area: Rect, view: &View) {
-    let View {
-        wave,
-        transform,
-        sample_rate,
-        keymap,
-        glance,
-        config,
-        topology,
-        shown,
-        taps,
-        look,
-        ..
-    } = *view;
-    let Some(node) = topology.nodes.get(glance.focus) else {
-        return;
-    };
-    let titled = |word: &str, keys: &[Key]| match keys.first() {
-        Some(&key) => prefixed(word, key, shortcut(glance.mode, look)),
-        None => Line::from(format!(" {word} ")),
-    };
-
-    // the scope reads the focused node's stream, so a channel picked on it
-    // is named beside its label
-    let pick = match (node.stream, glance.scope) {
-        (Some(stream), Selection { stream: at, pick }) if stream == at => match pick {
-            Pick::Channel(channel) => format!(" ch {}", channel + 1),
-            Pick::Mix => String::new(),
-        },
-        _ => String::new(),
-    };
-    let title = format!(" {}{pick} ", node.label);
-    if node.stream.is_none() {
-        let block = pane().title(title);
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        frame.render_widget(
-            Line::from("not tapped").style(Style::new().fg(view.look.dim)),
-            inner,
-        );
-        return;
-    }
-
-    // the spectrum takes what the scope leaves, so the two always reach
-    // the pane's bottom edge between them
-    let height = config.spectrum_height.round() as u16;
-    let [scope_area, spectrum_area] =
-        Layout::vertical([Constraint::Percentage(100 - height), Constraint::Min(0)])
-            .spacing(Spacing::Overlap(1))
-            .areas(area);
-
-    let mut scope_block = pane()
-        .title(title)
-        .title(titled("scope", &keymap.normal.scope).right_aligned());
-    let shows = |monitor: Monitor| {
-        shown
-            .get(glance.focus)
-            .is_some_and(|shown| shown[monitor as usize])
-    };
-    let tap = taps.get(glance.focus).and_then(Option::as_ref);
-    if shows(Monitor::Tuner) {
-        let reading = tap.and_then(Tap::reading).unwrap_or("—");
-        let tuner = titled(&format!("tuner {reading}"), &keymap.normal.tuner);
-        scope_block = scope_block.title_bottom(tuner.right_aligned());
-    }
-    if let Some(tap) = tap.filter(|_| shows(Monitor::Gain)) {
-        let bar = gain_bar(tap.meter.level());
-        let mut gain = titled("gain", &keymap.normal.gain);
-        gain.push_span(Span::styled(format!("{bar} "), gain_style(tap.clipped)));
-        scope_block = scope_block.title_bottom(gain.right_aligned());
-    }
-    let scope_inner = scope_block.inner(scope_area);
-    frame.render_widget(scope_block, scope_area);
-    // an instrument's tee is raw, so a non-finite sample draws as silence
-    let wave: Vec<f32> = wave.iter().copied().map(finite).collect();
-    frame.render_widget(Oscilloscope { wave: &wave }, scope_inner);
-
-    let spectrum = Spectrum {
-        amplitudes: transform.amplitudes(),
-        size: transform.size(),
-        sample_rate,
-        floor_db: config.spectrum_floor_db,
-    };
-    let (low, high) = spectrum.axis();
-    let spectrum_block = pane()
-        .title(titled("spectrum", &keymap.normal.spectrum))
-        .title_bottom(Line::from(format!(" {low} ")).left_aligned())
-        .title_bottom(Line::from(format!(" {high} ")).right_aligned());
-    let spectrum_inner = spectrum_block.inner(spectrum_area);
-    frame.render_widget(spectrum_block, spectrum_area);
-    frame.render_widget(spectrum, spectrum_inner);
+    (captions, bodies)
 }
 
 /// Today's stats, titled `debug` and the log's shown level: latency, meters, the status line, and

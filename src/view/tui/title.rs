@@ -24,7 +24,7 @@ pub(super) fn keyed(word: &str, key: Option<Key>, style: Style) -> Line<'static>
 }
 
 /// ` x word `, the key `x` drawn in `style`.
-pub(super) fn prefixed(word: &str, key: Key, style: Style) -> Line<'static> {
+fn prefixed(word: &str, key: Key, style: Style) -> Line<'static> {
     Line::from(vec![
         Span::raw(" "),
         Span::styled(label(key), style),

@@ -61,25 +61,12 @@ fn every_column_draws_when_columns_outnumber_low_bins() {
 }
 
 #[test]
-fn the_axis_is_labelled_with_one_bin_and_nyquist() {
-    let spectrum = Spectrum {
-        amplitudes: &[],
-        size: SIZE,
-        sample_rate: 48_000.0,
-        floor_db: FLOOR_DB,
-    };
-    assert_eq!(spectrum.axis(), ("11.7 Hz".into(), "24.0 kHz".into()));
-}
-
-#[test]
 fn a_loud_bin_draws_a_full_bar() {
     let area = Rect::new(0, 0, 20, 4);
     let mut buffer = Buffer::empty(area);
     let amplitudes = bins(&[SIZE / 2]);
     Spectrum {
         amplitudes: &amplitudes,
-        size: SIZE,
-        sample_rate: 48_000.0,
         floor_db: FLOOR_DB,
     }
     .render(area, &mut buffer);

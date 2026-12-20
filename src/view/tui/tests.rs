@@ -1,6 +1,6 @@
 use ratatui::buffer::Buffer;
 
-use super::draw::{buffer, captions, fps_style, help, normal_bindings, pane, popup, status};
+use super::draw::{buffer, fps_style, help, normal_bindings, notes, pane, popup, status};
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
@@ -643,7 +643,6 @@ fn screen_hits(
     let view = View {
         wave: &[],
         transform: &transform,
-        sample_rate: 48000.0,
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
@@ -726,7 +725,10 @@ fn maximizing_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.maximized = true;
     });
-    assert_eq!(cell_of(&buffer, " morph "), (1, 0));
+    // the node's row number and label, then its monitors boxed inside
+    assert_eq!(cell_of(&buffer, " 1 morph "), (1, 0));
+    assert_eq!(cell_of(&buffer, " gain "), (2, 1));
+    assert_eq!(buffer[(1, 1)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
     assert_eq!(hits.target(10, 5), Some(Target::Tree));
 }
@@ -919,6 +921,7 @@ fn a_tap_updates_only_the_monitors_shown() {
             column: crate::tree::Column::Out,
             role: crate::tree::Role::Output,
             label: "out".to_string(),
+            device: None,
             stream: Some(0),
         }],
         edges: Vec::new(),
@@ -949,6 +952,7 @@ fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
             column: crate::tree::Column::Out,
             role: crate::tree::Role::Output,
             label: "out".to_string(),
+            device: None,
             stream: Some(0),
         }],
         edges: Vec::new(),
@@ -981,7 +985,11 @@ fn a_tap_reads_pitch_only_while_the_tuner_shows() {
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
     tune(&mut tap, true, &tone(440.0), 20);
-    assert!(tap.reading().is_some());
+    // the note, then its Hz
+    let words: Vec<&str> = tap.reading().unwrap().split_whitespace().collect();
+    assert_eq!(words[0], "A4+0");
+    let hz: f32 = words[1].parse().unwrap();
+    assert!((hz - 440.0).abs() < 1.0, "{hz}");
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
 }
@@ -1036,25 +1044,6 @@ fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
     assert_eq!(buffer[(x + 1, y)].symbol(), "d");
     assert_eq!(buffer[(x + 1, y)].fg, shortcut());
     assert_ne!(buffer[(x + 2, y)].fg, shortcut());
-}
-
-#[test]
-fn the_debug_title_leaves_both_spectrum_axis_labels_readable() {
-    let buffer = screen(DEFAULT_SCENE, true, |model| {
-        normal(model);
-        model.maximized = true;
-    });
-    let (x, y) = cell_of(&buffer, " debug ");
-    let width = buffer.area.width;
-    let row: Vec<&str> = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
-    // the low label opens the row and the high label closes it
-    assert_eq!(row[1], " ");
-    assert!(row[2].chars().all(|c| c.is_ascii_digit()), "{row:?}");
-    assert_eq!(
-        (row[usize::from(width) - 3], row[usize::from(width) - 2]),
-        ("z", " ")
-    );
-    assert!(x > 8 && x + 7 < width - 8, "{x} of {width}");
 }
 
 #[test]
@@ -1125,9 +1114,9 @@ fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         normal(model);
         model.maximized = true;
-        model.shown[model.focus][Monitor::Tuner as usize] = true;
+        model.shown[model.focus] = [true; 4];
     });
-    for title in [" o scope ", " s spectrum ", " t tuner ", " g gain "] {
+    for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
         let (x, y) = cell_of(&buffer, title);
         assert_eq!(buffer[(x + 1, y)].fg, shortcut(), "{title}");
         assert_ne!(buffer[(x + 3, y)].fg, shortcut(), "{title}");
@@ -1138,40 +1127,46 @@ fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
 fn a_maximized_nodes_titles_keep_their_keys_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         model.maximized = true;
-        model.shown[model.focus][Monitor::Tuner as usize] = true;
+        model.shown[model.focus] = [true; 4];
     });
-    for title in [" o scope ", " s spectrum ", " t tuner ", " g gain "] {
+    for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
         let (x, y) = cell_of(&buffer, title);
         assert_eq!(buffer[(x + 1, y)].fg, Color::Reset, "{title}");
     }
 }
 
 #[test]
-fn the_keyboard_and_the_sounding_voice_caption_their_boxes() {
+fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let mut glance = model.glance();
     glance.sounding = Some(69);
     glance.last_key = Some('a');
-    let got = captions(&model.topology, &glance, &model.freqs, &model.names);
-    let keyboard = model
-        .topology
-        .nodes
-        .iter()
-        .position(|node| node.role == crate::tree::Role::Keyboard)
-        .unwrap();
+    let (captions, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
+    let role = |role: crate::tree::Role| {
+        let nodes = &model.topology.nodes;
+        nodes.iter().position(|node| node.role == role).unwrap()
+    };
+    let (keyboard, midi) = (
+        role(crate::tree::Role::Keyboard),
+        role(crate::tree::Role::Midi),
+    );
     let hz = model.freqs.hz(69).unwrap();
     let note = model.names.name(69).unwrap();
-    for (i, caption) in got.iter().enumerate() {
-        let expected = match i {
-            i if i == keyboard => format!("oct {:+} a", glance.octave.0),
-            i if i == glance.focus => format!("{note} {hz:.1}"),
-            _ => String::new(),
+    for (i, (caption, body)) in captions.iter().zip(&bodies).enumerate() {
+        let (want_caption, want_body) = match i {
+            i if i == keyboard => (
+                String::new(),
+                vec![format!("oct {:+}", glance.octave.0), "last  a".to_string()],
+            ),
+            i if i == midi => (String::new(), vec!["any port".to_string()]),
+            i if i == glance.focus => (format!("{note} {hz:.1}"), Vec::new()),
+            _ => (String::new(), Vec::new()),
         };
-        assert_eq!(caption, &expected, "{i}");
+        assert_eq!((caption, body), (&want_caption, &want_body), "{i}");
     }
     glance.sounding = None;
     glance.last_key = None;
-    let got = captions(&model.topology, &glance, &model.freqs, &model.names);
-    assert_eq!(got[keyboard], format!("oct {:+} —", glance.octave.0));
-    assert_eq!(got[glance.focus], "");
+    let (captions, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
+    assert_eq!(bodies[keyboard][1], "last  —");
+    assert_eq!(captions[glance.focus], "");
 }

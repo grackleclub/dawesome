@@ -57,6 +57,7 @@ fn topology() -> Topology {
         column,
         role,
         label: String::new(),
+        device: None,
         stream,
     };
     let edge = |from, to| Edge {

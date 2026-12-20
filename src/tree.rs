@@ -66,6 +66,8 @@ pub(crate) struct Node {
     pub(crate) column: Column,
     pub(crate) role: Role,
     pub(crate) label: String,
+    /// the hardware a source reads, by the name it reports
+    pub(crate) device: Option<String>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
 }
@@ -111,15 +113,18 @@ impl Topology {
             nodes.push(node(Column::In, Role::Keyboard, label, None));
         }
         for input in &scene.midi {
-            let mut label = match &input.device {
-                Device::Auto => "midi".to_string(),
-                Device::Named(name) => name.clone(),
+            let label = match input.channel {
+                Some(channel) => format!("midi ch{channel}"),
+                None => "midi".to_string(),
             };
-            if let Some(channel) = input.channel {
-                label = format!("{label} ch{channel}");
-            }
+            let device = match &input.device {
+                Device::Auto => "any port",
+                Device::Named(name) => name,
+            };
             sources.push((nodes.len(), input.instruments.clone()));
-            nodes.push(node(Column::In, Role::Midi, &label, None));
+            let mut midi = node(Column::In, Role::Midi, &label, None);
+            midi.device = Some(device.to_string());
+            nodes.push(midi);
         }
         let mic = audio_in.then(|| {
             nodes.push(node(Column::In, Role::Mic, "mic", None));
@@ -194,6 +199,7 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
         column,
         role,
         label: label.to_string(),
+        device: None,
         stream,
     }
 }

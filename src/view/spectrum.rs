@@ -5,8 +5,6 @@
 //! embedded display. The transform that makes the bins stays with the
 //! runtime, so an embedded build can swap it without touching this.
 
-use alloc::format;
-use alloc::string::String;
 use alloc::vec::Vec;
 
 use ratatui::buffer::Buffer;
@@ -20,22 +18,11 @@ use crate::approx;
 /// given height is always the same level.
 const STEPS: u64 = 100;
 
-/// Amplitude per bin, DC to nyquist, of a transform of `size` samples at
-/// `sample_rate`, drawn one bar per column.
+/// Amplitude per bin, DC to nyquist, drawn one bar per column.
 pub(crate) struct Spectrum<'a> {
     pub(crate) amplitudes: &'a [f32],
-    pub(crate) size: usize,
-    pub(crate) sample_rate: f32,
     /// the quietest level drawn, in dB below full scale
     pub(crate) floor_db: f32,
-}
-
-impl Spectrum<'_> {
-    /// Labels for the axis's ends: one bin, and nyquist.
-    pub(crate) fn axis(&self) -> (String, String) {
-        let bin = self.sample_rate / self.size as f32;
-        (hz(bin), hz(self.sample_rate / 2.0))
-    }
 }
 
 impl Widget for Spectrum<'_> {
@@ -94,14 +81,6 @@ fn scale(amplitude: f32, floor_db: f32) -> f32 {
     }
     let db = 20.0 * core::f32::consts::LOG10_2 * approx::log2(amplitude);
     ((db - floor_db) / -floor_db).clamp(0.0, 1.0)
-}
-
-fn hz(hz: f32) -> String {
-    if hz < 1000.0 {
-        format!("{hz:.1} Hz")
-    } else {
-        format!("{:.1} kHz", hz / 1000.0)
-    }
 }
 
 #[cfg(test)]

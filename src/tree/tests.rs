@@ -184,3 +184,20 @@ fn a_voice_row_starts_after_the_previous_rows_last_line() {
     assert_eq!(grid.line(grid.row_voice(2).unwrap()), 1);
     assert_eq!(grid.lines(), 2);
 }
+
+#[test]
+fn a_midi_node_names_its_device_apart_from_its_label() {
+    let t = topology(MIDI_ONLY, false);
+    assert_eq!(t.nodes[0].device.as_deref(), Some("any port"));
+    let named = r#"
+local a = daw.instrument({})
+local pads = daw.input.midi({ device = daw.input.midi.device({ name = "minilogue" }) })
+pads:connect(a)
+return daw.scene({ input = { pads } })
+"#;
+    let t = topology(named, false);
+    assert_eq!(t.nodes[0].label, "midi");
+    assert_eq!(t.nodes[0].device.as_deref(), Some("minilogue"));
+    let others = t.nodes.iter().skip(1).filter_map(|n| n.device.as_deref());
+    assert_eq!(others.count(), 0);
+}

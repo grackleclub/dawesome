@@ -8,6 +8,7 @@ pub mod log;
 pub(crate) mod look;
 pub(crate) mod meter;
 pub(crate) mod monitor;
+pub(crate) mod node;
 pub(crate) mod pitch;
 pub mod prompt;
 pub mod report;

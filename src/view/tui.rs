@@ -31,9 +31,9 @@ use self::log::Log;
 use super::fft::Transform;
 use super::look::Look;
 use super::meter::{self, Activity, Meter};
-use super::monitor::{finite, gain_bar, gain_style, Tiny};
-use super::scope::{Oscilloscope, Scope};
-use super::spectrum::Spectrum;
+use super::monitor::{finite, Tiny};
+use super::node::Node;
+use super::scope::Scope;
 use super::tree::Tree;
 
 mod draw;
@@ -52,7 +52,7 @@ use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
 use self::meters::{bar, health, level_label, peak};
 use self::taps::{taps, Tap};
-use self::title::{keyed, prefixed, shortcut};
+use self::title::{keyed, shortcut};
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;
@@ -476,12 +476,11 @@ fn drive(
             let window = sources.window(tap.stream);
             tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
         }
-        let sample_rate = sources.sample_rate();
+        let rate = sources.sample_rate();
         let recent = sources.recent();
         let view = View {
-            wave: scope.window(recent, sample_rate),
+            wave: scope.window(recent, rate),
             transform: &transform,
-            sample_rate,
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
