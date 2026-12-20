@@ -706,3 +706,15 @@ fn without_a_home_there_is_nothing_to_switch_to() {
     assert_eq!((scenes.current, scenes.label.as_str()), (None, "default"));
     assert!(scenes.at(0).is_none());
 }
+
+#[test]
+fn j_and_k_move_the_open_menu_and_play_nothing() {
+    let mut model = model();
+    send(&mut model, key('s', true));
+    assert!(send(&mut model, key('j', false)).is_empty());
+    assert!(send(&mut model, key('j', false)).is_empty());
+    assert_eq!(model.menu.cursor, 2);
+    assert!(send(&mut model, key('k', false)).is_empty());
+    assert_eq!(model.menu.cursor, 1);
+    assert_eq!(model.glance().sounding, None);
+}

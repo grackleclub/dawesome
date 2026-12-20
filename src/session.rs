@@ -145,12 +145,13 @@ impl Menu {
         ControlFlow::Break(())
     }
 
-    /// What a key does with the menu open: the arrows and enter, as well
-    /// as the scroll and pick keys, since an old layout may bind neither.
+    /// What a key does with the menu open: the arrows, j and k, and enter,
+    /// as well as the scroll and pick keys, since an old layout may bind
+    /// neither. The menu takes presses whole, so j and k play no note here.
     fn key(&mut self, stroke: Stroke, keyboard: &Keyboard) -> ControlFlow<()> {
         let fixed = match (stroke.ctrl, stroke.key) {
-            (false, Key::Up) => Some(Move::Up),
-            (false, Key::Down) => Some(Move::Down),
+            (false, Key::Up | Key::Char('k')) => Some(Move::Up),
+            (false, Key::Down | Key::Char('j')) => Some(Move::Down),
             (false, Key::PageUp) => Some(Move::PageUp),
             (false, Key::PageDown) => Some(Move::PageDown),
             (false, Key::Home) => Some(Move::Top),
