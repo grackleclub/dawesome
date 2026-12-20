@@ -66,18 +66,8 @@ pub static STOCK: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
                         else {
                             continue;
                         };
-                        let dotfile = file
-                            .path()
-                            .file_name()
-                            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
-                        let nested = file
-                            .path()
-                            .parent()
-                            .is_some_and(|dir| dir.as_os_str() != "");
-                        // a folder's dotfile, as .gitkeep, is no stock file; at the
-                        // root .luarc.json is written by `dawesome edit`, merged with
-                        // the user's own, and .gitignore is stock
-                        if !(dotfile && nested) && path != ".luarc.json" {
+                        // written by `dawesome edit`, merged with the user's own
+                        if path != ".luarc.json" {
                             out.push((path, source));
                         }
                     }
@@ -104,19 +94,32 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 /// an existing one gets nothing but a current `.meta.lua`. Returns the
 /// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    let mut wrote = Vec::new();
-    if fresh(home)? {
+    let wrote = if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
         }
-        for &(path, source) in STOCK.iter() {
-            if create(&home.join(path), source)? {
-                wrote.push(path.to_string());
-            }
+        write(home, &STOCK)?
+    } else {
+        Vec::new()
+    };
+    refresh(home)?;
+    Ok(wrote)
+}
+
+/// Writes each of `files` into `home` that is not there yet, returning
+/// those written. A file's folder need not be one of [`KINDS`].
+fn write(home: &Path, files: &[(&str, &str)]) -> Result<Vec<String>, Error> {
+    let mut wrote = Vec::new();
+    for &(path, source) in files {
+        let file = home.join(path);
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        }
+        if create(&file, source)? {
+            wrote.push(path.to_string());
         }
     }
-    refresh(home)?;
     Ok(wrote)
 }
 

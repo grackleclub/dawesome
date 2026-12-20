@@ -166,14 +166,12 @@ fn each_module_comes_after_what_it_requires() {
 }
 
 #[test]
-fn no_dotfile_in_a_folder_is_stock() {
-    let nested: Vec<_> = STOCK
-        .iter()
-        .filter(|(path, _)| path.contains("/."))
-        .collect();
-    assert!(nested.is_empty(), "{nested:?}");
-    assert!(stock(".gitignore").is_some());
-    assert!(stock(".luarc.json").is_none());
+fn a_stock_file_in_an_unregistered_folder_is_written() {
+    let dir = home("unregistered");
+    let wrote = write(&dir, &[("unregistered/deep/file.lua", "return 1")]).unwrap();
+    assert_eq!(wrote, ["unregistered/deep/file.lua"]);
+    let written = fs::read_to_string(dir.join("unregistered/deep/file.lua")).unwrap();
+    assert_eq!(written, "return 1");
 }
 
 #[test]
