@@ -973,6 +973,22 @@ fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
 }
 
 #[test]
+fn the_debug_title_leaves_both_spectrum_axis_labels_readable() {
+    let buffer = screen(DEFAULT_SCENE, true, normal);
+    let (x, y) = cell_of(&buffer, " debug ");
+    let width = buffer.area.width;
+    let row: Vec<&str> = (0..width).map(|x| buffer[(x, y)].symbol()).collect();
+    // the low label opens the row and the high label closes it
+    assert_eq!(row[1], " ");
+    assert!(row[2].chars().all(|c| c.is_ascii_digit()), "{row:?}");
+    assert_eq!(
+        (row[usize::from(width) - 3], row[usize::from(width) - 2]),
+        ("z", " ")
+    );
+    assert!(x > 8 && x + 7 < width - 8, "{x} of {width}");
+}
+
+#[test]
 fn the_debug_title_is_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, true, |_| {});
     let (x, y) = cell_of(&buffer, " debug ");

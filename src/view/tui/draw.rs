@@ -321,7 +321,8 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
     let key = keymap.normal.debug.first().copied();
-    let stats_block = pane().title(keyed("debug", key, shortcut(glance.mode, look)));
+    // centred: the spectrum's axis labels sit on this border's row at either end
+    let stats_block = pane().title(keyed("debug", key, shortcut(glance.mode, look)).centered());
     let stats_inner = stats_block.inner(area);
     frame.render_widget(stats_block, area);
 
