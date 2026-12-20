@@ -35,6 +35,7 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
                 "no report directory: set XDG_STATE_HOME or HOME, or APPDATA on Windows",
             )?),
         };
+    super::show::check(args.show, target.as_deref())?;
     let mut out: Box<dyn Write> = match &target {
         Some(path) => {
             if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
@@ -68,6 +69,11 @@ pub(super) fn run(args: &LogArgs, format: Format) -> anyhow::Result<()> {
     }
     if let Some(path) = target {
         format::print_text(&format!("{}\n", path.display()))?;
+        if args.show {
+            if let Err((program, error)) = super::show::show(&path) {
+                super::events::show_failed(program, &error);
+            }
+        }
     }
     Ok(())
 }

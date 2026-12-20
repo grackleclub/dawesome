@@ -201,6 +201,9 @@ pub(super) struct LogArgs {
     /// output file, - for stdout (default: report.jsonl beside the log)
     #[arg(long, value_name = "PATH")]
     pub(super) out: Option<PathBuf>,
+    /// open the report's folder in the file manager (not with --out -)
+    #[arg(long)]
+    pub(super) show: bool,
 }
 
 fn time(text: &str) -> Result<i64, String> {

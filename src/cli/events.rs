@@ -1,6 +1,6 @@
 //! What a run of dawesome logs about itself.
 
-use tracing::info;
+use tracing::{info, warn};
 
 use dawesome::release;
 
@@ -35,6 +35,11 @@ pub(super) fn checked(
         check_ms = took.as_micros() as f64 / 1000.0,
         "checked"
     );
+}
+
+/// `dawesome log --show` could not start `program`.
+pub(super) fn show_failed(program: &str, error: &std::io::Error) {
+    warn!(target: "log", program, error = %error, "show failed");
 }
 
 #[cfg(test)]
