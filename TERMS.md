@@ -103,7 +103,7 @@
 | tree | | the TUI's drawing of a scene's signal path, left to right in columns `in voice sum mix out` |
 | node | | one module of the tree: an input, a voice, the sum, the filter, or the output |
 | tap | | a node's copy of its signal for the view to read; `o s g t` are ways of looking at one |
-| monitor | `o` `s` `g` `t` | a view of a tap: scope, spectrum, gain, tuner; tiny in the tree, full size while its node is maximized (`m`) |
+| monitor | `o` `s` `g` `t` | a view of a tap: gain, oscilloscope, spectrograph, tuner; named in a row over two rows of graph in a tree node, each in its own box while its node is maximized (`m`) |
 | mode | `INSTRUMENT` `NORMAL` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
 | alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer |
 
