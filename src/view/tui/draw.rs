@@ -1,3 +1,5 @@
+use ratatui::widgets::{List, ListItem, ListState};
+
 use super::*;
 
 /// Everything one frame is drawn from, gathered once per iteration.
@@ -40,6 +42,10 @@ pub(super) struct View<'a> {
     pub(super) log: &'a Log,
     pub(super) look: &'a Look,
     pub(super) log_at: &'a Area,
+    /// the playing scene, on the bar
+    pub(super) scene: &'a str,
+    /// what the scene menu lists
+    pub(super) scenes: &'a [String],
 }
 
 /// The buffer the device gave, and whether it differs from the one asked
@@ -150,6 +156,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         log,
         look,
         log_at,
+        scene,
+        scenes,
     } = *view;
 
     let footer = [
@@ -166,13 +174,17 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // the latency table, and its own borders. input takes what is left, so
     // the graphs stay put while the window grows.
     let log_rows = config.log_rows + 1;
-    let [input_area, stats_area, footer_area] = Layout::vertical([
+    let [bar_area, input_area, stats_area, footer_area] = Layout::vertical([
+        Constraint::Length(3),
         Constraint::Min(0),
         Constraint::Length(STATS_ROWS + log_rows + 2),
         Constraint::Length(3),
     ])
     .spacing(Spacing::Overlap(1))
     .areas(frame.area());
+    let bar_row = pane().inner(bar_area);
+    frame.render_widget(pane().title(" scene "), bar_area);
+    frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty()), bar_row);
 
     // input is sized to its table; the section beside it takes the rest, so
     // widening the window grows that one and leaves the table alone
@@ -331,6 +343,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         clip_row,
     );
 
+    // over the panes, under the popups
+    if glance.menu.open {
+        scene_menu(frame, bar_row, scenes, &glance.menu);
+    }
+
     // last, so it lands on top of everything already drawn
     if glance.help {
         popup(frame, " keymap ", help(keymap), " any key closes ");
@@ -338,6 +355,50 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     if glance.asking {
         popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
     }
+}
+
+/// The scene bar's row: the playing scene, and the key that switches, when
+/// there are scenes to switch to.
+pub(super) fn scene_bar(scene: &str, keymap: &Keymap, switches: bool) -> Line<'static> {
+    let key = keymap.scene.first().filter(|_| switches);
+    match key {
+        Some(key) => Line::from(vec![
+            Span::raw(format!("{scene} ▾")),
+            Span::styled(
+                format!("  ({})", label(*key)),
+                Style::new().fg(Color::DarkGray),
+            ),
+        ]),
+        None => Line::from(scene.to_string()),
+    }
+}
+
+/// The scene menu, dropped over the bar's lower border from its row, `row`,
+/// flush with its left border: each scene, the playing one marked, the
+/// cursor's highlighted.
+pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: &Menu) {
+    let widest = scenes.iter().map(|name| name.chars().count()).max();
+    // the mark and both borders
+    let width = u16::try_from(widest.unwrap_or(0) + 4).unwrap_or(u16::MAX);
+    let height = u16::try_from(scenes.len() + 2).unwrap_or(u16::MAX);
+    let left = row.x.saturating_sub(1);
+    let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
+    let items = scenes.iter().enumerate().map(|(index, name)| {
+        let (mark, style) = match menu.current == Some(index) {
+            true => ("▸ ", Style::new().fg(Color::Green)),
+            false => ("  ", Style::new()),
+        };
+        ListItem::new(format!("{mark}{name}")).style(style)
+    });
+    let list = List::new(items)
+        .block(pane())
+        .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+    frame.render_widget(Clear, area);
+    frame.render_stateful_widget(
+        list,
+        area,
+        &mut ListState::default().with_selected(Some(menu.cursor)),
+    );
 }
 
 /// A bordered section.
@@ -423,6 +484,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),
         ("scroll to end", keys(&keymap.scroll_end)),
+        ("scene", keys(&keymap.scene)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),

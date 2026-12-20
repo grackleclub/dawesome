@@ -19,6 +19,7 @@ pub(crate) fn model() -> Model {
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
+        scene: vec![Key::Ctrl('s')],
         help: vec![Key::Char('?')],
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
@@ -44,6 +45,11 @@ pub(crate) fn model() -> Model {
         page: 4,
         scroll: Scroll::default(),
         over_log: true,
+        menu: Menu {
+            count: 3,
+            current: Some(0),
+            ..Menu::default()
+        },
     }
 }
 
@@ -439,4 +445,133 @@ fn a_loaded_scene_logs_each_diagnostic() {
         .map(|e| e.field("kind"))
         .collect();
     assert_eq!(kinds, [Some("keyboard_unconnected")]);
+}
+
+fn released(ch: char) -> Msg {
+    Msg::Key(
+        Stroke {
+            key: Key::Char(ch),
+            kind: Kind::Release,
+            ctrl: false,
+        },
+        read(),
+    )
+}
+
+#[test]
+fn the_scene_key_opens_the_menu_and_enter_switches() {
+    let mut model = model();
+    assert!(send(&mut model, key('s', true)).is_empty());
+    assert!(model.glance().menu.open);
+    assert_eq!(model.menu.cursor, 0);
+    send(&mut model, named(Key::Down));
+    send(&mut model, key('j', false));
+    send(&mut model, key('k', false));
+    assert_eq!(model.menu.cursor, 1);
+    // the log did not scroll under it
+    assert_eq!(model.scroll, Scroll::default());
+    assert!(quits(&mut model, named(Key::Enter)));
+    assert_eq!(model.menu.chosen, Some(1));
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn the_menu_cursor_stops_at_either_end() {
+    let mut model = model();
+    send(&mut model, key('s', true));
+    send(&mut model, named(Key::Up));
+    assert_eq!(model.menu.cursor, 0);
+    for _ in 0..5 {
+        send(&mut model, named(Key::Down));
+    }
+    assert_eq!(model.menu.cursor, 2);
+}
+
+#[test]
+fn the_playing_scene_chosen_again_only_shuts_the_menu() {
+    let mut model = model();
+    send(&mut model, key('s', true));
+    assert!(!quits(&mut model, named(Key::Enter)));
+    assert_eq!(model.menu.chosen, None);
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn the_open_menu_takes_presses_whole_but_quit_now_still_quits() {
+    let mut model = model();
+    send(&mut model, key('s', true));
+    // a note key plays nothing
+    assert!(send(&mut model, key('a', false)).is_empty());
+    assert!(model.menu.open);
+    // esc shuts it, as the scene key does
+    send(&mut model, named(Key::Esc));
+    assert!(!model.menu.open);
+    send(&mut model, key('s', true));
+    send(&mut model, key('s', true));
+    assert!(!model.menu.open);
+    send(&mut model, key('s', true));
+    assert!(quits(&mut model, key('c', true)));
+    assert_eq!(model.menu.chosen, None);
+}
+
+#[test]
+fn a_note_held_when_the_menu_opens_still_ends() {
+    let mut model = model();
+    send(&mut model, key('a', false));
+    send(&mut model, key('s', true));
+    assert_eq!(
+        send(&mut model, released('a')),
+        vec![Cmd::Play(
+            Event::NoteOff {
+                instrument: 0,
+                note: 60,
+            },
+            Origin::Key { read: read() },
+        )]
+    );
+}
+
+#[test]
+fn a_menu_with_no_scenes_never_opens() {
+    let mut model = model();
+    model.menu = Menu::default();
+    send(&mut model, key('s', true));
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn scenes_find_the_playing_one_by_where_it_is() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("scene");
+    std::fs::create_dir(&dir).unwrap();
+    for name in ["default", "lick"] {
+        std::fs::write(dir.join(format!("{name}.lua")), "").unwrap();
+    }
+    let elsewhere = home.path().join("lick.lua");
+    let scenes = |path: Option<&Path>| Scenes::new(Some(home.path()), path).unwrap();
+
+    let default = scenes(None);
+    assert_eq!(default.names, ["default", "lick"]);
+    assert_eq!(
+        (default.current, default.label.as_str()),
+        (Some(0), "default")
+    );
+    let lick = scenes(Some(&dir.join("lick.lua")));
+    assert_eq!((lick.current, lick.label.as_str()), (Some(1), "lick"));
+    // the same name outside scene/ is not the listed one
+    let other = scenes(Some(&elsewhere));
+    assert_eq!((other.current, other.label.as_str()), (None, "lick"));
+
+    let (at, path) = default.at(1).unwrap();
+    assert_eq!((at.current, at.label.as_str()), (Some(1), "lick"));
+    assert_eq!(path, dir.join("lick.lua"));
+    assert!(default.at(2).is_none());
+}
+
+#[test]
+fn without_a_home_there_is_nothing_to_switch_to() {
+    let scenes = Scenes::new(None, None).unwrap();
+    assert!(scenes.names.is_empty());
+    assert_eq!((scenes.current, scenes.label.as_str()), (None, "default"));
+    assert!(scenes.at(0).is_none());
 }

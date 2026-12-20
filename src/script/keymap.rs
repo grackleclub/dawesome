@@ -42,6 +42,9 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
+    /// Optional, so a layout written before the scene menu still loads.
+    #[serde(default)]
+    scene: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     octave_up: Vec<String>,
@@ -104,6 +107,7 @@ pub(super) fn keymap(
             "scroll_end",
             bindings(layout.scroll_end, "layout.scroll_end")?,
         ),
+        ("scene", bindings(layout.scene, "layout.scene")?),
         ("quit", bindings(layout.quit, "layout.quit")?),
         ("quit_now", bindings(layout.quit_now, "layout.quit_now")?),
         ("octave_up", bindings(layout.octave_up, "layout.octave_up")?),
@@ -119,7 +123,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
 
     // a live instrument with no way to silence a stuck note is a trap, and
@@ -146,6 +150,7 @@ pub(super) fn keymap(
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
         ("layout.scroll_end", &scroll_end),
+        ("layout.scene", &scene),
         ("layout.help", &help),
         ("layout.quit", &quit),
         ("layout.quit_now", &quit_now),
@@ -179,6 +184,7 @@ pub(super) fn keymap(
         page_down,
         scroll_top,
         scroll_end,
+        scene,
         help,
         quit,
         quit_now,

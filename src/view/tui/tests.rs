@@ -1,4 +1,4 @@
-use super::draw::{buffer, fps_style, help, pane, popup, status};
+use super::draw::{buffer, fps_style, help, pane, popup, scene_bar, scene_menu, status};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
 use super::*;
@@ -258,6 +258,7 @@ fn help_lists_the_controls_and_no_notes() {
         "page down      pagedown",
         "scroll to top  home",
         "scroll to end  end",
+        "scene          ctrl-s",
         "help           ?",
         "quit           q",
         "quit now       ctrl-c or ctrl-d",
@@ -488,4 +489,37 @@ fn the_target_column_has_a_fixed_width() {
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));
     assert_eq!(rows[1].find("device="), Some(fields));
+}
+
+#[test]
+fn the_scene_bar_names_the_scene_and_how_to_switch() {
+    assert_eq!(
+        scene_bar("lick", &keymap(), true).to_string(),
+        "lick ▾  (ctrl-s)"
+    );
+    // nothing to switch to, so no way to
+    assert_eq!(
+        scene_bar("default", &keymap(), false).to_string(),
+        "default"
+    );
+}
+
+#[test]
+fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
+    let menu = Menu {
+        count: 3,
+        current: Some(2),
+        cursor: 0,
+        open: true,
+        chosen: None,
+    };
+    let names = ["default", "drone", "lick"].map(String::from);
+    let text = drawn(30, 8, |frame| {
+        scene_menu(frame, Rect::new(1, 1, 28, 1), &names, &menu);
+    });
+    let rows: Vec<&str> = text.lines().collect();
+    // the names alone, no title, flush with the bar's left border
+    assert_eq!(rows[2].trim_end(), "┌─────────┐");
+    assert_eq!(rows[3].trim_end(), "│  default│");
+    assert_eq!(rows[5].trim_end(), "│▸ lick   │");
 }

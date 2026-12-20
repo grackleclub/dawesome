@@ -55,6 +55,8 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// open or close the scene menu
+    Scene,
 }
 
 /// A scroll key, for the window under the pointer.
@@ -135,6 +137,11 @@ impl Keyboard {
 
     /// The resolved layout, so a view can show what the bindings are rather
     /// than restate them in prose that drifts.
+    /// Whether `stroke` is a press of `scene`.
+    pub(crate) fn opens_scenes(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.scene)
+    }
+
     pub(crate) fn keymap(&self) -> &Keymap {
         &self.keymap
     }
@@ -183,6 +190,9 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
+                }
+                if stroke.bound(&self.keymap.scene) {
+                    return Outcome::Scene;
                 }
                 self.press(stroke, out)
             }
