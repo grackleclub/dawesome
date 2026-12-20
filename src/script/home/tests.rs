@@ -166,6 +166,17 @@ fn each_module_comes_after_what_it_requires() {
 }
 
 #[test]
+fn no_dotfile_in_a_folder_is_stock() {
+    let nested: Vec<_> = STOCK
+        .iter()
+        .filter(|(path, _)| path.contains("/."))
+        .collect();
+    assert!(nested.is_empty(), "{nested:?}");
+    assert!(stock(".gitignore").is_some());
+    assert!(stock(".luarc.json").is_none());
+}
+
+#[test]
 fn stock_is_found_by_path() {
     assert!(stock("wave/sine.lua").is_some());
     assert!(stock("wave/none.lua").is_none());

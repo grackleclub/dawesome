@@ -66,8 +66,18 @@ pub static STOCK: std::sync::LazyLock<Vec<(&'static str, &'static str)>> =
                         else {
                             continue;
                         };
-                        // written by `dawesome edit`, merged with the user's own
-                        if path != ".luarc.json" {
+                        let dotfile = file
+                            .path()
+                            .file_name()
+                            .is_some_and(|name| name.to_string_lossy().starts_with('.'));
+                        let nested = file
+                            .path()
+                            .parent()
+                            .is_some_and(|dir| dir.as_os_str() != "");
+                        // a folder's dotfile, as .gitkeep, is no stock file; at the
+                        // root .luarc.json is written by `dawesome edit`, merged with
+                        // the user's own, and .gitignore is stock
+                        if !(dotfile && nested) && path != ".luarc.json" {
                             out.push((path, source));
                         }
                     }
