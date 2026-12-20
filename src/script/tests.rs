@@ -4,6 +4,7 @@ use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
 
+mod chord;
 mod defaults;
 mod envelope;
 mod errors;
@@ -14,7 +15,6 @@ mod keyboard;
 mod loader;
 mod logging;
 mod modules;
-mod music;
 mod osc;
 mod sandboxed;
 mod scale;
