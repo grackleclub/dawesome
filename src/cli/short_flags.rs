@@ -31,6 +31,8 @@ const LONG_ONLY: &[(&str, &str)] = &[
     ("log", "no-wireplumber"),
     ("log", "no-kernel"),
     ("log", "no-coreaudio"),
+    // alpha testers on a desktop, who type it from the docs
+    ("log", "show"),
     ("install", "no-modify-path"),
 ];
 

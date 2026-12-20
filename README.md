@@ -65,6 +65,16 @@ return daw.instrument({
 })
 ```
 
+View logs in realtime from another window:
+```sh
+dawesome log --follow
+```
+
+View log report folder (attach to bug report):
+```sh
+dawesome log --show
+```
+
 Uninstall and purge:
 ```sh
 dawesome uninstall --purge

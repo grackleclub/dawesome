@@ -21,6 +21,7 @@ mod install;
 mod log;
 mod logging;
 mod play;
+mod show;
 mod tui;
 mod update;
 
