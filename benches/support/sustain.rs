@@ -105,6 +105,7 @@ impl Keys {
             instrument: 0,
             note,
             velocity: 100,
+            root: None,
         });
     }
 

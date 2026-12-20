@@ -15,6 +15,8 @@ local site = require("daw.site")
 ---@field spell fun(degree: integer?, tone: integer): string the chart spelling of `tone` above a root, as scale degree `degree`: "♯4"
 ---@field letters? string[] the letter on each tone; "" between letters
 ---@field accidentals? table<string, { offset: integer, char: string, ascii: string }> each mark by name: `sharp`, `flat`, `double_sharp`, `double_flat`
+---@field intervals? { name: string, degrees: string[], extension?: string }[] each tone above a root, the octave last
+---@field triads? table<string, string[]> chord tones by spelling: `major`, `minor`
 
 ---@class daw.system
 ---@overload fun(opts: daw.System): daw.System

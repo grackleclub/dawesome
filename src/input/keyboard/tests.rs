@@ -170,12 +170,14 @@ fn every_connected_instrument_plays_each_key() {
             Event::NoteOn {
                 instrument: 0,
                 note: 60,
-                velocity: 100
+                velocity: 100,
+                root: None,
             },
             Event::NoteOn {
                 instrument: 2,
                 note: 60,
-                velocity: 100
+                velocity: 100,
+                root: None,
             },
             Event::NoteOff {
                 instrument: 0,
@@ -274,6 +276,7 @@ fn held_gating_plays_and_releases_shifted_keys() {
                 instrument: INSTRUMENT,
                 note: 72,
                 velocity: 100,
+                root: None,
             },
             Event::NoteOff {
                 instrument: INSTRUMENT,

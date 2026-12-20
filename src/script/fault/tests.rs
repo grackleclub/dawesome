@@ -23,7 +23,7 @@ fn line(error: &Error) -> Option<(&str, Option<u32>)> {
 type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
-const KINDS: [Kind; 29] = [
+const KINDS: [Kind; 37] = [
     ("connect_with_dot", "daw.input.keyboard().connect(daw.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
@@ -125,6 +125,34 @@ const KINDS: [Kind; 29] = [
     ("not_a_note", "daw.scale.ionian:on(60):name('C')", |f| {
         *f == LuaFault::NotANote
     }),
+    ("chord_numeral", "daw.chord.Vi", |f| {
+        matches!(f, LuaFault::ChordNumeral { numeral } if numeral == "Vi")
+    }),
+    (
+        "system_triad",
+        "daw.scale({ system = daw.system({ tones = 2, note = {}, spell = function() return '1' end }), tones = { 0 } }):on(60).chord.I",
+        |f| matches!(f, LuaFault::SystemTriad { quality } if quality == "major"),
+    ),
+    ("chord_with_dot", "daw.scale.ionian:on(60).chord.V.over(3)", |f| {
+        *f == LuaFault::ChordWithDot
+    }),
+    ("chord_over", "daw.scale.ionian:on(60).chord.V:over(2)", |f| {
+        *f == LuaFault::ChordOver { count: 3 }
+    }),
+    ("instrument_with_dot", "daw.instrument().transpose(2)", |f| {
+        *f == LuaFault::InstrumentWithDot
+    }),
+    ("sequence_with_dot", "daw.sequence({}).transpose(2)", |f| {
+        *f == LuaFault::SequenceWithDot
+    }),
+    ("sequence_key", "daw.sequence({ key = 60 })", |f| {
+        matches!(f, LuaFault::SequenceKey { got, .. } if got == "number")
+    }),
+    (
+        "pending_without_key",
+        "daw.scene({ play = { daw.sequence({ steps = { daw.instrument():note(daw.chord.I) } }) } })",
+        |f| matches!(f, LuaFault::PendingWithoutKey { .. }),
+    ),
 ];
 
 #[test]

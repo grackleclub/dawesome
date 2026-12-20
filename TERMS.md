@@ -74,9 +74,9 @@
 | temperament | `daw.temperament` | the frequency ratio of each tone, root (`1`) to period (`2` for double/octave) |
 | period | ratio | where a temperament's tones repeat; `2` is the octave |
 | tuning | `daw.tuning` | a temperament pinned so one reference note sounds at its Hz |
-| root | MIDI note | where a tuning's ratio `1` sits; C4 (60) until keys set it |
+| root | MIDI note | where a tuning's ratio `1` sits: the tuning's own, else the tonic of the key each note was played in |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
-| chord | `instrument:notes` | notes of one instrument started together |
+| chord | `instrument:notes`, `d.chord.V` | notes of one instrument started together; from a key, a numeral's triad |
 | step | | one grid slot of a sequence: a note, a chord, `daw.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `daw.rest` | a step that starts no note |
@@ -111,6 +111,13 @@
 | key | `daw.key` | a scale on a tonic note: `daw.scale.dorian:on(daw.note.D4)` |
 | tonic | note | degree 1 of a key, the root note of a scale |
 | degree | `1` - | a note's place in a key's scale, from the tonic as 1 |
+| numeral | `V`, `ii` | a chord on a key's degree: upper case major, lower minor |
+| bound | `d.chord.V` | a chord taken from a key; plays the same in any section |
+| unbound | `daw.chord.V`, `daw.degree(3)` | a chord with no key yet; plays in its section's key, else the scene's |
+| inversion | `V:over(3)` | a chord with another of its tones in the bass |
+| slash chord | `iv:over(d:degree(5))` | a chord over a bass note that may be no tone of it |
+| section | `daw.sequence` in `chain` | a sequence inside another, with its own key or the one around it |
+| transposition | tones | how far an instrument sounds from what is written: `clarinet:transpose(-2)` |
 | spelling | `"♯4"` | a degree as named by chart or Nashville Number convention |
 | alphabet rule | | all scales contain each letter exactly once |
 | accidental | `♯` `♭` `𝄪` `𝄫` | adjustment up or down a tone or two, helps preserve alphabet rule |

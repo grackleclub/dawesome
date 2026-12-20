@@ -24,3 +24,13 @@ return daw.scene({ input = { keys } })
 ```
 
 A scene with no `input` plays only its sequences.
+
+Chords come from a key. `daw.chord` ones play in their section's key, else the scene's:
+
+```lua
+local verse = daw.sequence({ steps = { lead:note(daw.chord.I), lead:note(daw.chord.V:over(3)) } })
+return daw.scene({
+	key = daw.scale.ionian:on(daw.note.C4),
+	play = { daw.sequence({ chain = { verse, verse:transpose(2) } }) }, -- then in D
+})
+```

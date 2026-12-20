@@ -1,3 +1,5 @@
+local fail = ...
+
 local construct = require("daw.construct")
 
 -- `file:line` of whoever called the constructor, read by Rust
@@ -13,6 +15,25 @@ local scene = setmetatable({}, {
 		if out.tuning == nil then
 			out.tuning = stock("tuning.equal_a440", "the default tuning for a scene with no tuning")
 		end
+		-- a chord no section's key played waits for the scene's
+		local sequence = getmetatable(require("daw.sequence"))
+		if type(out.play) == "table" then
+			local play, changed = {}, false
+			for i, value in ipairs(out.play) do
+				local meta = type(value) == "table" and getmetatable(value)
+				if type(meta) == "table" and meta.kind == "sequence" and sequence.pending(value) then
+					if out.key == nil then
+						fail("pending_without_key", { at = tostring(meta.at) })
+					end
+					value = sequence.bind(value, out.key)
+					changed = true
+				end
+				play[i] = value
+			end
+			if changed then
+				out.play = play
+			end
+		end
 		return out
 	end,
 })
@@ -24,6 +45,6 @@ local scene = setmetatable({}, {
 ---@field input? daw.Input[] inputs, e.g. the keyboard
 ---@field tuning? daw.Tuning tuning/equal_a440.lua when none is given
 ---@field filter? daw.Filter runs on the summed output
----@field key? daw.Key names the notes views show; without one, each tone's first spelling
+---@field key? daw.Key plays chords no sequence's key did, roots notes with no key, and names the notes views show; without one, each tone's first spelling and a root of C4
 
 return scene

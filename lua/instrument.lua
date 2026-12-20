@@ -27,6 +27,9 @@ local instrument = setmetatable({}, {
 		if made.oscillator == nil then
 			made.oscillator = osc()
 		end
+		if made.transposition == nil then
+			made.transposition = 0
+		end
 		getmetatable(made).__index = methods
 		return made
 	end,
@@ -37,6 +40,7 @@ local instrument = setmetatable({}, {
 ---@field oscillator? daw.Osc
 ---@field envelope? daw.Envelope
 ---@field voice_count? integer notes it can sound at once; 1 is mono
+---@field transposition? integer tones it sounds above what is written; see `:transpose`
 
 -- Each call to daw.instrument is a new instrument with its own voices,
 -- baked once however many notes it plays.
@@ -52,13 +56,26 @@ local Instrument = {}
 ---@field note integer MIDI note, 0 to 127
 ---@field duration number
 ---@field velocity integer
+---@field root? integer the tonic of the key it was played in; a tuning with no root counts from it
+
+-- A chord's notes waiting for the key of the section that plays them.
+---@class daw.Pending
+---@field instrument daw.Instrument
+---@field chord daw.UnboundChord
+---@field shift integer tones a transposed section moved it
+---@field duration number
+---@field velocity integer
 
 -- oscillator: daw.osc() when none is given; envelope: envelope/gate.lua
 
+local function kind(value)
+	local meta = type(value) == "table" and getmetatable(value)
+	return type(meta) == "table" and meta.kind or nil
+end
+
 -- `at` is read by the public method, so a chord's notes share its line.
 local function play(self, n, opts, at)
-	local meta = getmetatable(self)
-	if type(meta) ~= "table" or meta.kind ~= "instrument" then
+	if kind(self) ~= "instrument" then
 		fail("note_with_dot")
 	end
 	if opts ~= nil and type(opts) ~= "table" then
@@ -71,18 +88,60 @@ local function play(self, n, opts, at)
 	if fields.note ~= nil or fields.instrument ~= nil then
 		fail("note_option_field")
 	end
-	fields.note = n
 	fields.instrument = self
+	if kind(n) == "unbound" then
+		fields.chord = n
+		fields.shift = 0
+		return construct("pending", at, fields, require("daw.defaults").note)
+	end
+	if kind(n) == "chord" then
+		local out = {}
+		for i, note in ipairs(n.notes) do
+			out[i] = play(self, note, opts, at)
+			out[i].root = n.key.tonic
+		end
+		return out
+	end
+	fields.note = n
 	return construct("note", at, fields, require("daw.defaults").note)
 end
 
--- One note played by this instrument.
----@param n integer MIDI note, 0 to 127
+-- A note played by this instrument, or a chord's notes together.
+-- A chord from a key (`d.chord.V`, `d:degree(3)`) plays now; one from
+-- `daw.chord` or `daw.degree` plays in the key of its section.
+---@param n integer|daw.Chord|daw.UnboundChord MIDI note, 0 to 127, or a chord
 ---@param opts? daw.NoteOpts
----@return daw.Note
+---@return daw.Note|daw.Note[]|daw.Pending
 function Instrument:note(n, opts)
 	return play(self, n, opts, site())
 end
+
+-- The same sound, sounding `tones` above what is written (negative is
+-- below): a B♭ clarinet is `transpose(-2)`. Sequences and inputs speak in
+-- written notes; a tuning's root moves with the sound. A new instrument,
+-- with its own voices.
+---@param tones integer
+---@return daw.Instrument
+function Instrument:transpose(tones)
+	if kind(self) ~= "instrument" then
+		fail("instrument_with_dot")
+	end
+	if type(tones) ~= "number" or tones ~= math.floor(tones) then
+		fail("transpose_not_whole")
+	end
+	local fields = {}
+	for key, value in pairs(self) do
+		fields[key] = value
+	end
+	fields.transposition = self.transposition + tones
+	local made = construct("instrument", site(), fields, {})
+	getmetatable(made).__index = methods
+	return made
+end
+
+-- for a section binding its pending chords: their notes, placed where
+-- the chord was written
+getmetatable(instrument).play = play
 
 -- A chord: every note at once, with the same options.
 ---@param ns integer[] MIDI notes, 0 to 127

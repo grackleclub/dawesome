@@ -76,6 +76,7 @@ fn fill_splits_the_buffer_at_each_timeline_event() {
         instrument: 0,
         note,
         velocity: 127,
+        root: None,
     };
     let off = |note| Event::NoteOff {
         instrument: 0,
@@ -113,6 +114,7 @@ fn fill_plays_live_events_from_the_first_frame() {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
 
@@ -203,6 +205,7 @@ fn the_filter_recovers_after_a_non_finite_sample() {
         instrument: 1,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     let mut out = [0.0f32; 8];
@@ -234,6 +237,7 @@ fn fill_clamps_summed_voices_to_full_scale() {
         instrument: 1,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     let mut out = [0.0f32; 4];
@@ -278,6 +282,7 @@ fn live_rings_drain_in_order_and_count_apart() {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     };
     let off = Event::NoteOff {
         instrument: 0,

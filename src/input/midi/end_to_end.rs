@@ -51,7 +51,8 @@ fn a_virtual_port_plays_note_on_and_off() {
         Event::NoteOn {
             instrument: 0,
             note: 60,
-            velocity: 37
+            velocity: 37,
+            root: None,
         }
     );
     assert_eq!(

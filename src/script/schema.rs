@@ -105,6 +105,8 @@ mod bound {
     pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
     pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
     pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
+    // past MIDI's whole range every note it plays is silent
+    pub(super) const TRANSPOSITION: Bound = Bound::Between(-127.0, 127.0);
 }
 
 pub(super) struct Field {
@@ -158,6 +160,7 @@ pub(super) const INSTRUMENT: Schema = Schema {
         field(field::OSCILLATOR, Ty::Osc, Bound::Any),
         field(field::ENVELOPE, Ty::Table, Bound::Any),
         field(field::VOICE_COUNT, Ty::Integer, bound::VOICE_COUNT),
+        field(field::TRANSPOSITION, Ty::Integer, bound::TRANSPOSITION),
     ],
 };
 
@@ -529,7 +532,7 @@ pub(super) const TUNING: Schema = Schema {
     fields: &[
         field(field::TEMPERAMENT, Ty::Table, Bound::Any),
         field(field::REFERENCE, Ty::Table, Bound::Any),
-        field(field::ROOT, Ty::Integer, bound::NOTE),
+        optional(field::ROOT, Ty::Integer, bound::NOTE),
     ],
 };
 
@@ -645,6 +648,8 @@ pub(super) const NOTE: Schema = Schema {
         field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
         field(field::DURATION, Ty::Number, bound::DURATION),
         field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+        // the tonic of the key it was played in; none: the scene's
+        optional(field::ROOT, Ty::Integer, bound::NOTE),
     ],
 };
 

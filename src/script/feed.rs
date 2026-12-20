@@ -12,6 +12,7 @@ struct Note {
     instrument: usize,
     duration: f64,
     velocity: u8,
+    root: Option<u8>,
 }
 
 /// One baked instrument, before its label is known to be unique.
@@ -158,6 +159,7 @@ impl Played {
                     instrument,
                     duration: note.get(field::DURATION)?,
                     velocity: note.get(field::VELOCITY)?,
+                    root: note.get(field::ROOT)?,
                 });
             }
         }
@@ -171,6 +173,7 @@ impl Played {
                     instrument: note.instrument,
                     note: note.pitch,
                     velocity: note.velocity,
+                    root: note.root,
                 },
             ));
 

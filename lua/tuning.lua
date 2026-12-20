@@ -13,19 +13,13 @@ local site = require("daw.site")
 ---@class daw.Tuning
 ---@field temperament daw.Temperament the ratio of each tone
 ---@field reference daw.TuningReference the one note pinned to a frequency
----@field root? integer MIDI note where ratio 1 sits (default 60, C4)
+---@field root? integer MIDI note where ratio 1 sits; none: the tonic of the key each note was played in
 
 ---@class daw.tuning
 ---@overload fun(opts: daw.Tuning): daw.Tuning
 local tuning = setmetatable({}, {
 	__call = function(_, opts)
-		local out = construct("tuning", site(), opts, {})
-		-- until notes carry the key they were played in, there is no
-		-- tonic to count from
-		if out.root == nil then
-			out.root = 60
-		end
-		return out
+		return construct("tuning", site(), opts, {})
 	end,
 })
 

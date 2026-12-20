@@ -14,6 +14,7 @@ mod keyboard;
 mod loader;
 mod logging;
 mod modules;
+mod music;
 mod osc;
 mod sandboxed;
 mod scale;

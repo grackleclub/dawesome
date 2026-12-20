@@ -17,6 +17,7 @@ pub(super) struct InstrumentSpec {
     oscillator: OscSpec,
     envelope: EnvelopeSpec,
     voice_count: usize,
+    transpose: i8,
 }
 
 /// An oscillator as Rust reads it: one waveform is a fixed cycle, and
@@ -124,6 +125,8 @@ impl mlua::FromLua for InstrumentSpec {
             // no wrapping: EnvelopeSpec names its own bad field
             envelope: table.get(field::ENVELOPE)?,
             voice_count: spec_entry(&table, "instrument", field::VOICE_COUNT, "count")?,
+            // checked -127 to 127 by schema::INSTRUMENT
+            transpose: spec_entry(&table, "instrument", field::TRANSPOSITION, "tones")?,
         })
     }
 }
@@ -349,7 +352,8 @@ pub(super) fn bake_instrument(
         release,
         spec.voice_count,
         bake.steal_glide,
-    )?;
+    )?
+    .transposed(spec.transpose);
     let curves = [
         (field::ATTACK_CURVE, attack_clamped),
         (field::DECAY_CURVE, decay_clamped),

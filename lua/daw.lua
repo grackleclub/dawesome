@@ -15,6 +15,7 @@ end
 
 ---@class daw
 local daw = {
+	chord = require("daw.chord"),
 	envelope = require("daw.envelope"),
 	filter = require("daw.filter"),
 	input = require("daw.input"),
@@ -71,6 +72,11 @@ daw.rest = setmetatable({}, { kind = "rest", at = "built in" })
 daw.sharp = setmetatable({}, { kind = "sharp", at = "built in" })
 ---@class daw.Flat
 daw.flat = setmetatable({}, { kind = "flat", at = "built in" })
+
+-- Scale degree `n` of whatever key plays it, as a one-tone chord:
+-- `lead:note(daw.degree(3))` is the 3rd of its section's key.
+---@type fun(n: integer): daw.UnboundChord
+daw.degree = getmetatable(daw.chord).degree
 
 -- Every 12-tone note name: `daw.note.D4` is 62, `daw.note.Eb4` 63.
 -- The names of `daw.system.tone_12`, read when first used.
