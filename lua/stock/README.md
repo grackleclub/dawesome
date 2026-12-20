@@ -26,7 +26,7 @@ DAWESOME_HOME/
 └── device/          MIDI devices
 ```
 
-`DAWESOME_HOME` defaults to `$XDG_DATA_HOME/dawesome` (or `%APPDATA%\dawesome`) when unset. `dawesome edit --path` prints it.
+`DAWESOME_HOME` defaults to `$XDG_DATA_HOME/dawesome` (or `%APPDATA%\dawesome`) when unset. `dawesome edit -p` (`--path`) prints it.
 
 ## edit
 
@@ -35,11 +35,11 @@ dawesome edit            # this folder
 dawesome edit settings   # settings.lua
 dawesome edit lick       # scene/lick.lua
 dawesome edit instrument/morph   # instrument/morph.lua
-dawesome edit --path     # print the path instead of opening it
-dawesome edit --sync     # add missing stock files; rewrite an outdated settings.lua
-dawesome edit --sync -n  # say what --sync would change, write nothing
-dawesome edit --restore wave/triangle   # the stock version, back
-dawesome edit --restore  # every stock file back; asks before replacing yours
+dawesome edit -p         # print the path instead of opening it
+dawesome edit -s         # add missing stock files; rewrite an outdated settings.lua
+dawesome edit -s -n      # say what --sync would change, write nothing
+dawesome edit -r wave/triangle   # the stock version, back
+dawesome edit -r      # every stock file back; asks before replacing yours
 ```
 
 `settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.
@@ -95,7 +95,7 @@ dawesome writes the stock files when it creates this folder. A file you change i
 
 When your `settings.lua` lacks options a later release added, `--sync` writes it again: each option you set, with your value, and every other one commented out at its default. `settings.lua` holds only values, so comments, locals, and expressions of yours are not kept, only the values they give. The file it replaces is kept as `settings.lua.bak`, and the new one keeps its permissions. A `settings.lua` you cannot write, or one that would not load the same once rewritten, is left as it is, with a warning. `-n` (`--dry-run`) lists what would change and writes nothing.
 
-`dawesome edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Your own files are never touched.
+`dawesome edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`-y` (`--yes`) skips the question). Your own files are never touched.
 
 ## guides
 

@@ -19,7 +19,7 @@ pub(super) struct Args {
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// debug, info, warn, error (also: RUST_LOG, settings.lua)
-    #[arg(long, global = true, value_parser = severity)]
+    #[arg(short, long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
     #[command(flatten)]
     pub(super) format: FormatArgs,
@@ -50,10 +50,10 @@ fn severity(text: &str) -> Result<Severity, String> {
 #[derive(clap::Args)]
 pub(super) struct FormatArgs {
     /// output JSON
-    #[arg(long, global = true)]
+    #[arg(short, long, global = true)]
     json: bool,
     /// output TOML
-    #[arg(long, global = true)]
+    #[arg(short, long, global = true)]
     toml: bool,
 }
 
@@ -94,12 +94,12 @@ pub(super) enum Commands {
         /// (default: the folder)
         name: Option<PathBuf>,
         /// print the path, write and open nothing
-        #[arg(long, conflicts_with = "sync")]
+        #[arg(short, long, conflicts_with = "sync")]
         path: bool,
         /// bring $DAWESOME_HOME up to date: add missing stock files, and
         /// rewrite an outdated settings.lua with your values (the old one
         /// kept as settings.lua.bak); opens nothing
-        #[arg(long, conflicts_with = "name")]
+        #[arg(short, long, conflicts_with = "name")]
         sync: bool,
         /// with --sync, say what it would change and write nothing
         #[arg(
@@ -112,6 +112,7 @@ pub(super) enum Commands {
         /// put stock NAME back, like wave/triangle, asking if it differs
         /// (default: every stock file; never your own)
         #[arg(
+            short,
             long,
             value_name = "NAME",
             num_args = 0..=1,
@@ -122,7 +123,7 @@ pub(super) enum Commands {
         /// replace --restore files without asking
         // clap skips `requires` when a conflicting arg is given, so --yes
         // conflicts with them too
-        #[arg(long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
+        #[arg(short, long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
         yes: bool,
     },
     /// Diagnose environment, settings, and files
@@ -132,13 +133,13 @@ pub(super) enum Commands {
         /// a scene, a folder, or a path in $DAWESOME_HOME like scene/lick (default: all of $DAWESOME_HOME)
         path: Option<PathBuf>,
         /// bake sample rate, sets envelope lengths
-        #[arg(long, default_value_t = 48000)]
+        #[arg(short, long, default_value_t = 48000)]
         rate: u32,
         /// print the scene report (--json and --toml always do)
-        #[arg(long)]
+        #[arg(short = 'R', long)]
         report: bool,
         /// fail on warnings too (CI)
-        #[arg(long)]
+        #[arg(short, long)]
         strict: bool,
     },
     /// Write report.jsonl, including application and OS logs
@@ -146,17 +147,17 @@ pub(super) enum Commands {
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
         /// leave PATH alone, print how to add it
-        #[arg(long)]
+        #[arg(short = 'm', long)]
         no_modify_path: bool,
     },
     /// Remove this binary and its PATH line
     Uninstall {
         /// also remove config, data, state, $DAWESOME_HOME, and the log
         /// (asks first; on no, offers the binary alone)
-        #[arg(long)]
+        #[arg(short, long)]
         purge: bool,
         /// purge without asking
-        #[arg(long, requires = "purge")]
+        #[arg(short, long, requires = "purge")]
         yes: bool,
     },
     /// Update from GitHub
@@ -180,26 +181,26 @@ pub(super) struct LogArgs {
     pub(super) follow: bool,
     /// start: 3h, 1h30m, 2d, or RFC 3339
     /// (default: all, --follow: now)
-    #[arg(long, value_name = "TIME", value_parser = time)]
+    #[arg(short, long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,
     /// end: 10m or RFC 3339
     /// (default: all, --follow: none)
-    #[arg(long, value_name = "TIME", value_parser = time)]
+    #[arg(short, long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
-    #[arg(long)]
+    #[arg(short = 'p', long)]
     pub(super) no_pipewire: bool,
     /// leave out WirePlumber (Linux)
-    #[arg(long)]
+    #[arg(short = 'w', long)]
     pub(super) no_wireplumber: bool,
     /// leave out the kernel's sound lines (Linux)
-    #[arg(long)]
+    #[arg(short = 'k', long)]
     pub(super) no_kernel: bool,
     /// leave out CoreAudio (macOS)
-    #[arg(long)]
+    #[arg(short = 'c', long)]
     pub(super) no_coreaudio: bool,
     /// output file, - for stdout (default: report.jsonl beside the log)
-    #[arg(long, value_name = "PATH")]
+    #[arg(short, long, value_name = "PATH")]
     pub(super) out: Option<PathBuf>,
 }
 
@@ -215,13 +216,14 @@ fn time(text: &str) -> Result<i64, String> {
 #[group(multiple = false)]
 pub(super) struct ChannelArgs {
     /// latest release (default)
-    #[arg(long)]
+    #[arg(short, long)]
     stable: bool,
     /// latest beta if newer than stable, else dev
-    #[arg(long)]
+    #[arg(short, long)]
     beta: bool,
     /// newest dev build, or the build of SHA
     #[arg(
+        short,
         long,
         value_name = "SHA",
         num_args = 0..=1,
