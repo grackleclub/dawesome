@@ -17,6 +17,7 @@ local site = require("daw.site")
 ---@field accidentals? table<string, { offset: integer, char: string, ascii: string }> each mark by name: `sharp`, `flat`, `double_sharp`, `double_flat`
 ---@field intervals? { name: string, degrees: string[], extension?: string }[] each tone above a root, the octave last
 ---@field triads? table<string, string[]> chord tones by spelling: `major`, `minor`
+---@field inversions? { name: string, bass: integer }[] the chord tone each puts in the bass, as `:over` counts them
 
 ---@class daw.system
 ---@overload fun(opts: daw.System): daw.System

@@ -200,7 +200,10 @@ local function flatten(source, shift)
 			for i, pattern in ipairs(chain) do
 				local meta = kind(pattern) == "sequence" and getmetatable(pattern)
 				if meta then
-					local inner, each = flatten(meta.source, meta.shift + shift)
+					-- a keyless inner plays in this key, which the shift
+					-- already moved; moving its steps too would count it twice
+					local forward = (key == nil or meta.source.key ~= nil) and shift or 0
+					local inner, each = flatten(meta.source, meta.shift + forward)
 					for s, step in ipairs(inner) do
 						steps[#steps + 1] = step
 						divisions[#steps] = each[s]

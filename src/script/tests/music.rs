@@ -40,6 +40,28 @@ fn over_a_chord_tone_inverts() {
 }
 
 #[test]
+fn over_reads_the_systems_inversions() {
+    // a system whose inversions name the tones 1, 4, 8 puts the second
+    // chord tone in the bass for 4, and knows no 3
+    let on = |bass: u8| -> Result<Vec<i64>, mlua::Error> {
+        let lua = mlua::Lua::new();
+        lua_register(&lua, None, None).unwrap();
+        lua.load(format!(
+            "local daw = require(\"daw\")\n\
+             local opts = {{}}\n\
+             for field, value in pairs(daw.system.tone_12) do opts[field] = value end\n\
+             opts.inversions = {{ {{ bass = 1 }}, {{ bass = 4 }}, {{ bass = 8 }} }}\n\
+             local scale = daw.scale({{ system = daw.system(opts), tones = daw.scale.ionian.tones }})\n\
+             return scale:on(60).chord.I:over({bass}).notes"
+        ))
+        .eval()
+    };
+    assert_eq!(on(4).unwrap(), [64, 67, 72]);
+    assert_eq!(on(8).unwrap(), [67, 72, 76]);
+    assert!(on(3).is_err());
+}
+
+#[test]
 fn over_a_chord_puts_its_note_below_the_root() {
     // iv/5 in D minor: A under G B♭ D
     assert_eq!(notes("d.chord.iv:over(d:degree(5))"), [57, 67, 70, 74]);
@@ -127,6 +149,16 @@ fn transpose_moves_a_sequence_and_its_unbound_steps_only() {
             (60, Some(60)),
         ]
     );
+}
+
+#[test]
+fn a_keyless_sequence_in_a_keyed_chain_moves_once() {
+    let notes = played(
+        "local verse = daw.sequence({ steps = { lead:note(daw.degree(1)) } })\n\
+         local song = daw.sequence({ key = c, chain = { verse, { lead:note(daw.degree(1)) } } })\n\
+         return daw.scene({ play = { song:transpose(2) } })",
+    );
+    assert_eq!(notes, [(62, Some(62)), (62, Some(62))]);
 }
 
 #[test]

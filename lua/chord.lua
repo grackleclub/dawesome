@@ -145,8 +145,8 @@ local function check_bound(self)
 end
 
 -- The chord with another note in the bass. A whole number is a chord
--- tone counted from the root (3 is its third: first inversion), and the
--- tones below it move up a period. A chord, such as `d:degree(5)`, puts
+-- tone counted from the root, as the system's inversions name it (3 is
+-- its third: first inversion), and the tones below it move up a period. A chord, such as `d:degree(5)`, puts
 -- its lowest note in the bass, below the root: a slash chord.
 ---@param bass integer|daw.Chord|daw.UnboundChord
 ---@return daw.Chord
@@ -171,8 +171,15 @@ function Bound:over(bass)
 		end
 		return bound(out, self.key, site())
 	end
-	local index = whole(bass) and (bass + 1) / 2 or nil
-	if index == nil or index ~= math.floor(index) or index < 1 or index > #notes then
+	-- the system's inversions say which chord tone each puts in the bass
+	local inversions = self.key.scale.system.inversions
+	local index
+	for i, inversion in ipairs(type(inversions) == "table" and inversions or {}) do
+		if inversion.bass == bass then
+			index = i
+		end
+	end
+	if index == nil or index > #notes then
 		fail("chord_over", { count = #notes })
 	end
 	return bound(shape.rotate(notes, index, period), self.key, site())
