@@ -191,7 +191,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     .spacing(Spacing::Overlap(1))
     .areas(frame.area());
     let bar_row = pane().inner(bar_area);
-    frame.render_widget(pane(), bar_area);
+    frame.render_widget(pane().title(" scene "), bar_area);
     frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty()), bar_row);
     bar_at.set(bar_area);
 
@@ -381,13 +381,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 }
 
-/// The top line: the playing scene, and how to switch, when there are
-/// scenes to switch to.
+/// The scene bar's row: the playing scene, and how to switch, when there
+/// are scenes to switch to.
 pub(super) fn scene_bar(scene: &str, keymap: &Keymap, switches: bool) -> Line<'static> {
-    let mut spans = vec![
-        Span::styled("scene:", Style::new().add_modifier(Modifier::BOLD)),
-        Span::raw(format!(" {scene}")),
-    ];
+    let mut spans = vec![Span::raw(scene.to_string())];
     if switches {
         spans.push(Span::raw(" ▾"));
         if let Some(key) = keymap.scene.first() {
@@ -408,8 +405,8 @@ pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: 
     let widest = scenes.iter().map(|name| name.chars().count()).max();
     let width = (widest.unwrap_or(0) + PICKER_MARGIN).max(TITLE.len() + 2);
     let cells = |size: usize| u16::try_from(size).unwrap_or(u16::MAX);
-    // each name under the bar's, past "scene: ", the border and the mark
-    let left = row.x + 4;
+    // flush with the bar's left border
+    let left = row.x.saturating_sub(1);
     let below = Rect::new(left, row.bottom(), row.right().saturating_sub(left), 0);
     let area = Rect {
         width: cells(width).min(below.width),

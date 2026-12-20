@@ -606,12 +606,12 @@ fn scenes() -> Vec<String> {
 fn the_scene_bar_names_the_scene_and_how_to_switch() {
     assert_eq!(
         scene_bar("lick", &keymap(), true).to_string(),
-        "scene: lick ▾  (ctrl-s)"
+        "lick ▾  (ctrl-s)"
     );
     // nothing to switch to, so no way to
     assert_eq!(
         scene_bar("default", &keymap(), false).to_string(),
-        "scene: default"
+        "default"
     );
 }
 
@@ -628,9 +628,9 @@ fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
     let text = drawn(30, 8, |frame| {
         at = scene_menu(frame, Rect::new(1, 1, 28, 1), &scenes(), &menu);
     });
-    assert_eq!(at, Rect::new(5, 2, 11, 5));
+    assert_eq!(at, Rect::new(0, 2, 11, 5));
     let rows: Vec<&str> = text.lines().collect();
-    assert_eq!(rows[2].trim_end(), "     ┌ scenes ─┐");
+    assert_eq!(rows[2].trim_end(), "┌ scenes ─┐");
     assert!(rows[3].contains("│  default│"), "{text}");
     assert!(rows[5].contains("│▸ lick   │"), "{text}");
 }
