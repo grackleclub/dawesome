@@ -74,7 +74,7 @@
 | temperament | `daw.temperament` | the frequency ratio of each tone, root (`1`) to period (`2` for double/octave) |
 | period | ratio | where a temperament's tones repeat; `2` is the octave |
 | tuning | `daw.tuning` | a temperament pinned so one reference note sounds at its Hz |
-| root | MIDI note | where a tuning's ratio `1` sits: the tuning's own, else the tonic of the key each note was played in |
+| root | MIDI note | tuning's ratio `1`: the tuning's own, else the tonic of the key each note was played in |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
 | chord | `instrument:notes`, `d.chord.V` | notes of one instrument started together; from a key, a numeral's triad |
 | step | | one grid slot of a sequence: a note, a chord, `daw.rest`, or a list of these played together |
