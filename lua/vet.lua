@@ -1,17 +1,18 @@
--- The shape checks builders share. Not part of `daw`; each builder raises
--- its own fault, so the fault names the builder.
+-- Quick checks the builders share, so a mistake is named where it is
+-- made. Not part of `daw`; each builder raises its own fault, so the
+-- fault names the builder. Rust does the real validation.
 
-local shape = {}
+local vet = {}
 
 -- The kind a constructor stamped on `value`, or nil.
 ---@return string?
-function shape.kind(value)
+function vet.kind(value)
 	local meta = type(value) == "table" and getmetatable(value)
 	return type(meta) == "table" and meta.kind or nil
 end
 
 ---@return boolean
-function shape.whole(value)
+function vet.whole(value)
 	return type(value) == "number" and value == math.floor(value)
 end
 
@@ -19,7 +20,7 @@ end
 ---@param opts table
 ---@param allowed table<string, true>
 ---@return string?
-function shape.unknown(opts, allowed)
+function vet.unknown(opts, allowed)
 	for field in pairs(opts) do
 		if not allowed[field] then
 			return tostring(field)
@@ -34,11 +35,11 @@ end
 ---@param opts any
 ---@param allowed table<string, true>
 ---@return table, string?
-function shape.options(opts, allowed)
+function vet.options(opts, allowed)
 	opts = opts or {}
-	local plain = type(opts) == "table" and shape.kind(opts) == nil
-	local given = plain and opts or { [shape.kind(opts) or type(opts)] = true }
-	return given, shape.unknown(given, allowed)
+	local plain = type(opts) == "table" and vet.kind(opts) == nil
+	local given = plain and opts or { [vet.kind(opts) or type(opts)] = true }
+	return given, vet.unknown(given, allowed)
 end
 
 -- `list` from its `n`th entry, then the entries before it a `period` higher.
@@ -46,7 +47,7 @@ end
 ---@param n integer
 ---@param period number
 ---@return number[]
-function shape.rotate(list, n, period)
+function vet.rotate(list, n, period)
 	local out = {}
 	for i = n, #list do
 		out[#out + 1] = list[i]
@@ -57,4 +58,4 @@ function shape.rotate(list, n, period)
 	return out
 end
 
-return shape
+return vet

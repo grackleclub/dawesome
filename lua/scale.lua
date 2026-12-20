@@ -6,7 +6,7 @@ local fail = ...
 
 local construct = require("daw.construct")
 local key = require("daw.key")
-local shape = require("daw.shape")
+local vet = require("daw.vet")
 
 local methods -- defined below
 
@@ -23,7 +23,7 @@ local site = require("daw.site")
 ---@field degree? integer the parent's degree this mode starts on
 local Scale = {}
 
-local kind, whole = shape.kind, shape.whole
+local kind, whole = vet.kind, vet.whole
 
 local fields = { system = true, tones = true, nickname = true, parent = true, degree = true }
 
@@ -42,7 +42,7 @@ end
 
 local function make(opts, at)
 	local ok = type(opts) == "table"
-	local unknown = ok and shape.unknown(opts, fields)
+	local unknown = ok and vet.unknown(opts, fields)
 	if unknown then
 		fail("scale_unknown_field", { field = unknown })
 	end
@@ -85,12 +85,12 @@ function Scale:mode(n, opts)
 	if not whole(n) or n < 1 or n > count then
 		fail("mode_out_of_range", { count = count })
 	end
-	local given, unknown = shape.options(opts, { nickname = true })
+	local given, unknown = vet.options(opts, { nickname = true })
 	if unknown then
 		fail("mode_unknown_field", { field = unknown })
 	end
 
-	local tones = shape.rotate(self.tones, n, self.system.tones)
+	local tones = vet.rotate(self.tones, n, self.system.tones)
 	local first = tones[1]
 	for i, tone in ipairs(tones) do
 		tones[i] = tone - first

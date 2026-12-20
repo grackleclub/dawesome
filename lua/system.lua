@@ -4,7 +4,7 @@
 local fail = ...
 
 local construct = require("daw.construct")
-local whole = require("daw.shape").whole
+local whole = require("daw.vet").whole
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")

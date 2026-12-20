@@ -4,7 +4,7 @@
 local fail = ...
 
 local construct = require("daw.construct")
-local shape = require("daw.shape")
+local vet = require("daw.vet")
 
 local methods -- defined below
 
@@ -19,13 +19,13 @@ local site = require("daw.site")
 ---@class daw.Key: daw.KeyOpts
 local Key = {}
 
-local kind, whole = shape.kind, shape.whole
+local kind, whole = vet.kind, vet.whole
 
 local fields = { scale = true, tonic = true, spelled = true }
 
 local function make(opts, at)
 	local ok = type(opts) == "table"
-	local unknown = ok and shape.unknown(opts, fields)
+	local unknown = ok and vet.unknown(opts, fields)
 	if unknown then
 		fail("key_unknown_field", { field = unknown })
 	end
@@ -43,7 +43,7 @@ end
 
 -- `scale:on(tonic, opts)`
 local function on(scale, tonic, opts, at)
-	local given, unknown = shape.options(opts, { spelled = true })
+	local given, unknown = vet.options(opts, { spelled = true })
 	if unknown then
 		fail("key_unknown_field", { field = unknown })
 	end
