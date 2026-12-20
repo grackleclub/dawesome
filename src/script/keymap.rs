@@ -249,10 +249,10 @@ fn notes(raw: HashMap<String, f64>) -> Result<HashMap<char, u8>, Error> {
         let (Some(ch), None) = (chars.next(), chars.next()) else {
             return Err(ErrorKind::NoteKey { key }.into());
         };
-        if !(note.fract() == 0.0 && (0.0..=127.0).contains(&note)) {
+        let Some(note) = super::schema::midi_note(note) else {
             return Err(ErrorKind::NoteRange { key, value: note }.into());
-        }
-        notes.insert(ch, note as u8);
+        };
+        notes.insert(ch, note);
     }
     Ok(notes)
 }

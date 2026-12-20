@@ -26,6 +26,8 @@ elseif folder == "effect" then
 	return daw.scene({ filter = preset })
 elseif folder == "keyboard" then
 	return daw.scene({ input = { daw.input.keyboard({ layout = preset }) } })
+elseif folder == "layout" then
+	return daw.scene({ input = { daw.input.midi({ layout = preset }) } })
 elseif folder == "device" then
 	return daw.scene({ input = { daw.input.midi({ device = preset }) } })
 end

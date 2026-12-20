@@ -68,7 +68,7 @@ fn expected(folder: &'static str) -> &'static str {
         "wave" | "slope" | "pattern" => "function",
         "effect" => "filter",
         // a layout is a plain table
-        "keyboard" => "table",
+        "keyboard" | "layout" => "table",
         other => other,
     }
 }

@@ -3,10 +3,17 @@ local input = require("daw.input.connect")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
+-- requires a stock module, or its built-in copy when missing
+local stock = require("daw.stock")
 
 ---@class daw.MidiOpts
 ---@field device? daw.Device default `daw.input.midi.device.auto`
 ---@field channel? integer 1 to 16; omitted takes every channel
+---@field layout? daw.MidiLayout default layout/piano.lua: each key its own note
+
+-- Which MIDI note each key plays: piano, as pressed, is the only one.
+---@class daw.MidiLayout
+---@field name string
 
 -- An input played from a MIDI device. Several inputs on one device
 -- share its one open connection.
@@ -38,6 +45,9 @@ local midi = setmetatable({ device = device }, {
 		-- knows `auto` by identity
 		if made.device == nil then
 			made.device = device.auto
+		end
+		if made.layout == nil then
+			made.layout = stock("layout.piano", "the default layout for a MIDI input with no layout")
 		end
 		return input(made)
 	end,

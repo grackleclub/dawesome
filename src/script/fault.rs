@@ -105,6 +105,12 @@ pub enum LuaFault {
     #[error("sequence made at {at} plays daw.chord or daw.degree with no key: give it or the scene a `key`")]
     PendingWithoutKey { at: String },
 
+    #[error("keyboard.grid: offset is a whole number of tones")]
+    GridOffset,
+
+    #[error("a keyboard's key is a daw.key: daw.scale.dorian:on(daw.note.D4)")]
+    InputKey,
+
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
 

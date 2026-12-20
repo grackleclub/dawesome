@@ -89,9 +89,7 @@ end
 
 -- The note of degree `n`, any whole number: 0 is the degree below the tonic.
 function note_at(self, n)
-	local tones = self.scale.tones
-	local octaves = math.floor((n - 1) / #tones)
-	return self.tonic + octaves * self.scale.system.tones + tones[(n - 1) % #tones + 1]
+	return self.tonic + getmetatable(self.scale).tone_at(self.scale, n)
 end
 
 -- The note at scale degree `n` of this key, counted from the tonic as 1,

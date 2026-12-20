@@ -52,6 +52,11 @@ enum Bound {
     Between(f64, f64),
 }
 
+/// `value` as a MIDI note, if it is a whole number in range.
+pub(super) fn midi_note(value: f64) -> Option<u8> {
+    (value.fract() == 0.0 && bound::NOTE.holds(value)).then_some(value as u8)
+}
+
 impl Bound {
     fn holds(self, value: f64) -> bool {
         value.is_finite()
@@ -470,6 +475,8 @@ pub(super) const KEYBOARD: Schema = Schema {
         field(field::OCTAVE, Ty::Integer, bound::OCTAVE),
         field(field::OCTAVE_LOW, Ty::Integer, bound::OCTAVE_SPAN),
         field(field::OCTAVE_HIGH, Ty::Integer, bound::OCTAVE_SPAN),
+        // listed as accepted; Lua plays it into the layout and clears it
+        optional(field::KEY, Ty::Table, Bound::Any),
     ],
 };
 
@@ -480,6 +487,8 @@ pub(super) const MIDI: Schema = Schema {
         field(field::DEVICE, Ty::Table, Bound::Any),
         // MIDI's own 16, as its players number them
         optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
+        // piano, every key as pressed; nothing in it is read
+        field(field::LAYOUT, Ty::Table, Bound::Any),
     ],
 };
 
@@ -522,7 +531,7 @@ pub(super) const KEY: Schema = Schema {
     what: "key",
     fields: &[
         field(field::SCALE, Ty::Table, Bound::Any),
-        field(field::TONIC, Ty::Integer, Bound::Between(0.0, 127.0)),
+        field(field::TONIC, Ty::Integer, bound::NOTE),
         optional(field::SPELLED, Ty::Constant, Bound::Any),
     ],
 };
@@ -673,7 +682,7 @@ pub(super) const NOTE: Schema = Schema {
     what: "note",
     fields: &[
         field(field::INSTRUMENT, Ty::Table, Bound::Any),
-        field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
+        field(field::NOTE, Ty::Integer, bound::NOTE),
         field(field::DURATION, Ty::Number, bound::DURATION),
         field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
         // the tonic of the key it was played in; none: the scene's
