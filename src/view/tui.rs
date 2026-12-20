@@ -39,7 +39,7 @@ mod latency;
 mod log_pane;
 mod meters;
 
-use self::draw::{draw, View};
+use self::draw::{draw, first, pane, View};
 use self::keys::{label, stroke};
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log, Look};
@@ -148,6 +148,8 @@ impl Screen {
             log_at: Area::default(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
+            bar_at: Area::default(),
+            menu_at: Area::default(),
         };
         let timestamp = crate::log::queue::timestamp();
         for (severity, text) in &session.diagnostics {
@@ -193,7 +195,11 @@ impl Screen {
                         &done,
                         tx,
                         &view,
-                        &still.log_at,
+                        Areas {
+                            log: &still.log_at,
+                            bar: &still.bar_at,
+                            menu: &still.menu_at,
+                        },
                     );
                     view.unpark();
                     read
@@ -228,6 +234,11 @@ enum Read {
         column: u16,
         row: u16,
     },
+    /// the left button went down on a cell
+    Click {
+        column: u16,
+        row: u16,
+    },
 }
 
 /// Where the view last drew the log section, divider included, for the
@@ -243,11 +254,37 @@ impl Area {
         self.0.store(packed, Ordering::Relaxed);
     }
 
-    fn contains(&self, column: u16, row: u16) -> bool {
+    fn rect(&self) -> Rect {
         let packed = self.0.load(Ordering::Relaxed);
         let part = |at: u32| (packed >> (48 - 16 * at)) as u16;
-        let area = Rect::new(part(0), part(1), part(2), part(3));
-        area.contains(ratatui::layout::Position::new(column, row))
+        Rect::new(part(0), part(1), part(2), part(3))
+    }
+
+    fn contains(&self, column: u16, row: u16) -> bool {
+        self.rect()
+            .contains(ratatui::layout::Position::new(column, row))
+    }
+}
+
+/// Where the view last drew what the pointer reaches.
+#[derive(Clone, Copy)]
+struct Areas<'a> {
+    log: &'a Area,
+    /// the scene box, which opens and closes the menu
+    bar: &'a Area,
+    /// the scene menu, borders included; empty while it is shut
+    menu: &'a Area,
+}
+
+impl Areas<'_> {
+    /// The scene listed at a cell of the open menu, as drawn with its
+    /// cursor on `cursor`.
+    fn scene(self, column: u16, row: u16, cursor: usize) -> Option<usize> {
+        let inner = pane().inner(self.menu.rect());
+        if !inner.contains(ratatui::layout::Position::new(column, row)) {
+            return None;
+        }
+        Some(first(cursor, inner.height) + usize::from(row - inner.y))
     }
 }
 
@@ -277,6 +314,10 @@ impl Source for Console {
                     let lines = match mouse.kind {
                         event::MouseEventKind::ScrollUp => 1,
                         event::MouseEventKind::ScrollDown => -1,
+                        event::MouseEventKind::Down(event::MouseButton::Left) => {
+                            out.push((Read::Click { column, row }, Instant::now()));
+                            continue;
+                        }
                         _ => {
                             out.push((Read::Pointer { column, row }, Instant::now()));
                             continue;
@@ -301,8 +342,9 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
-    log_at: &Area,
+    areas: Areas,
 ) -> anyhow::Result<()> {
+    let log_at = areas.log;
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
     let mut pointer = None;
@@ -338,6 +380,17 @@ fn read(
                 Read::Pointer { column, row } => {
                     pointer = Some((column, row));
                     continue;
+                }
+                // with the menu open, a click lands on a scene or shuts it
+                Read::Click { column, row } => {
+                    pointer = Some((column, row));
+                    let menu = input.model().menu;
+                    match areas.scene(column, row, menu.cursor) {
+                        Some(index) if menu.open => Msg::Scene(index),
+                        _ if menu.open && areas.menu.contains(column, row) => continue,
+                        _ if menu.open || areas.bar.contains(column, row) => Msg::SceneMenu,
+                        _ => continue,
+                    }
                 }
             };
             // checked at each key, since a redraw can move the log under a
@@ -391,6 +444,8 @@ struct Still {
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
+    bar_at: Area,
+    menu_at: Area,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -504,6 +559,8 @@ fn drive(
             log_at: &still.log_at,
             scene: &still.scene,
             scenes: &still.scenes,
+            bar_at: &still.bar_at,
+            menu_at: &still.menu_at,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());

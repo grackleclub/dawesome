@@ -35,7 +35,7 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 ## scene menu
 
-The box atop `dawesome tui` names the scene playing. `layout.scene` (`ctrl-s`) opens a menu of the home folder's `scene/`, which takes each press whole, as the quit prompt does: up and down (or `k` and `j`) move, enter switches, esc or `layout.scene` closes it, and `layout.quit_now` still quits. A release still ends its note. Switching loads the new scene first, so one that fails leaves the old one playing and its error in the log; once it loads, the old session stops and the new one opens the devices again.
+The box atop `dawesome tui` names the scene playing. `layout.scene` (`ctrl-s`) or a click on the box opens a menu of the home folder's `scene/`, which takes each press whole, as the quit prompt does: up and down (or `k` and `j`) move, enter switches, esc or `layout.scene` closes it, and `layout.quit_now` still quits. A click on a scene switches to it, and a click off the menu closes it. A release still ends its note. Switching loads the new scene first, so one that fails leaves the old one playing and its error in the log; once it loads, the old session stops and the new one opens the devices again.
 
 ## midi
 

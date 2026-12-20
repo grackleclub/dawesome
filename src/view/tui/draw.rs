@@ -46,6 +46,8 @@ pub(super) struct View<'a> {
     pub(super) scene: &'a str,
     /// what the scene menu lists
     pub(super) scenes: &'a [String],
+    pub(super) bar_at: &'a Area,
+    pub(super) menu_at: &'a Area,
 }
 
 /// The buffer the device gave, and whether it differs from the one asked
@@ -158,6 +160,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         log_at,
         scene,
         scenes,
+        bar_at,
+        menu_at,
     } = *view;
 
     let footer = [
@@ -185,6 +189,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let bar_row = pane().inner(bar_area);
     frame.render_widget(pane().title(" scene "), bar_area);
     frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty()), bar_row);
+    bar_at.set(bar_area);
 
     // input is sized to its table; the section beside it takes the rest, so
     // widening the window grows that one and leaves the table alone
@@ -344,8 +349,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     );
 
     // over the panes, under the popups
-    if glance.menu.open {
-        scene_menu(frame, bar_row, scenes, &glance.menu);
+    match glance.menu.open {
+        true => menu_at.set(scene_menu(frame, bar_row, scenes, &glance.menu)),
+        false => menu_at.set(Rect::default()),
     }
 
     // last, so it lands on top of everything already drawn
@@ -375,8 +381,8 @@ pub(super) fn scene_bar(scene: &str, keymap: &Keymap, switches: bool) -> Line<'s
 
 /// The scene menu, dropped over the bar's lower border from its row, `row`,
 /// flush with its left border: each scene, the playing one marked, the
-/// cursor's highlighted.
-pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: &Menu) {
+/// cursor's highlighted. Returns where it landed, borders included.
+pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: &Menu) -> Rect {
     let widest = scenes.iter().map(|name| name.chars().count()).max();
     // the mark and both borders
     let width = u16::try_from(widest.unwrap_or(0) + 4).unwrap_or(u16::MAX);
@@ -393,12 +399,20 @@ pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: 
     let list = List::new(items)
         .block(pane())
         .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+    // an offset of its own, rather than the list's, so a click can tell
+    // which scene is on the row it landed on
+    let rows = area.height.saturating_sub(2);
+    let mut state = ListState::default()
+        .with_selected(Some(menu.cursor))
+        .with_offset(first(menu.cursor, rows));
     frame.render_widget(Clear, area);
-    frame.render_stateful_widget(
-        list,
-        area,
-        &mut ListState::default().with_selected(Some(menu.cursor)),
-    );
+    frame.render_stateful_widget(list, area, &mut state);
+    area
+}
+
+/// The first scene a menu `rows` tall shows, so `cursor` is always in view.
+pub(super) fn first(cursor: usize, rows: u16) -> usize {
+    (cursor + 1).saturating_sub(usize::from(rows))
 }
 
 /// A bordered section.

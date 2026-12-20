@@ -78,9 +78,27 @@ fn reads(script: Script) -> anyhow::Result<()> {
 
 /// What the read loop made of `script` with the log section at `log_at`,
 /// and how far it asked the log to scroll.
-fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+fn scrolled(script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+    let none = Area::default();
+    let (read, glance) = played(script, log_at, &none, &none);
+    (read, glance.scroll.lines)
+}
+
+/// What the read loop made of `script` with the log section at `log_at`,
+/// the scene box at `bar_at` and the menu at `menu_at`.
+fn played(
+    mut script: Script,
+    log_at: &Area,
+    bar_at: &Area,
+    menu_at: &Area,
+) -> (anyhow::Result<()>, Glance) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
+    let areas = Areas {
+        log: log_at,
+        bar: bar_at,
+        menu: menu_at,
+    };
     let read = read(
         &mut input,
         &mut script,
@@ -88,9 +106,9 @@ fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-        log_at,
+        areas,
     );
-    (read, input.model().glance().scroll.lines)
+    (read, input.model().glance())
 }
 
 #[test]
@@ -522,4 +540,63 @@ fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
     assert_eq!(rows[2].trim_end(), "┌─────────┐");
     assert_eq!(rows[3].trim_end(), "│  default│");
     assert_eq!(rows[5].trim_end(), "│▸ lick   │");
+}
+
+/// The scene box across the top, and the menu dropped from it, as drawn.
+fn box_and_menu() -> (Area, Area) {
+    let bar_at = Area::default();
+    bar_at.set(Rect::new(0, 0, 40, 3));
+    let menu_at = Area::default();
+    menu_at.set(Rect::new(0, 2, 11, 5));
+    (bar_at, menu_at)
+}
+
+#[test]
+fn a_click_on_the_box_opens_the_menu_and_one_on_a_scene_switches() {
+    let (bar_at, menu_at) = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    // the menu's rows are 3, 4 and 5; the last is the third scene
+    let script = Script(vec![Ok(vec![click(20, 1), click(4, 5)])]);
+    let (read, glance) = played(script, &Area::default(), &bar_at, &menu_at);
+    // the loop stopped for the switch, not for the script running out
+    assert!(read.is_ok());
+    assert!(!glance.menu.open);
+    assert_eq!(glance.menu.chosen, Some(2));
+}
+
+#[test]
+fn a_click_off_the_menu_shuts_it_and_one_on_its_border_does_nothing() {
+    let (bar_at, menu_at) = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![
+        Ok(vec![click(20, 1), click(0, 2)]),
+        Ok(vec![click(30, 20)]),
+    ]);
+    let (read, glance) = played(script, &Area::default(), &bar_at, &menu_at);
+    assert!(read.is_err(), "the script ran out without a switch");
+    assert!(!glance.menu.open);
+    assert_eq!(glance.menu.chosen, None);
+}
+
+#[test]
+fn a_click_elsewhere_with_the_menu_shut_does_nothing() {
+    let (bar_at, menu_at) = box_and_menu();
+    let script = Script(vec![Ok(vec![Read::Click { column: 4, row: 5 }])]);
+    let (read, glance) = played(script, &Area::default(), &bar_at, &menu_at);
+    assert!(read.is_err());
+    assert!(!glance.menu.open);
+}
+
+#[test]
+fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
+    let menu_at = Area::default();
+    // one row between the borders, so the cursor's scene is the one shown
+    menu_at.set(Rect::new(0, 2, 11, 3));
+    let areas = Areas {
+        log: &Area::default(),
+        bar: &Area::default(),
+        menu: &menu_at,
+    };
+    assert_eq!(areas.scene(4, 3, 2), Some(2));
+    assert_eq!(areas.scene(0, 3, 2), None);
 }

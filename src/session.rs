@@ -41,6 +41,10 @@ pub(crate) enum Msg {
     /// Whether the pointer is now over the log, which the scroll keys then
     /// act on.
     Pointer(bool),
+    /// A click on the scene box: opens the scene menu, or closes it.
+    SceneMenu,
+    /// A click on the scene menu's entry for this scene.
+    Scene(usize),
 }
 
 /// The scene menu: how many scenes it lists, the one playing (`None` for a
@@ -56,6 +60,22 @@ pub(crate) struct Menu {
 }
 
 impl Menu {
+    /// Opens on the scene playing, or closes; with no scenes it stays shut.
+    fn toggle(&mut self) {
+        self.open = !self.open && self.count > 0;
+        self.cursor = self.current.unwrap_or(0);
+    }
+
+    /// Closes, and ends the session for `index` unless it is playing.
+    fn choose(&mut self, index: usize) -> ControlFlow<()> {
+        self.open = false;
+        if index >= self.count || Some(index) == self.current {
+            return ControlFlow::Continue(());
+        }
+        self.chosen = Some(index);
+        ControlFlow::Break(())
+    }
+
     /// What a press does while the menu is open, which takes each one
     /// whole: up and down (or k and j) move, enter chooses, esc or the
     /// scene key closes.
@@ -64,14 +84,7 @@ impl Menu {
         match (stroke.ctrl, stroke.key) {
             (false, Key::Up | Key::Char('k')) => self.cursor = self.cursor.saturating_sub(1),
             (false, Key::Down | Key::Char('j')) => self.cursor = (self.cursor + 1).min(last),
-            (false, Key::Enter) => {
-                self.open = false;
-                // the scene playing needs no switch
-                if Some(self.cursor) != self.current {
-                    self.chosen = Some(self.cursor);
-                    return ControlFlow::Break(());
-                }
-            }
+            (false, Key::Enter) => return self.choose(self.cursor),
             (false, Key::Esc) => self.open = false,
             _ if keyboard.opens_scenes(stroke) => self.open = false,
             _ => {}
@@ -203,10 +216,8 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
-                    // opens on the scene playing; with no scenes it stays shut
                     Outcome::Scene => {
-                        self.menu.open = self.menu.count > 0;
-                        self.menu.cursor = self.menu.current.unwrap_or(0);
+                        self.menu.toggle();
                         ControlFlow::Continue(())
                     }
                     Outcome::Continue => ControlFlow::Continue(()),
@@ -227,6 +238,11 @@ impl Model {
                 self.over_log = over;
                 return ControlFlow::Continue(());
             }
+            Msg::SceneMenu => {
+                self.menu.toggle();
+                return ControlFlow::Continue(());
+            }
+            Msg::Scene(index) => return self.menu.choose(index),
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
