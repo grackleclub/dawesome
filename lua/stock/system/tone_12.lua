@@ -65,7 +65,8 @@ local function spell(degree, tone)
 			return spelling
 		end
 	end
-	return intervals[tone + 1].degrees[1] -- no match: the default spelling
+	-- a tone outside the scale has no degree (nil), so none matches
+	return intervals[tone + 1].degrees[1]
 end
 
 return daw.system({

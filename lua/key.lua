@@ -97,6 +97,16 @@ function Key:degree(n)
 	return note_at(self, n)
 end
 
+-- The degree `tone` is in the key's scale, or nil if it's not there.
+local function degree_of(self, tone)
+	for i, t in ipairs(self.scale.tones) do
+		if t == tone then
+			return i
+		end
+	end
+	return nil
+end
+
 local function note_of(self, note)
 	check(self)
 	if not whole(note) then
@@ -113,15 +123,7 @@ function Key:spell(note)
 	local system = self.scale.system
 	local tone = (note - self.tonic) % system.tones -- tones above the tonic: 66 - 62 = 4
 
-	-- the degree this tone is in the scale, if it's there
-	local degree = nil
-	for i, t in ipairs(self.scale.tones) do
-		if t == tone then
-			degree = i
-		end
-	end
-
-	return system.spell(degree, tone) -- "3"; no degree: the default
+	return system.spell(degree_of(self, tone), tone) -- "3"
 end
 
 -- The letters in order, each with the tone it sits on: C on 0, D on 2.
@@ -144,16 +146,9 @@ local function nearest(tone, from, period)
 	return d
 end
 
--- Worked out once per system, and once per key: naming every note asks
--- the same questions 128 times.
-local cache = { ionian = setmetatable({}, { __mode = "k" }), major = setmetatable({}, { __mode = "k" }) }
-
 -- Ionian, the major scale, is every degree a chart writes as a bare
 -- number: "3" is 4 tones up, where "♭3" is 3.
 local function ionian(system)
-	if cache.ionian[system] then
-		return cache.ionian[system]
-	end
 	local out = {}
 	for degree = 1, #lettered(system) do
 		for tone = 0, system.tones - 1 do
@@ -162,7 +157,6 @@ local function ionian(system)
 			end
 		end
 	end
-	cache.ionian[system] = out
 	return out
 end
 
@@ -170,41 +164,50 @@ end
 -- tonic's letter, each moved by the accidental that puts it on ionian's
 -- tone for that degree. From D: D E F♯ G A B C♯, since ionian's 3rd is 4
 -- tones up and F is only 3.
-local function major(system, tonic, first)
+local function major(system, ion, tonic, first)
 	local letters = lettered(system)
 	local out = {}
-	for degree, tone in ipairs(ionian(system)) do
+	for degree, tone in ipairs(ion) do
 		local at = letters[(first + degree - 2) % #letters + 1]
 		out[degree] = { letter = at.letter, offset = nearest(tonic + tone, at.tone, system.tones) }
 	end
 	return out
 end
 
--- The tonic's letter is the one whose major scale has fewer accidentals:
--- 61 is D♭ (5 flats), not C♯ (7 sharps). F♯ and G♭ both have 6; the sharp
--- wins a tie. `spelled` keeps only sharp or only flat letters.
-local function tonic_scale(self)
-	if cache.major[self] then
-		return cache.major[self]
-	end
+-- Where a chart spelling puts `tone`, `degree` of a scale: the index of
+-- its number in the major scale, and how far the tone is from ionian's
+-- tone there. ♯4 is 6 tones up where 4 is 5: index 4, +1.
+local function charted(system, ion, degree, tone)
+	local number = tonumber(system.spell(degree, tone):match("%d+$"))
+	local index = (number - 1) % #ion + 1
+	return index, nearest(tone, ion[index], system.tones)
+end
+
+-- What naming a key's notes needs, worked out once: ionian, and the
+-- tonic's major scale on the letter whose spelling of the key's own
+-- degrees has fewer accidentals. 61 minor is C♯ (4 sharps), not D♭
+-- (8 flats, as B𝄫 counts two). A tie goes to the sharp, as F♯ major
+-- over G♭. `spelled` keeps only sharp or only flat letters.
+local function naming(self)
 	local system = self.scale.system
+	local ion = ionian(system)
 	local sign = ({ sharp = 1, flat = -1 })[kind(self.spelled)]
 	local best, cost, lead
 	for i, at in ipairs(lettered(system)) do
 		local offset = nearest(self.tonic, at.tone, system.tones)
 		if sign == nil or offset * sign >= 0 then
-			local scale = major(system, self.tonic, i)
+			local scale = major(system, ion, self.tonic, i)
 			local sum = 0
-			for _, letter in ipairs(scale) do
-				sum = sum + math.abs(letter.offset)
+			for degree, tone in ipairs(self.scale.tones) do
+				local index, moved = charted(system, ion, degree, tone)
+				sum = sum + math.abs(moved + scale[index].offset)
 			end
 			if best == nil or sum < cost or (sum == cost and offset > lead) then
 				best, cost, lead = scale, sum, offset
 			end
 		end
 	end
-	cache.major[self] = best
-	return best
+	return { ionian = ion, scale = best }
 end
 
 -- The marks that move a letter by `offset`: 1 is "♯", -2 is "𝄫", and
@@ -225,31 +228,45 @@ local function marks(accidentals, offset)
 	return out
 end
 
--- How `note` is named in this key: its chart number read off the
--- tonic's major scale, so the letter follows the alphabet rule.
--- The tonic is spelled with fewer accidentals (61 is D♭: 5 flats beat
--- C♯'s 7 sharps; F♯ wins the 6-6 tie), unless the key says `spelled`.
----@param note integer
----@return string name "F♯" in D major, "G♭" in D♭ major
----@return integer octave the letter's own: C♭4 is 59, B♯3 is 60
-function Key:name(note)
-	note_of(self, note)
+-- `note` named by `named`, from naming(self).
+local function name_in(self, named, note)
 	local system = self.scale.system
-	local degree = tonumber(self:spell(note):match("%d+$")) -- "♯4": 4
-	local scale = tonic_scale(self)
-	local index = (degree - 1) % #scale + 1
-
-	-- the spelling's accidental is how far the note is from ionian's
-	-- tone for that degree: ♯4 is 6 tones up where 4 is 5, so +1
 	local tone = (note - self.tonic) % system.tones
-	local offset = nearest(tone, ionian(system)[index], system.tones)
+	local index, offset = charted(system, named.ionian, degree_of(self, tone), tone)
 
-	local letter = scale[index] -- 4th of C: F
+	local letter = named.scale[index] -- 4th of C: F
 	offset = offset + letter.offset -- F, raised: F♯
 
 	-- MIDI counts octaves from C-1; the letter keeps its own, so C♭4 sits below C4
 	local octave = math.floor((note - offset) / system.tones) - 1
 	return letter.letter .. marks(system.accidentals, offset), octave
+end
+
+-- How `note` is named in this key: its chart number read off the
+-- tonic's major scale, so the letter follows the alphabet rule.
+-- The tonic is spelled with fewer accidentals over the key's own
+-- degrees (61 minor is C♯; F♯ major wins the 6-6 tie with G♭),
+-- unless the key says `spelled`.
+---@param note integer
+---@return string name "F♯" in D major, "G♭" in D♭ major
+---@return integer octave the letter's own: C♭4 is 59, B♯3 is 60
+function Key:name(note)
+	note_of(self, note)
+	return name_in(self, naming(self), note)
+end
+
+-- Every MIDI note's name with its octave, as `:name` gives them, the
+-- key's spelling worked out once: `[61]` is "C4", note 60.
+---@return string[]
+function Key:names()
+	check(self)
+	local named = naming(self)
+	local out = {}
+	for note = 0, 127 do
+		local letter, octave = name_in(self, named, note)
+		out[note + 1] = letter .. octave
+	end
+	return out
 end
 
 methods = Key

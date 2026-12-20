@@ -8,9 +8,4 @@ if key == nil then
 	key = require("daw.stock")("scale.chromatic", "naming notes in a scene with no key"):on(60)
 end
 
-local names = {}
-for note = 0, 127 do
-	local name, octave = key:name(note)
-	names[note + 1] = name .. octave
-end
-return names
+return key:names()

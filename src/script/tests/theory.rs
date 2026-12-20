@@ -90,6 +90,35 @@ fn keys_spell_their_scales_one_letter_each() {
 }
 
 #[test]
+fn a_tonic_is_spelled_by_its_keys_own_degrees() {
+    assert_eq!(
+        named("daw.scale.aeolian:on(61)"),
+        ["C♯", "D♯", "E", "F♯", "G♯", "A", "B"]
+    );
+    assert_eq!(
+        named("daw.scale.aeolian:on(68)"),
+        ["G♯", "A♯", "B", "C♯", "D♯", "E", "F♯"]
+    );
+    // B major's letters, its parent's, from the 2nd: not D♭ dorian's 7 flats
+    let parent = named("daw.scale.ionian:on(59)");
+    let mut rotated = parent[1..].to_vec();
+    rotated.push(parent[0].clone());
+    assert_eq!(named("daw.scale.dorian:on(61)"), rotated);
+    assert_eq!(rotated, ["C♯", "D♯", "E", "F♯", "G♯", "A♯", "B"]);
+}
+
+#[test]
+fn names_gives_every_note_as_name_does() {
+    let names: Vec<String> = eval("daw.scale.aeolian:on(61):names()");
+    let each: Vec<String> = eval(
+        "(function() local k = daw.scale.aeolian:on(61) local out = {} for n = 0, 127 do local name, octave = k:name(n) out[n + 1] = name .. octave end return out end)()",
+    );
+    assert_eq!(names.len(), 128);
+    assert_eq!(names, each);
+    assert_eq!(names[61], "C♯4");
+}
+
+#[test]
 fn spelled_overrides_the_tonic_letter() {
     assert_eq!(
         named("daw.scale.ionian:on(61, { spelled = daw.sharp })"),
