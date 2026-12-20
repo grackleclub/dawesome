@@ -47,10 +47,8 @@ pub(crate) fn model() -> Model {
         4,
         topology(),
     );
-    // playing the voice, as `launch` leaves it, with the log shown
-    let mut tui = crate::script::config_defaults().tui;
-    tui.debug_visible = true;
-    model.launch(&tui);
+    // playing the voice, as `launch` leaves it
+    model.launch(&crate::script::config_defaults().tui);
     model
 }
 

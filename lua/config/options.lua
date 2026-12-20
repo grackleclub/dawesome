@@ -240,14 +240,14 @@ return {
 					{
 						"show",
 						{
-							{ "voice", "g", "string", "monitors each instrument shows at start: o s g t" },
+							{ "voice", "og", "string", "monitors each instrument shows at start: o s g t" },
 							{
 								"through",
-								"g",
+								"ogt",
 								"string",
 								"monitors the input heard through the mix shows at start: o s g t",
 							},
-							{ "out", "g", "string", "monitors the output shows at start: o s g t" },
+							{ "out", "osg", "string", "monitors the output shows at start: o s g t" },
 						},
 					},
 				},
@@ -262,7 +262,7 @@ return {
 			},
 			{
 				"debug",
-				{ { "visible", false, "boolean", "whether the debug pane shows at start" } },
+				{ { "visible", true, "boolean", "whether the debug pane shows at start" } },
 			},
 			{
 				"colour",

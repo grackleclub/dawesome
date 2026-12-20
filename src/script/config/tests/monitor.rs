@@ -8,13 +8,13 @@ fn monitor_and_footer_defaults() {
     assert_eq!(tui.monitor_floor[Monitor::Spectrum as usize], (16, 2));
     assert_eq!(tui.monitor_floor[Monitor::Tuner as usize], (5, 1));
     assert_eq!(tui.monitor_floor[Monitor::Gain as usize], (1, 1));
-    assert_eq!(tui.monitor_show.voice, [false, false, true, false]);
-    assert_eq!(tui.monitor_show.through, [false, false, true, false]);
-    assert_eq!(tui.monitor_show.out, [false, false, true, false]);
+    assert_eq!(tui.monitor_show.voice, [true, false, true, false]);
+    assert_eq!(tui.monitor_show.through, [true, false, true, true]);
+    assert_eq!(tui.monitor_show.out, [true, true, true, false]);
     assert_eq!(tui.footer_fade, Duration::from_millis(4000));
     assert_eq!(tui.footer_flash, Duration::from_millis(600));
     assert_eq!(tui.footer_blink, Duration::from_millis(150));
-    assert!(!tui.debug_visible);
+    assert!(tui.debug_visible);
 }
 
 #[test]
