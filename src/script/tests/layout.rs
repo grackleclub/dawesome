@@ -24,7 +24,7 @@ fn keys(scene: &Scene, chars: &str) -> Vec<Option<u8>> {
 #[test]
 fn qwerty_with_no_key_plays_as_before() {
     let scene = played("daw.input.keyboard({ layout = daw.keyboard.qwerty })");
-    // fourths between rows, a semitone along each
+    // fourths between rows, a tone along each
     assert_eq!(keys(&scene, "asq1zA"), [69, 70, 74, 79, 64, 81].map(Some));
 }
 
