@@ -12,22 +12,26 @@ const SHORTS: &[(&str, &str, char)] = &[
     ("edit", "sync", 's'),
     ("edit", "restore", 'r'),
     ("edit", "yes", 'y'),
-    ("check", "rate", 'r'),
-    ("check", "report", 'R'),
     ("check", "strict", 's'),
     ("log", "since", 's'),
     ("log", "until", 'u'),
-    ("log", "no-pipewire", 'p'),
-    ("log", "no-wireplumber", 'w'),
-    ("log", "no-kernel", 'k'),
-    ("log", "no-coreaudio", 'c'),
     ("log", "out", 'o'),
-    ("install", "no-modify-path", 'm'),
     ("uninstall", "purge", 'p'),
     ("uninstall", "yes", 'y'),
     ("update", "stable", 's'),
     ("update", "beta", 'b'),
     ("update", "dev", 'd'),
+];
+
+/// Rarely typed flags that stay long-only, as `(command, long)`.
+const LONG_ONLY: &[(&str, &str)] = &[
+    ("check", "rate"),
+    ("check", "report"),
+    ("log", "no-pipewire"),
+    ("log", "no-wireplumber"),
+    ("log", "no-kernel"),
+    ("log", "no-coreaudio"),
+    ("install", "no-modify-path"),
 ];
 
 #[test]
@@ -59,8 +63,12 @@ fn every_flag_has_a_short() {
     root.build();
     for command in std::iter::once(&root).chain(root.get_subcommands()) {
         for arg in command.get_arguments() {
-            if let Some(long) = arg.get_long() {
-                assert!(arg.get_short().is_some(), "{} --{long}", command.get_name());
+            let Some(long) = arg.get_long() else { continue };
+            let name = command.get_name();
+            if LONG_ONLY.contains(&(name, long)) {
+                assert!(arg.get_short().is_none(), "{name} --{long}");
+            } else {
+                assert!(arg.get_short().is_some(), "{name} --{long}");
             }
         }
     }
@@ -77,10 +85,21 @@ fn the_shorts_parse() {
     assert!(parse(&["edit", "-s", "-n"]).is_ok());
     assert!(parse(&["edit", "-r", "-y"]).is_ok());
     assert!(parse(&["edit", "-y"]).is_err());
-    assert!(parse(&["check", "-r", "44100", "-R", "-s"]).is_ok());
+    assert!(parse(&["check", "--rate", "44100", "--report", "-s"]).is_ok());
+    assert!(parse(&["check", "-r"]).is_err());
+    assert!(parse(&["check", "-R"]).is_err());
     assert!(parse(&["log", "-s", "1h", "-u", "10m", "-o", "-"]).is_ok());
-    assert!(parse(&["log", "-p", "-w", "-k", "-c"]).is_ok());
-    assert!(parse(&["install", "-m"]).is_ok());
+    assert!(parse(&[
+        "log",
+        "--no-pipewire",
+        "--no-wireplumber",
+        "--no-kernel",
+        "--no-coreaudio"
+    ])
+    .is_ok());
+    assert!(parse(&["log", "-p"]).is_err());
+    assert!(parse(&["install", "--no-modify-path"]).is_ok());
+    assert!(parse(&["install", "-m"]).is_err());
     assert!(parse(&["uninstall", "-p", "-y"]).is_ok());
     assert!(parse(&["uninstall", "-y"]).is_err());
     assert!(parse(&["update", "-b"]).is_ok());

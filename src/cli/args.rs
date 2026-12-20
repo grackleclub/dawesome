@@ -133,10 +133,10 @@ pub(super) enum Commands {
         /// a scene, a folder, or a path in $DAWESOME_HOME like scene/lick (default: all of $DAWESOME_HOME)
         path: Option<PathBuf>,
         /// bake sample rate, sets envelope lengths
-        #[arg(short, long, default_value_t = 48000)]
+        #[arg(long, default_value_t = 48000)]
         rate: u32,
         /// print the scene report (--json and --toml always do)
-        #[arg(short = 'R', long)]
+        #[arg(long)]
         report: bool,
         /// fail on warnings too (CI)
         #[arg(short, long)]
@@ -147,7 +147,7 @@ pub(super) enum Commands {
     /// Copy this binary to $XDG_BIN_HOME, or ~/.local/bin
     Install {
         /// leave PATH alone, print how to add it
-        #[arg(short = 'm', long)]
+        #[arg(long)]
         no_modify_path: bool,
     },
     /// Remove this binary and its PATH line
@@ -188,16 +188,16 @@ pub(super) struct LogArgs {
     #[arg(short, long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
-    #[arg(short = 'p', long)]
+    #[arg(long)]
     pub(super) no_pipewire: bool,
     /// leave out WirePlumber (Linux)
-    #[arg(short = 'w', long)]
+    #[arg(long)]
     pub(super) no_wireplumber: bool,
     /// leave out the kernel's sound lines (Linux)
-    #[arg(short = 'k', long)]
+    #[arg(long)]
     pub(super) no_kernel: bool,
     /// leave out CoreAudio (macOS)
-    #[arg(short = 'c', long)]
+    #[arg(long)]
     pub(super) no_coreaudio: bool,
     /// output file, - for stdout (default: report.jsonl beside the log)
     #[arg(short, long, value_name = "PATH")]
