@@ -1,0 +1,131 @@
+[run]
+time = 2026-12-20T18:42:35Z
+commit = "26fe24a"
+version = "0.39.2"
+dirty = false
+args = ""
+rustc = "1.98.1"
+ci = true
+
+[machine]
+cpu = "AMD EPYC 9V45 96-Core Processor"
+cores = 4
+os = "Linux"
+arch = "x86_64"
+
+[time.dry.1]
+mean_ns = 6657
+low_ns = 6642
+high_ns = 6674
+frames = 512
+per_frame_ns = 13.0
+
+[time.dry.8]
+mean_ns = 33855
+low_ns = 33535
+high_ns = 34240
+frames = 512
+per_frame_ns = 66.1
+
+[time.dry.32]
+mean_ns = 122296
+low_ns = 121912
+high_ns = 122788
+frames = 512
+per_frame_ns = 238.9
+
+[time.filtered.1]
+mean_ns = 8302
+low_ns = 8271
+high_ns = 8344
+frames = 512
+per_frame_ns = 16.2
+
+[time.filtered.8]
+mean_ns = 35162
+low_ns = 35088
+high_ns = 35236
+frames = 512
+per_frame_ns = 68.7
+
+[time.filtered.32]
+mean_ns = 126004
+low_ns = 125663
+high_ns = 126404
+frames = 512
+per_frame_ns = 246.1
+
+[time.live.1]
+mean_ns = 6964
+low_ns = 6945
+high_ns = 6982
+frames = 512
+per_frame_ns = 13.6
+
+[time.live.8]
+mean_ns = 34150
+low_ns = 33784
+high_ns = 34694
+frames = 512
+per_frame_ns = 66.7
+
+[time.live.32]
+mean_ns = 123534
+low_ns = 123117
+high_ns = 124083
+frames = 512
+per_frame_ns = 241.3
+
+[instructions.dry.1]
+count = 142812
+estimated_cycles = 199210
+frames = 512
+per_frame = 278.9
+
+[instructions.dry.8]
+count = 752438
+estimated_cycles = 1031316
+frames = 512
+per_frame = 1469.6
+
+[instructions.dry.32]
+count = 2841377
+estimated_cycles = 3882260
+frames = 512
+per_frame = 5549.6
+
+[instructions.filtered.1]
+count = 167938
+estimated_cycles = 230536
+frames = 512
+per_frame = 328.0
+
+[instructions.filtered.8]
+count = 777557
+estimated_cycles = 1062650
+frames = 512
+per_frame = 1518.7
+
+[instructions.filtered.32]
+count = 2866499
+estimated_cycles = 3913616
+frames = 512
+per_frame = 5598.6
+
+[instructions.live.1]
+count = 146317
+estimated_cycles = 204105
+frames = 512
+per_frame = 285.8
+
+[instructions.live.8]
+count = 756001
+estimated_cycles = 1036266
+frames = 512
+per_frame = 1476.6
+
+[instructions.live.32]
+count = 2846287
+estimated_cycles = 3889202
+frames = 512
+per_frame = 5559.2
