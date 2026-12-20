@@ -52,6 +52,11 @@ enum Bound {
     Between(f64, f64),
 }
 
+/// `value` as a MIDI note, if it is a whole number in range.
+pub(super) fn midi_note(value: f64) -> Option<u8> {
+    (value.fract() == 0.0 && bound::NOTE.holds(value)).then_some(value as u8)
+}
+
 impl Bound {
     fn holds(self, value: f64) -> bool {
         value.is_finite()
@@ -104,6 +109,9 @@ mod bound {
     // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
     pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
     pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
+    pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
+    // past MIDI's whole range every note it plays is silent
+    pub(super) const TRANSPOSITION: Bound = Bound::Between(-127.0, 127.0);
 }
 
 pub(super) struct Field {
@@ -157,6 +165,7 @@ pub(super) const INSTRUMENT: Schema = Schema {
         field(field::OSCILLATOR, Ty::Osc, Bound::Any),
         field(field::ENVELOPE, Ty::Table, Bound::Any),
         field(field::VOICE_COUNT, Ty::Integer, bound::VOICE_COUNT),
+        field(field::TRANSPOSITION, Ty::Integer, bound::TRANSPOSITION),
     ],
 };
 
@@ -529,6 +538,8 @@ pub(super) const KEYBOARD: Schema = Schema {
         field(field::OCTAVE, Ty::Integer, bound::OCTAVE),
         field(field::OCTAVE_LOW, Ty::Integer, bound::OCTAVE_SPAN),
         field(field::OCTAVE_HIGH, Ty::Integer, bound::OCTAVE_SPAN),
+        // listed as accepted; Lua plays it into the layout and clears it
+        optional(field::KEY, Ty::Table, Bound::Any),
     ],
 };
 
@@ -539,6 +550,8 @@ pub(super) const MIDI: Schema = Schema {
         field(field::DEVICE, Ty::Table, Bound::Any),
         // MIDI's own 16, as its players number them
         optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
+        // piano, every key as pressed; nothing in it is read
+        field(field::LAYOUT, Ty::Table, Bound::Any),
     ],
 };
 
@@ -556,6 +569,8 @@ pub(super) const SEQUENCE: Schema = Schema {
     fields: &[
         field(field::DIVISION, Ty::Number, bound::DIVISION),
         field(field::STEPS, Ty::Table, Bound::Any),
+        // each step's, checked by `divisions`
+        field(field::DIVISIONS, Ty::Table, Bound::Any),
         field(field::CHAIN, Ty::Integer, Bound::AtLeast(0.0)),
         field(field::LOOP, Ty::Integer, bound::LOOP),
     ],
@@ -568,10 +583,127 @@ pub(super) const SCENE: Schema = Schema {
         field(field::BPM, Ty::Number, bound::BPM),
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
-        field(field::TUNING, Ty::Function, Bound::Any),
+        field(field::TUNING, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
+        optional(field::KEY, Ty::Table, Bound::Any),
     ],
 };
+
+/// A scene's `daw.key`; its scale's shape is checked as it is built.
+pub(super) const KEY: Schema = Schema {
+    what: "key",
+    fields: &[
+        field(field::SCALE, Ty::Table, Bound::Any),
+        field(field::TONIC, Ty::Integer, bound::NOTE),
+        optional(field::SPELLED, Ty::Constant, Bound::Any),
+    ],
+};
+
+/// A `daw.tuning`, as its constructor fills it. Its temperament's kind is
+/// checked by the structure walk.
+pub(super) const TUNING: Schema = Schema {
+    what: "tuning",
+    fields: &[
+        field(field::TEMPERAMENT, Ty::Table, Bound::Any),
+        field(field::REFERENCE, Ty::Table, Bound::Any),
+        optional(field::ROOT, Ty::Integer, bound::NOTE),
+    ],
+};
+
+/// A tuning's `reference`, a plain table.
+pub(super) const REFERENCE: Schema = Schema {
+    what: "tuning.reference",
+    fields: &[
+        field(field::NOTE, Ty::Integer, bound::NOTE),
+        field(field::HZ, Ty::Number, Bound::Above(0.0)),
+    ],
+};
+
+pub(super) const TEMPERAMENT: Schema = Schema {
+    what: "temperament",
+    fields: &[field(field::RATIOS, Ty::Table, Bound::Any)],
+};
+
+/// A checked temperament's ratios: a list of at least the root, 1, and
+/// the period, each above 0.
+pub(super) fn ratios(temperament: &mlua::Table) -> Result<Vec<f64>, Error> {
+    let at = super::structure::made_at(temperament)?;
+    let failed = |kind: ErrorKind| {
+        Error::named(kind, TEMPERAMENT.what, at.as_deref())
+            .under(PathSegment::Field(field::RATIOS.to_string()))
+    };
+    let ratios = numbers(temperament, field::RATIOS, Bound::Above(0.0), &failed)?;
+    if ratios.len() < 2 {
+        return Err(failed(ErrorKind::TemperamentSteps {
+            count: ratios.len(),
+        }));
+    }
+    if ratios[0] != 1.0 {
+        return Err(failed(ErrorKind::TemperamentRoot { ratio: ratios[0] }));
+    }
+    Ok(ratios)
+}
+
+/// A checked sequence's division for each of its `steps`.
+pub(super) fn divisions(sequence: &mlua::Table, steps: usize) -> Result<Vec<f64>, Error> {
+    let at = super::structure::made_at(sequence)?;
+    let failed = |kind: ErrorKind| {
+        Error::named(kind, SEQUENCE.what, at.as_deref())
+            .under(PathSegment::Field(field::DIVISIONS.to_string()))
+    };
+    let divisions = numbers(sequence, field::DIVISIONS, bound::DIVISION, &failed)?;
+    if divisions.len() < steps {
+        let missing = PathSegment::Index(divisions.len() + 1);
+        return Err(failed(ErrorKind::MissingField).under(missing));
+    }
+    Ok(divisions)
+}
+
+/// `table[name]`, a list of numbers each within `bound`. `failed` places
+/// an error at the list.
+fn numbers(
+    table: &mlua::Table,
+    name: &str,
+    bound: Bound,
+    failed: &dyn Fn(ErrorKind) -> Error,
+) -> Result<Vec<f64>, Error> {
+    let list: mlua::Table = table.raw_get(name)?;
+    let values = list
+        .sequence_values::<mlua::Value>()
+        .collect::<mlua::Result<Vec<_>>>()?;
+    for pair in list.pairs::<mlua::Value, mlua::Value>() {
+        let key = pair?.0;
+        // a hole or a name would drop every entry after it unseen
+        let listed = matches!(key, mlua::Value::Integer(i) if i >= 1 && i as usize <= values.len());
+        if !listed {
+            return Err(failed(ErrorKind::NotAList {
+                key: key.to_string()?,
+            }));
+        }
+    }
+    let mut numbers = Vec::with_capacity(values.len());
+    for (i, value) in values.into_iter().enumerate() {
+        let entry = |kind| failed(kind).under(PathSegment::Index(i + 1));
+        let number = match value {
+            mlua::Value::Integer(n) => n as f64,
+            mlua::Value::Number(n) => n,
+            other => {
+                return Err(entry(ErrorKind::WrongType {
+                    expected: Ty::Number.name(),
+                    got: shown(&other),
+                }))
+            }
+        };
+        if !bound.holds(number) {
+            return Err(entry(ErrorKind::OutOfRange {
+                value: number,
+                bound: bound.describe(),
+            }));
+        }
+        numbers.push(number);
+    }
+    Ok(numbers)
+}
 
 /// A `daw.lfo` on `position`, as its constructor and `daw.osc` fill
 /// it. `depth` is in position's units, so 0 to 1.
@@ -613,9 +745,11 @@ pub(super) const NOTE: Schema = Schema {
     what: "note",
     fields: &[
         field(field::INSTRUMENT, Ty::Table, Bound::Any),
-        field(field::NOTE, Ty::Integer, Bound::Between(0.0, 127.0)),
+        field(field::NOTE, Ty::Integer, bound::NOTE),
         field(field::DURATION, Ty::Number, bound::DURATION),
         field(field::VELOCITY, Ty::Integer, bound::VELOCITY),
+        // the tonic of the key it was played in; none: the scene's
+        optional(field::ROOT, Ty::Integer, bound::NOTE),
     ],
 };
 

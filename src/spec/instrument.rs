@@ -16,6 +16,8 @@ pub struct Instrument {
     voice_count: usize,
     /// how long a stolen voice's velocity takes to ease to the new note's
     steal_glide: std::time::Duration,
+    /// tones it sounds above the notes it is played
+    transpose: i8,
 }
 
 /// Why an instrument is not safe to play.
@@ -160,6 +162,7 @@ impl Instrument {
             release,
             voice_count,
             steal_glide,
+            transpose: 0,
         })
     }
 
@@ -182,6 +185,7 @@ impl Instrument {
             release,
             voice_count,
             steal_glide,
+            transpose: 0,
         }
     }
 
@@ -211,6 +215,17 @@ impl Instrument {
 
     pub(crate) fn voice_count(&self) -> usize {
         self.voice_count
+    }
+
+    /// The same instrument sounding `tones` above the notes it is played.
+    #[must_use]
+    pub fn transposed(mut self, tones: i8) -> Self {
+        self.transpose = tones;
+        self
+    }
+
+    pub(crate) fn transpose(&self) -> i8 {
+        self.transpose
     }
 
     /// Rotates frame `k` left by `by` points. A rotation keeps every point,
@@ -368,6 +383,9 @@ pub enum Event {
         instrument: usize,
         note: u8,
         velocity: u8,
+        /// the tonic of the key it was played in, which a tuning with no
+        /// root counts from; none: the scene's
+        root: Option<u8>,
     },
     NoteOff {
         instrument: usize,
@@ -394,12 +412,18 @@ pub struct Timeline {
 }
 
 /// Hz per MIDI note, baked from Lua so temperament lives there and every
-/// input resolves pitch the same way.
+/// input resolves pitch the same way. One row per root a tuning can count
+/// from, by root modulo the row count: one row when the root is fixed or
+/// cannot matter.
 ///
-/// Built only through [`Freqs::new`], so every note has a pitch that is
-/// positive and finite.
+/// Built only through [`Freqs::new`] or [`Freqs::rooted`], so every note
+/// has a pitch that is positive and finite.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Freqs([f32; 128]);
+pub struct Freqs {
+    rows: Vec<[f32; 128]>,
+    /// the scene's root, for a note played in no key
+    root: u8,
+}
 
 /// Why a tuning table is not safe to play.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -410,26 +434,63 @@ pub enum FreqsError {
 }
 
 impl Freqs {
+    /// One row, the same for every root.
     pub fn new(hz: [f32; 128]) -> Result<Self, FreqsError> {
-        let bad = hz.iter().position(|v| !(v.is_finite() && *v > 0.0));
-        if let Some(note) = bad {
-            return Err(FreqsError::Hz {
-                note: note as u8,
-                hz: hz[note],
-            });
+        Self::rooted(vec![hz], 0)
+    }
+
+    /// `rows[r]` for every root `r` modulo `rows.len()`; `root` is the
+    /// scene's. No rows is one row of nothing, refused as note 0.
+    pub fn rooted(mut rows: Vec<[f32; 128]>, root: u8) -> Result<Self, FreqsError> {
+        // equal temperament gives every root the same table
+        if rows.windows(2).all(|pair| pair[0] == pair[1]) {
+            rows.truncate(1);
         }
-        Ok(Self(hz))
+        if rows.is_empty() {
+            return Err(FreqsError::Hz { note: 0, hz: 0.0 });
+        }
+        for row in &rows {
+            let bad = row.iter().position(|v| !(v.is_finite() && *v > 0.0));
+            if let Some(note) = bad {
+                return Err(FreqsError::Hz {
+                    note: note as u8,
+                    hz: row[note],
+                });
+            }
+        }
+        Ok(Self { rows, root })
     }
 
     /// Skips every check, so tests can play what `new` refuses.
     #[cfg(test)]
     pub(crate) fn unchecked(hz: [f32; 128]) -> Self {
-        Self(hz)
+        Self {
+            rows: vec![hz],
+            root: 0,
+        }
     }
 
-    /// `None` above note 127.
+    /// The scene's root, for a note played in no key.
+    pub fn root(&self) -> u8 {
+        self.root
+    }
+
+    /// Hz of `note` counted from the scene's root; `None` above note 127.
     pub fn hz(&self, note: u8) -> Option<f32> {
-        self.0.get(usize::from(note)).copied()
+        self.hz_at(note, i32::from(self.root))
+    }
+
+    /// Hz of `note` counted from `root`, which may lie outside MIDI's
+    /// range once transposed; `None` above note 127.
+    pub fn hz_at(&self, note: u8, root: i32) -> Option<f32> {
+        // `rooted` refuses no rows, so the length is at least 1
+        let row = root.rem_euclid(self.rows.len() as i32) as usize;
+        self.rows[row].get(usize::from(note)).copied()
+    }
+
+    /// Every row, for warnings about the whole table.
+    pub fn rows(&self) -> &[[f32; 128]] {
+        &self.rows
     }
 }
 

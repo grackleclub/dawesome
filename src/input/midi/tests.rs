@@ -35,6 +35,7 @@ fn a_note_on_plays_at_the_controllers_velocity() {
             instrument: 0,
             note: 60,
             velocity: 37,
+            root: None,
         }]
     );
 }
@@ -66,6 +67,7 @@ fn a_channel_takes_only_its_own_notes() {
         instrument,
         note: 36,
         velocity: 100,
+        root: None,
     };
     assert_eq!(events(&routes, &[0x99, 36, 100]), vec![on(1)]);
     assert_eq!(events(&routes, &[0x90, 36, 100]), vec![on(0)]);
@@ -279,6 +281,7 @@ fn a_device_opens_every_port_it_has() {
                 instrument: 0,
                 note: 60,
                 velocity: 100,
+                root: None,
             }]
         );
         assert_eq!(plan.statuses(&[Ok(()), Ok(())]), vec![status]);
@@ -359,6 +362,7 @@ fn note_on(note: u8, velocity: u8) -> Event {
         instrument: 0,
         note,
         velocity,
+        root: None,
     }
 }
 

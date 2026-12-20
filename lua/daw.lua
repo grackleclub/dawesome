@@ -1,7 +1,7 @@
 -- The language: every constructor, as the global `daw`.
 
--- `values` with a folder's files behind its own fields: `daw.tuning.equal`
--- is the builder, `daw.tuning.a440_12tet` is tuning/a440_12tet.lua.
+-- `values` with a folder's files behind its own fields: `daw.temperament.equal`
+-- is the builder, `daw.temperament.just_12` is temperament/just_12.lua.
 ---@generic T
 ---@param values? T
 ---@param folder table
@@ -15,17 +15,22 @@ end
 
 ---@class daw
 local daw = {
+	chord = require("daw.chord"),
 	envelope = require("daw.envelope"),
 	filter = require("daw.filter"),
 	input = require("daw.input"),
 	instrument = require("daw.instrument"),
+	key = require("daw.key"),
 	lfo = require("daw.lfo"),
 	log = require("daw.log") --[[@as daw.log]],
 	osc = require("daw.osc"),
 	output = require("daw.output"),
+	scale = require("daw.scale"),
 	scene = require("daw.scene"),
 	sequence = require("daw.sequence"),
 	slope = require("daw.slope"),
+	system = require("daw.system"),
+	temperament = require("daw.temperament"),
 	tuning = require("daw.tuning"),
 }
 
@@ -61,5 +66,25 @@ end
 -- A step that starts no note.
 ---@class daw.Rest
 daw.rest = setmetatable({}, { kind = "rest", at = "built in" })
+
+-- How a key writes a tonic between letters: `{ spelled = daw.sharp }` is C♯, not D♭.
+---@class daw.Sharp
+daw.sharp = setmetatable({}, { kind = "sharp", at = "built in" })
+---@class daw.Flat
+daw.flat = setmetatable({}, { kind = "flat", at = "built in" })
+
+-- Scale degree `n` of whatever key plays it, as a one-tone chord:
+-- `lead:note(daw.degree(3))` is the 3rd of its sequence's key.
+---@type fun(n: integer): daw.UnboundChord
+daw.degree = getmetatable(daw.chord).degree
+
+-- Every 12-tone note name: `daw.note.D4` is 62, `daw.note.Eb4` 63.
+-- The names of `daw.system.tone_12`, read when first used.
+---@type table<string, integer>
+daw.note = setmetatable({}, {
+	__index = function(_, name)
+		return require("daw.stock")("system.tone_12", "daw.note").note[name]
+	end,
+})
 
 return daw

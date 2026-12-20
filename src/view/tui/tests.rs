@@ -524,6 +524,7 @@ fn drawn_screen(source: &str, debug: bool) -> String {
     let mut model = crate::session::Model::new(
         crate::input::keyboard::Keyboard::new(scene.keymap, Gating::Held),
         scene.freqs,
+        scene.names,
         crate::session::Selection {
             stream: 1,
             pick: crate::session::Pick::Mix,
@@ -554,6 +555,7 @@ fn drawn_screen(source: &str, debug: bool) -> String {
         heard: None,
         activity: &activity,
         freqs: &model.freqs,
+        names: &model.names,
         gating: Gating::Held,
         floor_db: config.meter_floor_db,
         latency: &[],

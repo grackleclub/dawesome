@@ -25,7 +25,7 @@ use crate::session::{
     Glance, Input, Jump, Latency, Mode, Msg, Pick, Published, Scroll, Selection, Session, Sources,
     Split, Spread, Timing, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, Severity, StreamName, TuiConfig};
+use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
 use crate::tree::{Grid, Monitor, Topology};
 
 use self::log::Log;
@@ -104,6 +104,7 @@ pub fn run(
     let still = Still {
         keymap: model.keyboard.keymap().clone(),
         freqs: model.freqs.clone(),
+        names: model.names.clone(),
         gating,
         glance: model.glance(),
         notice,
@@ -344,6 +345,7 @@ fn io_kind(error: &anyhow::Error) -> std::io::ErrorKind {
 struct Still {
     keymap: Keymap,
     freqs: Freqs,
+    names: Names,
     gating: Gating,
     /// before the first key
     glance: Glance,
@@ -468,6 +470,7 @@ fn drive(
             heard: hearing.then_some(&heard),
             activity: &activity,
             freqs: &still.freqs,
+            names: &still.names,
             gating: still.gating,
             floor_db: config.meter_floor_db,
             latency: &latency,

@@ -148,6 +148,7 @@ fn all_notes_off_releases_every_voice_on_its_instrument() {
         instrument: 1,
         note: 2,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     player.next();
@@ -177,6 +178,7 @@ fn all_sound_off_silences_its_instrument_with_no_release() {
         instrument: 1,
         note: 2,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     player.next();
@@ -198,6 +200,7 @@ fn instruments_do_not_share_voices() {
         instrument: 1,
         note: 2,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     // each instrument is mono, but neither steals the other's voice

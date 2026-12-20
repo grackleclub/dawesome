@@ -322,12 +322,25 @@ pub(super) fn note_range(w: &Where, key: &str, value: f64) {
     );
 }
 
-pub(super) fn tuning_call(w: &Where, note: u8, error: &dyn std::fmt::Display) {
+pub(super) fn temperament_steps(w: &Where, count: usize) {
     error!(
         target: TARGET,
-        kind = "tuning_call",
-        note,
-        error = %error,
+        kind = "temperament_steps",
+        count,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn temperament_root(w: &Where, ratio: f64) {
+    error!(
+        target: TARGET,
+        kind = "temperament_root",
+        ratio,
         file = w.file,
         line = w.line,
         col = w.col,

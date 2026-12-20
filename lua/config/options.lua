@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.39.2", "string", "the release that last changed this file" },
+	{ "version", "0.40.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{

@@ -1,4 +1,7 @@
 return daw.scene({
-	tuning = daw.tuning.equal({ reference_hz = 432, tones = 19 }),
+	tuning = daw.tuning({
+		temperament = daw.temperament.equal(19),
+		reference = { note = 69, hz = 432 },
+	}),
 	play = { daw.sequence({ steps = { daw.instrument({}):note(60) } }) },
 })

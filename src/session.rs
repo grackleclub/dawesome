@@ -68,6 +68,8 @@ pub(crate) struct Model {
     pub(crate) keyboard: Keyboard,
     /// The same baked table the player reads, copied for the view.
     pub(crate) freqs: crate::spec::Freqs,
+    /// What the view calls each note, as the scene's key spells it.
+    pub(crate) names: crate::spec::Names,
     /// Whether the help overlay is up.
     pub(crate) help: bool,
     /// Whether the quit prompt is waiting for y or n.
@@ -142,6 +144,7 @@ impl Model {
     pub(crate) fn new(
         keyboard: Keyboard,
         freqs: crate::spec::Freqs,
+        names: crate::spec::Names,
         scope: Selection,
         streams: Vec<usize>,
         page: i64,
@@ -150,6 +153,7 @@ impl Model {
         Self {
             keyboard,
             freqs,
+            names,
             help: false,
             asking: false,
             scope,
@@ -739,6 +743,7 @@ impl Session {
         let mut model = Model::new(
             Keyboard::new(scene.keymap, gating),
             scene.freqs,
+            scene.names,
             selection,
             channels,
             config.tui.log_rows.into(),

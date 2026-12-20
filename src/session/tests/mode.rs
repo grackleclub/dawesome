@@ -56,6 +56,7 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
     let mut model = Model::new(
         Keyboard::new(scene.keymap, gating),
         scene.freqs,
+        scene.names,
         scope,
         channels,
         4,

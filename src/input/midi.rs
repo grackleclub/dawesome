@@ -56,6 +56,7 @@ impl Routes {
                         instrument,
                         note,
                         velocity,
+                        root: None,
                     }
                 } else {
                     Event::NoteOff { instrument, note }

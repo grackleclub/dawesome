@@ -129,6 +129,7 @@ fn player(instrument: Instrument) -> Player {
                     instrument: 0,
                     note: 1,
                     velocity: 127,
+                    root: None,
                 },
             )],
             total_samples: 64,
@@ -157,6 +158,7 @@ fn on(note: u8) -> Event {
         instrument: 0,
         note,
         velocity: 127,
+        root: None,
     }
 }
 
@@ -178,6 +180,7 @@ fn two_instrument_player_with_note_on(instrument: usize) -> Player {
                     instrument,
                     note: 1,
                     velocity: 127,
+                    root: None,
                 },
             )],
             total_samples: 64,

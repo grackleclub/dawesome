@@ -20,6 +20,7 @@ pub(super) struct View<'a> {
     pub(super) heard: Option<&'a Meter>,
     pub(super) activity: &'a Activity,
     pub(super) freqs: &'a Freqs,
+    pub(super) names: &'a Names,
     pub(super) gating: Gating,
     /// the meter's floor, from `settings.lua`
     pub(super) floor_db: f32,
@@ -196,6 +197,7 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
         keymap,
         glance,
         freqs,
+        names,
         gating,
         config,
         topology,
@@ -216,7 +218,7 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
             let block = pane().title(" notes ");
             let inner = block.inner(notes);
             frame.render_widget(block, notes);
-            frame.render_widget(state(keymap, glance, freqs, gating), inner);
+            frame.render_widget(state(keymap, glance, freqs, names, gating), inner);
             rest
         }
         Mode::Normal => area,
@@ -570,6 +572,7 @@ pub(super) fn state(
     keymap: &Keymap,
     glance: &Glance,
     freqs: &Freqs,
+    names: &Names,
     gating: Gating,
 ) -> Table<'static> {
     let dim = Style::new().fg(Color::DarkGray);
@@ -579,7 +582,7 @@ pub(super) fn state(
         Some(note) => {
             let hz = freqs.hz(note).unwrap_or(0.0);
             (
-                format!("{} ({hz:.1} Hz)", name(note)),
+                format!("{} ({hz:.1} Hz)", names.name(note).unwrap_or("?")),
                 Style::new().fg(Color::Green),
             )
         }
@@ -636,11 +639,4 @@ pub(super) fn state(
         ],
     )
     .column_spacing(COLUMN_GAP)
-}
-
-pub(super) fn name(note: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!("{}{}", NAMES[(note % 12) as usize], note as i32 / 12 - 1)
 }
