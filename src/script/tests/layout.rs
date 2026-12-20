@@ -87,11 +87,10 @@ fn rows_start_on_the_scale_note_offset_tones_above_the_row_below() {
 }
 
 #[test]
-fn an_inputs_key_is_checked_whatever_its_layout() {
+fn a_keyboards_key_is_checked_whatever_its_layout() {
     for input in [
-        "daw.input.midi({ key = 62 })",
-        "daw.input.midi({ key = daw.scale.dorian })",
         "daw.input.keyboard({ layout = { name = \"bare\" }, key = 62 })",
+        "daw.input.keyboard({ layout = { name = \"bare\" }, key = daw.scale.dorian })",
     ] {
         let source = format!("local input = {input}\nreturn daw.scene({{ input = {{ input }} }})");
         let error = load_source(&source, "test", 48000).err().expect(input);
@@ -106,4 +105,20 @@ fn an_inputs_key_is_checked_whatever_its_layout() {
             "{input}: {error:#}"
         );
     }
+}
+
+#[test]
+fn a_midi_input_takes_no_key() {
+    let source = "local d = daw.scale.dorian:on(daw.note.D4)\n\
+        return daw.scene({ input = { daw.input.midi({ key = d }) } })";
+    let error = load_source(source, "test", 48000).err().expect("fails");
+    let expected = ["device", "channel", "layout"];
+    assert!(
+        matches!(
+            error.kind(),
+            ErrorKind::UnknownField { field, expected: listed }
+                if field == "key" && *listed == expected
+        ),
+        "{error:#}"
+    );
 }

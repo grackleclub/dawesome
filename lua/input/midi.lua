@@ -1,6 +1,5 @@
 local construct = require("daw.construct")
 local input = require("daw.input.connect")
-local resolve = require("daw.input.layout")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -11,7 +10,6 @@ local stock = require("daw.stock")
 ---@field device? daw.Device default `daw.input.midi.device.auto`
 ---@field channel? integer 1 to 16; omitted takes every channel
 ---@field layout? daw.MidiLayout default layout/piano.lua: each key its own note
----@field key? daw.Key accepted, no effect: MIDI plays as pressed
 
 -- Which MIDI note each key plays: piano, as pressed, is the only one.
 ---@class daw.MidiLayout
@@ -51,9 +49,6 @@ local midi = setmetatable({ device = device }, {
 		if made.layout == nil then
 			made.layout = stock("layout.piano", "the default layout for a MIDI input with no layout")
 		end
-		-- checks the key; MIDI plays every key as pressed
-		resolve(nil, made.key)
-		made.key = nil
 		return input(made)
 	end,
 })

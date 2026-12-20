@@ -487,10 +487,8 @@ pub(super) const MIDI: Schema = Schema {
         field(field::DEVICE, Ty::Table, Bound::Any),
         // MIDI's own 16, as its players number them
         optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
-        // its notes are checked as they are read
+        // piano, every key as pressed; nothing in it is read
         field(field::LAYOUT, Ty::Table, Bound::Any),
-        // listed as accepted; Lua plays it into the layout and clears it
-        optional(field::KEY, Ty::Table, Bound::Any),
     ],
 };
 

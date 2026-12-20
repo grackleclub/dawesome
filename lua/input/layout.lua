@@ -1,6 +1,6 @@
 -- A layout's presses as notes: degrees through the input's key, or with
 -- no key chromatic from the layout's own `note`, so each press plays as
--- pressed. Not part of `daw`; the input constructors use it.
+-- pressed. Not part of `daw`; the keyboard input uses it.
 
 local fail = ...
 

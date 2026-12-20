@@ -108,7 +108,7 @@ pub enum LuaFault {
     #[error("keyboard.grid: offset is a whole number of tones")]
     GridOffset,
 
-    #[error("an input's key is a daw.key: daw.scale.dorian:on(daw.note.D4)")]
+    #[error("a keyboard's key is a daw.key: daw.scale.dorian:on(daw.note.D4)")]
     InputKey,
 
     #[error("sequence: unknown field '{field}'")]
