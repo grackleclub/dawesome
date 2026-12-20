@@ -4,6 +4,7 @@
 local fail = ...
 
 local construct = require("daw.construct")
+local shape = require("daw.shape")
 
 local methods -- defined below
 
@@ -18,29 +19,15 @@ local site = require("daw.site")
 ---@class daw.Key: daw.KeyOpts
 local Key = {}
 
-local function kind(value)
-	local meta = type(value) == "table" and getmetatable(value)
-	return type(meta) == "table" and meta.kind or nil
-end
-
-local function whole(value)
-	return type(value) == "number" and value == math.floor(value)
-end
-
-local function unknown(opts, allowed)
-	for field in pairs(opts) do
-		if not allowed[field] then
-			fail("key_unknown_field", { field = tostring(field) })
-		end
-	end
-end
+local kind, whole = shape.kind, shape.whole
 
 local fields = { scale = true, tonic = true, spelled = true }
 
 local function make(opts, at)
 	local ok = type(opts) == "table"
-	if ok then
-		unknown(opts, fields)
+	local unknown = ok and shape.unknown(opts, fields)
+	if unknown then
+		fail("key_unknown_field", { field = unknown })
 	end
 	ok = ok
 		and kind(opts.scale) == "scale"
@@ -54,12 +41,12 @@ local function make(opts, at)
 	return made
 end
 
--- `scale:on(tonic, opts)`; options are a plain table, anything else is
--- named as its kind
+-- `scale:on(tonic, opts)`
 local function on(scale, tonic, opts, at)
-	opts = opts or {}
-	local given = type(opts) == "table" and kind(opts) == nil and opts or { [kind(opts) or type(opts)] = true }
-	unknown(given, { spelled = true })
+	local given, unknown = shape.options(opts, { spelled = true })
+	if unknown then
+		fail("key_unknown_field", { field = unknown })
+	end
 	return make({ scale = scale, tonic = tonic, spelled = given.spelled }, at)
 end
 
@@ -90,6 +77,13 @@ function Key:transpose(tones)
 	return make({ scale = self.scale, tonic = self.tonic + tones, spelled = self.spelled }, site())
 end
 
+-- The note of degree `n`, any whole number: 0 is the degree below the tonic.
+local function note_at(self, n)
+	local tones = self.scale.tones
+	local octaves = math.floor((n - 1) / #tones)
+	return self.tonic + octaves * self.scale.system.tones + tones[(n - 1) % #tones + 1]
+end
+
 -- The note at scale degree `n` of this key, counted from the tonic as 1.
 -- Past the scale's last degree it climbs an octave: in a 7-note scale,
 -- 8 is the tonic an octave up and 9 the 2nd, as extensions are named.
@@ -100,9 +94,7 @@ function Key:degree(n)
 	if not whole(n) or n < 1 then
 		fail("degree_out_of_range")
 	end
-	local tones = self.scale.tones
-	local octaves = math.floor((n - 1) / #tones)
-	return self.tonic + octaves * self.scale.system.tones + tones[(n - 1) % #tones + 1]
+	return note_at(self, n)
 end
 
 local function note_of(self, note)
@@ -152,17 +144,25 @@ local function nearest(tone, from, period)
 	return d
 end
 
+-- Worked out once per system, and once per key: naming every note asks
+-- the same questions 128 times.
+local cache = { ionian = setmetatable({}, { __mode = "k" }), major = setmetatable({}, { __mode = "k" }) }
+
 -- Ionian, the major scale, is every degree a chart writes as a bare
 -- number: "3" is 4 tones up, where "♭3" is 3.
-local function ionian(system, count)
+local function ionian(system)
+	if cache.ionian[system] then
+		return cache.ionian[system]
+	end
 	local out = {}
-	for degree = 1, count do
+	for degree = 1, #lettered(system) do
 		for tone = 0, system.tones - 1 do
 			if system.spell(degree, tone) == tostring(degree) then
 				out[degree] = tone
 			end
 		end
 	end
+	cache.ionian[system] = out
 	return out
 end
 
@@ -173,7 +173,7 @@ end
 local function major(system, tonic, first)
 	local letters = lettered(system)
 	local out = {}
-	for degree, tone in ipairs(ionian(system, #letters)) do
+	for degree, tone in ipairs(ionian(system)) do
 		local at = letters[(first + degree - 2) % #letters + 1]
 		out[degree] = { letter = at.letter, offset = nearest(tonic + tone, at.tone, system.tones) }
 	end
@@ -184,6 +184,9 @@ end
 -- 61 is D♭ (5 flats), not C♯ (7 sharps). F♯ and G♭ both have 6; the sharp
 -- wins a tie. `spelled` keeps only sharp or only flat letters.
 local function tonic_scale(self)
+	if cache.major[self] then
+		return cache.major[self]
+	end
 	local system = self.scale.system
 	local sign = ({ sharp = 1, flat = -1 })[kind(self.spelled)]
 	local best, cost, lead
@@ -200,6 +203,7 @@ local function tonic_scale(self)
 			end
 		end
 	end
+	cache.major[self] = best
 	return best
 end
 
@@ -231,28 +235,16 @@ end
 function Key:name(note)
 	note_of(self, note)
 	local system = self.scale.system
-	local spelling = self:spell(note) -- "♯4"
-	local number = spelling:match("%d+$")
-	local rest = spelling:sub(1, #spelling - #number) -- "♯"
-
-	-- each mark the spelling starts with moves the letter: ♯ is +1
-	local offset = 0
-	while rest ~= "" do
-		local found
-		for _, a in ipairs(system.accidentals) do
-			if rest:sub(1, #a.char) == a.char then
-				found = a
-			end
-		end
-		if found == nil then
-			fail("spelling_mark", { spelling = spelling })
-		end
-		offset = offset + found.offset
-		rest = rest:sub(#found.char + 1)
-	end
-
+	local degree = tonumber(self:spell(note):match("%d+$")) -- "♯4": 4
 	local scale = tonic_scale(self)
-	local letter = scale[(tonumber(number) - 1) % #scale + 1] -- 4th of C: F
+	local index = (degree - 1) % #scale + 1
+
+	-- the spelling's accidental is how far the note is from ionian's
+	-- tone for that degree: ♯4 is 6 tones up where 4 is 5, so +1
+	local tone = (note - self.tonic) % system.tones
+	local offset = nearest(tone, ionian(system)[index], system.tones)
+
+	local letter = scale[index] -- 4th of C: F
 	offset = offset + letter.offset -- F, raised: F♯
 
 	-- MIDI counts octaves from C-1; the letter keeps its own, so C♭4 sits below C4

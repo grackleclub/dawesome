@@ -4,6 +4,7 @@
 local fail = ...
 
 local construct = require("daw.construct")
+local whole = require("daw.shape").whole
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -14,10 +15,6 @@ local site = require("daw.site")
 ---@field spell fun(degree: integer?, tone: integer): string the chart spelling of `tone` above a root, as scale degree `degree`: "♯4"
 ---@field letters? string[] the letter on each tone; "" between letters
 ---@field accidentals? { offset: integer, char: string, ascii: string, name: string }[]
-
-local function whole(value)
-	return type(value) == "number" and value == math.floor(value)
-end
 
 ---@class daw.system
 ---@overload fun(opts: daw.System): daw.System

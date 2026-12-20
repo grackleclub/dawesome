@@ -23,7 +23,7 @@ fn line(error: &Error) -> Option<(&str, Option<u32>)> {
 type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
-const KINDS: [Kind; 30] = [
+const KINDS: [Kind; 29] = [
     ("connect_with_dot", "daw.input.keyboard().connect(daw.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
@@ -125,11 +125,6 @@ const KINDS: [Kind; 30] = [
     ("not_a_note", "daw.scale.ionian:on(60):name('C')", |f| {
         *f == LuaFault::NotANote
     }),
-    (
-        "spelling_mark",
-        "daw.scale({ system = daw.system({ tones = 1, note = {}, spell = function() return '?1' end, letters = { 'C' }, accidentals = {} }), tones = { 0 } }):on(60):name(60)",
-        |f| matches!(f, LuaFault::SpellingMark { spelling } if spelling == "?1"),
-    ),
 ];
 
 #[test]
@@ -152,6 +147,8 @@ fn every_kind_stock_lua_raises_is_tested() {
         }
     }
     raised.sort_unstable();
+    // a kind raised from several places is tested once
+    raised.dedup();
     let mut tested: Vec<_> = KINDS.iter().map(|(kind, ..)| *kind).collect();
     tested.sort_unstable();
     assert_eq!(raised, tested);

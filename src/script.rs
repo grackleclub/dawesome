@@ -58,6 +58,7 @@ const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
 const LUA_ROOT: &str = include_str!("../lua/daw.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
+const LUA_SHAPE: &str = include_str!("../lua/shape.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 const LUA_SYSTEM: &str = include_str!("../lua/system.lua");
 const LUA_SCALE: &str = include_str!("../lua/scale.lua");
@@ -65,8 +66,9 @@ const LUA_KEY: &str = include_str!("../lua/key.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 22] = [
+const MODULES: [(&str, &str); 23] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
+    (module::SHAPE, LUA_SHAPE),
     (module::SLOPE, LUA_SLOPE),
     (module::ENVELOPE, LUA_ENVELOPE),
     (module::TEMPERAMENT, LUA_TEMPERAMENT),
@@ -375,6 +377,8 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
 mod module {
     /// The helper every constructor builds its value with; not re-exported.
     pub(super) const CONSTRUCT: &str = "daw.construct";
+    /// shape checks the builders share; not re-exported
+    pub(super) const SHAPE: &str = "daw.shape";
     pub(super) const SLOPE: &str = "daw.slope";
     pub(super) const ENVELOPE: &str = "daw.envelope";
     pub(super) const TEMPERAMENT: &str = "daw.temperament";

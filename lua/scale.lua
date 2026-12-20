@@ -6,6 +6,7 @@ local fail = ...
 
 local construct = require("daw.construct")
 local key = require("daw.key")
+local shape = require("daw.shape")
 
 local methods -- defined below
 
@@ -22,14 +23,7 @@ local site = require("daw.site")
 ---@field degree? integer the parent's degree this mode starts on
 local Scale = {}
 
-local function kind(value)
-	local meta = type(value) == "table" and getmetatable(value)
-	return type(meta) == "table" and meta.kind or nil
-end
-
-local function whole(value)
-	return type(value) == "number" and value == math.floor(value)
-end
+local kind, whole = shape.kind, shape.whole
 
 local fields = { system = true, tones = true, nickname = true, parent = true, degree = true }
 
@@ -48,12 +42,9 @@ end
 
 local function make(opts, at)
 	local ok = type(opts) == "table"
-	if ok then
-		for field in pairs(opts) do
-			if not fields[field] then
-				fail("scale_unknown_field", { field = tostring(field) })
-			end
-		end
+	local unknown = ok and shape.unknown(opts, fields)
+	if unknown then
+		fail("scale_unknown_field", { field = unknown })
 	end
 	ok = ok
 		and kind(opts.system) == "system"
@@ -94,23 +85,12 @@ function Scale:mode(n, opts)
 	if not whole(n) or n < 1 or n > count then
 		fail("mode_out_of_range", { count = count })
 	end
-	-- options are a plain table; anything else is named as its kind
-	opts = opts or {}
-	local given = type(opts) == "table" and kind(opts) == nil and opts or { [kind(opts) or type(opts)] = true }
-	for field in pairs(given) do
-		if field ~= "nickname" then
-			fail("mode_unknown_field", { field = tostring(field) })
-		end
+	local given, unknown = shape.options(opts, { nickname = true })
+	if unknown then
+		fail("mode_unknown_field", { field = unknown })
 	end
 
-	local period = self.system.tones
-	local tones = {}
-	for i = n, count do
-		tones[#tones + 1] = self.tones[i]
-	end
-	for i = 1, n - 1 do
-		tones[#tones + 1] = self.tones[i] + period
-	end
+	local tones = shape.rotate(self.tones, n, self.system.tones)
 	local first = tones[1]
 	for i, tone in ipairs(tones) do
 		tones[i] = tone - first

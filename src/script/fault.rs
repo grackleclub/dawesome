@@ -76,11 +76,6 @@ pub enum LuaFault {
     #[error("spell and name take a note number: d:name(66)")]
     NotANote,
 
-    #[error(
-        "spelling '{spelling}' starts with a mark that is not one of the system's accidentals"
-    )]
-    SpellingMark { spelling: String },
-
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
 

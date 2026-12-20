@@ -5,12 +5,7 @@ local key = ...
 
 if key == nil then
 	-- chromatic on C names each tone by its first spelling: D♭, not C♯
-	local system = require("daw.stock")("system.tone_12", "naming notes in a scene with no key")
-	local tones = {}
-	for tone = 0, system.tones - 1 do
-		tones[#tones + 1] = tone
-	end
-	key = daw.scale({ system = system, tones = tones }):on(60)
+	key = require("daw.stock")("scale.chromatic", "naming notes in a scene with no key"):on(60)
 end
 
 local names = {}
