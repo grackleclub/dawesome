@@ -44,6 +44,15 @@ pub(crate) enum Msg {
     /// Whether the pointer is now over the log, which the scroll keys then
     /// act on.
     Pointer(bool),
+    /// A click on what the view drew there, and when it was read.
+    Click(Target, Instant),
+}
+
+/// What a click landed on, as the view drew it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// a node of the tree, by its index in `topology`
+    Node(usize),
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -261,6 +270,16 @@ impl Model {
         }
     }
 
+    /// Focus what a click landed on, as a key moving there would.
+    fn click(&mut self, target: Target, events: &mut Vec<Event>) {
+        match target {
+            Target::Node(node) if node < self.topology.nodes.len() => {
+                self.move_to(Some(node), events);
+            }
+            Target::Node(_) => {}
+        }
+    }
+
     /// A press in `NORMAL`, which never plays.
     fn act(&mut self, action: Action) {
         match action {
@@ -358,6 +377,10 @@ impl Model {
             Msg::Pointer(over) => {
                 self.over_log = over;
                 return ControlFlow::Continue(());
+            }
+            Msg::Click(target, read) => {
+                self.click(target, events);
+                (ControlFlow::Continue(()), Origin::Key { read })
             }
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));

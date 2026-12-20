@@ -117,6 +117,31 @@ impl Tree<'_> {
         u16::try_from(layout.height).unwrap_or(u16::MAX)
     }
 
+    /// Each node's label and the monitors under it, in cells of `area`, as
+    /// `render` places them there: what a click on the node lands on. A
+    /// node clipped out of `area` has an empty one.
+    pub(crate) fn areas(&self, area: Rect) -> Vec<Rect> {
+        let parts = self.parts();
+        let width = usize::from(area.width);
+        let height = usize::from(area.height);
+        let layout = self.layout(&parts, width, height);
+        parts
+            .iter()
+            .enumerate()
+            .map(|(i, part)| {
+                let (x, y) = spot(part, &layout);
+                let collapsed = layout.collapsed[i];
+                let wide = part.label.len().min(layout.cap).max(part.strip(collapsed));
+                let tall = 1 + part.depth(collapsed);
+                let Some((cx, cy)) = cell(area, x, y) else {
+                    return Rect::default();
+                };
+                let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
+                Rect::new(cx, cy, size(wide), size(tall)).intersection(area)
+            })
+            .collect()
+    }
+
     fn parts(&self) -> Vec<Part> {
         self.topology
             .nodes
@@ -260,6 +285,11 @@ fn place(parts: &[Part], bent: [bool; 5], collapsed: &[bool], tight: bool, cap: 
     }
 }
 
+/// Where a node's label starts, in cells from the area's corner.
+fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
+    (layout.bands[part.column], layout.rows[part.line])
+}
+
 /// `label` cut to `cap` cells, ending in `…` when cut.
 fn truncated(label: &[char], cap: usize) -> String {
     if label.len() <= cap {
@@ -379,8 +409,7 @@ impl Widget for Tree<'_> {
         }
 
         for (i, part) in parts.iter().enumerate() {
-            let x = layout.bands[part.column];
-            let y = layout.rows[part.line];
+            let (x, y) = spot(part, &layout);
             let style = match (i == self.focus, self.mode) {
                 (false, _) => Style::new(),
                 (true, Mode::Normal) => Style::new().reversed().fg(self.look.normal),

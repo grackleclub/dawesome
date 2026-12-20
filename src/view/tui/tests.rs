@@ -78,12 +78,21 @@ impl Source for Script {
 }
 
 fn reads(script: Script) -> anyhow::Result<()> {
-    scrolled(script, &Area::default()).0
+    glanced(script, &Hits::default()).0
 }
 
 /// What the read loop made of `script` with the log section at `log_at`,
 /// and how far it asked the log to scroll.
-fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+fn scrolled(script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
+    let hits = Hits::default();
+    hits.log.set(log_at.rect());
+    let (read, glance) = glanced(script, &hits);
+    (read, glance.scroll.lines)
+}
+
+/// What the read loop made of `script` over what `hits` places, and the
+/// glance it left.
+fn glanced(mut script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
     let read = read(
@@ -93,9 +102,36 @@ fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-        log_at,
+        hits,
     );
-    (read, input.model().glance().scroll.lines)
+    (read, input.model().glance())
+}
+
+#[test]
+fn a_click_on_a_nodes_area_focuses_it() {
+    let hits = Hits::new(4);
+    hits.nodes[3].set(Rect::new(30, 1, 6, 2));
+    let click = |column, row| Read::Click { column, row };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(29, 2)])]), &hits);
+    assert_eq!((glance.focus, glance.mode), (1, Mode::Instrument));
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(35, 2)])]), &hits);
+    assert_eq!((glance.focus, glance.mode), (3, Mode::Normal));
+}
+
+#[test]
+fn the_screen_places_each_node_where_its_label_draws() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    for (i, node) in model.topology.nodes.iter().enumerate() {
+        let (column, row) = cell_of(&buffer, &node.label);
+        assert_eq!(
+            hits.target(column, row),
+            Some(Target::Node(i)),
+            "{}",
+            node.label
+        );
+    }
+    let (column, row) = cell_of(&buffer, " focus: ");
+    assert_eq!(hits.target(column, row), None);
 }
 
 #[test]
@@ -542,6 +578,15 @@ fn drawn_screen(source: &str, debug: bool) -> String {
 /// `source` launched, the debug pane shown or not, then `adjust`ed, drawn
 /// on a terminal large enough for every pane.
 fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Model)) -> Buffer {
+    screen_hits(source, debug, adjust).0
+}
+
+/// [`screen`], and where it placed what a click can land on.
+fn screen_hits(
+    source: &str,
+    debug: bool,
+    adjust: impl FnOnce(&mut crate::session::Model),
+) -> (Buffer, Hits, crate::session::Model) {
     let config = crate::script::config_defaults().tui;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
@@ -575,7 +620,7 @@ fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Mo
     let snap = Snapshot::default();
     let peak = Meter::new(config.meter_hold, config.meter_fall);
     let activity = Activity::default();
-    let log_at = Area::default();
+    let hits = Hits::new(model.topology.nodes.len());
     let view = View {
         wave: &[],
         transform: &transform,
@@ -598,7 +643,7 @@ fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Mo
         midi: "",
         log: &log,
         look: &look,
-        log_at: &log_at,
+        hits: &hits,
         topology: &model.topology,
         grid: &model.grid,
         shown: &model.shown,
@@ -606,7 +651,8 @@ fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Mo
         message: None,
         counts: Counts::default(),
     };
-    drawn_buffer(120, 60, |frame| draw(frame, &view))
+    let buffer = drawn_buffer(120, 60, |frame| draw(frame, &view));
+    (buffer, hits, model)
 }
 
 #[test]

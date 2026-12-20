@@ -36,7 +36,8 @@ pub(super) struct View<'a> {
     pub(super) midi: &'a str,
     pub(super) log: &'a Log,
     pub(super) look: &'a Look,
-    pub(super) log_at: &'a Area,
+    /// where this frame put what a click or the wheel can land on
+    pub(super) hits: &'a Hits,
     pub(super) topology: &'a Topology,
     pub(super) grid: &'a Grid,
     /// per node, indexed by `Monitor as usize`
@@ -102,7 +103,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         glance,
         config,
         look,
-        log_at,
+        hits,
         topology,
         grid,
         shown,
@@ -151,6 +152,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let tree_block = pane().title(" tree ");
     let tree_inner = tree_block.inner(areas[0]);
     frame.render_widget(tree_block, areas[0]);
+    for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
+        at.set(area);
+    }
     frame.render_widget(tree, tree_inner);
 
     focus(frame, areas[1], view);
@@ -158,7 +162,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     match areas.get(2) {
         Some(&area) => debug(frame, area, view),
         // nothing to scroll while it is hidden
-        None => log_at.set(Rect::default()),
+        None => hits.log.set(Rect::default()),
     }
 
     let focused = topology.nodes.get(glance.focus);
@@ -311,7 +315,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         midi,
         log,
         look,
-        log_at,
+        hits,
         keymap,
         glance,
         ..
@@ -346,7 +350,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     };
     latency_rows(frame, latency_area, latency, scale);
     log_section(frame, area, log_area, log, look);
-    log_at.set(Rect {
+    hits.log.set(Rect {
         x: area.x,
         width: area.width,
         ..log_area

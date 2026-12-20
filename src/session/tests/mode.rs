@@ -402,3 +402,56 @@ fn a_held_arrow_over_the_log_scrolls_and_stays_in_instrument() {
         .iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
 }
+
+fn click(model: &mut Model, target: Target) -> Vec<Cmd> {
+    send(model, Msg::Click(target, read()))
+}
+
+fn node_of(model: &Model, role: Role) -> usize {
+    model
+        .topology
+        .nodes
+        .iter()
+        .position(|n| n.role == role)
+        .unwrap()
+}
+
+#[test]
+fn a_click_focuses_a_node() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    press_key(&mut model, Key::Esc);
+    let second = model.grid.row_voice(2).unwrap();
+    assert!(click(&mut model, Target::Node(second)).is_empty());
+    assert_eq!((model.focus, model.mode), (second, Mode::Normal));
+    assert_eq!(model.glance().focus, second);
+}
+
+#[test]
+fn a_click_leaves_instrument_and_releases_held_notes() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press(&mut model, 'a');
+    let out = node_of(&model, Role::Output);
+    let cmds = click(&mut model, Target::Node(out));
+    assert_eq!((model.focus, model.mode), (out, Mode::Normal));
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
+    assert!(tick_after_gate(&mut model).is_empty()); // nothing ends twice
+}
+
+#[test]
+fn a_click_on_the_played_voice_stays_in_instrument() {
+    let mut model = launched(DEFAULT_SCENE);
+    let voice = model.focus;
+    assert!(click(&mut model, Target::Node(voice)).is_empty());
+    assert_eq!((model.focus, model.mode), (voice, Mode::Instrument));
+}
+
+#[test]
+fn a_click_past_the_last_node_does_nothing() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = (model.focus, model.mode);
+    let past = model.topology.nodes.len();
+    assert!(click(&mut model, Target::Node(past)).is_empty());
+    assert_eq!((model.focus, model.mode), before);
+}

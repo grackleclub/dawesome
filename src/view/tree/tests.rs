@@ -308,3 +308,43 @@ fn the_height_is_every_line_and_its_monitors_under_the_header() {
     // then midi
     assert_eq!(tree.height(120), 5);
 }
+
+#[test]
+fn each_nodes_area_starts_where_its_label_draws() {
+    let t = topology(DEFAULT_SCENE, true);
+    let grid = Grid::new(&t);
+    let shown = shown(&t);
+    let monitors = |_node: usize, monitor: Monitor| Tiny {
+        monitor,
+        wave: &[],
+        amplitudes: &[],
+        level: 0.0,
+        clipped: false,
+        reading: None,
+        floors: &FLOORS,
+    };
+    let look = look();
+    let tree = Tree {
+        topology: &t,
+        grid: &grid,
+        focus: 0,
+        mode: Mode::Normal,
+        shown: &shown,
+        monitors: &monitors,
+        floors: &FLOORS,
+        look: &look,
+    };
+    // off the corner, as the pane's border puts it
+    let area = Rect::new(1, 1, 200, 12);
+    let areas = tree.areas(area);
+    let buffer = render(&t, 0, Mode::Normal, area);
+    assert_eq!(areas.len(), t.nodes.len());
+    for (node, spot) in t.nodes.iter().zip(&areas) {
+        let (x, y) = at(&buffer, &node.label);
+        assert_eq!((spot.x, spot.y), (area.x + x, area.y + y), "{}", node.label);
+        assert!(spot.width >= 1);
+    }
+    // a tapped node's monitors sit under its label, inside its area
+    let out = areas[node(&t, "test device")];
+    assert!(out.height > 1);
+}

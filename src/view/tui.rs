@@ -23,7 +23,7 @@ use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
     Glance, Input, Jump, Latency, Mode, Msg, Pick, Published, Scroll, Selection, Session, Sources,
-    Split, Spread, Timing, Window,
+    Split, Spread, Target, Timing, Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
 use crate::tree::{Grid, Monitor, Topology};
@@ -117,7 +117,7 @@ pub fn run(
             .collect::<Vec<_>>()
             .join("  "),
         look: Look::new(config),
-        log_at: Area::default(),
+        hits: Hits::new(model.topology.nodes.len()),
         topology: model.topology.clone(),
         grid: model.grid.clone(),
         published: model.published.clone(),
@@ -166,7 +166,7 @@ pub fn run(
                     &done,
                     tx,
                     &view,
-                    &still.log_at,
+                    &still.hits,
                 );
                 view.unpark();
                 read
@@ -196,6 +196,11 @@ enum Read {
         column: u16,
         row: u16,
     },
+    /// the left button went down at a cell
+    Click {
+        column: u16,
+        row: u16,
+    },
 }
 
 /// Where the view last drew the log section, divider included, for the
@@ -211,11 +216,42 @@ impl Area {
         self.0.store(packed, Ordering::Relaxed);
     }
 
-    fn contains(&self, column: u16, row: u16) -> bool {
+    fn rect(&self) -> Rect {
         let packed = self.0.load(Ordering::Relaxed);
         let part = |at: u32| (packed >> (48 - 16 * at)) as u16;
-        let area = Rect::new(part(0), part(1), part(2), part(3));
+        Rect::new(part(0), part(1), part(2), part(3))
+    }
+
+    fn contains(&self, column: u16, row: u16) -> bool {
+        let area = self.rect();
         area.contains(ratatui::layout::Position::new(column, row))
+    }
+}
+
+/// Where the view last drew what the pointer can land on, for the input
+/// thread to tell what a click or the wheel is over.
+#[derive(Debug, Default)]
+struct Hits {
+    /// the log section, divider included
+    log: Area,
+    /// each node's label and monitors, by node index
+    nodes: Box<[Area]>,
+}
+
+impl Hits {
+    fn new(nodes: usize) -> Self {
+        Self {
+            log: Area::default(),
+            nodes: (0..nodes).map(|_| Area::default()).collect(),
+        }
+    }
+
+    /// What a click at a cell lands on, if anything.
+    fn target(&self, column: u16, row: u16) -> Option<Target> {
+        self.nodes
+            .iter()
+            .position(|node| node.contains(column, row))
+            .map(Target::Node)
     }
 }
 
@@ -245,6 +281,10 @@ impl Source for Console {
                     let lines = match mouse.kind {
                         event::MouseEventKind::ScrollUp => 1,
                         event::MouseEventKind::ScrollDown => -1,
+                        event::MouseEventKind::Down(event::MouseButton::Left) => {
+                            out.push((Read::Click { column, row }, Instant::now()));
+                            continue;
+                        }
                         _ => {
                             out.push((Read::Pointer { column, row }, Instant::now()));
                             continue;
@@ -269,8 +309,9 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
-    log_at: &Area,
+    hits: &Hits,
 ) -> anyhow::Result<()> {
+    let log_at = &hits.log;
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
     let mut pointer = None;
@@ -306,6 +347,13 @@ fn read(
                 Read::Pointer { column, row } => {
                     pointer = Some((column, row));
                     continue;
+                }
+                Read::Click { column, row } => {
+                    pointer = Some((column, row));
+                    match hits.target(column, row) {
+                        Some(target) => Msg::Click(target, read),
+                        None => continue,
+                    }
                 }
             };
             // checked at each key, since a redraw can move the log under a
@@ -355,7 +403,7 @@ struct Still {
     /// which MIDI ports play, or why a device does not; empty without MIDI
     midi: String,
     look: Look,
-    log_at: Area,
+    hits: Hits,
     topology: Topology,
     grid: Grid,
     /// the monitors each node shows, copied when `Glance::shown_epoch` moves
@@ -486,7 +534,7 @@ fn drive(
             midi: &still.midi,
             log: &log,
             look: &still.look,
-            log_at: &still.log_at,
+            hits: &still.hits,
             topology: &still.topology,
             grid: &still.grid,
             shown: &shown,
