@@ -607,3 +607,12 @@ fn i_from_the_log_plays_the_focused_voice() {
     assert_eq!(model.mode, Mode::Instrument);
     assert!(!model.on_log);
 }
+
+#[test]
+fn the_wheel_scrolls_the_log_without_moving_focus() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = (model.focus, model.mode, model.on_log);
+    assert!(send(&mut model, Msg::Scroll(2)).is_empty());
+    assert_eq!(model.scroll.lines, 2);
+    assert_eq!((model.focus, model.mode, model.on_log), before);
+}

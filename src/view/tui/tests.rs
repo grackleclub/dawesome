@@ -226,6 +226,23 @@ fn the_wheel_scrolls_the_log_only_over_it() {
 }
 
 #[test]
+fn the_wheel_over_the_log_keeps_focus_and_mode() {
+    let hits = Hits::new(4);
+    hits.log.set(Rect::new(0, 20, 40, 5));
+    let wheel = Read::Wheel {
+        lines: 1,
+        column: 10,
+        row: 22,
+    };
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel, wheel])]), &hits);
+    assert_eq!(glance.scroll.lines, 2);
+    assert_eq!(
+        (glance.focus, glance.mode, glance.on_log),
+        (1, Mode::Instrument, false)
+    );
+}
+
+#[test]
 fn a_key_no_binding_names_is_dropped() {
     assert_eq!(stroke(KeyEvent::from(KeyCode::F(1))), None);
 }
