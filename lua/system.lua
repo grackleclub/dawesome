@@ -14,7 +14,7 @@ local site = require("daw.site")
 ---@field note table<string, integer> every note name: `note.D4` is 62
 ---@field spell fun(degree: integer?, tone: integer): string the chart spelling of `tone` above a root, as scale degree `degree`: "♯4"
 ---@field letters? string[] the letter on each tone; "" between letters
----@field accidentals? { offset: integer, char: string, ascii: string, name: string }[]
+---@field accidentals? table<string, { offset: integer, char: string, ascii: string }> each mark by name: `sharp`, `flat`, `double_sharp`, `double_flat`
 
 ---@class daw.system
 ---@overload fun(opts: daw.System): daw.System

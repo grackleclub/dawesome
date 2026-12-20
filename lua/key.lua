@@ -191,7 +191,8 @@ end
 local function naming(self)
 	local system = self.scale.system
 	local ion = ionian(system)
-	local sign = ({ sharp = 1, flat = -1 })[kind(self.spelled)]
+	local spelled = kind(self.spelled)
+	local sign = spelled and system.accidentals[spelled].offset
 	local best, cost, lead
 	for i, at in ipairs(lettered(system)) do
 		local offset = nearest(self.tonic, at.tone, system.tones)
@@ -216,7 +217,7 @@ local function marks(accidentals, offset)
 	local out = ""
 	while offset ~= 0 do
 		local mark
-		for _, a in ipairs(accidentals) do
+		for _, a in pairs(accidentals) do
 			local fits = a.offset * offset > 0 and math.abs(a.offset) <= math.abs(offset)
 			if fits and (mark == nil or math.abs(a.offset) > math.abs(mark.offset)) then
 				mark = a
