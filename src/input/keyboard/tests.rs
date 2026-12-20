@@ -21,6 +21,7 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
         help: vec![],
+        normal: Default::default(),
         quit: vec![],
         quit_now: vec![Key::Ctrl('c')],
         gate,
@@ -351,4 +352,33 @@ fn a_ctrl_binding_needs_ctrl() {
     assert_eq!(keyboard.handle(ctrl, &mut out), Outcome::Quit);
     let plain = stroke(Key::Char('c'), Kind::Press);
     assert_eq!(keyboard.handle(plain, &mut out), Outcome::Continue);
+}
+
+/// A keyboard whose `NORMAL` keys are `j` to move down, `o` to toggle the
+/// scope, and rows 1 and 3 with row 2's key taken.
+fn normal_keyboard() -> Keyboard {
+    let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));
+    keyboard.keymap.normal.down = vec![Key::Char('j')];
+    keyboard.keymap.normal.scope = vec![Key::Char('o')];
+    keyboard.keymap.normal.rows = vec![Some(Key::Char('1')), None, Some(Key::Char('3'))];
+    keyboard
+}
+
+#[test]
+fn a_held_move_key_repeats_and_the_other_normal_keys_do_not() {
+    let keyboard = normal_keyboard();
+    let down = Some(Action::Move(Dir::Down));
+    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Press)), down);
+    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Repeat)), down);
+    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Release)), None);
+    assert_eq!(keyboard.normal(stroke(Key::Char('o'), Kind::Repeat)), None);
+    assert_eq!(keyboard.normal(stroke(Key::Char('1'), Kind::Repeat)), None);
+}
+
+#[test]
+fn a_row_after_a_taken_key_keeps_its_number() {
+    let keyboard = normal_keyboard();
+    let row = |ch| keyboard.normal(stroke(Key::Char(ch), Kind::Press));
+    assert_eq!(row('1'), Some(Action::Row(1)));
+    assert_eq!(row('3'), Some(Action::Row(3)));
 }

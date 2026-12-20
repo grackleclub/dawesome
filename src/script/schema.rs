@@ -364,13 +364,76 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+        optional(field::MONITOR, Ty::Table, Bound::Any),
+        optional(field::FOOTER, Ty::Table, Bound::Any),
+        optional(field::DEBUG, Ty::Table, Bound::Any),
+        optional(field::COLOUR, Ty::Table, Bound::Any),
     ],
+};
+
+pub(super) const CONFIG_COLOUR: Schema = Schema {
+    what: "settings.lua tui colour",
+    fields: &[
+        // each a ratatui colour name, checked once read
+        optional(field::SHORTCUT, Ty::Text, Bound::Any),
+        optional(field::INSTRUMENT, Ty::Text, Bound::Any),
+        optional(field::WARN, Ty::Text, Bound::Any),
+        optional(field::ERROR, Ty::Text, Bound::Any),
+        optional(field::DIM, Ty::Text, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_MONITOR: Schema = Schema {
+    what: "settings.lua tui monitor",
+    fields: &[
+        // ms; 0 would detect every frame
+        optional(field::TUNER_INTERVAL, Ty::Number, Bound::Above(0.0)),
+        optional(field::FLOOR, Ty::Table, Bound::Any),
+        optional(field::SHOW, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_MONITOR_FLOOR: Schema = Schema {
+    what: "settings.lua tui monitor floor",
+    fields: &[
+        // each a { width, height } pair, checked once read
+        optional(field::SCOPE, Ty::Table, Bound::Any),
+        optional(field::SPECTRUM, Ty::Table, Bound::Any),
+        optional(field::TUNER, Ty::Table, Bound::Any),
+        optional(field::GAIN, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_MONITOR_SHOW: Schema = Schema {
+    what: "settings.lua tui monitor show",
+    fields: &[
+        // each a string of the letters o s g t, checked once read
+        optional(field::VOICE, Ty::Text, Bound::Any),
+        optional(field::THROUGH, Ty::Text, Bound::Any),
+        optional(field::OUT, Ty::Text, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_FOOTER: Schema = Schema {
+    what: "settings.lua tui footer",
+    fields: &[
+        // ms; 0 clears it at once
+        optional(field::FADE, Ty::Number, Bound::Between(0.0, 60_000.0)),
+        optional(field::FLASH, Ty::Number, Bound::Between(0.0, 60_000.0)),
+        // a phase of 0 would never end
+        optional(field::BLINK, Ty::Number, Bound::Between(1.0, 60_000.0)),
+    ],
+};
+
+pub(super) const CONFIG_DEBUG: Schema = Schema {
+    what: "settings.lua tui debug",
+    fields: &[optional(field::VISIBLE, Ty::Boolean, Bound::Any)],
 };
 
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {
     what: "settings.lua tui log",
     fields: &[
-        // the stats pane grows by this many rows, plus its header
+        // the debug pane grows by this many rows, plus its header
         optional(field::ROWS, Ty::Integer, Bound::Between(1.0, 64.0)),
         // allocated when the TUI starts and drained every redraw; a full
         // queue loses the event, never the count

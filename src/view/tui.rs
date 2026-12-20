@@ -18,31 +18,40 @@ use ratatui::widgets::{
 };
 use ratatui::{Frame, Terminal};
 
-use crate::audio::{Fault, Faults, Snapshot, Stats};
+use crate::audio::{Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
-use crate::log::queue::{Event, Queue};
+use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Msg, Scroll, Session, Sources, Split, Spread, Timing, Window,
+    Glance, Input, Jump, Latency, Mode, Msg, Pick, Published, Scroll, Selection, Session, Sources,
+    Split, Spread, Timing, Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Severity, StreamName, TuiConfig};
+use crate::tree::{Grid, Monitor, Topology};
 
 use self::log::Log;
 use super::fft::Transform;
+use super::look::Look;
 use super::meter::{self, Activity, Meter};
+use super::monitor::{finite, Tiny};
 use super::scope::{Oscilloscope, Scope};
 use super::spectrum::Spectrum;
+use super::tree::Tree;
 
 mod draw;
+mod footer;
 mod keys;
 mod latency;
 mod log_pane;
 mod meters;
+mod taps;
 
 use self::draw::{draw, View};
+use self::footer::{Footer, Latest};
 use self::keys::{label, stroke};
 use self::latency::{latency_rows, stages, Scale, Stage};
-use self::log_pane::{log_section, scroll_log, Look};
-use self::meters::{bar, health, level_label};
+use self::log_pane::{log_section, scroll_log};
+use self::meters::{bar, health, level_label, peak};
+use self::taps::{taps, Tap};
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;
@@ -68,8 +77,9 @@ const GLANCES: usize = 4;
 const KEYS: usize = 64;
 
 /// Draw `session` and feed it keys until the player quits. `notice` is a
-/// line about the config, shown in the footer. The log pane shows the
-/// scene's diagnostics and what `queue` carries, from `least` up.
+/// line about the config, shown in the footer while it has no newer
+/// notice or message. The log pane shows the scene's diagnostics and what
+/// `queue` carries, from `least` up.
 pub fn run(
     session: &mut Session,
     config: &TuiConfig,
@@ -103,8 +113,11 @@ pub fn run(
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join("  "),
-        look: Look::now(),
+        look: Look::new(config),
         log_at: Area::default(),
+        topology: model.topology.clone(),
+        grid: model.grid.clone(),
+        published: model.published.clone(),
     };
     let mut log = Log::new(config.log_rows.into(), config.log_history, least);
     let timestamp = crate::log::queue::timestamp();
@@ -258,9 +271,9 @@ fn read(
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
     let mut pointer = None;
-    // the log, the only scrollable window, has focus until the pointer
-    // goes elsewhere
-    let mut over = true;
+    // the log, the only scrollable window, has focus while the pointer is
+    // over it; this copy only sends the model each change
+    let mut over = input.model().over_log;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -339,6 +352,10 @@ struct Still {
     midi: String,
     look: Look,
     log_at: Area,
+    topology: Topology,
+    grid: Grid,
+    /// the monitors each node shows, copied when `Glance::shown_epoch` moves
+    published: Published,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -382,9 +399,14 @@ fn drive(
     // one window for both views: long enough to find the scope's trigger
     // in, and to fill a transform
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
+    let mut taps = taps(&still.topology, config);
+    let mut shown = Vec::with_capacity(still.topology.nodes.len());
+    still.published.read(&mut shown);
+    let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
     let mut scrolled = glance.scroll;
+    let mut epoch = glance.shown_epoch;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -407,7 +429,12 @@ fn drive(
         // before the log, which shows the warnings it raises
         faults.drain();
         if let Some(queue) = &mut queue {
-            log.drain(queue);
+            log.drain(queue, |event| latest.saw(event, now));
+        }
+        let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
+        if glance.shown_epoch != epoch {
+            epoch = glance.shown_epoch;
+            still.published.read(&mut shown);
         }
         scroll_log(&mut log, &scrolled, &glance.scroll);
         scrolled = glance.scroll;
@@ -420,18 +447,23 @@ fn drive(
             .update(sources.recent())
             .context("transforming the spectrum")?;
         scope.tune(glance.sounding.and_then(|note| still.freqs.hz(note)));
-        let source = sources.to_string();
+        for (tap, &shown) in taps.iter_mut().zip(&shown) {
+            let Some(tap) = tap.as_mut().filter(|tap| tap.stream < sources.len()) else {
+                continue;
+            };
+            let rate = sources.rate(tap.stream);
+            let window = sources.window(tap.stream);
+            tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
+        }
         let sample_rate = sources.sample_rate();
         let recent = sources.recent();
         let view = View {
             wave: scope.window(recent, sample_rate),
-            source: &source,
             transform: &transform,
             sample_rate,
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-            fault: faults.last(),
             peak: &peak,
             heard: hearing.then_some(&heard),
             activity: &activity,
@@ -450,6 +482,12 @@ fn drive(
             log: &log,
             look: &still.look,
             log_at: &still.log_at,
+            topology: &still.topology,
+            grid: &still.grid,
+            shown: &shown,
+            taps: &taps,
+            message: latest.at(now),
+            counts,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());

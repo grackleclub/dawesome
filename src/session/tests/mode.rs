@@ -1,0 +1,376 @@
+use super::*;
+use crate::spec::TuiConfig;
+use crate::tree::{Monitor, Role, Streams, Topology};
+
+const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
+
+const TWO_VOICES_ONE_KEYBOARD: &str = r"
+local a, b = daw.instrument({}), daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+keys:connect(b)
+return daw.scene({ input = { keys } })
+";
+
+const TWO_VOICES_KEYBOARD_ON_FIRST: &str = r"
+local a, b = daw.instrument({}), daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+local pads = daw.input.midi({})
+pads:connect(b)
+return daw.scene({ input = { keys, pads } })
+";
+
+const MIDI_ONLY: &str = r"
+local a = daw.instrument({})
+local pads = daw.input.midi({ channel = 10 })
+pads:connect(a)
+return daw.scene({ input = { pads } })
+";
+
+fn tui() -> TuiConfig {
+    crate::script::config_defaults().tui
+}
+
+/// `source` launched as a session would: the output is stream 0 with two
+/// channels, the audio input stream 1, and each instrument's pool after.
+fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) -> Model {
+    let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
+    // a zero gate is due at the next tick
+    scene.keymap.gate = Duration::ZERO;
+    let pools = scene.reports.len();
+    let streams = Streams {
+        output: 0,
+        input: audio_in.then_some(1),
+        pools: (0..pools).map(|i| 2 + i).collect(),
+    };
+    let topology = Topology::new(&scene, audio_in, "test device", &streams);
+    let channels = [2, usize::from(audio_in)]
+        .into_iter()
+        .chain(std::iter::repeat_n(1, pools))
+        .collect();
+    let scope = Selection {
+        stream: 0,
+        pick: Pick::Mix,
+    };
+    let mut model = Model::new(
+        Keyboard::new(scene.keymap, gating),
+        scene.freqs,
+        scope,
+        channels,
+        4,
+        topology,
+    );
+    model.launch(tui);
+    model
+}
+
+fn launched(source: &str) -> Model {
+    launched_from(source, false, Gating::Held, &tui())
+}
+
+fn launched_fixed(source: &str) -> Model {
+    launched_from(source, true, Gating::Fixed, &tui())
+}
+
+fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
+    send(model, key(ch, false))
+}
+
+fn press_key(model: &mut Model, key: Key) -> Vec<Cmd> {
+    send(model, named(key))
+}
+
+fn tick_after_gate(model: &mut Model) -> Vec<Cmd> {
+    send(model, Msg::Tick)
+}
+
+fn role(model: &Model) -> Role {
+    model.topology.nodes[model.focus].role
+}
+
+#[test]
+fn launch_plays_the_keyboards_instrument() {
+    let model = launched(DEFAULT_SCENE);
+    assert_eq!(model.mode, Mode::Instrument);
+    assert_eq!(model.topology.nodes[model.focus].label, "morph");
+}
+
+#[test]
+fn a_midi_only_scene_launches_in_normal_on_out() {
+    let model = launched(MIDI_ONLY);
+    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(role(&model), Role::Output);
+}
+
+#[test]
+fn launch_on_input_audio_focuses_through_or_falls_back_to_out() {
+    let mut tui = tui();
+    tui.source_stream = StreamName::InputAudio;
+    tui.source_channel = 1;
+    let model = launched_from(MIDI_ONLY, true, Gating::Held, &tui);
+    assert_eq!(role(&model), Role::Through);
+    assert_eq!(
+        model.scope,
+        Selection {
+            stream: 1,
+            pick: Pick::Channel(0)
+        }
+    );
+    let model = launched_from(MIDI_ONLY, false, Gating::Held, &tui);
+    assert_eq!(role(&model), Role::Output);
+}
+
+#[test]
+fn launch_leaves_the_log_without_focus() {
+    let mut model = launched(MIDI_ONLY);
+    assert!(!model.over_log);
+    // a line key; page keys scroll a shown log wherever the pointer is
+    press_key(&mut model, Key::Up);
+    assert_eq!(model.scroll.lines, 0);
+}
+
+#[test]
+fn launch_shows_the_monitors_settings_name_by_role() {
+    let tui = tui();
+    let model = launched_from(DEFAULT_SCENE, true, Gating::Held, &tui);
+    for (node, shown) in model.topology.nodes.iter().zip(&model.shown) {
+        let expected = match node.role {
+            Role::Instrument(_) => tui.monitor_show.voice,
+            Role::Through => tui.monitor_show.through,
+            Role::Output => tui.monitor_show.out,
+            _ => [false; 4],
+        };
+        assert_eq!(*shown, expected, "{}", node.label);
+    }
+    assert_eq!(model.debug, tui.debug_visible);
+}
+
+#[test]
+fn hjkl_play_in_instrument_and_move_in_normal() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    assert!(!press(&mut model, 'j').is_empty()); // a note
+    press_key(&mut model, Key::Esc);
+    assert_eq!(model.mode, Mode::Normal);
+    let before = model.focus;
+    assert!(press(&mut model, 'j').is_empty()); // no note
+    assert_ne!(model.focus, before);
+}
+
+#[test]
+fn an_unbound_key_in_normal_never_plays() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    let before = model.focus;
+    assert!(press(&mut model, 'a').is_empty());
+    assert!(press(&mut model, '=').is_empty());
+    assert!(model.keyboard.octave().1, "the octave never moved");
+    assert_eq!(model.focus, before);
+}
+
+#[test]
+fn an_arrow_leaves_instrument_and_releases_held_notes_in_fixed_gating() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press(&mut model, 'a');
+    let cmds = press_key(&mut model, Key::Down);
+    assert_eq!(model.mode, Mode::Normal);
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
+    assert!(tick_after_gate(&mut model).is_empty()); // nothing ends twice
+}
+
+#[test]
+fn an_arrow_with_nowhere_to_go_stays_in_instrument() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = model.focus;
+    assert!(press_key(&mut model, Key::Up).is_empty());
+    assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
+}
+
+#[test]
+fn a_second_escape_in_normal_is_all_sound_off() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    let cmds = press_key(&mut model, Key::Esc);
+    assert!(cmds
+        .iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _))));
+}
+
+#[test]
+fn i_enters_instrument_on_a_connected_voice() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, 'i');
+    assert_eq!(model.mode, Mode::Instrument);
+    assert_eq!(model.notice, None);
+}
+
+#[test]
+fn i_on_an_unconnected_voice_says_so() {
+    let mut model = launched(TWO_VOICES_KEYBOARD_ON_FIRST);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, '2');
+    press(&mut model, 'i');
+    assert_eq!(model.mode, Mode::Normal);
+    assert!(model.notice.is_some());
+    assert_eq!(model.glance().notice, model.notice);
+}
+
+#[test]
+fn i_off_a_voice_says_so() {
+    let mut model = launched(MIDI_ONLY);
+    press(&mut model, 'i');
+    assert_eq!(model.mode, Mode::Normal);
+    assert!(model.notice.is_some());
+}
+
+#[test]
+fn a_digit_focuses_its_rows_voice() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, '2');
+    assert_eq!(role(&model), Role::Instrument(1));
+    press(&mut model, '1');
+    assert_eq!(role(&model), Role::Instrument(0));
+    assert_eq!(model.mode, Mode::Normal);
+}
+
+#[test]
+fn a_digit_past_the_last_row_does_nothing() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    let before = model.focus;
+    press(&mut model, '7');
+    assert_eq!(model.focus, before);
+}
+
+#[test]
+fn j_scrolls_the_log_in_normal_only_over_it() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    send(&mut model, Msg::Pointer(true));
+    let before = model.focus;
+    press(&mut model, 'k');
+    assert_eq!(model.focus, before);
+    assert_eq!(model.scroll.lines, 1);
+}
+
+#[test]
+fn toggles_only_apply_to_tapped_nodes() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, 'h');
+    assert_eq!(role(&model), Role::Keyboard);
+    let (shown, epoch) = (model.shown.clone(), model.glance().shown_epoch);
+    press(&mut model, 'o');
+    assert_eq!(model.shown, shown);
+    assert_eq!(model.glance().shown_epoch, epoch);
+}
+
+#[test]
+fn a_toggle_flips_the_focused_nodes_monitor() {
+    let mut model = launched(MIDI_ONLY);
+    let scope = Monitor::Scope as usize;
+    let was = model.shown[model.focus][scope];
+    let epoch = model.glance().shown_epoch;
+    press(&mut model, 'o');
+    assert_eq!(model.shown[model.focus][scope], !was);
+    assert_ne!(model.glance().shown_epoch, epoch);
+}
+
+#[test]
+fn a_view_reads_the_monitors_the_model_shows() {
+    let mut model = launched(DEFAULT_SCENE);
+    let mut published = Vec::new();
+    model.published.read(&mut published);
+    assert_eq!(published, model.shown);
+    press_key(&mut model, Key::Esc);
+    press(&mut model, 's');
+    model.published.read(&mut published);
+    assert_eq!(published, model.shown);
+}
+
+#[test]
+fn d_flips_the_debug_pane() {
+    let mut model = launched(MIDI_ONLY);
+    let was = model.debug;
+    press(&mut model, 'd');
+    assert_eq!(model.glance().debug, !was);
+}
+
+#[test]
+fn tab_steps_a_nodes_channels_then_the_next_tapped_node() {
+    let mut model = launched(MIDI_ONLY);
+    let out = model.focus;
+    press_key(&mut model, Key::Tab);
+    assert_eq!(model.scope.pick, Pick::Channel(0));
+    press_key(&mut model, Key::Tab);
+    assert_eq!(model.scope.pick, Pick::Channel(1));
+    assert_eq!(model.focus, out);
+    press_key(&mut model, Key::Tab);
+    assert_eq!(role(&model), Role::Instrument(0));
+    assert_eq!(
+        model.scope,
+        Selection {
+            stream: 2,
+            pick: Pick::Mix
+        }
+    );
+}
+
+#[test]
+fn tab_in_normal_moves_off_a_mono_voice_to_the_next_tapped_node() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    assert!(press_key(&mut model, Key::Tab).is_empty());
+    assert_eq!(role(&model), Role::Output);
+    assert_eq!(model.mode, Mode::Normal);
+}
+
+#[test]
+fn the_glance_shows_mode_and_focus() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = model.glance();
+    assert_eq!((before.mode, before.focus), (model.mode, model.focus));
+    press_key(&mut model, Key::Esc);
+    assert_eq!(model.glance().mode, Mode::Normal);
+}
+
+#[test]
+fn tab_on_the_only_tapped_node_cycles_back_to_its_mix() {
+    let mut model = launched(MIDI_ONLY);
+    for node in &mut model.topology.nodes {
+        if node.role != Role::Output {
+            node.stream = None;
+        }
+    }
+    let out = model.focus;
+    let picks: Vec<_> = (0..3)
+        .map(|_| {
+            press_key(&mut model, Key::Tab);
+            model.scope.pick
+        })
+        .collect();
+    assert_eq!(picks, [Pick::Channel(0), Pick::Channel(1), Pick::Mix]);
+    assert_eq!(model.focus, out);
+}
+
+#[test]
+fn tab_in_instrument_neither_moves_focus_nor_leaves() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = model.focus;
+    assert!(press_key(&mut model, Key::Tab).is_empty());
+    assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
+}
+
+#[test]
+fn the_quit_prompt_clears_the_notice() {
+    let mut model = launched(MIDI_ONLY);
+    model.asking = true;
+    model.notice = Some("left from before");
+    press(&mut model, 'n');
+    assert!(!model.asking);
+    assert_eq!(model.notice, None);
+}

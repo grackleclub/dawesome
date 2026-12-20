@@ -57,7 +57,9 @@ impl Transform {
             .zip(newest)
             .zip(&self.window[silence..])
         {
-            *input = sample * weight;
+            // an instrument's tee is raw: one non-finite sample would
+            // poison every bin
+            *input = crate::view::monitor::finite(*sample) * weight;
         }
         self.fft
             .process_with_scratch(&mut self.input, &mut self.output, &mut self.scratch)?;

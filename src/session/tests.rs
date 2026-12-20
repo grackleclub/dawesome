@@ -4,6 +4,9 @@ use std::time::Duration;
 use super::*;
 use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
+use crate::tree::{Column, Edge, Node, Role, Topology};
+
+mod mode;
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {
@@ -20,6 +23,7 @@ pub(crate) fn model() -> Model {
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
         help: vec![Key::Char('?')],
+        normal: Default::default(),
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
         gate: Duration::ZERO,
@@ -31,19 +35,44 @@ pub(crate) fn model() -> Model {
         octave_high: 1,
         instruments: vec![0],
     };
-    Model {
-        keyboard: Keyboard::new(keymap, Gating::Held),
-        freqs: crate::spec::Freqs::unchecked([0.0; 128]),
-        help: false,
-        asking: false,
-        scope: Selection {
+    let mut model = Model::new(
+        Keyboard::new(keymap, Gating::Held),
+        crate::spec::Freqs::unchecked([0.0; 128]),
+        Selection {
             stream: 0,
             pick: Pick::Mix,
         },
-        streams: vec![2],
-        page: 4,
-        scroll: Scroll::default(),
-        over_log: true,
+        vec![2, 2],
+        4,
+        topology(),
+    );
+    // playing the voice, as `launch` leaves it
+    model.launch(&crate::script::config_defaults().tui);
+    model
+}
+
+/// A keyboard into one voice, tapped at stream 0, through the sum to the
+/// output at stream 1.
+fn topology() -> Topology {
+    let node = |column, role, stream| Node {
+        column,
+        role,
+        label: String::new(),
+        stream,
+    };
+    let edge = |from, to| Edge {
+        from,
+        to,
+        muted: false,
+    };
+    Topology {
+        nodes: vec![
+            node(Column::In, Role::Keyboard, None),
+            node(Column::Voice, Role::Instrument(0), Some(0)),
+            node(Column::Sum, Role::Sum, None),
+            node(Column::Out, Role::Output, Some(1)),
+        ],
+        edges: vec![edge(0, 1), edge(1, 2), edge(2, 3)],
     }
 }
 
@@ -79,6 +108,7 @@ fn quits(model: &mut Model, msg: Msg) -> bool {
 #[test]
 fn the_scope_key_moves_the_scope() {
     let mut model = model();
+    model.mode = Mode::Normal;
     let tab = Msg::Key(
         Stroke {
             key: Key::Tab,
@@ -271,8 +301,8 @@ fn config(channel: usize) -> Config {
 fn streams() -> Vec<Stream> {
     let (_, tee) = audio::tee(4, 2);
     vec![
-        Stream::new("output.audio", 48_000.0, tee),
         Stream::missing("input.audio", 48_000.0),
+        Stream::new("output.audio", 48_000.0, tee),
     ]
 }
 
@@ -285,10 +315,54 @@ fn a_missing_input_audio_can_still_be_the_source() {
     assert_eq!(
         selection,
         Selection {
-            stream: 1,
+            stream: 0,
             pick: Pick::Mix
         }
     );
+}
+
+const TWO_VOICES_ONE_KEYBOARD: &str = "
+local keys = daw.input.keyboard({})
+keys:connect(daw.instrument({ name = \"lead\" }))
+keys:connect(daw.instrument({ name = \"pluck\" }))
+return daw.scene({ input = { keys } })
+";
+
+fn wired(audio_in: bool) -> (Vec<Stream>, Topology) {
+    let scene = crate::script::load_source(TWO_VOICES_ONE_KEYBOARD, "scene.lua", 48_000).unwrap();
+    let (_, output) = audio::tee(4, 2);
+    let (tees, pools) = pools(&scene, 48_000.0, 4);
+    assert_eq!(tees.len(), 2);
+    let heard = Stream::missing(StreamName::InputAudio.name(), 48_000.0);
+    let output = Stream::new(StreamName::OutputAudio.name(), 48_000.0, output);
+    wire(&scene, audio_in, "device", [heard, output], pools)
+}
+
+fn stream_of(topology: &Topology, label: &str) -> Option<usize> {
+    topology
+        .nodes
+        .iter()
+        .find(|n| n.label == label)
+        .unwrap()
+        .stream
+}
+
+#[test]
+fn a_session_lists_a_stream_per_instrument() {
+    let (streams, topology) = wired(false);
+    let names: Vec<_> = streams.iter().map(|s| s.name.to_string()).collect();
+    assert_eq!(names, ["input.audio", "output.audio", "lead", "pluck"]);
+    assert_eq!(streams[2].channels(), 1);
+    assert_eq!(stream_of(&topology, "lead"), Some(2));
+    assert_eq!(stream_of(&topology, "pluck"), Some(3));
+    assert_eq!(stream_of(&topology, "device"), Some(1));
+}
+
+#[test]
+fn an_open_input_taps_the_through_node_at_stream_zero() {
+    let (_, topology) = wired(true);
+    assert_eq!(stream_of(&topology, "through"), Some(0));
+    assert_eq!(stream_of(&topology, "lead"), Some(2));
 }
 
 #[test]
@@ -361,22 +435,19 @@ fn named(key: Key) -> Msg {
 }
 
 #[test]
-fn scroll_keys_move_the_log_only_with_the_pointer_over_it() {
+fn line_keys_move_the_log_only_with_the_pointer_over_it() {
     let mut model = model();
     send(&mut model, Msg::Pointer(false));
     send(&mut model, named(Key::Up));
-    send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll, Scroll::default());
     send(&mut model, Msg::Pointer(true));
     assert!(send(&mut model, named(Key::Up)).is_empty());
-    send(&mut model, named(Key::PageUp));
-    send(&mut model, named(Key::PageUp));
+    send(&mut model, named(Key::Up));
     send(&mut model, named(Key::Down));
-    send(&mut model, named(Key::PageDown));
-    assert_eq!(model.glance().scroll.lines, 1 + 4 + 4 - 1 - 4);
+    assert_eq!(model.glance().scroll.lines, 1);
     send(&mut model, Msg::Pointer(false));
-    send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 4);
+    send(&mut model, named(Key::Up));
+    assert_eq!(model.glance().scroll.lines, 1);
 }
 
 #[test]
@@ -399,13 +470,6 @@ fn a_jump_to_an_end_restarts_the_lines_after_it() {
     send(&mut model, named(Key::End));
     let scroll = model.glance().scroll;
     assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
-}
-
-#[test]
-fn the_log_has_focus_from_the_start() {
-    let mut model = model();
-    send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 4);
 }
 
 #[test]
@@ -439,4 +503,22 @@ fn a_loaded_scene_logs_each_diagnostic() {
         .map(|e| e.field("kind"))
         .collect();
     assert_eq!(kinds, [Some("keyboard_unconnected")]);
+}
+
+#[test]
+fn page_keys_scroll_the_shown_log_wherever_the_pointer_is() {
+    // launched: the debug pane shown, the pointer never over the log
+    let mut model = model();
+    assert!(model.debug && !model.over_log);
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll.lines, 4);
+    send(&mut model, named(Key::Home));
+    assert_eq!(model.glance().scroll.jump, Jump::Top);
+    // a line key still waits for the pointer
+    send(&mut model, named(Key::Up));
+    assert_eq!(model.glance().scroll.lines, 0);
+    // with the pane hidden there is no log to page
+    model.debug = false;
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.glance().scroll.lines, 0);
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::{Error, ErrorKind, PathSegment};
-use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap};
+use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap, Normal};
 
 /// The raw keyboard layout as written in Lua. Field names live here, in
 /// the same snake_case the Lua side uses.
@@ -47,6 +47,24 @@ struct Layout {
     octave_up: Vec<String>,
     octave_down: Vec<String>,
     help: Vec<String>,
+    normal: NormalLayout,
+}
+
+/// The keys of `NORMAL` mode, each a list of bindings.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NormalLayout {
+    left: Vec<String>,
+    down: Vec<String>,
+    up: Vec<String>,
+    right: Vec<String>,
+    instrument: Vec<String>,
+    scope: Vec<String>,
+    spectrum: Vec<String>,
+    gain: Vec<String>,
+    tuner: Vec<String>,
+    debug: Vec<String>,
+    rows: Vec<String>,
 }
 
 /// The keymap `table` describes. A key bound to two controls stays with
@@ -122,6 +140,60 @@ pub(super) fn keymap(
     let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
 
+    // the NORMAL keys act in their own mode, so a note key may be one;
+    // they only compete with each other and the controls that work in
+    // every mode
+    let normal = layout.normal;
+    let numbered = bindings(normal.rows, "layout.normal.rows")?;
+    let mut group = [
+        ("normal.left", bindings(normal.left, "layout.normal.left")?),
+        ("normal.down", bindings(normal.down, "layout.normal.down")?),
+        ("normal.up", bindings(normal.up, "layout.normal.up")?),
+        (
+            "normal.right",
+            bindings(normal.right, "layout.normal.right")?,
+        ),
+        (
+            "normal.instrument",
+            bindings(normal.instrument, "layout.normal.instrument")?,
+        ),
+        (
+            "normal.scope",
+            bindings(normal.scope, "layout.normal.scope")?,
+        ),
+        (
+            "normal.spectrum",
+            bindings(normal.spectrum, "layout.normal.spectrum")?,
+        ),
+        ("normal.gain", bindings(normal.gain, "layout.normal.gain")?),
+        (
+            "normal.tuner",
+            bindings(normal.tuner, "layout.normal.tuner")?,
+        ),
+        (
+            "normal.debug",
+            bindings(normal.debug, "layout.normal.debug")?,
+        ),
+        ("normal.rows", numbered.clone()),
+        ("stop", stop),
+        ("scope", scope),
+        ("quit", quit),
+        ("quit_now", quit_now),
+        ("help", help),
+    ];
+    for warning in once_each(&mut group, |what| set.contains(what))? {
+        let mut warning = Diagnostic::new(warning);
+        warning.at = super::structure::made_at(table)?;
+        warnings.push(warning);
+    }
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
+        group;
+    // a row that lost its key keeps its slot, so row n stays row n
+    let rows = numbered
+        .into_iter()
+        .map(|key| kept.contains(&key).then_some(key))
+        .collect();
+
     // a live instrument with no way to silence a stuck note is a trap, and
     // quitting is the only other recovery
     if stop.is_empty() {
@@ -180,6 +252,19 @@ pub(super) fn keymap(
         scroll_top,
         scroll_end,
         help,
+        normal: Normal {
+            left,
+            down,
+            up,
+            right,
+            instrument,
+            scope: normal_scope,
+            spectrum,
+            gain,
+            tuner,
+            debug,
+            rows,
+        },
         quit,
         quit_now,
         gate: std::time::Duration::from_secs_f64(config.gate_ms / 1000.0),

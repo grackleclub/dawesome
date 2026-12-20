@@ -7,6 +7,7 @@
 //! so a second view can reuse this wiring unchanged.
 
 mod latency;
+mod published;
 mod source;
 
 use std::ops::ControlFlow;
@@ -16,12 +17,14 @@ use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
 use crate::input::audio::Channel;
-use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
+use crate::input::keyboard::{Action, Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
 use crate::script;
-use crate::spec::{Config, Event, Key, Severity, StreamName};
+use crate::spec::{Config, Event, Key, Severity, StreamName, TuiConfig};
+use crate::tree::{Dir, Grid, Role, Streams, Topology};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
+pub(crate) use published::Published;
 pub(crate) use source::{Pick, Selection, Sources, Stream};
 
 /// The most events one message makes: a tick can end every pitch at once.
@@ -51,6 +54,14 @@ pub(crate) enum Cmd {
     Play(Event, Origin),
 }
 
+/// What the keyboard does: in `INSTRUMENT` it plays the focused voice, in
+/// `NORMAL` it moves focus and toggles monitors and never plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Normal,
+    Instrument,
+}
+
 /// Everything a view reads. A view gets only `&Model`, so `update` is the
 /// one way it changes.
 pub(crate) struct Model {
@@ -68,9 +79,23 @@ pub(crate) struct Model {
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) scroll: Scroll,
-    /// whether the log has focus: from the start, then while the pointer
-    /// is over it
+    /// whether the log has focus: while the pointer is over it
     pub(crate) over_log: bool,
+    pub(crate) mode: Mode,
+    /// the focused node, by its index in `topology`
+    pub(crate) focus: usize,
+    /// the monitors each node shows, indexed by `Monitor as usize`
+    pub(crate) shown: Vec<[bool; 4]>,
+    /// bumped on every change to `shown`
+    pub(crate) shown_epoch: u32,
+    /// `shown`, as a view on another thread reads it
+    pub(crate) published: Published,
+    /// whether the debug pane shows
+    pub(crate) debug: bool,
+    pub(crate) topology: Topology,
+    pub(crate) grid: Grid,
+    /// what the last key could not do, for the footer
+    pub(crate) notice: Option<&'static str>,
 }
 
 /// How the log pane has been asked to move, so the view, which keeps the
@@ -112,6 +137,160 @@ impl Scroll {
 }
 
 impl Model {
+    /// A model in `NORMAL` on the first node, showing no monitors, until
+    /// `launch`.
+    pub(crate) fn new(
+        keyboard: Keyboard,
+        freqs: crate::spec::Freqs,
+        scope: Selection,
+        streams: Vec<usize>,
+        page: i64,
+        topology: Topology,
+    ) -> Self {
+        Self {
+            keyboard,
+            freqs,
+            help: false,
+            asking: false,
+            scope,
+            streams,
+            page,
+            scroll: Scroll::default(),
+            over_log: false,
+            mode: Mode::Normal,
+            focus: 0,
+            shown: vec![[false; 4]; topology.nodes.len()],
+            shown_epoch: 0,
+            published: Published::new(topology.nodes.len()),
+            debug: false,
+            grid: Grid::new(&topology),
+            topology,
+            notice: None,
+        }
+    }
+
+    /// Set the starting mode, focus, and monitors: playing the keyboard's
+    /// first voice if it has one, otherwise in `NORMAL` on the node the
+    /// scope's starting stream names.
+    pub(crate) fn launch(&mut self, config: &TuiConfig) {
+        self.over_log = false;
+        self.debug = config.debug_visible;
+        let show = &config.monitor_show;
+        self.shown = self
+            .topology
+            .nodes
+            .iter()
+            .map(|node| match node.role {
+                Role::Instrument(_) => show.voice,
+                Role::Through => show.through,
+                Role::Output => show.out,
+                _ => [false; 4],
+            })
+            .collect();
+        for (node, &shown) in self.shown.iter().enumerate() {
+            self.published.set(node, shown);
+        }
+        if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
+            self.mode = Mode::Instrument;
+            self.focus_on(voice);
+            return;
+        }
+        self.mode = Mode::Normal;
+        let find = |role| self.topology.nodes.iter().position(|n| n.role == role);
+        let out = find(Role::Output);
+        let node = match config.source_stream {
+            StreamName::InputAudio => find(Role::Through).or(out),
+            StreamName::OutputAudio => out,
+        };
+        if let Some(node) = node {
+            self.focus_on(node);
+            let channels = self.streams.get(self.scope.stream).copied();
+            self.scope.pick =
+                pick(config.source_channel, channels.unwrap_or(0)).unwrap_or(Pick::Mix);
+        }
+    }
+
+    /// Focus `node`; a tapped node also becomes the scope's stream, at its
+    /// mix.
+    fn focus_on(&mut self, node: usize) {
+        self.focus = node;
+        if let Some(stream) = self.topology.nodes[node].stream {
+            self.scope = Selection {
+                stream,
+                pick: Pick::Mix,
+            };
+        }
+    }
+
+    /// Focus `node`, leaving `INSTRUMENT` and releasing its notes when it
+    /// is another node.
+    fn move_to(&mut self, node: Option<usize>, events: &mut Vec<Event>) {
+        let Some(node) = node.filter(|&node| node != self.focus) else {
+            return;
+        };
+        if self.mode == Mode::Instrument {
+            self.mode = Mode::Normal;
+            self.keyboard.panic(events);
+        }
+        self.focus_on(node);
+    }
+
+    /// The focused node's next channel when it has another, otherwise the
+    /// next tapped node in node order.
+    fn tab(&mut self, events: &mut Vec<Event>) {
+        let nodes = &self.topology.nodes;
+        if nodes[self.focus].stream == Some(self.scope.stream) {
+            let next = self.scope.next(&self.streams);
+            if next.stream == self.scope.stream && next.pick != Pick::Mix {
+                self.scope = next;
+                return;
+            }
+        }
+        let count = nodes.len();
+        let next = (1..=count)
+            .map(|i| (self.focus + i) % count)
+            .find(|&i| nodes[i].stream.is_some());
+        match next {
+            // the only tapped node, past its last channel
+            Some(node) if node == self.focus => self.focus_on(node),
+            next => self.move_to(next, events),
+        }
+    }
+
+    /// A press in `NORMAL`, which never plays.
+    fn act(&mut self, action: Action) {
+        match action {
+            Action::Move(dir) => {
+                if let Some(node) = self.grid.step(self.focus, dir) {
+                    self.focus_on(node);
+                }
+            }
+            Action::Row(number) => {
+                if let Some(node) = self.grid.row_voice(number) {
+                    self.focus_on(node);
+                }
+            }
+            Action::Instrument => match self.topology.nodes[self.focus].role {
+                Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
+                    self.mode = Mode::Instrument;
+                }
+                Role::Instrument(_) => {
+                    self.notice = Some("the keyboard is not connected to this instrument");
+                }
+                _ => self.notice = Some("only an instrument plays from the keyboard"),
+            },
+            Action::Toggle(monitor) => {
+                if self.topology.nodes[self.focus].stream.is_some() {
+                    let shown = &mut self.shown[self.focus][monitor as usize];
+                    *shown = !*shown;
+                    self.published.set(self.focus, self.shown[self.focus]);
+                    self.shown_epoch = self.shown_epoch.wrapping_add(1);
+                }
+            }
+            Action::Debug => self.debug = !self.debug,
+        }
+    }
+
     /// Apply `msg`, appending what it asks for to `cmds`. `events` is
     /// scratch, empty on entry and on return.
     fn update(
@@ -123,6 +302,7 @@ impl Model {
         let (flow, origin) = match msg {
             Msg::Key(stroke, read) if self.asking && stroke.kind == Kind::Press => {
                 self.asking = false;
+                self.notice = None;
                 // the answer is taken whole: a no is never also a note
                 let flow = match (stroke.key, self.keyboard.answer(stroke)) {
                     (_, Outcome::Quit) => ControlFlow::Break(()),
@@ -136,28 +316,28 @@ impl Model {
                 // so no key is lost to it; the help key keeps it up
                 if stroke.kind == Kind::Press {
                     self.help = false;
+                    self.notice = None;
                 }
-                // a scroll key acts only on the log, and only while it has focus
-                let scroll = self.keyboard.scroll(stroke).filter(|_| self.over_log);
-                if let Some(by) = scroll {
-                    self.scroll.by(by, self.page);
-                    return ControlFlow::Continue(());
-                }
-                let flow = match self.keyboard.handle(stroke, events) {
-                    Outcome::Quit => ControlFlow::Break(()),
-                    Outcome::Ask => {
+                let flow = match self.key(stroke, events) {
+                    Some(Outcome::Quit) => ControlFlow::Break(()),
+                    Some(Outcome::Ask) => {
                         self.asking = true;
                         ControlFlow::Continue(())
                     }
-                    Outcome::Help => {
+                    Some(Outcome::Help) => {
                         self.help = true;
                         ControlFlow::Continue(())
                     }
-                    Outcome::Scope => {
-                        self.scope = self.scope.next(&self.streams);
+                    // a NORMAL shortcut: in INSTRUMENT it does nothing
+                    Some(Outcome::Scope) if self.mode == Mode::Normal => {
+                        self.tab(events);
                         ControlFlow::Continue(())
                     }
-                    Outcome::Continue => ControlFlow::Continue(()),
+                    Some(Outcome::Stop) => {
+                        self.mode = Mode::Normal;
+                        ControlFlow::Continue(())
+                    }
+                    Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
             }
@@ -180,6 +360,49 @@ impl Model {
         flow
     }
 
+    /// Route `stroke` by mode: the controls of every mode first, then the
+    /// log while it has focus, then the mode's own keys. `None` once the
+    /// key is spent.
+    fn key(&mut self, stroke: Stroke, events: &mut Vec<Event>) -> Option<Outcome> {
+        if let Some(outcome) = self.keyboard.control(stroke, events) {
+            return Some(outcome);
+        }
+        let normal = self.keyboard.normal(stroke);
+        // NORMAL's up and down scroll as the scroll keys do
+        let moved = match (self.mode, normal) {
+            (Mode::Normal, Some(Action::Move(Dir::Up))) => Some(Move::Up),
+            (Mode::Normal, Some(Action::Move(Dir::Down))) => Some(Move::Down),
+            _ => None,
+        };
+        // a line key also moves focus, so it scrolls the log only under the
+        // pointer; page, top and end mean nothing else, so they scroll the
+        // log whenever it is shown
+        let scroll = self.keyboard.scroll(stroke).or(moved);
+        let reaches = |by: &Move| match by {
+            Move::Up | Move::Down => self.over_log,
+            Move::PageUp | Move::PageDown | Move::Top | Move::End => self.debug,
+        };
+        if let Some(by) = scroll.filter(reaches) {
+            self.scroll.by(by, self.page);
+            return None;
+        }
+        match (self.mode, normal) {
+            // the keys of a move that are not characters, the arrows,
+            // move focus even while the characters play
+            (Mode::Instrument, Some(Action::Move(dir))) if !matches!(stroke.key, Key::Char(_)) => {
+                let node = self.grid.step(self.focus, dir);
+                self.move_to(node, events);
+                None
+            }
+            (Mode::Instrument, _) => Some(self.keyboard.handle(stroke, events)),
+            (Mode::Normal, Some(action)) => {
+                self.act(action);
+                None
+            }
+            (Mode::Normal, None) => None,
+        }
+    }
+
     pub(crate) fn glance(&self) -> Glance {
         Glance {
             sounding: self.keyboard.sounding(),
@@ -190,6 +413,11 @@ impl Model {
             asking: self.asking,
             scope: self.scope,
             scroll: self.scroll,
+            mode: self.mode,
+            focus: self.focus,
+            debug: self.debug,
+            notice: self.notice,
+            shown_epoch: self.shown_epoch,
         }
     }
 }
@@ -208,6 +436,12 @@ pub(crate) struct Glance {
     pub(crate) asking: bool,
     pub(crate) scope: Selection,
     pub(crate) scroll: Scroll,
+    pub(crate) mode: Mode,
+    pub(crate) focus: usize,
+    pub(crate) debug: bool,
+    pub(crate) notice: Option<&'static str>,
+    /// `Model::shown_epoch`, so a view copies `shown` only when it changed
+    pub(crate) shown_epoch: u32,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -372,7 +606,7 @@ impl Session {
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
         let started = std::time::Instant::now();
-        let scene = match path {
+        let mut scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom.as_deref(), config)?,
             None => script::load_default(output.sample_rate, config.custom.as_deref(), config)?,
         };
@@ -396,8 +630,8 @@ impl Session {
             })
             .collect();
 
-        // the view reads the same baked table the player does,
-        // and the player takes ownership of it.
+        // the view reads the same baked table the player does, and the
+        // player takes this copy, so the scene stays whole for the tree.
         // 128 f32 copied once at startup.
         let freqs = scene.freqs.clone();
 
@@ -420,17 +654,19 @@ impl Session {
         let tee_frames =
             |rate: f32| ((rate * config.tui.source_tee.as_secs_f32()).ceil() as usize).max(1);
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
+        let (pool_tees, pool_streams) = pools(&scene, sample_rate, tee_frames(sample_rate));
         let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
         let player = Player::new(
             Feed::Live {
-                instruments: scene.timeline.instruments,
+                instruments: std::mem::take(&mut scene.timeline.instruments),
                 events: rxs,
             },
-            scene.freqs,
+            freqs,
             sample_rate,
         )
-        .with_filter(scene.filter)
-        .with_output_tee(tee_tx);
+        .with_filter(scene.filter.take())
+        .with_output_tee(tee_tx)
+        .with_pool_tees(pool_tees);
 
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
@@ -455,14 +691,19 @@ impl Session {
             config.watchdog,
             config.buffer.clone(),
         )?;
+        let audio_in = input_tee.is_some() && stream.input;
         let heard = match input_tee.filter(|_| stream.input) {
             Some((rate, tee)) => Stream::new(StreamName::InputAudio.name(), rate, tee),
             None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
         };
-        let streams = vec![
-            heard,
-            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
-        ];
+        let output_stream = Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee);
+        let (streams, topology) = wire(
+            &scene,
+            audio_in,
+            &output.name,
+            [heard, output_stream],
+            pool_streams,
+        );
         let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
         let selection = selection(config, &streams)?;
 
@@ -495,21 +736,18 @@ impl Session {
         let midi = plan.statuses(&opened);
         midi.iter().for_each(input::events::status);
 
+        let mut model = Model::new(
+            Keyboard::new(scene.keymap, gating),
+            scene.freqs,
+            selection,
+            channels,
+            config.tui.log_rows.into(),
+            topology,
+        );
+        model.launch(&config.tui);
+
         Ok(Self {
-            input: Input::new(
-                Model {
-                    keyboard: Keyboard::new(scene.keymap, gating),
-                    freqs,
-                    help: false,
-                    asking: false,
-                    scope: selection,
-                    streams: channels,
-                    page: config.tui.log_rows.into(),
-                    scroll: Scroll::default(),
-                    over_log: true,
-                },
-                keys,
-            ),
+            input: Input::new(model, keys),
             timing: Timing {
                 latency: Latency::new(config.tui.latency_window),
                 requested: output.requested(),
@@ -574,6 +812,47 @@ fn capture(custom: &Path, names: &[String]) -> Vec<String> {
     }
 }
 
+/// One mono tee per instrument, named by its label: the producers for the
+/// player and the streams a view reads, in instrument order.
+fn pools(
+    scene: &crate::spec::Scene,
+    rate: f32,
+    frames: usize,
+) -> (Vec<rtrb::Producer<f32>>, Vec<Stream>) {
+    scene
+        .reports
+        .iter()
+        .map(|(label, _)| {
+            let (tx, tee) = audio::tee(frames, 1);
+            (tx, Stream::new(label.clone(), rate, tee))
+        })
+        .unzip()
+}
+
+/// The streams and the scene's tree over them: input at 0, output at 1,
+/// then one per instrument. The two are made together so the tree's stream
+/// indices cannot drift from the order.
+fn wire(
+    scene: &crate::spec::Scene,
+    audio_in: bool,
+    out_device: &str,
+    devices: [Stream; 2],
+    pools: Vec<Stream>,
+) -> (Vec<Stream>, Topology) {
+    let streams: Vec<Stream> = devices.into_iter().chain(pools).collect();
+    let topology = Topology::new(
+        scene,
+        audio_in,
+        out_device,
+        &Streams {
+            output: 1,
+            input: audio_in.then_some(0),
+            pools: (2..streams.len()).collect(),
+        },
+    );
+    (streams, topology)
+}
+
 fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
     let name = config.tui.source_stream.name();
     let stream = streams
@@ -581,19 +860,24 @@ fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
         .position(|stream| stream.name == name)
         .ok_or(Error::SourceStream { stream: name })?;
     let channels = streams[stream].channels();
-    let pick = match config.tui.source_channel {
-        0 => Pick::Mix,
-        _ if channels == 0 => Pick::Mix,
-        n if n <= channels => Pick::Channel(n - 1),
-        channel => {
-            return Err(Error::SourceChannel {
-                stream: name,
-                channel,
-                channels,
-            })
-        }
-    };
+    let channel = config.tui.source_channel;
+    let pick = pick(channel, channels).ok_or(Error::SourceChannel {
+        stream: name,
+        channel,
+        channels,
+    })?;
     Ok(Selection { stream, pick })
+}
+
+/// What `settings.lua`'s source `channel`, from 1, reads of a stream with
+/// `channels`; `None` past its last. A stream that did not open has none.
+fn pick(channel: usize, channels: usize) -> Option<Pick> {
+    match channel {
+        0 => Some(Pick::Mix),
+        _ if channels == 0 => Some(Pick::Mix),
+        n if n <= channels => Some(Pick::Channel(n - 1)),
+        _ => None,
+    }
 }
 
 /// The channel `settings.lua` gives the input.audio meter, which must be one

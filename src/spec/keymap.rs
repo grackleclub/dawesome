@@ -48,6 +48,27 @@ impl Key {
     }
 }
 
+/// The keys that act in `NORMAL` mode, moving focus and toggling monitors.
+/// They are never checked against note keys: a note key only plays in
+/// `INSTRUMENT`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Normal {
+    pub left: Vec<Key>,
+    pub down: Vec<Key>,
+    pub up: Vec<Key>,
+    pub right: Vec<Key>,
+    /// Enters `INSTRUMENT`.
+    pub instrument: Vec<Key>,
+    pub scope: Vec<Key>,
+    pub spectrum: Vec<Key>,
+    pub gain: Vec<Key>,
+    pub tuner: Vec<Key>,
+    pub debug: Vec<Key>,
+    /// `rows[n]` focuses row `n + 1`. A row whose key another control took
+    /// is `None`, so the rows after it keep their numbers.
+    pub rows: Vec<Option<Key>>,
+}
+
 /// Characters mapped to MIDI notes, built from `lua/input/keyboard.lua`.
 #[derive(Clone)]
 pub(crate) struct Keymap {
@@ -59,8 +80,8 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
-    /// Scroll the window under the pointer: a line, a page, or to either
-    /// end; for now only the log scrolls.
+    /// Scroll the log: a line while the pointer is over it, or a page or
+    /// to either end while the debug pane shows it.
     pub scroll_up: Vec<Key>,
     pub scroll_down: Vec<Key>,
     pub page_up: Vec<Key>,
@@ -68,6 +89,7 @@ pub(crate) struct Keymap {
     pub scroll_top: Vec<Key>,
     pub scroll_end: Vec<Key>,
     pub help: Vec<Key>,
+    pub normal: Normal,
     /// Asks before quitting.
     pub quit: Vec<Key>,
     /// Quits without asking.

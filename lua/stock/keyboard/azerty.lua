@@ -7,7 +7,7 @@ return daw.input.keyboard.grid({
 		rows = { "wxcvbn,;:", "qsdfghjklm", "azertyuiop", "&é\"'(-è_çà" },
 		shifted = { "WXCVBN?./", "QSDFGHJKLM", "AZERTYUIOP", "1234567890" },
 		stop = { "escape" }, -- silence everything; must not be empty
-		scope = { "tab" }, -- move the scope to the next channel, mix, or stream
+		scope = { "tab" }, -- next channel, then the next tapped node
 		-- the scroll keys act on the window under the pointer, for now the log
 		scroll_up = { "up" }, -- a line
 		scroll_down = { "down" }, -- a line

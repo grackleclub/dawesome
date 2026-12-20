@@ -59,7 +59,7 @@ fn drain_keeps_what_shows_with_nothing_queued() {
     let _layer = layer;
     let mut log = Log::new(4, 4, Severity::Info);
     log.push(event(Severity::Info, "info"));
-    log.drain(&mut queue);
+    log.drain(&mut queue, |_| {});
     assert_eq!(texts(&log), ["info"]);
     assert_eq!(log.lost(), 0);
 }

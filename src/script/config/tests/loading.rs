@@ -15,6 +15,15 @@ fn the_template_loads_as_the_defaults() {
 }
 
 #[test]
+fn the_tuner_interval_is_set_in_ms() {
+    let config = user("return { tui = { monitor = { tuner_interval = 250 } } }").unwrap();
+    assert_eq!(
+        config.tui.monitor_tuner_interval,
+        Duration::from_millis(250)
+    );
+}
+
+#[test]
 fn a_file_changes_only_what_it_sets() {
     let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
     let defaults = resolve(None).unwrap();

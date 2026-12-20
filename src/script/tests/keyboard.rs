@@ -1,5 +1,6 @@
 use super::*;
 use crate::script::keymap::binding;
+use crate::spec::{Diagnostic, Keymap};
 
 #[test]
 fn the_anchor_key_lands_on_its_note() {
@@ -424,4 +425,88 @@ fn a_layout_missing_a_control_key_fails_to_load() {
         "{:?}",
         error.kind()
     );
+}
+
+fn load_layout_with_warnings(layout: &str) -> (Keymap, Vec<Diagnostic>) {
+    let scene = with_keyboard(&format!(
+        "daw.input.keyboard({{ layout = daw.keyboard.{layout} }})"
+    ))
+    .unwrap();
+    (scene.keymap, scene.diagnostics)
+}
+
+fn load_layout(layout: &str) -> Keymap {
+    load_layout_with_warnings(layout).0
+}
+
+/// A default keyboard with `options` written inside its constructor.
+fn load_keyboard_with_warnings(options: &str) -> (Keymap, Vec<Diagnostic>) {
+    let scene = with_keyboard(&format!("daw.input.keyboard({{ {options} }})")).unwrap();
+    (scene.keymap, scene.diagnostics)
+}
+
+#[test]
+fn qwerty_has_normal_defaults() {
+    let keymap = load_layout("qwerty");
+    assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
+    assert_eq!(keymap.normal.rows.len(), 9);
+    assert!(keymap.normal.rows.iter().all(Option::is_some));
+}
+
+#[test]
+fn a_normal_key_may_also_be_a_note_key() {
+    // h, j, k and l are notes on qwerty
+    let (_, warnings) = load_layout_with_warnings("qwerty");
+    assert!(!warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
+}
+
+#[test]
+fn two_normal_controls_on_one_key_warn() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { scope = { "g" } }"#);
+    assert!(warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
+    assert!(
+        keymap.normal.scope.contains(&Key::Char('g'))
+            ^ keymap.normal.gain.contains(&Key::Char('g'))
+    );
+}
+
+#[test]
+fn a_normal_key_on_the_scope_control_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { left = { "tab" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "normal.left",
+            default: "scope",
+            ..
+        }
+    )));
+    assert_eq!(keymap.normal.left, [Key::Tab]);
+    assert!(!keymap.scope.contains(&Key::Tab));
+
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"scope = { "left" }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "scope",
+            default: "normal.left",
+            ..
+        }
+    )));
+    assert_eq!(keymap.scope, [Key::Left]);
+    assert_eq!(keymap.normal.left, [Key::Char('h')]);
+}
+
+#[test]
+fn a_row_that_loses_its_key_keeps_its_number() {
+    let (keymap, _) = load_keyboard_with_warnings(r#"normal = { gain = { "5" } }"#);
+    let rows = &keymap.normal.rows;
+    assert_eq!(rows.len(), 9);
+    assert_eq!(rows[3], Some(Key::Char('4')));
+    assert_eq!(rows[4], None);
+    assert_eq!(rows[5], Some(Key::Char('6')));
 }

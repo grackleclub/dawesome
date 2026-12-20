@@ -7,18 +7,14 @@ use super::*;
 /// and whatever a second screen needs will land here too.
 #[derive(Clone, Copy)]
 pub(super) struct View<'a> {
-    /// the scope's window, oldest first
+    /// the focus pane's scope window, oldest first
     pub(super) wave: &'a [f32],
-    /// what the scope and spectrum read, for their titles
-    pub(super) source: &'a str,
     pub(super) transform: &'a Transform,
-    /// the source's, which places its bins in hz
+    /// the focused stream's, which places its bins in hz
     pub(super) sample_rate: f32,
     pub(super) keymap: &'a Keymap,
     pub(super) glance: &'a Glance,
     pub(super) snap: &'a Snapshot,
-    /// the latest fault, shown beside its count
-    pub(super) fault: Option<Fault>,
     pub(super) peak: &'a Meter,
     /// input.audio's level; `None` when the device has none open
     pub(super) heard: Option<&'a Meter>,
@@ -34,12 +30,21 @@ pub(super) struct View<'a> {
     /// platform
     pub(super) requested: Option<u32>,
     pub(super) config: &'a TuiConfig,
-    /// about the config, beside the key hints
+    /// about the config, in the footer when nothing newer is
     pub(super) notice: Option<&'static str>,
     pub(super) midi: &'a str,
     pub(super) log: &'a Log,
     pub(super) look: &'a Look,
     pub(super) log_at: &'a Area,
+    pub(super) topology: &'a Topology,
+    pub(super) grid: &'a Grid,
+    /// per node, indexed by `Monitor as usize`
+    pub(super) shown: &'a [[bool; 4]],
+    /// per node; `Some` for each tapped one
+    pub(super) taps: &'a [Option<Tap>],
+    /// the newest warn or error, from [`Latest::at`]
+    pub(super) message: Option<(&'a str, Severity, bool)>,
+    pub(super) counts: Counts,
 }
 
 /// The buffer the device gave, and whether it differs from the one asked
@@ -64,58 +69,21 @@ pub(super) fn fps_style(fps: usize, config: &TuiConfig) -> Style {
     }
 }
 
-/// The status counter a fault is counted in.
-pub(super) fn counter(fault: Fault) -> &'static str {
-    match fault {
-        Fault::OutputAudio(_) | Fault::InputAudio(_) | Fault::Underrun { .. } => "errors",
-        Fault::Overrun { .. } => "overruns",
-        Fault::Dropped => "dropped",
-        Fault::OutputAudioTeeDropped { .. } | Fault::InputAudioTeeDropped { .. } => "tee dropped",
-        Fault::InputKeyboard(_) => "input errors",
-        // no counter of its own on the status line
-        Fault::TimingDropped { .. } => "timing dropped",
-    }
-}
-
-/// The one status line: fault counters, the latest fault beside its own,
-/// the buffer, the view's rate, and the MIDI ports. An unplugged device or
-/// a stalled callback otherwise looks like a quiet synth, so each counter
-/// takes colour once it moves.
+/// The one status line: the buffer, the view's rate, and the MIDI ports.
+/// Faults are counted in the footer, since every fault logs.
 pub(super) fn status(
     snap: &Snapshot,
-    fault: Option<Fault>,
     requested: Option<u32>,
     fps: usize,
     midi: &str,
     config: &TuiConfig,
 ) -> Line<'static> {
-    let count = |name: &str, n: u64, colour: Color| {
-        let style = match n {
-            0 => Style::new(),
-            _ => Style::new().fg(colour),
-        };
-        let text = match fault {
-            Some(fault) if counter(fault) == name => format!("{name} {n} (last: {fault})  "),
-            _ => format!("{name} {n}  "),
-        };
-        Span::styled(text, style)
-    };
     let (buffer, differs) = buffer(requested, snap.buffer_frames);
     let buffer_style = match differs {
         true => Style::new().fg(Color::Yellow),
         false => Style::new(),
     };
     Line::from(vec![
-        count("errors", snap.errors, Color::Red),
-        count("stalls", snap.stalls, Color::Red),
-        count("overruns", snap.overruns + snap.input_overruns, Color::Red),
-        count("dropped", snap.dropped, Color::Yellow),
-        count(
-            "tee dropped",
-            snap.output_tee_dropped + snap.input_audio_tee_dropped,
-            Color::Yellow,
-        ),
-        count("input errors", snap.input_errors, Color::Yellow),
         Span::styled(buffer, buffer_style),
         Span::styled(format!("  view {fps} fps"), fps_style(fps, config)),
         Span::raw(match midi {
@@ -125,74 +93,182 @@ pub(super) fn status(
     ])
 }
 
+/// Top to bottom: the tree, the focused node, the debug pane while it
+/// shows, then the footer, which has no border.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
+        keymap,
+        glance,
+        config,
+        look,
+        log_at,
+        topology,
+        grid,
+        shown,
+        taps,
+        ..
+    } = *view;
+
+    let [panes, footer_area] =
+        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
+
+    let floors = &config.monitor_floor;
+    let monitors = |node: usize, monitor: Monitor| {
+        let tap = taps.get(node).and_then(Option::as_ref);
+        Tiny {
+            monitor,
+            wave: tap.map_or(&[], |tap| &tap.wave),
+            amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
+            level: tap.map_or(0.0, |tap| tap.meter.level()),
+            clipped: tap.is_some_and(|tap| tap.clipped),
+            reading: tap.and_then(Tap::reading),
+            floors,
+        }
+    };
+    let tree = Tree {
+        topology,
+        grid,
+        focus: glance.focus,
+        mode: glance.mode,
+        shown,
+        monitors: &monitors,
+        floors,
+        look,
+    };
+
+    // the tree is sized to what it draws; the focus pane takes the rest,
+    // so the graphs grow with the window
+    let tree_rows = tree.height(panes.width.saturating_sub(2)) + 2;
+    let mut rows = vec![Constraint::Length(tree_rows), Constraint::Min(0)];
+    if glance.debug {
+        rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
+    }
+    let areas = Layout::vertical(rows)
+        .spacing(Spacing::Overlap(1))
+        .split(panes);
+
+    let tree_block = pane().title(" tree ");
+    let tree_inner = tree_block.inner(areas[0]);
+    frame.render_widget(tree_block, areas[0]);
+    frame.render_widget(tree, tree_inner);
+
+    focus(frame, areas[1], view);
+
+    match areas.get(2) {
+        Some(&area) => debug(frame, area, view),
+        // nothing to scroll while it is hidden
+        None => log_at.set(Rect::default()),
+    }
+
+    let focused = topology.nodes.get(glance.focus);
+    frame.render_widget(
+        Footer {
+            mode: glance.mode,
+            instrument: focused
+                .filter(|_| glance.mode == Mode::Instrument)
+                .map(|node| node.label.as_str()),
+            octave: glance.octave,
+            message: view.message,
+            counts: view.counts,
+            notice: glance.notice,
+            config: view.notice,
+            look,
+        },
+        footer_area,
+    );
+
+    // last, so it lands on top of everything already drawn
+    if glance.help {
+        popup(frame, " keymap ", help(keymap), " any key closes ");
+    }
+    if glance.asking {
+        popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
+    }
+}
+
+/// The focused node at full size: its scope over its spectrum, titled by
+/// its label, beside the notes while the keyboard plays it.
+fn focus(frame: &mut Frame, area: Rect, view: &View) {
+    let View {
         wave,
-        source,
         transform,
         sample_rate,
         keymap,
         glance,
-        snap,
-        fault,
-        peak,
-        heard,
-        activity,
         freqs,
         gating,
-        floor_db,
-        latency,
-        fps,
-        requested,
         config,
-        notice,
-        midi,
-        log,
-        look,
-        log_at,
+        topology,
+        shown,
+        taps,
+        ..
     } = *view;
+    let Some(node) = topology.nodes.get(glance.focus) else {
+        return;
+    };
 
-    let footer = [
-        ("quit", &keymap.quit),
-        ("quit now", &keymap.quit_now),
-        ("help", &keymap.help),
-    ]
-    .into_iter()
-    .filter_map(|(what, keys)| Some(format!("({}) {what}", label(*keys.first()?))))
-    .collect::<Vec<_>>()
-    .join(" | ");
+    let area = match glance.mode {
+        Mode::Instrument => {
+            let [notes, rest] =
+                Layout::horizontal([Constraint::Length(INPUT_WIDTH), Constraint::Min(0)])
+                    .spacing(Spacing::Overlap(1))
+                    .areas(area);
+            let block = pane().title(" notes ");
+            let inner = block.inner(notes);
+            frame.render_widget(block, notes);
+            frame.render_widget(state(keymap, glance, freqs, gating), inner);
+            rest
+        }
+        Mode::Normal => area,
+    };
 
-    // stats is sized to exactly what it draws: the taller of the meters and
-    // the latency table, and its own borders. input takes what is left, so
-    // the graphs stay put while the window grows.
-    let log_rows = config.log_rows + 1;
-    let [input_area, stats_area, footer_area] = Layout::vertical([
-        Constraint::Min(0),
-        Constraint::Length(STATS_ROWS + log_rows + 2),
-        Constraint::Length(3),
-    ])
-    .spacing(Spacing::Overlap(1))
-    .areas(frame.area());
+    // the scope reads the focused node's stream, so a channel picked on it
+    // is named beside its label
+    let pick = match (node.stream, glance.scope) {
+        (Some(stream), Selection { stream: at, pick }) if stream == at => match pick {
+            Pick::Channel(channel) => format!(" ch {}", channel + 1),
+            Pick::Mix => String::new(),
+        },
+        _ => String::new(),
+    };
+    let title = format!(" focus: {}{pick} ", node.label);
+    if node.stream.is_none() {
+        let block = pane().title(title);
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        frame.render_widget(
+            Line::from("not tapped").style(Style::new().fg(view.look.dim)),
+            inner,
+        );
+        return;
+    }
 
-    // input is sized to its table; the section beside it takes the rest, so
-    // widening the window grows that one and leaves the table alone
-    let [input_area, scope_area] =
-        Layout::horizontal([Constraint::Length(INPUT_WIDTH), Constraint::Min(0)])
-            .spacing(Spacing::Overlap(1))
-            .areas(input_area);
-
+    // the spectrum takes what the scope leaves, so the two always reach
+    // the pane's bottom edge between them
     let height = config.spectrum_height.round() as u16;
-    let [scope_area, spectrum_area] = Layout::vertical([
-        Constraint::Percentage(100 - height),
-        Constraint::Percentage(height),
-    ])
-    .spacing(Spacing::Overlap(1))
-    .areas(scope_area);
+    let [scope_area, spectrum_area] =
+        Layout::vertical([Constraint::Percentage(100 - height), Constraint::Min(0)])
+            .spacing(Spacing::Overlap(1))
+            .areas(area);
 
-    let scope_block = pane().title(format!(" scope: {source} "));
+    let mut scope_block = pane().title(title);
+    let tuner = shown
+        .get(glance.focus)
+        .is_some_and(|shown| shown[Monitor::Tuner as usize]);
+    if tuner {
+        let reading = taps
+            .get(glance.focus)
+            .and_then(Option::as_ref)
+            .and_then(Tap::reading)
+            .unwrap_or("—");
+        scope_block =
+            scope_block.title_bottom(Line::from(format!(" t {reading} ")).right_aligned());
+    }
     let scope_inner = scope_block.inner(scope_area);
     frame.render_widget(scope_block, scope_area);
-    frame.render_widget(Oscilloscope { wave }, scope_inner);
+    // an instrument's tee is raw, so a non-finite sample draws as silence
+    let wave: Vec<f32> = wave.iter().copied().map(finite).collect();
+    frame.render_widget(Oscilloscope { wave: &wave }, scope_inner);
 
     let spectrum = Spectrum {
         amplitudes: transform.amplitudes(),
@@ -202,26 +278,44 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     };
     let (low, high) = spectrum.axis();
     let spectrum_block = pane()
-        .title(format!(" spectrum: {source} "))
+        .title(" spectrum ")
         .title_bottom(Line::from(format!(" {low} ")).left_aligned())
         .title_bottom(Line::from(format!(" {high} ")).right_aligned());
     let spectrum_inner = spectrum_block.inner(spectrum_area);
     frame.render_widget(spectrum_block, spectrum_area);
     frame.render_widget(spectrum, spectrum_inner);
+}
 
-    let input_block = pane().title(" input ");
-    let input_inner = input_block.inner(input_area);
-    frame.render_widget(input_block, input_area);
-    frame.render_widget(state(keymap, glance, freqs, gating), input_inner);
+/// Today's stats, titled `debug`: latency, meters, the status line, and
+/// the log.
+fn debug(frame: &mut Frame, area: Rect, view: &View) {
+    let View {
+        snap,
+        peak,
+        heard,
+        activity,
+        floor_db,
+        latency,
+        fps,
+        requested,
+        config,
+        midi,
+        log,
+        look,
+        log_at,
+        ..
+    } = *view;
+    let log_rows = config.log_rows + 1;
+
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
-    let stats_block = pane().title(" stats ");
-    let stats_inner = stats_block.inner(stats_area);
-    frame.render_widget(stats_block, stats_area);
+    let stats_block = pane().title(" debug ");
+    let stats_inner = stats_block.inner(area);
+    frame.render_widget(stats_block, area);
 
     // latency, then graph, then input.audio, then output.audio, then cpu,
-    // then status at the very bottom: region order is what stacks them, not
-    // the order the widgets are rendered in
+    // then status, then the log: region order is what stacks them, not the
+    // order the widgets are rendered in
     let [latency_area, clip_area, heard_area, peak_area, load_area, status_area, log_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
@@ -238,16 +332,13 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    log_section(frame, stats_area, log_area, log, look);
+    log_section(frame, area, log_area, log, look);
     log_at.set(Rect {
-        x: stats_area.x,
-        width: stats_area.width,
+        x: area.x,
+        width: area.width,
         ..log_area
     });
-    frame.render_widget(
-        status(snap, fault, requested, fps, midi, config),
-        status_area,
-    );
+    frame.render_widget(status(snap, requested, fps, midi, config), status_area);
 
     frame.render_widget(
         Sparkline::default()
@@ -270,20 +361,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         clip_area,
     );
 
-    // the app name rides the frame's bottom edge, since the panes tile the
-    // whole area and there is no wrapping block left to carry it
-    frame.render_widget(
-        Paragraph::new(Line::from(footer))
-            .right_aligned()
-            .block(pane()),
-        footer_area,
-    );
-    if let Some(notice) = notice {
-        frame.render_widget(
-            Paragraph::new(Line::from(notice).style(Style::new().fg(Color::Yellow))),
-            pane().inner(footer_area),
-        );
-    }
     // load's full scale is the deadline itself, so a healthy stream reads
     // nearly empty; that space is the headroom polyphony gets to spend.
     frame.render_widget(
@@ -330,14 +407,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         Line::from(format!(" clipped {} ", activity.clipped())).style(over),
         clip_row,
     );
-
-    // last, so it lands on top of everything already drawn
-    if glance.help {
-        popup(frame, " keymap ", help(keymap), " any key closes ");
-    }
-    if glance.asking {
-        popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
-    }
 }
 
 /// A bordered section.
@@ -346,8 +415,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 /// borders land on, and `MergeStrategy::Exact` resolves whatever lands there
 /// into the right junction. Every pane keeps all four sides, so the panes
 /// tile the whole frame and their outer edges *are* the frame: there is no
-/// wrapping block, whose title would collide with input's on the shared top
-/// row. Paired here so a new pane cannot forget the strategy.
+/// wrapping block, whose title would collide with the tree's on the shared
+/// top row. Paired here so a new pane cannot forget the strategy.
 pub(super) fn pane() -> Block<'static> {
     Block::bordered().merge_borders(MergeStrategy::Exact)
 }
@@ -402,7 +471,8 @@ pub(super) fn shadow(frame: &mut Frame, area: Rect) {
 }
 
 /// Read the bindings off the resolved keymap, so this screen cannot drift
-/// from what the keys actually do.
+/// from what the keys actually do: the keys of every mode on the left,
+/// `NORMAL`'s on the right.
 pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
     let keys = |keys: &[Key]| match keys {
         [] => "—".to_string(),
@@ -416,7 +486,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave up", keys(&keymap.octave_up)),
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
-        ("scope source", keys(&keymap.scope)),
+        ("next channel or tap", keys(&keymap.scope)),
         ("scroll up", keys(&keymap.scroll_up)),
         ("scroll down", keys(&keymap.scroll_down)),
         ("page up", keys(&keymap.page_up)),
@@ -427,15 +497,66 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
     ];
-    let width = controls
+    // a row whose key another control took keeps its place
+    let rows = keymap
+        .normal
+        .rows
         .iter()
-        .map(|(what, _)| what.len())
+        .map(|key| key.map_or_else(|| "—".to_string(), label))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let normal: Vec<(&str, String)> = normal_bindings(keymap)
+        .into_iter()
+        .map(|(what, bound)| (what, keys(&bound)))
+        .chain([("focus row n", rows)])
+        .collect();
+    let column = |pairs: &[(&str, String)]| {
+        let width = pairs
+            .iter()
+            .map(|(what, _)| what.chars().count())
+            .max()
+            .unwrap_or(0);
+        pairs
+            .iter()
+            .map(|(what, keys)| format!("{what:<width$}  {keys}"))
+            .collect::<Vec<_>>()
+    };
+    let left = column(&controls);
+    let right = column(&normal);
+    let width = left
+        .iter()
+        .map(|line| line.chars().count())
         .max()
         .unwrap_or(0);
-    controls
-        .iter()
-        .map(|(what, keys)| Line::from(format!("{what:<width$}  {keys}")))
+    let heading = format!("{:<width$}   NORMAL", "every mode");
+    let lines = (0..left.len().max(right.len())).map(|i| {
+        let left = left.get(i).map_or("", String::as_str);
+        match right.get(i) {
+            Some(right) => format!("{left:<width$}   {right}"),
+            None => left.to_string(),
+        }
+    });
+    std::iter::once(heading)
+        .chain(lines)
+        .map(Line::from)
         .collect()
+}
+
+/// The `NORMAL` actions in the order help lists them, each with its keys.
+pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 10] {
+    let normal = &keymap.normal;
+    [
+        ("move left", normal.left.clone()),
+        ("move down", normal.down.clone()),
+        ("move up", normal.up.clone()),
+        ("move right", normal.right.clone()),
+        ("enter INSTRUMENT", normal.instrument.clone()),
+        ("toggle scope", normal.scope.clone()),
+        ("toggle spectrum", normal.spectrum.clone()),
+        ("toggle gain", normal.gain.clone()),
+        ("toggle tuner", normal.tuner.clone()),
+        ("debug pane", normal.debug.clone()),
+    ]
 }
 
 /// Live input state as a centred table.

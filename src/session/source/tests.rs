@@ -141,3 +141,47 @@ fn next_passes_over_a_missing_stream_at_its_mix() {
     );
     assert_eq!(input.next(&channels), MIX);
 }
+
+#[test]
+fn every_stream_keeps_its_own_window() {
+    let (mut a_tx, a) = tee(8, 1);
+    let (mut b_tx, b) = tee(8, 2);
+    let mut sources = Sources::new(
+        vec![
+            Stream::new("morph", 48_000.0, a),
+            Stream::new("output.audio", 48_000.0, b),
+        ],
+        Selection {
+            stream: 1,
+            pick: Pick::Channel(0),
+        },
+    );
+    sources.keep(4);
+    for s in [0.1, 0.2] {
+        a_tx.push(s).unwrap();
+    }
+    for s in [0.4, 0.0] {
+        b_tx.push(s).unwrap();
+    }
+    sources.read();
+    assert_eq!(sources.window(0), [0.1, 0.2]);
+    assert_eq!(sources.window(1), [0.2]);
+    assert_eq!(sources.recent(), [0.4]);
+    assert_eq!(sources.len(), 2);
+    assert_eq!(sources.name(0), "morph");
+    assert_eq!(sources.rate(1), 48_000.0);
+}
+
+#[test]
+fn a_missing_stream_has_an_empty_window() {
+    let mut sources = Sources::new(
+        vec![Stream::missing("input.audio", 48_000.0)],
+        Selection {
+            stream: 0,
+            pick: Pick::Mix,
+        },
+    );
+    sources.keep(4);
+    sources.read();
+    assert!(sources.window(0).is_empty());
+}

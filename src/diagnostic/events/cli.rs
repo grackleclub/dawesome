@@ -265,6 +265,7 @@ pub(super) fn midi_not_found(w: &Where, device: &str) {
     warn!(
         target: TARGET,
         kind = "midi_not_found",
+        alert = true,
         device,
         file = w.file,
         line = w.line,

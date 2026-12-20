@@ -55,9 +55,10 @@ impl Log {
         }
     }
 
-    /// Take every event waiting in `queue`.
-    pub(super) fn drain(&mut self, queue: &mut Queue) {
+    /// Take every event waiting in `queue`, each shown to `seen` first.
+    pub(super) fn drain(&mut self, queue: &mut Queue, mut seen: impl FnMut(&Event)) {
         for event in queue.drain() {
+            seen(&event);
             self.push(event);
         }
         self.dropped = queue.dropped();

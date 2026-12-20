@@ -101,3 +101,14 @@ fn a_frame_never_allocates_after_setup() {
     assert_eq!(info.count_total, 0);
     assert_eq!(sources.recent().len(), 256);
 }
+
+#[test]
+fn a_non_finite_sample_reads_as_silence() {
+    let spectrum = transformed(
+        sine(100.0, 1.0)
+            .enumerate()
+            .map(|(i, s)| if i == 7 { f32::NAN } else { s }),
+    );
+    assert!(spectrum.amplitudes.iter().all(|a| a.is_finite()));
+    near(spectrum.amplitudes[100], 1.0);
+}

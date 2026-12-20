@@ -29,6 +29,10 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
     assert_eq!(config.tui.meter_floor_db, -60.0);
+    assert_eq!(
+        config.tui.monitor_tuner_interval,
+        Duration::from_millis(100)
+    );
     assert_eq!(config.tui.latency_window, Duration::from_secs(5));
     assert_eq!(config.tui.latency_records, 1024);
     assert_eq!(config.tui.faults, 64);

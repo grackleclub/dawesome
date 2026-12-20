@@ -826,6 +826,51 @@ pub(super) fn spectrum_size(w: &Where, size: usize) {
     );
 }
 
+pub(super) fn monitor_show(w: &Where, field: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "monitor_show",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn unknown_colour(w: &Where, field: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "unknown_colour",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn monitor_floor(w: &Where, field: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "monitor_floor",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn unknown_stream(w: &Where, stream: &str, expected: &str) {
     error!(
         target: TARGET,

@@ -47,24 +47,24 @@ impl Selection {
 /// One stream of frames, or the place of one the device could not open,
 /// which stays listed so a view can say it is missing.
 pub(crate) struct Stream {
-    pub(crate) name: &'static str,
+    pub(crate) name: String,
     pub(crate) sample_rate: f32,
     tee: Option<Tee>,
 }
 
 impl Stream {
-    pub(crate) fn new(name: &'static str, sample_rate: f32, tee: Tee) -> Self {
+    pub(crate) fn new(name: impl Into<String>, sample_rate: f32, tee: Tee) -> Self {
         Self {
-            name,
+            name: name.into(),
             sample_rate,
             tee: Some(tee),
         }
     }
 
     /// A stream that is not open, at the rate of the one it stands beside.
-    pub(crate) fn missing(name: &'static str, sample_rate: f32) -> Self {
+    pub(crate) fn missing(name: impl Into<String>, sample_rate: f32) -> Self {
         Self {
-            name,
+            name: name.into(),
             sample_rate,
             tee: None,
         }
@@ -75,9 +75,9 @@ impl Stream {
         self.tee.as_ref().map_or(0, |tee| tee.channels)
     }
 
-    /// Drain every whole frame, handing `out` the picked sample of each
-    /// when `pick` is given.
-    fn drain(&mut self, pick: Option<Pick>, out: &mut impl FnMut(f32)) {
+    /// Drain every whole frame, handing `out` each one's mix and its
+    /// `channel`, which is 0.0 when the frame has no such channel.
+    fn drain(&mut self, channel: Option<usize>, out: &mut impl FnMut(f32, f32)) {
         let Some(tee) = &mut self.tee else {
             return;
         };
@@ -86,35 +86,32 @@ impl Stream {
         let Ok(chunk) = tee.samples.read_chunk(frames * channels) else {
             return;
         };
-        if let Some(pick) = pick {
-            let (head, tail) = chunk.as_slices();
-            let mut samples = head.iter().chain(tail).copied();
-            for _ in 0..frames {
-                let mut sum = 0.0;
-                let mut picked = 0.0;
-                for (i, sample) in samples.by_ref().take(channels).enumerate() {
-                    sum += sample;
-                    if pick == Pick::Channel(i) {
-                        picked = sample;
-                    }
+        let (head, tail) = chunk.as_slices();
+        let mut samples = head.iter().chain(tail).copied();
+        for _ in 0..frames {
+            let mut sum = 0.0;
+            let mut picked = 0.0;
+            for (i, sample) in samples.by_ref().take(channels).enumerate() {
+                sum += sample;
+                if channel == Some(i) {
+                    picked = sample;
                 }
-                out(match pick {
-                    Pick::Mix => sum / channels as f32,
-                    Pick::Channel(_) => picked,
-                });
             }
+            out(sum / channels as f32, picked);
         }
         chunk.commit_all();
     }
 }
 
-/// Every stream a view can read, the one it reads now, and its newest
-/// samples, which every view of it reads.
+/// Every stream a view can read, the one it reads now, and the newest
+/// samples of each, which every view of them reads.
 pub(crate) struct Sources {
     streams: Vec<Stream>,
     selection: Selection,
     /// oldest first, at most `keep` long
     recent: VecDeque<f32>,
+    /// each stream's mix, oldest first, at most `keep` long
+    windows: Vec<VecDeque<f32>>,
     keep: usize,
 }
 
@@ -126,15 +123,21 @@ impl Sources {
             streams,
             selection,
             recent: VecDeque::new(),
+            windows: Vec::new(),
             keep: 0,
         }
     }
 
-    /// Hold the newest `samples` of the selection from the next `read` on,
-    /// allocated here, once.
+    /// Hold the newest `samples` of the selection, and of each stream's
+    /// mix, from the next `read` on, allocated here, once.
     pub(crate) fn keep(&mut self, samples: usize) {
         self.keep = samples;
         self.recent = VecDeque::with_capacity(samples);
+        self.windows = self
+            .streams
+            .iter()
+            .map(|_| VecDeque::with_capacity(samples))
+            .collect();
     }
 
     /// Read `selection` from the next `read` on, forgetting the old one's
@@ -157,24 +160,49 @@ impl Sources {
             .any(|stream| stream.name == name && stream.tee.is_some())
     }
 
-    /// Drain every stream, keeping one sample per frame of the selected
-    /// one. All of it, every time, and the others unread: a full tee drops
-    /// its newest frames and counts them as a fault.
+    /// How many streams are listed, open or not.
+    pub(crate) fn len(&self) -> usize {
+        self.streams.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn name(&self, stream: usize) -> &str {
+        &self.streams[stream].name
+    }
+
+    pub(crate) fn rate(&self, stream: usize) -> f32 {
+        self.streams[stream].sample_rate
+    }
+
+    /// Drain every stream, keeping the mix of each frame in its window and
+    /// the selection's pick in `recent`. All of it, every time: a full tee
+    /// drops its newest frames and counts them as a fault.
     pub(crate) fn read(&mut self) {
         let selection = self.selection;
-        let (recent, keep) = (&mut self.recent, self.keep);
-        let mut out = |sample| {
-            if recent.len() == keep {
-                recent.pop_front();
-            }
-            if keep > 0 {
-                recent.push_back(sample);
-            }
-        };
+        let keep = self.keep;
+        let recent = &mut self.recent;
         for (i, stream) in self.streams.iter_mut().enumerate() {
-            let pick = (i == selection.stream).then_some(selection.pick);
-            stream.drain(pick, &mut out);
+            let selected = i == selection.stream;
+            let channel = match selection.pick {
+                Pick::Channel(c) if selected => Some(c),
+                _ => None,
+            };
+            let mut window = self.windows.get_mut(i);
+            stream.drain(channel, &mut |mix, picked| {
+                if let Some(window) = window.as_deref_mut() {
+                    push(window, keep, mix);
+                }
+                if selected {
+                    let sample = if channel.is_some() { picked } else { mix };
+                    push(recent, keep, sample);
+                }
+            });
         }
+    }
+
+    /// The newest mix samples read from `stream`, oldest first.
+    pub(crate) fn window(&mut self, stream: usize) -> &[f32] {
+        self.windows[stream].make_contiguous()
     }
 
     /// The newest samples read from the selection, oldest first.
@@ -183,10 +211,20 @@ impl Sources {
     }
 }
 
+/// Append `sample`, dropping the oldest once `keep` are held.
+fn push(window: &mut VecDeque<f32>, keep: usize, sample: f32) {
+    if window.len() == keep {
+        window.pop_front();
+    }
+    if keep > 0 {
+        window.push_back(sample);
+    }
+}
+
 impl fmt::Display for Sources {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let stream = &self.streams[self.selection.stream];
-        let name = stream.name;
+        let name = &stream.name;
         if stream.tee.is_none() {
             return write!(f, "{name} (none)");
         }

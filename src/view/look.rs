@@ -1,0 +1,36 @@
+//! How the TUI marks and colours what it draws, fixed for a session.
+
+use ratatui::style::Color;
+
+use crate::spec::TuiConfig;
+
+pub(crate) struct Look {
+    /// the error snippets' marks
+    pub(crate) marks: miette::ThemeCharacters,
+    /// a shortcut key where it shows, in `NORMAL`
+    pub(crate) shortcut: Color,
+    /// the focused node while the keyboard plays it
+    pub(crate) instrument: Color,
+    /// a warning in the footer, and its count
+    pub(crate) warn: Color,
+    /// an error in the footer, and its count
+    pub(crate) error: Color,
+    /// what recedes: a monitor's dots, a node with no tap
+    pub(crate) dim: Color,
+}
+
+impl Look {
+    pub(crate) fn new(config: &TuiConfig) -> Self {
+        Self {
+            marks: miette::ThemeCharacters::unicode(),
+            shortcut: config.colour_shortcut,
+            instrument: config.colour_instrument,
+            warn: config.colour_warn,
+            error: config.colour_error,
+            dim: config.colour_dim,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

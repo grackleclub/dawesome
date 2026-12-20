@@ -202,7 +202,7 @@ pub struct TuiConfig {
     pub spectrum_size: usize,
     /// The quietest level the spectrum shows, in dB below full scale.
     pub spectrum_floor_db: f32,
-    /// Percent of the scope pane the spectrum takes.
+    /// Percent of the focus pane the spectrum takes.
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
@@ -211,6 +211,45 @@ pub struct TuiConfig {
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
+    /// Cells, width and height, below which each monitor shows only its
+    /// letter; indexed scope, spectrum, gain, tuner.
+    pub monitor_floor: [(u16, u16); 4],
+    /// The monitors each kind of node shows at start.
+    pub monitor_show: Show,
+    /// Time between a tuner's pitch detections; it holds its reading
+    /// between them.
+    pub monitor_tuner_interval: Duration,
+    /// How long a warning or error stays in the footer.
+    pub footer_fade: Duration,
+    /// How long an alert flashes before it settles.
+    pub footer_flash: Duration,
+    /// How long an alert stays reversed, then plain, while it flashes.
+    pub footer_blink: Duration,
+    /// Whether the debug pane shows at start.
+    pub debug_visible: bool,
+    /// A shortcut key where it shows, in `NORMAL`.
+    pub colour_shortcut: ratatui::style::Color,
+    /// The focused node while the keyboard plays it.
+    pub colour_instrument: ratatui::style::Color,
+    /// A warning in the footer, and its count.
+    pub colour_warn: ratatui::style::Color,
+    /// An error in the footer, and its count.
+    pub colour_error: ratatui::style::Color,
+    /// What recedes: a monitor's dots, a node with no tap.
+    pub colour_dim: ratatui::style::Color,
+}
+
+/// Which monitors a kind of node shows at start, each indexed scope,
+/// spectrum, gain, tuner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Show {
+    /// an instrument's
+    pub voice: [bool; 4],
+    /// the audio input heard through the mix
+    pub through: [bool; 4],
+    /// the output's
+    pub out: [bool; 4],
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

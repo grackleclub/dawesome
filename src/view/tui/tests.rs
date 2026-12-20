@@ -1,7 +1,9 @@
-use super::draw::{buffer, fps_style, help, pane, popup, status};
+use super::draw::{buffer, fps_style, help, normal_bindings, pane, popup, status};
+use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
 use super::*;
+use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
 
 #[test]
@@ -94,52 +96,6 @@ fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
 }
 
 #[test]
-fn the_latest_fault_shows_beside_its_count() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        errors: 1,
-        stalls: 1,
-        ..Snapshot::default()
-    };
-    let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
-    let line = status(&snap, Some(underrun), None, 60, "", &config).to_string();
-    assert!(
-        line.starts_with("errors 1 (last: output.audio: underrun)  stalls 1  overruns 0  "),
-        "{line}"
-    );
-    let line = status(&snap, None, None, 60, "", &config).to_string();
-    assert!(
-        line.starts_with("errors 1  stalls 1  overruns 0  "),
-        "{line}"
-    );
-}
-
-#[test]
-fn tee_drops_and_input_errors_have_counts_that_warn() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        output_tee_dropped: 3,
-        ..Snapshot::default()
-    };
-    let tee = Fault::OutputAudioTeeDropped { frames: 3 };
-    let line = status(&snap, Some(tee), None, 60, "", &config);
-    let span = |name: &str| {
-        line.spans
-            .iter()
-            .find(|span| span.content.starts_with(name))
-            .unwrap()
-            .clone()
-    };
-    assert_eq!(
-        span("tee dropped").content,
-        "tee dropped 3 (last: output.audio tee dropped 3 frames)  "
-    );
-    assert_eq!(span("tee dropped").style, Style::new().fg(Color::Yellow));
-    assert_eq!(span("input errors").content, "input errors 0  ");
-    assert_eq!(span("input errors").style, Style::new());
-}
-
-#[test]
 fn an_input_error_keeps_its_kind() {
     let error = anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::UnexpectedEof))
         .context("reading key");
@@ -209,22 +165,6 @@ fn a_level_meter_names_a_stream_that_is_not_open() {
     );
 }
 
-#[test]
-fn input_audio_tee_drops_count_with_the_outputs() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        output_tee_dropped: 1,
-        input_audio_tee_dropped: 2,
-        ..Snapshot::default()
-    };
-    let tee = Fault::InputAudioTeeDropped { frames: 2 };
-    let line = status(&snap, Some(tee), None, 60, "", &config).to_string();
-    assert!(
-        line.contains("tee dropped 3 (last: input.audio tee dropped 2 frames)"),
-        "{line}"
-    );
-}
-
 fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
@@ -249,18 +189,18 @@ fn help_lists_the_controls_and_no_notes() {
         popup(frame, " keymap ", help(&keymap()), "");
     });
     for row in [
-        "octave up      =",
-        "octave down    —",
-        "scope source   tab",
-        "scroll up      up",
-        "scroll down    down",
-        "page up        pageup",
-        "page down      pagedown",
-        "scroll to top  home",
-        "scroll to end  end",
-        "help           ?",
-        "quit           q",
-        "quit now       ctrl-c or ctrl-d",
+        "octave up            =",
+        "octave down          —",
+        "next channel or tap  tab",
+        "scroll up            up",
+        "scroll down          down",
+        "page up              pageup",
+        "page down            pagedown",
+        "scroll to top        home",
+        "scroll to end        end",
+        "help                 ?",
+        "quit                 q",
+        "quit now             ctrl-c or ctrl-d",
     ] {
         assert!(text.contains(row), "{row}\n{text}");
     }
@@ -276,13 +216,44 @@ fn help_reads_quit_off_every_shipped_layout() {
         .unwrap();
         let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
         assert!(
-            lines.contains(&"quit           ctrl-q".to_string()),
+            lines.contains(&"quit                 ctrl-q".to_string()),
             "{layout}: {lines:?}"
         );
         assert!(
-            lines.contains(&"quit now       ctrl-c or ctrl-d".to_string()),
+            lines.contains(&"quit now             ctrl-c or ctrl-d".to_string()),
             "{layout}: {lines:?}"
         );
+    }
+}
+
+#[test]
+fn help_lists_the_normal_keys_off_every_shipped_layout() {
+    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
+        let scene = crate::script::tests::with_keyboard(&format!(
+            "daw.input.keyboard({{ layout = daw.input.keyboard.{layout} }})"
+        ))
+        .unwrap();
+        let normal = &scene.keymap.normal;
+        let bindings = normal_bindings(&scene.keymap);
+        let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| keys.as_slice()).collect();
+        let bound: Vec<&[Key]> = vec![
+            &normal.left,
+            &normal.down,
+            &normal.up,
+            &normal.right,
+            &normal.instrument,
+            &normal.scope,
+            &normal.spectrum,
+            &normal.gain,
+            &normal.tuner,
+            &normal.debug,
+        ];
+        assert_eq!(listed, bound, "{layout}");
+        // in a box, with its padding, it fits an 80 by 24 terminal
+        let lines = help(&scene.keymap);
+        assert!(lines.len() + 2 <= 24, "{layout}: {}", lines.len());
+        let widest = lines.iter().map(Line::width).max().unwrap_or(0);
+        assert!(widest + 4 <= 80, "{layout}: {widest}");
     }
 }
 
@@ -298,9 +269,9 @@ fn the_quit_prompt_draws() {
 fn the_status_line_says_which_midi_ports_play() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot::default();
-    let line = status(&snap, None, None, 60, "midi: KeyStep not found", &config).to_string();
+    let line = status(&snap, None, 60, "midi: KeyStep not found", &config).to_string();
     assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
-    let line = status(&snap, None, None, 60, "", &config).to_string();
+    let line = status(&snap, None, 60, "", &config).to_string();
     assert!(line.ends_with(" fps"), "{line}");
 }
 
@@ -310,7 +281,13 @@ fn section(log: &Log, width: u16, rows: u16) -> String {
         let block = frame.area();
         frame.render_widget(pane(), block);
         let inner = pane().inner(block);
-        log_section(frame, block, inner, log, &Look::now());
+        log_section(
+            frame,
+            block,
+            inner,
+            log,
+            &Look::new(&crate::script::config_defaults().tui),
+        );
     })
 }
 
@@ -420,7 +397,10 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         ]
     );
     log.follow();
-    assert_eq!(log_title(&log, &Look::now()).to_string(), " log  × 0  ⚠ 4 ");
+    assert_eq!(
+        log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
+        " log  × 0  ⚠ 4 "
+    );
 }
 
 #[test]
@@ -460,11 +440,15 @@ fn a_jump_is_taken_before_the_lines_after_it() {
 }
 
 #[test]
-fn scroll_keys_page_the_log_before_any_mouse_event() {
+fn page_keys_page_the_log_once_the_first_pointer_is_over_it() {
     let log_at = Area::default();
     log_at.set(Rect::new(0, 20, 40, 5));
     let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
-    let (_, lines) = scrolled(Script(vec![Ok(vec![page, page])]), &log_at);
+    let over = Read::Pointer {
+        column: 10,
+        row: 22,
+    };
+    let (_, lines) = scrolled(Script(vec![Ok(vec![over, page, page])]), &log_at);
     assert_eq!(lines, 8);
 }
 
@@ -488,4 +472,422 @@ fn the_target_column_has_a_fixed_width() {
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));
     assert_eq!(rows[1].find("device="), Some(fields));
+}
+
+const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
+
+fn event(severity: Severity, message: &str, alert: bool) -> Event {
+    let mut event = stamped(severity, message);
+    if alert {
+        event.fields.push(("alert".to_string(), "true".to_string()));
+    }
+    event
+}
+
+/// The footer alone, `width` wide, in `NORMAL` or on `morph` in
+/// `INSTRUMENT`.
+fn drawn_footer(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    counts: Counts,
+    width: u16,
+) -> String {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    drawn(width, 1, |frame| {
+        let footer = Footer {
+            mode,
+            instrument: (mode == Mode::Instrument).then_some("morph"),
+            octave: (0, true),
+            message,
+            counts,
+            notice: None,
+            config: None,
+            look: &look,
+        };
+        frame.render_widget(footer, frame.area());
+    })
+}
+
+/// `source` launched as a session would, the debug pane shown or not,
+/// drawn on a terminal large enough for every pane.
+fn drawn_screen(source: &str, debug: bool) -> String {
+    let config = crate::script::config_defaults().tui;
+    let scene = crate::script::load_source(source, "test", 48000).unwrap();
+    let pools = scene.reports.len();
+    let streams = crate::tree::Streams {
+        output: 1,
+        input: None,
+        pools: (0..pools).map(|i| 2 + i).collect(),
+    };
+    let topology = crate::tree::Topology::new(&scene, false, "test device", &streams);
+    let channels = [0, 2].into_iter().chain(std::iter::repeat_n(1, pools));
+    let mut model = crate::session::Model::new(
+        crate::input::keyboard::Keyboard::new(scene.keymap, Gating::Held),
+        scene.freqs,
+        crate::session::Selection {
+            stream: 1,
+            pick: crate::session::Pick::Mix,
+        },
+        channels.collect(),
+        config.log_rows.into(),
+        topology,
+    );
+    model.launch(&config);
+    model.debug = debug;
+    let glance = model.glance();
+    let taps = taps(&model.topology, &config);
+    let transform = Transform::new(config.spectrum_size);
+    let look = Look::new(&config);
+    let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
+    let snap = Snapshot::default();
+    let peak = Meter::new(config.meter_hold, config.meter_fall);
+    let activity = Activity::default();
+    let log_at = Area::default();
+    let view = View {
+        wave: &[],
+        transform: &transform,
+        sample_rate: 48000.0,
+        keymap: model.keyboard.keymap(),
+        glance: &glance,
+        snap: &snap,
+        peak: &peak,
+        heard: None,
+        activity: &activity,
+        freqs: &model.freqs,
+        gating: Gating::Held,
+        floor_db: config.meter_floor_db,
+        latency: &[],
+        fps: 60,
+        requested: None,
+        config: &config,
+        notice: None,
+        midi: "",
+        log: &log,
+        look: &look,
+        log_at: &log_at,
+        topology: &model.topology,
+        grid: &model.grid,
+        shown: &model.shown,
+        taps: &taps,
+        message: None,
+        counts: Counts::default(),
+    };
+    drawn(120, 60, |frame| draw(frame, &view))
+}
+
+#[test]
+fn the_footer_shows_mode_message_and_counts() {
+    let text = drawn_footer(
+        Mode::Normal,
+        Some(("midi: Launchkey not found", Severity::Warn, false)),
+        Counts { warn: 2, error: 0 },
+        70,
+    );
+    assert!(
+        text.starts_with(" NORMAL  midi: Launchkey not found"),
+        "{text}"
+    );
+    assert!(text.trim_end().ends_with("⚠ 2  ✖ 0"), "{text}");
+}
+
+#[test]
+fn a_message_fades_after_its_timeout() {
+    let mut latest = Latest::new(
+        Duration::from_millis(4000),
+        Duration::from_millis(600),
+        Duration::from_millis(150),
+    );
+    let t0 = Instant::now();
+    latest.saw(&event(Severity::Error, "underrun", true), t0);
+    // flashing
+    assert!(latest.at(t0 + Duration::from_millis(100)).unwrap().2);
+    // settled
+    assert!(!latest.at(t0 + Duration::from_millis(700)).unwrap().2);
+    // gone
+    assert!(latest.at(t0 + Duration::from_millis(4001)).is_none());
+}
+
+#[test]
+fn the_debug_pane_is_titled_debug_and_hides() {
+    assert!(drawn_screen(DEFAULT_SCENE, true).contains(" debug "));
+    assert!(!drawn_screen(DEFAULT_SCENE, false).contains(" debug "));
+}
+
+#[test]
+fn the_status_row_has_no_fault_counters() {
+    let text = drawn_screen(DEFAULT_SCENE, true);
+    assert!(!text.contains("overruns"), "{text}");
+    assert!(text.contains("buffer"), "{text}");
+}
+
+#[test]
+fn the_screen_shows_the_tree_and_the_focused_node() {
+    let text = drawn_screen(DEFAULT_SCENE, false);
+    assert!(text.contains(" tree "), "{text}");
+    assert!(text.contains(" focus: morph "), "{text}");
+    assert!(
+        text.lines().last().unwrap().starts_with(" INSTRUMENT "),
+        "{text}"
+    );
+}
+
+/// Each fault logged by `Faults::drain`, and the counts the footer reads.
+fn logged(faults: &[Fault]) -> (Vec<Event>, Counts) {
+    use tracing_subscriber::layer::SubscriberExt;
+    let (layer, mut queue) = crate::log::queue::queue(16);
+    let mut drained = Faults::new(4);
+    let mut ring = drained.ring();
+    for &fault in faults {
+        ring.push(fault);
+    }
+    crate::log::capture::under(tracing_subscriber::registry().with(layer), || {
+        drained.drain();
+    });
+    (queue.drain().collect(), queue.counts())
+}
+
+#[test]
+fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
+    let underrun = Fault::Underrun {
+        stream: StreamName::OutputAudio,
+        buffer: 256,
+        streak: 1,
+        last_callback_us: 5000,
+    };
+    let (events, counts) = logged(&[underrun]);
+    assert_eq!(counts, Counts { warn: 0, error: 1 });
+    let mut latest = Latest::new(
+        Duration::from_secs(4),
+        Duration::from_millis(600),
+        Duration::from_millis(150),
+    );
+    let now = Instant::now();
+    for event in &events {
+        latest.saw(event, now);
+    }
+    let message = latest.at(now);
+    assert_eq!(message, Some(("underrun", Severity::Error, true)));
+    let text = drawn_footer(Mode::Normal, message, counts, 70);
+    assert!(text.starts_with(" NORMAL  underrun"), "{text}");
+    assert!(text.trim_end().ends_with("⚠ 0  ✖ 1"), "{text}");
+}
+
+/// The footer's left part with a config notice beside `message`.
+fn with_config(message: Option<(&str, Severity, bool)>) -> String {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    drawn(70, 1, |frame| {
+        let footer = Footer {
+            mode: Mode::Normal,
+            instrument: None,
+            octave: (0, true),
+            message,
+            counts: Counts::default(),
+            notice: None,
+            config: Some("settings.lua is outdated"),
+            look: &look,
+        };
+        frame.render_widget(footer, frame.area());
+    })
+}
+
+#[test]
+fn a_message_shows_over_the_config_notice() {
+    let text = with_config(Some(("underrun", Severity::Error, false)));
+    assert!(text.starts_with(" NORMAL  underrun"), "{text}");
+    let text = with_config(None);
+    assert!(
+        text.starts_with(" NORMAL  settings.lua is outdated"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_message_takes_the_warn_or_error_colour_from_the_look() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colour_warn = Color::Magenta;
+    config.colour_error = Color::LightRed;
+    let look = Look::new(&config);
+    let footer = |severity| Footer {
+        mode: Mode::Normal,
+        instrument: None,
+        octave: (0, true),
+        message: Some(("x", severity, false)),
+        counts: Counts { warn: 1, error: 1 },
+        notice: None,
+        config: None,
+        look: &look,
+    };
+    let colour = |line: Line| line.spans.last().unwrap().style.fg;
+    assert_eq!(colour(footer(Severity::Warn).left()), Some(Color::Magenta));
+    assert_eq!(
+        colour(footer(Severity::Error).left()),
+        Some(Color::LightRed)
+    );
+    let counts: Vec<_> = footer(Severity::Warn)
+        .counts_line()
+        .spans
+        .iter()
+        .map(|span| span.style.fg)
+        .collect();
+    assert_eq!(counts[0], Some(Color::Magenta));
+    assert_eq!(counts[2], Some(Color::LightRed));
+}
+
+#[test]
+fn tee_drops_and_input_errors_have_counts_that_warn() {
+    let (_, counts) = logged(&[
+        Fault::OutputAudioTeeDropped { frames: 3 },
+        Fault::InputKeyboard(std::io::ErrorKind::UnexpectedEof),
+    ]);
+    assert_eq!(counts, Counts { warn: 2, error: 0 });
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let footer = Footer {
+        mode: Mode::Normal,
+        instrument: None,
+        octave: (0, true),
+        message: None,
+        counts,
+        notice: None,
+        config: None,
+        look: &look,
+    };
+    let spans = footer.counts_line().spans;
+    let span = |mark: &str| {
+        spans
+            .iter()
+            .find(|span| span.content.starts_with(mark))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(span("⚠").content, "⚠ 2");
+    assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
+    assert_eq!(span("✖").content, "✖ 0");
+    assert_eq!(span("✖").style, Style::new());
+}
+
+#[test]
+fn input_audio_tee_drops_count_with_the_outputs() {
+    let (_, counts) = logged(&[
+        Fault::OutputAudioTeeDropped { frames: 1 },
+        Fault::InputAudioTeeDropped { frames: 2 },
+    ]);
+    assert_eq!(counts, Counts { warn: 1, error: 1 });
+    let text = drawn_footer(Mode::Normal, None, counts, 40);
+    assert!(text.trim_end().ends_with("⚠ 1  ✖ 1"), "{text}");
+}
+
+#[test]
+fn a_peak_reads_a_non_finite_sample_as_silence() {
+    assert_eq!(peak(&[0.5, f32::NAN, -0.7, f32::INFINITY]), 0.7);
+    assert_eq!(peak(&[]), 0.0);
+}
+
+#[test]
+fn a_tap_updates_only_the_monitors_shown() {
+    let config = crate::script::config_defaults().tui;
+    let topology = crate::tree::Topology {
+        nodes: vec![crate::tree::Node {
+            column: crate::tree::Column::Out,
+            role: crate::tree::Role::Output,
+            label: "out".to_string(),
+            stream: Some(0),
+        }],
+        edges: Vec::new(),
+    };
+    let mut tap = taps(&topology, &config).remove(0).unwrap();
+    let mut scope = Scope::new(1.0);
+    scope.tune(Some(1000.0));
+    let window: Vec<f32> = (0..4800)
+        .map(|i| (std::f32::consts::TAU * 1000.0 * i as f32 / 48000.0).sin())
+        .collect();
+    let gain_only = [false, false, true, false];
+    let dt = Duration::from_millis(20);
+    tap.update(gain_only, &window, 48000.0, &scope, dt, -60.0)
+        .unwrap();
+    assert!(tap.wave.is_empty());
+    assert!(tap.transform.amplitudes().iter().all(|&a| a == 0.0));
+    assert!(tap.meter.level() > 0.0);
+    let every = [true; 4];
+    tap.update(every, &window, 48000.0, &scope, dt, -60.0)
+        .unwrap();
+    assert_eq!(tap.wave.len(), 48);
+    assert!(tap.transform.amplitudes().iter().any(|&a| a > 0.0));
+}
+
+fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
+    let topology = crate::tree::Topology {
+        nodes: vec![crate::tree::Node {
+            column: crate::tree::Column::Out,
+            role: crate::tree::Role::Output,
+            label: "out".to_string(),
+            stream: Some(0),
+        }],
+        edges: Vec::new(),
+    };
+    taps(&topology, config).remove(0).unwrap()
+}
+
+fn tone(hz: f32) -> Vec<f32> {
+    (0..4800)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / 48000.0).sin())
+        .collect()
+}
+
+fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
+    tap.update(
+        [false, false, false, shown],
+        window,
+        48000.0,
+        &Scope::new(1.0),
+        Duration::from_millis(dt_ms),
+        -60.0,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_tap_reads_pitch_only_while_the_tuner_shows() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, false, &tone(440.0), 20);
+    assert_eq!(tap.reading(), None);
+    tune(&mut tap, true, &tone(440.0), 20);
+    assert!(tap.reading().is_some());
+    tune(&mut tap, false, &tone(440.0), 20);
+    assert_eq!(tap.reading(), None);
+}
+
+#[test]
+fn a_tap_detects_once_per_interval() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    let a4 = tone(440.0);
+    let a3 = tone(220.0);
+    tune(&mut tap, true, &a4, 20);
+    let first = tap.reading().map(str::to_owned);
+    assert!(first.is_some());
+    // a different pitch, but the interval has not passed
+    tune(&mut tap, true, &a3, 20);
+    tune(&mut tap, true, &a3, 20);
+    assert_eq!(tap.reading().map(str::to_owned), first);
+    // 20 + 20 + 60 reaches the 100 ms default
+    tune(&mut tap, true, &a3, 60);
+    assert_ne!(tap.reading().map(str::to_owned), first);
+    assert!(tap.reading().is_some());
+}
+
+#[test]
+fn a_reading_holds_across_one_failed_detection() {
+    let config = crate::script::config_defaults().tui;
+    let interval = config.monitor_tuner_interval.as_millis() as u64;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, true, &tone(440.0), 20);
+    let held = tap.reading().map(str::to_owned);
+    assert!(held.is_some());
+    let silence = vec![0.0; 4800];
+    tune(&mut tap, true, &silence, interval);
+    assert_eq!(tap.reading().map(str::to_owned), held);
+    // nothing read for a full interval on top of that
+    tune(&mut tap, true, &silence, interval);
+    assert_eq!(tap.reading(), None);
 }

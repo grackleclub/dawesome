@@ -322,6 +322,15 @@ pub enum ErrorKind {
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
+    #[error("settings.lua: {field} is {got}; must be a string of the letters o s g t")]
+    MonitorShow { field: String, got: String },
+
+    #[error("settings.lua: {field} is {got}; must be {{ width, height }} in whole cells")]
+    MonitorFloor { field: String, got: String },
+
+    #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
+    UnknownColour { field: String, got: String },
+
     #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
     UnknownStream { stream: String, expected: String },
 

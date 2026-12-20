@@ -25,5 +25,6 @@ pub mod script;
 pub mod session;
 pub mod spec;
 pub mod terminal;
+mod tree;
 pub mod update;
 pub mod view;

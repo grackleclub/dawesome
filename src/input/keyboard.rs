@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use crate::spec::{Event, Key, Keymap};
+use crate::tree::{Dir, Monitor};
 
 /// One key event, translated by the view from whatever its library reports,
 /// so this module names no terminal library.
@@ -55,6 +56,22 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// `stop` silenced the keyboard's instruments
+    Stop,
+}
+
+/// What a key does in `NORMAL` mode, where no key plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Action {
+    Move(Dir),
+    /// play the focused voice, in `INSTRUMENT`
+    Instrument,
+    /// show or hide one monitor on the focused node
+    Toggle(Monitor),
+    /// show or hide the debug pane
+    Debug,
+    /// focus the voice of the row with this number, from 1
+    Row(usize),
 }
 
 /// A scroll key, for the window under the pointer.
@@ -166,26 +183,81 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
+    /// The `NORMAL` action `stroke` is bound to, if it is a press of one.
+    /// A move also takes a held key's repeats, so holding it keeps moving.
+    pub(crate) fn normal(&self, stroke: Stroke) -> Option<Action> {
+        let normal = &self.keymap.normal;
+        let moves = [
+            (&normal.left, Action::Move(Dir::Left)),
+            (&normal.down, Action::Move(Dir::Down)),
+            (&normal.up, Action::Move(Dir::Up)),
+            (&normal.right, Action::Move(Dir::Right)),
+        ];
+        let presses = [
+            (&normal.instrument, Action::Instrument),
+            (&normal.scope, Action::Toggle(Monitor::Scope)),
+            (&normal.spectrum, Action::Toggle(Monitor::Spectrum)),
+            (&normal.gain, Action::Toggle(Monitor::Gain)),
+            (&normal.tuner, Action::Toggle(Monitor::Tuner)),
+            (&normal.debug, Action::Debug),
+        ];
+        let bound = |pairs: &[(&Vec<Key>, Action)]| {
+            pairs
+                .iter()
+                .find_map(|&(keys, action)| stroke.bound(keys).then_some(action))
+        };
+        match stroke.kind {
+            Kind::Press => {}
+            Kind::Repeat => return bound(&moves),
+            Kind::Release => return None,
+        }
+        let row = || {
+            normal
+                .rows
+                .iter()
+                .position(|&key| key.is_some_and(|key| stroke.bound(&[key])))
+                .map(|i| Action::Row(i + 1))
+        };
+        bound(&moves).or_else(|| bound(&presses)).or_else(row)
+    }
+
+    /// Dispatch for the keys that act in every mode: quit, help, scope,
+    /// and `stop`, which silences at once. `None` for any other stroke.
+    pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        if stroke.bound(&keymap.quit_now) {
+            return Some(Outcome::Quit);
+        }
+        if stroke.bound(&keymap.quit) {
+            return Some(Outcome::Ask);
+        }
+        if stroke.bound(&keymap.help) {
+            return Some(Outcome::Help);
+        }
+        if stroke.bound(&keymap.scope) {
+            return Some(Outcome::Scope);
+        }
+        // control bindings are matched as keys,
+        // so "backspace" works alongside "="
+        if stroke.bound(&keymap.stop) {
+            self.stop(Instant::now(), out);
+            return Some(Outcome::Stop);
+        }
+        None
+    }
+
     /// Read `stroke`, appending any note events it causes to `out`.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
+        // tested before press(), so a layout that puts a control key
+        // somewhere in the note grid cannot also sound it
+        if let Some(outcome) = self.control(stroke, out) {
+            return outcome;
+        }
         match stroke.kind {
-            Kind::Press => {
-                // tested before press(), so a layout that puts a control
-                // key somewhere in the note grid cannot also sound it
-                if stroke.bound(&self.keymap.quit_now) {
-                    return Outcome::Quit;
-                }
-                if stroke.bound(&self.keymap.quit) {
-                    return Outcome::Ask;
-                }
-                if stroke.bound(&self.keymap.help) {
-                    return Outcome::Help;
-                }
-                if stroke.bound(&self.keymap.scope) {
-                    return Outcome::Scope;
-                }
-                self.press(stroke, out)
-            }
+            Kind::Press => self.press(stroke, out),
             // release only arrives when gating is Held;
             // in Fixed mode, `tick` ends the note
             Kind::Release => {
@@ -199,12 +271,6 @@ impl Keyboard {
     }
 
     fn press(&mut self, stroke: Stroke, out: &mut Vec<Event>) {
-        // control bindings are matched as keys,
-        // so "backspace" works alongside "="
-        if stroke.bound(&self.keymap.stop) {
-            self.stop(Instant::now(), out);
-            return;
-        }
         if stroke.bound(&self.keymap.octave_up) {
             self.octave = (self.octave + 1).min(self.reach().1);
             return;

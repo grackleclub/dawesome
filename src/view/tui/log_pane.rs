@@ -1,19 +1,5 @@
 use super::*;
 
-/// How the log pane marks its counts, fixed for a session.
-pub(super) struct Look {
-    /// the error snippets' marks
-    pub(super) marks: miette::ThemeCharacters,
-}
-
-impl Look {
-    pub(super) fn now() -> Self {
-        Self {
-            marks: miette::ThemeCharacters::unicode(),
-        }
-    }
-}
-
 /// The log section of the stats block, in `area`: a divider across
 /// `block`'s borders titled with the session's counts, then the tail.
 pub(super) fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Look) {

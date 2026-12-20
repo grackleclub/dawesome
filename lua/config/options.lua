@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.39.0", "string", "the release that last changed this file" },
+	{ "version", "0.39.2", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -192,7 +192,7 @@ return {
 						"samples per transform, a power of two: finer bins, slower to follow",
 					},
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
-					{ "height", 50, "number", "percent of the scope pane the spectrum takes" },
+					{ "height", 50, "number", "percent of the focus pane the spectrum takes" },
 				},
 			},
 			{
@@ -202,7 +202,78 @@ return {
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
 				},
-				comment = "the stats pane's log: dawesome's events and the scene's diagnostics",
+				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
+			},
+			{
+				"monitor",
+				{
+					{ "tuner_interval", 100, "number", "ms between a tuner's pitch detections" },
+					{
+						"floor",
+						{
+							{
+								"scope",
+								{ 16, 2 },
+								"[integer, integer]",
+								"cells, width and height, below which the scope shows only its letter",
+							},
+							{
+								"spectrum",
+								{ 16, 2 },
+								"[integer, integer]",
+								"cells, width and height, below which the spectrum shows only its letter",
+							},
+							{
+								"tuner",
+								{ 5, 1 },
+								"[integer, integer]",
+								"cells, width and height, below which the tuner shows only its letter",
+							},
+							{
+								"gain",
+								{ 1, 1 },
+								"[integer, integer]",
+								"cells, width and height, below which the gain shows only its letter",
+							},
+						},
+					},
+					{
+						"show",
+						{
+							{ "voice", "og", "string", "monitors each instrument shows at start: o s g t" },
+							{
+								"through",
+								"ogt",
+								"string",
+								"monitors the input heard through the mix shows at start: o s g t",
+							},
+							{ "out", "osg", "string", "monitors the output shows at start: o s g t" },
+						},
+					},
+				},
+			},
+			{
+				"footer",
+				{
+					{ "fade", 4000, "number", "ms a warning or error stays in the footer" },
+					{ "flash", 600, "number", "ms an alert flashes before it settles" },
+					{ "blink", 150, "number", "ms an alert stays reversed, then plain, while it flashes" },
+				},
+			},
+			{
+				"debug",
+				{ { "visible", true, "boolean", "whether the debug pane shows at start" } },
+			},
+			{
+				"colour",
+				{
+					{ "shortcut", "yellow", "string", "a shortcut key where it shows, in NORMAL" },
+					{ "instrument", "green", "string", "the focused node while the keyboard plays it" },
+					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
+					{ "error", "red", "string", "an error in the footer, and its count" },
+					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
+				},
+				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
 			},
 		},
 	},

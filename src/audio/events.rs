@@ -68,6 +68,7 @@ pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Dur
         device,
         buffer,
         silent_ms = ms(silent),
+        alert = true,
         "stalled"
     );
 }
@@ -146,6 +147,7 @@ pub fn played(device: &str, snap: &super::Snapshot) {
 /// Every fault logs, unthrottled. An error is something heard, or our own
 /// callback over its budget: an underrun, an overrun, a lost event, or
 /// lost input that may feed the output.
+/// Alerts are the events that correlate with bad sound.
 pub(crate) fn fault(fault: Fault, device: &str) {
     match fault {
         Fault::Underrun {
@@ -160,6 +162,7 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             buffer,
             streak,
             last_callback_ms = us_ms(last_callback_us),
+            alert = true,
             "underrun"
         ),
         Fault::Overrun {
@@ -172,11 +175,17 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             device,
             actual_ms = us_ms(used_us),
             budget_ms = us_ms(budget_us),
+            alert = true,
             "overrun"
         ),
         Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
         Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
-        Fault::Dropped => error!(target: "input", queue = "live events", "dropped"),
+        Fault::Dropped => error!(
+            target: "input",
+            queue = "live events",
+            alert = true,
+            "dropped"
+        ),
         Fault::InputAudioTeeDropped { frames } => {
             error!(target: "input.audio", device, frames, "tee dropped");
         }

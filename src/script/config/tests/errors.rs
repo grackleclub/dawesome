@@ -54,6 +54,16 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
+            "return { tui = { tuner_interval = 100 } }",
+            "tui",
+            r#"UnknownField { field: "tuner_interval", .. }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_interval = 0 } } }",
+            "tui.monitor.tuner_interval",
+            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
+        ),
+        (
             "return { tui = { meter_floor = 0 } }",
             "tui.meter_floor",
             r#"OutOfRange { value: 0.0, bound: "below 0" }"#,

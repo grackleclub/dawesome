@@ -413,6 +413,16 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
         }
+        monitor::check(&tui)?;
+        if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
+            super::schema::CONFIG_FOOTER.check(&footer, None)?;
+        }
+        if let Some(debug) = tui.get::<Option<mlua::Table>>(field::DEBUG)? {
+            super::schema::CONFIG_DEBUG.check(&debug, None)?;
+        }
+        if let Some(colour) = tui.get::<Option<mlua::Table>>(field::COLOUR)? {
+            super::schema::CONFIG_COLOUR.check(&colour, None)?;
+        }
     }
     Ok(())
 }
@@ -497,12 +507,15 @@ fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> 
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
-/// field by field rather than replacing it.
+/// field by field rather than replacing it; a list of values, such as a
+/// `{ width, height }` pair, is replaced whole.
 fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
         match (base.get::<mlua::Value>(key.clone())?, value) {
-            (mlua::Value::Table(inner), mlua::Value::Table(value)) if write::nested(&inner) => {
+            (mlua::Value::Table(inner), mlua::Value::Table(value))
+                if write::nested(&inner) && write::holds_options(&inner)? =>
+            {
                 overlay(&inner, &value)?;
             }
             (_, value) => base.set(key, value)?,
@@ -625,6 +638,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
     let pane: mlua::Table = tui.get(field::LOG)?;
+    let footer: mlua::Table = tui.get(field::FOOTER)?;
+    let debug: mlua::Table = tui.get(field::DEBUG)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
         return Err(ErrorKind::SpectrumSize { size }.into());
@@ -694,6 +709,18 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             log_rows: pane.get(field::ROWS)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
+            monitor_floor: monitor::floors(&tui)?,
+            monitor_show: monitor::shown(&tui)?,
+            monitor_tuner_interval: monitor::tuner_interval(&tui)?,
+            footer_fade: within(&footer, field::FADE)?,
+            footer_flash: within(&footer, field::FLASH)?,
+            footer_blink: within(&footer, field::BLINK)?,
+            debug_visible: debug.get(field::VISIBLE)?,
+            colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
+            colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
+            colour_warn: colour::named(&tui, field::WARN)?,
+            colour_error: colour::named(&tui, field::ERROR)?,
+            colour_dim: colour::named(&tui, field::DIM)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
@@ -706,8 +733,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod colour;
 mod lacking;
 mod luarc;
+mod monitor;
 mod rewrite;
 #[cfg(test)]
 mod tests;

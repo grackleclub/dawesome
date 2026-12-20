@@ -23,6 +23,23 @@ local controls = {
 	"help",
 }
 
+-- The keys of NORMAL mode, as a layout's `normal` holds them. A layout or
+-- keyboard names only the ones it changes. They never clash with note keys,
+-- since a note key only plays in INSTRUMENT.
+local normal_defaults = {
+	left = { "h", "left" },
+	down = { "j", "down" },
+	up = { "k", "up" },
+	right = { "l", "right" },
+	instrument = { "i" },
+	scope = { "o" },
+	spectrum = { "s" },
+	gain = { "g" },
+	tuner = { "t" },
+	debug = { "d" },
+	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
+}
+
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
@@ -50,6 +67,15 @@ local keyboard = setmetatable({}, {
 		if set.layout then
 			for _, key in ipairs(controls) do
 				set[key] = true
+			end
+			for key in pairs(normal_defaults) do
+				set["normal." .. key] = true
+			end
+		end
+		-- a `normal` the keyboard writes sets each key it names
+		if type(opts) == "table" and type(opts.normal) == "table" then
+			for key in pairs(opts.normal) do
+				set["normal." .. tostring(key)] = true
 			end
 		end
 		getmetatable(made).set = set
@@ -83,6 +109,21 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field help string[]
 
+-- The keys of NORMAL mode, which moves focus and toggles monitors. Each is a
+-- list of bindings, as a control key is; a missing field takes its default.
+---@class daw.Normal
+---@field left? string[] move focus left
+---@field down? string[] move focus down
+---@field up? string[] move focus up
+---@field right? string[] move focus right
+---@field instrument? string[] enter INSTRUMENT mode
+---@field scope? string[] toggle the scope monitor
+---@field spectrum? string[] toggle the spectrum monitor
+---@field gain? string[] toggle the gain monitor
+---@field tuner? string[] toggle the tuner monitor
+---@field debug? string[] toggle the debug view
+---@field rows? string[] `rows[n]` focuses row n
+
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to
 -- a MIDI note, and every control key is bound here. Rust reads only this
 -- table, so a scene may write its own. A key in a control and a note is an
@@ -92,7 +133,7 @@ local keyboard = setmetatable({}, {
 ---@field name string
 ---@field notes table<string, integer>
 ---@field stop string[] silence everything; must not be empty
----@field scope string[] move the scope to the next channel, mix, or stream; may be empty
+---@field scope string[] next node with a tap, then that node's channels; may be empty
 ---@field scroll_up string[] scroll the window under the pointer, for now the log, up a line; may be empty
 ---@field scroll_down string[] scroll it down a line; may be empty
 ---@field page_up string[] scroll it up a page; may be empty
@@ -104,6 +145,7 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
+---@field normal? daw.Normal the NORMAL mode keys; unnamed ones take their defaults
 
 -- A fretboard like layout, where each row is a string.
 -- Offset represents the semitones between rows.
@@ -204,7 +246,7 @@ end
 ---@class daw.KeyboardOpts
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
----@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
+---@field scope? string[] next node with a tap, then that node's channels; may be empty
 ---@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
 ---@field scroll_down? string[] scroll it down a line; may be empty
 ---@field page_up? string[] scroll it up a page; may be empty
@@ -223,6 +265,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
+---@field normal? daw.Normal NORMAL mode keys to replace one by one; a key spent on another action is taken from it, with a warning
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
 -- octave_high: settings.lua's input.keyboard.*_default
@@ -245,7 +288,25 @@ override = function(out)
 			out[key] = nil
 		end
 	end
-	out.layout = layout or out.layout
+	-- a layout's `normal`, with the keyboard's over it and the defaults
+	-- under, so Rust always reads every key
+	if type(out.layout) == "table" then
+		local normal = {}
+		for _, source in ipairs({ normal_defaults, out.layout.normal or {}, out.normal or {} }) do
+			for key, keys in pairs(source) do
+				normal[key] = keys
+			end
+		end
+		if layout == nil then
+			layout = {}
+			for k, v in pairs(out.layout) do
+				layout[k] = v
+			end
+		end
+		layout.normal = normal
+		out.layout = layout
+	end
+	out.normal = nil
 	return out
 end
 

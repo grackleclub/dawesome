@@ -6,7 +6,7 @@ Keys are read on their own thread, never between redraws: the TUI lends the sess
 
 | file | purpose |
 | --- | --- |
-| [`keyboard.rs`](./keyboard.rs) | `input.keyboard`, `Keyboard`: key to `Event`, octave shift, control keys, gating |
+| [`keyboard.rs`](./keyboard.rs) | `input.keyboard`, `Keyboard`: key to `Event`, octave shift, control keys, gating, and the `NORMAL` mode `Action` a key is bound to |
 | [`midi.rs`](./midi.rs) | `input.midi`, the only place `midir` appears: device to port, note on and off to `Event` by channel |
 | [`audio.rs`](./audio.rs) | `input.audio`: hardware device input |
 | [`events.rs`](./events.rs) | what `input.keyboard` and `input.midi` log |
@@ -23,6 +23,17 @@ flowchart LR
 ## layouts
 
 [`lua/stock/keyboard/`](../../lua/stock/keyboard) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
+
+## modes
+
+The computer keyboard is shared between playing and shortcuts, in the TUI only. MIDI devices play in every mode.
+
+| mode | entered by | keys |
+| --- | --- | --- |
+| `INSTRUMENT` | `i` on a voice the keyboard is connected to | the layout's note, octave, and stop keys, as today |
+| `NORMAL` | `esc`, or moving focus | shortcuts, drawn in their highlight colour |
+
+The `NORMAL` keys are a layout's `normal` table (`Keymap::normal`): `left`, `down`, `up`, `right` move focus, `instrument` enters `INSTRUMENT`, `scope`, `spectrum`, `gain` and `tuner` toggle monitors, `debug` toggles the debug pane, and `rows[n]` focuses row n. The moves also act on a held key's repeats; the rest act on a press only. They are checked against each other and against `stop`, `scope` (Tab), `quit`, `quit_now` and `help`, never against note, octave or scroll keys, since they act only in `NORMAL`. A row that loses its key to another control keeps its number, so the rows after it are not renumbered.
 
 ## gating
 
