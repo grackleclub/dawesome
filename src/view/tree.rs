@@ -15,7 +15,7 @@ use ratatui::widgets::Widget;
 use crate::session::Mode;
 use crate::tree::{Column, Grid, Monitor, Topology};
 use crate::view::look::Look;
-use crate::view::monitor::{letter, Tiny};
+use crate::view::monitor::{fits, letter, Tiny};
 
 #[cfg(test)]
 mod tests;
@@ -70,7 +70,7 @@ struct Part {
     line: usize,
     label: Vec<char>,
     monitors: Vec<Monitor>,
-    /// width and height of the monitors at their floors
+    /// width and height of the monitors at their floors, with their letters
     full: (usize, usize),
 }
 
@@ -133,7 +133,11 @@ impl Tree<'_> {
                     None => Vec::new(),
                 };
                 let sizes = monitors.iter().map(|&m| self.floors[m as usize]);
-                let width = sizes.clone().map(|(w, _)| usize::from(w)).sum::<usize>()
+                // each after its letter, a space between them
+                let width = sizes
+                    .clone()
+                    .map(|(w, _)| usize::from(w) + 1)
+                    .sum::<usize>()
                     + monitors.len().saturating_sub(1);
                 let height = sizes.map(|(_, h)| usize::from(h)).max().unwrap_or(0);
                 Part {
@@ -428,7 +432,8 @@ impl Tree<'_> {
         }
     }
 
-    /// A node's monitors under its label: each at its floor, or `·o·g·`.
+    /// A node's monitors under its label: each at its floor after its
+    /// letter, or `·o·g·`.
     fn strip(
         &self,
         buf: &mut Buffer,
@@ -441,12 +446,12 @@ impl Tree<'_> {
         if part.monitors.is_empty() {
             return;
         }
+        let badge = match self.mode {
+            Mode::Normal => Style::new().fg(self.look.shortcut),
+            Mode::Instrument => Style::new(),
+        };
         if collapsed {
             let dot = Style::new().fg(self.look.dim);
-            let badge = match self.mode {
-                Mode::Normal => Style::new().fg(self.look.shortcut),
-                Mode::Instrument => Style::new(),
-            };
             put(buf, area, x, y, "·", dot);
             for (k, &monitor) in part.monitors.iter().enumerate() {
                 let at = x + 1 + 2 * k;
@@ -458,11 +463,15 @@ impl Tree<'_> {
         let mut at = x;
         for &monitor in &part.monitors {
             let (w, h) = self.floors[monitor as usize];
-            if let Some((cx, cy)) = cell(area, at, y) {
+            put(buf, area, at, y, letter(monitor), badge);
+            // a clipped area collapses the drawing to the letter just put
+            if let Some((cx, cy)) = cell(area, at + 1, y) {
                 let rect = Rect::new(cx, cy, w, h).intersection(area);
-                (self.monitors)(node, monitor).render(rect, buf);
+                if fits(monitor, rect, self.floors) {
+                    (self.monitors)(node, monitor).render(rect, buf);
+                }
             }
-            at += usize::from(w) + 1;
+            at += usize::from(w) + 2;
         }
     }
 }

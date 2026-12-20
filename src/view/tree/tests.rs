@@ -1,4 +1,4 @@
-use ratatui::style::Modifier;
+use ratatui::style::{Color, Modifier};
 
 use super::*;
 use crate::script::load_source;
@@ -194,9 +194,35 @@ fn a_wide_tree_draws_monitors_under_their_node() {
     let t = topology(DEFAULT_SCENE, false);
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 8));
     let (x, y) = at(&buffer, "morph");
-    // gain sits after the scope's 16 cells and a space
-    assert_eq!(buffer[(x + 17, y + 1)].symbol(), "▅");
+    // each monitor after its letter: `o`, the scope's 16 cells, a space,
+    // then `g` and the gain
+    assert_eq!(buffer[(x, y + 1)].symbol(), "o");
+    assert_eq!(buffer[(x + 18, y + 1)].symbol(), "g");
+    assert_eq!(buffer[(x + 19, y + 1)].symbol(), "▅");
     assert!(!text(&buffer).contains("·o·"));
+}
+
+#[test]
+fn full_size_letters_take_the_shortcut_colour_only_in_normal() {
+    let t = topology(DEFAULT_SCENE, false);
+    let look = look();
+    let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 8));
+    let (x, y) = at(&buffer, "morph");
+    assert_eq!(buffer[(x, y + 1)].fg, look.shortcut);
+    assert_eq!(buffer[(x + 18, y + 1)].fg, look.shortcut);
+    let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 8));
+    assert_eq!(buffer[(x, y + 1)].symbol(), "o");
+    assert_eq!(buffer[(x, y + 1)].fg, Color::Reset);
+}
+
+#[test]
+fn a_full_size_tuner_draws_its_reading_after_its_letter() {
+    let t = topology(DEFAULT_SCENE, true);
+    let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 160, 12));
+    let (x, y) = at(&buffer, "through");
+    // `o`, 16 cells, a space, `t`, then the reading
+    assert_eq!(buffer[(x + 18, y + 1)].symbol(), "t");
+    assert_eq!(buffer[(x + 19, y + 1)].symbol(), "—");
 }
 
 #[test]
