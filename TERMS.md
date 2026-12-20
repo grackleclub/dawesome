@@ -103,14 +103,14 @@
 
 | term | type | definition |
 | ---  | ---  | ---        |
-| system | `daw.system` | how many tones a period has and how they are named; no pitches |
+| system | `daw.system` | musical context: tuning, temperament, spelling, and naming |
 | tone | integer | a system's smallest step: one semitone in 12-tone |
-| period | tones | where names repeat: the octave, 12 tones in 12-tone |
-| scale | `daw.scale` | tones above a root, rising from 0: `{ 0, 2, 4, 5, 7, 9, 11 }` |
-| mode | `scale:mode(n)` | a scale heard from its degree n: dorian is ionian from 2 |
+| period | tones | a system's repetition interval (octave, tritave, etc.) |
+| scale | `daw.scale` | tones above a root; a set or subset of system's tones |
+| mode | `scale:mode(n)` | a scale, shifted (dorian is ionian from 2nd mode) |
 | key | `daw.key` | a scale on a tonic note: `daw.scale.dorian:on(daw.note.D4)` |
-| tonic | note | degree 1 of a key; fixes its register |
+| tonic | note | degree 1 of a key, the root note of a scale |
 | degree | `1` - | a note's place in a key's scale, from the tonic as 1 |
-| spelling | `"♯4"` | a degree as a chord chart writes it: its number and accidental |
-| alphabet rule | | degree n is written with a spelling numbered n, so each letter appears once |
-| accidental | `♯` `♭` `𝄪` `𝄫` | a mark moving a letter by tones |
+| spelling | `"♯4"` | a degree as named by chart or Nashville Number convention |
+| alphabet rule | | all scales contain each letter exactly once |
+| accidental | `♯` `♭` `𝄪` `𝄫` | adjustment up or down a tone or two, helps preserve alphabet rule |
