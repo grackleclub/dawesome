@@ -12,10 +12,10 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`envelope.lua`](./envelope.lua) | envelope generator; missing fields from `envelope/gate.lua` |
 | [`temperament.lua`](./temperament.lua) | musical temperaments |
 | [`tuning.lua`](./tuning.lua) | tunings: a temperament with reference Hz |
-| [`system.lua`](./system.lua) | `daw.system`: tones per period and their names; `stock/system/` holds them |
-| [`scale.lua`](./scale.lua) | `daw.scale`: tones above a root; `:mode`, `:on` |
-| [`key.lua`](./key.lua) | `daw.key`: a scale on a tonic; degrees, spelling, names |
-| [`names.lua`](./names.lua) | each note's name for the TUI, by the scene's key |
+| [`system.lua`](./system.lua) | tone systems: tones and their names |
+| [`scale.lua`](./scale.lua) | scales: tones above a root |
+| [`key.lua`](./key.lua) | keys: a scale on a tonic |
+| [`names.lua`](./names.lua) | note names for the TUI |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
