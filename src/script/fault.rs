@@ -76,6 +76,35 @@ pub enum LuaFault {
     #[error("spell and name take a note number: d:name(66)")]
     NotANote,
 
+    #[error("'{numeral}' is no chord numeral: V is major, v minor, from I up")]
+    ChordNumeral { numeral: String },
+
+    #[error("the key's system has no {quality} triad: add `triads` to it")]
+    SystemTriad { quality: String },
+
+    #[error("call it on a chord with a colon: V:over(3)")]
+    ChordWithDot,
+
+    /// `count` is the chord's tones; 0 for a chord not yet in a key.
+    #[error("over takes a chord tone (1, 3, 5, …) or a chord: V:over(3), iv:over(d:degree(5))")]
+    ChordOver { count: usize },
+
+    #[error("call it on an instrument with a colon: clarinet:transpose(-2)")]
+    InstrumentWithDot,
+
+    #[error("call it on a sequence with a colon: verse:transpose(2)")]
+    SequenceWithDot,
+
+    /// `at` is where the sequence was made.
+    #[error(
+        "sequence made at {at}: `key` is a {got}; it takes a key: daw.scale.ionian:on(daw.note.C4)"
+    )]
+    SequenceKey { at: String, got: String },
+
+    /// `at` is where the sequence was made.
+    #[error("sequence made at {at} plays daw.chord or daw.degree with no key: give it or the scene a `key`")]
+    PendingWithoutKey { at: String },
+
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
 
@@ -144,6 +173,8 @@ impl LuaFault {
         !matches!(
             self,
             Self::ChainNotAList { .. }
+                | Self::SequenceKey { .. }
+                | Self::PendingWithoutKey { .. }
                 | Self::PatternNotAList { .. }
                 | Self::StepKey { .. }
                 | Self::StepNotAStep { .. }

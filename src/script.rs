@@ -63,10 +63,11 @@ const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 const LUA_SYSTEM: &str = include_str!("../lua/system.lua");
 const LUA_SCALE: &str = include_str!("../lua/scale.lua");
 const LUA_KEY: &str = include_str!("../lua/key.lua");
+const LUA_CHORD: &str = include_str!("../lua/chord.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 23] = [
+const MODULES: [(&str, &str); 24] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
@@ -89,6 +90,7 @@ const MODULES: [(&str, &str); 23] = [
     (module::SYSTEM, LUA_SYSTEM),
     (module::SCALE, LUA_SCALE),
     (module::KEY, LUA_KEY),
+    (module::CHORD, LUA_CHORD),
     (module::ROOT, LUA_ROOT),
 ];
 
@@ -400,6 +402,7 @@ mod module {
     pub(super) const SYSTEM: &str = "daw.system";
     pub(super) const SCALE: &str = "daw.scale";
     pub(super) const KEY: &str = "daw.key";
+    pub(super) const CHORD: &str = "daw.chord";
     /// Re-exports every other module; the sandbox sets it as `daw`.
     pub(super) const ROOT: &str = "daw";
     /// a Rust function, set straight into `package.loaded`
@@ -433,6 +436,7 @@ mod field {
     pub(super) const DEPTH_OCTAVES: &str = "depth_octaves";
     pub(super) const ENVELOPE: &str = "envelope";
     pub(super) const VOICE_COUNT: &str = "voice_count";
+    pub(super) const TRANSPOSITION: &str = "transposition";
 
     pub(super) const ATTACK: &str = "attack";
     pub(super) const ATTACK_CURVE: &str = "attack_curve";
@@ -446,6 +450,7 @@ mod field {
     pub(super) const PLAY: &str = "play";
     pub(super) const DIVISION: &str = "division";
     pub(super) const STEPS: &str = "steps";
+    pub(super) const DIVISIONS: &str = "divisions";
     pub(super) const CHAIN: &str = "chain";
     pub(super) const LOOP: &str = "loop";
 
@@ -891,8 +896,8 @@ fn baked(
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
 
     let tuning = tuning::Tuning::read(&table.get(field::TUNING)?)?;
-    let (freqs, tuning_diagnostics) = tune(&tuning, sample_rate)?;
-    let names = names(lua, &table)?;
+    let (names, root) = names(lua, &table)?;
+    let (freqs, tuning_diagnostics) = tune(&tuning, root, sample_rate)?;
 
     let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
     // each input's kind is checked by the structure walk
@@ -1012,16 +1017,21 @@ fn baked(
     Ok(scene)
 }
 
-/// What views call every MIDI note, spelled by the scene's key.
-fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<crate::spec::Names, Error> {
+/// What views call every MIDI note, spelled by the scene's key, and the
+/// root of a note played in no key: the key's tonic, else C4.
+fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<(crate::spec::Names, u8), Error> {
     let key: Option<mlua::Table> = scene.get(field::KEY)?;
-    if let Some(key) = &key {
-        schema::KEY.check(key, None)?;
-    }
+    let root = match &key {
+        Some(key) => {
+            schema::KEY.check(key, None)?;
+            key.raw_get(field::TONIC)?
+        }
+        None => 60,
+    };
     let names: Vec<String> = sandbox::chunk(lua, LUA_NAMES, NAMES)?
         .call(key)
         .map_err(Error::from)?;
-    Ok(crate::spec::Names::new(names))
+    Ok((crate::spec::Names::new(names), root))
 }
 
 /// The chunk name of the Lua that names notes, as places name it.
@@ -1032,22 +1042,30 @@ const NAMES: &str = "daw.names";
 /// A frequency that is not positive and finite stops the load: it would
 /// reach the oscillator as a NaN or a frozen phase. One above Nyquist is
 /// only a warning, since it plays, folded back to a lower pitch.
-fn tune(tuning: &tuning::Tuning, sample_rate: u32) -> Result<(Freqs, Vec<Diagnostic>), Error> {
-    let notes = (0..128u8).map(f64::from);
-    // the check passes only values the f32 table holds, so none clamp
-    let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
-        let note = x as u8;
-        let hz = tuning.hz(note);
-        // checked after narrowing, so a value too large for f32 is caught
-        let narrowed = hz as f32;
-        if !(narrowed.is_finite() && narrowed > 0.0) {
-            return Err(ErrorKind::TuningHz { note, hz }.into());
+fn tune(
+    tuning: &tuning::Tuning,
+    scene_root: u8,
+    sample_rate: u32,
+) -> Result<(Freqs, Vec<Diagnostic>), Error> {
+    let mut rows = Vec::new();
+    for root in tuning.roots() {
+        let notes = (0..128u8).map(f64::from);
+        // the check passes only values the f32 table holds, so none clamp
+        let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
+            let note = x as u8;
+            let hz = tuning.hz(note, root);
+            // checked after narrowing, so a value too large for f32 is caught
+            let narrowed = hz as f32;
+            if !(narrowed.is_finite() && narrowed > 0.0) {
+                return Err(ErrorKind::TuningHz { note, hz }.into());
+            }
+            Ok(hz)
+        })?;
+        let mut row = [0.0; 128];
+        for (slot, hz) in row.iter_mut().zip(sampled) {
+            *slot = hz;
         }
-        Ok(hz)
-    })?;
-    let mut freqs = [0.0; 128];
-    for (slot, hz) in freqs.iter_mut().zip(sampled) {
-        *slot = hz;
+        rows.push(row);
     }
 
     let nyquist = sample_rate as f32 / 2.0;
@@ -1055,7 +1073,7 @@ fn tune(tuning: &tuning::Tuning, sample_rate: u32) -> Result<(Freqs, Vec<Diagnos
     // tunings rise with the note, but nothing requires it, so every note is
     // checked rather than the first one over
     let over: Vec<u8> = (0..128u8)
-        .filter(|&note| freqs[note as usize] > nyquist)
+        .filter(|&note| rows.iter().any(|row| row[note as usize] > nyquist))
         .collect();
     if let (Some(first), Some(last)) = (over.first(), over.last()) {
         diagnostics.push(Diagnostic::new(DiagnosticKind::AboveNyquist {
@@ -1066,5 +1084,5 @@ fn tune(tuning: &tuning::Tuning, sample_rate: u32) -> Result<(Freqs, Vec<Diagnos
             sample_rate,
         }));
     }
-    Ok((Freqs::new(freqs)?, diagnostics))
+    Ok((Freqs::rooted(rows, scene_root)?, diagnostics))
 }

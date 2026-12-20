@@ -7,6 +7,6 @@ daw.scene({ tuning = daw.tuning.just_a440 })
 daw.tuning({
 	temperament = daw.temperament.equal_12,
 	reference = { note = 69, hz = 432 }, -- this note sounds at exactly this
-	root = 60, -- where ratio 1 sits; default 60 (C4)
+	root = 60, -- ratio 1 on C; none: each note's key tonic
 })
 ```

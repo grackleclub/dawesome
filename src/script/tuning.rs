@@ -10,7 +10,8 @@ pub(super) struct Tuning {
     ratios: Vec<f64>,
     reference: u8,
     hz: f64,
-    root: u8,
+    /// fixed by the tuning; none follows each note's key
+    root: Option<u8>,
 }
 
 impl Tuning {
@@ -35,17 +36,32 @@ impl Tuning {
         })
     }
 
-    /// Hz of `note`, each MIDI note one tone of the temperament. Scaled by
-    /// the reference's own ratio, so the reference comes out exact.
-    pub(super) fn hz(&self, note: u8) -> f64 {
-        self.hz * self.ratio(note) / self.ratio(self.reference)
+    /// The roots worth a row of Hz: the fixed one, or one per tone, since
+    /// roots a period apart give the same ratios.
+    pub(super) fn roots(&self) -> Vec<u8> {
+        match self.root {
+            Some(root) => vec![root],
+            // a temperament of more than 128 tones reaches only 128 notes
+            None => (0..self.steps().min(128) as u8).collect(),
+        }
     }
 
-    /// `note`'s ratio above the root, periods included.
-    fn ratio(&self, note: u8) -> f64 {
-        let steps = self.ratios.len() - 1;
+    /// Hz of `note` with ratio 1 on `root`, each MIDI note one tone of the
+    /// temperament. Scaled by the reference's own ratio, so the reference
+    /// comes out exact.
+    pub(super) fn hz(&self, note: u8, root: u8) -> f64 {
+        self.hz * self.ratio(note, root) / self.ratio(self.reference, root)
+    }
+
+    fn steps(&self) -> usize {
+        self.ratios.len() - 1
+    }
+
+    /// `note`'s ratio above `root`, periods included.
+    fn ratio(&self, note: u8, root: u8) -> f64 {
+        let steps = self.steps();
         let period = self.ratios[steps];
-        let above = i32::from(note) - i32::from(self.root);
+        let above = i32::from(note) - i32::from(root);
         // 128 notes over at least one tone fit an i32
         let periods = above.div_euclid(steps as i32);
         let step = above.rem_euclid(steps as i32) as usize;

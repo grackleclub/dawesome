@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn degrees_climb_past_the_scale() {
     let notes: Vec<i64> = eval(
-        "(function() local d = daw.scale.dorian:on(daw.note.D4) return { d:degree(1), d:degree(3), d:degree(8), d:degree(9) } end)()",
+        "(function() local d = daw.scale.dorian:on(daw.note.D4) return { d:degree(1).notes[1], d:degree(3).notes[1], d:degree(8).notes[1], d:degree(9).notes[1] } end)()",
     );
     assert_eq!(notes, [62, 65, 74, 76]);
 }
@@ -19,7 +19,7 @@ fn transpose_moves_the_tonic() {
 /// Every name of a key's scale, from its tonic up.
 fn named(key: &str) -> Vec<String> {
     eval(&format!(
-        "(function() local k = {key} local out = {{}} for n = 1, #k.scale.tones do out[n] = (k:name(k:degree(n))) end return out end)()"
+        "(function() local k = {key} local out = {{}} for n = 1, #k.scale.tones do out[n] = (k:name(k:degree(n).notes[1])) end return out end)()"
     ))
 }
 

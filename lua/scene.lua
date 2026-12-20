@@ -13,6 +13,15 @@ local scene = setmetatable({}, {
 		if out.tuning == nil then
 			out.tuning = stock("tuning.equal_a440", "the default tuning for a scene with no tuning")
 		end
+		-- a chord no sequence's key played waits for the scene's
+		local bind = getmetatable(require("daw.sequence")).bind
+		if type(out.play) == "table" then
+			local play = {}
+			for i, value in pairs(out.play) do
+				play[i] = require("daw.vet").kind(value) == "sequence" and bind(value, out.key) or value
+			end
+			out.play = play
+		end
 		return out
 	end,
 })
@@ -24,6 +33,6 @@ local scene = setmetatable({}, {
 ---@field input? daw.Input[] inputs, e.g. the keyboard
 ---@field tuning? daw.Tuning tuning/equal_a440.lua when none is given
 ---@field filter? daw.Filter runs on the summed output
----@field key? daw.Key names the notes views show; without one, each tone's first spelling
+---@field key? daw.Key plays chords no sequence's key did, roots notes with no key, and names the notes views show; without one, each tone's first spelling and a root of C4
 
 return scene

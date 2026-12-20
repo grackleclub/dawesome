@@ -23,6 +23,7 @@ fn player() -> Player {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     };
     // the second ring, as a MIDI device's, so its count is told apart
     let (_, keys) = rtrb::RingBuffer::new(1);

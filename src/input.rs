@@ -36,6 +36,7 @@ pub fn note(event: &Event, labels: &[String], from: &Source) {
             instrument,
             note,
             velocity,
+            ..
         } => events::note_on(from, label(instrument), note, velocity),
         Event::NoteOff { instrument, note } => events::note_off(from, label(instrument), note),
         _ => {}

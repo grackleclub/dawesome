@@ -4,6 +4,7 @@ use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
 
+mod chord;
 mod defaults;
 mod envelope;
 mod errors;

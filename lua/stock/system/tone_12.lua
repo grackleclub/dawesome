@@ -84,6 +84,13 @@ return daw.system({
 	note = note,
 	spell = spell,
 
+	-- A chord numeral's case picks its triad: V is major, v minor. Each
+	-- names chord tones by their spelling in `intervals`, root first.
+	triads = {
+		major = { "1", "3", "5" }, -- C E G
+		minor = { "1", "♭3", "5" }, -- C E♭ G
+	},
+
 	-- Which chord tone sits in the bass: `bass` counts chord tones from
 	-- the chord's root (3 is its third), not degrees of the key.
 	inversions = {

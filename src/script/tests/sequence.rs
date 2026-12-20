@@ -1,4 +1,5 @@
 use super::*;
+use crate::spec::Event;
 
 // 48000 Hz at 60 bpm makes one beat exactly 48000 samples.
 // `steps` may play the instruments `a` and `b`.
@@ -305,4 +306,185 @@ fn play_starts_every_sequence_together() {
         })
         .collect();
     assert_eq!(ons, [(0, 0, 60), (0, 1, 48), (48000, 0, 62)]);
+}
+
+/// Each note-on's note and root, in timeline order. `lead` and the keys
+/// `c` (C major) and `g` (G major) are in scope.
+fn played(scene: &str) -> Vec<(u8, Option<u8>)> {
+    let source = format!(
+        "local lead = daw.instrument({{}})\n\
+         local c = daw.scale.ionian:on(60)\n\
+         local g = daw.scale.ionian:on(67)\n\
+         {scene}"
+    );
+    let scene = load_source(&source, "test", 48000).unwrap();
+    scene
+        .timeline
+        .events
+        .iter()
+        .filter_map(|(_, event)| match *event {
+            Event::NoteOn { note, root, .. } => Some((note, root)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_sequence_key_plays_unbound_steps_and_roots_its_notes() {
+    let notes = played(
+        "return daw.scene({ play = { daw.sequence({ key = g, \
+         steps = { lead:note(daw.chord.I), lead:note(50), lead:note(c.chord.I) } }) } })",
+    );
+    assert_eq!(
+        notes,
+        [
+            (67, Some(67)),
+            (71, Some(67)),
+            (74, Some(67)),
+            (50, Some(67)),
+            // bound to C, so rooted on C
+            (60, Some(60)),
+            (64, Some(60)),
+            (67, Some(60)),
+        ]
+    );
+}
+
+#[test]
+fn a_note_in_no_key_leaves_its_root_to_the_scene() {
+    let notes =
+        played("return daw.scene({ play = { daw.sequence({ steps = { lead:note(50) } }) } })");
+    assert_eq!(notes, [(50, None)]);
+}
+
+#[test]
+fn the_scene_key_plays_what_no_sequence_key_did() {
+    let notes = played(
+        "return daw.scene({ key = g, play = { daw.sequence({ steps = { lead:note(daw.degree(2)) } }) } })",
+    );
+    assert_eq!(notes, [(69, Some(67))]);
+}
+
+#[test]
+fn transpose_moves_a_sequence_and_its_unbound_steps_only() {
+    let notes = played(
+        "local verse = daw.sequence({ steps = { lead:note(daw.degree(1)), lead:note(c:degree(1)) } })\n\
+         return daw.scene({ play = { daw.sequence({ key = c, chain = { verse, verse:transpose(2) } }) } })",
+    );
+    assert_eq!(
+        notes,
+        [
+            (60, Some(60)),
+            (60, Some(60)),
+            // the unbound degree moved; the bound one did not
+            (62, Some(62)),
+            (60, Some(60)),
+        ]
+    );
+}
+
+#[test]
+fn a_keyless_sequence_in_a_keyed_chain_moves_once() {
+    let notes = played(
+        "local verse = daw.sequence({ steps = { lead:note(daw.degree(1)) } })\n\
+         local song = daw.sequence({ key = c, chain = { verse, { lead:note(daw.degree(1)) } } })\n\
+         return daw.scene({ play = { song:transpose(2) } })",
+    );
+    assert_eq!(notes, [(62, Some(62)), (62, Some(62))]);
+}
+
+#[test]
+fn transpose_moves_a_sequence_key() {
+    let notes = played(
+        "local verse = daw.sequence({ key = c, steps = { lead:note(daw.chord.V) } })\n\
+         return daw.scene({ play = { verse:transpose(-5) } })",
+    );
+    // G major's V is D F♯ A
+    assert_eq!(notes, [(62, Some(55)), (66, Some(55)), (69, Some(55))]);
+}
+
+#[test]
+fn a_sequence_in_a_chain_keeps_its_own_key() {
+    let notes = played(
+        "local bridge = daw.sequence({ key = g, steps = { lead:note(daw.chord.I) } })\n\
+         return daw.scene({ play = { daw.sequence({ key = c, chain = { { lead:note(daw.degree(1)) }, bridge } }) } })",
+    );
+    assert_eq!(
+        notes,
+        [
+            (60, Some(60)),
+            (67, Some(67)),
+            (71, Some(67)),
+            (74, Some(67))
+        ]
+    );
+}
+
+#[test]
+fn a_transposed_instrument_bakes_its_transposition() {
+    let source = "local lead = daw.instrument({})\n\
+                  local clarinet = lead:transpose(-2)\n\
+                  return daw.scene({ play = { daw.sequence({ steps = { lead:note(60), clarinet:note(60) } }) } })";
+    let scene = load_source(source, "test", 48000).unwrap();
+    let transposed: Vec<i8> = scene
+        .timeline
+        .instruments
+        .iter()
+        .map(|instrument| instrument.transpose())
+        .collect();
+    assert_eq!(transposed, [0, -2]);
+    let twice = load_source(
+        "local low = daw.instrument({}):transpose(-2):transpose(-12)\n\
+         return daw.scene({ play = { daw.sequence({ steps = { low:note(60) } }) } })",
+        "test",
+        48000,
+    )
+    .unwrap();
+    assert_eq!(twice.timeline.instruments[0].transpose(), -14);
+}
+
+#[test]
+fn a_sequence_in_a_chain_keeps_its_own_division() {
+    // 48000 Hz at 60 bpm: a sixteenth is 12000 samples, a quintuplet 9600
+    let source = "local lead = daw.instrument({})\n\
+                  local five = daw.sequence({ division = 5, steps = { lead:note(60), lead:note(62), lead:note(64), lead:note(65), lead:note(67, { duration = 1 }) } })\n\
+                  return daw.scene({ bpm = 60, play = { daw.sequence({ division = 4, \
+                  chain = { { lead:note(48), lead:note(50) }, five, { lead:note(52) } } }) } })";
+    let scene = load_source(source, "test", 48000).unwrap();
+    let ons: Vec<(u64, u8)> = scene
+        .timeline
+        .events
+        .iter()
+        .filter_map(|(at, event)| match *event {
+            Event::NoteOn { note, .. } => Some((*at, note)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ons,
+        [
+            (0, 48),
+            (12_000, 50),
+            (24_000, 60),
+            (33_600, 62),
+            (43_200, 64),
+            (52_800, 65),
+            (62_400, 67),
+            (72_000, 52),
+        ]
+    );
+    // a duration of 1 is one step of its own division
+    let off_67 = scene
+        .timeline
+        .events
+        .iter()
+        .find_map(|(at, event)| match *event {
+            Event::NoteOff { note: 67, .. } => Some(*at),
+            _ => None,
+        });
+    assert_eq!(off_67, Some(72_000));
+    assert_eq!(
+        scene.timeline.total_samples,
+        84_000 + scene.timeline.instruments[0].release().samples(48000.0) as u64
+    );
 }

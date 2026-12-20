@@ -6,7 +6,7 @@ local fail = ...
 local construct = require("daw.construct")
 local vet = require("daw.vet")
 
-local methods -- defined below
+local methods, note_at -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -17,6 +17,7 @@ local site = require("daw.site")
 ---@field spelled? daw.Sharp|daw.Flat how a tonic between letters is written: C♯, not D♭
 
 ---@class daw.Key: daw.KeyOpts
+---@field chord table<string, daw.Chord> a numeral's triad on this key: `d.chord.V`, `d.chord.ii`; upper case is major, lower minor
 local Key = {}
 
 local kind, whole = vet.kind, vet.whole
@@ -37,7 +38,16 @@ local function make(opts, at)
 		fail("key_shape")
 	end
 	local made = construct("key", at, opts, {})
-	getmetatable(made).__index = methods
+	getmetatable(made).__index = function(self, name)
+		-- `d.chord.V`: numerals on this key
+		if name == "chord" then
+			return getmetatable(require("daw.chord")).on(self)
+		end
+		return methods[name]
+	end
+	-- for a chord's root, unchecked; on the key, as daw.chord cannot
+	-- require daw.key, which requires it
+	getmetatable(made).note_at = note_at
 	return made
 end
 
@@ -78,23 +88,24 @@ function Key:transpose(tones)
 end
 
 -- The note of degree `n`, any whole number: 0 is the degree below the tonic.
-local function note_at(self, n)
+function note_at(self, n)
 	local tones = self.scale.tones
 	local octaves = math.floor((n - 1) / #tones)
 	return self.tonic + octaves * self.scale.system.tones + tones[(n - 1) % #tones + 1]
 end
 
--- The note at scale degree `n` of this key, counted from the tonic as 1.
--- Past the scale's last degree it climbs an octave: in a 7-note scale,
--- 8 is the tonic an octave up and 9 the 2nd, as extensions are named.
+-- The note at scale degree `n` of this key, counted from the tonic as 1,
+-- as a one-tone chord. Past the scale's last degree it climbs an octave:
+-- in a 7-note scale, 8 is the tonic an octave up and 9 the 2nd, as
+-- extensions are named.
 ---@param n integer scale degree based on this key, from 1
----@return integer # a note number
+---@return daw.Chord # `.notes[1]` is the note number
 function Key:degree(n)
 	check(self)
 	if not whole(n) or n < 1 then
 		fail("degree_out_of_range")
 	end
-	return note_at(self, n)
+	return getmetatable(require("daw.chord")).bound({ note_at(self, n) }, self, site())
 end
 
 -- The degree `tone` is in the key's scale, or nil if it's not there.

@@ -151,3 +151,49 @@ fn a_single_note_above_nyquist_is_named_alone() {
         scene.tuning_diagnostics[0]
     );
 }
+
+#[test]
+fn a_just_tuning_follows_each_note_root() {
+    let scene = load_source(
+        "return daw.scene({ tuning = daw.tuning.just_a440, key = daw.scale.ionian:on(62) })",
+        "test",
+        48000,
+    )
+    .unwrap();
+    let hz = |note, root| f64::from(scene.freqs.hz_at(note, root).unwrap());
+    // from D, A is a pure fifth: D4 = 440 / (3/2), F♯ its pure third
+    assert!((hz(62, 62) - 440.0 / 1.5).abs() < 1e-3);
+    assert!((hz(66, 62) - 440.0 / 1.5 * 1.25).abs() < 1e-3);
+    // from C, F♯ is 45/32 above C4 = 264
+    assert!((hz(66, 60) - 264.0 * 45.0 / 32.0).abs() < 1e-3);
+    assert_eq!(hz(69, 60), 440.0);
+    assert_eq!(hz(69, 62), 440.0);
+    // a note in no key counts from the scene's tonic
+    assert_eq!(scene.freqs.hz(66), scene.freqs.hz_at(66, 62));
+}
+
+#[test]
+fn a_fixed_root_ignores_the_note_root() {
+    let scene = load_source(
+        "return daw.scene({ tuning = daw.tuning({ temperament = daw.temperament.just_12, \
+         reference = { note = 69, hz = 440 }, root = 60 }) })",
+        "test",
+        48000,
+    )
+    .unwrap();
+    assert_eq!(scene.freqs.hz_at(66, 62), scene.freqs.hz_at(66, 60));
+}
+
+#[test]
+fn equal_temperament_bakes_one_row_and_just_one_per_root() {
+    let rows = |tuning: &str| {
+        let source = format!("return daw.scene({{ tuning = daw.tuning.{tuning} }})");
+        load_source(&source, "test", 48000)
+            .unwrap()
+            .freqs
+            .rows()
+            .len()
+    };
+    assert_eq!(rows("equal_a440"), 1);
+    assert_eq!(rows("just_a440"), 12);
+}

@@ -509,6 +509,7 @@ impl Player {
                 instrument,
                 note,
                 velocity,
+                root,
             } => {
                 // a MIDI note-on with velocity 0 means note-off
                 if velocity == 0 {
@@ -518,7 +519,13 @@ impl Player {
                 let Some(pool) = self.pools.get_mut(instrument) else {
                     return;
                 };
-                let Some(freq) = self.freqs.hz(note) else {
+                // a transposing instrument moves its root with its sound
+                let transpose = i32::from(pool.instrument.transpose());
+                let Ok(sounding) = u8::try_from(i32::from(note) + transpose) else {
+                    return;
+                };
+                let root = i32::from(root.unwrap_or(self.freqs.root())) + transpose;
+                let Some(freq) = self.freqs.hz_at(sounding, root) else {
                     return;
                 };
                 let Some(slot) = pool.slot(note) else {
