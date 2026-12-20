@@ -375,3 +375,30 @@ fn the_quit_prompt_clears_the_notice() {
     assert!(!model.asking);
     assert_eq!(model.notice, None);
 }
+
+fn repeat_key(model: &mut Model, key: Key) -> Vec<Cmd> {
+    let stroke = Stroke {
+        key,
+        kind: Kind::Repeat,
+        ctrl: false,
+    };
+    send(model, Msg::Key(stroke, read()))
+}
+
+#[test]
+fn a_held_arrow_over_the_log_scrolls_and_stays_in_instrument() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    // on the second voice, so an up arrow has somewhere to go
+    press_key(&mut model, Key::Down);
+    press(&mut model, 'i');
+    assert_eq!(model.mode, Mode::Instrument);
+    let before = model.focus;
+    send(&mut model, Msg::Pointer(true));
+    let mut cmds = press_key(&mut model, Key::Up);
+    cmds.extend(repeat_key(&mut model, Key::Up));
+    assert_eq!(model.scroll.lines, 2);
+    assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
+    assert!(!cmds
+        .iter()
+        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
+}

@@ -165,22 +165,31 @@ impl Keyboard {
         Outcome::Continue
     }
 
-    /// The scroll `stroke` is bound to, if it is a press of one.
+    /// The scroll `stroke` is bound to, if it is a press of one. A line
+    /// also takes a held key's repeats, as a move does, so a held arrow
+    /// keeps scrolling rather than falling through to a move.
     pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
-        if stroke.kind != Kind::Press {
-            return None;
-        }
         let keymap = &self.keymap;
-        [
+        let lines = [
             (&keymap.scroll_up, Move::Up),
             (&keymap.scroll_down, Move::Down),
+        ];
+        let jumps = [
             (&keymap.page_up, Move::PageUp),
             (&keymap.page_down, Move::PageDown),
             (&keymap.scroll_top, Move::Top),
             (&keymap.scroll_end, Move::End),
-        ]
-        .into_iter()
-        .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
+        ];
+        let bound = |pairs: &[(&Vec<Key>, Move)]| {
+            pairs
+                .iter()
+                .find_map(|&(keys, by)| stroke.bound(keys).then_some(by))
+        };
+        match stroke.kind {
+            Kind::Press => bound(&lines).or_else(|| bound(&jumps)),
+            Kind::Repeat => bound(&lines),
+            Kind::Release => None,
+        }
     }
 
     /// The `NORMAL` action `stroke` is bound to, if it is a press of one.
