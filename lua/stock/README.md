@@ -37,7 +37,7 @@ dawesome edit lick       # scene/lick.lua
 dawesome edit instrument/morph   # instrument/morph.lua
 dawesome edit --path     # print the path instead of opening it
 dawesome edit --sync     # add missing stock files; rewrite an outdated settings.lua
-dawesome edit --sync -n  # say what --sync would change, write nothing
+dawesome edit --sync --dry-run   # say what --sync would change, write nothing
 dawesome edit --restore wave/triangle   # the stock version, back
 dawesome edit --restore  # every stock file back; asks before replacing yours
 ```
