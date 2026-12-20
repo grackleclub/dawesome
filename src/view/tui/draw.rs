@@ -182,19 +182,18 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // the latency table, and its own borders. input takes what is left, so
     // the graphs stay put while the window grows.
     let log_rows = config.log_rows + 1;
-    // the scene bar has no border, so it stands apart from the panes below,
-    // which tile what is left
-    let [bar_area, panes_area] =
-        Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(frame.area());
-    frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty()), bar_area);
-    bar_at.set(bar_area);
-    let [input_area, stats_area, footer_area] = Layout::vertical([
+    let [bar_area, input_area, stats_area, footer_area] = Layout::vertical([
+        Constraint::Length(3),
         Constraint::Min(0),
         Constraint::Length(STATS_ROWS + log_rows + 2),
         Constraint::Length(3),
     ])
     .spacing(Spacing::Overlap(1))
-    .areas(panes_area);
+    .areas(frame.area());
+    let bar_row = pane().inner(bar_area);
+    frame.render_widget(pane(), bar_area);
+    frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty()), bar_row);
+    bar_at.set(bar_area);
 
     // input is sized to its table and the picker to its names; the section
     // beside them takes the rest, so widening the window grows that one
@@ -369,7 +368,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     // over the panes, under the popups
     match glance.menu.open {
-        true => menu_at.set(scene_menu(frame, bar_area, scenes, &glance.menu)),
+        true => menu_at.set(scene_menu(frame, bar_row, scenes, &glance.menu)),
         false => menu_at.set(Rect::default()),
     }
 
@@ -386,7 +385,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 /// scenes to switch to.
 pub(super) fn scene_bar(scene: &str, keymap: &Keymap, switches: bool) -> Line<'static> {
     let mut spans = vec![
-        Span::styled(" scene ", Style::new().add_modifier(Modifier::BOLD)),
+        Span::styled("scene:", Style::new().add_modifier(Modifier::BOLD)),
         Span::raw(format!(" {scene}")),
     ];
     if switches {
@@ -401,16 +400,17 @@ pub(super) fn scene_bar(scene: &str, keymap: &Keymap, switches: bool) -> Line<'s
     Line::from(spans)
 }
 
-/// The scene menu, dropped from the scene's name on the bar at `bar` and
-/// sized to `scenes`; where it landed, borders included.
-pub(super) fn scene_menu(frame: &mut Frame, bar: Rect, scenes: &[String], menu: &Menu) -> Rect {
+/// The scene menu, dropped over the bar's lower border from the scene's
+/// name on its text row, `row`, and sized to `scenes`; where it landed,
+/// borders included.
+pub(super) fn scene_menu(frame: &mut Frame, row: Rect, scenes: &[String], menu: &Menu) -> Rect {
     const TITLE: &str = " scenes ";
     let widest = scenes.iter().map(|name| name.chars().count()).max();
     let width = (widest.unwrap_or(0) + PICKER_MARGIN).max(TITLE.len() + 2);
     let cells = |size: usize| u16::try_from(size).unwrap_or(u16::MAX);
-    // under the name, past " scene  "
-    let left = bar.x + 7;
-    let below = Rect::new(left, bar.bottom(), bar.right().saturating_sub(left), 0);
+    // each name under the bar's, past "scene: ", the border and the mark
+    let left = row.x + 4;
+    let below = Rect::new(left, row.bottom(), row.right().saturating_sub(left), 0);
     let area = Rect {
         width: cells(width).min(below.width),
         height: cells(scenes.len() + 2).min(frame.area().bottom().saturating_sub(below.y)),
