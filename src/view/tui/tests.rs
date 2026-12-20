@@ -92,8 +92,17 @@ fn scrolled(script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
 
 /// What the read loop made of `script` over what `hits` places, and the
 /// glance it left.
-fn glanced(mut script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
-    let mut input = Input::detached(crate::session::tests::model());
+fn glanced(script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
+    glanced_from(crate::session::tests::model(), script, hits)
+}
+
+/// [`glanced`], from `model`.
+fn glanced_from(
+    model: crate::session::Model,
+    mut script: Script,
+    hits: &Hits,
+) -> (anyhow::Result<()>, Glance) {
+    let mut input = Input::detached(model);
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
     let read = read(
         &mut input,
@@ -519,14 +528,38 @@ fn a_held_view_shows_how_many_newer_events_wait() {
 }
 
 #[test]
-fn scroll_keys_act_on_the_log_only_under_the_pointer() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
+fn a_pointer_resting_over_the_log_never_changes_what_keys_do() {
+    use crate::session::tests::mode::{launched, DEFAULT_SCENE};
+    let hits = Hits::new(4);
+    hits.log.set(Rect::new(0, 20, 40, 5));
+    let over = Read::Wheel {
+        lines: 1,
+        column: 10,
+        row: 22,
+    };
+    let esc = Read::Key(KeyEvent::from(KeyCode::Esc));
+    let ch = |c| Read::Key(KeyEvent::from(KeyCode::Char(c)));
     let up = Read::Key(KeyEvent::from(KeyCode::Up));
-    let at = |row| Read::Pointer { column: 10, row };
-    let script = Script(vec![Ok(vec![at(3), up, at(22), up, up, at(3), up])]);
-    let (_, lines) = scrolled(script, &log_at);
-    assert_eq!(lines, 2);
+    let model = launched(DEFAULT_SCENE);
+    let keyboard = model
+        .grid
+        .step(model.focus, crate::tree::Dir::Left)
+        .unwrap();
+    // the wheel leaves the pointer over the log; then j, k and up move
+    // focus through the tree
+    let script = Script(vec![Ok(vec![
+        over,
+        esc,
+        ch('h'),
+        ch('j'),
+        ch('k'),
+        ch('j'),
+        up,
+    ])]);
+    let (_, glance) = glanced_from(model, script, &hits);
+    assert_eq!(glance.scroll.lines, 1);
+    assert!(!glance.on_log);
+    assert_eq!(glance.focus, keyboard);
 }
 
 #[test]
@@ -555,16 +588,10 @@ fn a_jump_is_taken_before_the_lines_after_it() {
 }
 
 #[test]
-fn page_keys_page_the_log_once_the_first_pointer_is_over_it() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
+fn page_keys_page_the_shown_log_from_anywhere() {
     let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
-    let over = Read::Pointer {
-        column: 10,
-        row: 22,
-    };
-    let (_, lines) = scrolled(Script(vec![Ok(vec![over, page, page])]), &log_at);
-    assert_eq!(lines, 8);
+    let (_, glance) = glanced(Script(vec![Ok(vec![page, page])]), &Hits::default());
+    assert_eq!(glance.scroll.lines, 8);
 }
 
 #[test]

@@ -6,7 +6,7 @@ use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
 use crate::tree::{Column, Edge, Node, Role, Topology};
 
-mod mode;
+pub(crate) mod mode;
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {
@@ -438,17 +438,16 @@ fn named(key: Key) -> Msg {
 }
 
 #[test]
-fn line_keys_move_the_log_only_with_the_pointer_over_it() {
+fn line_keys_move_the_log_only_while_it_has_focus() {
     let mut model = model();
-    send(&mut model, Msg::Pointer(false));
     send(&mut model, named(Key::Up));
     assert_eq!(model.glance().scroll, Scroll::default());
-    send(&mut model, Msg::Pointer(true));
+    send(&mut model, Msg::Click(Target::Log, read()));
     assert!(send(&mut model, named(Key::Up)).is_empty());
     send(&mut model, named(Key::Up));
     send(&mut model, named(Key::Down));
     assert_eq!(model.glance().scroll.lines, 1);
-    send(&mut model, Msg::Pointer(false));
+    send(&mut model, Msg::Click(Target::Tree, read()));
     send(&mut model, named(Key::Up));
     assert_eq!(model.glance().scroll.lines, 1);
 }
@@ -464,7 +463,7 @@ fn the_wheel_moves_a_line_wherever_the_input_thread_sends_it() {
 #[test]
 fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
-    send(&mut model, Msg::Pointer(true));
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, named(Key::Up));
     send(&mut model, named(Key::Home));
     assert_eq!(model.glance().scroll.jump, Jump::Top);
@@ -509,15 +508,15 @@ fn a_loaded_scene_logs_each_diagnostic() {
 }
 
 #[test]
-fn page_keys_scroll_the_shown_log_wherever_the_pointer_is() {
-    // launched: the debug pane shown, the pointer never over the log
+fn page_keys_scroll_the_shown_log_from_anywhere() {
+    // launched: the debug pane shown, the log without focus
     let mut model = model();
-    assert!(model.debug && !model.over_log);
+    assert!(model.debug && !model.on_log);
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll.lines, 4);
     send(&mut model, named(Key::Home));
     assert_eq!(model.glance().scroll.jump, Jump::Top);
-    // a line key still waits for the pointer
+    // a line key still waits for the log to have focus
     send(&mut model, named(Key::Up));
     assert_eq!(model.glance().scroll.lines, 0);
     // with the pane hidden there is no log to page

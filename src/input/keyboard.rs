@@ -74,7 +74,7 @@ pub(crate) enum Action {
     Row(usize),
 }
 
-/// A scroll key, for the window under the pointer.
+/// A scroll key, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
     Up,

@@ -39,11 +39,8 @@ pub(crate) enum Msg {
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
     /// The mouse wheel moved the log pane this many lines toward older
-    /// events, or newer when negative.
+    /// events, or newer when negative. Focus stays where it is.
     Scroll(i64),
-    /// Whether the pointer is now over the log, which the scroll keys then
-    /// act on.
-    Pointer(bool),
     /// A click on what the view drew there, and when it was read.
     Click(Target, Instant),
 }
@@ -94,8 +91,6 @@ pub(crate) struct Model {
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) scroll: Scroll,
-    /// whether the log has focus: while the pointer is over it
-    pub(crate) over_log: bool,
     /// whether the log has focus rather than the tree, which keeps `focus`
     /// to return to
     pub(crate) on_log: bool,
@@ -176,7 +171,6 @@ impl Model {
             streams,
             page,
             scroll: Scroll::default(),
-            over_log: false,
             on_log: false,
             mode: Mode::Normal,
             focus: 0,
@@ -194,7 +188,6 @@ impl Model {
     /// first voice if it has one, otherwise in `NORMAL` on the node the
     /// scope's starting stream names.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
-        self.over_log = false;
         self.on_log = false;
         self.debug = config.debug_visible;
         let show = &config.monitor_show;
@@ -414,10 +407,6 @@ impl Model {
                 self.scroll.lines += lines;
                 return ControlFlow::Continue(());
             }
-            Msg::Pointer(over) => {
-                self.over_log = over;
-                return ControlFlow::Continue(());
-            }
             Msg::Click(target, read) => {
                 self.click(target, events);
                 (ControlFlow::Continue(()), Origin::Key { read })
@@ -441,12 +430,12 @@ impl Model {
             (Mode::Normal, Some(Action::Move(Dir::Down))) => Some(Move::Down),
             _ => None,
         };
-        // a line key also moves focus, so it scrolls the log only under the
-        // pointer; page, top and end mean nothing else, so they scroll the
-        // log whenever it is shown
+        // a line key also moves focus, so it scrolls the log only while
+        // the log has focus; page, top and end mean nothing else, so they
+        // scroll the log whenever it is shown
         let scroll = self.keyboard.scroll(stroke).or(moved);
         let reaches = |by: &Move| match by {
-            Move::Up | Move::Down => self.over_log || self.on_log,
+            Move::Up | Move::Down => self.on_log,
             Move::PageUp | Move::PageDown | Move::Top | Move::End => self.debug,
         };
         if let Some(by) = scroll.filter(reaches) {

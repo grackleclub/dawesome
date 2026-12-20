@@ -8,7 +8,7 @@ return daw.input.keyboard.grid({
 		shifted = { "ZXCVBNM<>", "ASDFGHJKL:", "QWERTYUIOP", "!@#$%^&*()" },
 		stop = { "escape" }, -- silence everything; must not be empty
 		scope = { "tab" }, -- next channel, then the next tapped node
-		-- the scroll keys act on the window under the pointer, for now the log
+		-- the line keys scroll the log while it has focus; page and ends, any time
 		scroll_up = { "up" }, -- a line
 		scroll_down = { "down" }, -- a line
 		page_up = { "pageup" },

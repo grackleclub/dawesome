@@ -142,7 +142,7 @@ local keyboard = setmetatable({}, {
 ---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
 ---@field scope string[] next node with a tap, then that node's channels; may be empty
----@field scroll_up string[] scroll the window under the pointer, for now the log, up a line; may be empty
+---@field scroll_up string[] scroll the log up a line while it has focus; may be empty
 ---@field scroll_down string[] scroll it down a line; may be empty
 ---@field page_up string[] scroll it up a page; may be empty
 ---@field page_down string[] scroll it down a page; may be empty
@@ -279,7 +279,7 @@ end
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
 ---@field scope? string[] next node with a tap, then that node's channels; may be empty
----@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
+---@field scroll_up? string[] scroll the log up a line while it has focus; may be empty
 ---@field scroll_down? string[] scroll it down a line; may be empty
 ---@field page_up? string[] scroll it up a page; may be empty
 ---@field page_down? string[] scroll it down a page; may be empty

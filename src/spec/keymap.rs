@@ -80,8 +80,8 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
-    /// Scroll the log: a line while the pointer is over it, or a page or
-    /// to either end while the debug pane shows it.
+    /// Scroll the log: a line while it has focus, or a page or to either
+    /// end while the debug pane shows it.
     pub scroll_up: Vec<Key>,
     pub scroll_down: Vec<Key>,
     pub page_up: Vec<Key>,

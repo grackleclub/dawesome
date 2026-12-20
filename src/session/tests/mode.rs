@@ -2,7 +2,7 @@ use super::*;
 use crate::spec::TuiConfig;
 use crate::tree::{Monitor, Role, Streams, Topology};
 
-const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
+pub(crate) const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
 const TWO_VOICES_ONE_KEYBOARD: &str = r"
 local a, b = daw.instrument({}), daw.instrument({})
@@ -66,7 +66,7 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
     model
 }
 
-fn launched(source: &str) -> Model {
+pub(crate) fn launched(source: &str) -> Model {
     launched_from(source, false, Gating::Held, &tui())
 }
 
@@ -125,8 +125,8 @@ fn launch_on_input_audio_focuses_through_or_falls_back_to_out() {
 #[test]
 fn launch_leaves_the_log_without_focus() {
     let mut model = launched(MIDI_ONLY);
-    assert!(!model.over_log);
-    // a line key; page keys scroll a shown log wherever the pointer is
+    assert!(!model.on_log);
+    // a line key; page keys scroll a shown log from anywhere
     press_key(&mut model, Key::Up);
     assert_eq!(model.scroll.lines, 0);
 }
@@ -245,17 +245,6 @@ fn a_digit_past_the_last_row_does_nothing() {
     let before = model.focus;
     press(&mut model, '7');
     assert_eq!(model.focus, before);
-}
-
-#[test]
-fn j_scrolls_the_log_in_normal_only_over_it() {
-    let mut model = launched(DEFAULT_SCENE);
-    press_key(&mut model, Key::Esc);
-    send(&mut model, Msg::Pointer(true));
-    let before = model.focus;
-    press(&mut model, 'k');
-    assert_eq!(model.focus, before);
-    assert_eq!(model.scroll.lines, 1);
 }
 
 #[test]
@@ -386,21 +375,16 @@ fn repeat_key(model: &mut Model, key: Key) -> Vec<Cmd> {
 }
 
 #[test]
-fn a_held_arrow_over_the_log_scrolls_and_stays_in_instrument() {
-    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
-    // on the second voice, so an up arrow has somewhere to go
-    press_key(&mut model, Key::Down);
-    press(&mut model, 'i');
-    assert_eq!(model.mode, Mode::Instrument);
-    let before = model.focus;
-    send(&mut model, Msg::Pointer(true));
-    let mut cmds = press_key(&mut model, Key::Up);
-    cmds.extend(repeat_key(&mut model, Key::Up));
-    assert_eq!(model.scroll.lines, 2);
-    assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
-    assert!(!cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
+fn a_held_key_keeps_scrolling_the_focused_log() {
+    let mut model = on_the_log();
+    let voice = model.focus;
+    press_key(&mut model, Key::Up);
+    repeat_key(&mut model, Key::Up);
+    press(&mut model, 'k');
+    repeat_key(&mut model, Key::Char('k'));
+    assert_eq!(model.scroll.lines, 4);
+    assert!(model.on_log);
+    assert_eq!(model.focus, voice);
 }
 
 fn click(model: &mut Model, target: Target) -> Vec<Cmd> {

@@ -191,11 +191,6 @@ enum Read {
         column: u16,
         row: u16,
     },
-    /// the pointer moved to a cell
-    Pointer {
-        column: u16,
-        row: u16,
-    },
     /// the left button went down at a cell
     Click {
         column: u16,
@@ -228,8 +223,8 @@ impl Area {
     }
 }
 
-/// Where the view last drew what the pointer can land on, for the input
-/// thread to tell what a click or the wheel is over.
+/// Where the view last drew what a click or the wheel can land on, for the
+/// input thread to tell what it is over.
 #[derive(Debug, Default)]
 struct Hits {
     /// the log section, divider included
@@ -294,10 +289,8 @@ impl Source for Console {
                             out.push((Read::Click { column, row }, Instant::now()));
                             continue;
                         }
-                        _ => {
-                            out.push((Read::Pointer { column, row }, Instant::now()));
-                            continue;
-                        }
+                        // a resting or moving pointer changes nothing
+                        _ => continue,
                     };
                     Read::Wheel { lines, column, row }
                 }
@@ -320,13 +313,8 @@ fn read(
     view: &Thread,
     hits: &Hits,
 ) -> anyhow::Result<()> {
-    let log_at = &hits.log;
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
-    let mut pointer = None;
-    // the log, the only scrollable window, has focus while the pointer is
-    // over it; this copy only sends the model each change
-    let mut over = input.model().over_log;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -346,32 +334,18 @@ fn read(
                     Some(stroke) => Msg::Key(stroke, read),
                     None => continue,
                 },
+                // the wheel scrolls the log under it, wherever focus is
                 Read::Wheel { lines, column, row } => {
-                    pointer = Some((column, row));
-                    if !log_at.contains(column, row) {
+                    if !hits.log.contains(column, row) {
                         continue;
                     }
                     Msg::Scroll(lines)
                 }
-                Read::Pointer { column, row } => {
-                    pointer = Some((column, row));
-                    continue;
-                }
-                Read::Click { column, row } => {
-                    pointer = Some((column, row));
-                    match hits.target(column, row) {
-                        Some(target) => Msg::Click(target, read),
-                        None => continue,
-                    }
-                }
+                Read::Click { column, row } => match hits.target(column, row) {
+                    Some(target) => Msg::Click(target, read),
+                    None => continue,
+                },
             };
-            // checked at each key, since a redraw can move the log under a
-            // pointer that stayed put
-            let now = pointer.map_or(over, |(column, row)| log_at.contains(column, row));
-            if now != over {
-                over = now;
-                let _ = input.update(Msg::Pointer(over));
-            }
             if input.update(msg).is_break() {
                 return Ok(());
             }
