@@ -86,7 +86,6 @@ fn the_default_scene_loads_clean() {
             channel: None,
             instruments: vec![0],
             notes: crate::spec::MidiNotes::pressed(),
-            root: None,
         }]
     );
 }

@@ -1022,17 +1022,6 @@ fn baked(
     Ok(scene)
 }
 
-/// The tonic of an input's key, which its live notes' tuning counts
-/// from; none for an input with no key.
-fn root(input: &mlua::Table) -> Result<Option<u8>, Error> {
-    let Some(key) = input.get::<Option<mlua::Table>>(field::KEY)? else {
-        return Ok(None);
-    };
-    schema::KEY.check(&key, None)?;
-    // checked 0 to 127 by schema::KEY
-    Ok(Some(key.get::<i64>(field::TONIC)? as u8))
-}
-
 /// What views call every MIDI note, spelled by the scene's key, and the
 /// root of a note played in no key: the key's tonic, else C4.
 fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<(crate::spec::Names, u8), Error> {

@@ -83,21 +83,18 @@ fn midi_inputs_keep_their_device_channel_and_connections() {
                 channel: Some(2),
                 instruments: vec![1],
                 notes: crate::spec::MidiNotes::pressed(),
-                root: None,
             },
             MidiInput {
                 device: Device::Auto,
                 channel: Some(10),
                 instruments: vec![0, 1],
                 notes: crate::spec::MidiNotes::pressed(),
-                root: None,
             },
             MidiInput {
                 device: Device::Auto,
                 channel: None,
                 instruments: vec![1],
                 notes: crate::spec::MidiNotes::pressed(),
-                root: None,
             },
         ]
     );

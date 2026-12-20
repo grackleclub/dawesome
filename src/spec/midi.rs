@@ -27,8 +27,6 @@ pub(crate) struct MidiInput {
     pub instruments: Vec<usize>,
     /// the note each pressed key plays, by its own; `None` plays nothing
     pub notes: MidiNotes,
-    /// the tonic of the input's key; none: the scene's
-    pub root: Option<u8>,
 }
 
 /// What each of MIDI's 128 keys plays.

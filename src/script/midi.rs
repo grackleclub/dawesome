@@ -57,6 +57,5 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
         channel,
         instruments: Vec::new(),
         notes,
-        root: super::root(table)?,
     })
 }

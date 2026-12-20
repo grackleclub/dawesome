@@ -22,7 +22,6 @@ struct Route {
     channel: Option<u8>,
     instruments: Vec<usize>,
     notes: MidiNotes,
-    root: Option<u8>,
 }
 
 /// Every input on one device.
@@ -61,7 +60,7 @@ impl Routes {
                         instrument,
                         note,
                         velocity,
-                        root: route.root,
+                        root: None,
                     }
                 } else {
                     Event::NoteOff { instrument, note }
@@ -158,7 +157,6 @@ impl Plan {
                     channel: input.channel,
                     instruments: input.instruments.clone(),
                     notes: input.notes.clone(),
-                    root: input.root,
                 });
             }
         }

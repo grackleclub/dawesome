@@ -7,7 +7,6 @@ use crate::spec::{Key, Keymap};
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {
-        root: None,
         notes: HashMap::from([('a', 60)]),
         name: None,
         octave_up: vec![Key::Char('=')],

@@ -177,7 +177,6 @@ pub(super) fn keymap(
 
     Ok(Keymap {
         notes,
-        root: super::root(table)?,
         name: layout.name,
         octave_up,
         octave_down,

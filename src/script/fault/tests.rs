@@ -153,7 +153,6 @@ const KINDS: [Kind; 40] = [
         "daw.scene({ play = { daw.sequence({ steps = { daw.instrument():note(daw.chord.I) } }) } })",
         |f| matches!(f, LuaFault::PendingWithoutKey { .. }),
     ),
-    ("tones_not_whole", "daw.tones(4.5)", |f| *f == LuaFault::TonesNotWhole),
     (
         "grid_offset",
         "daw.input.keyboard.grid({ template = { rows = { 'a' }, shifted = { 'A' }, anchor = 'a' }, offset = '5' })",

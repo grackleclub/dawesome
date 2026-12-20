@@ -113,21 +113,21 @@ local keyboard = setmetatable({}, {
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
--- tonic. `offset` is the step between rows, in degrees, or in tones:
---   daw.tones(4) (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
---   daw.tones(5) (perfect fourth):  bass or guitar (good for character keyboards)
---   daw.tones(7) (perfect fifth):   mandolin or violin (also good for character keyboards)
--- Without one, a row is an octave above the one below when the scale fits
--- in that row, else it starts where that row ends.
--- `note` is what the anchor plays when the keyboard has no key.
+-- tonic. Offset is the tones between rows:
+--   4 (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
+--   5 (perfect fourth):  bass or guitar (good for character keyboards)
+--   7 (perfect fifth):   mandolin or violin (also good for character keyboards)
+-- In a key, a row starts on the degree that many tones up, or the one
+-- below it when that tone is not in the scale.
+-- Note is what the anchor plays when the keyboard has no key.
 ---@class daw.Grid
 ---@field template daw.Template
----@field offset? integer|daw.Tones between rows: degrees, or daw.tones(n)
+---@field offset? integer tones between rows
 ---@field note? integer MIDI note of the anchor key when the keyboard has no key
 
 local grid_defaults = {
 	template = false, -- required
-	offset = false, -- an octave, or the row's length; see above
+	offset = 5, -- tones between rows
 	note = 69, -- MIDI A4, on the second string "open"
 }
 
@@ -158,11 +158,8 @@ function keyboard.grid(opts)
 	if type(template) ~= "table" then
 		fail("grid_no_template")
 	end
-	local offset, tones = opts.offset, nil
-	local meta = type(offset) == "table" and getmetatable(offset)
-	if type(meta) == "table" and meta.kind == "tones" then
-		offset, tones = nil, opts.offset.tones
-	elseif offset ~= nil and (type(offset) ~= "number" or offset ~= math.floor(offset)) then
+	local offset = opts.offset or grid_defaults.offset
+	if type(offset) ~= "number" or offset ~= math.floor(offset) then
 		fail("grid_offset")
 	end
 	local note = opts.note or grid_defaults.note
@@ -188,8 +185,8 @@ function keyboard.grid(opts)
 		fail("grid_anchor", { anchor = tostring(template.anchor) })
 	end
 
-	-- `n` tones above the tonic, as degrees of `scale`, rounded down to a
-	-- degree in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic
+	-- `n` tones above the tonic as degrees of `scale`, rounded down to one
+	-- in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic
 	local function degrees_in(scale, n)
 		local period = scale.system.tones
 		local count = 0
@@ -204,15 +201,9 @@ function keyboard.grid(opts)
 	local function degrees(scale)
 		local length = #scale.tones
 		-- the degree each row starts on, from the bottom row's 0
+		local step = degrees_in(scale, offset)
 		local starts = { 0 }
 		for r = 2, #rows do
-			local step = offset
-			if tones ~= nil then
-				step = degrees_in(scale, tones)
-			elseif offset == nil then
-				local below = #rows[r - 1]
-				step = length <= below and length or below
-			end
 			starts[r] = starts[r - 1] + step
 		end
 		-- the anchor plays degree 1, and the grid hangs off it

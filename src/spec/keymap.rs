@@ -52,8 +52,6 @@ impl Key {
 #[derive(Clone)]
 pub(crate) struct Keymap {
     pub notes: HashMap<char, u8>,
-    /// the tonic of the keyboard's key; none: the scene's
-    pub root: Option<u8>,
     /// The layout's name, if the scene gave one.
     pub name: Option<String>,
     pub octave_up: Vec<Key>,

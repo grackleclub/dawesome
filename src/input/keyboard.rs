@@ -235,7 +235,7 @@ impl Keyboard {
                 instrument,
                 note,
                 velocity: self.keymap.velocity,
-                root: self.keymap.root,
+                root: None,
             });
         }
 

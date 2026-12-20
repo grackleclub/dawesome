@@ -6,7 +6,6 @@ fn input(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiInpu
         channel,
         instruments: instruments.to_vec(),
         notes: crate::spec::MidiNotes::pressed(),
-        root: None,
     }
 }
 
@@ -27,7 +26,6 @@ fn every_channel() -> Routes {
         channel: None,
         instruments: vec![0],
         notes: crate::spec::MidiNotes::pressed(),
-        root: None,
     }])
 }
 
@@ -52,7 +50,6 @@ fn a_layout_moves_both_ends_of_a_note_and_mutes_a_key_it_leaves_out() {
         channel: None,
         instruments: vec![0],
         notes,
-        root: Some(62),
     }]);
     assert_eq!(
         events(&routes, &[0x90, 60, 37]),
@@ -60,7 +57,7 @@ fn a_layout_moves_both_ends_of_a_note_and_mutes_a_key_it_leaves_out() {
             instrument: 0,
             note: 62,
             velocity: 37,
-            root: Some(62),
+            root: None,
         }]
     );
     assert_eq!(
@@ -91,13 +88,11 @@ fn a_channel_takes_only_its_own_notes() {
             channel: Some(10),
             instruments: vec![1],
             notes: crate::spec::MidiNotes::pressed(),
-            root: None,
         },
         Route {
             channel: Some(1),
             instruments: vec![0],
             notes: crate::spec::MidiNotes::pressed(),
-            root: None,
         },
     ]);
     let on = |instrument| Event::NoteOn {
@@ -117,7 +112,6 @@ fn each_connected_instrument_plays_the_note() {
         channel: None,
         instruments: vec![2, 0],
         notes: crate::spec::MidiNotes::pressed(),
-        root: None,
     }]);
     let off = |instrument| Event::NoteOff {
         instrument,
@@ -226,13 +220,11 @@ fn inputs_on_one_device_share_one_port() {
                     channel: Some(2),
                     instruments: vec![0],
                     notes: crate::spec::MidiNotes::pressed(),
-                    root: None,
                 },
                 Route {
                     channel: Some(10),
                     instruments: vec![1],
                     notes: crate::spec::MidiNotes::pressed(),
-                    root: None,
                 },
             ]),
         }]
