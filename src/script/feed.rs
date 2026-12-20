@@ -144,8 +144,6 @@ impl Played {
         // so the grid and the gate length share a unit.
         let len = |division: f64| sample_rate as f64 * 60.0 / bpm / division;
         let step_len = len(division);
-        // a sequence in a chain keeps its own division, so steps differ
-        let divisions = super::schema::divisions(table)?;
 
         // `daw.sequence` resolves each step to the list of notes it starts
         let mut notes = Vec::new();
@@ -167,12 +165,14 @@ impl Played {
             }
         }
 
+        // a sequence in a chain keeps its own division, so steps differ
+        let divisions = super::schema::divisions(table, count)?;
         // where each step starts, in samples, and one past the last
         let mut starts = Vec::with_capacity(count + 1);
         let mut lens = Vec::with_capacity(count);
         let mut at = 0.0;
-        for step in 0..count {
-            let step_len = divisions.get(step).map_or(step_len, |d| len(*d));
+        for &division in &divisions[..count] {
+            let step_len = len(division);
             starts.push(at);
             lens.push(step_len);
             at += step_len;

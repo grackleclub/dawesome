@@ -36,10 +36,8 @@ local sequence = setmetatable({}, {
 ---@field loop integer
 local Sequence = {}
 
-local function kind(value)
-	local meta = type(value) == "table" and getmetatable(value)
-	return type(meta) == "table" and meta.kind or nil
-end
+local shape = require("daw.shape")
+local kind = shape.kind
 
 -- a step's value, as an error names it
 local function shown(value)
@@ -140,6 +138,29 @@ local function bind(item, key, into)
 	end
 end
 
+-- `steps` played in `key`. With no key they stay as they are, and a
+-- pending chord fails, named by `at`, the sequence that holds it.
+local function bind_steps(steps, key, at)
+	if key == nil then
+		for _, step in ipairs(steps) do
+			for _, item in ipairs(step) do
+				if kind(item) == "pending" then
+					fail("pending_without_key", { at = at })
+				end
+			end
+		end
+		return steps
+	end
+	local out = {}
+	for s, step in ipairs(steps) do
+		out[s] = {}
+		for _, item in ipairs(step) do
+			bind(item, key, out[s])
+		end
+	end
+	return out
+end
+
 -- Moves the pending chords of `steps` from `first` on by `shift`.
 local function shifted(steps, first, shift)
 	if shift == 0 then
@@ -207,14 +228,7 @@ local function flatten(source, shift)
 	if key == nil then
 		return steps, divisions
 	end
-	local out = {}
-	for s, step in ipairs(steps) do
-		out[s] = {}
-		for _, item in ipairs(step) do
-			bind(item, key, out[s])
-		end
-	end
-	return out, divisions
+	return bind_steps(steps, key, at), divisions
 end
 
 -- `opts` is the stamped table construct built, and `meta` the stamp the
@@ -256,41 +270,20 @@ end
 ---@return daw.Sequence
 function Sequence:transpose(tones)
 	local meta = stamp(self)
-	if type(tones) ~= "number" or tones ~= math.floor(tones) then
+	if not shape.whole(tones) then
 		fail("transpose_not_whole")
 	end
 	return new(meta.source, meta.shift + tones, { kind = "sequence", at = site() })
 end
 
--- With `key`, every pending chord played and every note rooted: what a
--- scene does for a sequence that left them to it.
+-- With the scene's `key`, every pending chord played and every note
+-- rooted; with none, the sequence as it is, failing on a pending chord.
 getmetatable(sequence).bind = function(value, key)
-	local out = {}
-	for s, step in ipairs(value.steps) do
-		out[s] = {}
-		for _, item in ipairs(step) do
-			bind(item, key, out[s])
-		end
+	local steps = bind_steps(value.steps, key, tostring(getmetatable(value).at))
+	if steps == value.steps then
+		return value
 	end
-	return setmetatable({
-		division = value.division,
-		steps = out,
-		divisions = value.divisions,
-		chain = value.chain,
-		loop = value.loop,
-	}, getmetatable(value))
-end
-
--- Whether a step still waits for a key.
-getmetatable(sequence).pending = function(value)
-	for _, step in ipairs(value.steps) do
-		for _, item in ipairs(step) do
-			if kind(item) == "pending" then
-				return true
-			end
-		end
-	end
-	return false
+	return copy(value, { steps = steps })
 end
 
 return sequence

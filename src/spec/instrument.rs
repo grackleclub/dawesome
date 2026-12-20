@@ -441,7 +441,11 @@ impl Freqs {
 
     /// `rows[r]` for every root `r` modulo `rows.len()`; `root` is the
     /// scene's. No rows is one row of nothing, refused as note 0.
-    pub fn rooted(rows: Vec<[f32; 128]>, root: u8) -> Result<Self, FreqsError> {
+    pub fn rooted(mut rows: Vec<[f32; 128]>, root: u8) -> Result<Self, FreqsError> {
+        // equal temperament gives every root the same table
+        if rows.windows(2).all(|pair| pair[0] == pair[1]) {
+            rows.truncate(1);
+        }
         if rows.is_empty() {
             return Err(FreqsError::Hz { note: 0, hz: 0.0 });
         }

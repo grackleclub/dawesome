@@ -256,3 +256,17 @@ fn a_sequence_in_a_chain_keeps_its_own_division() {
         84_000 + scene.timeline.instruments[0].release().samples(48000.0) as u64
     );
 }
+
+#[test]
+fn equal_temperament_bakes_one_row_and_just_one_per_root() {
+    let rows = |tuning: &str| {
+        let source = format!("return daw.scene({{ tuning = daw.tuning.{tuning} }})");
+        load_source(&source, "test", 48000)
+            .unwrap()
+            .freqs
+            .rows()
+            .len()
+    };
+    assert_eq!(rows("equal_a440"), 1);
+    assert_eq!(rows("just_a440"), 12);
+}

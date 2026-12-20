@@ -1,6 +1,5 @@
 -- What the TUI calls each MIDI note, baked at load: by the scene's key,
--- else by each tone's first spelling. Also the root of a note played in no
--- key: that key's tonic. Not part of `daw`.
+-- else by each tone's first spelling. Not part of `daw`.
 
 local key = ...
 
@@ -9,4 +8,4 @@ if key == nil then
 	key = require("daw.stock")("scale.chromatic", "naming notes in a scene with no key"):on(60)
 end
 
-return key:names(), key.tonic
+return key:names()

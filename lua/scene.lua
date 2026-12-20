@@ -1,5 +1,3 @@
-local fail = ...
-
 local construct = require("daw.construct")
 
 -- `file:line` of whoever called the constructor, read by Rust
@@ -16,23 +14,13 @@ local scene = setmetatable({}, {
 			out.tuning = stock("tuning.equal_a440", "the default tuning for a scene with no tuning")
 		end
 		-- a chord no sequence's key played waits for the scene's
-		local sequence = getmetatable(require("daw.sequence"))
+		local bind = getmetatable(require("daw.sequence")).bind
 		if type(out.play) == "table" then
-			local play, changed = {}, false
-			for i, value in ipairs(out.play) do
-				local meta = type(value) == "table" and getmetatable(value)
-				if type(meta) == "table" and meta.kind == "sequence" and sequence.pending(value) then
-					if out.key == nil then
-						fail("pending_without_key", { at = tostring(meta.at) })
-					end
-					value = sequence.bind(value, out.key)
-					changed = true
-				end
-				play[i] = value
+			local play = {}
+			for i, value in pairs(out.play) do
+				play[i] = require("daw.shape").kind(value) == "sequence" and bind(value, out.key) or value
 			end
-			if changed then
-				out.play = play
-			end
+			out.play = play
 		end
 		return out
 	end,

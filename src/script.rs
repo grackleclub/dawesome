@@ -67,7 +67,7 @@ const LUA_CHORD: &str = include_str!("../lua/chord.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 23] = [
+const MODULES: [(&str, &str); 24] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
@@ -1018,13 +1018,17 @@ fn baked(
 }
 
 /// What views call every MIDI note, spelled by the scene's key, and the
-/// root of a note played in no key: the tonic names.lua spells from.
+/// root of a note played in no key: the key's tonic, else C4.
 fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<(crate::spec::Names, u8), Error> {
     let key: Option<mlua::Table> = scene.get(field::KEY)?;
-    if let Some(key) = &key {
-        schema::KEY.check(key, None)?;
-    }
-    let (names, root): (Vec<String>, u8) = sandbox::chunk(lua, LUA_NAMES, NAMES)?
+    let root = match &key {
+        Some(key) => {
+            schema::KEY.check(key, None)?;
+            key.raw_get(field::TONIC)?
+        }
+        None => 60,
+    };
+    let names: Vec<String> = sandbox::chunk(lua, LUA_NAMES, NAMES)?
         .call(key)
         .map_err(Error::from)?;
     Ok((crate::spec::Names::new(names), root))

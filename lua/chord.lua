@@ -1,11 +1,13 @@
 -- Chords: notes from a key, named by roman numeral. A bound chord comes
 -- from a key (`d.chord.V`) and is concrete notes; an unbound one
 -- (`daw.chord.V`, `daw.degree(3)`) waits for the key of the sequence that
--- plays it, or of the sequence whose chain holds that one. The triads themselves are the system's, as stock Lua.
+-- plays it, or of the sequence whose chain holds that one. The triads
+-- themselves are the system's, as stock Lua.
 
 local fail = ...
 
 local construct = require("daw.construct")
+local shape = require("daw.shape")
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -21,14 +23,10 @@ local bound_methods, unbound_methods -- defined below
 ---@field degree? integer a key degree, for `daw.degree(n)`
 ---@field bass? integer|daw.Chord|daw.UnboundChord from `:over`
 
-local function kind(value)
-	local meta = type(value) == "table" and getmetatable(value)
-	return type(meta) == "table" and meta.kind or nil
-end
+local kind, whole = shape.kind, shape.whole
 
-local function whole(value)
-	return type(value) == "number" and value == math.floor(value)
-end
+-- Worked out once per system and quality, and once per key.
+local cache = { triads = setmetatable({}, { __mode = "k" }), numerals = setmetatable({}, { __mode = "k" }) }
 
 local function bound(notes, key, at)
 	local made = construct("chord", at, { notes = notes, key = key }, {})
@@ -74,6 +72,10 @@ end
 -- The tones above a root that a triad's spellings name, read off the
 -- system's intervals: { "1", "♭3", "5" } is 0, 3, 7 in 12-tone.
 local function triad(system, quality)
+	local known = cache.triads[system]
+	if known and known[quality] then
+		return known[quality]
+	end
 	local spellings = type(system.triads) == "table" and system.triads[quality] or nil
 	if type(spellings) ~= "table" or type(system.intervals) ~= "table" then
 		fail("system_triad", { quality = quality })
@@ -92,6 +94,8 @@ local function triad(system, quality)
 			fail("system_triad", { quality = quality })
 		end
 	end
+	cache.triads[system] = known or {}
+	cache.triads[system][quality] = tones
 	return tones
 end
 
@@ -101,7 +105,7 @@ local function numeral(key, text, at)
 	if degree == nil then
 		fail("chord_numeral", { numeral = tostring(text) })
 	end
-	local root = key:degree(degree).notes[1]
+	local root = getmetatable(key).note_at(key, degree)
 	local notes = {}
 	for i, tone in ipairs(triad(key.scale.system, quality)) do
 		notes[i] = root + tone
@@ -111,11 +115,14 @@ end
 
 -- `key.chord`, whose fields are numerals on that key.
 local function on(key)
-	return setmetatable({}, {
-		__index = function(_, text)
-			return numeral(key, text, site())
-		end,
-	})
+	if cache.numerals[key] == nil then
+		cache.numerals[key] = setmetatable({}, {
+			__index = function(_, text)
+				return numeral(key, text, site())
+			end,
+		})
+	end
+	return cache.numerals[key]
 end
 
 ---@class daw.chord
@@ -180,14 +187,7 @@ function Bound:over(bass)
 	if index == nil or index ~= math.floor(index) or index < 1 or index > #notes then
 		fail("chord_over", { count = #notes })
 	end
-	local out = {}
-	for i = index, #notes do
-		out[#out + 1] = notes[i]
-	end
-	for i = 1, index - 1 do
-		out[#out + 1] = notes[i] + period
-	end
-	return bound(out, self.key, site())
+	return bound(shape.rotate(notes, index, period), self.key, site())
 end
 
 ---@class daw.UnboundChord

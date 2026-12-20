@@ -572,14 +572,19 @@ pub(super) fn ratios(temperament: &mlua::Table) -> Result<Vec<f64>, Error> {
     Ok(ratios)
 }
 
-/// A checked sequence's division per step.
-pub(super) fn divisions(sequence: &mlua::Table) -> Result<Vec<f64>, Error> {
+/// A checked sequence's division for each of its `steps`.
+pub(super) fn divisions(sequence: &mlua::Table, steps: usize) -> Result<Vec<f64>, Error> {
     let at = super::structure::made_at(sequence)?;
     let failed = |kind: ErrorKind| {
         Error::named(kind, SEQUENCE.what, at.as_deref())
             .under(PathSegment::Field(field::DIVISIONS.to_string()))
     };
-    numbers(sequence, field::DIVISIONS, bound::DIVISION, &failed)
+    let divisions = numbers(sequence, field::DIVISIONS, bound::DIVISION, &failed)?;
+    if divisions.len() < steps {
+        let missing = PathSegment::Index(divisions.len() + 1);
+        return Err(failed(ErrorKind::MissingField).under(missing));
+    }
+    Ok(divisions)
 }
 
 /// `table[name]`, a list of numbers each within `bound`. `failed` places

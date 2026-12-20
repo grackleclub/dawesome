@@ -6,7 +6,7 @@ local fail = ...
 local construct = require("daw.construct")
 local vet = require("daw.vet")
 
-local methods -- defined below
+local methods, note_at -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -45,6 +45,9 @@ local function make(opts, at)
 		end
 		return methods[name]
 	end
+	-- for a chord's root, unchecked; on the key, as daw.chord cannot
+	-- require daw.key, which requires it
+	getmetatable(made).note_at = note_at
 	return made
 end
 
@@ -85,7 +88,7 @@ function Key:transpose(tones)
 end
 
 -- The note of degree `n`, any whole number: 0 is the degree below the tonic.
-local function note_at(self, n)
+function note_at(self, n)
 	local tones = self.scale.tones
 	local octaves = math.floor((n - 1) / #tones)
 	return self.tonic + octaves * self.scale.system.tones + tones[(n - 1) % #tones + 1]
