@@ -16,8 +16,6 @@ pub(crate) fn model() -> Model {
         octave_down: vec![],
         stop: vec![],
         scope: vec![Key::Tab],
-        scroll_up: vec![Key::Up],
-        scroll_down: vec![Key::Down],
         page_up: vec![Key::PageUp],
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],

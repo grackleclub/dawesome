@@ -77,8 +77,6 @@ pub(crate) enum Action {
 /// A scroll key, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
-    Up,
-    Down,
     PageUp,
     PageDown,
     Top,
@@ -165,31 +163,20 @@ impl Keyboard {
         Outcome::Continue
     }
 
-    /// The scroll `stroke` is bound to, if it is a press of one. A line
-    /// also takes a held key's repeats, as a move does, so a held arrow
-    /// keeps scrolling rather than falling through to a move.
+    /// The scroll `stroke` is bound to, if it is a press of one.
     pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
         let keymap = &self.keymap;
-        let lines = [
-            (&keymap.scroll_up, Move::Up),
-            (&keymap.scroll_down, Move::Down),
-        ];
-        let jumps = [
+        [
             (&keymap.page_up, Move::PageUp),
             (&keymap.page_down, Move::PageDown),
             (&keymap.scroll_top, Move::Top),
             (&keymap.scroll_end, Move::End),
-        ];
-        let bound = |pairs: &[(&Vec<Key>, Move)]| {
-            pairs
-                .iter()
-                .find_map(|&(keys, by)| stroke.bound(keys).then_some(by))
-        };
-        match stroke.kind {
-            Kind::Press => bound(&lines).or_else(|| bound(&jumps)),
-            Kind::Repeat => bound(&lines),
-            Kind::Release => None,
-        }
+        ]
+        .into_iter()
+        .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
     /// The `NORMAL` action `stroke` is bound to, if it is a press of one.

@@ -132,7 +132,7 @@ fn a_scene_can_write_its_own_notes() {
     let scene = with_keyboard(
         r#"daw.input.keyboard({ layout = {
             notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
-            scroll_up = {}, scroll_down = {}, page_up = {}, page_down = {},
+            page_up = {}, page_down = {},
             scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
             octave_up = {}, octave_down = {}, help = {},
         } })"#,
@@ -288,7 +288,7 @@ fn a_note_outside_midi_is_named() {
         let error = with_keyboard(&format!(
             "daw.input.keyboard({{ layout = {{
                 notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
-                scroll_up = {{}}, scroll_down = {{}}, page_up = {{}}, page_down = {{}},
+                page_up = {{}}, page_down = {{}},
                 scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
                 octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
@@ -380,8 +380,6 @@ fn every_built_in_layout_binds_the_control_keys() {
         };
         assert_eq!(keymap.stop, keys(&["escape"]), "{layout}");
         assert_eq!(keymap.scope, keys(&["tab"]), "{layout}");
-        assert_eq!(keymap.scroll_up, keys(&["up"]), "{layout}");
-        assert_eq!(keymap.scroll_down, keys(&["down"]), "{layout}");
         assert_eq!(keymap.page_up, keys(&["pageup"]), "{layout}");
         assert_eq!(keymap.page_down, keys(&["pagedown"]), "{layout}");
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
@@ -407,7 +405,7 @@ fn a_keyboard_rebinds_one_control_and_keeps_the_layouts_others() {
 fn a_layout_missing_a_control_key_fails_to_load() {
     let error = with_keyboard(
         r#"daw.input.keyboard({ layout = {
-            notes = { a = 60 }, stop = { "escape" }, scroll_up = {}, scroll_down = {},
+            notes = { a = 60 }, stop = { "escape" },
             page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
             quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
         } })"#,

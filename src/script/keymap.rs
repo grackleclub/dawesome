@@ -36,8 +36,6 @@ struct Layout {
     notes: HashMap<String, f64>,
     stop: Vec<String>,
     scope: Vec<String>,
-    scroll_up: Vec<String>,
-    scroll_down: Vec<String>,
     page_up: Vec<String>,
     page_down: Vec<String>,
     scroll_top: Vec<String>,
@@ -107,11 +105,6 @@ pub(super) fn keymap(
     let mut controls = [
         ("stop", bindings(layout.stop, "layout.stop")?),
         ("scope", bindings(layout.scope, "layout.scope")?),
-        ("scroll_up", bindings(layout.scroll_up, "layout.scroll_up")?),
-        (
-            "scroll_down",
-            bindings(layout.scroll_down, "layout.scroll_down")?,
-        ),
         ("page_up", bindings(layout.page_up, "layout.page_up")?),
         ("page_down", bindings(layout.page_down, "layout.page_down")?),
         (
@@ -137,7 +130,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
 
     // the NORMAL keys act in their own mode, so a note key may be one;
@@ -212,8 +205,6 @@ pub(super) fn keymap(
         ("layout.octave_down", &octave_down),
         ("layout.stop", &stop),
         ("layout.scope", &scope),
-        ("layout.scroll_up", &scroll_up),
-        ("layout.scroll_down", &scroll_down),
         ("layout.page_up", &page_up),
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
@@ -245,8 +236,6 @@ pub(super) fn keymap(
         octave_down,
         stop,
         scope,
-        scroll_up,
-        scroll_down,
         page_up,
         page_down,
         scroll_top,

@@ -288,8 +288,6 @@ fn help_lists_the_controls_and_no_notes() {
         "octave up            =",
         "octave down          —",
         "next channel or tap  tab",
-        "scroll up            up",
-        "scroll down          down",
         "page up              pageup",
         "page down            pagedown",
         "scroll to top        home",

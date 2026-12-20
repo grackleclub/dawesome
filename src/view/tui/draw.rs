@@ -505,8 +505,6 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
         ("next channel or tap", keys(&keymap.scope)),
-        ("scroll up", keys(&keymap.scroll_up)),
-        ("scroll down", keys(&keymap.scroll_down)),
         ("page up", keys(&keymap.page_up)),
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),

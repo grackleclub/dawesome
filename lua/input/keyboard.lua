@@ -12,8 +12,6 @@ local override -- defined below
 local controls = {
 	"stop",
 	"scope",
-	"scroll_up",
-	"scroll_down",
 	"page_up",
 	"page_down",
 	"scroll_top",
@@ -102,8 +100,6 @@ local keyboard = setmetatable({}, {
 ---@field shifted string[]
 ---@field stop string[]
 ---@field scope string[]
----@field scroll_up string[]
----@field scroll_down string[]
 ---@field page_up string[]
 ---@field page_down string[]
 ---@field scroll_top string[]
@@ -142,9 +138,7 @@ local keyboard = setmetatable({}, {
 ---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
 ---@field scope string[] next node with a tap, then that node's channels; may be empty
----@field scroll_up string[] scroll the log up a line while it has focus; may be empty
----@field scroll_down string[] scroll it down a line; may be empty
----@field page_up string[] scroll it up a page; may be empty
+---@field page_up string[] scroll the shown log up a page; may be empty
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
@@ -279,9 +273,7 @@ end
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
 ---@field scope? string[] next node with a tap, then that node's channels; may be empty
----@field scroll_up? string[] scroll the log up a line while it has focus; may be empty
----@field scroll_down? string[] scroll it down a line; may be empty
----@field page_up? string[] scroll it up a page; may be empty
+---@field page_up? string[] scroll the shown log up a page; may be empty
 ---@field page_down? string[] scroll it down a page; may be empty
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty

@@ -134,8 +134,6 @@ pub(crate) enum Jump {
 impl Scroll {
     fn by(&mut self, by: Move, page: i64) {
         match by {
-            Move::Up => self.lines += 1,
-            Move::Down => self.lines -= 1,
             Move::PageUp => self.lines += page,
             Move::PageDown => self.lines -= page,
             Move::Top => self.jump_to(Jump::Top),
@@ -418,8 +416,7 @@ impl Model {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
         }
-        let paged = |by: &Move| self.debug && !matches!(by, Move::Up | Move::Down);
-        if let Some(by) = self.keyboard.scroll(stroke).filter(paged) {
+        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.debug) {
             self.scroll.by(by, self.page);
             return None;
         }
