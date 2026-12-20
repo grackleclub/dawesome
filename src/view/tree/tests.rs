@@ -82,6 +82,7 @@ fn render(t: &Topology, focus: usize, mode: Mode, area: Rect) -> Buffer {
         monitors: &monitors,
         floors: &FLOORS,
         look: &look,
+        captions: &[],
     }
     .render(area, &mut buffer);
     buffer
@@ -303,6 +304,7 @@ fn each_nodes_area_starts_where_its_label_draws() {
         monitors: &monitors,
         floors: &FLOORS,
         look: &look,
+        captions: &[],
     };
     // off the corner, as the pane's border puts it
     let area = Rect::new(1, 1, 200, 12);
@@ -357,6 +359,7 @@ fn boxes(source: &str, audio_in: bool, width: u16, height: u16) -> (Topology, Ve
         monitors: &monitors,
         floors: &FLOORS,
         look: &look,
+        captions: &[],
     };
     let areas = tree.areas(area);
     let mut buffer = Buffer::empty(area);
@@ -419,4 +422,44 @@ fn a_row_number_sits_on_its_line_of_edges() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 200, 16);
     let morph = areas[node(&t, "morph")];
     assert_eq!(buffer[(1, morph.y + 1)].symbol(), "1");
+}
+
+#[test]
+fn a_caption_draws_on_its_boxs_bottom_border_and_widens_it() {
+    let t = topology(DEFAULT_SCENE, false);
+    let grid = Grid::new(&t);
+    let shown = shown(&t);
+    let monitors = |_node: usize, monitor: Monitor| Tiny {
+        monitor,
+        wave: &[],
+        amplitudes: &[],
+        level: 0.0,
+        clipped: false,
+        reading: None,
+        floors: &FLOORS,
+    };
+    let look = look();
+    let mut captions = vec![String::new(); t.nodes.len()];
+    let keyboard = node(&t, "qwerty");
+    captions[keyboard] = "oct +1 a".to_string();
+    let tree = Tree {
+        topology: &t,
+        grid: &grid,
+        focus: 0,
+        mode: Mode::Normal,
+        shown: &shown,
+        monitors: &monitors,
+        floors: &FLOORS,
+        look: &look,
+        captions: &captions,
+    };
+    let area = Rect::new(0, 0, 200, 16);
+    let at = tree.areas(area)[keyboard];
+    let mut buffer = Buffer::empty(area);
+    tree.render(area, &mut buffer);
+    assert_eq!(at.width, 10);
+    let drawn: String = (at.x + 1..at.right() - 1)
+        .map(|x| buffer[(x, at.y + 3)].symbol())
+        .collect();
+    assert_eq!(drawn, captions[keyboard]);
 }

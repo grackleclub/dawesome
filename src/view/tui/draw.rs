@@ -126,6 +126,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             floors,
         }
     };
+    let captions = captions(topology, glance, view.freqs, view.names);
     let tree = Tree {
         topology,
         grid,
@@ -135,6 +136,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         monitors: &monitors,
         floors,
         look,
+        captions: &captions,
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -192,6 +194,37 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     if glance.asking {
         popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
     }
+}
+
+/// What each node's box says under it: the keyboard's octave and last
+/// key, and the sounding note and its Hz on the focused voice that plays
+/// it.
+pub(super) fn captions(
+    topology: &Topology,
+    glance: &Glance,
+    freqs: &Freqs,
+    names: &Names,
+) -> Vec<String> {
+    let mut captions: Vec<String> = topology
+        .nodes
+        .iter()
+        .map(|node| match node.role {
+            Role::Keyboard => {
+                let key = glance.last_key.map_or("—".to_string(), String::from);
+                format!("oct {:+} {key}", glance.octave.0)
+            }
+            _ => String::new(),
+        })
+        .collect();
+    let sounding = glance.sounding.and_then(|note| {
+        // the scene's tuning defines frequency
+        let hz = freqs.hz(note)?;
+        Some(format!("{} {hz:.1}", names.name(note)?))
+    });
+    if let (Some(caption), Some(sounding)) = (captions.get_mut(glance.focus), sounding) {
+        *caption = sounding;
+    }
+    captions
 }
 
 /// The focused node at full size: its scope over its spectrum, titled by

@@ -65,6 +65,9 @@ pub(crate) struct Tree<'a> {
     pub(crate) monitors: &'a dyn Fn(usize, Monitor) -> Tiny<'a>,
     pub(crate) floors: &'a [(u16, u16); 4],
     pub(crate) look: &'a Look,
+    /// per node, what its box's bottom border says; missing or empty for
+    /// none
+    pub(crate) captions: &'a [String],
 }
 
 /// What one node needs from the layout.
@@ -72,6 +75,8 @@ struct Part {
     column: usize,
     line: usize,
     label: Vec<char>,
+    /// cells its caption takes
+    caption: usize,
     monitors: Vec<Monitor>,
     /// the width of the monitors at their floors, with their letters
     full: usize,
@@ -89,7 +94,8 @@ impl Part {
 
     /// The box's width, borders included.
     fn wide(&self, collapsed: bool, cap: usize) -> usize {
-        self.label.len().min(cap).max(self.strip(collapsed)) + 2
+        let inside = self.label.len().min(cap).max(self.caption);
+        inside.max(self.strip(collapsed)) + 2
     }
 }
 
@@ -155,6 +161,7 @@ impl Tree<'_> {
                     column,
                     line: self.grid.line(i),
                     label: node.label.chars().collect(),
+                    caption: self.caption(i).chars().count(),
                     monitors,
                     full: width,
                 }
@@ -406,12 +413,24 @@ impl Widget for Tree<'_> {
                 &truncated(&part.label, layout.cap),
                 style,
             );
+            put(
+                buf,
+                area,
+                x + 1,
+                y + TALL - 1,
+                self.caption(i),
+                Style::new(),
+            );
             self.strip(buf, area, i, part, (x + 1, y + 1), collapsed);
         }
     }
 }
 
 impl Tree<'_> {
+    fn caption(&self, node: usize) -> &str {
+        self.captions.get(node).map_or("", String::as_str)
+    }
+
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout) {
         let mut wires = Wires::new(layout.width, layout.height);
         let mut marks = Vec::new();

@@ -1,6 +1,6 @@
 use ratatui::buffer::Buffer;
 
-use super::draw::{buffer, fps_style, help, normal_bindings, pane, popup, status};
+use super::draw::{buffer, captions, fps_style, help, normal_bindings, pane, popup, status};
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
@@ -1144,4 +1144,34 @@ fn a_maximized_nodes_titles_keep_their_keys_plain_in_instrument() {
         let (x, y) = cell_of(&buffer, title);
         assert_eq!(buffer[(x + 1, y)].fg, Color::Reset, "{title}");
     }
+}
+
+#[test]
+fn the_keyboard_and_the_sounding_voice_caption_their_boxes() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let mut glance = model.glance();
+    glance.sounding = Some(69);
+    glance.last_key = Some('a');
+    let got = captions(&model.topology, &glance, &model.freqs, &model.names);
+    let keyboard = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == crate::tree::Role::Keyboard)
+        .unwrap();
+    let hz = model.freqs.hz(69).unwrap();
+    let note = model.names.name(69).unwrap();
+    for (i, caption) in got.iter().enumerate() {
+        let expected = match i {
+            i if i == keyboard => format!("oct {:+} a", glance.octave.0),
+            i if i == glance.focus => format!("{note} {hz:.1}"),
+            _ => String::new(),
+        };
+        assert_eq!(caption, &expected, "{i}");
+    }
+    glance.sounding = None;
+    glance.last_key = None;
+    let got = captions(&model.topology, &glance, &model.freqs, &model.names);
+    assert_eq!(got[keyboard], format!("oct {:+} —", glance.octave.0));
+    assert_eq!(got[glance.focus], "");
 }
