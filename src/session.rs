@@ -265,14 +265,9 @@ impl Model {
         }
     }
 
-    /// Move focus `dir` through the tree; down past the bottom of the
-    /// focused node's column reaches the log below it.
+    /// Move focus `dir` through the tree.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
-        match self.grid.step(self.focus, dir) {
-            Some(node) => self.move_to(Some(node), events),
-            None if dir == Dir::Down => self.focus_log(events),
-            None => {}
-        }
+        self.move_to(self.grid.step(self.focus, dir), events);
     }
 
     /// The focused node's next channel when it has another, otherwise the
@@ -312,8 +307,6 @@ impl Model {
     /// A press in `NORMAL`, which never plays.
     fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
-            // the log scrolls only up and down
-            Action::Move(_) if self.on_log => {}
             Action::Move(dir) => self.step(dir, events),
             Action::Row(number) => {
                 if let Some(node) = self.grid.row_voice(number) {
@@ -388,13 +381,8 @@ impl Model {
                         self.tab(events);
                         ControlFlow::Continue(())
                     }
-                    // stop is the panic key wherever focus is: a press
-                    // that hands focus back from the log still silences
-                    // and counts toward the double tap, so a panic never
-                    // loses a tap to where focus happened to be
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Normal;
-                        self.on_log = false;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
@@ -421,31 +409,18 @@ impl Model {
     }
 
     /// Route `stroke` by mode: the controls of every mode first, then the
-    /// log while it has focus, then the mode's own keys. `None` once the
-    /// key is spent.
+    /// log's page keys, then the mode's own keys. `None` once the key is
+    /// spent.
     fn key(&mut self, stroke: Stroke, events: &mut Vec<Event>) -> Option<Outcome> {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
         }
-        let normal = self.keyboard.normal(stroke);
-        // NORMAL's up and down scroll as the scroll keys do
-        let moved = match (self.mode, normal) {
-            (Mode::Normal, Some(Action::Move(Dir::Up))) => Some(Move::Up),
-            (Mode::Normal, Some(Action::Move(Dir::Down))) => Some(Move::Down),
-            _ => None,
-        };
-        // a line key also moves focus, so it scrolls the log only while
-        // the log has focus; page, top and end mean nothing else, so they
-        // scroll the log whenever it is shown
-        let scroll = self.keyboard.scroll(stroke).or(moved);
-        let reaches = |by: &Move| match by {
-            Move::Up | Move::Down => self.on_log,
-            Move::PageUp | Move::PageDown | Move::Top | Move::End => self.debug,
-        };
-        if let Some(by) = scroll.filter(reaches) {
+        let paged = |by: &Move| self.debug && !matches!(by, Move::Up | Move::Down);
+        if let Some(by) = self.keyboard.scroll(stroke).filter(paged) {
             self.scroll.by(by, self.page);
             return None;
         }
+        let normal = self.keyboard.normal(stroke);
         match (self.mode, normal) {
             // the keys of a move that are not characters, the arrows,
             // move focus even while the characters play

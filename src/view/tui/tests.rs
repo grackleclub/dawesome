@@ -1,6 +1,6 @@
 use ratatui::buffer::Buffer;
 
-use super::draw::{buffer, fps_style, help, log_bindings, normal_bindings, pane, popup, status};
+use super::draw::{buffer, fps_style, help, normal_bindings, pane, popup, status};
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
@@ -375,15 +375,6 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.debug,
         ];
         assert_eq!(listed, bound, "{layout}");
-        let log: Vec<Vec<Key>> = log_bindings(&scene.keymap)
-            .into_iter()
-            .map(|(_, keys)| keys)
-            .collect();
-        assert_eq!(
-            log,
-            [normal.down.clone(), scene.keymap.stop.clone()],
-            "{layout}"
-        );
         // in a box, with its padding, it fits an 80 by 24 terminal
         let lines = help(&scene.keymap);
         assert!(lines.len() + 2 <= 24, "{layout}: {}", lines.len());

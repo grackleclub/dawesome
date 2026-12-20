@@ -438,18 +438,14 @@ fn named(key: Key) -> Msg {
 }
 
 #[test]
-fn line_keys_move_the_log_only_while_it_has_focus() {
+fn line_keys_never_scroll_the_log() {
     let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
+    assert!(model.on_log);
     send(&mut model, named(Key::Up));
     assert_eq!(model.glance().scroll, Scroll::default());
-    send(&mut model, Msg::Click(Target::Log, read()));
-    assert!(send(&mut model, named(Key::Up)).is_empty());
-    send(&mut model, named(Key::Up));
     send(&mut model, named(Key::Down));
-    assert_eq!(model.glance().scroll.lines, 1);
-    send(&mut model, Msg::Click(Target::Tree, read()));
-    send(&mut model, named(Key::Up));
-    assert_eq!(model.glance().scroll.lines, 1);
+    assert_eq!(model.glance().scroll, Scroll::default());
 }
 
 #[test]
@@ -463,12 +459,11 @@ fn the_wheel_moves_a_line_wherever_the_input_thread_sends_it() {
 #[test]
 fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
-    send(&mut model, Msg::Click(Target::Log, read()));
-    send(&mut model, named(Key::Up));
+    send(&mut model, named(Key::PageUp));
     send(&mut model, named(Key::Home));
     assert_eq!(model.glance().scroll.jump, Jump::Top);
     assert_eq!(model.glance().scroll.lines, 0);
-    send(&mut model, named(Key::Down));
+    send(&mut model, named(Key::PageDown));
     send(&mut model, named(Key::End));
     let scroll = model.glance().scroll;
     assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
@@ -516,9 +511,6 @@ fn page_keys_scroll_the_shown_log_from_anywhere() {
     assert_eq!(model.glance().scroll.lines, 4);
     send(&mut model, named(Key::Home));
     assert_eq!(model.glance().scroll.jump, Jump::Top);
-    // a line key still waits for the log to have focus
-    send(&mut model, named(Key::Up));
-    assert_eq!(model.glance().scroll.lines, 0);
     // with the pane hidden there is no log to page
     model.debug = false;
     send(&mut model, named(Key::PageUp));

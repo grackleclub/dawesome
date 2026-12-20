@@ -527,11 +527,6 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .into_iter()
         .map(|(what, bound)| (what, keys(&bound)))
         .chain([("focus row n", rows)])
-        .chain(
-            log_bindings(keymap)
-                .into_iter()
-                .map(|(what, bound)| (what, keys(&bound))),
-        )
         .chain([("click", "a node or the log".to_string())])
         .collect();
     let column = |pairs: &[(&str, String)]| {
@@ -580,16 +575,6 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 10]
         ("toggle gain", normal.gain.clone()),
         ("toggle tuner", normal.tuner.clone()),
         ("debug pane", normal.debug.clone()),
-    ]
-}
-
-/// The keys that move focus between the tree and the log: a down move
-/// off the bottom of a column reaches the log, and `stop` hands focus
-/// back to the tree.
-pub(super) fn log_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 2] {
-    [
-        ("log from bottom", keymap.normal.down.clone()),
-        ("log to tree", keymap.stop.clone()),
     ]
 }
 

@@ -365,28 +365,6 @@ fn the_quit_prompt_clears_the_notice() {
     assert_eq!(model.notice, None);
 }
 
-fn repeat_key(model: &mut Model, key: Key) -> Vec<Cmd> {
-    let stroke = Stroke {
-        key,
-        kind: Kind::Repeat,
-        ctrl: false,
-    };
-    send(model, Msg::Key(stroke, read()))
-}
-
-#[test]
-fn a_held_key_keeps_scrolling_the_focused_log() {
-    let mut model = on_the_log();
-    let voice = model.focus;
-    press_key(&mut model, Key::Up);
-    repeat_key(&mut model, Key::Up);
-    press(&mut model, 'k');
-    repeat_key(&mut model, Key::Char('k'));
-    assert_eq!(model.scroll.lines, 4);
-    assert!(model.on_log);
-    assert_eq!(model.focus, voice);
-}
-
 fn click(model: &mut Model, target: Target) -> Vec<Cmd> {
     send(model, Msg::Click(target, read()))
 }
@@ -440,95 +418,45 @@ fn a_click_past_the_last_node_does_nothing() {
     assert_eq!((model.focus, model.mode), before);
 }
 
-/// `DEFAULT_SCENE` in `NORMAL` with the log focused by a down move off
-/// the bottom of the voice column.
+/// `DEFAULT_SCENE` in `NORMAL` with the log focused by a click.
 fn on_the_log() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     assert!(model.debug);
     press_key(&mut model, Key::Esc);
-    press(&mut model, 'j');
+    click(&mut model, Target::Log);
+    assert!(model.on_log);
     model
 }
 
 #[test]
-fn a_down_move_past_the_last_line_focuses_the_log() {
+fn j_at_the_trees_bottom_stays_in_the_tree() {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
     let voice = model.focus;
-    assert!(!model.on_log);
     press(&mut model, 'j');
-    assert!(model.on_log);
-    assert!(model.glance().on_log);
-    assert_eq!((model.focus, model.mode), (voice, Mode::Normal));
-}
-
-#[test]
-fn a_down_arrow_past_the_last_line_leaves_instrument_for_the_log() {
-    let mut model = launched(DEFAULT_SCENE);
-    press(&mut model, 'a');
-    let cmds = press_key(&mut model, Key::Down);
-    assert!(model.on_log);
-    assert_eq!(model.mode, Mode::Normal);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
-}
-
-#[test]
-fn a_down_move_past_the_last_line_with_the_debug_pane_hidden_stays() {
-    let mut model = launched(DEFAULT_SCENE);
-    press_key(&mut model, Key::Esc);
-    press(&mut model, 'd');
-    let voice = model.focus;
-    press(&mut model, 'j');
-    assert!(!model.on_log);
-    assert_eq!(model.focus, voice);
-}
-
-#[test]
-fn j_and_k_scroll_the_log_while_it_has_focus() {
-    let mut model = on_the_log();
-    let voice = model.focus;
-    press(&mut model, 'k');
-    press(&mut model, 'k');
-    press(&mut model, 'j');
-    assert_eq!(model.scroll.lines, 1);
-    press_key(&mut model, Key::Up);
-    press_key(&mut model, Key::Up);
     press_key(&mut model, Key::Down);
-    assert_eq!(model.scroll.lines, 2);
-    assert!(model.on_log);
-    assert_eq!(model.focus, voice);
-}
-
-#[test]
-fn h_and_l_do_nothing_while_the_log_has_focus() {
-    let mut model = on_the_log();
-    let voice = model.focus;
-    press(&mut model, 'h');
-    press(&mut model, 'l');
-    assert!(model.on_log);
-    assert_eq!((model.focus, model.scroll.lines), (voice, 0));
-}
-
-#[test]
-fn page_keys_scroll_the_log_while_it_has_focus() {
-    let mut model = on_the_log();
-    press_key(&mut model, Key::PageUp);
-    assert_eq!(model.scroll.lines, 4);
-    press_key(&mut model, Key::Home);
-    assert_eq!(model.scroll.jump, Jump::Top);
-}
-
-#[test]
-fn escape_returns_focus_to_the_tree() {
-    let mut model = on_the_log();
-    let voice = model.focus;
-    press_key(&mut model, Key::Esc);
     assert!(!model.on_log);
     assert_eq!((model.focus, model.mode), (voice, Mode::Normal));
-    // moves are the tree's again
+    assert_eq!(model.scroll, Scroll::default());
+}
+
+#[test]
+fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
+    let mut model = launched(DEFAULT_SCENE);
+    let voice = model.focus;
+    press_key(&mut model, Key::Down);
+    assert!(!model.on_log);
+    assert_eq!((model.focus, model.mode), (voice, Mode::Instrument));
+}
+
+#[test]
+fn moves_go_through_the_tree_while_the_log_has_focus() {
+    let mut model = on_the_log();
+    press(&mut model, 'k');
+    press(&mut model, 'j');
+    assert_eq!(model.scroll, Scroll::default());
     press(&mut model, 'h');
+    assert!(!model.on_log);
     assert_eq!(role(&model), Role::Keyboard);
 }
 
@@ -592,15 +520,6 @@ fn i_from_the_log_plays_the_focused_voice() {
     assert!(!model.on_log);
 }
 
-#[test]
-fn the_wheel_scrolls_the_log_without_moving_focus() {
-    let mut model = launched(DEFAULT_SCENE);
-    let before = (model.focus, model.mode, model.on_log);
-    assert!(send(&mut model, Msg::Scroll(2)).is_empty());
-    assert_eq!(model.scroll.lines, 2);
-    assert_eq!((model.focus, model.mode, model.on_log), before);
-}
-
 fn sound_off(cmds: &[Cmd]) -> bool {
     cmds.iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _)))
@@ -619,17 +538,4 @@ fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
     assert_eq!(model.mode, Mode::Normal);
     assert!(notes_off(&first) && !sound_off(&first));
     assert!(sound_off(&press_key(&mut model, Key::Esc)));
-}
-
-#[test]
-fn an_escape_that_returns_focus_from_the_log_counts_toward_the_double_tap() {
-    let mut model = launched(DEFAULT_SCENE);
-    // a click, not an escape, so no tap is pending
-    click(&mut model, Target::Log);
-    let first = press_key(&mut model, Key::Esc);
-    assert!(!model.on_log);
-    assert!(notes_off(&first) && !sound_off(&first));
-    let second = press_key(&mut model, Key::Esc);
-    assert!(sound_off(&second));
-    assert_eq!(model.mode, Mode::Normal);
 }
