@@ -98,3 +98,19 @@
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |
+
+## theory
+
+| term | type | definition |
+| ---  | ---  | ---        |
+| system | `daw.system` | musical context: tuning, temperament, spelling, and naming |
+| tone | integer | a system's smallest step: one semitone in 12-tone |
+| period | tones | a system's repetition interval (octave, tritave, etc.) |
+| scale | `daw.scale` | tones above a root; a set or subset of system's tones |
+| mode | `scale:mode(n)` | a scale, shifted (dorian is ionian from 2nd mode) |
+| key | `daw.key` | a scale on a tonic note: `daw.scale.dorian:on(daw.note.D4)` |
+| tonic | note | degree 1 of a key, the root note of a scale |
+| degree | `1` - | a note's place in a key's scale, from the tonic as 1 |
+| spelling | `"♯4"` | a degree as named by chart or Nashville Number convention |
+| alphabet rule | | all scales contain each letter exactly once |
+| accidental | `♯` `♭` `𝄪` `𝄫` | adjustment up or down a tone or two, helps preserve alphabet rule |

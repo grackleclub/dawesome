@@ -23,7 +23,7 @@ fn line(error: &Error) -> Option<(&str, Option<u32>)> {
 type Kind = (&'static str, &'static str, fn(&LuaFault) -> bool);
 
 /// One scene per kind stock Lua raises.
-const KINDS: [Kind; 17] = [
+const KINDS: [Kind; 29] = [
     ("connect_with_dot", "daw.input.keyboard().connect(daw.instrument())", |f| {
         *f == LuaFault::ConnectWithDot
     }),
@@ -87,6 +87,44 @@ const KINDS: [Kind; 17] = [
             matches!(f, LuaFault::StepNotAStep { chain: Some(1), step: 2, got, .. } if got == "number")
         },
     ),
+    ("system_shape", "daw.system({ tones = 12 })", |f| {
+        *f == LuaFault::SystemShape
+    }),
+    (
+        "scale_shape",
+        "daw.scale({ system = daw.system.tone_12, tones = { 0, 4, 2 } })",
+        |f| *f == LuaFault::ScaleShape,
+    ),
+    ("scale_unknown_field", "daw.scale({ tone = {} })", |f| {
+        matches!(f, LuaFault::ScaleUnknownField { field } if field == "tone")
+    }),
+    ("scale_with_dot", "daw.scale.ionian.mode(2)", |f| {
+        *f == LuaFault::ScaleWithDot
+    }),
+    ("mode_out_of_range", "daw.scale.ionian:mode(8)", |f| {
+        *f == LuaFault::ModeOutOfRange { count: 7 }
+    }),
+    ("mode_unknown_field", "daw.scale.ionian:mode(2, { name = 'x' })", |f| {
+        matches!(f, LuaFault::ModeUnknownField { field } if field == "name")
+    }),
+    ("key_shape", "daw.key({ scale = daw.scale.ionian, tonic = 60.5 })", |f| {
+        *f == LuaFault::KeyShape
+    }),
+    ("key_unknown_field", "daw.scale.ionian:on(60, daw.sharp)", |f| {
+        matches!(f, LuaFault::KeyUnknownField { field } if field == "sharp")
+    }),
+    ("key_with_dot", "daw.scale.ionian:on(60).degree(3)", |f| {
+        *f == LuaFault::KeyWithDot
+    }),
+    ("transpose_not_whole", "daw.scale.ionian:on(60):transpose(0.5)", |f| {
+        *f == LuaFault::TransposeNotWhole
+    }),
+    ("degree_out_of_range", "daw.scale.ionian:on(60):degree(0)", |f| {
+        *f == LuaFault::DegreeOutOfRange
+    }),
+    ("not_a_note", "daw.scale.ionian:on(60):name('C')", |f| {
+        *f == LuaFault::NotANote
+    }),
 ];
 
 #[test]
@@ -109,6 +147,8 @@ fn every_kind_stock_lua_raises_is_tested() {
         }
     }
     raised.sort_unstable();
+    // a kind raised from several places is tested once
+    raised.dedup();
     let mut tested: Vec<_> = KINDS.iter().map(|(kind, ..)| *kind).collect();
     tested.sort_unstable();
     assert_eq!(raised, tested);

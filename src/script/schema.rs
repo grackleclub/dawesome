@@ -508,6 +508,17 @@ pub(super) const SCENE: Schema = Schema {
         optional(field::INPUT, Ty::Table, Bound::Any),
         field(field::TUNING, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
+        optional(field::KEY, Ty::Table, Bound::Any),
+    ],
+};
+
+/// A scene's `daw.key`; its scale's shape is checked as it is built.
+pub(super) const KEY: Schema = Schema {
+    what: "key",
+    fields: &[
+        field(field::SCALE, Ty::Table, Bound::Any),
+        field(field::TONIC, Ty::Integer, Bound::Between(0.0, 127.0)),
+        optional(field::SPELLED, Ty::Constant, Bound::Any),
     ],
 };
 

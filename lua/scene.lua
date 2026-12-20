@@ -24,5 +24,6 @@ local scene = setmetatable({}, {
 ---@field input? daw.Input[] inputs, e.g. the keyboard
 ---@field tuning? daw.Tuning tuning/equal_a440.lua when none is given
 ---@field filter? daw.Filter runs on the summed output
+---@field key? daw.Key names the notes views show; without one, each tone's first spelling
 
 return scene

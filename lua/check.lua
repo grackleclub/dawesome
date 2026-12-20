@@ -20,6 +20,8 @@ elseif folder == "temperament" then
 	return daw.scene({ tuning = daw.tuning({ temperament = preset, reference = reference }) })
 elseif folder == "tuning" then
 	return daw.scene({ tuning = preset })
+elseif folder == "scale" then
+	return daw.scene({ key = preset:on(60) })
 elseif folder == "effect" then
 	return daw.scene({ filter = preset })
 elseif folder == "keyboard" then
@@ -27,5 +29,6 @@ elseif folder == "keyboard" then
 elseif folder == "device" then
 	return daw.scene({ input = { daw.input.midi({ device = preset }) } })
 end
--- a pattern takes arguments only its scene knows, so it is only loaded
+-- a pattern takes arguments only its scene knows, and a system is checked
+-- as it is built, so each is only loaded
 return daw.scene({})

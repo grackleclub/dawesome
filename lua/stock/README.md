@@ -18,6 +18,8 @@ DAWESOME_HOME/
 ├── keyboard/        key layouts
 ├── temperament/     tone ratios
 ├── tuning/          note to Hz
+├── system/          tones, naming, and theory
+├── scale/           set or subset of tones
 ├── pattern/         reusable steps
 ├── effect/          output filters
 └── device/          MIDI devices

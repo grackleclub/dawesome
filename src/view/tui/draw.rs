@@ -24,6 +24,7 @@ pub(super) struct View<'a> {
     pub(super) heard: Option<&'a Meter>,
     pub(super) activity: &'a Activity,
     pub(super) freqs: &'a Freqs,
+    pub(super) names: &'a Names,
     pub(super) gating: Gating,
     /// the meter's floor, from `settings.lua`
     pub(super) floor_db: f32,
@@ -139,6 +140,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         heard,
         activity,
         freqs,
+        names,
         gating,
         floor_db,
         latency,
@@ -212,7 +214,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let input_block = pane().title(" input ");
     let input_inner = input_block.inner(input_area);
     frame.render_widget(input_block, input_area);
-    frame.render_widget(state(keymap, glance, freqs, gating), input_inner);
+    frame.render_widget(state(keymap, glance, freqs, names, gating), input_inner);
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
     let stats_block = pane().title(" stats ");
@@ -449,6 +451,7 @@ pub(super) fn state(
     keymap: &Keymap,
     glance: &Glance,
     freqs: &Freqs,
+    names: &Names,
     gating: Gating,
 ) -> Table<'static> {
     let dim = Style::new().fg(Color::DarkGray);
@@ -458,7 +461,7 @@ pub(super) fn state(
         Some(note) => {
             let hz = freqs.hz(note).unwrap_or(0.0);
             (
-                format!("{} ({hz:.1} Hz)", name(note)),
+                format!("{} ({hz:.1} Hz)", names.name(note).unwrap_or("?")),
                 Style::new().fg(Color::Green),
             )
         }
@@ -515,11 +518,4 @@ pub(super) fn state(
         ],
     )
     .column_spacing(COLUMN_GAP)
-}
-
-pub(super) fn name(note: u8) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    format!("{}{}", NAMES[(note % 12) as usize], note as i32 / 12 - 1)
 }

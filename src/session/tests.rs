@@ -34,6 +34,7 @@ pub(crate) fn model() -> Model {
     Model {
         keyboard: Keyboard::new(keymap, Gating::Held),
         freqs: crate::spec::Freqs::unchecked([0.0; 128]),
+        names: crate::spec::Names::new(Vec::new()),
         help: false,
         asking: false,
         scope: Selection {

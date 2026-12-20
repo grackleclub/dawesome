@@ -8,7 +8,7 @@ fn the_root_reexports_every_module() {
     // the constructors' helpers are theirs, not a scene's
     for (name, _) in MODULES
         .iter()
-        .filter(|(name, _)| ![module::CONSTRUCT, module::CONNECT].contains(name))
+        .filter(|(name, _)| ![module::CONSTRUCT, module::VET, module::CONNECT].contains(name))
     {
         let Some(short) = name.strip_prefix("daw.") else {
             continue;

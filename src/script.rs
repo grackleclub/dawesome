@@ -58,11 +58,17 @@ const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
 const LUA_ROOT: &str = include_str!("../lua/daw.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
+const LUA_VET: &str = include_str!("../lua/vet.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
+const LUA_SYSTEM: &str = include_str!("../lua/system.lua");
+const LUA_SCALE: &str = include_str!("../lua/scale.lua");
+const LUA_KEY: &str = include_str!("../lua/key.lua");
+const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 19] = [
+const MODULES: [(&str, &str); 23] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
+    (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
     (module::ENVELOPE, LUA_ENVELOPE),
     (module::TEMPERAMENT, LUA_TEMPERAMENT),
@@ -80,6 +86,9 @@ const MODULES: [(&str, &str); 19] = [
     (module::OSC, LUA_OSC),
     (module::SCENE, LUA_SCENE),
     (module::LFO, LUA_LFO),
+    (module::SYSTEM, LUA_SYSTEM),
+    (module::SCALE, LUA_SCALE),
+    (module::KEY, LUA_KEY),
     (module::ROOT, LUA_ROOT),
 ];
 
@@ -368,6 +377,8 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
 mod module {
     /// The helper every constructor builds its value with; not re-exported.
     pub(super) const CONSTRUCT: &str = "daw.construct";
+    /// quick checks the builders share; not re-exported
+    pub(super) const VET: &str = "daw.vet";
     pub(super) const SLOPE: &str = "daw.slope";
     pub(super) const ENVELOPE: &str = "daw.envelope";
     pub(super) const TEMPERAMENT: &str = "daw.temperament";
@@ -386,6 +397,9 @@ mod module {
     pub(super) const OSC: &str = "daw.osc";
     pub(super) const SCENE: &str = "daw.scene";
     pub(super) const LFO: &str = "daw.lfo";
+    pub(super) const SYSTEM: &str = "daw.system";
+    pub(super) const SCALE: &str = "daw.scale";
+    pub(super) const KEY: &str = "daw.key";
     /// Re-exports every other module; the sandbox sets it as `daw`.
     pub(super) const ROOT: &str = "daw";
     /// a Rust function, set straight into `package.loaded`
@@ -458,6 +472,10 @@ mod field {
     pub(super) const REFERENCE: &str = "reference";
     pub(super) const HZ: &str = "hz";
     pub(super) const ROOT: &str = "root";
+    pub(super) const KEY: &str = "key";
+    pub(super) const SCALE: &str = "scale";
+    pub(super) const TONIC: &str = "tonic";
+    pub(super) const SPELLED: &str = "spelled";
 
     pub(super) const FILTER: &str = "filter";
     // reserved: stamped by the daw.filter constructors, never by users
@@ -874,6 +892,7 @@ fn baked(
 
     let tuning = tuning::Tuning::read(&table.get(field::TUNING)?)?;
     let (freqs, tuning_diagnostics) = tune(&tuning, sample_rate)?;
+    let names = names(lua, &table)?;
 
     let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
     // each input's kind is checked by the structure walk
@@ -968,6 +987,7 @@ fn baked(
             total_samples,
         },
         freqs,
+        names,
         keymap,
         midi,
         bpm: bpm as f32,
@@ -991,6 +1011,21 @@ fn baked(
     }
     Ok(scene)
 }
+
+/// What views call every MIDI note, spelled by the scene's key.
+fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<crate::spec::Names, Error> {
+    let key: Option<mlua::Table> = scene.get(field::KEY)?;
+    if let Some(key) = &key {
+        schema::KEY.check(key, None)?;
+    }
+    let names: Vec<String> = sandbox::chunk(lua, LUA_NAMES, NAMES)?
+        .call(key)
+        .map_err(Error::from)?;
+    Ok(crate::spec::Names::new(names))
+}
+
+/// The chunk name of the Lua that names notes, as places name it.
+const NAMES: &str = "daw.names";
 
 /// Hz for every MIDI note from the scene's tuning.
 ///
