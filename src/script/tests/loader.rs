@@ -278,6 +278,14 @@ fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
 }
 
 #[test]
+fn the_default_tuning_loads_without_its_temperament_file() {
+    let home = home_without("temperament-missing", "temperament/equal_12.lua");
+    let scene = load_home(&home, "return daw.scene({})").unwrap();
+    assert_eq!(scene.freqs.hz(69), Some(440.0));
+    assert_eq!(scene.fallbacks, ["temperament/equal_12.lua"]);
+}
+
+#[test]
 fn a_scene_with_no_tuning_falls_back_when_its_file_is_missing() {
     let home = home_without("tuning-missing", "tuning/equal_a440.lua");
     let scene = load_home(&home, "return daw.scene({})").unwrap();

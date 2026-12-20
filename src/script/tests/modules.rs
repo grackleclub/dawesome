@@ -60,7 +60,7 @@ fn structure_records_every_constructed_table_by_path() {
             (
                 "tuning.temperament",
                 "temperament",
-                "(stock)/tuning/equal_a440.lua:5"
+                "(stock)/temperament/equal_12.lua"
             ),
         ]
     );
