@@ -1,7 +1,7 @@
 -- Chords: notes from a key, named by roman numeral. A bound chord comes
 -- from a key (`d.chord.V`) and is concrete notes; an unbound one
--- (`daw.chord.V`, `daw.degree(3)`) waits for the key of the section that
--- plays it. The triads themselves are the system's, as stock Lua.
+-- (`daw.chord.V`, `daw.degree(3)`) waits for the key of the sequence that
+-- plays it, or of the sequence whose chain holds that one. The triads themselves are the system's, as stock Lua.
 
 local fail = ...
 

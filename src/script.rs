@@ -450,6 +450,7 @@ mod field {
     pub(super) const PLAY: &str = "play";
     pub(super) const DIVISION: &str = "division";
     pub(super) const STEPS: &str = "steps";
+    pub(super) const DIVISIONS: &str = "divisions";
     pub(super) const CHAIN: &str = "chain";
     pub(super) const LOOP: &str = "loop";
 

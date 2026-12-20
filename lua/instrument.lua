@@ -58,11 +58,11 @@ local Instrument = {}
 ---@field velocity integer
 ---@field root? integer the tonic of the key it was played in; a tuning with no root counts from it
 
--- A chord's notes waiting for the key of the section that plays them.
+-- A chord's notes waiting for the key of the sequence that plays them.
 ---@class daw.Pending
 ---@field instrument daw.Instrument
 ---@field chord daw.UnboundChord
----@field shift integer tones a transposed section moved it
+---@field shift integer tones a transposed sequence moved it
 ---@field duration number
 ---@field velocity integer
 
@@ -108,7 +108,7 @@ end
 
 -- A note played by this instrument, or a chord's notes together.
 -- A chord from a key (`d.chord.V`, `d:degree(3)`) plays now; one from
--- `daw.chord` or `daw.degree` plays in the key of its section.
+-- `daw.chord` or `daw.degree` plays in the key of its sequence.
 ---@param n integer|daw.Chord|daw.UnboundChord MIDI note, 0 to 127, or a chord
 ---@param opts? daw.NoteOpts
 ---@return daw.Note|daw.Note[]|daw.Pending
@@ -139,7 +139,7 @@ function Instrument:transpose(tones)
 	return made
 end
 
--- for a section binding its pending chords: their notes, placed where
+-- for a sequence binding its pending chords: their notes, placed where
 -- the chord was written
 getmetatable(instrument).play = play
 

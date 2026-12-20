@@ -74,7 +74,7 @@ daw.sharp = setmetatable({}, { kind = "sharp", at = "built in" })
 daw.flat = setmetatable({}, { kind = "flat", at = "built in" })
 
 -- Scale degree `n` of whatever key plays it, as a one-tone chord:
--- `lead:note(daw.degree(3))` is the 3rd of its section's key.
+-- `lead:note(daw.degree(3))` is the 3rd of its sequence's key.
 ---@type fun(n: integer): daw.UnboundChord
 daw.degree = getmetatable(daw.chord).degree
 

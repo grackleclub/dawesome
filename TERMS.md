@@ -112,11 +112,10 @@
 | tonic | note | degree 1 of a key, the root note of a scale |
 | degree | `1` - | a note's place in a key's scale, from the tonic as 1 |
 | numeral | `V`, `ii` | a chord on a key's degree: upper case major, lower minor |
-| bound | `d.chord.V` | a chord taken from a key; plays the same in any section |
-| unbound | `daw.chord.V`, `daw.degree(3)` | a chord with no key yet; plays in its section's key, else the scene's |
+| bound | `d.chord.V` | a chord taken from a key; plays the same in any sequence |
+| unbound | `daw.chord.V`, `daw.degree(3)` | a chord with no key yet; plays in its sequence's key, else the key of the sequence whose chain holds it, else the scene's |
 | inversion | `V:over(3)` | a chord with another of its tones in the bass |
 | slash chord | `iv:over(d:degree(5))` | a chord over a bass note that may be no tone of it |
-| section | `daw.sequence` in `chain` | a sequence inside another, with its own key or the one around it |
 | transposition | tones | how far an instrument sounds from what is written: `clarinet:transpose(-2)` |
 | spelling | `"♯4"` | a degree as named by chart or Nashville Number convention |
 | alphabet rule | | all scales contain each letter exactly once |

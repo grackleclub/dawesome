@@ -19,18 +19,19 @@ local sequence = setmetatable({}, {
 -- A note, a chord, `daw.rest`, or a list of these played together.
 ---@alias daw.Step daw.Note | daw.Note[] | daw.Pending | daw.Rest | (daw.Note | daw.Note[] | daw.Pending | daw.Rest)[]
 
--- Either a flat `steps` list, or patterns and sections arranged by `chain`.
+-- Either a flat `steps` list, or patterns and sequences arranged by `chain`.
 ---@class daw.SequenceOpts
 ---@field division? number steps per beat; 4 = sixteenths
 ---@field steps? daw.Step[]
----@field chain? (daw.Step[]|daw.Sequence)[] patterns or sections, in play order; a section plays its steps at this sequence's division
+---@field chain? (daw.Step[]|daw.Sequence)[] patterns or sequences, in play order; a sequence in a chain keeps its own division
 ---@field loop? integer times to play the chain
----@field key? daw.Key plays `daw.chord` and `daw.degree` steps, and roots each note's tuning; none: the section around it, else the scene's
+---@field key? daw.Key plays `daw.chord` and `daw.degree` steps, and roots each note's tuning; none: that of the sequence whose chain holds it, else the scene's
 
 -- Read by Rust: the chain flattened into steps, each a list of notes.
 ---@class daw.Sequence
 ---@field division number
 ---@field steps daw.Note[][]
+---@field divisions number[] each step's division: a sequence in a chain keeps its own
 ---@field chain integer how many patterns the chain held
 ---@field loop integer
 local Sequence = {}
@@ -155,8 +156,9 @@ end
 
 -- `source` is what the sequence was given; `shift` the tones a
 -- transpose moved it. Returns its steps, each a list of notes and
--- pending chords. A section with a key moves its key; one without moves
--- its pending chords, for the key around it to play.
+-- pending chords, and each step's division: a sequence in a chain keeps
+-- its own. One with a key moves its key; one without moves its pending
+-- chords, for the key around it to play.
 local function flatten(source, shift)
 	local at = tostring(getmetatable(source).at)
 	local key = source.key
@@ -167,7 +169,7 @@ local function flatten(source, shift)
 		key = key:transpose(shift)
 	end
 
-	local steps = {}
+	local steps, divisions = {}, {}
 	local chain = source.chain or {}
 	if type(chain) ~= "table" then
 		fail("chain_not_a_list", { at = at, got = shown(chain) })
@@ -177,8 +179,10 @@ local function flatten(source, shift)
 			for i, pattern in ipairs(chain) do
 				local meta = kind(pattern) == "sequence" and getmetatable(pattern)
 				if meta then
-					for _, step in ipairs(flatten(meta.source, meta.shift + shift)) do
+					local inner, each = flatten(meta.source, meta.shift + shift)
+					for s, step in ipairs(inner) do
 						steps[#steps + 1] = step
+						divisions[#steps] = each[s]
 					end
 				else
 					local first = #steps + 1
@@ -196,8 +200,12 @@ local function flatten(source, shift)
 		end
 	end
 
+	for s = 1, #steps do
+		divisions[s] = divisions[s] or source.division
+	end
+
 	if key == nil then
-		return steps
+		return steps, divisions
 	end
 	local out = {}
 	for s, step in ipairs(steps) do
@@ -206,7 +214,7 @@ local function flatten(source, shift)
 			bind(item, key, out[s])
 		end
 	end
-	return out
+	return out, divisions
 end
 
 -- `opts` is the stamped table construct built, and `meta` the stamp the
@@ -224,9 +232,11 @@ new = function(opts, shift, meta)
 	meta.source = opts
 	meta.shift = shift
 	meta.__index = Sequence
+	local steps, divisions = flatten(opts, shift)
 	return setmetatable({
 		division = opts.division,
-		steps = flatten(opts, shift),
+		steps = steps,
+		divisions = divisions,
 		chain = type(opts.chain) == "table" and #opts.chain or 0,
 		loop = opts.loop,
 	}, meta)
@@ -240,7 +250,7 @@ local function stamp(value)
 	return meta
 end
 
--- The same section `tones` higher (negative is lower): its key and every
+-- The same sequence `tones` higher (negative is lower): its key and every
 -- `daw.chord` or `daw.degree` step move; notes and chords from a key do not.
 ---@param tones integer
 ---@return daw.Sequence
@@ -265,6 +275,7 @@ getmetatable(sequence).bind = function(value, key)
 	return setmetatable({
 		division = value.division,
 		steps = out,
+		divisions = value.divisions,
 		chain = value.chain,
 		loop = value.loop,
 	}, getmetatable(value))

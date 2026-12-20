@@ -15,7 +15,7 @@ local scene = setmetatable({}, {
 		if out.tuning == nil then
 			out.tuning = stock("tuning.equal_a440", "the default tuning for a scene with no tuning")
 		end
-		-- a chord no section's key played waits for the scene's
+		-- a chord no sequence's key played waits for the scene's
 		local sequence = getmetatable(require("daw.sequence"))
 		if type(out.play) == "table" then
 			local play, changed = {}, false

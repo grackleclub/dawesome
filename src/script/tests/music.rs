@@ -1,4 +1,4 @@
-//! Chords, sections, and what a note carries to the timeline.
+//! Chords, sequences in a chain, and what a note carries to the timeline.
 
 use super::*;
 use crate::spec::Event;
@@ -104,7 +104,7 @@ fn a_note_in_no_key_leaves_its_root_to_the_scene() {
 }
 
 #[test]
-fn the_scene_key_plays_what_no_section_did() {
+fn the_scene_key_plays_what_no_sequence_key_did() {
     let notes = played(
         "return daw.scene({ key = g, play = { daw.sequence({ steps = { lead:note(daw.degree(2)) } }) } })",
     );
@@ -112,7 +112,7 @@ fn the_scene_key_plays_what_no_section_did() {
 }
 
 #[test]
-fn transpose_moves_a_section_and_its_unbound_steps_only() {
+fn transpose_moves_a_sequence_and_its_unbound_steps_only() {
     let notes = played(
         "local verse = daw.sequence({ steps = { lead:note(daw.degree(1)), lead:note(c:degree(1)) } })\n\
          return daw.scene({ play = { daw.sequence({ key = c, chain = { verse, verse:transpose(2) } }) } })",
@@ -130,7 +130,7 @@ fn transpose_moves_a_section_and_its_unbound_steps_only() {
 }
 
 #[test]
-fn transpose_moves_a_section_key() {
+fn transpose_moves_a_sequence_key() {
     let notes = played(
         "local verse = daw.sequence({ key = c, steps = { lead:note(daw.chord.V) } })\n\
          return daw.scene({ play = { verse:transpose(-5) } })",
@@ -140,7 +140,7 @@ fn transpose_moves_a_section_key() {
 }
 
 #[test]
-fn a_section_keeps_its_own_key_inside_a_chain() {
+fn a_sequence_in_a_chain_keeps_its_own_key() {
     let notes = played(
         "local bridge = daw.sequence({ key = g, steps = { lead:note(daw.chord.I) } })\n\
          return daw.scene({ play = { daw.sequence({ key = c, chain = { { lead:note(daw.degree(1)) }, bridge } }) } })",
@@ -209,4 +209,50 @@ fn a_fixed_root_ignores_the_note_root() {
     )
     .unwrap();
     assert_eq!(scene.freqs.hz_at(66, 62), scene.freqs.hz_at(66, 60));
+}
+
+#[test]
+fn a_sequence_in_a_chain_keeps_its_own_division() {
+    // 48000 Hz at 60 bpm: a sixteenth is 12000 samples, a quintuplet 9600
+    let source = "local lead = daw.instrument({})\n\
+                  local five = daw.sequence({ division = 5, steps = { lead:note(60), lead:note(62), lead:note(64), lead:note(65), lead:note(67, { duration = 1 }) } })\n\
+                  return daw.scene({ bpm = 60, play = { daw.sequence({ division = 4, \
+                  chain = { { lead:note(48), lead:note(50) }, five, { lead:note(52) } } }) } })";
+    let scene = load_source(source, "test", 48000).unwrap();
+    let ons: Vec<(u64, u8)> = scene
+        .timeline
+        .events
+        .iter()
+        .filter_map(|(at, event)| match *event {
+            Event::NoteOn { note, .. } => Some((*at, note)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        ons,
+        [
+            (0, 48),
+            (12_000, 50),
+            (24_000, 60),
+            (33_600, 62),
+            (43_200, 64),
+            (52_800, 65),
+            (62_400, 67),
+            (72_000, 52),
+        ]
+    );
+    // a duration of 1 is one step of its own division
+    let off_67 = scene
+        .timeline
+        .events
+        .iter()
+        .find_map(|(at, event)| match *event {
+            Event::NoteOff { note: 67, .. } => Some(*at),
+            _ => None,
+        });
+    assert_eq!(off_67, Some(72_000));
+    assert_eq!(
+        scene.timeline.total_samples,
+        84_000 + scene.timeline.instruments[0].release().samples(48000.0) as u64
+    );
 }

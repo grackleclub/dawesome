@@ -142,7 +142,10 @@ impl Played {
         let division: f64 = table.get(field::DIVISION)?;
         // one step, in samples. `duration` is measured in steps, not beats,
         // so the grid and the gate length share a unit.
-        let step_len = sample_rate as f64 * 60.0 / bpm / division;
+        let len = |division: f64| sample_rate as f64 * 60.0 / bpm / division;
+        let step_len = len(division);
+        // a sequence in a chain keeps its own division, so steps differ
+        let divisions = super::schema::divisions(table)?;
 
         // `daw.sequence` resolves each step to the list of notes it starts
         let mut notes = Vec::new();
@@ -164,9 +167,21 @@ impl Played {
             }
         }
 
+        // where each step starts, in samples, and one past the last
+        let mut starts = Vec::with_capacity(count + 1);
+        let mut lens = Vec::with_capacity(count);
+        let mut at = 0.0;
+        for step in 0..count {
+            let step_len = divisions.get(step).map_or(step_len, |d| len(*d));
+            starts.push(at);
+            lens.push(step_len);
+            at += step_len;
+        }
+        starts.push(at);
+
         let events = &mut self.events;
         for (position, note) in notes.iter().enumerate() {
-            let start = (step_len * note.step as f64) as u64;
+            let start = starts[note.step] as u64;
             events.push((
                 start,
                 Event::NoteOn {
@@ -177,7 +192,7 @@ impl Played {
                 },
             ));
 
-            let ends = start + (step_len * note.duration) as u64;
+            let ends = start + (lens[note.step] * note.duration) as u64;
 
             // A retrigger of the same pitch on the same instrument takes this
             // note's voice, so an Off landing after it would release the new
@@ -186,7 +201,7 @@ impl Played {
             let retrigger = notes[position + 1..]
                 .iter()
                 .find(|later| later.pitch == note.pitch && later.instrument == note.instrument)
-                .map(|later| (step_len * later.step as f64) as u64);
+                .map(|later| starts[later.step] as u64);
             if retrigger.is_none_or(|next| ends < next) {
                 events.push((
                     ends,
@@ -200,7 +215,7 @@ impl Played {
 
         // stable, so events at one sample keep the order each sequence gave
         events.sort_by_key(|(at, _)| *at);
-        self.steps_end = self.steps_end.max((step_len * count as f64) as u64);
+        self.steps_end = self.steps_end.max(starts[count] as u64);
         self.sequences.push(Sequence {
             division: division as f32,
             step_ms: (step_len * 1000.0 / sample_rate as f64) as f32,

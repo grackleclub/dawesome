@@ -497,6 +497,8 @@ pub(super) const SEQUENCE: Schema = Schema {
     fields: &[
         field(field::DIVISION, Ty::Number, bound::DIVISION),
         field(field::STEPS, Ty::Table, Bound::Any),
+        // each step's, checked by `divisions`
+        field(field::DIVISIONS, Ty::Table, Bound::Any),
         field(field::CHAIN, Ty::Integer, Bound::AtLeast(0.0)),
         field(field::LOOP, Ty::Integer, bound::LOOP),
     ],
@@ -558,42 +560,7 @@ pub(super) fn ratios(temperament: &mlua::Table) -> Result<Vec<f64>, Error> {
         Error::named(kind, TEMPERAMENT.what, at.as_deref())
             .under(PathSegment::Field(field::RATIOS.to_string()))
     };
-    let list: mlua::Table = temperament.raw_get(field::RATIOS)?;
-    let values = list
-        .sequence_values::<mlua::Value>()
-        .collect::<mlua::Result<Vec<_>>>()?;
-    for pair in list.pairs::<mlua::Value, mlua::Value>() {
-        let key = pair?.0;
-        // a hole or a name would drop every ratio after it unseen
-        let listed = matches!(key, mlua::Value::Integer(i) if i >= 1 && i as usize <= values.len());
-        if !listed {
-            return Err(failed(ErrorKind::NotAList {
-                key: key.to_string()?,
-            }));
-        }
-    }
-    let mut ratios = Vec::with_capacity(values.len());
-    for (i, value) in values.into_iter().enumerate() {
-        let entry = |kind| failed(kind).under(PathSegment::Index(i + 1));
-        let ratio = match value {
-            mlua::Value::Integer(n) => n as f64,
-            mlua::Value::Number(n) => n,
-            other => {
-                return Err(entry(ErrorKind::WrongType {
-                    expected: Ty::Number.name(),
-                    got: shown(&other),
-                }))
-            }
-        };
-        let bound = Bound::Above(0.0);
-        if !bound.holds(ratio) {
-            return Err(entry(ErrorKind::OutOfRange {
-                value: ratio,
-                bound: bound.describe(),
-            }));
-        }
-        ratios.push(ratio);
-    }
+    let ratios = numbers(temperament, field::RATIOS, Bound::Above(0.0), &failed)?;
     if ratios.len() < 2 {
         return Err(failed(ErrorKind::TemperamentSteps {
             count: ratios.len(),
@@ -603,6 +570,62 @@ pub(super) fn ratios(temperament: &mlua::Table) -> Result<Vec<f64>, Error> {
         return Err(failed(ErrorKind::TemperamentRoot { ratio: ratios[0] }));
     }
     Ok(ratios)
+}
+
+/// A checked sequence's division per step.
+pub(super) fn divisions(sequence: &mlua::Table) -> Result<Vec<f64>, Error> {
+    let at = super::structure::made_at(sequence)?;
+    let failed = |kind: ErrorKind| {
+        Error::named(kind, SEQUENCE.what, at.as_deref())
+            .under(PathSegment::Field(field::DIVISIONS.to_string()))
+    };
+    numbers(sequence, field::DIVISIONS, bound::DIVISION, &failed)
+}
+
+/// `table[name]`, a list of numbers each within `bound`. `failed` places
+/// an error at the list.
+fn numbers(
+    table: &mlua::Table,
+    name: &str,
+    bound: Bound,
+    failed: &dyn Fn(ErrorKind) -> Error,
+) -> Result<Vec<f64>, Error> {
+    let list: mlua::Table = table.raw_get(name)?;
+    let values = list
+        .sequence_values::<mlua::Value>()
+        .collect::<mlua::Result<Vec<_>>>()?;
+    for pair in list.pairs::<mlua::Value, mlua::Value>() {
+        let key = pair?.0;
+        // a hole or a name would drop every entry after it unseen
+        let listed = matches!(key, mlua::Value::Integer(i) if i >= 1 && i as usize <= values.len());
+        if !listed {
+            return Err(failed(ErrorKind::NotAList {
+                key: key.to_string()?,
+            }));
+        }
+    }
+    let mut numbers = Vec::with_capacity(values.len());
+    for (i, value) in values.into_iter().enumerate() {
+        let entry = |kind| failed(kind).under(PathSegment::Index(i + 1));
+        let number = match value {
+            mlua::Value::Integer(n) => n as f64,
+            mlua::Value::Number(n) => n,
+            other => {
+                return Err(entry(ErrorKind::WrongType {
+                    expected: Ty::Number.name(),
+                    got: shown(&other),
+                }))
+            }
+        };
+        if !bound.holds(number) {
+            return Err(entry(ErrorKind::OutOfRange {
+                value: number,
+                bound: bound.describe(),
+            }));
+        }
+        numbers.push(number);
+    }
+    Ok(numbers)
 }
 
 /// A `daw.lfo` on `position`, as its constructor and `daw.osc` fill
