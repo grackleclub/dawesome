@@ -139,14 +139,13 @@ pub enum ErrorKind {
     #[error("keyboard.layout.notes['{key}'] is {value}; must be a whole number 0 to 127")]
     NoteRange { key: String, value: f64 },
 
-    #[error("tuning must return Hz for note {note}")]
-    TuningCall {
-        note: u8,
-        #[source]
-        source: mlua::Error,
-    },
+    #[error("ratios has {count}; needs the root and the period at least")]
+    TemperamentSteps { count: usize },
 
-    #[error("tuning returned {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
+    #[error("ratios starts at {ratio}; the root's ratio is 1")]
+    TemperamentRoot { ratio: f64 },
+
+    #[error("tuning gives {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
     TuningHz { note: u8, hz: f64 },
 
     #[error("{problem}")]

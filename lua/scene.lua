@@ -11,7 +11,7 @@ local scene = setmetatable({}, {
 	__call = function(_, opts)
 		local out = construct("scene", site(), opts, require("daw.defaults").scene)
 		if out.tuning == nil then
-			out.tuning = stock("tuning.a440_12tet", "the default tuning for a scene with no tuning")
+			out.tuning = stock("tuning.equal_a440", "the default tuning for a scene with no tuning")
 		end
 		return out
 	end,
@@ -22,7 +22,7 @@ local scene = setmetatable({}, {
 ---@field bpm? number the one tempo every sequence follows
 ---@field play? daw.Sequence[] started together on their first step
 ---@field input? daw.Input[] inputs, e.g. the keyboard
----@field tuning? daw.Tuning tuning/a440_12tet.lua when none is given
+---@field tuning? daw.Tuning tuning/equal_a440.lua when none is given
 ---@field filter? daw.Filter runs on the summed output
 
 return scene

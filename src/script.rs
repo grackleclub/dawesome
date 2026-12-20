@@ -21,6 +21,7 @@ pub mod scenes;
 mod schema;
 mod structure;
 pub mod sync;
+mod tuning;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub(crate) mod tests;
 
 const LUA_SLOPE: &str = include_str!("../lua/slope.lua");
 const LUA_ENVELOPE: &str = include_str!("../lua/envelope.lua");
+const LUA_TEMPERAMENT: &str = include_str!("../lua/temperament.lua");
 const LUA_TUNING: &str = include_str!("../lua/tuning.lua");
 const LUA_INSTRUMENT: &str = include_str!("../lua/instrument.lua");
 const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
@@ -59,10 +61,11 @@ const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 18] = [
+const MODULES: [(&str, &str); 19] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::SLOPE, LUA_SLOPE),
     (module::ENVELOPE, LUA_ENVELOPE),
+    (module::TEMPERAMENT, LUA_TEMPERAMENT),
     (module::TUNING, LUA_TUNING),
     (module::INSTRUMENT, LUA_INSTRUMENT),
     (module::SEQUENCE, LUA_SEQUENCE),
@@ -367,6 +370,7 @@ mod module {
     pub(super) const CONSTRUCT: &str = "daw.construct";
     pub(super) const SLOPE: &str = "daw.slope";
     pub(super) const ENVELOPE: &str = "daw.envelope";
+    pub(super) const TEMPERAMENT: &str = "daw.temperament";
     pub(super) const TUNING: &str = "daw.tuning";
     pub(super) const INSTRUMENT: &str = "daw.instrument";
     pub(super) const SEQUENCE: &str = "daw.sequence";
@@ -449,6 +453,11 @@ mod field {
     pub(super) const AUTO: &str = "auto";
 
     pub(super) const TUNING: &str = "tuning";
+    pub(super) const TEMPERAMENT: &str = "temperament";
+    pub(super) const RATIOS: &str = "ratios";
+    pub(super) const REFERENCE: &str = "reference";
+    pub(super) const HZ: &str = "hz";
+    pub(super) const ROOT: &str = "root";
 
     pub(super) const FILTER: &str = "filter";
     // reserved: stamped by the daw.filter constructors, never by users
@@ -863,9 +872,8 @@ fn baked(
 
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
 
-    let to_hz: mlua::Function = table.get(field::TUNING)?;
-
-    let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
+    let tuning = tuning::Tuning::read(&table.get(field::TUNING)?)?;
+    let (freqs, tuning_diagnostics) = tune(&tuning, sample_rate)?;
 
     let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
     // each input's kind is checked by the structure walk
@@ -989,16 +997,12 @@ fn baked(
 /// A frequency that is not positive and finite stops the load: it would
 /// reach the oscillator as a NaN or a frozen phase. One above Nyquist is
 /// only a warning, since it plays, folded back to a lower pitch.
-fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnostic>), Error> {
+fn tune(tuning: &tuning::Tuning, sample_rate: u32) -> Result<(Freqs, Vec<Diagnostic>), Error> {
     let notes = (0..128u8).map(f64::from);
     // the check passes only values the f32 table holds, so none clamp
     let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
-        // an integer, not 69.0, so `math.type` and `tostring` see a note
         let note = x as u8;
-        let hz: f64 = to_hz.call(note).map_err(|source| ErrorKind::TuningCall {
-            note,
-            source: error::trimmed(source),
-        })?;
+        let hz = tuning.hz(note);
         // checked after narrowing, so a value too large for f32 is caught
         let narrowed = hz as f32;
         if !(narrowed.is_finite() && narrowed > 0.0) {

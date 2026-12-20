@@ -16,6 +16,7 @@ DAWESOME_HOME/
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
+├── temperament/     tone ratios
 ├── tuning/          note to Hz
 ├── pattern/         reusable steps
 ├── effect/          output filters
@@ -48,7 +49,7 @@ Every file dawesome runs, scenes, `settings.lua`, and the files here, sees `daw`
 
 ## daw.wave, daw.instrument, …
 
-Each file here is a preset: `instrument/bass.lua` is `daw.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instrument/; have bass`. Scenes are played, never presets. A builder's own fields come first: `daw.tuning.equal` is the builder, and a `tuning/equal.lua` fails to load, named.
+Each file here is a preset: `instrument/bass.lua` is `daw.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. Scenes are played, never presets. A preset can't share a builder's name: `temperament/equal.lua` would clash with `daw.temperament.equal`.
 
 `.meta.lua` holds editor definitions for these files: `daw.device.` completes, and a misspelled name is flagged. dawesome rewrites it when a file is added or removed.
 

@@ -65,7 +65,7 @@ pub(super) fn scene(
 /// types it.
 fn expected(folder: &'static str) -> &'static str {
     match folder {
-        "wave" | "slope" | "tuning" | "pattern" => "function",
+        "wave" | "slope" | "pattern" => "function",
         "effect" => "filter",
         // a layout is a plain table
         "keyboard" => "table",

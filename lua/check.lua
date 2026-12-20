@@ -15,6 +15,9 @@ elseif folder == "wave" then
 	return played(daw.instrument({ name = name, oscillator = daw.osc({ waveforms = { preset } }) }))
 elseif folder == "slope" then
 	return played(daw.instrument({ name = name, envelope = daw.envelope({ attack_curve = preset }) }))
+elseif folder == "temperament" then
+	local reference = require("daw.stock")("tuning.equal_a440", "the reference a temperament is checked at").reference
+	return daw.scene({ tuning = daw.tuning({ temperament = preset, reference = reference }) })
 elseif folder == "tuning" then
 	return daw.scene({ tuning = preset })
 elseif folder == "effect" then

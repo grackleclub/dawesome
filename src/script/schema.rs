@@ -104,6 +104,7 @@ mod bound {
     // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
     pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
     pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
+    pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
 }
 
 pub(super) struct Field {
@@ -505,10 +506,90 @@ pub(super) const SCENE: Schema = Schema {
         field(field::BPM, Ty::Number, bound::BPM),
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
-        field(field::TUNING, Ty::Function, Bound::Any),
+        field(field::TUNING, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
     ],
 };
+
+/// A `daw.tuning`, as its constructor fills it. Its temperament's kind is
+/// checked by the structure walk.
+pub(super) const TUNING: Schema = Schema {
+    what: "tuning",
+    fields: &[
+        field(field::TEMPERAMENT, Ty::Table, Bound::Any),
+        field(field::REFERENCE, Ty::Table, Bound::Any),
+        field(field::ROOT, Ty::Integer, bound::NOTE),
+    ],
+};
+
+/// A tuning's `reference`, a plain table.
+pub(super) const REFERENCE: Schema = Schema {
+    what: "tuning.reference",
+    fields: &[
+        field(field::NOTE, Ty::Integer, bound::NOTE),
+        field(field::HZ, Ty::Number, Bound::Above(0.0)),
+    ],
+};
+
+pub(super) const TEMPERAMENT: Schema = Schema {
+    what: "temperament",
+    fields: &[field(field::RATIOS, Ty::Table, Bound::Any)],
+};
+
+/// A checked temperament's ratios: a list of at least the root, 1, and
+/// the period, each above 0.
+pub(super) fn ratios(temperament: &mlua::Table) -> Result<Vec<f64>, Error> {
+    let at = super::structure::made_at(temperament)?;
+    let failed = |kind: ErrorKind| {
+        Error::named(kind, TEMPERAMENT.what, at.as_deref())
+            .under(PathSegment::Field(field::RATIOS.to_string()))
+    };
+    let list: mlua::Table = temperament.raw_get(field::RATIOS)?;
+    let values = list
+        .sequence_values::<mlua::Value>()
+        .collect::<mlua::Result<Vec<_>>>()?;
+    for pair in list.pairs::<mlua::Value, mlua::Value>() {
+        let key = pair?.0;
+        // a hole or a name would drop every ratio after it unseen
+        let listed = matches!(key, mlua::Value::Integer(i) if i >= 1 && i as usize <= values.len());
+        if !listed {
+            return Err(failed(ErrorKind::NotAList {
+                key: key.to_string()?,
+            }));
+        }
+    }
+    let mut ratios = Vec::with_capacity(values.len());
+    for (i, value) in values.into_iter().enumerate() {
+        let entry = |kind| failed(kind).under(PathSegment::Index(i + 1));
+        let ratio = match value {
+            mlua::Value::Integer(n) => n as f64,
+            mlua::Value::Number(n) => n,
+            other => {
+                return Err(entry(ErrorKind::WrongType {
+                    expected: Ty::Number.name(),
+                    got: shown(&other),
+                }))
+            }
+        };
+        let bound = Bound::Above(0.0);
+        if !bound.holds(ratio) {
+            return Err(entry(ErrorKind::OutOfRange {
+                value: ratio,
+                bound: bound.describe(),
+            }));
+        }
+        ratios.push(ratio);
+    }
+    if ratios.len() < 2 {
+        return Err(failed(ErrorKind::TemperamentSteps {
+            count: ratios.len(),
+        }));
+    }
+    if ratios[0] != 1.0 {
+        return Err(failed(ErrorKind::TemperamentRoot { ratio: ratios[0] }));
+    }
+    Ok(ratios)
+}
 
 /// A `daw.lfo` on `position`, as its constructor and `daw.osc` fill
 /// it. `depth` is in position's units, so 0 to 1.

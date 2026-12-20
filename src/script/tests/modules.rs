@@ -55,6 +55,13 @@ fn structure_records_every_constructed_table_by_path() {
                 "osc",
                 "song.lua:2"
             ),
+            // the default, filled in by daw.scene
+            ("tuning", "tuning", "(stock)/tuning/equal_a440.lua"),
+            (
+                "tuning.temperament",
+                "temperament",
+                "(stock)/temperament/equal_12.lua"
+            ),
         ]
     );
 }

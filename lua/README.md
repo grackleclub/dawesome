@@ -10,7 +10,8 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`slope.lua`](./slope.lua) | envelope curves: shapes from 0 to 1, scaled per stage |
 | [`osc.lua`](./osc.lua) | the oscillator: one waveform, or several blended by position |
 | [`envelope.lua`](./envelope.lua) | envelope generator; missing fields from `envelope/gate.lua` |
-| [`tuning.lua`](./tuning.lua) | tunings: MIDI note to Hz; `equal` builds one |
+| [`temperament.lua`](./temperament.lua) | musical temperaments |
+| [`tuning.lua`](./tuning.lua) | tunings: a temperament with reference Hz |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, filter |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |

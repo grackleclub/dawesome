@@ -184,8 +184,8 @@ fn two_instruments_with_one_name_show_their_lines() {
 
 #[test]
 fn an_instrument_from_the_home_folder_is_labelled_by_its_file() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    let scene = load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
+    let custom = fixture_home("home-label");
+    let scene = load(&fixture("from_home"), 48000, Some(&*custom), &settings()).unwrap();
     assert_eq!(scene.reports[0].0, "lead");
 }
 
