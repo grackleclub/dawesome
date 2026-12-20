@@ -71,7 +71,7 @@
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.midi`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
 | instrument | `daw.instrument` | lua-defined sound: waveform and envelope, baked once |
-| temperament | `daw.temperament` | the frequency ratio of each step, root (`1`) to period |
+| temperament | `daw.temperament` | the frequency ratio of each step, root (`1`) to period (`2` for double/octave |
 | period | ratio | where a temperament's steps repeat; `2` is the octave |
 | tuning | `daw.tuning` | a temperament pinned so one reference note sounds at its Hz |
 | root | MIDI note | where a tuning's ratio `1` sits; C4 (60) until keys set it |

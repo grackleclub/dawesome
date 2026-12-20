@@ -16,7 +16,7 @@ DAWESOME_HOME/
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
-├── temperament/     step ratios
+├── temperament/     tone ratios
 ├── tuning/          note to Hz
 ├── pattern/         reusable steps
 ├── effect/          output filters
