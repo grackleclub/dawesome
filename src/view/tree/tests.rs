@@ -223,6 +223,17 @@ fn instrument_mode_colours_the_focused_label() {
 }
 
 #[test]
+fn normal_mode_colours_the_focused_label() {
+    let t = topology(DEFAULT_SCENE, false);
+    let morph = node(&t, "morph");
+    let look = look();
+    let buffer = render(&t, morph, Mode::Normal, Rect::new(0, 0, 80, 6));
+    let (x, y) = at(&buffer, "morph");
+    assert_eq!(buffer[(x, y)].fg, look.normal);
+    assert!(buffer[(x, y)].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
 fn row_numbers_take_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();

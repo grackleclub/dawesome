@@ -9,7 +9,9 @@ pub(crate) struct Look {
     pub(crate) marks: miette::ThemeCharacters,
     /// a shortcut key where it shows, in `NORMAL`
     pub(crate) shortcut: Color,
-    /// the focused node while the keyboard plays it
+    /// `NORMAL`: the footer's mode block and the focused node
+    pub(crate) normal: Color,
+    /// `INSTRUMENT`: the footer's mode block and the focused node
     pub(crate) instrument: Color,
     /// a warning in the footer, and its count
     pub(crate) warn: Color,
@@ -24,6 +26,7 @@ impl Look {
         Self {
             marks: miette::ThemeCharacters::unicode(),
             shortcut: config.colour_shortcut,
+            normal: config.colour_normal,
             instrument: config.colour_instrument,
             warn: config.colour_warn,
             error: config.colour_error,

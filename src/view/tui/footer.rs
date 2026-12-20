@@ -101,7 +101,7 @@ impl Footer<'_> {
 
     pub(super) fn left(&self) -> Line<'static> {
         let (name, colour) = match self.mode {
-            Mode::Normal => ("NORMAL", self.look.shortcut),
+            Mode::Normal => ("NORMAL", self.look.normal),
             Mode::Instrument => ("INSTRUMENT", self.look.instrument),
         };
         let mut spans = vec![Span::styled(

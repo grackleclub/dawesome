@@ -736,6 +736,35 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
 }
 
 #[test]
+fn the_mode_block_takes_its_modes_colour() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colour_normal = Color::Magenta;
+    config.colour_instrument = Color::LightCyan;
+    let look = Look::new(&config);
+    let block = |mode| {
+        let footer = Footer {
+            mode,
+            instrument: Some("morph"),
+            octave: (0, true),
+            message: None,
+            counts: Counts::default(),
+            notice: None,
+            config: None,
+            look: &look,
+        };
+        footer.left().spans[0].style
+    };
+    assert_eq!(
+        block(Mode::Normal),
+        Style::new().fg(Color::Magenta).reversed()
+    );
+    assert_eq!(
+        block(Mode::Instrument),
+        Style::new().fg(Color::LightCyan).reversed()
+    );
+}
+
+#[test]
 fn tee_drops_and_input_errors_have_counts_that_warn() {
     let (_, counts) = logged(&[
         Fault::OutputAudioTeeDropped { frames: 3 },

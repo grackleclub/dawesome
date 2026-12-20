@@ -6,9 +6,11 @@ use super::*;
 fn the_colours_come_from_the_settings() {
     let mut config = crate::script::config_defaults().tui;
     config.colour_shortcut = Color::Magenta;
+    config.colour_normal = Color::Cyan;
     config.colour_instrument = Color::Blue;
     let look = Look::new(&config);
     assert_eq!(look.shortcut, Color::Magenta);
+    assert_eq!(look.normal, Color::Cyan);
     assert_eq!(look.instrument, Color::Blue);
 }
 

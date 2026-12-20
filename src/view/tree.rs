@@ -379,7 +379,7 @@ impl Widget for Tree<'_> {
             let y = layout.rows[part.line];
             let style = match (i == self.focus, self.mode) {
                 (false, _) => Style::new(),
-                (true, Mode::Normal) => Style::new().reversed(),
+                (true, Mode::Normal) => Style::new().reversed().fg(self.look.normal),
                 (true, Mode::Instrument) => Style::new().reversed().fg(self.look.instrument),
             };
             put(buf, area, x, y, &truncated(&part.label, layout.cap), style);

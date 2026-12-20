@@ -268,7 +268,8 @@ return {
 				"colour",
 				{
 					{ "shortcut", "yellow", "string", "a shortcut key where it shows, in NORMAL" },
-					{ "instrument", "green", "string", "the focused node while the keyboard plays it" },
+					{ "normal", "blue", "string", "NORMAL: the footer's mode block and the focused node" },
+					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode block and the focused node" },
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
 					{ "error", "red", "string", "an error in the footer, and its count" },
 					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
