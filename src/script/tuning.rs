@@ -35,7 +35,7 @@ impl Tuning {
         })
     }
 
-    /// Hz of `note`, each MIDI note one step of the temperament. Scaled by
+    /// Hz of `note`, each MIDI note one tone of the temperament. Scaled by
     /// the reference's own ratio, so the reference comes out exact.
     pub(super) fn hz(&self, note: u8) -> f64 {
         self.hz * self.ratio(note) / self.ratio(self.reference)
@@ -46,7 +46,7 @@ impl Tuning {
         let steps = self.ratios.len() - 1;
         let period = self.ratios[steps];
         let above = i32::from(note) - i32::from(self.root);
-        // 128 notes over at least one step fit an i32
+        // 128 notes over at least one tone fit an i32
         let periods = above.div_euclid(steps as i32);
         let step = above.rem_euclid(steps as i32) as usize;
         period.powi(periods) * self.ratios[step]

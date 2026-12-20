@@ -1,4 +1,4 @@
--- 5-limit just intonation over 12 steps: each interval a small
+-- 5-limit just intonation over 12 tones: each interval a small
 -- whole-number ratio above the tonic, so chords in its key ring pure.
 return daw.temperament({
 	ratios = {

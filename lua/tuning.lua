@@ -11,7 +11,7 @@ local site = require("daw.site")
 ---@field hz number what that note sounds at, exactly
 
 ---@class daw.Tuning
----@field temperament daw.Temperament the ratio of each step
+---@field temperament daw.Temperament the ratio of each tone
 ---@field reference daw.TuningReference the one note pinned to a frequency
 ---@field root? integer MIDI note where ratio 1 sits (default 60, C4)
 
