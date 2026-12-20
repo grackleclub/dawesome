@@ -9,6 +9,7 @@ DAWESOME_HOME/
 ├── AGENTS.md        for coding agents
 ├── .luarc.json      lua-language-server setup
 ├── .meta.lua        editor types, rewritten by dawesome
+├── .stock.sha256    stock files as dawesome wrote them
 ├── .gitignore       hides .meta.lua
 ├── scene/           scenes to play
 ├── instrument/      sound sources
@@ -36,10 +37,11 @@ dawesome edit settings   # settings.lua
 dawesome edit lick       # scene/lick.lua
 dawesome edit instrument/morph   # instrument/morph.lua
 dawesome edit --path     # print the path instead of opening it
-dawesome edit --sync     # add missing stock files; rewrite an outdated settings.lua
+dawesome edit --sync     # add, replace, or remove stock files; rewrite an outdated settings.lua
 dawesome edit --sync -n  # say what --sync would change, write nothing
-dawesome edit --restore wave/triangle   # the stock version, back
+dawesome edit --restore wave/triangle   # the stock version, back; yours kept as .bak
 dawesome edit --restore  # every stock file back; asks before replacing yours
+dawesome edit --restore -n   # say what --restore would change, write nothing
 ```
 
 `settings.lua` holds this machine's settings. Uncomment a line to change it. No scene can be named `settings`.
@@ -89,13 +91,24 @@ flowchart TD
 
 ## stock files
 
-dawesome writes the stock files when it creates this folder. A file you change is yours. A default (an osc's wave, an envelope's fields, a keyboard's layout, a scene's tuning) uses dawesome's built-in copy when its file is missing, and warns.
+dawesome writes the stock files when it creates this folder, and records each one's hash in `.stock.sha256` (`sha256sum -c .stock.sha256` checks them). A file you change is yours. A default (an osc's wave, an envelope's fields, a keyboard's layout, a scene's tuning) uses dawesome's built-in copy when its file is missing, and warns.
 
-`dawesome edit --sync` adds every stock file missing here, deleted or new in a later release. It never replaces a stock file. `dawesome update` runs it.
+`dawesome edit --sync` brings the stock files up to date. `dawesome update` runs it, and lists what changed.
+
+| file here | sync |
+| --- | --- |
+| missing: deleted, or new in a later release | added |
+| as dawesome wrote it, and stock changed | replaced |
+| as dawesome wrote it, and stock dropped it | removed |
+| changed by you, and stock changed | kept, with a warning |
+| changed by you, and stock dropped it | kept, with a warning; yours from then on |
+| not in `.stock.sha256` | never touched |
+
+A folder with no `.stock.sha256` gets one on its next sync: each file that matches stock is recorded, and each that differs is kept, with a warning.
 
 When your `settings.lua` lacks options a later release added, `--sync` writes it again: each option you set, with your value, and every other one commented out at its default. `settings.lua` holds only values, so comments, locals, and expressions of yours are not kept, only the values they give. The file it replaces is kept as `settings.lua.bak`, and the new one keeps its permissions. A `settings.lua` you cannot write, or one that would not load the same once rewritten, is left as it is, with a warning. `-n` (`--dry-run`) lists what would change and writes nothing.
 
-`dawesome edit --restore` replaces: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Your own files are never touched.
+`dawesome edit --restore` takes the current stock version: one file by name, or every stock file, asking before it overwrites one you changed (`--yes` skips the question). Each file it replaces is kept beside it, as `wave/triangle.lua.bak`, and `-n` (`--dry-run`) lists what it would change. Your own files are never touched.
 
 ## guides
 

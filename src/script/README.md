@@ -15,11 +15,11 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values |
-| [`home.rs`](./home.rs) | stock files and `.meta.lua` |
+| [`home.rs`](./home.rs) | stock files and `.meta.lua`; [`record.rs`](./home/record.rs): `.stock.sha256`, each stock file's hash as written |
 | [`folders.rs`](./folders.rs) | `daw.wave` and the like: `DAWESOME_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |
 | [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
-| [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
+| [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak`; [`stock.rs`](./sync/stock.rs): stock files replaced or removed by the record |
 | [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
