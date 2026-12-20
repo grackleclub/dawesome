@@ -35,6 +35,10 @@ The computer keyboard is shared between playing and shortcuts, in the TUI only. 
 
 The `NORMAL` keys are a layout's `normal` table (`Keymap::normal`): `left`, `down`, `up`, `right` move focus, `instrument` enters `INSTRUMENT`, `scope`, `spectrum`, `gain` and `tuner` toggle monitors, `debug` toggles the debug pane, and `rows[n]` focuses row n. The moves also act on a held key's repeats; the rest act on a press only. They are checked against each other and against `stop`, `scope` (Tab), `quit`, `quit_now` and `help`, never against note, octave or scroll keys, since they act only in `NORMAL`. A row that loses its key to another control keeps its number, so the rows after it are not renumbered.
 
+Focus is on a node of the tree, or on the log while the debug pane shows it. A click on a node focuses it exactly as a move there does: moving off the played voice leaves `INSTRUMENT` and releases its notes. The log takes focus from a click on it, or from a down move off the bottom of the focused node's column (`down` in `NORMAL`, the down arrow in `INSTRUMENT`, which leaves it). While the log has focus, `up` and `down` and the scroll keys move it a line, and `left` and `right` do nothing. `stop` (`esc`), a click in the tree, or hiding the debug pane hands focus back to the node that had it. That `stop` still silences and counts toward its double tap, so a panic never depends on focus.
+
+The page, top and end keys scroll the shown log from anywhere. The mouse wheel scrolls the log while the pointer is over it, and never moves focus. A resting pointer changes nothing: the line keys move through the tree unless the log has focus.
+
 ## gating
 
 How a note ends depends on whether the terminal reports key release. `dawesome doctor` says which mode it found.
