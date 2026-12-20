@@ -9,15 +9,17 @@ mod envelope;
 mod errors;
 mod filters;
 mod fixtures;
+mod key;
 mod keyboard;
 mod loader;
 mod logging;
 mod modules;
 mod osc;
 mod sandboxed;
+mod scale;
 mod sequence;
 mod shapes;
-mod theory;
+mod system;
 mod tuning;
 
 /// A scratch folder, removed on drop so a panicking test cleans up too.
@@ -61,6 +63,15 @@ pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
         "#
     );
     load_source(&source, "test", 48000)
+}
+
+/// `expr` evaluated with `daw` and the stock files built in.
+fn eval<T: mlua::FromLuaMulti>(expr: &str) -> T {
+    let lua = mlua::Lua::new();
+    lua_register(&lua, None, None).unwrap();
+    lua.load(format!("local daw = require(\"daw\")\nreturn {expr}"))
+        .eval()
+        .unwrap_or_else(|error| panic!("{expr}: {error}"))
 }
 
 /// The built-in settings.
