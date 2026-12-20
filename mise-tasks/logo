@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#MISE description="print the dawesome logos: DAW in COLOR_A, ESOME in COLOR_B"
+#MISE quiet=true
+
+# COLOR_A and COLOR_B are SGR parameters, as in "1;33".
+# Color only on a terminal without NO_COLOR.
+
+# Each logo is a logo_<name> function printing its art,
+# <name>_splits giving per line the column where ESOME begins,
+# and <name>_paint: "all" colors every character,
+# "strokes" only the slashes, leaving the underscores plain.
+logos=(figlet blocks dots tilde)
+
+logo_figlet() {
+  cat <<'EOF'
+     _    ___        ______ ____   ___  __  __ _____
+  __| |  / \ \      / / ___/ ___| / _ \|  \/  | ____|
+ / _` | / _ \ \ /\ / /  _| \___ \| | | | |\/| |  _|
+| (_| |/ ___ \ V  V /| |___ ___) | |_| | |  | | |___
+ \__,_/_/   \_\_/\_/ |_____|____/ \___/|_|  |_|_____|
+EOF
+}
+# shellcheck disable=SC2034 # read through a nameref
+figlet_splits=(23 23 22 21 21)
+# shellcheck disable=SC2034
+figlet_paint=all
+
+logo_blocks() {
+  cat <<'EOF'
+_______/\/\______/\/\______/\/\______/\/\__/\/\/\/\/\/\____/\/\/\/\/\____/\/\/\/\____/\/\______/\/\__/\/\/\/\/\/\_
+_______/\/\____/\/\/\/\____/\/\__/\__/\/\__/\____________/\/\__________/\/\____/\/\__/\/\/\__/\/\/\__/\___________
+___/\/\/\/\__/\/\____/\/\__/\/\/\/\/\/\/\__/\/\/\/\/\______/\/\/\/\____/\/\____/\/\__/\/\/\/\/\/\/\__/\/\/\/\/\___
+_/\/\__/\/\__/\/\/\/\/\/\__/\/\/\__/\/\/\__/\/\__________________/\/\__/\/\____/\/\__/\/\__/\__/\/\__/\/\_________
+___/\/\/\/\__/\/\____/\/\__/\/\______/\/\__/\/\/\/\/\/\__/\/\/\/\/\______/\/\/\/\____/\/\______/\/\__/\/\/\/\/\/\_
+__________________________________________________________________________________________________________________
+EOF
+}
+# shellcheck disable=SC2034
+blocks_splits=(42 42 42 42 42 0)
+# shellcheck disable=SC2034
+blocks_paint=strokes
+
+logo_dots() {
+  cat <<'EOF'
+   o   O  o       o o--o  o-o   o-o  o   o o--o
+   |  / \ |       | |    |     o   o |\ /| |
+ o-O o---oo   o   o O-o   o-o  |   | | O | O-o
+|  | |   | \ / \ /  |        | o   o |   | |
+ o-o o   o  o   o   o--o o--o   o-o  o   o o--o
+EOF
+}
+# shellcheck disable=SC2034
+dots_splits=(20 20 20 20 20)
+# shellcheck disable=SC2034
+dots_paint=all
+
+logo_tilde() {
+  cat <<'EOF'
+     O~~      O~       O~~        O~~O~~~~~~~~  O~~ ~~      O~~~~     O~~       O~~O~~~~~~~~
+     O~~     O~ ~~     O~~        O~~O~~      O~~    O~~  O~~    O~~  O~ O~~   O~~~O~~
+     O~~    O~  O~~    O~~   O~   O~~O~~       O~~      O~~        O~~O~~ O~~ O O~~O~~
+ O~~ O~~   O~~   O~~   O~~  O~~   O~~O~~~~~~     O~~    O~~        O~~O~~  O~~  O~~O~~~~~~
+O~   O~~  O~~~~~~ O~~  O~~ O~ O~~ O~~O~~            O~~ O~~        O~~O~~   O~  O~~O~~
+O~   O~~ O~~       O~~ O~ O~    O~~~~O~~      O~~    O~~  O~~     O~~ O~~       O~~O~~
+ O~~ O~~O~~         O~~O~~        O~~O~~~~~~~~  O~~ ~~      O~~~~     O~~       O~~O~~~~~~~~
+EOF
+}
+# shellcheck disable=SC2034
+tilde_splits=(37 37 37 37 37 37 37)
+# shellcheck disable=SC2034
+tilde_paint=all
+
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  a=$'\e['"${COLOR_A:-33}m" b=$'\e['"${COLOR_B:-35}m" reset=$'\e[0m'
+else
+  a='' b='' reset=''
+fi
+
+# $1: color, $2: text, $3: paint mode
+paint() {
+  if [ -z "$1" ]; then
+    printf '%s' "$2"
+  elif [ "$3" = strokes ]; then
+    printf '%s' "$2" | sed "s#[/\\]\+#$1&$reset#g"
+  else
+    printf '%s%s%s' "$1" "$2" "$reset"
+  fi
+}
+
+first=true
+for name in "${logos[@]}"; do
+  $first || echo
+  first=false
+  declare -n splits="${name}_splits" mode="${name}_paint"
+  mapfile -t lines < <("logo_$name")
+  for i in "${!lines[@]}"; do
+    line=${lines[i]} n=${splits[i]}
+    paint "$a" "${line:0:n}" "$mode"
+    paint "$b" "${line:n}" "$mode"
+    echo
+  done
+  unset -n splits mode
+done
