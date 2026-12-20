@@ -65,6 +65,11 @@ return daw.instrument({
 })
 ```
 
+Report a bug; view a log report bundle:
+```sh
+dawesome log --show
+```
+
 Uninstall and purge:
 ```sh
 dawesome uninstall --purge
