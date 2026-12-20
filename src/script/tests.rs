@@ -75,6 +75,28 @@ fn fixture(case: &str) -> std::path::PathBuf {
         .join("song.lua")
 }
 
+/// A home folder with every stock file, then the files of
+/// `tests/lua/loader/home` over them.
+fn fixture_home(test: &str) -> TempDir {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let into = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy(&path, &into);
+            } else {
+                std::fs::copy(&path, &into).unwrap();
+            }
+        }
+    }
+    let home = TempDir::new(test);
+    super::home::ready(&home).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    copy(&fixture, &home);
+    home
+}
+
 /// The `.lua` files in `tests/lua/{folder}/`, sorted.
 fn lua_files(folder: &str) -> Vec<std::path::PathBuf> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))

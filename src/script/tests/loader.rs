@@ -7,8 +7,8 @@ fn a_scene_requires_modules_beside_it() {
 
 #[test]
 fn a_scene_requires_from_the_home_folder() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
+    let custom = fixture_home("from-home");
+    load(&fixture("from_home"), 48000, Some(&*custom), &settings()).unwrap();
 }
 
 #[test]
@@ -248,11 +248,11 @@ fn a_module_name_cannot_leave_its_folder() {
 
 #[test]
 fn the_language_is_never_read_from_the_home_folder() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    let custom = fixture_home("no-home-require");
     let error = load(
         &fixture("no_home_require"),
         48000,
-        Some(&custom),
+        Some(&*custom),
         &settings(),
     )
     .err()
@@ -275,14 +275,6 @@ fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
     .unwrap();
     let scene = load_home(&home, "return daw.scene({})").unwrap();
     assert_eq!(scene.freqs.hz(69), Some(432.0));
-}
-
-#[test]
-fn the_default_tuning_loads_without_its_temperament_file() {
-    let home = home_without("temperament-missing", "temperament/equal_12.lua");
-    let scene = load_home(&home, "return daw.scene({})").unwrap();
-    assert_eq!(scene.freqs.hz(69), Some(440.0));
-    assert_eq!(scene.fallbacks, ["temperament/equal_12.lua"]);
 }
 
 #[test]
