@@ -136,7 +136,7 @@ fn audio_in_draws_a_muted_through() {
 fn a_narrow_tree_truncates_labels_then_collapses_monitors() {
     let text = drawn_tree(DEFAULT_SCENE, true, 40, 14);
     assert!(text.contains('…'), "{text}");
-    assert!(text.contains("·o·"), "{text}");
+    assert!(text.contains("·g·"), "{text}");
 }
 
 #[test]
@@ -195,12 +195,12 @@ fn a_wide_tree_draws_monitors_under_their_node() {
     let t = topology(DEFAULT_SCENE, false);
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 8));
     let (x, y) = at(&buffer, "morph");
-    // each monitor after its letter: `o`, the scope's 16 cells, a space,
-    // then `g` and the gain
-    assert_eq!(buffer[(x, y + 1)].symbol(), "o");
-    assert_eq!(buffer[(x + 18, y + 1)].symbol(), "g");
-    assert_eq!(buffer[(x + 19, y + 1)].symbol(), "▅");
-    assert!(!text(&buffer).contains("·o·"));
+    // each monitor after its letter: `g` and the gain, a space, then `o`
+    // and the scope's 16 cells
+    assert_eq!(buffer[(x, y + 1)].symbol(), "g");
+    assert_eq!(buffer[(x + 1, y + 1)].symbol(), "▅");
+    assert_eq!(buffer[(x + 3, y + 1)].symbol(), "o");
+    assert!(!text(&buffer).contains("·g·"));
 }
 
 #[test]
@@ -210,9 +210,9 @@ fn full_size_letters_take_the_shortcut_colour_only_in_normal() {
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 8));
     let (x, y) = at(&buffer, "morph");
     assert_eq!(buffer[(x, y + 1)].fg, look.shortcut);
-    assert_eq!(buffer[(x + 18, y + 1)].fg, look.shortcut);
+    assert_eq!(buffer[(x + 3, y + 1)].fg, look.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 8));
-    assert_eq!(buffer[(x, y + 1)].symbol(), "o");
+    assert_eq!(buffer[(x, y + 1)].symbol(), "g");
     assert_eq!(buffer[(x, y + 1)].fg, Color::Reset);
 }
 
@@ -221,9 +221,9 @@ fn a_full_size_tuner_draws_its_reading_after_its_letter() {
     let t = topology(DEFAULT_SCENE, true);
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 160, 12));
     let (x, y) = at(&buffer, "through");
-    // `o`, 16 cells, a space, `t`, then the reading
-    assert_eq!(buffer[(x + 18, y + 1)].symbol(), "t");
-    assert_eq!(buffer[(x + 19, y + 1)].symbol(), "—");
+    // `g`, its cell, a space, `o`, 16 cells, a space, `t`, then the reading
+    assert_eq!(buffer[(x + 21, y + 1)].symbol(), "t");
+    assert_eq!(buffer[(x + 22, y + 1)].symbol(), "—");
 }
 
 #[test]
@@ -276,7 +276,7 @@ fn collapsed_badges_take_the_shortcut_colour_in_normal() {
     let t = topology(DEFAULT_SCENE, true);
     let look = look();
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 40, 10));
-    let (x, y) = at(&buffer, "·o·");
+    let (x, y) = at(&buffer, "·g·");
     assert_eq!(buffer[(x + 1, y)].fg, look.shortcut);
 }
 
@@ -395,7 +395,9 @@ fn an_edge_arrives_on_a_boxs_first_inner_row() {
 fn scope_and_spectrum_draw_two_rows_inside_the_box() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 200, 16);
     let out = areas[node(&t, "test device")];
-    let (x, y) = (out.x + 1, out.y + 1);
+    // after the gain's letter and its cell, and a space
+    let (x, y) = (out.x + 4, out.y + 1);
+    assert_eq!(buffer[(out.x + 1, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].symbol(), "o");
     // the scope's braille fills both inner rows after its letter
     for row in [y, y + 1] {
@@ -414,7 +416,7 @@ fn a_collapsed_monitor_shows_only_its_letter_inside_the_box() {
     let row: String = (out.x + 1..out.right() - 1)
         .map(|x| buffer[(x, out.y + 1)].symbol())
         .collect();
-    assert!(row.starts_with("·o·s·g·"), "{row:?}");
+    assert!(row.starts_with("·g·o·s·"), "{row:?}");
 }
 
 #[test]

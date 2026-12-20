@@ -21,10 +21,10 @@ mod tests;
 
 /// The order a node's monitors draw in, left to right.
 const ORDER: [Monitor; 4] = [
+    Monitor::Gain,
     Monitor::Scope,
     Monitor::Spectrum,
     Monitor::Tuner,
-    Monitor::Gain,
 ];
 
 const COLUMNS: [(Column, &str); 5] = [
