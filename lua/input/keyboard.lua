@@ -17,6 +17,7 @@ local controls = {
 	"scroll_top",
 	"scroll_end",
 	"pick",
+	"scene",
 	"quit",
 	"quit_now",
 	"octave_up",
@@ -79,6 +80,7 @@ local keyboard = setmetatable({}, {
 ---@field scroll_top string[]
 ---@field scroll_end string[]
 ---@field pick? string[]
+---@field scene? string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
@@ -102,6 +104,7 @@ local keyboard = setmetatable({}, {
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
 ---@field pick? string[] play the instrument under the picker's cursor; may be empty
+---@field scene? string[] open or close the scene menu, to switch scenes; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
@@ -215,6 +218,7 @@ end
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
 ---@field pick? string[] play the instrument under the picker's cursor; may be empty
+---@field scene? string[] open or close the scene menu, to switch scenes; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported

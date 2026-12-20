@@ -37,6 +37,10 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 `dawesome tui` bakes the scene's instruments and every file in `instrument/` at launch, and lists them in the picker. It starts on the keyboard's instrument, else the first MIDI input's. With the pointer over the picker, the scroll keys move its cursor and `layout.pick` (`enter`) plays the one under it; a click picks too. The last instrument's notes release. MIDI ports read the pick from an atomic index, without locking.
 
+## scene menu
+
+The bar atop `dawesome tui` names the scene playing. `layout.scene` (`ctrl-s`) or a click on the bar opens a menu of the home folder's `scene/`. While it is open it takes each press whole, as the quit prompt does: the arrows and the scroll keys move its cursor, enter or `layout.pick` switches, esc or `layout.scene` closes it, and `layout.quit_now` still quits. A release still ends its note. Switching loads the new scene first, so one that fails leaves the old one playing and its error in the log; once it loads, the old session stops and the new one opens the devices again.
+
 ## midi
 
 [`lua/input/midi.lua`](../../lua/input/midi.lua) builds an input; a scene lists it in `input` and wires it with `:connect`.

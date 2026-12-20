@@ -37,7 +37,7 @@ return daw.scene({ input = { keys, midi } })
 }
 
 #[test]
-fn a_layout_written_before_the_picker_loads_without_a_pick_key() {
+fn a_layout_written_before_the_picker_loads_without_pick_or_scene_keys() {
     let scene = load_source(
         r#"
 local layout = {
@@ -55,4 +55,5 @@ return daw.scene({ input = { keys } })
     )
     .unwrap();
     assert!(scene.keymap.pick.is_empty());
+    assert!(scene.keymap.scene.is_empty());
 }

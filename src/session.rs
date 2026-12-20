@@ -10,7 +10,7 @@ mod latency;
 mod source;
 
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -43,6 +43,10 @@ pub(crate) enum Msg {
     Pointer(Focus),
     /// A click on the picker's entry for this instrument.
     Pick(usize),
+    /// A click on the scene bar: opens the scene menu, or closes it.
+    SceneMenu,
+    /// A click on the scene menu's entry for this scene.
+    Scene(usize),
 }
 
 /// The pane the scroll keys act on: the one under the pointer.
@@ -92,6 +96,78 @@ impl Picker {
     }
 }
 
+/// The scenes the scene menu lists and the one playing, by index: `None`
+/// for a scene from outside the list.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Menu {
+    pub(crate) count: usize,
+    pub(crate) current: Option<usize>,
+    pub(crate) cursor: usize,
+    pub(crate) open: bool,
+    /// the scene to switch to, once the session has ended for it
+    pub(crate) chosen: Option<usize>,
+}
+
+impl Menu {
+    fn new(count: usize, current: Option<usize>) -> Self {
+        Self {
+            count,
+            current,
+            cursor: current.unwrap_or(0),
+            open: false,
+            chosen: None,
+        }
+    }
+
+    /// Opens on the playing scene; a menu with nothing in it stays shut.
+    fn toggle(&mut self) {
+        self.open = !self.open && self.count > 0;
+        self.cursor = self.current.unwrap_or(0);
+    }
+
+    fn by(&mut self, by: Move) {
+        let last = self.count.saturating_sub(1);
+        self.cursor = match by {
+            Move::Up => self.cursor.saturating_sub(1),
+            Move::Down => (self.cursor + 1).min(last),
+            Move::PageUp | Move::Top => 0,
+            Move::PageDown | Move::End => last,
+        };
+    }
+
+    /// Ends the session for `index`, unless it is already playing.
+    fn choose(&mut self, index: usize) -> ControlFlow<()> {
+        self.open = false;
+        if index >= self.count || Some(index) == self.current {
+            return ControlFlow::Continue(());
+        }
+        self.chosen = Some(index);
+        ControlFlow::Break(())
+    }
+
+    /// What a key does with the menu open: the arrows and enter, as well
+    /// as the scroll and pick keys, since an old layout may bind neither.
+    fn key(&mut self, stroke: Stroke, keyboard: &Keyboard) -> ControlFlow<()> {
+        let fixed = match (stroke.ctrl, stroke.key) {
+            (false, Key::Up) => Some(Move::Up),
+            (false, Key::Down) => Some(Move::Down),
+            (false, Key::PageUp) => Some(Move::PageUp),
+            (false, Key::PageDown) => Some(Move::PageDown),
+            (false, Key::Home) => Some(Move::Top),
+            (false, Key::End) => Some(Move::End),
+            _ => None,
+        };
+        if let Some(by) = fixed.or_else(|| keyboard.scroll(stroke)) {
+            self.by(by);
+        } else if stroke.key == Key::Enter || keyboard.picks(stroke) {
+            return self.choose(self.cursor);
+        } else if stroke.key == Key::Esc || keyboard.opens_scenes(stroke) {
+            self.open = false;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
 /// What `update` asks the session to carry out, so `update` itself touches
 /// no ring or device.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -121,6 +197,7 @@ pub(crate) struct Model {
     pub(crate) scroll: Scroll,
     pub(crate) focus: Focus,
     pub(crate) picker: Picker,
+    pub(crate) menu: Menu,
 }
 
 /// How the log pane has been asked to move, so the view, which keeps the
@@ -181,6 +258,17 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
+            // the menu takes a press whole, as the prompt does, but quit now
+            // still quits; a release still ends its note
+            Msg::Key(stroke, _) if self.menu.open && stroke.kind != Kind::Release => {
+                if stroke.kind != Kind::Press {
+                    return ControlFlow::Continue(());
+                }
+                if self.keyboard.answer(stroke) == Outcome::Quit {
+                    return ControlFlow::Break(());
+                }
+                return self.menu.key(stroke, &self.keyboard);
+            }
             Msg::Key(stroke, read) => {
                 // any press closes the overlay and still does what it does,
                 // so no key is lost to it; the help key keeps it up
@@ -221,6 +309,10 @@ impl Model {
                         self.scope = self.scope.next(&self.streams);
                         ControlFlow::Continue(())
                     }
+                    Outcome::Scene => {
+                        self.menu.toggle();
+                        ControlFlow::Continue(())
+                    }
                     Outcome::Continue => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
@@ -231,6 +323,16 @@ impl Model {
                 (ControlFlow::Continue(()), Origin::Release)
             }
             // plays nothing, so there is no event to time
+            Msg::Scroll(lines) if self.menu.open => {
+                let by = match lines > 0 {
+                    true => Move::Up,
+                    false => Move::Down,
+                };
+                for _ in 0..lines.unsigned_abs() {
+                    self.menu.by(by);
+                }
+                return ControlFlow::Continue(());
+            }
             Msg::Scroll(lines) => {
                 match self.focus {
                     Focus::Log => self.scroll.lines += lines,
@@ -249,6 +351,11 @@ impl Model {
                 (ControlFlow::Continue(()), Origin::Release)
             }
             Msg::Pick(_) => return ControlFlow::Continue(()),
+            Msg::SceneMenu => {
+                self.menu.toggle();
+                return ControlFlow::Continue(());
+            }
+            Msg::Scene(index) => return self.menu.choose(index),
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
@@ -276,6 +383,7 @@ impl Model {
             scroll: self.scroll,
             focus: self.focus,
             picker: self.picker,
+            menu: self.menu,
         }
     }
 }
@@ -296,6 +404,7 @@ pub(crate) struct Glance {
     pub(crate) scroll: Scroll,
     pub(crate) focus: Focus,
     pub(crate) picker: Picker,
+    pub(crate) menu: Menu,
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -452,6 +561,75 @@ impl Timing {
     }
 }
 
+/// The scenes a session can switch between: those in the home folder's
+/// `scene/`, by name, and the one playing.
+#[derive(Clone, Debug, Default)]
+pub struct Scenes {
+    /// the home folder's `scene/`; `None` without a home
+    dir: Option<PathBuf>,
+    pub(crate) names: Vec<String>,
+    /// the playing scene's place in `names`; `None` for a file outside it
+    pub(crate) current: Option<usize>,
+    /// what the scene bar calls the playing scene
+    pub(crate) label: String,
+}
+
+impl Scenes {
+    /// The scenes in `home`, with `path` playing, or the default without
+    /// one.
+    pub fn new(home: Option<&Path>, path: Option<&Path>) -> Result<Self, script::Error> {
+        let dir = home.map(|home| home.join(script::scenes::DIR));
+        let names = match &dir {
+            Some(dir) => script::scenes::names(dir)?,
+            None => Vec::new(),
+        };
+        let shown = path.unwrap_or(Path::new(script::scenes::DEFAULT));
+        let label = shown.file_stem().map_or_else(
+            || shown.display().to_string(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        // a path elsewhere, though it shares a name, is not the listed one
+        let listed = match (path, &dir) {
+            (None, _) => true,
+            (Some(path), Some(dir)) => path.parent() == Some(dir.as_path()),
+            (Some(_), None) => false,
+        };
+        let current = listed
+            .then(|| names.iter().position(|name| *name == label))
+            .flatten();
+        Ok(Self {
+            dir,
+            names,
+            current,
+            label,
+        })
+    }
+
+    /// The listed scene at `index`, playing, and its file.
+    fn at(&self, index: usize) -> Option<(Self, PathBuf)> {
+        let dir = self.dir.as_ref()?;
+        let name = self.names.get(index)?;
+        let path = dir.join(format!("{name}.lua"));
+        let scenes = Self {
+            current: Some(index),
+            label: name.clone(),
+            ..self.clone()
+        };
+        Some((scenes, path))
+    }
+}
+
+/// How [`Session::switch`] went.
+pub enum Switched {
+    /// the new scene is playing
+    Now(Session),
+    /// the old scene still plays, or plays again, and why the new one does
+    /// not
+    Kept(Session, Error),
+    /// neither plays: the new one's error, then the old one's
+    Lost(Error, Error),
+}
+
 /// A scene playing live on the default output device.
 pub struct Session {
     input: Input,
@@ -466,6 +644,11 @@ pub struct Session {
     pub(crate) diagnostics: Vec<(Severity, String)>,
     /// Each instrument's label, by index: what the picker lists.
     pub(crate) instruments: Arc<[String]>,
+    /// What the scene menu lists, and the scene playing.
+    pub(crate) scenes: Scenes,
+    /// The scene's file; `None` for the default without a home.
+    path: Option<PathBuf>,
+    sample_rate: u32,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
     /// Kept only so the stream plays until the session drops.
@@ -477,11 +660,67 @@ impl Session {
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
-        let started = std::time::Instant::now();
-        let scene = script::live(path, output.sample_rate, config.custom.as_deref(), config)?;
-        let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
-        script::log::loaded(shown, started.elapsed());
-        log_scene(&scene);
+        let scene = load(path, output.sample_rate, config)?;
+        Self::start(output, path, scene, gating, config)
+    }
+
+    /// The scene menu lists `scenes`, and switching picks from them.
+    #[must_use]
+    pub fn with_scenes(mut self, scenes: Scenes) -> Self {
+        self.input.model.menu = Menu::new(scenes.names.len(), scenes.current);
+        self.scenes = scenes;
+        self
+    }
+
+    /// The scene the player chose from the menu before the session ended,
+    /// if they did rather than quit.
+    pub fn chosen(&self) -> Option<usize> {
+        self.input.model.menu.chosen
+    }
+
+    /// Play the listed scene at `index` instead. It loads first, so a
+    /// scene that fails leaves this one playing; once it has loaded, this
+    /// one stops so the device can open again for the new one.
+    pub fn switch(mut self, index: usize, gating: Gating, config: &Config) -> Switched {
+        // kept, it plays on until the player chooses again
+        self.input.model.menu.chosen = None;
+        let Some((scenes, path)) = self.scenes.at(index) else {
+            return Switched::Kept(self, Error::NoScene { index });
+        };
+        let scene = match load(Some(&path), self.sample_rate, config) {
+            Ok(scene) => scene,
+            Err(error) => return Switched::Kept(self, error),
+        };
+        let (old, old_scenes, rate) = (self.path.clone(), self.scenes.clone(), self.sample_rate);
+        drop(self);
+        let opened = output::audio::open(config.buffer.size)
+            .map_err(Error::from)
+            .and_then(|output| {
+                // a device that came back at another rate needs the scene
+                // baked again for it
+                let scene = match output.sample_rate == rate {
+                    true => scene,
+                    false => load(Some(&path), output.sample_rate, config)?,
+                };
+                Self::start(output, Some(&path), scene, gating, config)
+            });
+        match opened {
+            Ok(session) => Switched::Now(session.with_scenes(scenes)),
+            Err(error) => match Self::open(old.as_deref(), gating, config) {
+                Ok(session) => Switched::Kept(session.with_scenes(old_scenes), error),
+                Err(again) => Switched::Lost(error, again),
+            },
+        }
+    }
+
+    /// Start `scene`, loaded from `path` for `output`, playing.
+    fn start(
+        output: output::audio::Device,
+        path: Option<&Path>,
+        scene: crate::spec::Scene,
+        gating: Gating,
+        config: &Config,
+    ) -> Result<Self, Error> {
         let picked = preselected(&scene);
         let pick = Arc::new(AtomicUsize::new(picked));
 
@@ -616,6 +855,7 @@ impl Session {
                     scroll: Scroll::default(),
                     focus: Focus::default(),
                     picker: Picker::new(count, picked),
+                    menu: Menu::default(),
                 },
                 keys,
                 pick,
@@ -631,6 +871,9 @@ impl Session {
             midi,
             diagnostics,
             instruments: labels,
+            scenes: Scenes::default(),
+            path: path.map(Path::to_path_buf),
+            sample_rate: output.sample_rate,
             _midi: connections,
             _stream: stream,
         })
@@ -661,6 +904,21 @@ pub(crate) struct Split<'a> {
     pub(crate) stats: &'a Stats,
     pub(crate) faults: &'a mut Faults,
     pub(crate) sources: &'a mut Sources,
+}
+
+/// The scene at `path`, or the default without one, baked at
+/// `sample_rate`, its diagnostics logged.
+fn load(
+    path: Option<&Path>,
+    sample_rate: u32,
+    config: &Config,
+) -> Result<crate::spec::Scene, Error> {
+    let started = std::time::Instant::now();
+    let scene = script::live(path, sample_rate, config.custom.as_deref(), config)?;
+    let shown = path.map_or(Path::new(script::scenes::DEFAULT), |path| path);
+    script::log::loaded(shown, started.elapsed());
+    log_scene(&scene);
+    Ok(scene)
 }
 
 /// The instrument the picker starts on: the keyboard's, else the first
@@ -754,6 +1012,9 @@ pub enum Error {
 
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
+
+    #[error("no scene {index} to switch to")]
+    NoScene { index: usize },
 }
 
 /// Logs `scene`'s diagnostics as the sink would; the TUI draws them in its

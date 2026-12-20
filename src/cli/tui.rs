@@ -1,9 +1,10 @@
 use std::path::Path;
 
 use dawesome::log::queue::Queue;
-use dawesome::session::Session;
+use dawesome::session::{Scenes, Session, Switched};
 use dawesome::spec::Severity;
 use dawesome::view::report;
+use dawesome::view::tui::Exit;
 use dawesome::{script, view};
 
 /// `dawesome tui`: plays live from the keyboard until the user quits.
@@ -14,10 +15,13 @@ pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> a
     let _hold = view::diagnostics::hold();
     let config = script::config()?;
     super::ready(config.custom.as_deref())?;
+    let home = config.custom.as_deref();
     let path = path
-        .map(|path| script::scenes::resolve(path, config.custom.as_deref()))
+        .map(|path| script::scenes::resolve(path, home))
         .transpose()?;
-    let mut session = Session::open(path.as_deref(), super::gating(), &config)?;
+    let gating = super::gating();
+    let scenes = Scenes::new(home, path.as_deref())?;
+    let mut session = Session::open(path.as_deref(), gating, &config)?.with_scenes(scenes);
     let _watch = config
         .custom
         .clone()
@@ -27,6 +31,26 @@ pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> a
         true => Severity::Debug,
         false => Severity::Info,
     };
-    view::tui::run(&mut session, &config.tui, notice, queue, least)?;
-    Ok(())
+    let mut screen = view::tui::Screen::enter(gating, &config.tui, notice, queue, least)?;
+    loop {
+        let index = match screen.play(&mut session, &config.tui)? {
+            Exit::Quit => return Ok(()),
+            Exit::Scene(index) => index,
+        };
+        session = match session.switch(index, gating, &config) {
+            Switched::Now(session) => session,
+            Switched::Kept(session, error) => {
+                screen.error("scene", format!("{:#}", anyhow::Error::from(error)));
+                session
+            }
+            // nothing left to play: the screen goes as this returns, and
+            // both errors are reported under it
+            Switched::Lost(error, again) => {
+                let again = anyhow::Error::from(again);
+                return Err(anyhow::Error::from(error).context(format!(
+                    "switching scenes: the new one did not open, nor the old one again ({again:#})"
+                )));
+            }
+        };
+    }
 }

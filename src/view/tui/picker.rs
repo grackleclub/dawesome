@@ -33,6 +33,19 @@ pub(super) fn picker(names: &[String], picker: &Picker, focus: Focus) -> List<'s
     List::new(items).highlight_style(cursor)
 }
 
+/// The scenes, the playing one marked and the cursor highlighted.
+pub(super) fn scene_list(names: &[String], menu: &Menu) -> List<'static> {
+    let items = names.iter().enumerate().map(|(index, name)| {
+        let playing = menu.current == Some(index);
+        let item = ListItem::new(format!("{}{name}", mark(playing)));
+        match playing {
+            true => item.style(Style::new().fg(Color::Green)),
+            false => item,
+        }
+    });
+    List::new(items).highlight_style(Style::new().add_modifier(Modifier::REVERSED))
+}
+
 fn mark(picked: bool) -> &'static str {
     if picked {
         "▸ "

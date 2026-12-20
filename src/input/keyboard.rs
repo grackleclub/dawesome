@@ -55,6 +55,8 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// open or close the scene menu
+    Scene,
 }
 
 /// A scroll key, for the window under the pointer.
@@ -169,6 +171,11 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
+    /// Whether `stroke` is a press of `scene`.
+    pub(crate) fn opens_scenes(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.scene)
+    }
+
     /// Whether `stroke` is a press of `pick`.
     pub(crate) fn picks(&self, stroke: Stroke) -> bool {
         stroke.kind == Kind::Press && stroke.bound(&self.keymap.pick)
@@ -203,6 +210,9 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
+                }
+                if stroke.bound(&self.keymap.scene) {
+                    return Outcome::Scene;
                 }
                 self.press(stroke, out)
             }

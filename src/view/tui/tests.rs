@@ -1,4 +1,4 @@
-use super::draw::{buffer, fps_style, help, pane, popup, status};
+use super::draw::{buffer, fps_style, help, pane, popup, scene_bar, scene_menu, status};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
 use super::picker::{first, picker, picker_state};
@@ -93,9 +93,12 @@ fn played(
 ) -> (anyhow::Result<()>, Glance, usize) {
     let mut input = Input::detached(crate::session::tests::model());
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
+    let none = Area::default();
     let areas = Areas {
         log: log_at,
         picker: picker_at,
+        bar: &none,
+        menu: &none,
     };
     let read = read(
         &mut input,
@@ -275,6 +278,7 @@ fn help_lists_the_controls_and_no_notes() {
         "scroll to top  home",
         "scroll to end  end",
         "pick           enter",
+        "scene          ctrl-s",
         "help           ?",
         "quit           q",
         "quit now       ctrl-c or ctrl-d",
@@ -592,4 +596,119 @@ fn the_target_column_has_a_fixed_width() {
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));
     assert_eq!(rows[1].find("device="), Some(fields));
+}
+
+fn scenes() -> Vec<String> {
+    ["default", "drone", "lick"].map(String::from).to_vec()
+}
+
+#[test]
+fn the_scene_bar_names_the_scene_and_how_to_switch() {
+    assert_eq!(
+        scene_bar("lick", &keymap(), true).to_string(),
+        " scene  lick ▾  (ctrl-s)"
+    );
+    // nothing to switch to, so no way to
+    assert_eq!(
+        scene_bar("default", &keymap(), false).to_string(),
+        " scene  default"
+    );
+}
+
+#[test]
+fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
+    let menu = Menu {
+        count: 3,
+        current: Some(2),
+        cursor: 0,
+        open: true,
+        chosen: None,
+    };
+    let mut at = Rect::default();
+    let text = drawn(30, 8, |frame| {
+        at = scene_menu(frame, Rect::new(0, 0, 30, 1), &scenes(), &menu);
+    });
+    assert_eq!(at, Rect::new(7, 1, 11, 5));
+    let rows: Vec<&str> = text.lines().collect();
+    assert_eq!(rows[1].trim_end(), "       ┌ scenes ─┐");
+    assert!(rows[2].contains("│  default│"), "{text}");
+    assert!(rows[4].contains("│▸ lick   │"), "{text}");
+}
+
+/// What the read loop made of `script` with the scene bar at `bar_at` and
+/// the menu at `menu_at`.
+fn menu_played(
+    mut script: Script,
+    bar_at: &Area,
+    menu_at: &Area,
+) -> (anyhow::Result<()>, Glance, Option<usize>) {
+    let mut input = Input::detached(crate::session::tests::model());
+    let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
+    let none = Area::default();
+    let areas = Areas {
+        log: &none,
+        picker: &none,
+        bar: bar_at,
+        menu: menu_at,
+    };
+    let read = read(
+        &mut input,
+        &mut script,
+        Duration::ZERO,
+        &AtomicBool::new(false),
+        tx,
+        &std::thread::current(),
+        areas,
+    );
+    let chosen = input.model().menu.chosen;
+    (read, input.model().glance(), chosen)
+}
+
+#[test]
+fn the_scene_menu_is_never_narrower_than_its_title() {
+    let menu = Menu {
+        count: 1,
+        current: None,
+        cursor: 0,
+        open: true,
+        chosen: None,
+    };
+    let mut at = Rect::default();
+    drawn(30, 8, |frame| {
+        at = scene_menu(frame, Rect::new(0, 0, 30, 1), &["a".to_string()], &menu);
+    });
+    assert_eq!(at.width, " scenes ".len() as u16 + 2);
+}
+
+#[test]
+fn a_click_on_the_bar_opens_the_menu_and_one_on_a_scene_switches() {
+    let bar_at = Area::default();
+    bar_at.set(Rect::new(0, 0, 40, 1));
+    let menu_at = Area::default();
+    menu_at.set(Rect::new(7, 1, 11, 5));
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![Ok(vec![click(3, 0), click(9, 4)])]);
+    let (read, glance, chosen) = menu_played(script, &bar_at, &menu_at);
+    // the loop stops for the switch, not for the script running out
+    assert!(read.is_ok());
+    assert!(!glance.menu.open);
+    assert_eq!(chosen, Some(2));
+}
+
+#[test]
+fn a_click_off_the_menu_shuts_it_and_picks_nothing() {
+    let bar_at = Area::default();
+    bar_at.set(Rect::new(0, 0, 40, 1));
+    let menu_at = Area::default();
+    menu_at.set(Rect::new(7, 1, 11, 5));
+    let click = |column, row| Read::Click { column, row };
+    // on the menu's border, then off it
+    let script = Script(vec![
+        Ok(vec![click(3, 0), click(7, 1)]),
+        Ok(vec![click(30, 10)]),
+    ]);
+    let (read, glance, chosen) = menu_played(script, &bar_at, &menu_at);
+    assert!(read.is_err(), "the script ran out without a switch");
+    assert!(!glance.menu.open);
+    assert_eq!(chosen, None);
 }
