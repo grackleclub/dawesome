@@ -68,6 +68,12 @@ arg "[scene]" help="the scene to play; the default scene without one"
 env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && { [ "$DAWESOME_HOME" != "{{ config_root }}/target/home" ] || "target/$profile/dawesome" edit --sync >/dev/null; } && "target/$profile/dawesome" tui --verbose ${usage_scene:+"$usage_scene"}'
 
+[tasks.purge]
+depends = ["system"]
+description = "delete the dev home, target/home, and write it fresh from this build's stock"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+run = '[ "$DAWESOME_HOME" = "{{ config_root }}/target/home" ] || { echo "purge: DAWESOME_HOME is $DAWESOME_HOME, not {{ config_root }}/target/home; refusing" >&2; exit 1; }; cargo build && rm -rf "$DAWESOME_HOME" && "${CARGO_TARGET_DIR:-target}/debug/dawesome" edit --sync'
+
 
 ### TEST ###
 
