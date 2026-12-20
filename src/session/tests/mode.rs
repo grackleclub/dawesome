@@ -529,7 +529,35 @@ fn the_wheel_scrolls_only_while_the_log_has_focus() {
     let before = (model.focus, model.mode);
     send(&mut model, Msg::Scroll(2));
     assert_eq!(model.scroll.lines, 2);
-    assert_eq!((model.focus, model.mode, model.on_log), (before.0, before.1, true));
+    assert_eq!(
+        (model.focus, model.mode, model.on_log),
+        (before.0, before.1, true)
+    );
+}
+
+#[test]
+fn v_cycles_the_shown_level_in_normal() {
+    let mut model = launched(DEFAULT_SCENE);
+    assert_eq!(model.glance().verbosity, Severity::Info);
+    // a note in INSTRUMENT
+    assert!(!press(&mut model, 'v').is_empty());
+    assert_eq!(model.verbosity, Severity::Info);
+    press_key(&mut model, Key::Esc);
+    let seen: Vec<Severity> = (0..4)
+        .map(|_| {
+            press(&mut model, 'v');
+            model.glance().verbosity
+        })
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            Severity::Debug,
+            Severity::Error,
+            Severity::Warn,
+            Severity::Info
+        ]
+    );
 }
 
 fn sound_off(cmds: &[Cmd]) -> bool {

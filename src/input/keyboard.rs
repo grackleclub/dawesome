@@ -70,6 +70,8 @@ pub(crate) enum Action {
     Toggle(Monitor),
     /// show or hide the debug pane
     Debug,
+    /// cycle the log's shown level
+    Verbosity,
     /// focus the voice of the row with this number, from 1
     Row(usize),
 }
@@ -196,6 +198,7 @@ impl Keyboard {
             (&normal.gain, Action::Toggle(Monitor::Gain)),
             (&normal.tuner, Action::Toggle(Monitor::Tuner)),
             (&normal.debug, Action::Debug),
+            (&normal.verbosity, Action::Verbosity),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {
             pairs

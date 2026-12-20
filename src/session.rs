@@ -106,6 +106,8 @@ pub(crate) struct Model {
     pub(crate) published: Published,
     /// whether the debug pane shows
     pub(crate) debug: bool,
+    /// the least severe event the log shows
+    pub(crate) verbosity: Severity,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
     /// what the last key could not do, for the footer
@@ -177,6 +179,7 @@ impl Model {
             shown_epoch: 0,
             published: Published::new(topology.nodes.len()),
             debug: false,
+            verbosity: Severity::Info,
             grid: Grid::new(&topology),
             topology,
             notice: None,
@@ -335,6 +338,14 @@ impl Model {
                 // a hidden log cannot keep focus
                 self.on_log &= self.debug;
             }
+            Action::Verbosity => {
+                self.verbosity = match self.verbosity {
+                    Severity::Error => Severity::Warn,
+                    Severity::Warn => Severity::Info,
+                    Severity::Info => Severity::Debug,
+                    Severity::Debug => Severity::Error,
+                };
+            }
         }
     }
 
@@ -451,6 +462,7 @@ impl Model {
             focus: self.focus,
             on_log: self.on_log,
             debug: self.debug,
+            verbosity: self.verbosity,
             notice: self.notice,
             shown_epoch: self.shown_epoch,
         }
@@ -475,6 +487,7 @@ pub(crate) struct Glance {
     pub(crate) focus: usize,
     pub(crate) on_log: bool,
     pub(crate) debug: bool,
+    pub(crate) verbosity: Severity,
     pub(crate) notice: Option<&'static str>,
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed
     pub(crate) shown_epoch: u32,
@@ -638,8 +651,14 @@ pub struct Session {
 
 impl Session {
     /// Open the device, load the scene at `path` (or the default without
-    /// one), and start it playing from the keyboard.
-    pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
+    /// one), and start it playing from the keyboard, its log shown from
+    /// `verbosity` up.
+    pub fn open(
+        path: Option<&Path>,
+        gating: Gating,
+        config: &Config,
+        verbosity: Severity,
+    ) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
         let started = std::time::Instant::now();
         let mut scene = match path {
@@ -782,6 +801,7 @@ impl Session {
             topology,
         );
         model.launch(&config.tui);
+        model.verbosity = verbosity;
 
         Ok(Self {
             input: Input::new(model, keys),

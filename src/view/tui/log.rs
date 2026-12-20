@@ -8,12 +8,13 @@ use crate::log::queue::{Event, Queue};
 use crate::spec::Severity;
 
 /// The newest `history` events at `least` and above, oldest first, seen
-/// `rows` at a time.
+/// `rows` at a time from `level` up.
 pub(super) struct Log {
     events: VecDeque<Event>,
     history: usize,
     rows: usize,
     least: Severity,
+    level: Severity,
     /// events below the view; 0 follows the newest
     newer: usize,
     errors: u64,
@@ -29,6 +30,7 @@ impl Log {
             history: history.max(rows),
             rows,
             least,
+            level: least,
             newer: 0,
             errors: 0,
             warnings: 0,
@@ -48,9 +50,10 @@ impl Log {
         if self.events.len() == self.history {
             self.events.pop_front();
         }
+        let shown = event.severity >= self.level;
         self.events.push_back(event);
         // a held view stays on the same events
-        if self.newer > 0 {
+        if self.newer > 0 && shown {
             self.newer = (self.newer + 1).min(self.deepest());
         }
     }
@@ -76,6 +79,14 @@ impl Log {
         };
     }
 
+    /// Show events from `level` up; a new level follows the newest.
+    pub(super) fn show(&mut self, level: Severity) {
+        if level != self.level {
+            self.level = level;
+            self.newer = 0;
+        }
+    }
+
     /// Back to the newest event, following again.
     pub(super) fn follow(&mut self) {
         self.newer = 0;
@@ -87,9 +98,17 @@ impl Log {
     }
 
     /// What the view shows, oldest first: up to `rows` events.
-    pub(super) fn shown(&self) -> impl ExactSizeIterator<Item = &Event> + '_ {
-        let end = self.events.len() - self.newer;
-        self.events.range(end.saturating_sub(self.rows)..end)
+    pub(super) fn shown(&self) -> Vec<&Event> {
+        let mut shown: Vec<_> = self.kept().rev().skip(self.newer).take(self.rows).collect();
+        shown.reverse();
+        shown
+    }
+
+    /// The events at the shown level and above, oldest first.
+    fn kept(&self) -> impl DoubleEndedIterator<Item = &Event> + '_ {
+        self.events
+            .iter()
+            .filter(|event| event.severity >= self.level)
     }
 
     /// Errors and warnings this session, shown or not.
@@ -105,7 +124,7 @@ impl Log {
     /// The furthest the view can sit from the newest: a full view of the
     /// oldest.
     fn deepest(&self) -> usize {
-        self.events.len().saturating_sub(self.rows)
+        self.kept().count().saturating_sub(self.rows)
     }
 }
 

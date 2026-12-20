@@ -11,7 +11,10 @@ fn event(severity: Severity, text: &str) -> Event {
 }
 
 fn texts(log: &Log) -> Vec<&str> {
-    log.shown().map(|event| event.message.as_str()).collect()
+    log.shown()
+        .into_iter()
+        .map(|event| event.message.as_str())
+        .collect()
 }
 
 fn every_level(log: &mut Log) {
@@ -33,6 +36,32 @@ fn verbose_adds_debug() {
     let mut log = Log::new(16, 16, Severity::Debug);
     every_level(&mut log);
     assert_eq!(texts(&log), ["error", "warn", "info", "debug"]);
+}
+
+#[test]
+fn a_shown_level_hides_what_is_below_it() {
+    let mut log = Log::new(16, 16, Severity::Debug);
+    every_level(&mut log);
+    log.show(Severity::Warn);
+    assert_eq!(texts(&log), ["error", "warn"]);
+    log.show(Severity::Error);
+    assert_eq!(texts(&log), ["error"]);
+    log.show(Severity::Debug);
+    assert_eq!(texts(&log), ["error", "warn", "info", "debug"]);
+}
+
+#[test]
+fn a_held_view_counts_only_the_newer_events_it_shows() {
+    let mut log = Log::new(1, 16, Severity::Debug);
+    log.show(Severity::Warn);
+    every_level(&mut log);
+    log.scroll(1);
+    assert_eq!((texts(&log), log.newer()), (vec!["error"], 1));
+    every_level(&mut log);
+    assert_eq!((texts(&log), log.newer()), (vec!["error"], 3));
+    // a new level starts over at the newest
+    log.show(Severity::Info);
+    assert_eq!((texts(&log), log.newer()), (vec!["info"], 0));
 }
 
 #[test]

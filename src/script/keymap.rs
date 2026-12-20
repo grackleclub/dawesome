@@ -62,6 +62,7 @@ struct NormalLayout {
     gain: Vec<String>,
     tuner: Vec<String>,
     debug: Vec<String>,
+    verbosity: Vec<String>,
     rows: Vec<String>,
 }
 
@@ -167,6 +168,10 @@ pub(super) fn keymap(
             "normal.debug",
             bindings(normal.debug, "layout.normal.debug")?,
         ),
+        (
+            "normal.verbosity",
+            bindings(normal.verbosity, "layout.normal.verbosity")?,
+        ),
         ("normal.rows", numbered.clone()),
         ("stop", stop),
         ("scope", scope),
@@ -179,7 +184,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, verbosity), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -252,6 +257,7 @@ pub(super) fn keymap(
             gain,
             tuner,
             debug,
+            verbosity,
             rows,
         },
         quit,

@@ -17,16 +17,16 @@ pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> a
     let path = path
         .map(|path| script::scenes::resolve(path, config.custom.as_deref()))
         .transpose()?;
-    let mut session = Session::open(path.as_deref(), super::gating(), &config)?;
+    let least = match verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
+    let mut session = Session::open(path.as_deref(), super::gating(), &config, least)?;
     let _watch = config
         .custom
         .clone()
         .map(|home| script::home::Watch::start(home, config.index_poll));
     let notice = script::config_lacking_now()?.map(|_| report::OUTDATED);
-    let least = match verbose {
-        true => Severity::Debug,
-        false => Severity::Info,
-    };
     view::tui::run(&mut session, &config.tui, notice, queue, least)?;
     Ok(())
 }

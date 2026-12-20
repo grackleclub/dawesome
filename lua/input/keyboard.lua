@@ -37,6 +37,7 @@ local normal_defaults = {
 	gain = { "g" },
 	tuner = { "t" },
 	debug = { "d" },
+	verbosity = { "v" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
@@ -123,6 +124,7 @@ local keyboard = setmetatable({}, {
 ---@field gain? string[] toggle the gain monitor
 ---@field tuner? string[] toggle the tuner monitor
 ---@field debug? string[] toggle the debug view
+---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
 ---@field rows? string[] `rows[n]` focuses row n
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to

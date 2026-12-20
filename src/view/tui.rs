@@ -186,7 +186,9 @@ pub fn run(
 enum Read {
     Key(KeyEvent),
     /// the mouse wheel, in lines toward older log events
-    Wheel { lines: i64 },
+    Wheel {
+        lines: i64,
+    },
     /// the left button went down at a cell
     Click {
         column: u16,
@@ -461,6 +463,7 @@ fn drive(
             epoch = glance.shown_epoch;
             still.published.read(&mut shown);
         }
+        log.show(glance.verbosity);
         scroll_log(&mut log, &scrolled, &glance.scroll);
         scrolled = glance.scroll;
         let latency = stages(&timing.latency, config);

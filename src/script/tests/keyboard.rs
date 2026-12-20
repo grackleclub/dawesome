@@ -447,6 +447,7 @@ fn load_keyboard_with_warnings(options: &str) -> (Keymap, Vec<Diagnostic>) {
 fn qwerty_has_normal_defaults() {
     let keymap = load_layout("qwerty");
     assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
+    assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
 }
@@ -497,6 +498,21 @@ fn a_normal_key_on_the_scope_control_warns_and_the_written_side_keeps_it() {
     )));
     assert_eq!(keymap.scope, [Key::Left]);
     assert_eq!(keymap.normal.left, [Key::Char('h')]);
+}
+
+#[test]
+fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { verbosity = { "d" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "normal.verbosity",
+            default: "normal.debug",
+            ..
+        }
+    )));
+    assert_eq!(keymap.normal.verbosity, [Key::Char('d')]);
+    assert!(keymap.normal.debug.is_empty());
 }
 
 #[test]

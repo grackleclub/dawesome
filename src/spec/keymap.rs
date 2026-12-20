@@ -64,6 +64,8 @@ pub(crate) struct Normal {
     pub gain: Vec<Key>,
     pub tuner: Vec<Key>,
     pub debug: Vec<Key>,
+    /// Cycles the log's shown level.
+    pub verbosity: Vec<Key>,
     /// `rows[n]` focuses row `n + 1`. A row whose key another control took
     /// is `None`, so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,

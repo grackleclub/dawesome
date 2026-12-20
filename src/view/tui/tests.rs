@@ -344,6 +344,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.gain,
             &normal.tuner,
             &normal.debug,
+            &normal.verbosity,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
@@ -1052,6 +1053,22 @@ fn the_debug_title_leaves_both_spectrum_axis_labels_readable() {
         ("z", " ")
     );
     assert!(x > 8 && x + 7 < width - 8, "{x} of {width}");
+}
+
+#[test]
+fn the_debug_title_names_the_shown_level_by_its_key() {
+    let buffer = screen(DEFAULT_SCENE, true, |model| {
+        normal(model);
+        model.verbosity = Severity::Warn;
+    });
+    let (x, y) = cell_of(&buffer, " debug · ");
+    let key = x + 9;
+    assert_eq!(buffer[(key, y)].symbol(), "v");
+    assert_eq!(buffer[(key, y)].fg, shortcut());
+    let word: String = (key + 2..key + 6)
+        .map(|x| buffer[(x, y)].symbol())
+        .collect();
+    assert_eq!(word, Severity::Warn.name());
 }
 
 #[test]

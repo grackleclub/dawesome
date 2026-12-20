@@ -300,7 +300,7 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
     frame.render_widget(spectrum, spectrum_inner);
 }
 
-/// Today's stats, titled `debug`: latency, meters, the status line, and
+/// Today's stats, titled `debug` and the log's shown level: latency, meters, the status line, and
 /// the log.
 fn debug(frame: &mut Frame, area: Rect, view: &View) {
     let View {
@@ -325,9 +325,13 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
 
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
-    let key = keymap.normal.debug.first().copied();
+    let style = shortcut(glance.mode, look);
+    let mut title = keyed("debug", keymap.normal.debug.first().copied(), style);
+    title.push_span("·");
+    let key = keymap.normal.verbosity.first().copied();
+    title.extend(keyed(glance.verbosity.name(), key, style));
     // centred: the spectrum's axis labels sit on this border's row at either end
-    let stats_block = pane().title(keyed("debug", key, shortcut(glance.mode, look)).centered());
+    let stats_block = pane().title(title.centered());
     let stats_inner = stats_block.inner(area);
     frame.render_widget(stats_block, area);
 
@@ -560,7 +564,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NORMAL` actions in the order help lists them, each with its keys.
-pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 10] {
+pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 11] {
     let normal = &keymap.normal;
     [
         ("move left", normal.left.clone()),
@@ -573,6 +577,7 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 10]
         ("toggle gain", normal.gain.clone()),
         ("toggle tuner", normal.tuner.clone()),
         ("debug pane", normal.debug.clone()),
+        ("log level", normal.verbosity.clone()),
     ]
 }
 
