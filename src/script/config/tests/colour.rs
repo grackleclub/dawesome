@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn colour_defaults() {
     let tui = resolve(None).unwrap().tui;
-    assert_eq!(tui.colour_shortcut, Color::Yellow);
+    assert_eq!(tui.colour_shortcut, Color::Blue);
     assert_eq!(tui.colour_normal, Color::Blue);
     assert_eq!(tui.colour_instrument, Color::Green);
     assert_eq!(tui.colour_warn, Color::Yellow);
@@ -19,7 +19,7 @@ fn a_user_sets_a_colour() {
     let tui = user(&source).unwrap().tui;
     assert_eq!(tui.colour_instrument, Color::LightCyan);
     assert_eq!(tui.colour_normal, Color::Magenta);
-    assert_eq!(tui.colour_shortcut, Color::Yellow);
+    assert_eq!(tui.colour_shortcut, Color::Blue);
 }
 
 #[test]

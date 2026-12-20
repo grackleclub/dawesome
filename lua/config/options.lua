@@ -267,7 +267,7 @@ return {
 			{
 				"colour",
 				{
-					{ "shortcut", "yellow", "string", "a shortcut key where it shows, in NORMAL" },
+					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NORMAL" },
 					{ "normal", "blue", "string", "NORMAL: the footer's mode block and the focused node" },
 					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode block and the focused node" },
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
