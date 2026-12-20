@@ -185,12 +185,8 @@ pub fn run(
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// the mouse wheel, in lines toward older log events, at a cell
-    Wheel {
-        lines: i64,
-        column: u16,
-        row: u16,
-    },
+    /// the mouse wheel, in lines toward older log events
+    Wheel { lines: i64 },
     /// the left button went down at a cell
     Click {
         column: u16,
@@ -292,7 +288,7 @@ impl Source for Console {
                         // a resting or moving pointer changes nothing
                         _ => continue,
                     };
-                    Read::Wheel { lines, column, row }
+                    Read::Wheel { lines }
                 }
                 _ => continue,
             };
@@ -334,13 +330,7 @@ fn read(
                     Some(stroke) => Msg::Key(stroke, read),
                     None => continue,
                 },
-                // the wheel scrolls the log under it, wherever focus is
-                Read::Wheel { lines, column, row } => {
-                    if !hits.log.contains(column, row) {
-                        continue;
-                    }
-                    Msg::Scroll(lines)
-                }
+                Read::Wheel { lines } => Msg::Scroll(lines),
                 Read::Click { column, row } => match hits.target(column, row) {
                     Some(target) => Msg::Click(target, read),
                     None => continue,

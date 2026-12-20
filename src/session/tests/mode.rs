@@ -520,6 +520,18 @@ fn i_from_the_log_plays_the_focused_voice() {
     assert!(!model.on_log);
 }
 
+#[test]
+fn the_wheel_scrolls_only_while_the_log_has_focus() {
+    let mut model = launched(DEFAULT_SCENE);
+    assert!(send(&mut model, Msg::Scroll(2)).is_empty());
+    assert_eq!(model.scroll, Scroll::default());
+    let mut model = on_the_log();
+    let before = (model.focus, model.mode);
+    send(&mut model, Msg::Scroll(2));
+    assert_eq!(model.scroll.lines, 2);
+    assert_eq!((model.focus, model.mode, model.on_log), (before.0, before.1, true));
+}
+
 fn sound_off(cmds: &[Cmd]) -> bool {
     cmds.iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _)))

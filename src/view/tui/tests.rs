@@ -81,15 +81,6 @@ fn reads(script: Script) -> anyhow::Result<()> {
     glanced(script, &Hits::default()).0
 }
 
-/// What the read loop made of `script` with the log section at `log_at`,
-/// and how far it asked the log to scroll.
-fn scrolled(script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
-    let hits = Hits::default();
-    hits.log.set(log_at.rect());
-    let (read, glance) = glanced(script, &hits);
-    (read, glance.scroll.lines)
-}
-
 /// What the read loop made of `script` over what `hits` places, and the
 /// glance it left.
 fn glanced(script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
@@ -214,40 +205,22 @@ fn the_area_holds_the_log_section_as_drawn() {
 }
 
 #[test]
-fn the_wheel_scrolls_the_log_only_over_it() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
-    let wheel = |lines, row| Read::Wheel {
-        lines,
-        column: 10,
-        row,
-    };
-    let script = Script(vec![Ok(vec![
-        wheel(1, 20),
-        wheel(1, 24),
-        wheel(1, 3),
-        wheel(-1, 19),
-    ])]);
-    let (read, lines) = scrolled(script, &log_at);
-    // the script running out ends the loop, as an input error would
-    assert!(read.is_err());
-    assert_eq!(lines, 2);
-}
-
-#[test]
-fn the_wheel_over_the_log_keeps_focus_and_mode() {
+fn the_wheel_scrolls_only_the_focused_log() {
     let hits = Hits::new(4);
     hits.log.set(Rect::new(0, 20, 40, 5));
-    let wheel = Read::Wheel {
-        lines: 1,
+    let wheel = Read::Wheel { lines: 1 };
+    let click = Read::Click {
         column: 10,
         row: 22,
     };
-    let (_, glance) = glanced(Script(vec![Ok(vec![wheel, wheel])]), &hits);
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel])]), &hits);
+    assert_eq!(glance.scroll.lines, 0);
+    let script = Script(vec![Ok(vec![click, wheel, wheel])]);
+    let (_, glance) = glanced(script, &hits);
     assert_eq!(glance.scroll.lines, 2);
     assert_eq!(
         (glance.focus, glance.mode, glance.on_log),
-        (1, Mode::Instrument, false)
+        (1, Mode::Normal, true)
     );
 }
 
@@ -528,41 +501,6 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
         " log  × 0  ⚠ 4 "
     );
-}
-
-#[test]
-fn a_pointer_resting_over_the_log_never_changes_what_keys_do() {
-    use crate::session::tests::mode::{launched, DEFAULT_SCENE};
-    let hits = Hits::new(4);
-    hits.log.set(Rect::new(0, 20, 40, 5));
-    let over = Read::Wheel {
-        lines: 1,
-        column: 10,
-        row: 22,
-    };
-    let esc = Read::Key(KeyEvent::from(KeyCode::Esc));
-    let ch = |c| Read::Key(KeyEvent::from(KeyCode::Char(c)));
-    let up = Read::Key(KeyEvent::from(KeyCode::Up));
-    let model = launched(DEFAULT_SCENE);
-    let keyboard = model
-        .grid
-        .step(model.focus, crate::tree::Dir::Left)
-        .unwrap();
-    // the wheel leaves the pointer over the log; then j, k and up move
-    // focus through the tree
-    let script = Script(vec![Ok(vec![
-        over,
-        esc,
-        ch('h'),
-        ch('j'),
-        ch('k'),
-        ch('j'),
-        up,
-    ])]);
-    let (_, glance) = glanced_from(model, script, &hits);
-    assert_eq!(glance.scroll.lines, 1);
-    assert!(!glance.on_log);
-    assert_eq!(glance.focus, keyboard);
 }
 
 #[test]

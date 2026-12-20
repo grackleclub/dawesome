@@ -38,8 +38,9 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
-    /// The mouse wheel moved the log pane this many lines toward older
-    /// events, or newer when negative. Focus stays where it is.
+    /// The mouse wheel moved this many lines toward older log events, or
+    /// newer when negative. It scrolls the log only while the log has
+    /// focus.
     Scroll(i64),
     /// A click on what the view drew there, and when it was read.
     Click(Target, Instant),
@@ -396,7 +397,9 @@ impl Model {
             }
             // plays nothing, so there is no event to time
             Msg::Scroll(lines) => {
-                self.scroll.lines += lines;
+                if self.on_log {
+                    self.scroll.lines += lines;
+                }
                 return ControlFlow::Continue(());
             }
             Msg::Click(target, read) => {

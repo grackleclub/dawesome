@@ -449,8 +449,9 @@ fn line_keys_never_scroll_the_log() {
 }
 
 #[test]
-fn the_wheel_moves_a_line_wherever_the_input_thread_sends_it() {
+fn the_wheel_moves_the_focused_log_a_line() {
     let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, Msg::Scroll(3));
     send(&mut model, Msg::Scroll(-1));
     assert_eq!(model.glance().scroll.lines, 2);
