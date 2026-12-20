@@ -136,3 +136,6 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod short_flags;
