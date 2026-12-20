@@ -152,6 +152,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let tree_block = pane().title(" tree ");
     let tree_inner = tree_block.inner(areas[0]);
     frame.render_widget(tree_block, areas[0]);
+    hits.tree.set(areas[0]);
     for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
         at.set(area);
     }
@@ -349,7 +350,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    log_section(frame, area, log_area, log, look);
+    log_section(frame, area, log_area, log, look, glance.on_log);
     hits.log.set(Rect {
         x: area.x,
         width: area.width,

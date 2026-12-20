@@ -53,6 +53,10 @@ pub(crate) enum Msg {
 pub(crate) enum Target {
     /// a node of the tree, by its index in `topology`
     Node(usize),
+    /// the tree's pane, off every node
+    Tree,
+    /// the log section of the debug pane
+    Log,
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -92,6 +96,9 @@ pub(crate) struct Model {
     pub(crate) scroll: Scroll,
     /// whether the log has focus: while the pointer is over it
     pub(crate) over_log: bool,
+    /// whether the log has focus rather than the tree, which keeps `focus`
+    /// to return to
+    pub(crate) on_log: bool,
     pub(crate) mode: Mode,
     /// the focused node, by its index in `topology`
     pub(crate) focus: usize,
@@ -170,6 +177,7 @@ impl Model {
             page,
             scroll: Scroll::default(),
             over_log: false,
+            on_log: false,
             mode: Mode::Normal,
             focus: 0,
             shown: vec![[false; 4]; topology.nodes.len()],
@@ -187,6 +195,7 @@ impl Model {
     /// scope's starting stream names.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.over_log = false;
+        self.on_log = false;
         self.debug = config.debug_visible;
         let show = &config.monitor_show;
         self.shown = self
@@ -226,6 +235,7 @@ impl Model {
     /// Focus `node`; a tapped node also becomes the scope's stream, at its
     /// mix.
     fn focus_on(&mut self, node: usize) {
+        self.on_log = false;
         self.focus = node;
         if let Some(stream) = self.topology.nodes[node].stream {
             self.scope = Selection {
@@ -241,11 +251,35 @@ impl Model {
         let Some(node) = node.filter(|&node| node != self.focus) else {
             return;
         };
+        self.leave_instrument(events);
+        self.focus_on(node);
+    }
+
+    /// Leave `INSTRUMENT`, releasing its notes, as any move off the voice
+    /// does.
+    fn leave_instrument(&mut self, events: &mut Vec<Event>) {
         if self.mode == Mode::Instrument {
             self.mode = Mode::Normal;
             self.keyboard.panic(events);
         }
-        self.focus_on(node);
+    }
+
+    /// Focus the log, when it shows.
+    fn focus_log(&mut self, events: &mut Vec<Event>) {
+        if self.debug {
+            self.leave_instrument(events);
+            self.on_log = true;
+        }
+    }
+
+    /// Move focus `dir` through the tree; down past the bottom of the
+    /// focused node's column reaches the log below it.
+    fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
+        match self.grid.step(self.focus, dir) {
+            Some(node) => self.move_to(Some(node), events),
+            None if dir == Dir::Down => self.focus_log(events),
+            None => {}
+        }
     }
 
     /// The focused node's next channel when it has another, otherwise the
@@ -277,17 +311,17 @@ impl Model {
                 self.move_to(Some(node), events);
             }
             Target::Node(_) => {}
+            Target::Tree => self.on_log = false,
+            Target::Log => self.focus_log(events),
         }
     }
 
     /// A press in `NORMAL`, which never plays.
-    fn act(&mut self, action: Action) {
+    fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
-            Action::Move(dir) => {
-                if let Some(node) = self.grid.step(self.focus, dir) {
-                    self.focus_on(node);
-                }
-            }
+            // the log scrolls only up and down
+            Action::Move(_) if self.on_log => {}
+            Action::Move(dir) => self.step(dir, events),
             Action::Row(number) => {
                 if let Some(node) = self.grid.row_voice(number) {
                     self.focus_on(node);
@@ -295,6 +329,7 @@ impl Model {
             }
             Action::Instrument => match self.topology.nodes[self.focus].role {
                 Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
+                    self.on_log = false;
                     self.mode = Mode::Instrument;
                 }
                 Role::Instrument(_) => {
@@ -310,7 +345,11 @@ impl Model {
                     self.shown_epoch = self.shown_epoch.wrapping_add(1);
                 }
             }
-            Action::Debug => self.debug = !self.debug,
+            Action::Debug => {
+                self.debug = !self.debug;
+                // a hidden log cannot keep focus
+                self.on_log &= self.debug;
+            }
         }
     }
 
@@ -358,6 +397,7 @@ impl Model {
                     }
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Normal;
+                        self.on_log = false;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
@@ -406,7 +446,7 @@ impl Model {
         // log whenever it is shown
         let scroll = self.keyboard.scroll(stroke).or(moved);
         let reaches = |by: &Move| match by {
-            Move::Up | Move::Down => self.over_log,
+            Move::Up | Move::Down => self.over_log || self.on_log,
             Move::PageUp | Move::PageDown | Move::Top | Move::End => self.debug,
         };
         if let Some(by) = scroll.filter(reaches) {
@@ -417,13 +457,12 @@ impl Model {
             // the keys of a move that are not characters, the arrows,
             // move focus even while the characters play
             (Mode::Instrument, Some(Action::Move(dir))) if !matches!(stroke.key, Key::Char(_)) => {
-                let node = self.grid.step(self.focus, dir);
-                self.move_to(node, events);
+                self.step(dir, events);
                 None
             }
             (Mode::Instrument, _) => Some(self.keyboard.handle(stroke, events)),
             (Mode::Normal, Some(action)) => {
-                self.act(action);
+                self.act(action, events);
                 None
             }
             (Mode::Normal, None) => None,
@@ -442,6 +481,7 @@ impl Model {
             scroll: self.scroll,
             mode: self.mode,
             focus: self.focus,
+            on_log: self.on_log,
             debug: self.debug,
             notice: self.notice,
             shown_epoch: self.shown_epoch,
@@ -465,6 +505,7 @@ pub(crate) struct Glance {
     pub(crate) scroll: Scroll,
     pub(crate) mode: Mode,
     pub(crate) focus: usize,
+    pub(crate) on_log: bool,
     pub(crate) debug: bool,
     pub(crate) notice: Option<&'static str>,
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed

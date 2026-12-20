@@ -234,6 +234,8 @@ impl Area {
 struct Hits {
     /// the log section, divider included
     log: Area,
+    /// the tree's pane, border included
+    tree: Area,
     /// each node's label and monitors, by node index
     nodes: Box<[Area]>,
 }
@@ -242,16 +244,23 @@ impl Hits {
     fn new(nodes: usize) -> Self {
         Self {
             log: Area::default(),
+            tree: Area::default(),
             nodes: (0..nodes).map(|_| Area::default()).collect(),
         }
     }
 
     /// What a click at a cell lands on, if anything.
     fn target(&self, column: u16, row: u16) -> Option<Target> {
-        self.nodes
+        let node = self
+            .nodes
             .iter()
-            .position(|node| node.contains(column, row))
-            .map(Target::Node)
+            .position(|node| node.contains(column, row));
+        match node {
+            Some(node) => Some(Target::Node(node)),
+            None if self.log.contains(column, row) => Some(Target::Log),
+            None if self.tree.contains(column, row) => Some(Target::Tree),
+            None => None,
+        }
     }
 }
 

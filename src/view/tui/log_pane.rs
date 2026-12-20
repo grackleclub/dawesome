@@ -1,8 +1,16 @@
 use super::*;
 
 /// The log section of the stats block, in `area`: a divider across
-/// `block`'s borders titled with the session's counts, then the tail.
-pub(super) fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log, look: &Look) {
+/// `block`'s borders titled with the session's counts, then the tail. Its
+/// name is highlighted while `focused`.
+pub(super) fn log_section(
+    frame: &mut Frame,
+    block: Rect,
+    area: Rect,
+    log: &Log,
+    look: &Look,
+    focused: bool,
+) {
     let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let divider = Rect {
         x: block.x,
@@ -10,7 +18,10 @@ pub(super) fn log_section(frame: &mut Frame, block: Rect, area: Rect, log: &Log,
         ..divider
     };
     let line = ratatui::symbols::line::NORMAL;
-    let title = log_title(log, look);
+    let mut title = log_title(log, look);
+    if let Some(name) = title.spans.first_mut().filter(|_| focused) {
+        name.style = Style::new().reversed().fg(look.normal);
+    }
     let fill = usize::from(divider.width).saturating_sub(title.width() + 2);
     let mut spans = vec![Span::raw(line.vertical_right)];
     spans.extend(title.spans);

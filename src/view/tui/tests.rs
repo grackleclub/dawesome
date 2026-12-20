@@ -119,6 +119,40 @@ fn a_click_on_a_nodes_area_focuses_it() {
 }
 
 #[test]
+fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+    let hits = Hits::new(4);
+    hits.tree.set(Rect::new(0, 0, 80, 6));
+    hits.nodes[3].set(Rect::new(30, 1, 6, 2));
+    hits.log.set(Rect::new(0, 20, 80, 5));
+    let click = |column, row| Read::Click { column, row };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(10, 22)])]), &hits);
+    assert!(glance.on_log);
+    assert_eq!((glance.focus, glance.mode), (1, Mode::Normal));
+    let script = Script(vec![Ok(vec![click(10, 22), click(10, 4)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert!(!glance.on_log);
+    assert_eq!(glance.focus, 1);
+    // off every pane: nothing
+    let script = Script(vec![Ok(vec![click(10, 22), click(10, 12)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert!(glance.on_log);
+}
+
+#[test]
+fn the_log_title_takes_the_normal_colour_while_the_log_has_focus() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let focused = |on_log| {
+        let buffer = screen(DEFAULT_SCENE, true, |model| model.on_log = on_log);
+        let (column, row) = cell_of(&buffer, " log ");
+        buffer[(column + 1, row)].style()
+    };
+    let style = focused(true);
+    assert_eq!(style.fg, Some(look.normal));
+    assert!(style.add_modifier.contains(Modifier::REVERSED));
+    assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
 fn the_screen_places_each_node_where_its_label_draws() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     for (i, node) in model.topology.nodes.iter().enumerate() {
@@ -130,8 +164,10 @@ fn the_screen_places_each_node_where_its_label_draws() {
             node.label
         );
     }
+    assert_eq!(hits.target(0, 0), Some(Target::Tree));
+    // inside the focus pane, under its title on the tree's bottom border
     let (column, row) = cell_of(&buffer, " focus: ");
-    assert_eq!(hits.target(column, row), None);
+    assert_eq!(hits.target(column, row + 1), None);
 }
 
 #[test]
@@ -348,6 +384,7 @@ fn section(log: &Log, width: u16, rows: u16) -> String {
             inner,
             log,
             &Look::new(&crate::script::config_defaults().tui),
+            false,
         );
     })
 }
