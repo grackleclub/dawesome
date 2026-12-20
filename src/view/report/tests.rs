@@ -104,6 +104,8 @@ fn custom_lists_each_file_under_the_folder() {
         FileChange::added("scene/lick.lua".into()),
         FileChange::added("wave/sine.lua".into()),
         FileChange::updated("settings.lua".into()),
+        FileChange::replaced("tuning/equal.lua".into()),
+        FileChange::removed("tuning/a440_12tet.lua".into()),
     ];
     let custom = Custom {
         path: "/h/.local/share/dawesome".into(),
@@ -119,15 +121,19 @@ fn custom_lists_each_file_under_the_folder() {
     assert_eq!(
         pretty,
         "~/.local/share/dawesome\n\
-         \x20 added    scene/lick.lua\n\
-         \x20 added    wave/sine.lua\n\
-         \x20 updated  settings.lua\n\
-         \x20 updated  .luarc.json\n"
+         \x20 added     scene/lick.lua\n\
+         \x20 added     wave/sine.lua\n\
+         \x20 updated   settings.lua\n\
+         \x20 replaced  tuning/equal.lua\n\
+         \x20 removed   tuning/a440_12tet.lua\n\
+         \x20 updated   .luarc.json\n"
     );
     assert_eq!(json["files"][1]["path"], "wave/sine.lua");
     assert_eq!(json["files"][2]["action"], "updated");
+    assert_eq!(json["files"][3]["action"], "replaced");
+    assert_eq!(json["files"][4]["action"], "removed");
     assert_eq!(json["luarc"]["action"], "added");
-    assert_eq!(toml["files"].as_array().unwrap().len(), 3);
+    assert_eq!(toml["files"].as_array().unwrap().len(), 5);
 }
 
 #[test]

@@ -96,27 +96,31 @@ pub(super) enum Commands {
         /// print the path, write and open nothing
         #[arg(long, conflicts_with = "sync")]
         path: bool,
-        /// bring $DAWESOME_HOME up to date: add missing stock files, and
+        /// bring $DAWESOME_HOME up to date: add missing stock files,
+        /// replace or remove stock you never edited as stock changed, and
         /// rewrite an outdated settings.lua with your values (the old one
         /// kept as settings.lua.bak); opens nothing
-        #[arg(long, conflicts_with = "name")]
+        #[arg(long, conflicts_with = "name", group = "change")]
         sync: bool,
-        /// with --sync, say what it would change and write nothing
+        /// with --sync or --restore, say what it would change and write
+        /// nothing
         #[arg(
             short = 'n',
             long,
-            requires = "sync",
+            requires = "change",
             conflicts_with_all = ["name", "path"]
         )]
         dry_run: bool,
-        /// put stock NAME back, like wave/triangle, asking if it differs
-        /// (default: every stock file; never your own)
+        /// put stock NAME back, like wave/triangle, asking if it differs,
+        /// yours kept as NAME.lua.bak (default: every stock file; never
+        /// your own)
         #[arg(
             long,
             value_name = "NAME",
             num_args = 0..=1,
             default_missing_value = "",
-            conflicts_with_all = ["name", "path", "sync"]
+            conflicts_with_all = ["name", "path", "sync"],
+            group = "change"
         )]
         restore: Option<String>,
         /// replace --restore files without asking

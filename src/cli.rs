@@ -58,13 +58,26 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         Commands::Edit {
             restore: Some(name),
             yes,
+            dry_run,
             ..
         } => {
             let dir = script::custom_folder()?.context(NO_HOME)?;
             let location = dawesome::install::tilde(&dir);
-            let restored =
-                edit::restore(dir, location, &name, |paths| edit::ask_replace(yes, paths))?;
-            format::print(&restored, format)?;
+            let restored = edit::restore(dir, location, &name, dry_run, |paths| {
+                edit::ask_replace(yes, paths)
+            })?;
+            match dry_run {
+                true => format::print(
+                    &report::SyncPlan {
+                        path: restored.path,
+                        location: restored.location,
+                        files: restored.files,
+                        options: Vec::new(),
+                    },
+                    format,
+                )?,
+                false => format::print(&restored, format)?,
+            }
         }
         Commands::Edit {
             name,

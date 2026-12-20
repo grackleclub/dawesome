@@ -48,6 +48,48 @@ pub(super) fn file_kept(w: &Where, path: &str) {
     );
 }
 
+pub(super) fn stock_edited(w: &Where, path: &str) {
+    warn!(
+        target: TARGET,
+        kind = "stock_edited",
+        path,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn stock_dropped(w: &Where, path: &str) {
+    warn!(
+        target: TARGET,
+        kind = "stock_dropped",
+        path,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn stock_unrecorded(w: &Where, path: &str) {
+    warn!(
+        target: TARGET,
+        kind = "stock_unrecorded",
+        path,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn folders_kept(w: &Where) {
     warn!(
         target: TARGET,

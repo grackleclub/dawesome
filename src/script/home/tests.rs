@@ -212,8 +212,9 @@ fn restore_writes_a_missing_file_and_asks_before_replacing_one() {
     let saw = dir.join("wave/saw.lua");
     fs::remove_file(&saw).unwrap();
     let never = || panic!("a missing file is not asked about");
+    let mut record = record::Record::default();
     assert_eq!(
-        restore(&dir, "wave/saw.lua", never).unwrap(),
+        restore(&dir, "wave/saw.lua", &mut record, false, never).unwrap(),
         Some(Restored::Written)
     );
     assert_eq!(
@@ -221,24 +222,29 @@ fn restore_writes_a_missing_file_and_asks_before_replacing_one() {
         stock("wave/saw.lua").unwrap()
     );
     assert_eq!(
-        restore(&dir, "wave/saw.lua", never).unwrap(),
+        restore(&dir, "wave/saw.lua", &mut record, false, never).unwrap(),
         None,
         "matches stock"
     );
 
     fs::write(&saw, "-- mine").unwrap();
     assert_eq!(
-        restore(&dir, "wave/saw.lua", || false).unwrap(),
+        restore(&dir, "wave/saw.lua", &mut record, false, || false).unwrap(),
         Some(Restored::Kept)
     );
     assert_eq!(fs::read_to_string(&saw).unwrap(), "-- mine");
     assert_eq!(
-        restore(&dir, "wave/saw.lua", || true).unwrap(),
+        restore(&dir, "wave/saw.lua", &mut record, false, || true).unwrap(),
         Some(Restored::Replaced)
     );
     assert_eq!(
         fs::read_to_string(&saw).unwrap(),
         stock("wave/saw.lua").unwrap()
+    );
+    assert_eq!(fs::read_to_string(backup(&saw)).unwrap(), "-- mine");
+    assert_eq!(
+        record.get("wave/saw.lua"),
+        Some(record::hash(stock("wave/saw.lua").unwrap()).as_str())
     );
 }
 
@@ -353,4 +359,38 @@ fn find_takes_a_name_as_given_or_with_lua() {
         "{:?}",
         error.kind()
     );
+}
+
+#[test]
+fn a_new_folder_records_every_stock_file() {
+    let dir = home("record");
+    ready(&dir).unwrap();
+    let record = record::Record::read(&dir).unwrap().unwrap();
+    for &(path, source) in STOCK.iter() {
+        assert_eq!(
+            record.get(path),
+            Some(record::hash(source).as_str()),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn an_existing_folder_gets_no_record() {
+    let dir = home("no-record");
+    fs::create_dir_all(dir.join("wave")).unwrap();
+    fs::write(dir.join("wave/sine.lua"), "-- mine").unwrap();
+    ready(&dir).unwrap();
+    assert!(record::Record::read(&dir).unwrap().is_none());
+}
+
+#[test]
+fn a_record_reads_back_as_written() {
+    let dir = home("record-round");
+    fs::create_dir_all(&*dir).unwrap();
+    let mut record = record::Record::default();
+    record.set("wave/a.lua", "return 1");
+    record.set("b.lua", "return 2");
+    record.write(&dir).unwrap();
+    assert_eq!(record::Record::read(&dir).unwrap(), Some(record));
 }

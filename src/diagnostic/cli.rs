@@ -16,6 +16,17 @@ pub enum Cli {
     },
     #[error("not a terminal, so changed stock files are kept")]
     FileKept { path: String },
+    /// sync kept a stock file the user changed, though stock changed since
+    #[error("stock {path} changed; yours is kept as it is")]
+    StockEdited { path: String },
+    /// sync kept a stock file the user changed, which stock no longer has;
+    /// it is the user's now
+    #[error("{path} is no longer stock; yours is kept as it is")]
+    StockDropped { path: String },
+    /// the first sync of a home with no record found a stock file that
+    /// differs from stock, so it is the user's
+    #[error("{path} differs from stock; it is kept as yours")]
+    StockUnrecorded { path: String },
     #[error("not a terminal, so nothing is removed")]
     FoldersKept,
     #[error(

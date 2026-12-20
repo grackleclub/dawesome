@@ -1,8 +1,8 @@
 //! The home folder, `DAWESOME_HOME`: settings.lua and every module a scene
-//! requires. Stock files are written once, when dawesome creates the
-//! folder; nothing is written into it later unasked, so a file the user
-//! deletes stays deleted. Without a home folder, the stock files are read
-//! from the binary.
+//! requires. Stock files are written, and recorded, when dawesome creates
+//! the folder; nothing is written into it later unasked, so a file the
+//! user deletes stays deleted until a sync. Without a home folder, the
+//! stock files are read from the binary.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use super::{Error, MODULES};
 
 pub mod events;
+pub mod record;
 
 /// The folder per kind of module, created in every home folder.
 pub const KINDS: [&str; 14] = [
@@ -96,16 +97,22 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 }
 
 /// Readies the home folder at `home`. A folder that does not exist yet,
-/// or is empty, is created with a folder per kind and every stock file;
-/// an existing one gets nothing but a current `.meta.lua`. Returns the
-/// stock files it wrote.
+/// or is empty, is created with a folder per kind and every stock file,
+/// each recorded; an existing one gets nothing but a current `.meta.lua`.
+/// Returns the stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
     let wrote = if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
         }
-        write(home, &STOCK)?
+        let wrote = write(home, &STOCK)?;
+        let mut record = record::Record::default();
+        for path in &wrote {
+            record.set(path, stock(path).unwrap_or_default());
+        }
+        record.write(home)?;
+        wrote
     } else {
         Vec::new()
     };
@@ -372,23 +379,34 @@ pub fn missing(home: &Path) -> Vec<&'static str> {
         .collect()
 }
 
-/// What restoring did to one stock file.
+/// What restoring did, or would do, to one stock file.
 #[derive(Debug, PartialEq)]
 pub enum Restored {
     /// it was missing, and is written
     Written,
-    /// it differed, and is replaced
+    /// it differed, and is replaced, the old one kept at [`backup`]
     Replaced,
     /// it differed, and is kept
     Kept,
 }
 
+/// Where restore keeps the file at `path` it replaces: beside it, as
+/// `name.lua.bak`.
+pub fn backup(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".bak");
+    path.with_file_name(name)
+}
+
 /// Writes the stock version of `path` back into `home`: at once when it is
-/// missing, and in place of the user's when `replace` agrees. A file that
-/// matches stock is left out.
+/// missing, and in place of the user's, kept at [`backup`], when `replace`
+/// agrees. A file that matches stock is left out. Each file left as stock
+/// is set in `record`. With `dry`, says what it would do and writes nothing.
 pub fn restore(
     home: &Path,
     path: &'static str,
+    record: &mut record::Record,
+    dry: bool,
     replace: impl FnOnce() -> bool,
 ) -> Result<Option<Restored>, Error> {
     let source = stock(path).unwrap_or_default();
@@ -400,6 +418,16 @@ pub fn restore(
         Err(error) if error.kind() == ErrorKind::NotFound => Some(Restored::Written),
         Err(error) => return Err(Error::io("read", &file, error)),
     };
+    if restored != Some(Restored::Kept) {
+        record.set(path, source);
+    }
+    if dry {
+        return Ok(restored);
+    }
+    if restored == Some(Restored::Replaced) {
+        let bak = backup(&file);
+        fs::copy(&file, &bak).map_err(|error| Error::io("write", &bak, error))?;
+    }
     if matches!(restored, Some(Restored::Written | Restored::Replaced)) {
         if let Some(dir) = file.parent() {
             fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;

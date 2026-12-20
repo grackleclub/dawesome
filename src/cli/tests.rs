@@ -22,9 +22,11 @@ fn edit_syncs_only_the_folder() {
     // only --restore asks, so only it takes --yes
     assert!(parse(&["settings", "--yes"]).is_err());
     assert!(parse(&["--restore", "--yes"]).is_ok());
-    // a dry run is only of --sync
+    // a dry run is only of --sync or --restore
     assert!(parse(&["--sync", "-n"]).is_ok());
     assert!(parse(&["--sync", "--dry-run"]).is_ok());
+    assert!(parse(&["--restore", "-n"]).is_ok());
+    assert!(parse(&["--restore", "wave/sine", "--dry-run"]).is_ok());
     assert!(parse(&["-n"]).is_err());
     assert!(parse(&["settings", "-n"]).is_err());
     assert!(Args::try_parse_from(["dawesome", "update", "-n"]).is_ok());
@@ -127,9 +129,11 @@ fn log_follows_with_f() {
 
 /// What `edit --restore {name}` did in `dir`, answering `replace`.
 fn restored(dir: &std::path::Path, name: &str, replace: bool) -> Vec<FileChange> {
-    super::edit::restore(dir.to_path_buf(), String::new(), name, |_| Ok(replace))
-        .unwrap()
-        .files
+    super::edit::restore(dir.to_path_buf(), String::new(), name, false, |_| {
+        Ok(replace)
+    })
+    .unwrap()
+    .files
 }
 
 fn change(path: &str, action: FileAction) -> FileChange {
@@ -158,10 +162,16 @@ fn restore_writes_back_a_deleted_stock_file_and_asks_before_replacing() {
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
 
     let replaced = restored(&dir, "wave/triangle", true);
-    assert_eq!(replaced, [change("wave/triangle.lua", FileAction::Updated)]);
+    assert_eq!(
+        replaced,
+        [change("wave/triangle.lua", FileAction::Replaced)]
+    );
     assert_eq!(std::fs::read_to_string(&triangle).unwrap(), stock);
+    let bak = dir.join("wave/triangle.lua.bak");
+    assert_eq!(std::fs::read_to_string(bak).unwrap(), "-- mine");
 
-    let unknown = super::edit::restore(dir.clone(), String::new(), "wave/none", |_| Ok(true));
+    let unknown =
+        super::edit::restore(dir.clone(), String::new(), "wave/none", false, |_| Ok(true));
     assert!(unknown.is_err());
     assert!(!dir.join("wave/none.lua").exists());
 }
@@ -193,7 +203,7 @@ fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
 
     for replace in [false, true] {
         let mut asked: Vec<Vec<String>> = Vec::new();
-        let files = super::edit::restore(dir.clone(), String::new(), "", |paths| {
+        let files = super::edit::restore(dir.clone(), String::new(), "", false, |paths| {
             asked.push(paths.iter().map(|path| path.to_string()).collect());
             Ok(replace)
         })
@@ -201,7 +211,7 @@ fn restore_with_no_name_puts_every_stock_file_back_asking_once() {
         .files;
         assert_eq!(asked, [["wave/sine.lua", "wave/triangle.lua"]]);
         let changed = match replace {
-            true => FileAction::Updated,
+            true => FileAction::Replaced,
             false => FileAction::Kept,
         };
         let mut want = vec![
@@ -228,12 +238,64 @@ fn restore_asks_nothing_when_nothing_differs() {
     let dir = temp.path().join("dawesome");
     dawesome::script::home::ready(&dir).unwrap();
     let mut asked = 0;
-    super::edit::restore(dir.clone(), String::new(), "", |_| {
+    super::edit::restore(dir.clone(), String::new(), "", false, |_| {
         asked += 1;
         Ok(true)
     })
     .unwrap();
     assert_eq!(asked, 0);
+}
+
+#[test]
+fn restore_records_the_stock_it_writes_so_sync_can_replace_it() {
+    use dawesome::script::home::record::{self, Record};
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("dawesome");
+    dawesome::script::home::ready(&dir).unwrap();
+    let mut record = Record::read(&dir).unwrap().unwrap();
+    record.remove("wave/triangle.lua");
+    record.write(&dir).unwrap();
+    std::fs::write(dir.join("wave/triangle.lua"), "-- mine").unwrap();
+
+    restored(&dir, "wave/triangle", true);
+    let record = Record::read(&dir).unwrap().unwrap();
+    let stock = std::fs::read_to_string(dir.join("wave/triangle.lua")).unwrap();
+    assert_eq!(
+        record.get("wave/triangle.lua"),
+        Some(record::hash(&stock).as_str())
+    );
+}
+
+#[test]
+fn a_dry_run_restore_asks_nothing_and_writes_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("dawesome");
+    dawesome::script::home::ready(&dir).unwrap();
+    let triangle = dir.join("wave/triangle.lua");
+    std::fs::write(&triangle, "-- mine").unwrap();
+    std::fs::remove_file(dir.join("wave/sine.lua")).unwrap();
+    let record = std::fs::read(dir.join(".stock.sha256")).unwrap();
+
+    let mut asked = 0;
+    let mut files = super::edit::restore(dir.clone(), String::new(), "", true, |_| {
+        asked += 1;
+        Ok(false)
+    })
+    .unwrap()
+    .files;
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    assert_eq!(asked, 0);
+    assert_eq!(
+        files,
+        [
+            change("wave/sine.lua", FileAction::Added),
+            change("wave/triangle.lua", FileAction::Replaced),
+        ]
+    );
+    assert_eq!(std::fs::read_to_string(&triangle).unwrap(), "-- mine");
+    assert!(!dir.join("wave/sine.lua").exists());
+    assert!(!dir.join("wave/triangle.lua.bak").exists());
+    assert_eq!(std::fs::read(dir.join(".stock.sha256")).unwrap(), record);
 }
 
 /// Our own -h and -V, so their help is lowercase as every other flag's is.

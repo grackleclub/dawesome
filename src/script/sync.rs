@@ -1,5 +1,6 @@
 //! The home folder brought up to date without losing anything: every
-//! missing stock file added, and an out-of-date settings.lua written again
+//! missing stock file added, stock the user never edited replaced or
+//! removed as stock changed, and an out-of-date settings.lua written again
 //! from its values, the file it replaces kept as settings.lua.bak.
 
 use std::io::Write;
@@ -7,6 +8,9 @@ use std::path::{Path, PathBuf};
 
 use super::{config, home, Error, SETTINGS};
 pub use config::Refusal;
+pub use stock::{Kept, Reason};
+
+mod stock;
 
 /// Where the settings.lua a rewrite replaced is kept, beside it.
 pub const BACKUP: &str = "settings.lua.bak";
@@ -16,6 +20,12 @@ pub const BACKUP: &str = "settings.lua.bak";
 pub struct Synced {
     /// stock files written, by path in the home folder
     pub added: Vec<String>,
+    /// stock files as dawesome wrote them, written again with new stock
+    pub replaced: Vec<String>,
+    /// stock files as dawesome wrote them, deleted as stock dropped them
+    pub removed: Vec<String>,
+    /// stock files left as the user has them, though stock changed
+    pub kept: Vec<Kept>,
     pub settings: Settings,
 }
 
@@ -49,23 +59,29 @@ pub struct Dropped {
 }
 
 /// Brings the home folder `dir` up to date, making it when missing. A
-/// stock file already there is never replaced. With `dry`, says what it
-/// would do and writes nothing.
+/// stock file is replaced or removed only as dawesome wrote it, by the
+/// record. With `dry`, says what it would do and writes nothing.
 pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
-    let fresh = dry && home::fresh(dir)?;
-    let mut added = match (dry, fresh) {
-        (true, true) => home::STOCK
-            .iter()
-            .map(|(path, _)| path.to_string())
-            .collect(),
-        (true, false) => Vec::new(),
-        (false, _) => home::ready(dir)?,
-    };
-    for path in home::missing(dir).into_iter().filter(|_| !fresh) {
-        if dry || home::restore(dir, path, || false)? == Some(home::Restored::Written) {
-            added.push(path.to_string());
+    let stocked = match (dry, home::fresh(dir)?) {
+        (true, true) => stock::Stocked {
+            added: home::STOCK
+                .iter()
+                .map(|(path, _)| path.to_string())
+                .collect(),
+            ..Default::default()
+        },
+        (false, true) => stock::Stocked {
+            added: home::ready(dir)?,
+            ..Default::default()
+        },
+        (_, false) => {
+            let stocked = stock::sync(dir, &home::STOCK, dry)?;
+            if !dry {
+                home::refresh(dir)?;
+            }
+            stocked
         }
-    }
+    };
     let file = dir.join(SETTINGS);
     let name = file.display().to_string();
     let settings = match std::fs::read_to_string(&file) {
@@ -108,7 +124,13 @@ pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
             },
         },
     };
-    Ok(Synced { added, settings })
+    Ok(Synced {
+        added: stocked.added,
+        replaced: stocked.replaced,
+        removed: stocked.removed,
+        kept: stocked.kept,
+        settings,
+    })
 }
 
 /// Writes `bytes` over `path` all at once, with `perms`: to a file beside

@@ -101,7 +101,15 @@ pub(super) fn edit(
             .added
             .into_iter()
             .map(report::FileChange::added)
+            .chain(
+                synced
+                    .replaced
+                    .into_iter()
+                    .map(report::FileChange::replaced),
+            )
+            .chain(synced.removed.into_iter().map(report::FileChange::removed))
             .collect();
+        problems.extend(synced.kept.iter().map(stock_kept));
         let mut options = Vec::new();
         let not_rewritten = |reason: &script::sync::Refusal, help: &str| {
             Diagnostic::from(Cli::SettingsNotRewritten {
@@ -122,7 +130,7 @@ pub(super) fn edit(
                 options = added;
             }
             Synced::Kept { dropped } => {
-                problems = dropped.iter().map(|d| dropped_key(&settings, d)).collect();
+                problems.extend(dropped.iter().map(|d| dropped_key(&settings, d)));
             }
             Synced::Refused { reason } => {
                 problems.push(not_rewritten(&reason, Fix::of(&reason).help()));
@@ -200,6 +208,26 @@ fn reported(problems: &[Diagnostic]) -> bool {
         .any(|d| d.severity == dawesome::spec::Severity::Error)
 }
 
+/// `kept`, a stock file sync left as the user has it.
+fn stock_kept(kept: &script::sync::Kept) -> Diagnostic {
+    use script::sync::Reason;
+    let path = kept.path.clone();
+    let notice = match kept.reason {
+        Reason::Edited => Cli::StockEdited { path },
+        Reason::Dropped => Cli::StockDropped { path },
+        Reason::Unrecorded => Cli::StockUnrecorded { path },
+    };
+    let diagnostic = Diagnostic::from(notice).with_item(&kept.path);
+    match kept.reason {
+        Reason::Dropped => diagnostic,
+        Reason::Edited | Reason::Unrecorded => diagnostic.with_help(format!(
+            "{} (takes stock; yours kept as {}.bak)",
+            script::restore(&kept.path),
+            kept.path
+        )),
+    }
+}
+
 /// `dropped`, a key in `settings` this version has no option for.
 fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
     let field = dropped.key.rsplit('.').next().map(str::to_string);
@@ -221,14 +249,17 @@ fn dropped_key(settings: &Path, dropped: &script::sync::Dropped) -> Diagnostic {
 /// `dawesome edit --restore`: writes back the stock version of the file `name`
 /// names, or of every stock file when `name` is empty, in the home folder
 /// `dir`, shown as `location`. `replace` is asked once, with every file
-/// that differs from stock, whether to replace them.
+/// that differs from stock, whether to replace them; each one replaced is
+/// kept beside it as `name.lua.bak`. With `dry`, asks nothing and writes
+/// nothing, and says what replacing would do.
 pub(super) fn restore(
     dir: PathBuf,
     location: String,
     name: &str,
+    dry: bool,
     replace: impl FnOnce(&[&str]) -> anyhow::Result<bool>,
 ) -> anyhow::Result<report::Custom> {
-    use script::home::{self, Restored};
+    use script::home::{self, record::Record, Restored};
 
     let paths: Vec<&'static str> = match name {
         "" => home::STOCK.iter().map(|(path, _)| *path).collect(),
@@ -241,16 +272,22 @@ pub(super) fn restore(
         }
     }
     differ.sort_unstable();
-    let replace = differ.is_empty() || replace(&differ)?;
+    let replace = dry || differ.is_empty() || replace(&differ)?;
+    // a home with no record gets one from its first sync
+    let found = Record::read(&dir)?;
+    let mut record = found.clone().unwrap_or_default();
     let mut files = Vec::new();
     for path in paths {
-        let change = match home::restore(&dir, path, || replace)? {
+        let change = match home::restore(&dir, path, &mut record, dry, || replace)? {
             Some(Restored::Written) => report::FileChange::added(path.to_string()),
-            Some(Restored::Replaced) => report::FileChange::updated(path.to_string()),
+            Some(Restored::Replaced) => report::FileChange::replaced(path.to_string()),
             Some(Restored::Kept) => report::FileChange::kept(path.to_string()),
             None => continue,
         };
         files.push(change);
+    }
+    if !dry && found.is_some() {
+        record.write(&dir)?;
     }
     Ok(report::Custom {
         location,

@@ -59,15 +59,21 @@ pub enum FileAction {
     Added,
     /// a file rewritten, as settings.lua with newer options
     Updated,
+    /// a stock file written again with its stock version
+    Replaced,
+    /// a stock file deleted, as stock no longer has it
+    Removed,
     /// a file left as it was, as one `--restore` was told not to replace
     Kept,
 }
 
 impl FileAction {
-    fn verb(self) -> &'static str {
+    pub(super) fn verb(self) -> &'static str {
         match self {
             Self::Added => "added",
             Self::Updated => "updated",
+            Self::Replaced => "replaced",
+            Self::Removed => "removed",
             Self::Kept => "kept",
         }
     }
@@ -88,6 +94,20 @@ impl FileChange {
         }
     }
 
+    pub fn replaced(path: String) -> Self {
+        Self {
+            path,
+            action: FileAction::Replaced,
+        }
+    }
+
+    pub fn removed(path: String) -> Self {
+        Self {
+            path,
+            action: FileAction::Removed,
+        }
+    }
+
     pub fn kept(path: String) -> Self {
         Self {
             path,
@@ -97,8 +117,8 @@ impl FileChange {
 }
 
 /// One file's line under the home folder's header, verbs aligned.
-fn file_line(verb: &str, path: &str) -> String {
-    format!("  {verb:<7}  {path}\n")
+pub(super) fn file_line(verb: &str, path: &str) -> String {
+    format!("  {verb:<8}  {path}\n")
 }
 
 impl Luarc {
@@ -127,14 +147,15 @@ impl Pretty for Custom {
     }
 }
 
-/// `dawesome edit --sync --dry-run`: what sync would change in the home
-/// folder at `path`, which it leaves as it is.
+/// `dawesome edit --sync --dry-run`, or `--restore --dry-run`: what it
+/// would change in the home folder at `path`, which it leaves as it is.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct SyncPlan {
     pub path: PathBuf,
     /// `path` as the user would type it
     pub location: String,
-    /// each file it would add or write again, by its path in the folder
+    /// each file it would add, write again, or delete, by its path in the
+    /// folder
     pub files: Vec<FileChange>,
     /// the options settings.lua would gain, by path
     pub options: Vec<String>,
@@ -150,12 +171,14 @@ impl Pretty for SyncPlan {
             let verb = match file.action {
                 FileAction::Added => "add",
                 FileAction::Updated => "rewrite",
+                FileAction::Replaced => "replace",
+                FileAction::Removed => "remove",
                 FileAction::Kept => "keep",
             };
             out += &file_line(verb, &file.path);
         }
         for option in &self.options {
-            out += &format!("  {:<7}    + {option}\n", "");
+            out += &format!("  {:<8}    + {option}\n", "");
         }
         out
     }
