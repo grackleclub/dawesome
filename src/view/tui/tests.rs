@@ -1,7 +1,10 @@
+use ratatui::buffer::Buffer;
+
 use super::draw::{buffer, fps_style, help, normal_bindings, pane, popup, status};
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
+use super::title::keyed;
 use super::*;
 use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
@@ -169,18 +172,40 @@ fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
 
-/// `draw` run on a `width` by `height` terminal, as text.
-fn drawn(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+/// `draw` run on a `width` by `height` terminal.
+fn drawn_buffer(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
     let backend = ratatui::backend::TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal.draw(draw).unwrap();
-    let buffer = terminal.backend().buffer();
+    terminal.backend().buffer().clone()
+}
+
+/// The symbols of `buffer`, a line per row.
+fn text_of(buffer: &Buffer) -> String {
+    let width = usize::from(buffer.area.width);
     buffer
         .content
-        .chunks(width as usize)
+        .chunks(width)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// `draw` run on a `width` by `height` terminal, as text.
+fn drawn(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+    text_of(&drawn_buffer(width, height, draw))
+}
+
+/// The cell where `needle` first starts, searched row by row.
+fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
+    let text = text_of(buffer);
+    for (y, line) in text.lines().enumerate() {
+        if let Some(i) = line.find(needle) {
+            let x = line[..i].chars().count();
+            return (u16::try_from(x).unwrap(), u16::try_from(y).unwrap());
+        }
+    }
+    panic!("{needle:?} not drawn in\n{text}");
 }
 
 #[test]
@@ -511,6 +536,12 @@ fn drawn_footer(
 /// `source` launched as a session would, the debug pane shown or not,
 /// drawn on a terminal large enough for every pane.
 fn drawn_screen(source: &str, debug: bool) -> String {
+    text_of(&screen(source, debug, |_| {}))
+}
+
+/// `source` launched, the debug pane shown or not, then `adjust`ed, drawn
+/// on a terminal large enough for every pane.
+fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Model)) -> Buffer {
     let config = crate::script::config_defaults().tui;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
@@ -535,6 +566,7 @@ fn drawn_screen(source: &str, debug: bool) -> String {
     );
     model.launch(&config);
     model.debug = debug;
+    adjust(&mut model);
     let glance = model.glance();
     let taps = taps(&model.topology, &config);
     let transform = Transform::new(config.spectrum_size);
@@ -574,7 +606,7 @@ fn drawn_screen(source: &str, debug: bool) -> String {
         message: None,
         counts: Counts::default(),
     };
-    drawn(120, 60, |frame| draw(frame, &view))
+    drawn_buffer(120, 60, |frame| draw(frame, &view))
 }
 
 #[test]
@@ -921,4 +953,92 @@ fn a_reading_holds_across_one_failed_detection() {
     // nothing read for a full interval on top of that
     tune(&mut tap, true, &silence, interval);
     assert_eq!(tap.reading(), None);
+}
+
+fn shortcut() -> Color {
+    Look::new(&crate::script::config_defaults().tui).shortcut
+}
+
+fn normal(model: &mut crate::session::Model) {
+    model.mode = Mode::Normal;
+}
+
+#[test]
+fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
+    let buffer = screen(DEFAULT_SCENE, true, normal);
+    let (x, y) = cell_of(&buffer, " debug ");
+    assert_eq!(buffer[(x + 1, y)].symbol(), "d");
+    assert_eq!(buffer[(x + 1, y)].fg, shortcut());
+    assert_ne!(buffer[(x + 2, y)].fg, shortcut());
+}
+
+#[test]
+fn the_debug_title_is_plain_in_instrument() {
+    let buffer = screen(DEFAULT_SCENE, true, |_| {});
+    let (x, y) = cell_of(&buffer, " debug ");
+    assert_eq!(buffer[(x + 1, y)].fg, Color::Reset);
+}
+
+#[test]
+fn a_key_inside_the_word_takes_its_place() {
+    let style = Style::new().fg(Color::Blue);
+    let line = keyed("debug", Some(Key::Char('b')), style);
+    let spans: Vec<_> = line
+        .spans
+        .iter()
+        .map(|s| (s.content.as_ref(), s.style))
+        .collect();
+    assert_eq!(
+        spans,
+        [(" de", Style::new()), ("b", style), ("ug ", Style::new())]
+    );
+}
+
+#[test]
+fn a_key_outside_the_word_goes_before_it() {
+    let style = Style::new().fg(Color::Blue);
+    let line = keyed("debug", Some(Key::Char('x')), style);
+    let spans: Vec<_> = line
+        .spans
+        .iter()
+        .map(|s| (s.content.as_ref(), s.style))
+        .collect();
+    assert_eq!(
+        spans,
+        [(" ", Style::new()), ("x", style), (" debug ", Style::new())]
+    );
+    let line = keyed("debug", Some(Key::Tab), style);
+    assert_eq!(line.spans[1].content, Key::Tab.name());
+    assert_eq!(line.spans[1].style, style);
+}
+
+#[test]
+fn an_unbound_key_leaves_the_word_plain() {
+    let line = keyed("debug", None, Style::new().fg(Color::Blue));
+    assert_eq!(line.spans.len(), 1);
+    assert_eq!(line.spans[0].content, " debug ");
+}
+
+#[test]
+fn the_focus_pane_titles_its_monitors_by_key_in_normal() {
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        normal(model);
+        model.shown[model.focus][Monitor::Tuner as usize] = true;
+    });
+    for title in [" o scope ", " s spectrum ", " t tuner "] {
+        let (x, y) = cell_of(&buffer, title);
+        assert_eq!(buffer[(x + 1, y)].fg, shortcut(), "{title}");
+        assert_ne!(buffer[(x + 3, y)].fg, shortcut(), "{title}");
+    }
+}
+
+#[test]
+fn the_focus_pane_titles_keep_their_keys_plain_in_instrument() {
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        model.shown[model.focus][Monitor::Tuner as usize] = true;
+    });
+    for title in [" o scope ", " s spectrum ", " t tuner "] {
+        let (x, y) = cell_of(&buffer, title);
+        assert_eq!(buffer[(x + 1, y)].fg, Color::Reset, "{title}");
+    }
 }

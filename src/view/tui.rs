@@ -44,6 +44,7 @@ mod latency;
 mod log_pane;
 mod meters;
 mod taps;
+mod title;
 
 use self::draw::{draw, View};
 use self::footer::{Footer, Latest};
@@ -52,6 +53,7 @@ use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
 use self::meters::{bar, health, level_label, peak};
 use self::taps::{taps, Tap};
+use self::title::{keyed, prefixed, shortcut};
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;

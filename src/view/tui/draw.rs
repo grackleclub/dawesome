@@ -203,10 +203,15 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
         topology,
         shown,
         taps,
+        look,
         ..
     } = *view;
     let Some(node) = topology.nodes.get(glance.focus) else {
         return;
+    };
+    let titled = |word: &str, keys: &[Key]| match keys.first() {
+        Some(&key) => prefixed(word, key, shortcut(glance.mode, look)),
+        None => Line::from(format!(" {word} ")),
     };
 
     let area = match glance.mode {
@@ -253,7 +258,9 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
             .spacing(Spacing::Overlap(1))
             .areas(area);
 
-    let mut scope_block = pane().title(title);
+    let mut scope_block = pane()
+        .title(title)
+        .title(titled("scope", &keymap.normal.scope).right_aligned());
     let tuner = shown
         .get(glance.focus)
         .is_some_and(|shown| shown[Monitor::Tuner as usize]);
@@ -263,8 +270,8 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
             .and_then(Option::as_ref)
             .and_then(Tap::reading)
             .unwrap_or("—");
-        scope_block =
-            scope_block.title_bottom(Line::from(format!(" t {reading} ")).right_aligned());
+        let tuner = titled(&format!("tuner {reading}"), &keymap.normal.tuner);
+        scope_block = scope_block.title_bottom(tuner.right_aligned());
     }
     let scope_inner = scope_block.inner(scope_area);
     frame.render_widget(scope_block, scope_area);
@@ -280,7 +287,7 @@ fn focus(frame: &mut Frame, area: Rect, view: &View) {
     };
     let (low, high) = spectrum.axis();
     let spectrum_block = pane()
-        .title(" spectrum ")
+        .title(titled("spectrum", &keymap.normal.spectrum))
         .title_bottom(Line::from(format!(" {low} ")).left_aligned())
         .title_bottom(Line::from(format!(" {high} ")).right_aligned());
     let spectrum_inner = spectrum_block.inner(spectrum_area);
@@ -305,13 +312,16 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         log,
         look,
         log_at,
+        keymap,
+        glance,
         ..
     } = *view;
     let log_rows = config.log_rows + 1;
 
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
-    let stats_block = pane().title(" debug ");
+    let key = keymap.normal.debug.first().copied();
+    let stats_block = pane().title(keyed("debug", key, shortcut(glance.mode, look)));
     let stats_inner = stats_block.inner(area);
     frame.render_widget(stats_block, area);
 
