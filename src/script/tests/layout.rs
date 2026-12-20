@@ -79,19 +79,31 @@ fn offset_is_tones_rounded_down_to_a_degree_in_a_key() {
 }
 
 #[test]
-fn midi_with_no_layout_plays_as_pressed_whatever_its_key() {
-    for input in ["daw.input.midi()", "daw.input.midi({ key = d })"] {
-        let scene = played(input);
-        let notes = &scene.midi[0].notes;
-        assert_eq!(*notes, crate::spec::MidiNotes::pressed(), "{input}");
-    }
+fn rows_start_on_the_scale_note_offset_tones_above_the_row_below() {
+    let scene = played("daw.input.keyboard({ layout = daw.keyboard.qwerty, key = c })");
+    // C major in fourths: G, C, F, then A, as 10 tones above C is no
+    // note of the scale and rounds down; a fixed 3 degrees would be B
+    assert_eq!(keys(&scene, "zaq1"), [55, 60, 65, 69].map(Some));
 }
 
 #[test]
-fn white_keys_play_the_inputs_key() {
-    let scene = played("daw.input.midi({ layout = daw.layout.white_keys, key = d })");
-    let notes = &scene.midi[0].notes;
-    let played: Vec<_> = [60, 62, 64, 65, 72, 59].map(|key| notes.note(key)).into();
-    assert_eq!(played, [62, 64, 65, 67, 74, 60].map(Some));
-    assert_eq!(notes.note(61), None, "black keys play nothing");
+fn an_inputs_key_is_checked_whatever_its_layout() {
+    for input in [
+        "daw.input.midi({ key = 62 })",
+        "daw.input.midi({ key = daw.scale.dorian })",
+        "daw.input.keyboard({ layout = { name = \"bare\" }, key = 62 })",
+    ] {
+        let source = format!("local input = {input}\nreturn daw.scene({{ input = {{ input }} }})");
+        let error = load_source(&source, "test", 48000).err().expect(input);
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::Fault {
+                    fault: super::fault::LuaFault::InputKey,
+                    ..
+                }
+            ),
+            "{input}: {error:#}"
+        );
+    }
 }

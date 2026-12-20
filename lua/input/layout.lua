@@ -14,11 +14,11 @@ local stock = require("daw.stock")
 ---@param key? daw.Key
 ---@return table?
 return function(layout, key)
-	if type(layout) ~= "table" or type(layout.degrees) ~= "function" then
-		return nil
-	end
 	if key ~= nil and shape.kind(key) ~= "key" then
 		fail("input_key")
+	end
+	if type(layout) ~= "table" or type(layout.degrees) ~= "function" then
+		return nil
 	end
 	key = key or stock("scale.chromatic", "playing an input with no key"):on(layout.note)
 	local note_at = getmetatable(key).note_at

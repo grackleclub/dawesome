@@ -1,10 +1,7 @@
 # layout
 
-MIDI layouts: which note each key plays. `layout/white_keys.lua` is `daw.layout.white_keys`; a MIDI input with no layout uses `piano`.
+MIDI layouts: which note each key plays. `layout/piano.lua` is `daw.layout.piano`, the default: each key as pressed.
 
 ```lua
-daw.input.midi()                                                       -- piano: as pressed
-daw.input.midi({ layout = daw.layout.white_keys, key = daw.scale.dorian:on(daw.note.D4) })
+daw.input.midi() -- piano: as pressed
 ```
-
-A layout with `degrees` plays them in the input's key; without a key, chromatically from its `note`. One with `notes` or neither ignores the key.

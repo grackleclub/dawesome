@@ -119,8 +119,9 @@ local keyboard = setmetatable({}, {
 --   4 (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
 --   5 (perfect fourth):  bass or guitar (good for character keyboards)
 --   7 (perfect fifth):   mandolin or violin (also good for character keyboards)
--- In a key, a row starts on the degree that many tones up, or the one
--- below it when that tone is not in the scale.
+-- In a key, each row starts on the scale note that many tones above the
+-- start of the row below, or the one just below it when that tone is not
+-- in the scale: in C major with 5, rows start on G, C, F, then A.
 -- Note is what the anchor plays when the keyboard has no key.
 ---@class daw.Grid
 ---@field template daw.Template
@@ -188,19 +189,33 @@ function keyboard.grid(opts)
 	end
 
 	local function degrees(scale)
-		local length = #scale.tones
-		-- the degree each row starts on, from the bottom row's 0
-		local step = getmetatable(scale).degrees_in(scale, offset)
-		local starts = { 0 }
-		for r = 2, #rows do
-			starts[r] = starts[r - 1] + step
+		local meta = getmetatable(scale)
+		-- the degree of the start of the row above one starting on `d`
+		local function up(d)
+			return meta.degree_at(scale, meta.tone_at(scale, d) + offset)
 		end
-		-- the anchor plays degree 1, and the grid hangs off it
-		local base = 1 - starts[anchor.row] - (anchor.column - 1)
+		-- the anchor plays degree 1, and its row hangs off it
+		local starts = { [anchor.row] = 2 - anchor.column }
+		for r = anchor.row + 1, #rows do
+			starts[r] = up(starts[r - 1])
+		end
+		-- below, the highest start whose row above starts where it does,
+		-- or below it when the rounding skips
+		for r = anchor.row - 1, 1, -1 do
+			local d, above = starts[r + 1], starts[r + 1]
+			while up(d) > above do
+				d = d - 1
+			end
+			while up(d + 1) <= above do
+				d = d + 1
+			end
+			starts[r] = d
+		end
+		local length = #scale.tones
 		local out = {}
 		for r = 1, #rows do
 			for c = 1, #rows[r] do
-				local degree = base + starts[r] + c - 1
+				local degree = starts[r] + c - 1
 				out[rows[r][c]] = degree
 				out[shifted[r][c]] = degree + length -- an octave up
 			end

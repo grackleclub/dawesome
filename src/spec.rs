@@ -27,6 +27,6 @@ pub use instrument::{
     Event, Freqs, FreqsError, Instrument, InstrumentError, Lfo, Segment, Timeline, Wavetable,
 };
 pub(crate) use keymap::{Key, Keymap};
-pub(crate) use midi::{Device, MidiInput, MidiNotes};
+pub(crate) use midi::{Device, MidiInput};
 pub(crate) use scene::Node;
 pub use scene::{Names, Report, Scene, Sequence};

@@ -8,7 +8,7 @@ local construct = require("daw.construct")
 local key = require("daw.key")
 local vet = require("daw.vet")
 
-local methods, degrees_in -- defined below
+local methods, tone_at, degree_at -- defined below
 
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
@@ -55,8 +55,9 @@ local function make(opts, at)
 	end
 	local made = construct("scale", at, opts, {})
 	getmetatable(made).__index = methods
-	-- for an input's grid, unchecked; on the scale, as key.note_at is
-	getmetatable(made).degrees_in = degrees_in
+	-- for a key's notes and an input's grid, unchecked
+	getmetatable(made).tone_at = tone_at
+	getmetatable(made).degree_at = degree_at
 	return made
 end
 
@@ -116,17 +117,24 @@ function Scale:on(tonic, opts)
 	return getmetatable(key).on(self, tonic, opts, site())
 end
 
--- `n` tones above the root as degrees of `scale`, rounded down to one
--- in it: a 4th, 5 tones, is 3 degrees of major and 5 of chromatic.
-function degrees_in(self, n)
+-- Tones above the root of degree `n`, any whole number: 0 is the degree
+-- below the root, an octave down.
+function tone_at(self, n)
+	local length = #self.tones
+	return math.floor((n - 1) / length) * self.system.tones + self.tones[(n - 1) % length + 1]
+end
+
+-- The degree `tones` above the root, or the one below it when that tone
+-- is not in the scale: 6 tones is degree 4 of major, the 4th.
+function degree_at(self, tones)
 	local period = self.system.tones
 	local count = 0
 	for _, tone in ipairs(self.tones) do
-		if tone <= n % period then
+		if tone <= tones % period then
 			count = count + 1
 		end
 	end
-	return math.floor(n / period) * #self.tones + count - 1
+	return math.floor(tones / period) * #self.tones + count
 end
 
 methods = Scale

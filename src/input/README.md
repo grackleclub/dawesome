@@ -46,7 +46,7 @@ pads:connect(drums)
 | --- | --- | --- |
 | `device` | `daw.input.midi.device.auto` | `auto` opens every port that is not a system pass-through (Linux's `Midi Through`, macOS's `IAC Driver` and `Network Session`); `daw.input.midi.device({ name = "…" })` opens every port whose name holds that name |
 | `channel` | every channel | 1 to 16 |
-| `layout` | `daw.layout.piano` | which note each key plays: `daw.layout.white_keys` plays degrees |
-| `key` | as pressed | the key a degree layout plays in |
+| `layout` | `daw.layout.piano` | which note each key plays: as pressed |
+| `key` | none | accepted, no effect: MIDI plays as pressed |
 
 A device opens every port it has, once however many inputs name it, and each port has its own buffer ring into the audio callback. A missing device is not an error: the other inputs play on. A missing named device shows `midi: {device} not found` on the status line; a missing `auto` shows nothing, so the default scene, which lists an `auto` input beside the keyboard, is quiet without a controller. A found device shows `midi {device}`, or `midi {n} ports` when `auto` opens more than one. `dawesome doctor` lists every port, marking pass-throughs and the ports `auto` opens. Note on, note off, and note on at velocity 0 play, at the controller's velocity; active sensing and every other message are ignored. Each message is stamped as it arrives, and its time to the ring shows as the `midi` latency row, apart from the keyboard's `input`.

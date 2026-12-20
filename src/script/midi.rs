@@ -2,9 +2,7 @@
 
 use super::error::PathSegment;
 use super::{field, module, schema, structure, Error, ErrorKind};
-use std::collections::HashMap;
-
-use crate::spec::{Device, MidiInput, MidiNotes};
+use crate::spec::{Device, MidiInput};
 
 /// `table`'s device and channel. Its instruments are left for the caller,
 /// which bakes them.
@@ -32,31 +30,9 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
     let channel = table
         .get::<Option<f64>>(field::CHANNEL)?
         .map(|channel| channel as u8);
-    let layout: mlua::Table = table.get(field::LAYOUT)?;
-    let notes = match layout.get::<Option<HashMap<i64, f64>>>(field::NOTES)? {
-        None => MidiNotes::pressed(),
-        Some(map) => {
-            let mut notes = MidiNotes([None; 128]);
-            for (key, note) in map {
-                let (Some(key), Some(played)) =
-                    (schema::midi_note(key as f64), schema::midi_note(note))
-                else {
-                    return Err(Error::from(ErrorKind::NoteRange {
-                        key: key.to_string(),
-                        value: note,
-                    })
-                    .within(PathSegment::Field(field::NOTES.to_string()))
-                    .within(PathSegment::Field(field::LAYOUT.to_string())));
-                };
-                notes.0[usize::from(key)] = Some(played);
-            }
-            notes
-        }
-    };
     Ok(MidiInput {
         device,
         channel,
         instruments: Vec::new(),
-        notes,
     })
 }

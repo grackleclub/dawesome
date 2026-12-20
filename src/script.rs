@@ -465,7 +465,6 @@ mod field {
     pub(super) const VELOCITY: &str = "velocity";
 
     pub(super) const LAYOUT: &str = "layout";
-    pub(super) const NOTES: &str = "notes";
     pub(super) const GATE: &str = "gate";
     pub(super) const AUTOREPEAT_THRESHOLD: &str = "autorepeat_threshold";
     pub(super) const DOUBLETAP_THRESHOLD: &str = "doubletap_threshold";
