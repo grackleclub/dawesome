@@ -223,6 +223,7 @@ impl Scroll {
 impl Model {
     /// A model in `NAVIGATE` on the first node, showing no monitors, until
     /// `launch`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         keyboard: Keyboard,
         freqs: crate::spec::Freqs,
@@ -234,14 +235,14 @@ impl Model {
         mutes: Mutes,
     ) -> Self {
         // the audio input is never mixed in yet
-        let muted: Vec<bool> = topology
+        let silent: Vec<bool> = topology
             .nodes
             .iter()
             .map(|node| node.role == Role::Through)
             .collect();
         let published = Published::new(topology.nodes.len());
-        for (node, &muted) in muted.iter().enumerate() {
-            published.set_muted(node, muted);
+        for (node, &on) in silent.iter().enumerate() {
+            published.set_muted(node, on);
         }
         Self {
             keyboard,
@@ -263,7 +264,7 @@ impl Model {
             diagnostics: false,
             verbosity: Severity::Info,
             zoomed: false,
-            muted,
+            muted: silent,
             mutes,
             grid: Grid::new(&topology),
             topology,

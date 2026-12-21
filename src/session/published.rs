@@ -34,7 +34,7 @@ impl Published {
     pub(crate) fn set_muted(&self, node: usize, muted: bool) {
         if let Some(cell) = self.0.get(node) {
             let shown = cell.load(Ordering::Relaxed) & !MUTED;
-            cell.store(shown | u8::from(muted) * MUTED, Ordering::Relaxed);
+            cell.store(shown | (u8::from(muted) * MUTED), Ordering::Relaxed);
         }
     }
 
