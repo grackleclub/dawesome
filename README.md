@@ -32,7 +32,7 @@ Open TUI from the terminal:
 ```sh
 dawesome tui
 ```
-The box at the top names the scene playing; click it, or press `ctrl-s`, to switch to another scene in `scene/`.
+Select a `scene/` with `ctrl-s` to reconfigure with alternate settings.
 
 Edit settings:
 ```sh
