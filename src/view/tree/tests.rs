@@ -322,21 +322,44 @@ fn a_label_truncates_only_when_that_makes_the_tree_fit() {
 }
 
 #[test]
-fn the_focused_label_is_reversed_in_the_modes_colour() {
+fn the_focused_nodes_whole_border_takes_the_modes_colour() {
     let t = topology(DEFAULT_SCENE, false);
     let morph = node(&t, "morph");
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, morph, Mode::Normal, area, &[], &[]);
-    let (x, y) = (areas[morph].x + 2, areas[morph].y);
-    assert!(buffer[(x, y)].modifier.contains(Modifier::REVERSED));
-    assert_eq!(buffer[(x, y)].fg, look.normal);
-    let keyboard = areas[node(&t, "qwerty")];
-    assert!(!buffer[(keyboard.x + 2, keyboard.y)]
-        .modifier
-        .contains(Modifier::REVERSED));
-    let (buffer, _) = drawn_with(&t, morph, Mode::Instrument, area, &[], &[]);
-    assert_eq!(buffer[(x, y)].fg, look.instrument);
+    for (mode, colour) in [
+        (Mode::Normal, look.normal),
+        (Mode::Instrument, look.instrument),
+    ] {
+        let (buffer, areas) = drawn_with(&t, morph, mode, area, &[], &[]);
+        let at = areas[morph];
+        let (right, bottom) = (at.right() - 1, at.bottom() - 1);
+        for cell in [
+            (at.x, at.y),
+            (at.x + 8, at.y),
+            (right - 1, at.y),
+            (right, at.y),
+            (at.x, at.y + 1),
+            (right, at.y + 2),
+            (at.x, bottom),
+            (right - 1, bottom),
+            (right, bottom),
+        ] {
+            assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
+        }
+        // the label stays plain, so it reads
+        let label = buffer[(at.x + 2, at.y)].clone();
+        assert_eq!(label.symbol(), "m");
+        assert_eq!(label.fg, Color::Reset, "{mode:?}");
+        assert!(!label.modifier.contains(Modifier::REVERSED), "{mode:?}");
+        // another node's border stays plain
+        let keyboard = areas[node(&t, "qwerty")];
+        assert_eq!(
+            buffer[(keyboard.x, keyboard.y)].fg,
+            Color::Reset,
+            "{mode:?}"
+        );
+    }
 }
 
 #[test]

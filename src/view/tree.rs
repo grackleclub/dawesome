@@ -353,8 +353,8 @@ impl Widget for Tree<'_> {
             };
             let focus = match (i == self.focus, self.mode) {
                 (false, _) => Style::new(),
-                (true, Mode::Normal) => Style::new().reversed().fg(self.look.normal),
-                (true, Mode::Instrument) => Style::new().reversed().fg(self.look.instrument),
+                (true, Mode::Normal) => Style::new().fg(self.look.normal),
+                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
             let wide = u16::try_from(part.wide(layout.cap)).unwrap_or(u16::MAX);
             let tiny = |monitor| (self.monitors)(i, monitor);
