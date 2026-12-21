@@ -16,13 +16,16 @@ pub(crate) fn model() -> Model {
         octave_up: vec![Key::Char('=')],
         octave_down: vec![],
         stop: vec![],
-        scope: vec![Key::Tab],
         page_up: vec![Key::PageUp],
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
         help: vec![Key::Char('?')],
-        navigate: Default::default(),
+        navigate: crate::spec::Navigate {
+            next: vec![Key::Tab],
+            previous: vec![Key::BackTab],
+            ..Default::default()
+        },
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
         gate: Duration::ZERO,
@@ -38,11 +41,6 @@ pub(crate) fn model() -> Model {
         Keyboard::new(keymap, Gating::Held),
         crate::spec::Freqs::unchecked([0.0; 128]),
         crate::spec::Names::new(Vec::new()),
-        Selection {
-            stream: 0,
-            pick: Pick::Mix,
-        },
-        vec![2, 2],
         4,
         topology(),
     );
@@ -112,23 +110,6 @@ fn quits(model: &mut Model, msg: Msg) -> bool {
     model
         .update(msg, &mut Vec::new(), &mut Vec::new())
         .is_break()
-}
-
-#[test]
-fn the_scope_key_moves_the_scope() {
-    let mut model = model();
-    model.mode = Mode::Navigate;
-    let tab = Msg::Key(
-        Stroke {
-            key: Key::Tab,
-            kind: Kind::Press,
-            ctrl: false,
-        },
-        read(),
-    );
-    assert!(send(&mut model, tab).is_empty());
-    assert_eq!(model.scope.pick, Pick::Channel(0));
-    assert_eq!(model.glance().scope, model.scope);
 }
 
 #[test]
@@ -308,29 +289,6 @@ fn config(channel: usize) -> Config {
     config
 }
 
-fn streams() -> Vec<Stream> {
-    let (_, tee) = audio::tee(4, 2);
-    vec![
-        Stream::missing("input.audio", 48_000.0),
-        Stream::new("output.audio", 48_000.0, tee),
-    ]
-}
-
-#[test]
-fn a_missing_input_audio_can_still_be_the_source() {
-    let mut config = config(0);
-    config.tui.source_stream = StreamName::InputAudio;
-    config.tui.source_channel = 2;
-    let selection = selection(&config, &streams()).unwrap();
-    assert_eq!(
-        selection,
-        Selection {
-            stream: 0,
-            pick: Pick::Mix
-        }
-    );
-}
-
 const TWO_VOICES_ONE_KEYBOARD: &str = "
 local keys = daw.input.keyboard({})
 keys:connect(daw.instrument({ name = \"lead\" }))
@@ -362,7 +320,6 @@ fn a_session_lists_a_stream_per_instrument() {
     let (streams, topology) = wired(false);
     let names: Vec<_> = streams.iter().map(|s| s.name.to_string()).collect();
     assert_eq!(names, ["input.audio", "output.audio", "lead", "pluck"]);
-    assert_eq!(streams[2].channels(), 1);
     assert_eq!(stream_of(&topology, "lead"), Some(2));
     assert_eq!(stream_of(&topology, "pluck"), Some(3));
     assert_eq!(stream_of(&topology, "device"), Some(1));

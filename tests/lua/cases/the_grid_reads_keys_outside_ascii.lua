@@ -8,7 +8,6 @@ return daw.scene({
 					rows = { "äöü" },
 					shifted = { "ÄÖÜ" },
 					stop = { "escape" },
-					scope = {},
 					page_up = {},
 					page_down = {},
 					scroll_top = {},

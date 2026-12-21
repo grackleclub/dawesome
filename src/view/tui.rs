@@ -21,8 +21,8 @@ use crate::audio::{Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Menu, Mode, Msg, Pick, Published, Scroll, Selection, Session,
-    Sources, Split, Spread, Target, Timing, Window,
+    Glance, Input, Jump, Latency, Menu, Mode, Msg, Published, Scroll, Session, Sources, Split,
+    Spread, Target, Timing, Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
 use crate::tree::{Filter, Grid, Monitor, Role, Topology};
@@ -499,10 +499,12 @@ fn drive(
     let mut heard = Meter::new(config.meter_hold, config.meter_fall);
     let hearing = sources.is_open(StreamName::InputAudio.name());
     let mut activity = Activity::default();
-    let history = sources.sample_rate() * config.scope_history.as_secs_f32();
+    let rate = (0..sources.len())
+        .map(|i| sources.rate(i))
+        .fold(0.0, f32::max);
+    let history = rate * config.scope_history.as_secs_f32();
     let mut scope = Scope::new(config.scope_cycles);
-    let mut transform = Transform::new(config.spectrum_size);
-    // one window for both views: long enough to find the scope's trigger
+    // one window for every tap: long enough to find the scope's trigger
     // in, and to fill a transform
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut taps = taps(&still.topology, config);
@@ -548,11 +550,7 @@ fn drive(
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
-        sources.select(glance.scope);
         sources.read();
-        transform
-            .update(sources.recent())
-            .context("transforming the spectrum")?;
         scope.tune(glance.sounding.and_then(|note| still.freqs.hz(note)));
         for (tap, &shown) in taps.iter_mut().zip(&shown) {
             let Some(tap) = tap.as_mut().filter(|tap| tap.stream < sources.len()) else {
@@ -562,11 +560,7 @@ fn drive(
             let window = sources.window(tap.stream);
             tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
         }
-        let rate = sources.sample_rate();
-        let recent = sources.recent();
         let view = View {
-            wave: scope.window(recent, rate),
-            transform: &transform,
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,

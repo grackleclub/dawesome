@@ -35,7 +35,6 @@ struct Layout {
     /// below can name it, rather than serde rejecting it unnamed.
     notes: HashMap<String, f64>,
     stop: Vec<String>,
-    scope: Vec<String>,
     page_up: Vec<String>,
     page_down: Vec<String>,
     scroll_top: Vec<String>,
@@ -65,6 +64,8 @@ struct NavigateLayout {
     verbosity: Vec<String>,
     maximize: Vec<String>,
     select: Vec<String>,
+    next: Vec<String>,
+    previous: Vec<String>,
     rows: Vec<String>,
 }
 
@@ -107,7 +108,6 @@ pub(super) fn keymap(
 
     let mut controls = [
         ("stop", bindings(layout.stop, "layout.stop")?),
-        ("scope", bindings(layout.scope, "layout.scope")?),
         ("page_up", bindings(layout.page_up, "layout.page_up")?),
         ("page_down", bindings(layout.page_down, "layout.page_down")?),
         (
@@ -129,7 +129,7 @@ pub(super) fn keymap(
     ];
     let set = super::structure::set(table)?;
     let taken = once_each(&mut controls, |what| set.contains(what))?;
-    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+    let [(_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
 
     for warning in taken {
@@ -194,9 +194,16 @@ pub(super) fn keymap(
             "navigate.select",
             bindings(navigate.select, "layout.navigate.select")?,
         ),
+        (
+            "navigate.next",
+            bindings(navigate.next, "layout.navigate.next")?,
+        ),
+        (
+            "navigate.previous",
+            bindings(navigate.previous, "layout.navigate.previous")?,
+        ),
         ("navigate.rows", numbered.clone()),
         ("stop", stop),
-        ("scope", scope),
         ("page_up", page_up),
         ("page_down", page_down),
         ("scroll_top", scroll_top),
@@ -210,7 +217,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, select), (_, kept), (_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, select), (_, next), (_, previous), (_, kept), (_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -235,7 +242,6 @@ pub(super) fn keymap(
         ("layout.octave_up", &octave_up),
         ("layout.octave_down", &octave_down),
         ("layout.stop", &stop),
-        ("layout.scope", &scope),
         ("layout.page_up", &page_up),
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
@@ -266,7 +272,6 @@ pub(super) fn keymap(
         octave_up,
         octave_down,
         stop,
-        scope,
         page_up,
         page_down,
         scroll_top,
@@ -286,6 +291,8 @@ pub(super) fn keymap(
             verbosity,
             maximize,
             select,
+            next,
+            previous,
             rows,
         },
         quit,
@@ -385,6 +392,7 @@ pub(super) fn binding(name: &str) -> Option<Key> {
         "delete" => Key::Delete,
         "enter" | "return" => Key::Enter,
         "tab" => Key::Tab,
+        "backtab" => Key::BackTab,
         "space" => Key::Char(' '),
         "esc" | "escape" => Key::Esc,
         "up" => Key::Up,

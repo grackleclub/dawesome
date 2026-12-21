@@ -27,7 +27,7 @@ use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
 pub(crate) use published::Published;
-pub(crate) use source::{Pick, Selection, Sources, Stream};
+pub(crate) use source::{Sources, Stream};
 
 /// The most events one message makes: a tick can end every pitch at once.
 const EVENTS: usize = PITCHES;
@@ -135,10 +135,6 @@ pub(crate) struct Model {
     pub(crate) help: bool,
     /// Whether the quit prompt is waiting for y or n.
     pub(crate) asking: bool,
-    /// What the scope reads.
-    pub(crate) scope: Selection,
-    /// Each frame source's channel count, for moving `scope` through them.
-    pub(crate) streams: Vec<usize>,
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) scroll: Scroll,
@@ -214,8 +210,6 @@ impl Model {
         keyboard: Keyboard,
         freqs: crate::spec::Freqs,
         names: crate::spec::Names,
-        scope: Selection,
-        streams: Vec<usize>,
         page: i64,
         topology: Topology,
     ) -> Self {
@@ -225,8 +219,6 @@ impl Model {
             names,
             help: false,
             asking: false,
-            scope,
-            streams,
             page,
             scroll: Scroll::default(),
             on_log: false,
@@ -283,8 +275,7 @@ impl Model {
     }
 
     /// Set the starting mode, focus, and monitors: playing the keyboard's
-    /// first voice if it has one, otherwise in `NAVIGATE` on the node the
-    /// scope's starting stream names.
+    /// first voice if it has one, otherwise in `NAVIGATE` on the output.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.on_log = false;
         self.on_scene = false;
@@ -314,34 +305,23 @@ impl Model {
             return;
         }
         self.mode = Mode::Navigate;
-        let find = |role| self.topology.nodes.iter().position(|n| n.role == role);
-        let out = find(Role::Output);
-        let node = match config.source_stream {
-            StreamName::InputAudio => find(Role::Through).or(out),
-            StreamName::OutputAudio => out,
-        };
-        if let Some(node) = node {
-            self.focus_on(node);
-            let channels = self.streams.get(self.scope.stream).copied();
-            self.scope.pick =
-                pick(config.source_channel, channels.unwrap_or(0)).unwrap_or(Pick::Mix);
+        let out = self
+            .topology
+            .nodes
+            .iter()
+            .position(|n| n.role == Role::Output);
+        if let Some(out) = out {
+            self.focus_on(out);
         }
     }
 
-    /// Focus `node`; a tapped node also becomes the scope's stream, at its
-    /// mix.
+    /// Focus `node`.
     fn focus_on(&mut self, node: usize) {
         self.on_log = false;
         self.on_scene = false;
         // a move off a maximized node minimizes it first
         self.maximized &= node == self.focus;
         self.focus = node;
-        if let Some(stream) = self.topology.nodes[node].stream {
-            self.scope = Selection {
-                stream,
-                pick: Pick::Mix,
-            };
-        }
     }
 
     /// Focus `node`, leaving `INSTRUMENT` and releasing its notes when it
@@ -389,23 +369,19 @@ impl Model {
         }
     }
 
-    /// The focused node's next channel when it has another, otherwise the
-    /// next tapped node in node order.
-    fn tab(&mut self, events: &mut Vec<Event>) {
+    /// Focus the next tapped node in node order, wrapping, or with
+    /// `forward` false the one before.
+    fn next(&mut self, forward: bool, events: &mut Vec<Event>) {
         let nodes = &self.topology.nodes;
-        if nodes[self.focus].stream == Some(self.scope.stream) {
-            let next = self.scope.next(&self.streams);
-            if next.stream == self.scope.stream && next.pick != Pick::Mix {
-                self.scope = next;
-                return;
-            }
-        }
         let count = nodes.len();
         let next = (1..=count)
-            .map(|i| (self.focus + i) % count)
+            .map(|i| match forward {
+                true => (self.focus + i) % count,
+                false => (self.focus + count - i) % count,
+            })
             .find(|&i| nodes[i].stream.is_some());
         match next {
-            // the only tapped node, past its last channel
+            // the only tapped node, taking focus back from the log or title
             Some(node) if node == self.focus => self.focus_on(node),
             next => self.move_to(next, events),
         }
@@ -451,6 +427,7 @@ impl Model {
     fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
             Action::Move(dir) => self.step(dir, events),
+            Action::Next(forward) => self.next(forward, events),
             Action::Row(number) => {
                 if let Some(node) = self.grid.row_voice(number) {
                     self.focus_on(node);
@@ -537,17 +514,12 @@ impl Model {
                         self.help = true;
                         ControlFlow::Continue(())
                     }
-                    // a NAVIGATE shortcut: in INSTRUMENT it does nothing
-                    Some(Outcome::Scope) if self.mode == Mode::Navigate => {
-                        self.tab(events);
-                        ControlFlow::Continue(())
-                    }
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Navigate;
                         self.maximized = false;
                         ControlFlow::Continue(())
                     }
-                    Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
+                    Some(Outcome::Continue) | None => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
             }
@@ -618,7 +590,6 @@ impl Model {
             reach: self.keyboard.reach(),
             help: self.help,
             asking: self.asking,
-            scope: self.scope,
             scroll: self.scroll,
             mode: self.mode,
             focus: self.focus,
@@ -646,7 +617,6 @@ pub(crate) struct Glance {
     pub(crate) reach: (i32, i32),
     pub(crate) help: bool,
     pub(crate) asking: bool,
-    pub(crate) scope: Selection,
     pub(crate) scroll: Scroll,
     pub(crate) mode: Mode,
     pub(crate) focus: usize,
@@ -1038,8 +1008,6 @@ impl Session {
             [heard, output_stream],
             pool_streams,
         );
-        let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
-        let selection = selection(config, &streams)?;
 
         let froms = std::iter::once(input::Source::Keyboard)
             .chain(plan.ports.iter().map(input::midi::Port::source));
@@ -1074,8 +1042,6 @@ impl Session {
             Keyboard::new(scene.keymap, gating),
             scene.freqs,
             scene.names,
-            selection,
-            channels,
             config.tui.log_rows.into(),
             topology,
         );
@@ -1090,7 +1056,7 @@ impl Session {
             },
             stats,
             faults,
-            sources: Sources::new(streams, selection),
+            sources: Sources::new(streams),
             midi,
             diagnostics,
             scenes: Scenes::default(),
@@ -1172,10 +1138,6 @@ pub(crate) struct Split<'a> {
     pub(crate) sources: &'a mut Sources,
 }
 
-/// The source `settings.lua` starts the scope on, which must be one of
-/// `streams`. Any channel of a stream that did not open reads as its mix,
-/// since there are no channels to check it against, and the view says the
-/// stream is missing.
 /// Writes a device file in `custom` for each device among the port
 /// `names` that has none, naming each in the log. A file that cannot be
 /// written is a warning: the session plays without it.
@@ -1235,33 +1197,6 @@ fn wire(
     (streams, topology)
 }
 
-fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
-    let name = config.tui.source_stream.name();
-    let stream = streams
-        .iter()
-        .position(|stream| stream.name == name)
-        .ok_or(Error::SourceStream { stream: name })?;
-    let channels = streams[stream].channels();
-    let channel = config.tui.source_channel;
-    let pick = pick(channel, channels).ok_or(Error::SourceChannel {
-        stream: name,
-        channel,
-        channels,
-    })?;
-    Ok(Selection { stream, pick })
-}
-
-/// What `settings.lua`'s source `channel`, from 1, reads of a stream with
-/// `channels`; `None` past its last. A stream that did not open has none.
-fn pick(channel: usize, channels: usize) -> Option<Pick> {
-    match channel {
-        0 => Some(Pick::Mix),
-        _ if channels == 0 => Some(Pick::Mix),
-        n if n <= channels => Some(Pick::Channel(n - 1)),
-        _ => None,
-    }
-}
-
 /// The channel `settings.lua` gives the input.audio meter, which must be one
 /// of its `channels`. With no input.audio there is nothing to check, and
 /// the meter says so.
@@ -1282,16 +1217,6 @@ pub enum Error {
 
     #[error(transparent)]
     Scene(#[from] script::Error),
-
-    #[error("settings.lua tui source: stream {stream:?} is not open")]
-    SourceStream { stream: &'static str },
-
-    #[error("settings.lua tui source: channel {channel}, but {stream} has {channels}")]
-    SourceChannel {
-        stream: &'static str,
-        channel: usize,
-        channels: usize,
-    },
 
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
