@@ -1,22 +1,22 @@
-//! The scene menu: opened from its title, by a click or by `menu_pick` with
-//! the title focused; moved by the layout's `menu_up` and `menu_down`,
-//! picked from by `menu_pick`, and shut by `menu_close`.
+//! The scene menu, which is only navigation: opened from its title, by a
+//! click or by `navigate.select` with the title focused; moved by
+//! `navigate.up` and `navigate.down`, picked from by `navigate.select`, and
+//! shut by `stop`.
 
 use std::path::Path;
 
 use super::*;
 
-/// `model()` with its menu keys rebound away from `j`, `k` and the arrows:
-/// `p` up, `n` down, enter picks, esc closes.
+/// `model()` with `navigate.up` and `navigate.down` rebound away from `j`,
+/// `k` and the arrows, which moves the menu too: `p` up, `n` down; enter
+/// selects, esc stops.
 fn rebound() -> Model {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
     keymap.navigate.left = vec![Key::Char('h')];
-    keymap.menu_up = vec![Key::Char('p')];
-    keymap.menu_down = vec![Key::Char('n')];
-    keymap.menu_pick = vec![Key::Enter];
-    keymap.menu_close = vec![Key::Esc];
-    // stop's key too, which the open menu takes whole
+    keymap.navigate.up = vec![Key::Char('p')];
+    keymap.navigate.down = vec![Key::Char('n')];
+    keymap.navigate.select = vec![Key::Enter];
     keymap.stop = vec![Key::Esc];
     model.keyboard = Keyboard::new(keymap, Gating::Held);
     model
@@ -50,7 +50,7 @@ fn plays(cmds: &[Cmd]) -> bool {
 }
 
 #[test]
-fn the_layouts_menu_up_and_down_move_the_cursor() {
+fn navigate_up_and_down_move_the_cursor_as_rebound() {
     let mut model = opened();
     assert_eq!(model.menu.cursor, 0);
     send(&mut model, key('n', false));
@@ -75,7 +75,7 @@ fn a_held_move_keeps_moving() {
 }
 
 #[test]
-fn menu_pick_picks_the_scene_under_the_cursor() {
+fn select_picks_the_scene_under_the_cursor() {
     let mut model = opened();
     send(&mut model, key('n', false));
     assert!(quits(&mut model, named(Key::Enter)));
@@ -103,7 +103,7 @@ fn the_playing_scene_chosen_again_only_shuts_the_menu() {
 }
 
 #[test]
-fn menu_close_shuts_it() {
+fn stop_shuts_it() {
     let mut model = opened();
     send(&mut model, named(Key::Esc));
     assert!(!model.menu.open);
@@ -146,7 +146,7 @@ fn note_keys_play_again_once_it_shuts() {
     let mut model = opened();
     assert_eq!(model.mode, Mode::Instrument);
     send(&mut model, named(Key::Esc));
-    // the menu closed; stop, on the same key, did not act
+    // stop only shut the menu: the mode stays
     assert_eq!(model.mode, Mode::Instrument);
     assert!(plays(&send(&mut model, key('a', false))));
     send(&mut model, released('a'));
@@ -362,7 +362,7 @@ fn up_below_the_top_line_moves_through_the_tree() {
 }
 
 #[test]
-fn menu_pick_on_the_title_opens_the_menu() {
+fn select_on_the_title_opens_the_menu() {
     let mut model = on_top();
     mode::press_key(&mut model, Key::Up);
     assert!(!model.menu.open);
@@ -378,11 +378,27 @@ fn menu_pick_on_the_title_opens_the_menu() {
 }
 
 #[test]
-fn menu_pick_off_the_title_opens_nothing() {
+fn select_off_the_title_opens_nothing() {
     let mut model = on_top();
     model.mode = Mode::Navigate;
+    // on the sum, which neither plays nor opens anything
+    model.focus = labelled(&model, Role::Sum, "Σ");
     mode::press_key(&mut model, Key::Enter);
     assert!(!model.menu.open);
+    assert_eq!(model.mode, Mode::Navigate);
+}
+
+#[test]
+fn i_enters_instrument_and_on_the_title_does_nothing() {
+    let mut model = on_top();
+    let voice = model.focus;
+    model.mode = Mode::Navigate;
+    mode::press(&mut model, 'i');
+    assert_eq!((model.mode, model.focus), (Mode::Instrument, voice));
+    mode::press_key(&mut model, Key::Up);
+    mode::press(&mut model, 'i');
+    assert!(!model.menu.open);
+    assert!(model.on_scene);
 }
 
 #[test]

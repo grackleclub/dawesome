@@ -74,6 +74,9 @@ pub(crate) enum Action {
     Verbosity,
     /// show the focused node in place of the tree
     Maximize,
+    /// act on what has focus: play a voice, open the scene menu from its
+    /// title
+    Select,
     /// focus the voice of the row with this number, from 1
     Row(usize),
 }
@@ -157,18 +160,18 @@ impl Keyboard {
         self.last_key
     }
 
-    /// What `stroke` does with the scene menu open: `menu_up` and
-    /// `menu_down` move, held or pressed; `menu_pick` picks; `menu_close`
-    /// closes it.
+    /// What `stroke` does with the scene menu open, which is navigation:
+    /// `navigate.up` and `navigate.down` move, held or pressed;
+    /// `navigate.select` picks; `stop` closes it.
     pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
         let keymap = &self.keymap;
         let moves = [
-            (&keymap.menu_up, MenuKey::Up),
-            (&keymap.menu_down, MenuKey::Down),
+            (&keymap.navigate.up, MenuKey::Up),
+            (&keymap.navigate.down, MenuKey::Down),
         ];
         let presses = [
-            (&keymap.menu_pick, MenuKey::Pick),
-            (&keymap.menu_close, MenuKey::Close),
+            (&keymap.navigate.select, MenuKey::Pick),
+            (&keymap.stop, MenuKey::Close),
         ];
         let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
             pairs
@@ -238,6 +241,7 @@ impl Keyboard {
             (&navigate.diagnostics, Action::Diagnostics),
             (&navigate.verbosity, Action::Verbosity),
             (&navigate.maximize, Action::Maximize),
+            (&navigate.select, Action::Select),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {
             pairs

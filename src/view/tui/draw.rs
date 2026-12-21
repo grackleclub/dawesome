@@ -627,10 +627,6 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),
         ("scroll to end", keys(&keymap.scroll_end)),
-        ("menu up", keys(&keymap.menu_up)),
-        ("menu down", keys(&keymap.menu_down)),
-        ("menu pick", keys(&keymap.menu_pick)),
-        ("menu close", keys(&keymap.menu_close)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -682,7 +678,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
+pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13] {
     let navigate = &keymap.navigate;
     [
         ("move left", navigate.left.clone()),
@@ -697,5 +693,6 @@ pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 1
         ("diagnostics", navigate.diagnostics.clone()),
         ("log level", navigate.verbosity.clone()),
         ("maximize", navigate.maximize.clone()),
+        ("select", navigate.select.clone()),
     ]
 }

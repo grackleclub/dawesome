@@ -40,10 +40,6 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
-    menu_up: Vec<String>,
-    menu_down: Vec<String>,
-    menu_pick: Vec<String>,
-    menu_close: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     octave_up: Vec<String>,
@@ -68,6 +64,7 @@ struct NavigateLayout {
     diagnostics: Vec<String>,
     verbosity: Vec<String>,
     maximize: Vec<String>,
+    select: Vec<String>,
     rows: Vec<String>,
 }
 
@@ -131,27 +128,9 @@ pub(super) fn keymap(
         ("help", bindings(layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
-    let mut taken = once_each(&mut controls, |what| set.contains(what))?;
+    let taken = once_each(&mut controls, |what| set.contains(what))?;
     let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
-
-    // the open menu takes every press but quit_now, so its keys are checked
-    // against that and each other, and may be notes or controls outside it.
-    // quit_now never loses a key to the menu: it is the way out
-    let mut menu = [
-        ("menu_up", bindings(layout.menu_up, "layout.menu_up")?),
-        ("menu_down", bindings(layout.menu_down, "layout.menu_down")?),
-        ("menu_pick", bindings(layout.menu_pick, "layout.menu_pick")?),
-        (
-            "menu_close",
-            bindings(layout.menu_close, "layout.menu_close")?,
-        ),
-        ("quit_now", quit_now.clone()),
-    ];
-    taken.extend(once_each(&mut menu, |what| {
-        what == "quit_now" || set.contains(what)
-    })?);
-    let [(_, menu_up), (_, menu_down), (_, menu_pick), (_, menu_close), _] = menu;
 
     for warning in taken {
         let mut warning = Diagnostic::new(warning);
@@ -161,7 +140,8 @@ pub(super) fn keymap(
 
     // the NAVIGATE keys act in their own mode, so a note key may be one;
     // they only compete with each other and the controls that work in
-    // every mode
+    // every mode, the page keys among them. The scene menu moves, picks
+    // and closes with them too
     let navigate = layout.navigate;
     let numbered = bindings(navigate.rows, "layout.navigate.rows")?;
     let mut group = [
@@ -210,9 +190,17 @@ pub(super) fn keymap(
             "navigate.maximize",
             bindings(navigate.maximize, "layout.navigate.maximize")?,
         ),
+        (
+            "navigate.select",
+            bindings(navigate.select, "layout.navigate.select")?,
+        ),
         ("navigate.rows", numbered.clone()),
         ("stop", stop),
         ("scope", scope),
+        ("page_up", page_up),
+        ("page_down", page_down),
+        ("scroll_top", scroll_top),
+        ("scroll_end", scroll_end),
         ("quit", quit),
         ("quit_now", quit_now),
         ("help", help),
@@ -222,7 +210,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, select), (_, kept), (_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -283,10 +271,6 @@ pub(super) fn keymap(
         page_down,
         scroll_top,
         scroll_end,
-        menu_up,
-        menu_down,
-        menu_pick,
-        menu_close,
         help,
         navigate: Navigate {
             left,
@@ -301,6 +285,7 @@ pub(super) fn keymap(
             diagnostics,
             verbosity,
             maximize,
+            select,
             rows,
         },
         quit,

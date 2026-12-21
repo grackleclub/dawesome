@@ -21,10 +21,6 @@ pub(crate) fn model() -> Model {
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
-        menu_up: vec![Key::Up, Key::Char('k')],
-        menu_down: vec![Key::Down, Key::Char('j')],
-        menu_pick: vec![Key::Enter],
-        menu_close: vec![Key::Esc],
         help: vec![Key::Char('?')],
         navigate: Default::default(),
         quit: vec![Key::Char('q')],
@@ -530,12 +526,12 @@ fn page_keys_scroll_the_shown_log_from_anywhere() {
 }
 
 #[test]
-fn the_menu_answers_only_the_layouts_keys() {
+fn the_menu_answers_only_the_layouts_navigate_keys() {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
-    keymap.menu_down = vec![Key::Char('n')];
-    keymap.menu_pick = vec![Key::Char('p')];
-    keymap.menu_close = Vec::new();
+    keymap.navigate.down = vec![Key::Char('n')];
+    keymap.navigate.select = vec![Key::Char('p')];
+    keymap.stop = Vec::new();
     model.keyboard = Keyboard::new(keymap, Gating::Held);
     send(&mut model, Msg::SceneMenu);
     // none of the usual keys is built in

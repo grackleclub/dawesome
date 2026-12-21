@@ -16,10 +16,6 @@ local controls = {
 	"page_down",
 	"scroll_top",
 	"scroll_end",
-	"menu_up",
-	"menu_down",
-	"menu_pick",
-	"menu_close",
 	"quit",
 	"quit_now",
 	"octave_up",
@@ -35,7 +31,8 @@ local navigate_defaults = {
 	down = { "j", "down" },
 	up = { "k", "up" },
 	right = { "l", "right" },
-	instrument = { "i", "enter" },
+	instrument = { "i" },
+	select = { "enter" },
 	oscilloscope = { "o" },
 	spectrograph = { "s" },
 	gain = { "g" },
@@ -110,10 +107,6 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
----@field menu_up string[]
----@field menu_down string[]
----@field menu_pick string[]
----@field menu_close string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
@@ -127,7 +120,8 @@ local keyboard = setmetatable({}, {
 ---@field down? string[] move focus down
 ---@field up? string[] move focus up
 ---@field right? string[] move focus right
----@field instrument? string[] enter INSTRUMENT mode
+---@field instrument? string[] enter INSTRUMENT mode on a focused voice
+---@field select? string[] act on what has focus: a voice enters INSTRUMENT, the scene title opens its menu, the open menu picks the scene under its cursor
 ---@field oscilloscope? string[] toggle the oscilloscope monitor
 ---@field spectrograph? string[] toggle the spectrograph monitor
 ---@field gain? string[] toggle the gain monitor
@@ -141,9 +135,7 @@ local keyboard = setmetatable({}, {
 -- a MIDI note, and every control key is bound here. A layout with
 -- `degrees` instead has its notes filled in by the keyboard's key; one
 -- with `notes` plays them as written, whatever the key. A key in a
--- control and a note is an error, except in a `menu_` control: the open
--- menu takes every press, so its keys may do something else outside it. A
--- binding is a character or a key name;
+-- control and a note is an error. A binding is a character or a key name;
 -- "ctrl-c" names a key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
@@ -156,10 +148,6 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
----@field menu_up string[] with the scene menu open: move up; may be empty
----@field menu_down string[] with it open: move down; may be empty
----@field menu_pick string[] on the focused scene title: open the menu; with it open: switch to the scene under the cursor; may be empty
----@field menu_close string[] with it open: close it without switching; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
@@ -295,10 +283,6 @@ end
 ---@field page_down? string[] scroll it down a page; may be empty
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
----@field menu_up? string[] with the scene menu open: move up; may be empty
----@field menu_down? string[] with it open: move down; may be empty
----@field menu_pick? string[] on the focused scene title: open the menu; with it open: switch to the scene under the cursor; may be empty
----@field menu_close? string[] with it open: close it without switching; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported

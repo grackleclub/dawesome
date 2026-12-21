@@ -69,6 +69,9 @@ pub(crate) struct Navigate {
     /// Shows the focused node in place of the tree; while one shows, it
     /// minimizes from any mode.
     pub maximize: Vec<Key>,
+    /// Acts on what has focus: a voice enters `INSTRUMENT`, the scene title
+    /// opens its menu, the open menu picks the scene under its cursor.
+    pub select: Vec<Key>,
     /// `rows[n]` focuses row `n + 1`. A row whose key another control took
     /// is `None`, so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,
@@ -91,12 +94,6 @@ pub(crate) struct Keymap {
     pub page_down: Vec<Key>,
     pub scroll_top: Vec<Key>,
     pub scroll_end: Vec<Key>,
-    /// Only while the scene menu is open, so each may also be a note or a
-    /// control outside it.
-    pub menu_up: Vec<Key>,
-    pub menu_down: Vec<Key>,
-    pub menu_pick: Vec<Key>,
-    pub menu_close: Vec<Key>,
     pub help: Vec<Key>,
     pub navigate: Navigate,
     /// Asks before quitting.

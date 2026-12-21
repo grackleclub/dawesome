@@ -293,10 +293,6 @@ fn help_lists_the_controls_and_no_notes() {
         "page down            pagedown",
         "scroll to top        home",
         "scroll to end        end",
-        "menu up              up or k",
-        "menu down            down or j",
-        "menu pick            enter",
-        "menu close           esc",
         "help                 ?",
         "quit                 q",
         "quit now             ctrl-c or ctrl-d",
@@ -351,6 +347,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &navigate.diagnostics,
             &navigate.verbosity,
             &navigate.maximize,
+            &navigate.select,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal

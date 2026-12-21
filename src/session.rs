@@ -426,6 +426,21 @@ impl Model {
         }
     }
 
+    /// Play the focused voice from the keyboard, or say why it cannot.
+    fn play_focused(&mut self) {
+        match self.topology.nodes[self.focus].role {
+            Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
+                self.on_log = false;
+                self.on_scene = false;
+                self.mode = Mode::Instrument;
+            }
+            Role::Instrument(_) => {
+                self.notice = Some("the keyboard is not connected to this instrument");
+            }
+            _ => self.notice = Some("only an instrument plays from the keyboard"),
+        }
+    }
+
     /// A press in `NAVIGATE`, which never plays.
     fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
@@ -435,17 +450,16 @@ impl Model {
                     self.focus_on(node);
                 }
             }
-            Action::Instrument => match self.topology.nodes[self.focus].role {
-                Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
-                    self.on_log = false;
-                    self.on_scene = false;
-                    self.mode = Mode::Instrument;
+            // the scene title has no voice to play
+            Action::Instrument if self.on_scene => {}
+            Action::Instrument => self.play_focused(),
+            // the title opens its menu, as a click on it does
+            Action::Select if self.on_scene => self.menu.toggle(),
+            Action::Select => {
+                if matches!(self.topology.nodes[self.focus].role, Role::Instrument(_)) {
+                    self.play_focused();
                 }
-                Role::Instrument(_) => {
-                    self.notice = Some("the keyboard is not connected to this instrument");
-                }
-                _ => self.notice = Some("only an instrument plays from the keyboard"),
-            },
+            }
             Action::Toggle(monitor) => {
                 if self.topology.nodes[self.focus].stream.is_some() {
                     let shown = &mut self.shown[self.focus][monitor as usize];
@@ -563,11 +577,6 @@ impl Model {
     fn key(&mut self, stroke: Stroke, events: &mut Vec<Event>) -> Option<Outcome> {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
-        }
-        // the scene title, focused, opens its menu as a click on it does
-        if self.on_scene && self.keyboard.menu(stroke) == Some(MenuKey::Pick) {
-            self.menu.toggle();
-            return None;
         }
         // maximize minimizes in every mode, over a note on its key
         if self.maximized && self.keyboard.navigate(stroke) == Some(Action::Maximize) {
