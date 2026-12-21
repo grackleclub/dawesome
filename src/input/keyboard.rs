@@ -73,7 +73,7 @@ pub(crate) enum Action {
     /// cycle the log's shown level
     Verbosity,
     /// show the focused node in place of the tree
-    Maximize,
+    Zoom,
     /// act on what has focus: play a voice, open the scene menu from its
     /// title
     Select,
@@ -240,7 +240,7 @@ impl Keyboard {
             (&navigate.tuner, Action::Toggle(Monitor::Tuner)),
             (&navigate.diagnostics, Action::Diagnostics),
             (&navigate.verbosity, Action::Verbosity),
-            (&navigate.maximize, Action::Maximize),
+            (&navigate.zoom, Action::Zoom),
             (&navigate.select, Action::Select),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {

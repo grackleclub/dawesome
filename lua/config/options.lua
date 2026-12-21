@@ -192,7 +192,7 @@ return {
 						"samples per transform, a power of two: finer bins, slower to follow",
 					},
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
-					{ "height", 50, "number", "percent of a maximized node the spectrum takes" },
+					{ "height", 50, "number", "percent of a zoomed node the spectrum takes" },
 				},
 			},
 			{

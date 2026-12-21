@@ -461,7 +461,7 @@ fn qwerty_has_normal_defaults() {
     let keymap = load_layout("qwerty");
     assert_eq!(keymap.navigate.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.navigate.verbosity, [Key::Char('v')]);
-    assert_eq!(keymap.navigate.maximize, [Key::Char('m')]);
+    assert_eq!(keymap.navigate.zoom, [Key::Char('z')]);
     assert_eq!(keymap.navigate.diagnostics, [Key::Char('d')]);
     assert_eq!(keymap.navigate.oscilloscope, [Key::Char('o')]);
     assert_eq!(keymap.navigate.spectrograph, [Key::Char('s')]);
@@ -536,17 +536,17 @@ fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
 }
 
 #[test]
-fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { maximize = { "i" } }"#);
+fn a_zoom_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { zoom = { "i" } }"#);
     assert!(warnings.iter().any(|w| matches!(
         w.kind,
         DiagnosticKind::KeyTaken {
-            written: "navigate.maximize",
+            written: "navigate.zoom",
             default: "navigate.instrument",
             ..
         }
     )));
-    assert_eq!(keymap.navigate.maximize, [Key::Char('i')]);
+    assert_eq!(keymap.navigate.zoom, [Key::Char('i')]);
     assert!(keymap.navigate.instrument.is_empty());
 }
 
@@ -609,17 +609,17 @@ fn every_shipped_layout_selects_with_enter_and_enters_instrument_with_i() {
 
 #[test]
 fn a_select_key_on_another_navigate_key_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { select = { "m" } }"#);
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { select = { "z" } }"#);
     assert!(warnings.iter().any(|w| matches!(
         w.kind,
         DiagnosticKind::KeyTaken {
             written: "navigate.select",
-            default: "navigate.maximize",
+            default: "navigate.zoom",
             ..
         }
     )));
-    assert_eq!(keymap.navigate.select, [Key::Char('m')]);
-    assert!(keymap.navigate.maximize.is_empty());
+    assert_eq!(keymap.navigate.select, [Key::Char('z')]);
+    assert!(keymap.navigate.zoom.is_empty());
 }
 
 #[test]
@@ -649,6 +649,19 @@ fn the_menu_keys_are_gone() {
             error.kind()
         );
     }
+}
+
+#[test]
+fn the_maximize_key_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ navigate = { maximize = { "m" } } })"#)
+        .err()
+        .expect("navigate.maximize is no key");
+    assert!(
+        matches!(error.kind(), ErrorKind::Convert { source, .. }
+            if source.to_string().contains("unknown field `maximize`")),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]

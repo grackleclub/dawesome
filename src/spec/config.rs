@@ -202,7 +202,7 @@ pub struct TuiConfig {
     pub spectrum_size: usize,
     /// The quietest level the spectrum shows, in dB below full scale.
     pub spectrum_floor_db: f32,
-    /// Percent of a maximized node the spectrum takes.
+    /// Percent of a zoomed node the spectrum takes.
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,

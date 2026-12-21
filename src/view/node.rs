@@ -5,7 +5,7 @@
 //! of the rest: the oscilloscope's name over two rows of its graph, the
 //! spectrograph's the same, and the tuner's name beside its reading. A
 //! node without monitors lists its own lines. It is as tall as what it
-//! shows. Large, when maximized: each monitor in its own titled box, the
+//! shows. Large, when zoomed: each monitor in its own titled box, the
 //! gain down the left edge and the rest stacked in the same order. Either
 //! clips what does not fit.
 
@@ -79,7 +79,7 @@ pub(crate) fn height(body: &[String], monitors: &[Monitor]) -> u16 {
     lines.max(1).saturating_add(2)
 }
 
-/// A node, drawn small in the tree or large when maximized.
+/// A node, drawn small in the tree or large when zoomed.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// the border's style, which shows focus

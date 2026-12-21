@@ -574,51 +574,51 @@ fn v_cycles_the_shown_level_in_normal() {
     );
 }
 
-/// `DEFAULT_SCENE` in `NAVIGATE` with its voice maximized.
-fn maximized() -> Model {
+/// `DEFAULT_SCENE` in `NAVIGATE` with its voice zoomed.
+fn zoomed() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
-    press(&mut model, 'm');
-    assert!(model.glance().maximized);
+    press(&mut model, 'z');
+    assert!(model.glance().zoomed);
     model
 }
 
 #[test]
-fn m_in_instrument_plays_and_maximizes_nothing() {
+fn z_in_instrument_plays_and_zooms_nothing() {
     let mut model = launched(DEFAULT_SCENE);
-    assert!(!press(&mut model, 'm').is_empty());
-    assert!(!model.maximized);
+    assert!(!press(&mut model, 'z').is_empty());
+    assert!(!model.zoomed);
 }
 
 #[test]
-fn m_minimizes_from_any_mode_and_focus() {
-    let mut model = maximized();
+fn z_unzooms_from_any_mode_and_focus() {
+    let mut model = zoomed();
     let voice = model.focus;
     press(&mut model, 'i');
     assert_eq!(model.mode, Mode::Instrument);
-    assert!(press(&mut model, 'm').is_empty());
-    assert!(!model.maximized);
-    let mut model = maximized();
+    assert!(press(&mut model, 'z').is_empty());
+    assert!(!model.zoomed);
+    let mut model = zoomed();
     click(&mut model, Target::Log);
-    press(&mut model, 'm');
-    assert!(!model.maximized);
+    press(&mut model, 'z');
+    assert!(!model.zoomed);
     assert_eq!(model.focus, voice);
 }
 
 #[test]
-fn escape_minimizes_and_still_counts_toward_the_double_tap() {
-    let mut model = maximized();
+fn escape_unzooms_and_still_counts_toward_the_double_tap() {
+    let mut model = zoomed();
     let second = press_key(&mut model, Key::Esc);
-    assert!(!model.maximized);
+    assert!(!model.zoomed);
     assert!(sound_off(&second));
 }
 
 #[test]
-fn a_move_while_maximized_minimizes_first() {
-    let mut model = maximized();
+fn a_move_while_zoomed_unzooms_first() {
+    let mut model = zoomed();
     let voice = model.focus;
     press(&mut model, 'h');
-    assert!(!model.maximized);
+    assert!(!model.zoomed);
     assert_ne!(model.focus, voice);
 }
 

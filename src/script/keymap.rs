@@ -63,7 +63,7 @@ struct NavigateLayout {
     tuner: Vec<String>,
     diagnostics: Vec<String>,
     verbosity: Vec<String>,
-    maximize: Vec<String>,
+    zoom: Vec<String>,
     select: Vec<String>,
     rows: Vec<String>,
 }
@@ -187,8 +187,8 @@ pub(super) fn keymap(
             bindings(navigate.verbosity, "layout.navigate.verbosity")?,
         ),
         (
-            "navigate.maximize",
-            bindings(navigate.maximize, "layout.navigate.maximize")?,
+            "navigate.zoom",
+            bindings(navigate.zoom, "layout.navigate.zoom")?,
         ),
         (
             "navigate.select",
@@ -210,7 +210,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, select), (_, kept), (_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, zoom), (_, select), (_, kept), (_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -284,7 +284,7 @@ pub(super) fn keymap(
             tuner,
             diagnostics,
             verbosity,
-            maximize,
+            zoom,
             select,
             rows,
         },

@@ -237,7 +237,7 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     );
     // left as the player had it
     before.verbosity = Severity::Warn;
-    before.maximized = true;
+    before.zoomed = true;
     before.mode = Mode::Navigate;
     before.focus = before.topology.nodes.len() - 1;
     // the model `Session::switch` opens the chosen scene with
@@ -261,7 +261,7 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     let lines: Vec<usize> = (0..nodes).map(|node| after.grid.line(node)).collect();
     assert_eq!(lines.iter().max(), Some(&1));
     // launched afresh, on the new scene's first voice
-    assert_eq!((after.mode, after.maximized), (Mode::Instrument, false));
+    assert_eq!((after.mode, after.zoomed), (Mode::Instrument, false));
     assert_eq!(after.topology.nodes[after.focus].role, Role::Instrument(0));
     // the log stays up at the level it was shown at
     assert_eq!(after.verbosity, Severity::Warn);

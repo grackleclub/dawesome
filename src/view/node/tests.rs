@@ -62,11 +62,11 @@ fn drawn_at(monitors: &[Monitor], body: &[String], large: bool, w: u16, h: u16) 
 }
 
 /// A small `w` wide box with no caption, `word` on its bottom border, or
-/// ` m ` short of room.
+/// ` z ` short of room.
 fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let words = Words {
         left: None,
-        right: [word.clone(), Line::from(" m ")],
+        right: [word.clone(), Line::from(" z ")],
     };
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
@@ -92,40 +92,40 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
 fn the_word_ends_the_bottom_border_one_cell_in() {
     let word = Line::from(vec![
         Span::raw(" "),
-        Span::styled("m", BADGE),
-        Span::raw("aximize "),
+        Span::styled("z", BADGE),
+        Span::raw("oom "),
     ]);
-    let buffer = worded(16, &word);
-    assert_eq!(row(&buffer, 2, 0, 16), "└─── maximize ─┘");
+    let buffer = worded(12, &word);
+    assert_eq!(row(&buffer, 2, 0, 12), "└─── zoom ─┘");
     // its letters plain, its key in the badge, the border in its own
     assert_eq!(buffer[(5, 2)].fg, Color::Blue);
     assert_eq!(buffer[(6, 2)].fg, Color::Reset);
-    assert_eq!(buffer[(14, 2)].fg, Color::Green);
+    assert_eq!(buffer[(10, 2)].fg, Color::Green);
     assert_eq!(buffer[(3, 2)].fg, Color::Green);
 }
 
 #[test]
 fn a_narrow_box_shortens_the_word_then_drops_it() {
-    let word = Line::from(" maximize ");
+    let word = Line::from(" zoom ");
     // the word, both corners and a cell of border each side
-    let buffer = worded(14, &word);
-    assert_eq!(row(&buffer, 2, 0, 14), "└─ maximize ─┘");
+    let buffer = worded(10, &word);
+    assert_eq!(row(&buffer, 2, 0, 10), "└─ zoom ─┘");
     // short of it, its key alone; short of that, nothing
-    let buffer = worded(13, &word);
-    assert_eq!(row(&buffer, 2, 0, 13), format!("└{} m ─┘", "─".repeat(7)));
+    let buffer = worded(9, &word);
+    assert_eq!(row(&buffer, 2, 0, 9), format!("└{} z ─┘", "─".repeat(3)));
     let buffer = worded(7, &word);
-    assert_eq!(row(&buffer, 2, 0, 7), "└─ m ─┘");
+    assert_eq!(row(&buffer, 2, 0, 7), "└─ z ─┘");
     let buffer = worded(6, &word);
     assert_eq!(row(&buffer, 2, 0, 6), format!("└{}┘", "─".repeat(4)));
 }
 
-/// A small `w` wide box captioned `A4 440`, with `esc` and `maximize`.
+/// A small `w` wide box captioned `A4 440`, with `esc` and `zoom`.
 fn captioned(w: u16) -> String {
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
     let words = Words {
         left: Some([Line::from(" esc "), Line::from(" esc ")]),
-        right: [Line::from(" maximize "), Line::from(" m ")],
+        right: [Line::from(" zoom "), Line::from(" z ")],
     };
     Node {
         title: "o",
@@ -148,12 +148,12 @@ fn captioned(w: u16) -> String {
 #[test]
 fn the_words_keep_clear_of_the_caption() {
     // a cell of border past the caption, then the left word
-    assert_eq!(captioned(28), "└ A4 440 ─ esc ─ maximize ─┘");
+    assert_eq!(captioned(24), "└ A4 440 ─ esc ─ zoom ─┘");
     assert_eq!(
-        captioned(27),
-        format!("└ A4 440 ─ esc {} m ─┘", "─".repeat(7))
+        captioned(23),
+        format!("└ A4 440 ─ esc {} z ─┘", "─".repeat(3))
     );
-    assert_eq!(captioned(21), "└ A4 440 ─ esc ─ m ─┘");
+    assert_eq!(captioned(21), "└ A4 440 ─ esc ─ z ─┘");
     assert_eq!(captioned(20), format!("└ A4 440 {}┘", "─".repeat(10)));
 }
 
@@ -311,7 +311,7 @@ fn any_size_draws_without_panic() {
                 large: height > 6,
                 words: Some(&Words {
                     left: Some([Line::from(" esc "), Line::from(" e ")]),
-                    right: [Line::from(" maximize "), Line::from(" m ")],
+                    right: [Line::from(" zoom "), Line::from(" z ")],
                 }),
             }
             .render(area, &mut buffer);

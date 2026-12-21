@@ -67,8 +67,8 @@ pub(crate) struct Navigate {
     /// Cycles the log's shown level.
     pub verbosity: Vec<Key>,
     /// Shows the focused node in place of the tree; while one shows, it
-    /// minimizes from any mode.
-    pub maximize: Vec<Key>,
+    /// unzooms from any mode.
+    pub zoom: Vec<Key>,
     /// Acts on what has focus: a voice enters `INSTRUMENT`, the scene title
     /// opens its menu, the open menu picks the scene under its cursor.
     pub select: Vec<Key>,

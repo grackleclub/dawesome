@@ -9,7 +9,7 @@ use super::*;
 /// and whatever a second screen needs will land here too.
 #[derive(Clone, Copy)]
 pub(super) struct View<'a> {
-    /// the maximized node's scope window, oldest first
+    /// the zoomed node's scope window, oldest first
     pub(super) wave: &'a [f32],
     pub(super) transform: &'a Transform,
     pub(super) keymap: &'a Keymap,
@@ -98,7 +98,7 @@ pub(super) fn status(
     ])
 }
 
-/// Top to bottom: the tree or the maximized node in a pane titled with the
+/// Top to bottom: the tree or the zoomed node in a pane titled with the
 /// scene picker, then the diagnostics pane while it shows. The footer lies along
 /// the lowest one's bottom border. The scene menu drops from the title over
 /// the tree.
@@ -128,12 +128,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         height: panes.height.min(1),
     };
 
-    // a maximized node draws the scope's own source, so a picked channel
+    // a zoomed node draws the scope's own source, so a picked channel
     // shows
     let wave: Vec<f32> = view.wave.iter().copied().map(finite).collect();
     let monitors = |node: usize, monitor: Monitor| {
         let tap = taps.get(node).and_then(Option::as_ref);
-        let picked = glance.maximized && node == glance.focus;
+        let picked = glance.zoomed && node == glance.focus;
         Tiny {
             monitor,
             wave: match picked {
@@ -159,7 +159,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         .nodes
         .get(glance.focus)
         .is_some_and(|node| crate::session::plays(keymap, node.role));
-    let words = words(keymap, glance.mode, glance.maximized, voice, look);
+    let words = words(keymap, glance.mode, glance.zoomed, voice, look);
     let tree = Tree {
         topology,
         grid,
@@ -212,11 +212,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     // a click anywhere here hands focus back from the log
     hits.tree.set(main);
-    if let Some(node) = topology
-        .nodes
-        .get(glance.focus)
-        .filter(|_| glance.maximized)
-    {
+    if let Some(node) = topology.nodes.get(glance.focus).filter(|_| glance.zoomed) {
         for at in &hits.nodes {
             at.set(Rect::default());
         }
@@ -298,12 +294,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
 /// What the focused node's bottom border says, each word in full and as its
 /// key alone: on a voice, at the left, the key that plays it, or in
-/// `INSTRUMENT` the one that stops it; at the right, the key that maximizes
-/// or minimizes. A word whose action has no key stays whole.
+/// `INSTRUMENT` the one that stops it; at the right, the key that zooms
+/// or unzooms. A word whose action has no key stays whole.
 pub(super) fn words(
     keymap: &Keymap,
     mode: Mode,
-    maximized: bool,
+    zoomed: bool,
     voice: bool,
     look: &Look,
 ) -> Words<'static> {
@@ -318,13 +314,13 @@ pub(super) fn words(
         let short = key.map_or_else(|| full.clone(), |key| short(key, style));
         [full, short]
     };
-    let maximize = keymap.navigate.maximize.first().copied();
+    let zoom = keymap.navigate.zoom.first().copied();
     let badge = shortcut(mode, look);
-    let word = match maximized {
-        true => "minimize",
-        false => "maximize",
+    let word = match zoomed {
+        true => "unzoom",
+        false => "zoom",
     };
-    let right = both(keyed(word, maximize, badge), maximize, badge);
+    let right = both(keyed(word, zoom, badge), zoom, badge);
     let left = match mode {
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();
@@ -755,7 +751,7 @@ pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 1
         ("tuner", navigate.tuner.clone()),
         ("diagnostics", navigate.diagnostics.clone()),
         ("log level", navigate.verbosity.clone()),
-        ("maximize", navigate.maximize.clone()),
+        ("zoom", navigate.zoom.clone()),
         ("select", navigate.select.clone()),
     ]
 }

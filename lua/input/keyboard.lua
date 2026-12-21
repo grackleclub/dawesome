@@ -39,7 +39,7 @@ local navigate_defaults = {
 	tuner = { "t" },
 	diagnostics = { "d" },
 	verbosity = { "v" },
-	maximize = { "m" },
+	zoom = { "z" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
@@ -128,7 +128,7 @@ local keyboard = setmetatable({}, {
 ---@field tuner? string[] toggle the tuner monitor
 ---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
----@field maximize? string[] show the focused node in place of the tree; minimizes from any mode
+---@field zoom? string[] show the focused node in place of the tree; unzooms from any mode
 ---@field rows? string[] `rows[n]` focuses row n
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to

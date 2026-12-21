@@ -163,7 +163,7 @@ pub(crate) struct Model {
     /// the least severe event the log shows
     pub(crate) verbosity: Severity,
     /// whether the focused node shows in place of the tree
-    pub(crate) maximized: bool,
+    pub(crate) zoomed: bool,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
     /// what the last key could not do, for the footer
@@ -238,7 +238,7 @@ impl Model {
             published: Published::new(topology.nodes.len()),
             diagnostics: false,
             verbosity: Severity::Info,
-            maximized: false,
+            zoomed: false,
             grid: Grid::new(&topology),
             topology,
             notice: None,
@@ -288,7 +288,7 @@ impl Model {
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.on_log = false;
         self.on_scene = false;
-        self.maximized = false;
+        self.zoomed = false;
         self.diagnostics = config.diagnostics_visible;
         let show = &config.monitor_show;
         self.shown = self
@@ -333,8 +333,8 @@ impl Model {
     fn focus_on(&mut self, node: usize) {
         self.on_log = false;
         self.on_scene = false;
-        // a move off a maximized node minimizes it first
-        self.maximized &= node == self.focus;
+        // a move off a zoomed node unzooms it first
+        self.zoomed &= node == self.focus;
         self.focus = node;
         if let Some(stream) = self.topology.nodes[node].stream {
             self.scope = Selection {
@@ -479,7 +479,7 @@ impl Model {
                 // a hidden log cannot keep focus
                 self.on_log &= self.diagnostics;
             }
-            Action::Maximize => self.maximized = true,
+            Action::Zoom => self.zoomed = true,
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,
@@ -544,7 +544,7 @@ impl Model {
                     }
                     Some(Outcome::Stop) => {
                         self.mode = Mode::Navigate;
-                        self.maximized = false;
+                        self.zoomed = false;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
@@ -584,9 +584,9 @@ impl Model {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
         }
-        // maximize minimizes in every mode, over a note on its key
-        if self.maximized && self.keyboard.navigate(stroke) == Some(Action::Maximize) {
-            self.maximized = false;
+        // zoom unzooms in every mode, over a note on its key
+        if self.zoomed && self.keyboard.navigate(stroke) == Some(Action::Zoom) {
+            self.zoomed = false;
             return None;
         }
         if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.diagnostics) {
@@ -626,7 +626,7 @@ impl Model {
             on_scene: self.on_scene,
             diagnostics: self.diagnostics,
             verbosity: self.verbosity,
-            maximized: self.maximized,
+            zoomed: self.zoomed,
             notice: self.notice,
             shown_epoch: self.shown_epoch,
             menu: self.menu,
@@ -654,7 +654,7 @@ pub(crate) struct Glance {
     pub(crate) on_scene: bool,
     pub(crate) diagnostics: bool,
     pub(crate) verbosity: Severity,
-    pub(crate) maximized: bool,
+    pub(crate) zoomed: bool,
     pub(crate) notice: Option<&'static str>,
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed
     pub(crate) shown_epoch: u32,

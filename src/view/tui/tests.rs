@@ -346,7 +346,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &navigate.tuner,
             &navigate.diagnostics,
             &navigate.verbosity,
-            &navigate.maximize,
+            &navigate.zoom,
             &navigate.select,
         ];
         assert_eq!(listed, bound, "{layout}");
@@ -926,12 +926,12 @@ fn the_status_row_has_no_fault_counters() {
 }
 
 #[test]
-fn maximizing_replaces_the_tree_with_the_focused_node() {
+fn zooming_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-        model.maximized = true;
+        model.zoomed = true;
     });
     // the node's row number and label, then its monitors boxed inside
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
@@ -1326,10 +1326,10 @@ fn an_unbound_key_leaves_the_word_plain() {
 }
 
 #[test]
-fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
+fn a_zoomed_node_titles_its_monitors_by_key_in_normal() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         navigate(model);
-        model.maximized = true;
+        model.zoomed = true;
         model.shown[model.focus] = [true; 4];
     });
     for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
@@ -1340,9 +1340,9 @@ fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
 }
 
 #[test]
-fn a_maximized_nodes_titles_keep_their_keys_plain_in_instrument() {
+fn a_zoomed_nodes_titles_keep_their_keys_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
-        model.maximized = true;
+        model.zoomed = true;
         model.shown[model.focus] = [true; 4];
     });
     for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
@@ -1400,21 +1400,21 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
 
 #[test]
 fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
-    for maximized in [false, true] {
+    for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
-            model.maximized = maximized;
+            model.zoomed = zoomed;
         });
         // no box of its own: the pane under it starts on the top row
-        assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{maximized}");
-        // a blank row under it, then the tree or the maximized node's own
+        assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{zoomed}");
+        // a blank row under it, then the tree or the zoomed node's own
         // box
         let row = |y| cells(&buffer, y, 1, 119);
-        assert_eq!(row(1), " ".repeat(118), "{maximized}");
-        let inside = if maximized { "┌" } else { " " };
-        assert_eq!(buffer[(1, 2)].symbol(), inside, "{maximized}");
-        assert_ne!(row(2).trim(), "", "{maximized}");
-        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{maximized}");
-        assert_eq!(hits.tree.rect().y, 0, "{maximized}");
+        assert_eq!(row(1), " ".repeat(118), "{zoomed}");
+        let inside = if zoomed { "┌" } else { " " };
+        assert_eq!(buffer[(1, 2)].symbol(), inside, "{zoomed}");
+        assert_ne!(row(2).trim(), "", "{zoomed}");
+        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{zoomed}");
+        assert_eq!(hits.tree.rect().y, 0, "{zoomed}");
     }
     // the tree's first line a row under the title
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
@@ -1623,18 +1623,18 @@ fn the_footer_is_the_debug_panes_bottom_border() {
 
 #[test]
 fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
-    for maximized in [false, true] {
+    for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
             navigate(model);
-            model.maximized = maximized;
+            model.zoomed = zoomed;
         });
         let bottom = cells(&buffer, 59, 0, 120);
-        assert!(bottom.starts_with("└─ NAV ─"), "{maximized}: {bottom}");
+        assert!(bottom.starts_with("└─ NAV ─"), "{zoomed}: {bottom}");
         assert!(
             bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
-            "{maximized}: {bottom}"
+            "{zoomed}: {bottom}"
         );
-        assert_eq!(hits.tree.rect().bottom(), 60, "{maximized}");
+        assert_eq!(hits.tree.rect().bottom(), 60, "{zoomed}");
     }
 }
 
@@ -1710,16 +1710,16 @@ fn the_scene_menu_marks_and_highlights_in_the_selection_colour() {
 fn every_border_is_green_while_playing() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for diagnostics in [true, false] {
-        for maximized in [false, true] {
+        for zoomed in [false, true] {
             for (mode, colour) in [
                 (Mode::Instrument, look.instrument),
                 (Mode::Navigate, Color::Reset),
             ] {
                 let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
                     model.mode = mode;
-                    model.maximized = maximized;
+                    model.zoomed = zoomed;
                 });
-                let at = format!("{mode:?} diagnostics {diagnostics} maximized {maximized}");
+                let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
                 let main = hits.tree.rect();
                 let edge = main.bottom() - 1;
                 // the main pane: corners, an edge past the title, both sides
@@ -1804,27 +1804,27 @@ fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
 }
 
 #[test]
-fn the_selected_node_says_maximize_on_its_bottom_border() {
+fn the_selected_node_says_zoom_on_its_bottom_border() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
     let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
-    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    assert!(row.ends_with(" zoom ─┘"), "{row}");
     let look = Look::new(&crate::script::config_defaults().tui);
     // its key in the shortcut colour, the border still in the mode's
-    assert_eq!(buffer[(right - 11, y)].symbol(), "m");
-    assert_eq!(buffer[(right - 11, y)].fg, shortcut());
-    assert_eq!(buffer[(right - 10, y)].fg, Color::Reset);
+    assert_eq!(buffer[(right - 7, y)].symbol(), "z");
+    assert_eq!(buffer[(right - 7, y)].fg, shortcut());
+    assert_eq!(buffer[(right - 6, y)].fg, Color::Reset);
     assert_eq!(buffer[(right - 2, y)].fg, look.navigate);
     assert_eq!(buffer[(right - 1, y)].fg, look.navigate);
 }
 
 #[test]
-fn the_selected_voice_says_maximize_in_the_instrument_colour() {
+fn the_selected_voice_says_zoom_in_the_instrument_colour() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert_eq!(model.mode, Mode::Instrument);
     let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
-    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    assert!(row.ends_with(" zoom ─┘"), "{row}");
     let look = Look::new(&crate::script::config_defaults().tui);
-    assert_eq!(buffer[(right - 11, y)].fg, Color::Reset);
+    assert_eq!(buffer[(right - 7, y)].fg, Color::Reset);
     assert_eq!(buffer[(right - 2, y)].fg, look.instrument);
 }
 
@@ -1837,12 +1837,12 @@ fn an_unselected_node_keeps_a_plain_bottom_border() {
     assert!(!others.is_empty());
     for i in others {
         let (row, _, _) = bottom_of(&buffer, &hits, i);
-        assert!(!row.contains("maximize"), "{row}");
+        assert!(!row.contains("zoom"), "{row}");
     }
 }
 
 #[test]
-fn no_node_says_maximize_while_the_log_or_the_title_has_focus() {
+fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
     for adjust in [
         |model: &mut crate::session::Model| {
             navigate(model);
@@ -1856,35 +1856,36 @@ fn no_node_says_maximize_while_the_log_or_the_title_has_focus() {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, adjust);
         for i in 0..hits.nodes.len() {
             let (row, _, _) = bottom_of(&buffer, &hits, i);
-            assert!(!row.contains("maximize"), "{row}");
+            assert!(!row.contains("zoom"), "{row}");
         }
     }
 }
 
 #[test]
-fn the_maximized_window_says_minimize_on_its_bottom_border() {
+fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         navigate(model);
-        model.maximized = true;
+        model.zoomed = true;
     });
     // inside the main pane, whose bottom border is the screen's last row
     let (right, y) = (118, 58);
-    assert_eq!(cells(&buffer, y, right - 11, right + 1), " minimize ─┘");
-    assert_eq!(buffer[(right - 10, y)].symbol(), "m");
-    assert_eq!(buffer[(right - 10, y)].fg, shortcut());
-    assert!(!text_of(&buffer).contains("maximize"));
+    assert_eq!(cells(&buffer, y, right - 9, right + 1), " unzoom ─┘");
+    assert_eq!(buffer[(right - 6, y)].symbol(), "z");
+    assert_eq!(buffer[(right - 6, y)].fg, shortcut());
+    assert!(!text_of(&buffer).contains(" zoom "));
 }
 
 #[test]
-fn the_word_follows_the_maximize_binding() {
-    for (key, at) in [("b", 13), ("x", 9)] {
+fn the_word_follows_the_zoom_binding() {
+    // a key outside the word goes before it
+    for (key, at) in [("b", 9), ("x", 9)] {
         let source = DEFAULT_SCENE.replace(
             "keyboard({",
-            &format!("keyboard({{ navigate = {{ maximize = {{ \"{key}\" }} }},"),
+            &format!("keyboard({{ navigate = {{ zoom = {{ \"{key}\" }} }},"),
         );
         let (buffer, hits, model) = screen_hits(&source, false, navigate);
         let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
-        assert!(row.ends_with(" maximize ─┘"), "{row}");
+        assert!(row.ends_with(" zoom ─┘"), "{row}");
         assert_eq!(buffer[(right - at, y)].symbol(), key);
         assert_eq!(buffer[(right - at, y)].fg, shortcut());
     }
@@ -1946,70 +1947,70 @@ fn plain(width: u16) -> String {
 }
 
 #[test]
-fn a_voice_in_navigate_says_instrument_and_maximize_then_their_keys() {
+fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     let look = the_look();
     let words = words(&stock(), Mode::Navigate, false, true, &look);
-    let (row, buffer) = border_row(&words, 27);
-    assert_eq!(row, "└─ instrument ─ maximize ─┘");
-    // only its key green, the rest as maximize's letters, nothing bold
+    let (row, buffer) = border_row(&words, 23);
+    assert_eq!(row, "└─ instrument ─ zoom ─┘");
+    // only its key green, the rest as zoom's letters, nothing bold
     assert_eq!(buffer[(3, 2)].symbol(), "i");
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
     assert_eq!(buffer[(4, 2)].fg, Color::Reset);
     assert_eq!(buffer[(12, 2)].fg, Color::Reset);
-    for x in 0..27 {
+    for x in 0..23 {
         assert!(!buffer[(x, 2)].modifier.contains(Modifier::BOLD));
     }
-    assert_eq!(buffer[(16, 2)].symbol(), "m");
+    assert_eq!(buffer[(16, 2)].symbol(), "z");
     assert_eq!(buffer[(16, 2)].fg, look.shortcut);
     assert_eq!(buffer[(17, 2)].fg, Color::Reset);
     // one cell short of both words: both keys alone
-    let (row, buffer) = border_row(&words, 26);
-    assert_eq!(row, format!("└─ i {} m ─┘", dashes(16)));
+    let (row, buffer) = border_row(&words, 22);
+    assert_eq!(row, format!("└─ i {} z ─┘", dashes(12)));
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
     assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
-    assert_eq!(buffer[(22, 2)].fg, look.shortcut);
+    assert_eq!(buffer[(18, 2)].fg, look.shortcut);
     let (row, _) = border_row(&words, 11);
-    assert_eq!(row, "└─ i ─ m ─┘");
+    assert_eq!(row, "└─ i ─ z ─┘");
     assert_eq!(border_row(&words, 10).0, plain(10));
 }
 
 #[test]
-fn a_voice_in_instrument_says_esc_and_maximize_then_esc_and_a_key() {
+fn a_voice_in_instrument_says_esc_and_zoom_then_esc_and_a_key() {
     let look = the_look();
     let words = words(&stock(), Mode::Instrument, false, true, &look);
-    let (row, buffer) = border_row(&words, 20);
-    assert_eq!(row, "└─ esc ─ maximize ─┘");
+    let (row, buffer) = border_row(&words, 16);
+    assert_eq!(row, "└─ esc ─ zoom ─┘");
     for x in 3..6 {
         assert_eq!(buffer[(x, 2)].fg, look.navigate);
     }
-    let (row, _) = border_row(&words, 19);
-    assert_eq!(row, format!("└─ esc {} m ─┘", dashes(7)));
+    let (row, _) = border_row(&words, 15);
+    assert_eq!(row, format!("└─ esc {} z ─┘", dashes(3)));
     let (row, buffer) = border_row(&words, 13);
-    assert_eq!(row, "└─ esc ─ m ─┘");
+    assert_eq!(row, "└─ esc ─ z ─┘");
     assert_eq!(buffer[(3, 2)].fg, look.navigate);
     assert_eq!(border_row(&words, 12).0, plain(12));
 }
 
 #[test]
-fn a_node_that_is_no_voice_says_only_maximize_then_its_key() {
+fn a_node_that_is_no_voice_says_only_zoom_then_its_key() {
     let look = the_look();
     for mode in [Mode::Navigate, Mode::Instrument] {
         let words = words(&stock(), mode, false, false, &look);
-        assert_eq!(border_row(&words, 14).0, "└─ maximize ─┘");
-        assert_eq!(border_row(&words, 13).0, format!("└{} m ─┘", dashes(7)));
-        assert_eq!(border_row(&words, 7).0, "└─ m ─┘");
+        assert_eq!(border_row(&words, 10).0, "└─ zoom ─┘");
+        assert_eq!(border_row(&words, 9).0, format!("└{} z ─┘", dashes(3)));
+        assert_eq!(border_row(&words, 7).0, "└─ z ─┘");
         assert_eq!(border_row(&words, 6).0, plain(6));
     }
 }
 
 #[test]
-fn the_maximized_voice_says_instrument_and_minimize() {
+fn the_zoomed_voice_says_instrument_and_unzoom() {
     let look = the_look();
     let words = words(&stock(), Mode::Navigate, true, true, &look);
-    assert_eq!(border_row(&words, 27).0, "└─ instrument ─ minimize ─┘");
+    assert_eq!(border_row(&words, 25).0, "└─ instrument ─ unzoom ─┘");
     assert_eq!(
-        border_row(&words, 26).0,
-        format!("└─ i {} m ─┘", dashes(16))
+        border_row(&words, 24).0,
+        format!("└─ i {} z ─┘", dashes(14))
     );
 }
 
@@ -2023,20 +2024,20 @@ fn the_left_word_follows_instrument_and_stop() {
     let (_, _, model) = screen_hits(&source, false, |_| {});
     let keymap = model.keyboard.keymap();
     let navigate = words(keymap, Mode::Navigate, false, true, &look);
-    let (row, buffer) = border_row(&navigate, 29);
-    assert_eq!(row, "└─ b instrument ─ maximize ─┘");
+    let (row, buffer) = border_row(&navigate, 25);
+    assert_eq!(row, "└─ b instrument ─ zoom ─┘");
     assert_eq!(buffer[(3, 2)].symbol(), "b");
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
     assert_eq!(buffer[(5, 2)].fg, Color::Reset);
     assert_eq!(
-        border_row(&navigate, 28).0,
-        format!("└─ b {} m ─┘", dashes(18))
+        border_row(&navigate, 24).0,
+        format!("└─ b {} z ─┘", dashes(14))
     );
     let playing = words(keymap, Mode::Instrument, false, true, &look);
-    assert_eq!(border_row(&playing, 26).0, "└─ backspace ─ maximize ─┘");
+    assert_eq!(border_row(&playing, 22).0, "└─ backspace ─ zoom ─┘");
     assert_eq!(
-        border_row(&playing, 25).0,
-        format!("└─ backspace {} m ─┘", dashes(7))
+        border_row(&playing, 21).0,
+        format!("└─ backspace {} z ─┘", dashes(3))
     );
     // a key inside the word takes its place, green
     let source = DEFAULT_SCENE.replace(
@@ -2045,13 +2046,13 @@ fn the_left_word_follows_instrument_and_stop() {
     );
     let (_, _, model) = screen_hits(&source, false, |_| {});
     let navigate = words(model.keyboard.keymap(), Mode::Navigate, false, true, &look);
-    let (row, buffer) = border_row(&navigate, 27);
-    assert_eq!(row, "└─ instrument ─ maximize ─┘");
+    let (row, buffer) = border_row(&navigate, 23);
+    assert_eq!(row, "└─ instrument ─ zoom ─┘");
     assert_eq!(buffer[(4, 2)].fg, look.instrument);
     assert_eq!(buffer[(3, 2)].fg, Color::Reset);
     assert_eq!(
-        border_row(&navigate, 26).0,
-        format!("└─ n {} m ─┘", dashes(16))
+        border_row(&navigate, 22).0,
+        format!("└─ n {} z ─┘", dashes(12))
     );
 }
 
@@ -2060,7 +2061,7 @@ fn only_the_focused_voice_says_instrument_on_screen() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
     let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
     assert!(row.starts_with("└─ instrument ─"), "{row}");
-    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    assert!(row.ends_with(" zoom ─┘"), "{row}");
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         navigate(model);
         model.focus = model
@@ -2072,13 +2073,13 @@ fn only_the_focused_voice_says_instrument_on_screen() {
     });
     let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
     assert!(!row.contains('i'), "{row}");
-    assert!(row.ends_with(" m ─┘"), "{row}");
+    assert!(row.ends_with(" z ─┘"), "{row}");
 }
 
 #[test]
-fn the_maximized_window_says_esc_while_it_plays() {
-    let buffer = screen(DEFAULT_SCENE, false, |model| model.maximized = true);
+fn the_zoomed_window_says_esc_while_it_plays() {
+    let buffer = screen(DEFAULT_SCENE, false, |model| model.zoomed = true);
     let row = cells(&buffer, 58, 1, 119);
     assert!(row.starts_with("└─ esc ─"), "{row}");
-    assert!(row.ends_with(" minimize ─┘"), "{row}");
+    assert!(row.ends_with(" unzoom ─┘"), "{row}");
 }
