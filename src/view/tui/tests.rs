@@ -2,7 +2,7 @@ use ratatui::buffer::Buffer;
 
 use super::draw::{
     buffer, filter_rows, fps_style, help, navigate_bindings, notes, pane, popup, scene_bar,
-    scene_menu, status,
+    scene_menu, status, words,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -1888,4 +1888,194 @@ fn the_word_follows_the_maximize_binding() {
         assert_eq!(buffer[(right - at, y)].symbol(), key);
         assert_eq!(buffer[(right - at, y)].fg, shortcut());
     }
+}
+
+/// The default scene's keymap, qwerty's keys.
+fn stock() -> Keymap {
+    screen_hits(DEFAULT_SCENE, false, |_| {})
+        .2
+        .keyboard
+        .keymap()
+        .clone()
+}
+
+fn the_look() -> Look {
+    Look::new(&crate::script::config_defaults().tui)
+}
+
+/// A bare `width` wide box with `words` on its bottom border.
+fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
+    use ratatui::widgets::Widget;
+    let area = Rect::new(0, 0, width, 3);
+    let mut buffer = Buffer::empty(area);
+    crate::view::node::Node {
+        title: "",
+        focus: Style::new(),
+        label: Style::new(),
+        caption: "",
+        body: &[],
+        monitors: &[],
+        keys: &[None; 4],
+        badge: Style::new(),
+        tiny: &|monitor| Tiny {
+            monitor,
+            wave: &[],
+            amplitudes: &[],
+            level: 0.0,
+            clipped: false,
+            reading: None,
+            floor_db: -60.0,
+            quiet: Color::Reset,
+        },
+        spectrum: 0,
+        large: false,
+        words: Some(words),
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+/// The bottom row of [`bordered`].
+fn border_row(words: &crate::view::node::Words, width: u16) -> (String, Buffer) {
+    let buffer = bordered(words, width);
+    (cells(&buffer, 2, 0, width), buffer)
+}
+
+fn plain(width: u16) -> String {
+    format!("└{}┘", dashes(usize::from(width) - 2))
+}
+
+#[test]
+fn a_voice_in_navigate_says_instrument_and_maximize_then_their_keys() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Navigate, false, true, &look);
+    let (row, buffer) = border_row(&words, 27);
+    assert_eq!(row, "└─ instrument ─ maximize ─┘");
+    // the whole word green, its key bold
+    assert_eq!(buffer[(3, 2)].symbol(), "i");
+    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(4, 2)].fg, look.instrument);
+    assert!(!buffer[(4, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(16, 2)].symbol(), "m");
+    assert_eq!(buffer[(16, 2)].fg, look.shortcut);
+    assert_eq!(buffer[(17, 2)].fg, Color::Reset);
+    // one cell short of both words: both keys alone
+    let (row, buffer) = border_row(&words, 26);
+    assert_eq!(row, format!("└─ i {} m ─┘", dashes(16)));
+    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(22, 2)].fg, look.shortcut);
+    let (row, _) = border_row(&words, 11);
+    assert_eq!(row, "└─ i ─ m ─┘");
+    assert_eq!(border_row(&words, 10).0, plain(10));
+}
+
+#[test]
+fn a_voice_in_instrument_says_esc_and_maximize_then_esc_and_a_key() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Instrument, false, true, &look);
+    let (row, buffer) = border_row(&words, 20);
+    assert_eq!(row, "└─ esc ─ maximize ─┘");
+    for x in 3..6 {
+        assert_eq!(buffer[(x, 2)].fg, look.navigate);
+    }
+    let (row, _) = border_row(&words, 19);
+    assert_eq!(row, format!("└─ esc {} m ─┘", dashes(7)));
+    let (row, buffer) = border_row(&words, 13);
+    assert_eq!(row, "└─ esc ─ m ─┘");
+    assert_eq!(buffer[(3, 2)].fg, look.navigate);
+    assert_eq!(border_row(&words, 12).0, plain(12));
+}
+
+#[test]
+fn a_node_that_is_no_voice_says_only_maximize_then_its_key() {
+    let look = the_look();
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let words = words(&stock(), mode, false, false, &look);
+        assert_eq!(border_row(&words, 14).0, "└─ maximize ─┘");
+        assert_eq!(border_row(&words, 13).0, format!("└{} m ─┘", dashes(7)));
+        assert_eq!(border_row(&words, 7).0, "└─ m ─┘");
+        assert_eq!(border_row(&words, 6).0, plain(6));
+    }
+}
+
+#[test]
+fn the_maximized_voice_says_instrument_and_minimize() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Navigate, true, true, &look);
+    assert_eq!(border_row(&words, 27).0, "└─ instrument ─ minimize ─┘");
+    assert_eq!(
+        border_row(&words, 26).0,
+        format!("└─ i {} m ─┘", dashes(16))
+    );
+}
+
+#[test]
+fn the_left_word_follows_instrument_and_stop() {
+    let look = the_look();
+    let source = DEFAULT_SCENE.replace(
+        "keyboard({",
+        "keyboard({ stop = { \"backspace\" }, navigate = { instrument = { \"b\" } },",
+    );
+    let (_, _, model) = screen_hits(&source, false, |_| {});
+    let keymap = model.keyboard.keymap();
+    let navigate = words(keymap, Mode::Navigate, false, true, &look);
+    let (row, buffer) = border_row(&navigate, 29);
+    assert_eq!(row, "└─ b instrument ─ maximize ─┘");
+    assert_eq!(buffer[(3, 2)].symbol(), "b");
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(
+        border_row(&navigate, 28).0,
+        format!("└─ b {} m ─┘", dashes(18))
+    );
+    let playing = words(keymap, Mode::Instrument, false, true, &look);
+    assert_eq!(border_row(&playing, 26).0, "└─ backspace ─ maximize ─┘");
+    assert_eq!(
+        border_row(&playing, 25).0,
+        format!("└─ backspace {} m ─┘", dashes(7))
+    );
+    // a key inside the word takes its place, bold
+    let source = DEFAULT_SCENE.replace(
+        "keyboard({",
+        "keyboard({ navigate = { instrument = { \"n\" } },",
+    );
+    let (_, _, model) = screen_hits(&source, false, |_| {});
+    let navigate = words(model.keyboard.keymap(), Mode::Navigate, false, true, &look);
+    let (row, buffer) = border_row(&navigate, 27);
+    assert_eq!(row, "└─ instrument ─ maximize ─┘");
+    assert!(buffer[(4, 2)].modifier.contains(Modifier::BOLD));
+    assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(
+        border_row(&navigate, 26).0,
+        format!("└─ n {} m ─┘", dashes(16))
+    );
+}
+
+#[test]
+fn only_the_focused_voice_says_instrument_on_screen() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+    assert!(row.starts_with("└─ instrument ─"), "{row}");
+    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.focus = model
+            .topology
+            .nodes
+            .iter()
+            .position(|node| node.role == crate::tree::Role::Sum)
+            .unwrap();
+    });
+    let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+    assert!(!row.contains('i'), "{row}");
+    assert!(row.ends_with(" m ─┘"), "{row}");
+}
+
+#[test]
+fn the_maximized_window_says_esc_while_it_plays() {
+    let buffer = screen(DEFAULT_SCENE, false, |model| model.maximized = true);
+    let row = cells(&buffer, 58, 1, 119);
+    assert!(row.starts_with("└─ esc ─"), "{row}");
+    assert!(row.ends_with(" minimize ─┘"), "{row}");
 }

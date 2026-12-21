@@ -55,14 +55,19 @@ fn drawn_at(monitors: &[Monitor], body: &[String], large: bool, w: u16, h: u16) 
         tiny: &|monitor| tiny(monitor),
         spectrum: 50,
         large,
-        word: None,
+        words: None,
     }
     .render(area, &mut buffer);
     buffer
 }
 
-/// A small `w` wide box with no caption, `word` on its bottom border.
-fn worded(w: u16, word: &Line) -> Buffer {
+/// A small `w` wide box with no caption, `word` on its bottom border, or
+/// ` m ` short of room.
+fn worded(w: u16, word: &Line<'static>) -> Buffer {
+    let words = Words {
+        left: None,
+        right: [word.clone(), Line::from(" m ")],
+    };
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
     Node {
@@ -77,7 +82,7 @@ fn worded(w: u16, word: &Line) -> Buffer {
         tiny: &|monitor| tiny(monitor),
         spectrum: 50,
         large: false,
-        word: Some(word),
+        words: Some(&words),
     }
     .render(area, &mut buffer);
     buffer
@@ -100,20 +105,28 @@ fn the_word_ends_the_bottom_border_one_cell_in() {
 }
 
 #[test]
-fn a_box_too_narrow_for_the_word_keeps_a_plain_border() {
+fn a_narrow_box_shortens_the_word_then_drops_it() {
     let word = Line::from(" maximize ");
     // the word, both corners and a cell of border each side
     let buffer = worded(14, &word);
     assert_eq!(row(&buffer, 2, 0, 14), "└─ maximize ─┘");
+    // short of it, its key alone; short of that, nothing
     let buffer = worded(13, &word);
-    assert_eq!(row(&buffer, 2, 0, 13), format!("└{}┘", "─".repeat(11)));
+    assert_eq!(row(&buffer, 2, 0, 13), format!("└{} m ─┘", "─".repeat(7)));
+    let buffer = worded(7, &word);
+    assert_eq!(row(&buffer, 2, 0, 7), "└─ m ─┘");
+    let buffer = worded(6, &word);
+    assert_eq!(row(&buffer, 2, 0, 6), format!("└{}┘", "─".repeat(4)));
 }
 
-#[test]
-fn the_word_keeps_clear_of_the_caption() {
-    let area = Rect::new(0, 0, 20, 3);
+/// A small `w` wide box captioned `A4 440`, with `esc` and `maximize`.
+fn captioned(w: u16) -> String {
+    let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
-    let word = Line::from(" maximize ");
+    let words = Words {
+        left: Some([Line::from(" esc "), Line::from(" esc ")]),
+        right: [Line::from(" maximize "), Line::from(" m ")],
+    };
     Node {
         title: "o",
         focus: Style::new(),
@@ -126,13 +139,22 @@ fn the_word_keeps_clear_of_the_caption() {
         tiny: &|monitor| tiny(monitor),
         spectrum: 50,
         large: false,
-        word: Some(&word),
+        words: Some(&words),
     }
     .render(area, &mut buffer);
+    row(&buffer, 2, 0, w)
+}
+
+#[test]
+fn the_words_keep_clear_of_the_caption() {
+    // a cell of border past the caption, then the left word
+    assert_eq!(captioned(28), "└ A4 440 ─ esc ─ maximize ─┘");
     assert_eq!(
-        row(&buffer, 2, 0, 20),
-        format!("└ A4 440 {}┘", "─".repeat(10))
+        captioned(27),
+        format!("└ A4 440 ─ esc {} m ─┘", "─".repeat(7))
     );
+    assert_eq!(captioned(21), "└ A4 440 ─ esc ─ m ─┘");
+    assert_eq!(captioned(20), format!("└ A4 440 {}┘", "─".repeat(10)));
 }
 
 /// A small node in exactly the cells it asks for.
@@ -287,7 +309,10 @@ fn any_size_draws_without_panic() {
                 tiny: &|monitor| tiny(monitor),
                 spectrum: 50,
                 large: height > 6,
-                word: Some(&Line::from(" maximize ")),
+                words: Some(&Words {
+                    left: Some([Line::from(" esc "), Line::from(" e ")]),
+                    right: [Line::from(" maximize "), Line::from(" m ")],
+                }),
             }
             .render(area, &mut buffer);
         }

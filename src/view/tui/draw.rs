@@ -155,13 +155,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
-    // the key that maximizes or minimizes, named on what it acts on
-    let maximize = keymap.navigate.maximize.first().copied();
-    let badge = shortcut(glance.mode, look);
-    let word = match glance.maximized {
-        true => keyed("minimize", maximize, badge),
-        false => keyed("maximize", maximize, badge),
-    };
+    let voice = topology
+        .nodes
+        .get(glance.focus)
+        .is_some_and(|node| crate::session::plays(keymap, node.role));
+    let words = words(keymap, glance.mode, glance.maximized, voice, look);
     let tree = Tree {
         topology,
         grid,
@@ -173,7 +171,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         captions: &captions,
         bodies: &bodies,
-        word: (!glance.on_log && !glance.on_scene).then_some(&word),
+        words: (!glance.on_log && !glance.on_scene).then_some(&words),
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -247,7 +245,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             tiny: &tiny,
             spectrum: config.spectrum_height.round() as u16,
             large: true,
-            word: Some(&word),
+            words: Some(&words),
         };
         frame.render_widget(node, main_inner);
     } else {
@@ -295,6 +293,60 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
     if glance.asking {
         popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
+    }
+}
+
+/// What the focused node's bottom border says, each word in full and as its
+/// key alone: on a voice, at the left, the key that plays it, or in
+/// `INSTRUMENT` the one that stops it; at the right, the key that maximizes
+/// or minimizes. A word whose action has no key stays whole.
+pub(super) fn words(
+    keymap: &Keymap,
+    mode: Mode,
+    maximized: bool,
+    voice: bool,
+    look: &Look,
+) -> Words<'static> {
+    let short = |key: Key, style: Style| {
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(label(key), style),
+            Span::raw(" "),
+        ])
+    };
+    let both = |full: Line<'static>, key: Option<Key>, style: Style| {
+        let short = key.map_or_else(|| full.clone(), |key| short(key, style));
+        [full, short]
+    };
+    let maximize = keymap.navigate.maximize.first().copied();
+    let badge = shortcut(mode, look);
+    let word = match maximized {
+        true => "minimize",
+        false => "maximize",
+    };
+    let right = both(keyed(word, maximize, badge), maximize, badge);
+    let left = match mode {
+        Mode::Navigate => {
+            let key = keymap.navigate.instrument.first().copied();
+            let green = Style::new().fg(look.instrument);
+            let bold = green.add_modifier(Modifier::BOLD);
+            let mut full = keyed("instrument", key, bold);
+            for span in &mut full.spans {
+                span.style = green.patch(span.style);
+            }
+            Some(both(full, key, bold))
+        }
+        Mode::Instrument => keymap.stop.first().map(|&key| {
+            let stop = Line::from(Span::styled(
+                format!(" {} ", label(key)),
+                Style::new().fg(look.navigate),
+            ));
+            [stop.clone(), stop]
+        }),
+    };
+    Words {
+        left: left.filter(|_| voice),
+        right,
     }
 }
 

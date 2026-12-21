@@ -99,9 +99,16 @@ pub(crate) struct Node<'a> {
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
     pub(crate) large: bool,
-    /// what the bottom border says at its right end, one cell in from the
-    /// corner; left off when the border is too short to hold it
-    pub(crate) word: Option<&'a Line<'a>>,
+    /// what the bottom border says at either end
+    pub(crate) words: Option<&'a Words<'a>>,
+}
+
+/// What a bottom border says at either end, one cell in from each corner,
+/// each in full and as its key alone. Both full when they fit, else both
+/// short, else neither.
+pub(crate) struct Words<'a> {
+    pub(crate) left: Option<[Line<'a>; 2]>,
+    pub(crate) right: [Line<'a>; 2],
 }
 
 impl Node<'_> {
@@ -263,32 +270,51 @@ impl Widget for Node<'_> {
             true => self.draw_large(inner, buf),
             false => self.draw_small(area, inner, buf),
         }
-        self.draw_word(area, buf);
+        self.draw_words(area, buf);
     }
 }
 
 impl Node<'_> {
-    /// The word at the bottom border's right end: a corner and a cell of
-    /// border on each side of it, and on a small node past its caption.
-    fn draw_word(&self, area: Rect, buf: &mut Buffer) {
-        let Some(word) = self.word.filter(|_| area.height > 1) else {
+    /// The words at the bottom border's ends: a corner and a cell of border
+    /// outside each, a cell between them, and on a small node past its
+    /// caption.
+    fn draw_words(&self, area: Rect, buf: &mut Buffer) {
+        let Some(words) = self.words.filter(|_| area.height > 1) else {
             return;
         };
-        let wide = word.width();
         let caption = match (self.large, self.caption.chars().count()) {
             (true, _) | (_, 0) => 0,
             (false, n) => n + 2,
         };
-        if usize::from(area.width) < wide + caption + 4 {
+        let room = usize::from(area.width).saturating_sub(caption);
+        let fits = |form: usize| {
+            let right = words.right[form].width();
+            match &words.left {
+                Some(left) => left[form].width() + right + 5 <= room,
+                None => right + 4 <= room,
+            }
+        };
+        let Some(form) = (0..2).find(|&form| fits(form)) else {
             return;
-        }
-        let x = area.right() - 2 - u16::try_from(wide).unwrap_or(u16::MAX);
+        };
         let y = area.bottom() - 1;
-        // the border may be coloured; only its dashes take that
-        let mut word = word.clone();
-        for span in &mut word.spans {
-            span.style.fg = span.style.fg.or(Some(Color::Reset));
+        let right = &words.right[form];
+        let x = area.right() - 2 - u16::try_from(right.width()).unwrap_or(u16::MAX);
+        put(buf, x, y, right);
+        if let Some(left) = &words.left {
+            let x = area.x + 2 + u16::try_from(caption).unwrap_or(u16::MAX);
+            put(buf, x, y, &left[form]);
         }
-        buf.set_line(x, y, &word, area.right() - 2 - x);
     }
+}
+
+/// `word` at `x`, `y`. The border under it may be coloured; only its dashes
+/// take that.
+fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) {
+    let mut word = word.clone();
+    for span in &mut word.spans {
+        span.style.fg = span.style.fg.or(Some(Color::Reset));
+    }
+    let wide = u16::try_from(word.width()).unwrap_or(u16::MAX);
+    buf.set_line(x, y, &word, wide);
 }

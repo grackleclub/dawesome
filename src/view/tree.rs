@@ -9,7 +9,6 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
 use crate::session::Mode;
@@ -17,7 +16,7 @@ use crate::spec::Key;
 use crate::tree::{Column, Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tiny;
-use crate::view::node::{self, Node};
+use crate::view::node::{self, Node, Words};
 
 #[cfg(test)]
 mod tests;
@@ -71,9 +70,9 @@ pub(crate) struct Tree<'a> {
     pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<String>],
-    /// what the focused node's bottom border says at its right end; `None`
-    /// while focus is off the tree
-    pub(crate) word: Option<&'a Line<'a>>,
+    /// what the focused node's bottom border says; `None` while focus is
+    /// off the tree
+    pub(crate) words: Option<&'a Words<'a>>,
 }
 
 /// What one node needs from the layout.
@@ -379,7 +378,7 @@ impl Widget for Tree<'_> {
                 tiny: &tiny,
                 spectrum: 0,
                 large: false,
-                word: self.word.filter(|_| i == self.focus),
+                words: self.words.filter(|_| i == self.focus),
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }

@@ -21,7 +21,7 @@ use crate::input::keyboard::{
     Action, Gating, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
 };
 use crate::script;
-use crate::spec::{Config, Event, Key, Severity, StreamName, TuiConfig};
+use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
 use crate::tree::{Dir, Grid, Role, Streams, Topology};
 use crate::{input, output};
 
@@ -435,7 +435,7 @@ impl Model {
     /// Play the focused voice from the keyboard, or say why it cannot.
     fn play_focused(&mut self) {
         match self.topology.nodes[self.focus].role {
-            Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
+            role if plays(self.keyboard.keymap(), role) => {
                 self.on_log = false;
                 self.on_scene = false;
                 self.mode = Mode::Instrument;
@@ -659,6 +659,12 @@ pub(crate) struct Glance {
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed
     pub(crate) shown_epoch: u32,
     pub(crate) menu: Menu,
+}
+
+/// Whether the keyboard plays a node of `role`: an instrument it is
+/// connected to, the voice `select` enters `INSTRUMENT` on.
+pub(crate) fn plays(keymap: &Keymap, role: Role) -> bool {
+    matches!(role, Role::Instrument(i) if keymap.instruments.contains(&i))
 }
 
 /// One input's end of the rings into the audio callback, owned by the

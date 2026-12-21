@@ -32,7 +32,7 @@ use super::fft::Transform;
 use super::look::Look;
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};
-use super::node::Node;
+use super::node::{Node, Words};
 use super::scope::Scope;
 use super::tree::Tree;
 
