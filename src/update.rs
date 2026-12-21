@@ -3,6 +3,8 @@
 //! Every push to `main` publishes a release, and its tag names the channel:
 //! `v0.4.0` is stable, `v0.4.0-beta.1` is beta,
 //! and `v0.3.4+beef3d0` is a dev build of commit `beef3d0`.
+//! A manual run of the release workflow on another branch publishes a dev build
+//! of it, `v0.3.4+beef3d0.my-branch`, which `--dev beef3d0` finds the same way.
 //! HTTPS, gzip, and tar are all in the binary,
 //! so `update` needs nothing on the machine and a static build stays static.
 

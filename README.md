@@ -76,6 +76,13 @@ View log report folder (attach to bug report):
 dawesome log --show
 ```
 
+Try a branch build: run the release workflow on it, then install its commit, and return to stable:
+```sh
+gh workflow run release.yml --ref <branch>
+dawesome update --dev <sha>
+dawesome update
+```
+
 Uninstall and purge:
 ```sh
 dawesome uninstall --purge
