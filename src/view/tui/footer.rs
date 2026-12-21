@@ -199,6 +199,12 @@ impl Widget for Footer<'_> {
         }
         spans.push(Span::raw(line.repeat(room)));
         spans.extend(counts.spans);
+        // the border under it may be coloured; only its dashes take that
+        for span in &mut spans {
+            if !span.content.chars().all(|ch| ch.to_string() == line) {
+                span.style.fg = span.style.fg.or(Some(Color::Reset));
+            }
+        }
         Line::from(spans).render(area, buf);
     }
 }

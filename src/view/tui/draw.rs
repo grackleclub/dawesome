@@ -195,7 +195,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     .intersection(main);
     hits.bar.set(title_at);
     // a blank row under the title, so the picker stands apart
-    let main_block = pane().title(title).padding(Padding::top(1));
+    let mut main_block = pane().title(title).padding(Padding::top(1));
+    // playing, the pane that holds what plays says so all round
+    if glance.mode == Mode::Instrument {
+        main_block = main_block.border_style(Style::new().fg(look.instrument));
+    }
     let main_inner = main_block.inner(main);
     frame.render_widget(main_block, main);
 
@@ -420,11 +424,16 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
     let style = shortcut(glance.mode, look);
-    let title = keyed(
+    let mut title = keyed(
         "diagnostics",
         keymap.normal.diagnostics.first().copied(),
         style,
     );
+    // its top border is the main pane's bottom one, which may be coloured;
+    // the words keep the plain ink
+    for span in &mut title.spans {
+        span.style.fg = span.style.fg.or(Some(Color::Reset));
+    }
     // centred: the spectrum's axis labels sit on this border's row at either end
     let stats_block = pane().title(title.centered());
     let stats_inner = stats_block.inner(area);

@@ -1661,3 +1661,54 @@ fn the_scene_menu_marks_and_highlights_in_the_selection_colour() {
         .any(|cell| buffer[cell].fg == look.instrument);
     assert!(!green);
 }
+
+#[test]
+fn the_main_panes_border_is_green_while_playing() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for maximized in [false, true] {
+        for (mode, colour) in [
+            (Mode::Instrument, look.instrument),
+            (Mode::Normal, Color::Reset),
+        ] {
+            let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
+                model.mode = mode;
+                model.maximized = maximized;
+            });
+            let main = hits.tree.rect();
+            let (right, bottom) = (main.right() - 1, main.bottom() - 1);
+            let at = format!("{mode:?} {maximized}");
+            // the corners, an edge past the title, and both sides
+            for cell in [
+                (0, 0),
+                (60, 0),
+                (right, 0),
+                (0, 10),
+                (right, 10),
+                (0, bottom),
+            ] {
+                assert_eq!(buffer[cell].fg, colour, "{at} {cell:?}");
+            }
+            // the diagnostics pane under it keeps its plain border
+            assert_eq!(buffer[(0, bottom + 2)].fg, Color::Reset, "{at}");
+        }
+    }
+}
+
+#[test]
+fn the_footers_words_stay_plain_on_a_green_border() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let (buffer, _, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.mode = Mode::Instrument;
+    });
+    let bottom = cells(&buffer, 59, 0, 120);
+    // `⚠ 0  × 0  diagnostics ─┘`: a zero count and the word plain, the
+    // dashes in the border's colour
+    let at = |text: &str| {
+        let byte = bottom.find(text).unwrap();
+        u16::try_from(bottom[..byte].chars().count()).unwrap()
+    };
+    assert_eq!(buffer[(at("⚠ 0"), 59)].fg, Color::Reset);
+    assert_eq!(buffer[(at("iagnostics"), 59)].fg, Color::Reset);
+    assert_eq!(buffer[(118, 59)].fg, look.instrument);
+    assert_eq!(buffer[(119, 59)].fg, look.instrument);
+}
