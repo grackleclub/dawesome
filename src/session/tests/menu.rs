@@ -470,3 +470,33 @@ fn a_first_launch_starts_every_node_from_the_settings() {
     let fresh = mode::launched(MORPH_AND_ANOTHER);
     assert_eq!(model.shown, fresh.shown);
 }
+
+#[test]
+fn enter_on_a_voice_enters_instrument_as_i_does() {
+    let mut model = on_top();
+    let voice = model.focus;
+    model.mode = Mode::Normal;
+    mode::press_key(&mut model, Key::Enter);
+    assert_eq!((model.mode, model.focus), (Mode::Instrument, voice));
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn enter_on_the_scene_title_opens_the_menu_not_instrument() {
+    let mut model = on_top();
+    mode::press_key(&mut model, Key::Up);
+    mode::press_key(&mut model, Key::Enter);
+    assert!(model.menu.open);
+    assert_eq!(model.mode, Mode::Normal);
+}
+
+#[test]
+fn enter_in_the_open_menu_picks_not_instrument() {
+    let mut model = on_top();
+    mode::press_key(&mut model, Key::Up);
+    mode::press_key(&mut model, Key::Enter);
+    mode::press_key(&mut model, Key::Down);
+    assert!(quits(&mut model, named(Key::Enter)));
+    assert_eq!(model.menu.chosen, Some(1));
+    assert_eq!(model.mode, Mode::Normal);
+}

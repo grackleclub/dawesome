@@ -504,6 +504,7 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
     assert_eq!(keymap.normal.diagnostics, [Key::Char('d')]);
+    assert_eq!(keymap.normal.instrument, [Key::Char('i'), Key::Enter]);
     assert_eq!(keymap.menu_pick, [Key::Enter]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
@@ -584,7 +585,8 @@ fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
         }
     )));
     assert_eq!(keymap.normal.maximize, [Key::Char('i')]);
-    assert!(keymap.normal.instrument.is_empty());
+    // it keeps enter
+    assert_eq!(keymap.normal.instrument, [Key::Enter]);
 }
 
 #[test]
@@ -627,4 +629,19 @@ fn the_normal_debug_key_is_gone() {
         "{:?}",
         error.kind()
     );
+}
+
+#[test]
+fn enter_enters_instrument_and_picks_in_the_menu_without_a_clash() {
+    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
+        let (keymap, warnings) = load_layout_with_warnings(layout);
+        assert!(keymap.normal.instrument.contains(&Key::Enter), "{layout}");
+        assert_eq!(keymap.menu_pick, [Key::Enter], "{layout}");
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })),
+            "{layout}"
+        );
+    }
 }
