@@ -140,6 +140,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             clipped: tap.is_some_and(|tap| tap.clipped),
             reading: tap.and_then(Tap::reading),
             floor_db: config.spectrum_floor_db,
+            quiet: look.normal,
         }
     };
     let (captions, bodies) = notes(topology, glance, view.freqs, view.names);

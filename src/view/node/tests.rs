@@ -36,6 +36,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
         clipped: false,
         reading: Some("A4+3 440.0"),
         floor_db: -60.0,
+        quiet: Color::Blue,
     }
 }
 
@@ -87,15 +88,15 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     assert_eq!(row(&buffer, 1, 0, 19), "│gain│ oscilloscope");
     assert_eq!(buffer[(28, 1)].symbol(), "│");
     for y in [2, 3] {
-        assert_eq!(row(&buffer, y, 0, 7), "│ █  │ ", "{y}");
+        assert_eq!(row(&buffer, y, 0, 7), "│ ██ │ ", "{y}");
         assert!(braille(&buffer, 7, y), "{y}");
     }
-    assert_eq!(row(&buffer, 4, 0, 19), "│ █  │ spectrograph");
+    assert_eq!(row(&buffer, 4, 0, 19), "│ ██ │ spectrograph");
     for y in [5, 6] {
         assert_eq!(buffer[(7, y)].symbol(), "█", "{y}");
     }
     // the tuner's reading ends a pad short of the border
-    assert_eq!(row(&buffer, 7, 0, 29), "│ █  │ tuner    A4+3  440.0 │");
+    assert_eq!(row(&buffer, 7, 0, 29), "│ ██ │ tuner    A4+3  440.0 │");
     assert_eq!(row(&buffer, 8, 0, 11), "└ A4 440.0 ");
     assert_eq!(buffer[(28, 8)].symbol(), "┘");
 }
@@ -120,7 +121,7 @@ fn small_grows_only_by_the_monitors_shown() {
     let buffer = small(&[Monitor::Gain, Monitor::Tuner], &[]);
     assert_eq!(buffer.area, Rect::new(0, 0, 29, 5));
     assert_eq!(row(&buffer, 1, 0, 12), "│gain│ tuner");
-    assert_eq!(row(&buffer, 3, 0, 6), "│ █  │");
+    assert_eq!(row(&buffer, 3, 0, 6), "│ ██ │");
 }
 
 #[test]
@@ -155,7 +156,7 @@ fn large_boxes_gain_left_and_stacks_the_rest() {
     // gain: eight wide at the left edge, the full inner height
     assert_eq!(row(&buffer, 1, 1, 9), "┌ gain ┐");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
-    assert_eq!(buffer[(4, 14)].symbol(), "█");
+    assert_eq!(row(&buffer, 14, 2, 8), "  ██  ");
     // the oscilloscope and spectrograph share the height over the tuner
     assert_eq!(row(&buffer, 1, 9, 25), "┌ oscilloscope ─");
     assert_eq!(buffer[(62, 1)].symbol(), "┐");

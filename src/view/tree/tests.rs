@@ -73,6 +73,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
         clipped: false,
         reading: None,
         floor_db: -60.0,
+        quiet: Color::Blue,
     }
 }
 
@@ -191,7 +192,7 @@ fn a_voice_names_its_monitors_gain_first() {
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
     // half a gain: the lower bar row filled, the upper empty
-    assert_eq!(buffer[(x + 2, y + 2)].symbol(), "█");
+    assert_eq!(row(&buffer, y + 2, x + 1, x + 5), " ██ ");
     assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 

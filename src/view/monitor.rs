@@ -38,6 +38,8 @@ pub(crate) struct Tiny<'a> {
     pub(crate) reading: Option<&'a str>,
     /// the quietest level the spectrum draws, in dB below full scale
     pub(crate) floor_db: f32,
+    /// the colour of the thin bar a gain below its floor draws
+    pub(crate) quiet: Color,
 }
 
 impl Widget for Tiny<'_> {
@@ -61,6 +63,7 @@ impl Widget for Tiny<'_> {
             Monitor::Gain => Gain {
                 level: self.level,
                 clipped: self.clipped,
+                quiet: self.quiet,
             }
             .render(area, buf),
             Monitor::Tuner => {
@@ -86,13 +89,18 @@ pub(crate) fn gain_style(clipped: bool) -> Style {
     Style::new().fg(color)
 }
 
-/// A level as a bar up the middle column, in eighths of a row, red when
-/// it clipped.
+/// A level as a bar two cells wide up the middle, in eighths of a row, red
+/// when it clipped. Below its floor it is a thin bar along the bottom in
+/// `quiet`, so a live but silent tap still shows.
 pub(crate) struct Gain {
     /// 0.0..1.0; anything else is clamped, and NaN reads as 0.0
     pub(crate) level: f32,
     pub(crate) clipped: bool,
+    pub(crate) quiet: Color,
 }
+
+/// The bar's width.
+const BAR: u16 = 2;
 
 impl Widget for Gain {
     fn render(self, area: Rect, buf: &mut Buffer) {
@@ -107,14 +115,26 @@ impl Widget for Gain {
         };
         // rounded by hand: f32::round is not in core
         let mut eighths = (level * f32::from(area.height) * 8.0 + 0.5) as usize;
-        let x = area.x + (area.width - 1) / 2;
+        let x = area.x + area.width.saturating_sub(BAR) / 2;
+        let wide = usize::from(BAR.min(area.right() - x));
+        if eighths == 0 {
+            let floor = BARS[0].repeat(wide);
+            buf.set_stringn(
+                x,
+                area.bottom() - 1,
+                floor,
+                wide,
+                Style::new().fg(self.quiet),
+            );
+            return;
+        }
         for y in (area.y..area.bottom()).rev() {
             let bar = match eighths {
                 0 => break,
                 1..=7 => BARS[eighths - 1],
                 _ => "█",
             };
-            buf.set_stringn(x, y, bar, 1, gain_style(self.clipped));
+            buf.set_stringn(x, y, bar.repeat(wide), wide, gain_style(self.clipped));
             eighths = eighths.saturating_sub(8);
         }
     }

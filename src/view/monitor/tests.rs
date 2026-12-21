@@ -27,6 +27,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
         clipped: false,
         reading: None,
         floor_db: -60.0,
+        quiet: Color::Blue,
     }
 }
 
@@ -35,9 +36,14 @@ fn drawn_tiny(monitor: Monitor, width: u16, height: u16) -> String {
 }
 
 fn drawn_gain(level: f32, clipped: bool) -> String {
-    let area = Rect::new(0, 0, 3, 2);
+    let area = Rect::new(0, 0, 4, 2);
     let mut buffer = Buffer::empty(area);
-    Gain { level, clipped }.render(area, &mut buffer);
+    Gain {
+        level,
+        clipped,
+        quiet: Color::Blue,
+    }
+    .render(area, &mut buffer);
     rows(&buffer, area)
 }
 
@@ -74,20 +80,37 @@ fn a_spectrum_draws_bars() {
 }
 
 #[test]
-fn gain_is_a_bar_up_the_middle_column() {
-    assert_eq!(drawn_gain(1.0, false), " █ \n █ ");
-    assert_eq!(drawn_gain(0.5, false), "   \n █ ");
-    assert_eq!(drawn_gain(0.25, false), "   \n ▄ ");
-    assert_eq!(drawn_gain(0.0, false), "   \n   ");
+fn gain_is_a_two_cell_bar_up_the_middle() {
+    assert_eq!(drawn_gain(1.0, false), " ██ \n ██ ");
+    assert_eq!(drawn_gain(0.5, false), "    \n ██ ");
+    assert_eq!(drawn_gain(0.25, false), "    \n ▄▄ ");
+}
+
+#[test]
+fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_colour() {
+    for level in [0.0, 0.01, f32::NAN] {
+        assert_eq!(drawn_gain(level, false), "    \n ▁▁ ", "{level}");
+    }
+    let area = Rect::new(0, 0, 4, 2);
+    let mut buffer = Buffer::empty(area);
+    Gain {
+        level: 0.0,
+        clipped: false,
+        quiet: Color::Blue,
+    }
+    .render(area, &mut buffer);
+    assert_eq!(buffer[(1, 1)].fg, Color::Blue);
+    assert_eq!(buffer[(2, 1)].fg, Color::Blue);
 }
 
 #[test]
 fn gain_clipped_is_red() {
-    let area = Rect::new(0, 0, 1, 1);
+    let area = Rect::new(0, 0, 2, 1);
     let mut buffer = Buffer::empty(area);
     Gain {
         level: 1.0,
         clipped: true,
+        quiet: Color::Blue,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(0, 0)].fg, Color::Red);
@@ -155,5 +178,6 @@ fn non_finite_samples_never_panic() {
             );
         }
     }
-    assert_eq!(drawn_gain(f32::NAN, false), "   \n   ");
+    // read as silence: the floor bar
+    assert_eq!(drawn_gain(f32::NAN, false), "    \n ▁▁ ");
 }
