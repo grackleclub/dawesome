@@ -15,7 +15,7 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     at("---@class daw.ConfigInputAudio\n");
     at("---@field render? daw.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
     at("---@field queue? integer events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port\n");
-    at("---@field stream? daw.input.audio|daw.output.audio scope stream at start\n");
+    at("---@field level? daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error the least severe event log.jsonl records; RUST_LOG and --log-level override it\n");
     at("---@field meter_fps? daw.ConfigTuiMeterFps frames per second; the view warns below these\n");
     at("---@field tui? daw.ConfigTui\n");
     at("---@field voice? daw.Monitor[] monitors each instrument shows at start, unless its scene's show names it\n");

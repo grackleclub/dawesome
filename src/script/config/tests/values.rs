@@ -37,8 +37,6 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.latency_records, 1024);
     assert_eq!(config.tui.faults, 64);
     assert_eq!(config.input.audio.channel, 0);
-    assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
-    assert_eq!(config.tui.source_channel, 0);
     assert_eq!(config.tui.source_tee, Duration::from_millis(100));
     assert_eq!(config.tui.scope_history, Duration::from_millis(250));
     assert_eq!(config.tui.scope_cycles, 2.0);
