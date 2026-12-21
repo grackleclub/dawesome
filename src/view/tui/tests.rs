@@ -293,7 +293,6 @@ fn help_lists_the_controls_and_no_notes() {
         "page down            pagedown",
         "scroll to top        home",
         "scroll to end        end",
-        "scene menu           ctrl-s",
         "menu up              up or k",
         "menu down            down or j",
         "menu pick            enter",
@@ -873,13 +872,13 @@ fn the_status_row_has_no_fault_counters() {
 #[test]
 fn maximizing_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    assert_eq!(cell_of(&buffer, "┌ default ▾ (ctrl-s) "), (0, 0));
+    assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.maximized = true;
     });
     // the node's row number and label, then its monitors boxed inside
-    assert_eq!(cell_of(&buffer, "┌ default ▾ (ctrl-s) "), (0, 0));
+    assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
     assert_eq!(cell_of(&buffer, " gain "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
@@ -1336,11 +1335,7 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
             model.maximized = maximized;
         });
         // no box of its own: the pane under it starts on the top row
-        assert_eq!(
-            cell_of(&buffer, "┌ default ▾ (ctrl-s) ─"),
-            (0, 0),
-            "{maximized}"
-        );
+        assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{maximized}");
         // a blank row under it, then the tree or the maximized node's own
         // box
         let row = |y| cells(&buffer, y, 1, 119);
@@ -1348,7 +1343,7 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
         let inside = if maximized { "┌" } else { " " };
         assert_eq!(buffer[(1, 2)].symbol(), inside, "{maximized}");
         assert_ne!(row(2).trim(), "", "{maximized}");
-        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 20, 1), "{maximized}");
+        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{maximized}");
         assert_eq!(hits.tree.rect().y, 0, "{maximized}");
     }
     // the tree's first line a row under the title
@@ -1386,17 +1381,10 @@ fn the_open_menu_drops_from_the_title_over_the_tree() {
 }
 
 #[test]
-fn the_scene_bar_names_the_scene_and_how_to_switch() {
-    let look = Look::new(&crate::script::config_defaults().tui);
-    assert_eq!(
-        scene_bar("lick", &keymap(), true, &look).to_string(),
-        "lick ▾ (ctrl-s)"
-    );
-    // nothing to switch to, so no way to
-    assert_eq!(
-        scene_bar("default", &keymap(), false, &look).to_string(),
-        "default"
-    );
+fn the_scene_bar_names_the_scene_and_marks_a_choice() {
+    assert_eq!(scene_bar("lick", true).to_string(), "lick ▾");
+    // nothing to switch to
+    assert_eq!(scene_bar("default", false).to_string(), "default");
 }
 
 #[test]

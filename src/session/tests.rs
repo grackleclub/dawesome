@@ -21,7 +21,6 @@ pub(crate) fn model() -> Model {
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
-        scene: vec![Key::Ctrl('s')],
         menu_up: vec![Key::Up, Key::Char('k')],
         menu_down: vec![Key::Down, Key::Char('j')],
         menu_pick: vec![Key::Enter],
@@ -537,7 +536,7 @@ fn the_menu_answers_only_the_layouts_keys() {
     keymap.menu_pick = vec![Key::Char('p')];
     keymap.menu_close = Vec::new();
     model.keyboard = Keyboard::new(keymap, Gating::Held);
-    send(&mut model, key('s', true));
+    send(&mut model, Msg::SceneMenu);
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));

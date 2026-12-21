@@ -134,7 +134,7 @@ fn a_scene_can_write_its_own_notes() {
             notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
             page_up = {}, page_down = {},
             scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
-            scene = {}, menu_up = {}, menu_down = {}, menu_pick = {}, menu_close = {},
+            menu_up = {}, menu_down = {}, menu_pick = {}, menu_close = {},
             octave_up = {}, octave_down = {}, help = {},
         } })"#,
     )
@@ -291,7 +291,7 @@ fn a_note_outside_midi_is_named() {
                 notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
                 page_up = {{}}, page_down = {{}},
                 scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
-                scene = {{}}, menu_up = {{}}, menu_down = {{}}, menu_pick = {{}}, menu_close = {{}},
+                menu_up = {{}}, menu_down = {{}}, menu_pick = {{}}, menu_close = {{}},
                 octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
         ))
@@ -386,7 +386,6 @@ fn every_built_in_layout_binds_the_control_keys() {
         assert_eq!(keymap.page_down, keys(&["pagedown"]), "{layout}");
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
         assert_eq!(keymap.scroll_end, keys(&["end"]), "{layout}");
-        assert_eq!(keymap.scene, keys(&["ctrl-s"]), "{layout}");
         assert_eq!(keymap.menu_up, keys(&["up", "k"]), "{layout}");
         assert_eq!(keymap.menu_down, keys(&["down", "j"]), "{layout}");
         assert_eq!(keymap.menu_pick, keys(&["enter"]), "{layout}");
@@ -416,7 +415,6 @@ fn a_layout_missing_a_control_key_fails_to_load() {
         ("page_down", "{}"),
         ("scroll_top", "{}"),
         ("scroll_end", "{}"),
-        ("scene", "{}"),
         ("menu_up", "{}"),
         ("menu_down", "{}"),
         ("menu_pick", "{}"),
@@ -506,7 +504,6 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
     assert_eq!(keymap.menu_pick, [Key::Enter]);
-    assert_eq!(keymap.scene, [Key::Ctrl('s')]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
 }
@@ -590,18 +587,21 @@ fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
 }
 
 #[test]
-fn a_normal_key_on_the_scene_key_warns() {
+fn a_layout_has_no_scene_key() {
+    let error = with_keyboard(r#"daw.input.keyboard({ scene = { "ctrl-s" } })"#)
+        .err()
+        .expect("scene is no option");
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "scene"),
+        "{:?}",
+        error.kind()
+    );
+    // ctrl-s is free for a NORMAL key, with nothing to warn about
     let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { debug = { "ctrl-s" } }"#);
-    assert!(warnings.iter().any(|w| matches!(
-        w.kind,
-        DiagnosticKind::KeyTaken {
-            written: "normal.debug",
-            default: "scene",
-            ..
-        }
-    )));
     assert_eq!(keymap.normal.debug, [Key::Ctrl('s')]);
-    assert!(keymap.scene.is_empty());
+    assert!(!warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
 }
 
 #[test]

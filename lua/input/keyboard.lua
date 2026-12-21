@@ -16,7 +16,6 @@ local controls = {
 	"page_down",
 	"scroll_top",
 	"scroll_end",
-	"scene",
 	"menu_up",
 	"menu_down",
 	"menu_pick",
@@ -111,7 +110,6 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
----@field scene string[]
 ---@field menu_up string[]
 ---@field menu_down string[]
 ---@field menu_pick string[]
@@ -158,10 +156,9 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
----@field scene string[] open or close the scene menu, to switch scenes; may be empty
 ---@field menu_up string[] with the scene menu open: move up; may be empty
 ---@field menu_down string[] with it open: move down; may be empty
----@field menu_pick string[] with it open: switch to the scene under the cursor; may be empty
+---@field menu_pick string[] on the focused scene title: open the menu; with it open: switch to the scene under the cursor; may be empty
 ---@field menu_close string[] with it open: close it without switching; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
@@ -298,10 +295,9 @@ end
 ---@field page_down? string[] scroll it down a page; may be empty
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
----@field scene? string[] open or close the scene menu, to switch scenes; may be empty
 ---@field menu_up? string[] with the scene menu open: move up; may be empty
 ---@field menu_down? string[] with it open: move down; may be empty
----@field menu_pick? string[] with it open: switch to the scene under the cursor; may be empty
+---@field menu_pick? string[] on the focused scene title: open the menu; with it open: switch to the scene under the cursor; may be empty
 ---@field menu_close? string[] with it open: close it without switching; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking

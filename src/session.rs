@@ -495,10 +495,6 @@ impl Model {
                         self.maximized = false;
                         ControlFlow::Continue(())
                     }
-                    Some(Outcome::Scene) => {
-                        self.menu.toggle();
-                        ControlFlow::Continue(())
-                    }
                     Some(Outcome::Scope | Outcome::Continue) | None => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })

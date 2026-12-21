@@ -11,7 +11,6 @@ return daw.scene({
 				page_down = {},
 				scroll_top = {},
 				scroll_end = {},
-				scene = {},
 				menu_up = {},
 				menu_down = {},
 				menu_pick = {},

@@ -18,7 +18,6 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
-        scene: vec![Key::Ctrl('s')],
         menu_up: vec![Key::Up, Key::Char('k')],
         menu_down: vec![Key::Down, Key::Char('j')],
         menu_pick: vec![Key::Enter],

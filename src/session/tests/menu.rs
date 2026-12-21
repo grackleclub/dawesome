@@ -1,6 +1,6 @@
-//! The scene menu: opened by the layout's `scene` key, moved by its
-//! `menu_up` and `menu_down`, picked from by `menu_pick`, and shut by
-//! `menu_close` or `scene` again.
+//! The scene menu: opened from its title, by a click or by `menu_pick` with
+//! the title focused; moved by the layout's `menu_up` and `menu_down`,
+//! picked from by `menu_pick`, and shut by `menu_close`.
 
 use std::path::Path;
 
@@ -39,7 +39,7 @@ fn released(ch: char) -> Msg {
 
 fn opened() -> Model {
     let mut model = rebound();
-    assert!(send(&mut model, key('s', true)).is_empty());
+    assert!(send(&mut model, Msg::SceneMenu).is_empty());
     assert!(model.glance().menu.open);
     model
 }
@@ -103,14 +103,21 @@ fn the_playing_scene_chosen_again_only_shuts_the_menu() {
 }
 
 #[test]
-fn menu_close_or_the_scene_key_shuts_it() {
+fn menu_close_shuts_it() {
     let mut model = opened();
     send(&mut model, named(Key::Esc));
     assert!(!model.menu.open);
     assert_eq!(model.menu.chosen, None);
-    send(&mut model, key('s', true));
+}
+
+#[test]
+fn ctrl_s_no_longer_opens_or_shuts_it() {
+    let mut model = rebound();
     send(&mut model, key('s', true));
     assert!(!model.menu.open);
+    let mut model = opened();
+    send(&mut model, key('s', true));
+    assert!(model.menu.open);
 }
 
 #[test]
@@ -152,7 +159,7 @@ fn note_keys_play_again_once_it_shuts() {
 fn a_note_held_when_the_menu_opens_still_ends() {
     let mut model = rebound();
     send(&mut model, key('a', false));
-    send(&mut model, key('s', true));
+    send(&mut model, Msg::SceneMenu);
     assert_eq!(
         send(&mut model, released('a')),
         vec![Cmd::Play(
@@ -169,7 +176,7 @@ fn a_note_held_when_the_menu_opens_still_ends() {
 fn a_menu_with_no_scenes_never_opens() {
     let mut model = rebound();
     model.menu = Menu::default();
-    send(&mut model, key('s', true));
+    send(&mut model, Msg::SceneMenu);
     assert!(!model.menu.open);
 }
 

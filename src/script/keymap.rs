@@ -40,7 +40,6 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
-    scene: Vec<String>,
     menu_up: Vec<String>,
     menu_down: Vec<String>,
     menu_pick: Vec<String>,
@@ -122,7 +121,6 @@ pub(super) fn keymap(
             "scroll_end",
             bindings(layout.scroll_end, "layout.scroll_end")?,
         ),
-        ("scene", bindings(layout.scene, "layout.scene")?),
         ("quit", bindings(layout.quit, "layout.quit")?),
         ("quit_now", bindings(layout.quit_now, "layout.quit_now")?),
         ("octave_up", bindings(layout.octave_up, "layout.octave_up")?),
@@ -134,7 +132,7 @@ pub(super) fn keymap(
     ];
     let set = super::structure::set(table)?;
     let mut taken = once_each(&mut controls, |what| set.contains(what))?;
-    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
 
     // the open menu takes every press but quit_now, so its keys are checked
@@ -206,7 +204,6 @@ pub(super) fn keymap(
         ("normal.rows", numbered.clone()),
         ("stop", stop),
         ("scope", scope),
-        ("scene", scene),
         ("quit", quit),
         ("quit_now", quit_now),
         ("help", help),
@@ -216,7 +213,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, scene), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -246,7 +243,6 @@ pub(super) fn keymap(
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
         ("layout.scroll_end", &scroll_end),
-        ("layout.scene", &scene),
         ("layout.help", &help),
         ("layout.quit", &quit),
         ("layout.quit_now", &quit_now),
@@ -278,7 +274,6 @@ pub(super) fn keymap(
         page_down,
         scroll_top,
         scroll_end,
-        scene,
         menu_up,
         menu_down,
         menu_pick,

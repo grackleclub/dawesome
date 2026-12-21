@@ -91,8 +91,6 @@ pub(crate) struct Keymap {
     pub page_down: Vec<Key>,
     pub scroll_top: Vec<Key>,
     pub scroll_end: Vec<Key>,
-    /// Opens and closes the scene menu.
-    pub scene: Vec<Key>,
     /// Only while the scene menu is open, so each may also be a note or a
     /// control outside it.
     pub menu_up: Vec<Key>,

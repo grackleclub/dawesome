@@ -176,7 +176,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         .split(panes);
     let main = areas[0];
     // the scene picker is the main pane's title, whatever the pane shows
-    let mut title = scene_bar(scene, keymap, !scenes.is_empty(), look);
+    let mut title = scene_bar(scene, !scenes.is_empty());
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
     // focused, it draws as the selection does
@@ -283,21 +283,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 }
 
-/// The scene picker, the main pane's title: the playing scene, and the key
-/// that switches, when there are scenes to switch to.
-pub(super) fn scene_bar(
-    scene: &str,
-    keymap: &Keymap,
-    switches: bool,
-    look: &Look,
-) -> Line<'static> {
-    let key = keymap.scene.first().filter(|_| switches);
-    match key {
-        Some(key) => Line::from(vec![
-            Span::raw(format!("{scene} ▾")),
-            Span::styled(format!(" ({})", label(*key)), Style::new().fg(look.dim)),
-        ]),
-        None => Line::from(scene.to_string()),
+/// The scene picker, the main pane's title: the playing scene, marked when
+/// there are scenes to switch to.
+pub(super) fn scene_bar(scene: &str, switches: bool) -> Line<'static> {
+    match switches {
+        true => Line::from(format!("{scene} ▾")),
+        false => Line::from(scene.to_string()),
     }
 }
 
@@ -619,7 +610,6 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),
         ("scroll to end", keys(&keymap.scroll_end)),
-        ("scene menu", keys(&keymap.scene)),
         ("menu up", keys(&keymap.menu_up)),
         ("menu down", keys(&keymap.menu_down)),
         ("menu pick", keys(&keymap.menu_pick)),
