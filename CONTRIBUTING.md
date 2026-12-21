@@ -80,7 +80,7 @@ ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=2
 - [ ] changes backed by clear and concise justification
 - [ ] [`RULES.md`](RULES.md) followed
 - [ ] [`TERMS.md`](TERMS.md) consistently applied
-- [ ] `mise bump {major|minor|patch}` versioned (as appropriate per [semver](https://semver.org))
+- [ ] `mise run release:bump {major|minor|patch|beta}` versioned (as appropriate per [semver](https://semver.org))
 - [ ] [`LICENSE`](LICENSE) honored
 - [ ] issue or draft PR has type, label, milestone
 - [ ] draft PR passes CI

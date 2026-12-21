@@ -171,6 +171,10 @@ esac
 
 ### RELEASE ###
 
-[tasks.bump]
-description = "bump the crate version in Cargo.toml and Cargo.lock: mise run bump <patch|minor|major|beta|release>"
-run = "mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump"
+# The version check takes one bump: from a stable, any part, where beta
+# starts the next patch's betas; from a beta, only beta or patch, which
+# finishes it (0.40.4-beta.2 to 0.40.4).
+[tasks."release:bump"]
+description = "bump the crate version in Cargo.toml and Cargo.lock: mise run release:bump <major|minor|patch|beta>; from a beta, only beta or patch"
+usage = 'arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }'
+run = 'mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$usage_part"'

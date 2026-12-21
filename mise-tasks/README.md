@@ -15,11 +15,13 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:config`](./lint/config) | `lua/config/options.lua`, when it differs from `VERSION_BASE` (default `origin/main`), names Cargo.toml's version |
 | [`lint:licenses`](./lint/licenses) | every dependency is GPLv3-compatible and from crates.io |
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |
-| [`test:winstall`](./test/winstall) | `install.ps1` from the latest release under Windows PowerShell and PowerShell 7: install, `--version`, `update --dev`, `update` back to stable, uninstall, nothing left; Windows only, run by `release.yml` |
+| [`test:winstall`](./test/winstall) | `install.ps1` from the latest release under Windows PowerShell and PowerShell 7: install, `--version`, `update --alpha`, `update` back to stable, uninstall, nothing left; Windows only, run by `release.yml` |
 | [`lint:shell`](./lint/shell) | shellcheck on every shell file task |
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`version`](./version) | Cargo.toml's version is one bump from the last and has no tag yet |
 | [`notices`](./notices) | writes third-party license notices for a release |
+| [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish an alpha for testers; prints the `dawesome update --alpha <sha7>` that installs it |
+| [`release:prune`](./release/prune) | deletes alphas whose branch is gone or older than `PRUNE_DAYS` (30), keeping stables, betas, and main's highest alpha; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |
 | [`bench:compare`](./bench/compare) | Markdown tables of the newest result: instructions against the last on the same arch, time against the last on the same CPU |

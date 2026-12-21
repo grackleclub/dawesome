@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
-#MISE description="delete dev builds whose branch is gone or older than PRUNE_DAYS (30); stables, betas, and main's newest dev build stay"
+#MISE description="delete alphas whose branch is gone or older than PRUNE_DAYS (30); stables, betas, and main's highest alpha stay"
 #USAGE flag "--dry-run" help="print what would be deleted, and delete nothing"
 #
-# A dev build is for trying a commit, not for keeping. Its tag is
-# v<version>+<sha7> from main, or v<version>+<sha7>.<branch> from a branch,
-# with the branch cut to [0-9A-Za-z-] as release.yml names it.
+# An alpha is for trying a commit, not for keeping. Its tag carries build
+# metadata: +<sha7> from main, or +<sha7>.<branch> from a branch, with the
+# branch cut to [0-9A-Za-z-] as release.yml names it. An old-style
+# v<version>+<sha7> is an alpha too.
 
 days=${PRUNE_DAYS:-30}
 
 fail() {
-    echo "::error title=deploy:prune::$*"
+    echo "::error title=release:prune::$*"
     exit 1
+}
+
+# Prints the fields sort -n orders alphas by, as semver precedence does:
+# major minor patch, then alpha.N below beta.K.N below an old-style tag.
+rank() {
+    local version core pre rest
+    version=${1#v}
+    version=${version%%+*}
+    core=${version%%-*}
+    pre=${version#"$core"}
+    pre=${pre#-}
+    case $pre in
+    alpha.*) set -- 0 0 "${pre#alpha.}" ;;
+    beta.*.*)
+        rest=${pre#beta.}
+        set -- 1 "${rest%%.*}" "${rest#*.}"
+        ;;
+    beta.*) set -- 1 "${pre#beta.}" 0 ;;
+    *) set -- 2 0 0 ;;
+    esac
+    echo "${core//./ } $1 $2 $3"
 }
 
 if ! cutoff=$(date --utc --date="-$days days" +%s); then
@@ -21,21 +43,22 @@ if ! heads=$(git ls-remote --heads origin); then
 fi
 branches=$(sed -e 's|.*refs/heads/||' -e 's/[^0-9A-Za-z-]/-/g' <<<"$heads")
 
-# newest first, as GitHub lists them
 if ! builds=$(gh release list --limit 1000 --json tagName,createdAt \
     --jq '.[] | select(.tagName | contains("+")) | "\(.tagName) \(.createdAt)"'); then
     fail "cannot list releases"
 fi
 
-kept_main=false
+# main's highest alpha stays, so bare `update --alpha` always has one
+keep=$(while read -r tag _; do
+    [ -n "$tag" ] || continue
+    [[ ${tag#*+} == *.* ]] && continue
+    echo "$(rank "$tag") $tag"
+done <<<"$builds" | sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 -k6,6 | tail -1 | cut -d' ' -f7)
+
 while read -r tag created; do
     [ -n "$tag" ] || continue
+    [ "$tag" != "$keep" ] || continue
     meta=${tag#*+}
-    if [[ $meta != *.* ]] && ! $kept_main; then
-        # main's newest dev build, so bare `update --dev` always finds one
-        kept_main=true
-        continue
-    fi
     if ! made=$(date --utc --date="$created" +%s); then
         fail "cannot read $tag's date $created"
     fi

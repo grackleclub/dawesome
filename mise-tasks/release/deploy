@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="publish a dev build of this branch for testers, built by release.yml from the pushed commit"
+#MISE description="publish an alpha of this branch for testers, built by release.yml from the pushed commit"
 #
 # release.yml builds the branch as GitHub has it, so this refuses when HEAD
 # is not the pushed commit, rather than pushing for you. On main a manual
 # run retries a release instead, so main is refused too.
 
 fail() {
-    echo "deploy:dev: $*" >&2
+    echo "release:deploy: $*" >&2
     exit 1
 }
 
@@ -34,7 +34,7 @@ if ! built=$(gh release list --limit 1000 --json tagName --jq ".[].tagName | sel
     fail "cannot list releases"
 fi
 if [ -n "$built" ]; then
-    fail "$built already exists; testers install it with: dawesome update --dev ${head::7}"
+    fail "$built already exists; testers install it with: dawesome update --alpha ${head::7}"
 fi
 
 if ! gh workflow run release.yml --ref "$branch"; then
@@ -43,5 +43,5 @@ fi
 
 sha=${head::7}
 echo "building $branch at $sha; follow it with: gh run watch"
-echo "testers install it with: dawesome update --dev $sha"
+echo "testers install it with: dawesome update --alpha $sha"
 echo "and return to stable with: dawesome update"
