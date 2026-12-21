@@ -239,8 +239,13 @@ return {
 				"colour",
 				{
 					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NORMAL" },
-					{ "normal", "blue", "string", "NORMAL: the footer's mode tab; and the selection, in every mode" },
-					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab" },
+					{
+						"normal",
+						"blue",
+						"string",
+						"NORMAL: the footer's mode tab and the focused node; the scene title and menu in every mode",
+					},
+					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab and the focused node" },
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
 					{ "error", "red", "string", "an error in the footer, and its count" },
 					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },

@@ -226,9 +226,10 @@ pub struct TuiConfig {
     pub diagnostics_visible: bool,
     /// A shortcut key where it shows, in `NORMAL`.
     pub colour_shortcut: ratatui::style::Color,
-    /// `NORMAL`: the footer's mode tab; and the selection, in every mode.
+    /// `NORMAL`: the footer's mode tab and the focused node; the scene title
+    /// and menu in every mode.
     pub colour_normal: ratatui::style::Color,
-    /// `INSTRUMENT`: the footer's mode tab.
+    /// `INSTRUMENT`: the footer's mode tab and the focused node.
     pub colour_instrument: ratatui::style::Color,
     /// A warning in the footer, and its count.
     pub colour_warn: ratatui::style::Color,

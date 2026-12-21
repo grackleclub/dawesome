@@ -322,15 +322,14 @@ fn a_label_truncates_only_when_that_makes_the_tree_fit() {
 }
 
 #[test]
-fn the_focused_nodes_border_and_reversed_label_take_the_selection_colour() {
+fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
     let t = topology(DEFAULT_SCENE, false);
     let morph = node(&t, "morph");
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
     for (mode, colour) in [
         (Mode::Normal, look.normal),
-        // the selection stays blue: green is only the footer's tab
-        (Mode::Instrument, look.normal),
+        (Mode::Instrument, look.instrument),
     ] {
         let (buffer, areas) = drawn_with(&t, morph, mode, area, &[], &[]);
         let at = areas[morph];
