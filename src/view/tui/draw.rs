@@ -436,7 +436,13 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         span.style.fg = span.style.fg.or(Some(Color::Reset));
     }
     // centred: the spectrum's axis labels sit on this border's row at either end
-    let stats_block = pane().title(title.centered());
+    let mut stats_block = pane().title(title.centered());
+    // playing, every border on screen says so, this pane's too
+    let border = match glance.mode {
+        Mode::Instrument => Style::new().fg(look.instrument),
+        Mode::Navigate => Style::new(),
+    };
+    stats_block = stats_block.border_style(border);
     let stats_inner = stats_block.inner(area);
     frame.render_widget(stats_block, area);
 
@@ -468,6 +474,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         glance.on_log,
         keymap.navigate.verbosity.first().copied(),
         style,
+        border,
     );
     hits.log.set(Rect {
         x: area.x,

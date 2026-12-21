@@ -3,7 +3,8 @@ use super::*;
 /// The log section of the stats block, in `area`: a divider across
 /// `block`'s borders titled `log` and the counts at the shown level, the
 /// level centred on it, then the tail. Its name is highlighted while
-/// `focused`; the key that cycles the level draws in `badge`.
+/// `focused`; the key that cycles the level draws in `badge`, and the
+/// divider's line in `border`, as the pane's own.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
@@ -14,6 +15,7 @@ pub(super) fn log_section(
     focused: bool,
     key: Option<Key>,
     badge: Style,
+    border: Style,
 ) {
     let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let divider = Rect {
@@ -28,7 +30,8 @@ pub(super) fn log_section(
             Span::raw(line.vertical_right),
             Span::raw(line.horizontal.repeat(fill)),
             Span::raw(line.vertical_left),
-        ]),
+        ])
+        .style(border),
         divider,
     );
     let mut title = log_title(log, look);
@@ -61,6 +64,10 @@ pub(super) fn log_section(
         width: after.right() - x,
         ..divider
     };
+    // the words keep their own ink over a coloured line
+    for span in level.spans.iter_mut().chain(title.spans.iter_mut()) {
+        span.style.fg = span.style.fg.or(Some(Color::Reset));
+    }
     frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));

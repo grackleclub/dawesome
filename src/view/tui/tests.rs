@@ -396,6 +396,7 @@ fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
             false,
             Some(Key::Char('v')),
             Style::new().fg(Color::Blue),
+            Style::new(),
         );
     })
 }
@@ -1706,35 +1707,74 @@ fn the_scene_menu_marks_and_highlights_in_the_selection_colour() {
 }
 
 #[test]
-fn the_main_panes_border_is_green_while_playing() {
+fn every_border_is_green_while_playing() {
     let look = Look::new(&crate::script::config_defaults().tui);
-    for maximized in [false, true] {
-        for (mode, colour) in [
-            (Mode::Instrument, look.instrument),
-            (Mode::Navigate, Color::Reset),
-        ] {
-            let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
-                model.mode = mode;
-                model.maximized = maximized;
-            });
-            let main = hits.tree.rect();
-            let (right, bottom) = (main.right() - 1, main.bottom() - 1);
-            let at = format!("{mode:?} {maximized}");
-            // the corners, an edge past the title, and both sides
-            for cell in [
-                (0, 0),
-                (60, 0),
-                (right, 0),
-                (0, 10),
-                (right, 10),
-                (0, bottom),
+    for diagnostics in [true, false] {
+        for maximized in [false, true] {
+            for (mode, colour) in [
+                (Mode::Instrument, look.instrument),
+                (Mode::Navigate, Color::Reset),
             ] {
-                assert_eq!(buffer[cell].fg, colour, "{at} {cell:?}");
+                let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
+                    model.mode = mode;
+                    model.maximized = maximized;
+                });
+                let at = format!("{mode:?} diagnostics {diagnostics} maximized {maximized}");
+                let main = hits.tree.rect();
+                let edge = main.bottom() - 1;
+                // the main pane: corners, an edge past the title, both sides
+                // and its bottom, which is the shared edge or the footer's line
+                let mut cells = vec![
+                    (0, 0),
+                    (60, 0),
+                    (119, 0),
+                    (0, 10),
+                    (119, 10),
+                    (0, edge),
+                    (30, edge),
+                    (119, edge),
+                ];
+                if diagnostics {
+                    let log = hits.log.rect().y;
+                    // the diagnostics pane: both sides, its log divider's
+                    // ends and a dash of it, and its bottom, the footer's
+                    // line, a dash of it beside the corner
+                    cells.extend([
+                        (0, edge + 3),
+                        (119, edge + 3),
+                        (0, log),
+                        (90, log),
+                        (119, log),
+                        (0, 59),
+                        (118, 59),
+                        (119, 59),
+                    ]);
+                }
+                for cell in cells {
+                    assert_eq!(buffer[cell].fg, colour, "{at} {cell:?}");
+                }
+                if diagnostics {
+                    // the words on its borders keep their own ink
+                    let log = hits.log.rect().y;
+                    let (x, y) = cell_of(&buffer, " diagnostics ─");
+                    assert_ne!(buffer[(x + 2, y)].fg, look.instrument, "{at}");
+                    assert_eq!(buffer[(2, log)].symbol(), "l", "{at}");
+                    assert_eq!(buffer[(2, log)].fg, Color::Reset, "{at}");
+                    let (x, y) = cell_of(&buffer, "verbosity");
+                    assert_ne!(buffer[(x + 1, y)].fg, look.instrument, "{at}");
+                }
+                // the footer's words too
+                let bottom = cells_row(&buffer, 59);
+                let byte = bottom.find("iagnostics").unwrap();
+                let x = u16::try_from(bottom[..byte].chars().count()).unwrap();
+                assert_eq!(buffer[(x, 59)].fg, Color::Reset, "{at}");
             }
-            // the diagnostics pane under it keeps its plain border
-            assert_eq!(buffer[(0, bottom + 2)].fg, Color::Reset, "{at}");
         }
     }
+}
+
+fn cells_row(buffer: &Buffer, y: u16) -> String {
+    cells(buffer, y, 0, buffer.area.width)
 }
 
 #[test]
