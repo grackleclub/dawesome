@@ -4,7 +4,7 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | a `Screen` that drives one `Session` after another as the player switches scenes; [`tui/`](./tui): drawing, keys, latency, meters, the log pane, and the scene bar and menu |
+| [`tui.rs`](./tui.rs) | a `Screen` the drives `Session`s and `Scene`s:  latency, meters, the log pane |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
 | [`scope.rs`](./scope.rs) | oscilloscope widget and trigger: a source's newest samples, held still on a rising zero crossing |
 | [`spectrum.rs`](./spectrum.rs) | spectrum widget: amplitude per bin as bars on a log frequency axis |
