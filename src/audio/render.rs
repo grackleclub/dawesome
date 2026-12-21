@@ -463,6 +463,7 @@ impl Player {
     /// Push every frame `fill` writes into `output_tee`, all channels
     /// interleaved. A full ring drops the frames that do not fit, so a
     /// stalled reader never holds up the callback.
+    #[must_use]
     pub fn with_output_tee(mut self, output_tee: rtrb::Producer<f32>) -> Self {
         self.output_tee = Some(output_tee);
         self
@@ -471,6 +472,7 @@ impl Player {
     /// Give each pool its own mono tee, in pool order. Fewer tees than
     /// pools leaves the rest untapped. A full tee drops the frames that do
     /// not fit and `fill` counts them in `instrument_tee_dropped`.
+    #[must_use]
     pub fn with_pool_tees(mut self, tees: Vec<rtrb::Producer<f32>>) -> Self {
         let tees: Vec<_> = tees.into_iter().take(self.pools.len()).collect();
         self.pool_frames = tees
@@ -483,6 +485,7 @@ impl Player {
 
     /// Run the summed output through `filter`. Built here, at load, so
     /// the audio callback never allocates one.
+    #[must_use]
     pub fn with_filter(mut self, filter: Option<Filter>) -> Self {
         let Some(mut filter) = filter else {
             self.filter = None;
