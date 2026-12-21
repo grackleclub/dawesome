@@ -373,10 +373,10 @@ impl Model {
     }
 
     /// Move focus `dir` through the tree: up off its top line to the scene
-    /// title, and down off the title back to the node it left.
+    /// title, and down or right off the title back to the node it left.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
         if self.on_scene {
-            self.on_scene = dir != Dir::Down;
+            self.on_scene = !matches!(dir, Dir::Down | Dir::Right);
             return;
         }
         match self.grid.step(self.focus, dir) {

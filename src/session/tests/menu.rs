@@ -332,8 +332,8 @@ fn normal_up_reaches_the_title_and_normal_down_returns() {
     model.mode = Mode::Navigate;
     mode::press(&mut model, 'k');
     assert!(model.on_scene);
-    // a move along it goes nowhere
-    mode::press(&mut model, 'l');
+    // a move left goes nowhere
+    mode::press(&mut model, 'h');
     assert_eq!((model.on_scene, model.focus), (true, voice));
     mode::press(&mut model, 'j');
     assert!(!model.glance().on_scene);
@@ -342,6 +342,23 @@ fn normal_up_reaches_the_title_and_normal_down_returns() {
     mode::press(&mut model, 'k');
     mode::press_key(&mut model, Key::Down);
     assert_eq!((model.on_scene, model.focus), (false, voice));
+}
+
+#[test]
+fn right_off_the_title_returns_as_down_does() {
+    let mut model = on_top();
+    let voice = model.focus;
+    model.mode = Mode::Navigate;
+    mode::press(&mut model, 'k');
+    assert!(model.on_scene);
+    mode::press(&mut model, 'l');
+    assert_eq!((model.on_scene, model.focus), (false, voice));
+    // the arrow returns too
+    mode::press(&mut model, 'k');
+    assert!(model.on_scene);
+    mode::press_key(&mut model, Key::Right);
+    assert_eq!((model.on_scene, model.focus), (false, voice));
+    assert_eq!(model.mode, Mode::Navigate);
 }
 
 #[test]
