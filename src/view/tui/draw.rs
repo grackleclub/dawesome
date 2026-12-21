@@ -194,7 +194,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
     .intersection(main);
     hits.bar.set(title_at);
-    let main_block = pane().title(title);
+    // a blank row under the title, so the picker stands apart
+    let main_block = pane().title(title).padding(Padding::top(1));
     let main_inner = main_block.inner(main);
     frame.render_widget(main_block, main);
 

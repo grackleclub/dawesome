@@ -880,9 +880,9 @@ fn maximizing_replaces_the_tree_with_the_focused_node() {
     });
     // the node's row number and label, then its monitors boxed inside
     assert_eq!(cell_of(&buffer, "┌ default ▾ (ctrl-s) "), (0, 0));
-    assert_eq!(cell_of(&buffer, " 1 morph "), (2, 1));
-    assert_eq!(cell_of(&buffer, " gain "), (3, 2));
-    assert_eq!(buffer[(2, 2)].symbol(), "┌");
+    assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
+    assert_eq!(cell_of(&buffer, " gain "), (3, 3));
+    assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
     assert_eq!(hits.target(10, 5), Some(Target::Tree));
 }
@@ -1330,7 +1330,7 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
 }
 
 #[test]
-fn the_scene_picker_is_the_tree_panes_title() {
+fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
     for maximized in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
             model.maximized = maximized;
@@ -1341,15 +1341,19 @@ fn the_scene_picker_is_the_tree_panes_title() {
             (0, 0),
             "{maximized}"
         );
-        // the tree, or the maximized node's own box, right inside it
+        // a blank row under it, then the tree or the maximized node's own
+        // box
+        let row = |y| cells(&buffer, y, 1, 119);
+        assert_eq!(row(1), " ".repeat(118), "{maximized}");
         let inside = if maximized { "┌" } else { " " };
-        assert_eq!(buffer[(1, 1)].symbol(), inside, "{maximized}");
+        assert_eq!(buffer[(1, 2)].symbol(), inside, "{maximized}");
+        assert_ne!(row(2).trim(), "", "{maximized}");
         assert_eq!(hits.bar.rect(), Rect::new(1, 0, 20, 1), "{maximized}");
         assert_eq!(hits.tree.rect().y, 0, "{maximized}");
     }
-    // the tree's first line right under the title
+    // the tree's first line a row under the title
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
-    assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 1));
+    assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 2));
 }
 
 #[test]
