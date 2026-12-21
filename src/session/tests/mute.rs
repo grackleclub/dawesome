@@ -131,3 +131,22 @@ fn muting_out_sets_the_flag_the_callback_reads() {
     press(&mut model, 'm');
     assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
 }
+
+#[test]
+fn the_mic_warns_that_mute_and_unmute_are_not_implemented() {
+    use crate::log::capture::captured;
+    use crate::spec::Severity;
+
+    let mut model = on(Role::Through);
+    for muted in ["false", "true"] {
+        let events = captured(|| {
+            press(&mut model, 'm');
+        });
+        let warned: Vec<_> = events
+            .iter()
+            .filter(|event| event.target == "input.audio")
+            .map(|event| (event.severity, event.field("muted")))
+            .collect();
+        assert_eq!(warned, [(Severity::Warn, Some(muted))]);
+    }
+}

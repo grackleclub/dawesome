@@ -6,6 +6,7 @@
 //! A view reads the model and sends messages, but never builds a session,
 //! so a second view can reuse this wiring unchanged.
 
+mod events;
 mod latency;
 mod mute;
 mod published;
@@ -115,6 +116,12 @@ impl Menu {
 pub(crate) enum Cmd {
     /// an event, and what caused it, carried to the push so it can be timed
     Play(Event, Origin),
+}
+
+/// A mute that only changed the drawing: the node is now `muted`, or not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Unimplemented {
+    muted: bool,
 }
 
 /// What the keyboard does: in `INSTRUMENT` it plays the focused voice, in
@@ -464,10 +471,11 @@ impl Model {
     /// Mute or unmute the focused node, when mute acts on it.
     /// A voice is muted before it is silenced, so no note on slips
     /// between the two.
-    fn mute(&mut self, events: &mut Vec<Event>) {
+    /// Mute only draws on the audio input, which says so.
+    fn mute(&mut self, events: &mut Vec<Event>) -> Option<Unimplemented> {
         let role = self.topology.nodes[self.focus].role;
         if self.on_scene || self.on_log || !role.mutable() {
-            return;
+            return None;
         }
         let muted = !self.muted[self.focus];
         self.muted[self.focus] = muted;
@@ -479,8 +487,9 @@ impl Model {
                 }
             }
             Role::Output => self.mutes.set_out(muted),
-            _ => {}
+            _ => return Some(Unimplemented { muted }),
         }
+        None
     }
 
     /// A press in `NAVIGATE`, which never plays.
@@ -516,7 +525,11 @@ impl Model {
                 self.on_log &= self.diagnostics;
             }
             Action::Zoom => self.zoomed = true,
-            Action::Mute => self.mute(events),
+            Action::Mute => {
+                if let Some(Unimplemented { muted }) = self.mute(events) {
+                    events::mute_unimplemented(muted);
+                }
+            }
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,
