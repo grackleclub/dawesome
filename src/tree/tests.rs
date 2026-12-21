@@ -68,21 +68,17 @@ fn the_default_scene_is_one_row_into_the_filter() {
 }
 
 #[test]
-fn audio_in_adds_a_muted_through_row() {
+fn audio_in_adds_a_through_row() {
     let t = topology(DEFAULT_SCENE, true);
     let through = t
         .nodes
         .iter()
         .position(|n| n.role == Role::Through)
         .unwrap();
-    let edge = t.edges.iter().find(|e| e.from == through).unwrap();
-    assert!(edge.muted);
+    assert!(t.edges.iter().any(|e| e.from == through));
     assert_eq!(Grid::new(&t).place(through), (Column::Voice, 1));
     let mic = t.nodes.iter().position(|n| n.role == Role::Mic).unwrap();
-    assert!(t
-        .edges
-        .iter()
-        .any(|e| e.from == mic && e.to == through && !e.muted));
+    assert!(t.edges.iter().any(|e| e.from == mic && e.to == through));
 }
 
 #[test]

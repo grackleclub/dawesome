@@ -871,6 +871,7 @@ fn screen_hits(
         topology: &model.topology,
         grid: &model.grid,
         shown: &model.shown,
+        muted: &model.muted,
         taps: &taps,
         message: None,
         counts: Counts::default(),
@@ -2084,4 +2085,43 @@ fn the_zoomed_window_says_esc_while_it_plays() {
     let row = cells(&buffer, 58, 1, 119);
     assert!(row.starts_with("└─ esc ─"), "{row}");
     assert!(row.ends_with(" unzoom ─┘"), "{row}");
+}
+
+/// The zoomed box's right border, top to bottom, and its cells.
+fn zoomed_border(buffer: &Buffer) -> Vec<(String, Color)> {
+    let (x, top) = cell_of(buffer, " 1 morph ");
+    let right = (x..buffer.area.width)
+        .find(|&at| buffer[(at, top)].symbol() == "┐")
+        .expect("the zoomed box's corner");
+    (top..buffer.area.height)
+        .map(|y| {
+            let cell = &buffer[(right, y)];
+            (cell.symbol().to_string(), cell.fg)
+        })
+        .collect()
+}
+
+#[test]
+fn the_zoomed_window_shows_the_mute_key_on_its_right_border() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.zoomed = true;
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.shortcut)]);
+
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.zoomed = true;
+        model.muted[model.focus] = true;
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.error)]);
 }

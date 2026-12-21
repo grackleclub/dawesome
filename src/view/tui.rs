@@ -456,7 +456,8 @@ struct Still {
     hits: Hits,
     topology: Topology,
     grid: Grid,
-    /// the monitors each node shows, copied when `Glance::shown_epoch` moves
+    /// the monitors each node shows and whether it is muted, copied when
+    /// `Glance::shown_epoch` moves
     published: Published,
     /// what the scene box calls the playing scene
     scene: String,
@@ -508,6 +509,8 @@ fn drive(
     let mut taps = taps(&still.topology, config);
     let mut shown = Vec::with_capacity(still.topology.nodes.len());
     still.published.read(&mut shown);
+    let mut muted = Vec::with_capacity(still.topology.nodes.len());
+    still.published.read_muted(&mut muted);
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
@@ -541,6 +544,7 @@ fn drive(
         if glance.shown_epoch != epoch {
             epoch = glance.shown_epoch;
             still.published.read(&mut shown);
+            still.published.read_muted(&mut muted);
         }
         log.show(glance.verbosity);
         scroll_log(log, &scrolled, &glance.scroll);
@@ -591,6 +595,7 @@ fn drive(
             topology: &still.topology,
             grid: &still.grid,
             shown: &shown,
+            muted: &muted,
             taps: &taps,
             message: latest.at(now),
             counts,

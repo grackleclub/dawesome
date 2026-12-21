@@ -163,9 +163,9 @@ pub(crate) struct Model {
     pub(crate) focus: usize,
     /// the monitors each node shows, indexed by `Monitor as usize`
     pub(crate) shown: Vec<[bool; 4]>,
-    /// bumped on every change to `shown`
+    /// bumped on every change to `shown` or `muted`
     pub(crate) shown_epoch: u32,
-    /// `shown`, as a view on another thread reads it
+    /// `shown` and `muted`, as a view on another thread reads them
     pub(crate) published: Published,
     /// whether the diagnostics pane shows
     pub(crate) diagnostics: bool,
@@ -233,6 +233,16 @@ impl Model {
         topology: Topology,
         mutes: Mutes,
     ) -> Self {
+        // the audio input is never mixed in yet
+        let muted: Vec<bool> = topology
+            .nodes
+            .iter()
+            .map(|node| node.role == Role::Through)
+            .collect();
+        let published = Published::new(topology.nodes.len());
+        for (node, &muted) in muted.iter().enumerate() {
+            published.set_muted(node, muted);
+        }
         Self {
             keyboard,
             freqs,
@@ -249,16 +259,11 @@ impl Model {
             focus: 0,
             shown: vec![[false; 4]; topology.nodes.len()],
             shown_epoch: 0,
-            published: Published::new(topology.nodes.len()),
+            published,
             diagnostics: false,
             verbosity: Severity::Info,
             zoomed: false,
-            // the audio input is never mixed in yet
-            muted: topology
-                .nodes
-                .iter()
-                .map(|node| node.role == Role::Through)
-                .collect(),
+            muted,
             mutes,
             grid: Grid::new(&topology),
             topology,
@@ -479,6 +484,8 @@ impl Model {
         }
         let muted = !self.muted[self.focus];
         self.muted[self.focus] = muted;
+        self.published.set_muted(self.focus, muted);
+        self.shown_epoch = self.shown_epoch.wrapping_add(1);
         match role {
             Role::Instrument(instrument) => {
                 self.mutes.set_voice(instrument, muted);

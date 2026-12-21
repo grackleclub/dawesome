@@ -71,11 +71,7 @@ fn topology() -> Topology {
         show: None,
         stream,
     };
-    let edge = |from, to| Edge {
-        from,
-        to,
-        muted: false,
-    };
+    let edge = |from, to| Edge { from, to };
     Topology {
         nodes: vec![
             node(Column::In, Role::Keyboard, None),

@@ -41,6 +41,8 @@ pub(super) struct View<'a> {
     pub(super) grid: &'a Grid,
     /// per node, indexed by `Monitor as usize`
     pub(super) shown: &'a [[bool; 4]],
+    /// per node, whether it is muted
+    pub(super) muted: &'a [bool],
     /// per node; `Some` for each tapped one
     pub(super) taps: &'a [Option<Tap>],
     /// the newest warn or error, from [`Latest::at`]
@@ -112,6 +114,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         topology,
         grid,
         shown,
+        muted,
         taps,
         scene,
         scenes,
@@ -160,6 +163,15 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         .get(glance.focus)
         .is_some_and(|node| crate::session::plays(keymap, node.role));
     let words = words(keymap, glance.mode, glance.zoomed, voice, look);
+    // one cell at a node's exit
+    let mute = keymap
+        .navigate
+        .mute
+        .first()
+        .map(|&key| label(key))
+        .filter(|key| key.chars().count() == 1)
+        .unwrap_or_default();
+    let on_tree = !glance.on_log && !glance.on_scene;
     let tree = Tree {
         topology,
         grid,
@@ -171,7 +183,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         captions: &captions,
         bodies: &bodies,
-        words: (!glance.on_log && !glance.on_scene).then_some(&words),
+        words: on_tree.then_some(&words),
+        muted,
+        mute: &mute,
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -244,6 +258,16 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             words: Some(&words),
         };
         frame.render_widget(node, main_inner);
+        let focused = on_tree.then(|| shortcut(glance.mode, look));
+        let muted = muted.get(glance.focus).copied().unwrap_or(false);
+        let style = crate::view::tree::mute_style(muted, focused, look)
+            .filter(|_| topology.nodes[glance.focus].role.mutable() && !mute.is_empty());
+        if let Some(style) = style.filter(|_| !main_inner.is_empty()) {
+            // the right border, halfway down
+            let x = main_inner.right() - 1;
+            let y = main_inner.y + main_inner.height / 2;
+            frame.buffer_mut().set_stringn(x, y, &mute, 1, style);
+        }
     } else {
         for (at, area) in hits.nodes.iter().zip(tree.areas(main_inner)) {
             at.set(area);

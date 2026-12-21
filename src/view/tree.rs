@@ -73,6 +73,10 @@ pub(crate) struct Tree<'a> {
     /// what the focused node's bottom border says; `None` while focus is
     /// off the tree
     pub(crate) words: Option<&'a Words<'a>>,
+    /// per node, whether it is muted
+    pub(crate) muted: &'a [bool],
+    /// the mute key's one-cell label; empty when it has none
+    pub(crate) mute: &'a str,
 }
 
 /// What one node needs from the layout.
@@ -382,14 +386,76 @@ impl Widget for Tree<'_> {
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }
+        self.mark_mutes(buf, area, &parts, &layout, badge);
+    }
+}
+
+/// How a mutable node's exit shows its mute key: red while muted, in
+/// `focused` while it has focus, else not at all.
+pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
+    match muted {
+        true => Some(Style::new().fg(look.error)),
+        false => focused,
+    }
+}
+
+/// `sides` as a muted edge draws them: dashed where it runs straight.
+fn dashed(sides: u8) -> char {
+    match sides {
+        s if s & (UP | DOWN) == 0 => '╌',
+        s if s & (LEFT | RIGHT) == 0 => '╎',
+        s => glyph(s),
     }
 }
 
 impl Tree<'_> {
+    fn muted(&self, node: usize) -> bool {
+        self.muted.get(node).copied().unwrap_or(false)
+    }
+
+    /// The mute key at each mutable node's exit, on its right border where
+    /// its edge leaves, or halfway down without one.
+    fn mark_mutes(
+        &self,
+        buf: &mut Buffer,
+        area: Rect,
+        parts: &[Part],
+        layout: &Layout,
+        badge: Style,
+    ) {
+        if self.mute.is_empty() {
+            return;
+        }
+        for (i, part) in parts.iter().enumerate() {
+            if !self.topology.nodes[i].role.mutable() {
+                continue;
+            }
+            let focused = (i == self.focus && self.words.is_some()).then_some(badge);
+            let Some(style) = mute_style(self.muted(i), focused, self.look) else {
+                continue;
+            };
+            let (x, y) = spot(part, layout);
+            let x = x + part.wide(layout.cap) - 1;
+            let leaves = self.topology.edges.iter().any(|edge| edge.from == i);
+            let y = match leaves {
+                true => y + 1,
+                false => y + usize::from(part.tall()) / 2,
+            };
+            put(buf, area, x, y, self.mute, style);
+        }
+    }
+
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout) {
         let mut wires = Wires::new(layout.width, layout.height);
-        let mut marks = Vec::new();
+        // a muted node's edges, dim and dashed where no live edge runs
+        let mut quiet = Wires::new(layout.width, layout.height);
+        let mut arrows = Vec::new();
         for edge in &self.topology.edges {
+            let muted = self.muted(edge.from);
+            let wires = match muted {
+                true => &mut quiet,
+                false => &mut wires,
+            };
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
             // edges run along each box's row of names
             let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
@@ -400,29 +466,36 @@ impl Tree<'_> {
                 BENT => target - gap + 3,
                 _ => target.saturating_sub(gap) + 1,
             };
-            let end = if fy == ty {
+            if fy == ty {
                 wires.across(start, arrow, fy);
-                arrow
             } else {
                 wires.across(start, bend, fy);
                 wires.down(bend, fy, ty);
                 wires.across(bend, arrow, ty);
-                bend
-            };
-            marks.push((arrow, ty, '▶'));
-            let middle = start.midpoint(end);
-            if edge.muted && middle < end {
-                marks.push((middle, fy, 'x'));
+            }
+            arrows.push((muted, arrow, ty));
+        }
+        let dim = Style::new().fg(self.look.dim);
+        for (i, (&live, &muted)) in wires.sides.iter().zip(&quiet.sides).enumerate() {
+            let (x, y) = (i % layout.width, i / layout.width);
+            match (live, muted) {
+                (0, 0) => {}
+                (0, muted) => put(buf, area, x, y, &dashed(muted).to_string(), dim),
+                (live, muted) => put(
+                    buf,
+                    area,
+                    x,
+                    y,
+                    &glyph(live | muted).to_string(),
+                    Style::new(),
+                ),
             }
         }
-        for (i, &sides) in wires.sides.iter().enumerate() {
-            if sides != 0 {
-                let (x, y) = (i % layout.width, i / layout.width);
-                put(buf, area, x, y, &glyph(sides).to_string(), Style::new());
-            }
-        }
-        for (x, y, mark) in marks {
-            put(buf, area, x, y, &mark.to_string(), Style::new());
+        // muted first, so a live edge's arrow on the same cell wins
+        arrows.sort_by_key(|&(muted, ..)| !muted);
+        for (muted, x, y) in arrows {
+            let style = if muted { dim } else { Style::new() };
+            put(buf, area, x, y, "▶", style);
         }
     }
 }

@@ -1,11 +1,16 @@
-//! The monitors each node shows, published for a view on another thread.
+//! The monitors each node shows, and whether it is muted, published for a
+//! view on another thread.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
-/// One bit per monitor, one cell per node: the input thread stores a
-/// toggle without a lock or an allocation, and a view copies every cell
-/// once `Glance::shown_epoch` moves.
+/// One bit per monitor and one for mute, one cell per node: the input
+/// thread, the only writer, stores a toggle without a lock or an
+/// allocation, and a view copies every cell once `Glance::shown_epoch`
+/// moves.
+/// The bit past the four monitors'.
+const MUTED: u8 = 1 << 4;
+
 #[derive(Clone, Debug)]
 pub(crate) struct Published(Arc<[AtomicU8]>);
 
@@ -21,8 +26,26 @@ impl Published {
             .enumerate()
             .fold(0, |bits, (at, &on)| bits | u8::from(on) << at);
         if let Some(cell) = self.0.get(node) {
-            cell.store(bits, Ordering::Relaxed);
+            let muted = cell.load(Ordering::Relaxed) & MUTED;
+            cell.store(bits | muted, Ordering::Relaxed);
         }
+    }
+
+    pub(crate) fn set_muted(&self, node: usize, muted: bool) {
+        if let Some(cell) = self.0.get(node) {
+            let shown = cell.load(Ordering::Relaxed) & !MUTED;
+            cell.store(shown | u8::from(muted) * MUTED, Ordering::Relaxed);
+        }
+    }
+
+    /// Copy whether each node is muted into `out`, one entry per node.
+    pub(crate) fn read_muted(&self, out: &mut Vec<bool>) {
+        out.clear();
+        out.extend(
+            self.0
+                .iter()
+                .map(|cell| cell.load(Ordering::Relaxed) & MUTED != 0),
+        );
     }
 
     /// Copy every node's monitors into `out`, one entry per node.
