@@ -641,3 +641,40 @@ fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
     assert!(notes_off(&first) && !sound_off(&first));
     assert!(sound_off(&press_key(&mut model, Key::Esc)));
 }
+
+/// `DEFAULT_SCENE` with audio in, in `NAVIGATE` on the node of `role`, after
+/// a press of zoom.
+fn zoomed_on(role: Role) -> Model {
+    let mut model = launched_from(DEFAULT_SCENE, true, Gating::Held, &tui());
+    press_key(&mut model, Key::Esc);
+    model.focus = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == role)
+        .unwrap();
+    press(&mut model, 'z');
+    model
+}
+
+#[test]
+fn zoom_does_nothing_on_a_node_without_a_tap() {
+    for role in [
+        Role::Keyboard,
+        Role::Midi,
+        Role::Mic,
+        Role::Sum,
+        Role::Filter,
+    ] {
+        let model = zoomed_on(role);
+        assert_eq!(model.mode, Mode::Navigate, "{role:?}");
+        assert!(!model.glance().zoomed, "{role:?}");
+    }
+}
+
+#[test]
+fn a_voice_the_input_and_out_still_zoom() {
+    for role in [Role::Instrument(0), Role::Through, Role::Output] {
+        assert!(zoomed_on(role).glance().zoomed, "{role:?}");
+    }
+}

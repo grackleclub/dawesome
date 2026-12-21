@@ -111,7 +111,7 @@ pub(crate) struct Node<'a> {
 /// short, else neither.
 pub(crate) struct Words<'a> {
     pub(crate) left: Option<[Line<'a>; 2]>,
-    pub(crate) right: [Line<'a>; 2],
+    pub(crate) right: Option<[Line<'a>; 2]>,
 }
 
 impl Node<'_> {
@@ -291,19 +291,22 @@ impl Node<'_> {
         };
         let room = usize::from(area.width).saturating_sub(caption);
         let fits = |form: usize| {
-            let right = words.right[form].width();
-            match &words.left {
-                Some(left) => left[form].width() + right + 5 <= room,
-                None => right + 4 <= room,
+            let width = |words: &Option<[Line; 2]>| words.as_ref().map(|w| w[form].width());
+            match (width(&words.left), width(&words.right)) {
+                (Some(left), Some(right)) => left + right + 5 <= room,
+                (Some(one), None) | (None, Some(one)) => one + 4 <= room,
+                (None, None) => false,
             }
         };
         let Some(form) = (0..2).find(|&form| fits(form)) else {
             return;
         };
         let y = area.bottom() - 1;
-        let right = &words.right[form];
-        let x = area.right() - 2 - u16::try_from(right.width()).unwrap_or(u16::MAX);
-        put(buf, x, y, right);
+        if let Some(right) = &words.right {
+            let right = &right[form];
+            let x = area.right() - 2 - u16::try_from(right.width()).unwrap_or(u16::MAX);
+            put(buf, x, y, right);
+        }
         if let Some(left) = &words.left {
             let x = area.x + 2 + u16::try_from(caption).unwrap_or(u16::MAX);
             put(buf, x, y, &left[form]);

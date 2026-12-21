@@ -156,11 +156,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
-    let voice = topology
-        .nodes
-        .get(glance.focus)
-        .is_some_and(|node| crate::session::plays(keymap, node.role));
-    let words = words(keymap, glance.mode, glance.zoomed, voice, look);
+    let focused = topology.nodes.get(glance.focus);
+    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
+    let zooms = focused.is_some_and(crate::session::zooms);
+    let words = words(keymap, glance.mode, glance.zoomed, voice, zooms, look);
     let tree = Tree {
         topology,
         grid,
@@ -296,12 +295,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 /// What the focused node's bottom border says, each word in full and as its
 /// key alone: on a voice, at the left, the key that plays it, or in
 /// `INSTRUMENT` the one that stops it; at the right, the key that zooms
-/// or unzooms. A word whose action has no key stays whole.
+/// or unzooms, on a node that zooms. A word whose action has no key stays
+/// whole.
 pub(super) fn words(
     keymap: &Keymap,
     mode: Mode,
     zoomed: bool,
     voice: bool,
+    zooms: bool,
     look: &Look,
 ) -> Words<'static> {
     let short = |key: Key, style: Style| {
@@ -321,7 +322,7 @@ pub(super) fn words(
         true => "unzoom",
         false => "zoom",
     };
-    let right = both(keyed(word, zoom, badge), zoom, badge);
+    let right = zooms.then(|| both(keyed(word, zoom, badge), zoom, badge));
     let left = match mode {
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();

@@ -66,7 +66,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
 fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let words = Words {
         left: None,
-        right: [word.clone(), Line::from(" z ")],
+        right: Some([word.clone(), Line::from(" z ")]),
     };
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
@@ -125,7 +125,7 @@ fn captioned(w: u16) -> String {
     let mut buffer = Buffer::empty(area);
     let words = Words {
         left: Some([Line::from(" esc "), Line::from(" esc ")]),
-        right: [Line::from(" zoom "), Line::from(" z ")],
+        right: Some([Line::from(" zoom "), Line::from(" z ")]),
     };
     Node {
         title: "o",
@@ -360,10 +360,45 @@ fn any_size_draws_without_panic() {
                 large: height > 6,
                 words: Some(&Words {
                     left: Some([Line::from(" esc "), Line::from(" e ")]),
-                    right: [Line::from(" zoom "), Line::from(" z ")],
+                    right: Some([Line::from(" zoom "), Line::from(" z ")]),
                 }),
             }
             .render(area, &mut buffer);
         }
     }
+}
+
+/// A small `w` wide box with `instrument` alone on its bottom border.
+fn left_only(w: u16) -> String {
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    let words = Words {
+        left: Some([Line::from(" instrument "), Line::from(" i ")]),
+        right: None,
+    };
+    Node {
+        title: "o",
+        focus: Style::new(),
+        label: Style::new(),
+        caption: "",
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tiny: &|monitor| tiny(monitor),
+        spectrum: 50,
+        large: false,
+        words: Some(&words),
+    }
+    .render(area, &mut buffer);
+    row(&buffer, 2, 0, w)
+}
+
+#[test]
+fn a_left_word_alone_collapses_by_itself() {
+    // a corner and a cell of border either side
+    assert_eq!(left_only(16), "└─ instrument ─┘");
+    assert_eq!(left_only(15), format!("└─ i {}┘", "─".repeat(9)));
+    assert_eq!(left_only(7), "└─ i ─┘");
+    assert_eq!(left_only(6), format!("└{}┘", "─".repeat(4)));
 }

@@ -479,7 +479,7 @@ impl Model {
                 // a hidden log cannot keep focus
                 self.on_log &= self.diagnostics;
             }
-            Action::Zoom => self.zoomed = true,
+            Action::Zoom => self.zoomed = zooms(&self.topology.nodes[self.focus]),
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,
@@ -665,6 +665,12 @@ pub(crate) struct Glance {
     /// `Model::shown_epoch`, so a view copies `shown` only when it changed
     pub(crate) shown_epoch: u32,
     pub(crate) menu: Menu,
+}
+
+/// Whether `node` zooms: only a node with a monitor tap has anything to
+/// enlarge.
+pub(crate) fn zooms(node: &crate::tree::Node) -> bool {
+    node.stream.is_some()
 }
 
 /// Whether the keyboard plays a node of `role`: an instrument it is

@@ -2141,7 +2141,7 @@ fn plain(width: u16) -> String {
 #[test]
 fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     let look = the_look();
-    let words = words(&stock(), Mode::Navigate, false, true, &look);
+    let words = words(&stock(), Mode::Navigate, false, true, true, &look);
     let (row, buffer) = border_row(&words, 23);
     assert_eq!(row, "└─ instrument ─ zoom ─┘");
     // only its key green, the rest as zoom's letters, nothing bold
@@ -2169,7 +2169,7 @@ fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
 #[test]
 fn a_voice_in_instrument_says_esc_and_zoom_then_esc_and_a_key() {
     let look = the_look();
-    let words = words(&stock(), Mode::Instrument, false, true, &look);
+    let words = words(&stock(), Mode::Instrument, false, true, true, &look);
     let (row, buffer) = border_row(&words, 16);
     assert_eq!(row, "└─ esc ─ zoom ─┘");
     for x in 3..6 {
@@ -2187,7 +2187,7 @@ fn a_voice_in_instrument_says_esc_and_zoom_then_esc_and_a_key() {
 fn a_node_that_is_no_voice_says_only_zoom_then_its_key() {
     let look = the_look();
     for mode in [Mode::Navigate, Mode::Instrument] {
-        let words = words(&stock(), mode, false, false, &look);
+        let words = words(&stock(), mode, false, false, true, &look);
         assert_eq!(border_row(&words, 10).0, "└─ zoom ─┘");
         assert_eq!(border_row(&words, 9).0, format!("└{} z ─┘", dashes(3)));
         assert_eq!(border_row(&words, 7).0, "└─ z ─┘");
@@ -2198,7 +2198,7 @@ fn a_node_that_is_no_voice_says_only_zoom_then_its_key() {
 #[test]
 fn the_zoomed_voice_says_instrument_and_unzoom() {
     let look = the_look();
-    let words = words(&stock(), Mode::Navigate, true, true, &look);
+    let words = words(&stock(), Mode::Navigate, true, true, true, &look);
     assert_eq!(border_row(&words, 25).0, "└─ instrument ─ unzoom ─┘");
     assert_eq!(
         border_row(&words, 24).0,
@@ -2215,7 +2215,7 @@ fn the_left_word_follows_instrument_and_stop() {
     );
     let (_, _, model) = screen_hits(&source, false, |_| {});
     let keymap = model.keyboard.keymap();
-    let navigate = words(keymap, Mode::Navigate, false, true, &look);
+    let navigate = words(keymap, Mode::Navigate, false, true, true, &look);
     let (row, buffer) = border_row(&navigate, 25);
     assert_eq!(row, "└─ b instrument ─ zoom ─┘");
     assert_eq!(buffer[(3, 2)].symbol(), "b");
@@ -2225,7 +2225,7 @@ fn the_left_word_follows_instrument_and_stop() {
         border_row(&navigate, 24).0,
         format!("└─ b {} z ─┘", dashes(14))
     );
-    let playing = words(keymap, Mode::Instrument, false, true, &look);
+    let playing = words(keymap, Mode::Instrument, false, true, true, &look);
     assert_eq!(border_row(&playing, 22).0, "└─ backspace ─ zoom ─┘");
     assert_eq!(
         border_row(&playing, 21).0,
@@ -2237,7 +2237,14 @@ fn the_left_word_follows_instrument_and_stop() {
         "keyboard({ navigate = { instrument = { \"n\" } },",
     );
     let (_, _, model) = screen_hits(&source, false, |_| {});
-    let navigate = words(model.keyboard.keymap(), Mode::Navigate, false, true, &look);
+    let navigate = words(
+        model.keyboard.keymap(),
+        Mode::Navigate,
+        false,
+        true,
+        true,
+        &look,
+    );
     let (row, buffer) = border_row(&navigate, 23);
     assert_eq!(row, "└─ instrument ─ zoom ─┘");
     assert_eq!(buffer[(4, 2)].fg, look.instrument);
@@ -2264,8 +2271,7 @@ fn only_the_focused_voice_says_instrument_on_screen() {
             .unwrap();
     });
     let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
-    assert!(!row.contains('i'), "{row}");
-    assert!(row.ends_with(" z ─┘"), "{row}");
+    assert!(!row.contains('i') && !row.contains('z'), "{row}");
 }
 
 #[test]
@@ -2344,4 +2350,36 @@ fn only_the_oldest_listed_note_dims() {
             (false, false)
         ]
     );
+}
+
+#[test]
+fn a_node_without_a_tap_says_no_zoom() {
+    for role in [
+        crate::tree::Role::Keyboard,
+        crate::tree::Role::Sum,
+        crate::tree::Role::Filter,
+    ] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            navigate(model);
+            model.focus = model
+                .topology
+                .nodes
+                .iter()
+                .position(|node| node.role == role)
+                .unwrap();
+        });
+        let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+        let plain = format!("└{}┘", dashes(row.chars().count() - 2));
+        assert_eq!(row, plain, "{role:?}");
+    }
+}
+
+#[test]
+fn words_leave_out_zoom_where_it_does_nothing() {
+    let look = the_look();
+    let voice = words(&stock(), Mode::Navigate, false, true, false, &look);
+    assert!(voice.right.is_none());
+    assert!(voice.left.is_some());
+    let other = words(&stock(), Mode::Navigate, false, false, false, &look);
+    assert!(other.right.is_none() && other.left.is_none());
 }
