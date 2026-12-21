@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="delete the dev home, target/home, and write it fresh from this build's stock"
+#MISE depends=["system"]
+#MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
+#
+# Only the dev home: a DAWESOME_HOME set elsewhere may be someone's real one.
+
+fail() {
+    echo "purge: $*" >&2
+    exit 1
+}
+
+if [ "$DAWESOME_HOME" != "$DEV_HOME" ]; then
+    fail "DAWESOME_HOME is $DAWESOME_HOME, not $DEV_HOME; refusing"
+fi
+if ! cargo build; then
+    fail "cargo build failed"
+fi
+if ! rm -rf "$DAWESOME_HOME"; then
+    fail "cannot delete $DAWESOME_HOME"
+fi
+if ! "${CARGO_TARGET_DIR:-target}/debug/dawesome" edit --sync; then
+    fail "cannot write $DAWESOME_HOME from this build's stock"
+fi

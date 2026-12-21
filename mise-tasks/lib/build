@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# Sourced by play and tui; not executable, so mise lists no task for it.
+#
+# build prints the path of a fresh dawesome build: debug, or optimized when
+# the task's --release is set. It then syncs the dev home with that build's
+# stock files, so stock folders added since it was written are there; a
+# DAWESOME_HOME you set is left alone. Needs DAWESOME_HOME and DEV_HOME.
+#
+# Debug is the slowest render loop, a worst case to compare against.
+# --release builds as releases do, but a rebuild takes about 15 s, not 2 s.
+
+build() {
+    local profile=debug exe
+    if [ -n "${usage_release:-}" ]; then
+        profile=release
+    fi
+    if ! cargo build ${usage_release:+--release} >&2; then
+        echo "cargo build failed" >&2
+        return 1
+    fi
+    exe="${CARGO_TARGET_DIR:-target}/$profile/dawesome"
+    if [ "$DAWESOME_HOME" = "$DEV_HOME" ]; then
+        if ! "$exe" edit --sync >/dev/null; then
+            echo "cannot sync $DAWESOME_HOME with this build's stock" >&2
+            return 1
+        fi
+    fi
+    echo "$exe"
+}

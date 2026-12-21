@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="dawesome check the stock lick scene in a fresh scratch DAWESOME_HOME; nonzero exit on warnings"
+#MISE depends=["system"]
+#
+# The built binary, not cargo run: XDG_STATE_HOME, set so the check is not
+# recorded in the user's log, would also move mise's own state.
+
+scratch="$PWD/target/scene"
+
+fail() {
+    echo "::error file=lua/stock/scene/lick.lua,title=test:example::$*"
+    exit 1
+}
+
+if ! cargo build; then
+    fail "cargo build failed"
+fi
+if ! rm -rf "${scratch:?}/home"; then
+    fail "cannot delete $scratch/home"
+fi
+if ! DAWESOME_HOME="$scratch/home" XDG_STATE_HOME="$scratch/state" \
+    "${CARGO_TARGET_DIR:-target}/debug/dawesome" check --strict lick; then
+    fail "dawesome check found warnings"
+fi
