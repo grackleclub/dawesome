@@ -5,6 +5,8 @@ name: release
 # Versions are bumped only by PR (mise run bump <part>), where test.yml checks
 # them; the tag follows Cargo.toml. Any other push is a dev build, tagged
 # v<version>+<sha7>.
+# A manual run on any other branch publishes a dev build of it for testers,
+# tagged v<version>+<sha7>.<branch>, without bench or winstall.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -12,7 +14,8 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # retries a failed release of the version Cargo.toml has now
+  # on main, retries a failed release of the version Cargo.toml has now;
+  # on any other branch, publishes a dev build of it
   workflow_dispatch:
     inputs:
       accept_regression:
@@ -28,8 +31,9 @@ env:
   MISE_JOBS: 1
   MISE_TASK_OUTPUT: interleave
 
+# per ref, so a branch build never replaces a queued release of main
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,22 +53,31 @@ jobs:
         uses: jdx/mise-action@v5
 
       # a push compares with the latest release; a manual retry has nothing
-      # to compare with, and releases the version as it stands
+      # to compare with, and releases the version as it stands.
+      # A branch build compares with itself: it only reads the version,
+      # which may already be tagged.
       - name: Check version
         id: check
         env:
-          VERSION_BASE: ${{ github.event_name == 'push' && 'latest' || '' }}
+          VERSION_BASE: >-
+            ${{ github.event_name == 'push' && 'latest'
+            || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
         run: mise run version
 
       # semver build metadata names the commit without ordering it,
-      # so a dev build shows what it was built from and never outranks a release
+      # so a dev build shows what it was built from and never outranks a release.
+      # A branch build puts the sha first, where update --dev <sha> looks,
+      # and the branch after it, cut to semver's [0-9A-Za-z-].
       - name: Name the build
         id: name
         env:
           RELEASE: ${{ steps.check.outputs.release }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
-          if [ "$RELEASE" = true ]; then
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            branch=${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}
+            tag="v$VERSION+${GITHUB_SHA::7}.$branch"
+          elif [ "$RELEASE" = true ]; then
             tag="v$VERSION"
           else
             tag="v$VERSION+${GITHUB_SHA::7}"
@@ -81,9 +94,11 @@ jobs:
     needs: version
     uses: ./.github/workflows/test.yml
 
-  # BENCH_TOKEN pushes the results commit past main's ruleset
+  # BENCH_TOKEN pushes the results commit past main's ruleset,
+  # so a branch build skips it
   bench:
     needs: version
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/bench.yml
     secrets: inherit
     with:
@@ -110,8 +125,10 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
+  # runs on a branch build, where bench is skipped
   build:
     needs: [version, test, bench, notices]
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: true
       matrix:
@@ -172,8 +189,10 @@ jobs:
           name: dawesome-${{ matrix.target }}
           path: dawesome-${{ matrix.target }}.tar.gz
 
+  # a skipped bench would skip every job after it
   release:
     needs: [version, build]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -199,6 +218,7 @@ jobs:
   # release page by its channel, downloads, verifies, and unpacks it
   verify:
     needs: [version, release]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the Linux build
@@ -232,9 +252,10 @@ jobs:
           fi
 
   # install.ps1 end to end from the release just published, once per release:
-  # it installs the latest stable, so a PR would test nothing new
+  # it installs the latest stable, so a PR or branch build would test nothing new
   winstall:
     needs: [version, release]
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     env:
       # the task is bash, and mise runs file tasks with cmd on Windows;
