@@ -29,40 +29,37 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^dawesome \d') {
     Fail "$exe --version failed"
 }
 
-# after back-to-back version bumps the newest dev build predates this
-# release and runs older update code, so the round trip waits for a dev
-# build of this version
-$checked = & $exe update --dev --dry-run --json | Out-String
+# until main has an alpha past this release, the highest build from main
+# is a release, so the round trip waits for one
+$checked = & $exe update --alpha --dry-run --json | Out-String
 $checked
 if ($LASTEXITCODE -ne 0) {
-    Fail "$exe update --dev --dry-run --json failed"
+    Fail "$exe update --alpha --dry-run --json failed"
 }
 $verified = $checked | ConvertFrom-Json
 if ($verified.outcome -ne 'verified') {
-    Fail "$exe update --dev --dry-run --json verified nothing"
+    Fail "$exe update --alpha --dry-run --json verified nothing"
 }
-$dev = $verified.to
-$stable = $version -replace '^dawesome ', ''
-if ([version]($dev -replace '[-+].*$', '') -lt
-    [version]($stable -replace '[-+].*$', '')) {
-    Write-Output ("test:winstall: update --dev round trip skipped, " +
-        "the newest dev build $dev predates $stable")
+$alpha = $verified.to
+if ($alpha -notmatch '\+') {
+    Write-Output ("test:winstall: update --alpha round trip skipped, " +
+        "the highest build from main is the release $alpha")
 } else {
-    # the newest dev build differs from the stable one installed, so update
+    # the alpha differs from the stable one installed, so update
     # replaces the running dawesome.exe
-    $updated = & $exe update --dev
+    $updated = & $exe update --alpha
     $updated
     if ($LASTEXITCODE -ne 0 -or $updated -notmatch '^dawesome .* -> ') {
-        Fail "$exe update --dev failed"
+        Fail "$exe update --alpha failed"
     }
     $version = & $exe --version
     $version
     if ($LASTEXITCODE -ne 0 -or $version -notmatch '^dawesome \S+\+') {
-        Fail "$exe --version after update is not a dev build"
+        Fail "$exe --version after update is not an alpha"
     }
 
     # return to the release: uninstall runs the release's own code,
-    # and the dev dawesome.exe is set aside in turn
+    # and the alpha dawesome.exe is set aside in turn
     $updated = & $exe update
     $updated
     if ($LASTEXITCODE -ne 0 -or $updated -notmatch '^dawesome .* -> ') {
