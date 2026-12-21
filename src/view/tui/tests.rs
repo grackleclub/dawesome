@@ -727,13 +727,40 @@ fn the_footer_shows_both_counts_and_no_verbosity() {
 }
 
 #[test]
-fn the_instrument_tab_names_the_voice_and_its_octave() {
+fn the_instrument_tab_names_the_voice_alone_at_octave_zero() {
     let buffer = footer_buffer(Mode::Instrument, None, Counts::default(), 60);
-    let tab = "─ INSTRUMENT · morph oct +0 ─";
-    assert_eq!(cells(&buffer, 0, 0, 29), tab);
+    let tab = "─ INSTRUMENT · morph ─";
+    assert_eq!(cells(&buffer, 0, 0, 22), tab);
     let look = Look::new(&crate::script::config_defaults().tui);
-    for x in 1..28 {
+    for x in 1..21 {
         assert_eq!(buffer[(x, 0)].fg, look.instrument, "{x}");
+    }
+    assert_ne!(buffer[(21, 0)].fg, look.instrument);
+}
+
+#[test]
+fn the_instrument_tab_signs_any_other_octave() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for (octave, tab) in [
+        (1, "─ INSTRUMENT · morph +1 ─"),
+        (-1, "─ INSTRUMENT · morph -1 ─"),
+        (-2, "─ INSTRUMENT · morph -2 ─"),
+    ] {
+        let buffer = drawn_buffer(60, 1, |frame| {
+            let footer = Footer {
+                mode: Mode::Instrument,
+                instrument: Some("morph"),
+                octave: (octave, false),
+                message: None,
+                counts: Counts::default(),
+                notice: None,
+                config: None,
+                diagnostics: Some(Key::Char('d')),
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        });
+        assert_eq!(cells(&buffer, 0, 0, 25), tab, "{octave}");
     }
 }
 
@@ -742,16 +769,22 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
     // room for the tab, the counts, the key and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 70);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 63);
     assert_eq!(
-        cells(&buffer, 0, 0, 70),
-        "─ INSTRUMENT · morph oct +0 ─ a message that…  ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 63),
+        "─ INSTRUMENT · morph ─ a message that…  ⚠ 0  × 0  diagnostics ─"
     );
-    // no room for the message: it goes, then the voice and octave
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
+    // no room for the message: it goes, and the voice stays
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 47);
     assert_eq!(
-        cells(&buffer, 0, 0, 50),
-        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(12))
+        cells(&buffer, 0, 0, 47),
+        "─ INSTRUMENT · morph ── ⚠ 0  × 0  diagnostics ─"
+    );
+    // then the voice
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
+    assert_eq!(
+        cells(&buffer, 0, 0, 45),
+        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(7))
     );
     // then the diagnostics key
     let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
@@ -1606,7 +1639,10 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     });
     let label = &model.topology.nodes[model.focus].label;
     let octave = model.glance().octave.0;
-    let tab = format!("└─ INSTRUMENT · {label} oct {octave:+} ─");
+    let tab = match octave {
+        0 => format!("└─ INSTRUMENT · {label} ─"),
+        octave => format!("└─ INSTRUMENT · {label} {octave:+} ─"),
+    };
     let width = tab.chars().count() as u16;
     assert_eq!(cells(&buffer, 59, 0, width), tab);
     let look = Look::new(&crate::script::config_defaults().tui);

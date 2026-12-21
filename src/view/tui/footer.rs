@@ -115,8 +115,9 @@ impl Footer<'_> {
         Line::from(counts(self.look, self.counts, true))
     }
 
-    /// ` NORMAL `, or ` INSTRUMENT · morph oct +0 ` while a voice plays
-    /// and `full`, in the mode's colour.
+    /// ` NORMAL `, or ` INSTRUMENT · morph ` while a voice plays and `full`,
+    /// its octave beside it when not 0: ` INSTRUMENT · morph +1 `. In the
+    /// mode's colour.
     fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
             Mode::Normal => ("NORMAL", self.look.normal),
@@ -125,7 +126,10 @@ impl Footer<'_> {
         let text = match (self.mode, self.instrument) {
             (Mode::Instrument, Some(instrument)) if full => {
                 let (octave, _) = self.octave;
-                format!(" {name} · {instrument} oct {octave:+} ")
+                match octave {
+                    0 => format!(" {name} · {instrument} "),
+                    octave => format!(" {name} · {instrument} {octave:+} "),
+                }
             }
             _ => format!(" {name} "),
         };
