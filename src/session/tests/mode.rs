@@ -389,12 +389,12 @@ fn node_of(model: &Model, role: Role) -> usize {
 }
 
 #[test]
-fn a_click_focuses_a_node() {
+fn a_click_on_a_voice_focuses_and_plays_it() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
     press_key(&mut model, Key::Esc);
     let second = model.grid.row_voice(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
-    assert_eq!((model.focus, model.mode), (second, Mode::Navigate));
+    assert_eq!((model.focus, model.mode), (second, Mode::Instrument));
     assert_eq!(model.glance().focus, second);
 }
 

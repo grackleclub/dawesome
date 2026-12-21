@@ -566,3 +566,43 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     let morph = labelled(&after, Role::Instrument(0), "morph");
     assert_eq!(after.shown[morph], toggled);
 }
+
+fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
+    send(model, Msg::Click(Target::Node(node), read()))
+}
+
+#[test]
+fn a_click_on_a_voice_enters_instrument_as_select_does() {
+    let mut model = on_top();
+    let voice = model.focus;
+    model.mode = Mode::Navigate;
+    let sum = labelled(&model, Role::Sum, "Σ");
+    model.focus = sum;
+    click(&mut model, voice);
+    assert_eq!((model.focus, model.mode), (voice, Mode::Instrument));
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn a_click_on_the_sum_only_focuses_it() {
+    let mut model = on_top();
+    let sum = labelled(&model, Role::Sum, "Σ");
+    // from playing the voice, as any move off it does
+    assert_eq!(model.mode, Mode::Instrument);
+    click(&mut model, sum);
+    assert_eq!((model.focus, model.mode), (sum, Mode::Navigate));
+    assert!(!model.menu.open);
+    assert!(model.notice.is_none());
+}
+
+#[test]
+fn a_click_off_the_title_takes_focus_from_it_and_selects_what_it_lands_on() {
+    let mut model = on_top();
+    let voice = model.focus;
+    mode::press_key(&mut model, Key::Up);
+    assert!(model.on_scene);
+    click(&mut model, voice);
+    assert!(!model.on_scene);
+    assert!(!model.menu.open);
+    assert_eq!(model.mode, Mode::Instrument);
+}

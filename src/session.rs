@@ -411,11 +411,17 @@ impl Model {
         }
     }
 
-    /// Focus what a click landed on, as a key moving there would.
+    /// Focus what a click landed on, as a key moving there would, then
+    /// select it as `navigate.select` would.
     fn click(&mut self, target: Target, events: &mut Vec<Event>) {
         match target {
+            // focus, then select: a voice plays, as a move there and the
+            // select key would have it
             Target::Node(node) if node < self.topology.nodes.len() => {
                 self.move_to(Some(node), events);
+                // a click on the node the title left acts on that node
+                self.on_scene = false;
+                self.act(Action::Select, events);
             }
             Target::Node(_) => {}
             Target::Tree => {
