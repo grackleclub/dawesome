@@ -3,13 +3,15 @@ use super::*;
 #[test]
 fn monitor_and_footer_defaults() {
     let tui = resolve(None).unwrap().tui;
-    assert_eq!(tui.monitor_show.voice, [true, false, true, false]);
-    assert_eq!(tui.monitor_show.through, [true, false, true, true]);
-    assert_eq!(tui.monitor_show.out, [true, true, true, false]);
+    // every monitor, for every kind of node
+    assert_eq!(tui.monitor_show.voice, [true; 4]);
+    assert_eq!(tui.monitor_show.through, [true; 4]);
+    assert_eq!(tui.monitor_show.out, [true; 4]);
     assert_eq!(tui.footer_fade, Duration::from_millis(4000));
     assert_eq!(tui.footer_flash, Duration::from_millis(600));
     assert_eq!(tui.footer_blink, Duration::from_millis(150));
-    assert!(tui.diagnostics_visible);
+    // closed at start
+    assert!(!tui.diagnostics_visible);
 }
 
 #[test]
@@ -22,13 +24,13 @@ fn a_user_sets_a_show_by_monitor_values() {
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
     assert_eq!(tui.monitor_show.voice, [false; 4]);
     // what it left alone keeps its default
-    assert_eq!(tui.monitor_show.through, [true, false, true, true]);
+    assert_eq!(tui.monitor_show.through, [true; 4]);
 }
 
 #[test]
-fn a_user_hides_the_diagnostics_pane_at_start() {
-    let source = current("tui = { diagnostics = { visible = false } }");
-    assert!(!user(&source).unwrap().tui.diagnostics_visible);
+fn a_user_shows_the_diagnostics_pane_at_start() {
+    let source = current("tui = { diagnostics = { visible = true } }");
+    assert!(user(&source).unwrap().tui.diagnostics_visible);
 }
 
 #[test]

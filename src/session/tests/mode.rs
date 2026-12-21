@@ -28,8 +28,12 @@ pads:connect(a)
 return daw.scene({ input = { pads } })
 ";
 
+/// The settings' defaults, but with the diagnostics pane shown at start,
+/// as most of these tests want its log there.
 pub(crate) fn tui() -> TuiConfig {
-    crate::script::config_defaults().tui
+    let mut tui = crate::script::config_defaults().tui;
+    tui.diagnostics_visible = true;
+    tui
 }
 
 /// `source` launched as a session would: the output is stream 0 with two

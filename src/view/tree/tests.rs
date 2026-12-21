@@ -39,14 +39,12 @@ fn topology(source: &str, audio_in: bool) -> Topology {
     Topology::new(&scene, audio_in, "test device", &streams)
 }
 
-/// Today's launch defaults: voices `o g`, through `o g t`, out `o s g`.
+/// Today's launch defaults: every monitor on each tapped node.
 fn shown(t: &Topology) -> Vec<[bool; 4]> {
     t.nodes
         .iter()
         .map(|n| match n.role {
-            Role::Instrument(_) => [true, false, true, false],
-            Role::Through => [true, false, true, true],
-            Role::Output => [true, true, true, false],
+            Role::Instrument(_) | Role::Through | Role::Output => [true; 4],
             _ => [false; 4],
         })
         .collect()
@@ -154,11 +152,12 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // o g, then o g t, then o s g: a name row and graph rows each
+    // every monitor: the oscilloscope's and spectrograph's names over two
+    // rows each, the tuner's line, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
-    assert_eq!(tall("morph"), 5);
-    assert_eq!(tall("through"), 6);
-    assert_eq!(tall("test device"), 8);
+    assert_eq!(tall("morph"), 9);
+    assert_eq!(tall("through"), 9);
+    assert_eq!(tall("test device"), 9);
     assert_eq!(tall("qwerty"), 3);
 }
 
@@ -196,8 +195,10 @@ fn a_voice_names_its_monitors_gain_first() {
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain: the lower bar row filled, the upper empty
-    assert_eq!(row(&buffer, y + 2, x + 1, x + 5), " ██ ");
+    // half a gain over its six rows: the lower three filled, the upper empty
+    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
+    assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
     assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 

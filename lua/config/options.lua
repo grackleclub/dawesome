@@ -213,19 +213,34 @@ return {
 						{
 							{
 								"voice",
-								{ daw.monitor.gain, daw.monitor.oscilloscope },
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
 								"daw.Monitor[]",
 								"monitors each instrument shows at start, unless its scene's show names it",
 							},
 							{
 								"through",
-								{ daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.tuner },
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
 								"daw.Monitor[]",
 								"monitors the input heard through the mix shows at start",
 							},
 							{
 								"out",
-								{ daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.spectrograph },
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
 								"daw.Monitor[]",
 								"monitors the output shows at start",
 							},
@@ -243,7 +258,7 @@ return {
 			},
 			{
 				"diagnostics",
-				{ { "visible", true, "boolean", "whether the diagnostics pane shows at start" } },
+				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
 			},
 			{
 				"colour",

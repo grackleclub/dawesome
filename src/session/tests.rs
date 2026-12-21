@@ -47,7 +47,8 @@ pub(crate) fn model() -> Model {
         topology(),
     );
     // playing the voice, as `launch` leaves it
-    model.launch(&crate::script::config_defaults().tui);
+    // the diagnostics pane shown, which the log tests here want
+    model.launch(&mode::tui());
     model.menu = Menu {
         count: 3,
         current: Some(0),
