@@ -551,7 +551,7 @@ mod field {
     pub(super) const FADE: &str = "fade";
     pub(super) const FLASH: &str = "flash";
     pub(super) const BLINK: &str = "blink";
-    pub(super) const DEBUG: &str = "debug";
+    pub(super) const DIAGNOSTICS: &str = "diagnostics";
     pub(super) const VISIBLE: &str = "visible";
     pub(super) const COLOUR: &str = "colour";
     pub(super) const SHORTCUT: &str = "shortcut";
