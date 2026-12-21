@@ -206,9 +206,10 @@ impl Note {
     // click. Both notes share a pool, so they read the same wavetable.
     //
     // The level carried is what was audible, env × velocity, re-expressed at
-    // this note's velocity. Attack resumes at its first entry at or above
-    // that level, which assumes a rising attack; a curve that dips takes its
-    // first crossing.
+    // this note's velocity. Attack resumes at its first sample at or above
+    // that level, found by searching the baked curve, so a long attack
+    // costs the callback no more. That assumes a rising attack; a curve
+    // that dips lands on one of its crossings.
     //
     // The envelope cannot always land on that level: a soft note stealing a
     // loud one needs more than its peak, and an instrument with no attack
@@ -219,9 +220,7 @@ impl Note {
         let level = audible / self.target;
         self.phase = from.phase;
         self.level = level;
-        self.idx = (0..self.lengths.attack)
-            .find(|&i| self.attack_at(i) >= level)
-            .unwrap_or(self.lengths.attack);
+        self.idx = self.instrument.attack().reach(level, self.lengths.attack);
 
         let first = if self.idx < self.lengths.attack {
             self.attack_at(self.idx)
