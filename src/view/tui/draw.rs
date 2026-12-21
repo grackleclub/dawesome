@@ -261,6 +261,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             counts: view.counts,
             notice: glance.notice,
             config: view.notice,
+            diagnostics: keymap.normal.diagnostics.first().copied(),
             look,
         },
         footer_area,

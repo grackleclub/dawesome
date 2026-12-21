@@ -64,8 +64,9 @@ impl Latest {
 /// The footer, along the lowest pane's bottom border between its corners:
 /// a tab with the mode in its colour, and in `INSTRUMENT` what plays and
 /// its octave; then the first of the model's notice, the newest message,
-/// the config notice; then the counts near the right end. Too narrow, the
-/// message is cut first, then the tab's voice and octave.
+/// the config notice; then the counts near the right end, and the key that
+/// shows the diagnostics pane. Too narrow, the message is cut first, then
+/// the tab's voice and octave, then the diagnostics key.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
     /// the focused voice's label, while the keyboard plays it
@@ -79,6 +80,9 @@ pub(super) struct Footer<'a> {
     pub(super) notice: Option<&'a str>,
     /// about the config; shown only while there is no `message`
     pub(super) config: Option<&'a str>,
+    /// the key that shows and hides the diagnostics pane, named after the
+    /// counts so it can be found
+    pub(super) diagnostics: Option<Key>,
     pub(super) look: &'a Look,
 }
 
@@ -102,8 +106,8 @@ pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'s
     spans
 }
 
-/// Border after the counts, before the corner.
-const TAIL: usize = 4;
+/// Border after the counts and the diagnostics key, before the corner.
+const TAIL: usize = 1;
 
 impl Footer<'_> {
     /// `⚠ 1  × 0`, each in its colour once it moves.
@@ -154,27 +158,40 @@ impl Widget for Footer<'_> {
     fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
         let line = ratatui::symbols::line::NORMAL.horizontal;
         let width = usize::from(area.width);
-        let mut counts = vec![Span::raw(" ")];
-        counts.extend(self.counts_line().spans);
-        counts.push(Span::raw(line.repeat(TAIL)));
-        let counts = Line::from(counts);
+        let right = |key: bool| {
+            let mut spans = vec![Span::raw(" ")];
+            spans.extend(self.counts_line().spans);
+            if key {
+                let style = shortcut(self.mode, self.look);
+                spans.extend(keyed("diagnostics", self.diagnostics, style).spans);
+            }
+            spans.push(Span::raw(line.repeat(TAIL)));
+            Line::from(spans)
+        };
         // a dash either side of the tab
-        let fixed = |tab: &Span| tab.width() + 2 + counts.width();
-        let mut tab = self.tab(true);
-        let mut room = width.saturating_sub(fixed(&tab));
-        let said = self.said().and_then(|(text, style)| {
-            // its pads, and at least a cell of it beside the cut mark
-            let room = room.checked_sub(2).filter(|&room| room >= 2)?;
-            let text = match text.chars().count() {
-                n if n <= room => text.to_string(),
-                _ => text.chars().take(room - 1).chain(['…']).collect(),
-            };
-            Some(Span::styled(text, style))
-        });
-        if said.is_none() && fixed(&tab) > width {
+        let fixed = |tab: &Span, right: &Line| tab.width() + 2 + right.width();
+        // cut in turn: the message, the tab's voice, the diagnostics key
+        let (mut tab, mut counts) = (self.tab(true), right(true));
+        if fixed(&tab, &counts) > width {
             tab = self.tab(false);
-            room = width.saturating_sub(fixed(&tab));
         }
+        if fixed(&tab, &counts) > width {
+            counts = right(false);
+        }
+        let mut room = width.saturating_sub(fixed(&tab, &counts));
+        let full = self.tab(true);
+        let said = self
+            .said()
+            .filter(|_| tab.width() == full.width())
+            .and_then(|(text, style)| {
+                // its pads, and at least a cell of it beside the cut mark
+                let room = room.checked_sub(2).filter(|&room| room >= 2)?;
+                let text = match text.chars().count() {
+                    n if n <= room => text.to_string(),
+                    _ => text.chars().take(room - 1).chain(['…']).collect(),
+                };
+                Some(Span::styled(text, style))
+            });
         let mut spans = vec![Span::raw(line), tab, Span::raw(line)];
         if let Some(said) = said {
             room -= said.width() + 2;

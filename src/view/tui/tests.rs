@@ -670,6 +670,7 @@ fn footer_buffer(
             counts,
             notice: None,
             config: None,
+            diagnostics: Some(Key::Char('d')),
             look: &look,
         };
         frame.render_widget(footer, frame.area());
@@ -690,7 +691,10 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     let counts = Counts { warn: 2, error: 1 };
     let message = Some(("underrun", Severity::Error, false));
     let buffer = footer_buffer(Mode::Normal, message, counts, 60);
-    let want = format!("─ NORMAL ─ underrun {} ⚠ 2  × 1 ────", dashes(60 - 34));
+    let want = format!(
+        "─ NORMAL ─ underrun {} ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 44)
+    );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
     // the tab in the mode's colour, the message in its severity's
@@ -701,14 +705,25 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     assert_eq!(buffer[(0, 0)].fg, Color::Reset);
     assert_eq!(buffer[(11, 0)].fg, look.error);
     assert_eq!(buffer[(9, 0)].fg, Color::Reset);
+    // the diagnostics key in the shortcut colour, the rest of its word not
+    assert_eq!(buffer[(47, 0)].symbol(), "d");
+    assert_eq!(buffer[(47, 0)].fg, look.shortcut);
+    assert_eq!(buffer[(48, 0)].fg, Color::Reset);
+}
+
+#[test]
+fn the_footers_diagnostics_key_is_plain_in_instrument() {
+    let buffer = footer_buffer(Mode::Instrument, None, Counts::default(), 60);
+    assert_eq!(cells(&buffer, 0, 46, 60), " diagnostics ─");
+    assert_eq!(buffer[(47, 0)].fg, Color::Reset);
 }
 
 #[test]
 fn the_footer_shows_both_counts_and_no_verbosity() {
     let counts = Counts { warn: 2, error: 1 };
     let buffer = footer_buffer(Mode::Normal, None, counts, 40);
-    assert_eq!(cells(&buffer, 0, 26, 40), " ⚠ 2  × 1 ────");
-    assert_eq!(cells(&buffer, 0, 0, 26), format!("─ NORMAL {}", dashes(17)));
+    assert_eq!(cells(&buffer, 0, 16, 40), " ⚠ 2  × 1  diagnostics ─");
+    assert_eq!(cells(&buffer, 0, 0, 16), format!("─ NORMAL {}", dashes(7)));
 }
 
 #[test]
@@ -723,18 +738,27 @@ fn the_instrument_tab_names_the_voice_and_its_octave() {
 }
 
 #[test]
-fn a_narrow_footer_cuts_the_message_then_the_instrument() {
+fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
-    // room for the tab, the counts and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 52);
+    // room for the tab, the counts, the key and a cut message
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 70);
     assert_eq!(
-        cells(&buffer, 0, 0, 52),
-        "─ INSTRUMENT · morph oct +0 ─ a mess…  ⚠ 0  × 0 ────"
+        cells(&buffer, 0, 0, 70),
+        "─ INSTRUMENT · morph oct +0 ─ a message that…  ⚠ 0  × 0  diagnostics ─"
     );
     // no room for the message: it goes, then the voice and octave
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
+    assert_eq!(
+        cells(&buffer, 0, 0, 50),
+        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(12))
+    );
+    // then the diagnostics key
     let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
-    assert_eq!(cells(&buffer, 0, 0, 30), "─ INSTRUMENT ─── ⚠ 0  × 0 ────");
+    assert_eq!(
+        cells(&buffer, 0, 0, 30),
+        format!("─ INSTRUMENT ─{} ⚠ 0  × 0 ─", dashes(5))
+    );
 }
 
 /// `source` launched as a session would, the diagnostics pane shown or not,
@@ -836,7 +860,7 @@ fn the_footer_shows_mode_message_and_counts() {
         text.starts_with("─ NORMAL ─ midi: Launchkey not found ─"),
         "{text}"
     );
-    assert!(text.ends_with(" ⚠ 2  × 0 ────"), "{text}");
+    assert!(text.ends_with(" ⚠ 2  × 0  diagnostics ─"), "{text}");
 }
 
 #[test]
@@ -925,7 +949,7 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Normal, message, counts, 70);
     assert!(text.starts_with("─ NORMAL ─ underrun ─"), "{text}");
-    assert!(text.ends_with(" ⚠ 0  × 1 ────"), "{text}");
+    assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
 /// The footer's left part with a config notice beside `message`.
@@ -940,6 +964,7 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
             counts: Counts::default(),
             notice: None,
             config: Some("settings.lua is outdated"),
+            diagnostics: Some(Key::Char('d')),
             look: &look,
         };
         frame.render_widget(footer, frame.area());
@@ -973,6 +998,7 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
                 counts: Counts { warn: 1, error: 1 },
                 notice: None,
                 config: None,
+                diagnostics: Some(Key::Char('d')),
                 look: &look,
             };
             frame.render_widget(footer, frame.area());
@@ -981,10 +1007,10 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
     // `─ NORMAL ─ x ─`: the message at 11
     assert_eq!(footer(Severity::Warn)[(11, 0)].fg, Color::Magenta);
     assert_eq!(footer(Severity::Error)[(11, 0)].fg, Color::LightRed);
-    // ` ⚠ 1  × 1 ────` at the right end
+    // ` ⚠ 1  × 1  diagnostics ─` at the right end
     let buffer = footer(Severity::Warn);
-    assert_eq!(buffer[(27, 0)].fg, Color::Magenta);
-    assert_eq!(buffer[(32, 0)].fg, Color::LightRed);
+    assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
+    assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
 }
 
 #[test]
@@ -1003,6 +1029,7 @@ fn the_mode_tab_takes_its_modes_colour() {
                 counts: Counts::default(),
                 notice: None,
                 config: None,
+                diagnostics: Some(Key::Char('d')),
                 look: &look,
             };
             frame.render_widget(footer, frame.area());
@@ -1030,6 +1057,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
         counts,
         notice: None,
         config: None,
+        diagnostics: Some(Key::Char('d')),
         look: &look,
     };
     let spans = footer.counts_line().spans;
@@ -1054,7 +1082,7 @@ fn input_audio_tee_drops_count_with_the_outputs() {
     ]);
     assert_eq!(counts, Counts { warn: 1, error: 1 });
     let text = drawn_footer(Mode::Normal, None, counts, 40);
-    assert!(text.ends_with(" ⚠ 1  × 1 ────"), "{text}");
+    assert!(text.ends_with(" ⚠ 1  × 1  diagnostics ─"), "{text}");
 }
 
 #[test]
@@ -1546,7 +1574,7 @@ fn the_footer_is_the_debug_panes_bottom_border() {
     // 120 by 60: the last row is the border, with no row under it
     let bottom = cells(&buffer, 59, 0, 120);
     assert!(bottom.starts_with("└─ NORMAL ─"), "{bottom}");
-    assert!(bottom.ends_with(" ⚠ 0  × 0 ────┘"), "{bottom}");
+    assert!(bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"), "{bottom}");
     // the log's rows right above it
     assert_eq!(hits.log.rect().bottom(), 59);
     assert_eq!(buffer[(0, 58)].symbol(), "│");
@@ -1561,7 +1589,10 @@ fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
         });
         let bottom = cells(&buffer, 59, 0, 120);
         assert!(bottom.starts_with("└─ NORMAL ─"), "{maximized}: {bottom}");
-        assert!(bottom.ends_with(" ⚠ 0  × 0 ────┘"), "{maximized}: {bottom}");
+        assert!(
+            bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
+            "{maximized}: {bottom}"
+        );
         assert_eq!(hits.tree.rect().bottom(), 60, "{maximized}");
     }
 }
