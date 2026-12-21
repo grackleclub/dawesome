@@ -294,6 +294,10 @@ fn help_lists_the_controls_and_no_notes() {
         "scroll to top        home",
         "scroll to end        end",
         "scene menu           ctrl-s",
+        "menu up              up or k",
+        "menu down            down or j",
+        "menu pick            enter",
+        "menu close           esc",
         "help                 ?",
         "quit                 q",
         "quit now             ctrl-c or ctrl-d",
@@ -348,7 +352,6 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.debug,
             &normal.verbosity,
             &normal.maximize,
-            &normal.choose,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal

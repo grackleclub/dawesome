@@ -55,6 +55,7 @@ fn grid(rows: &str, offset: &str, key: &str) -> Scene {
                     shifted = (function() local out = {{}} for i, row in ipairs({rows}) do out[i] = row:upper() end return out end)(),
                     stop = {{ "escape" }}, scope = {{}},
                     page_up = {{}}, page_down = {{}}, scroll_top = {{}}, scroll_end = {{}},
+                    scene = {{}}, menu_up = {{}}, menu_down = {{}}, menu_pick = {{}}, menu_close = {{}},
                     quit = {{ "ctrl-q" }}, quit_now = {{}}, octave_up = {{}}, octave_down = {{}}, help = {{}},
                 }},
             }}),

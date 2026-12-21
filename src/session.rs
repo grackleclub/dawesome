@@ -92,14 +92,14 @@ impl Menu {
         ControlFlow::Break(())
     }
 
-    /// What a key does while the menu is open, which takes each one whole:
-    /// see [`Keyboard::menu_key`].
+    /// What a key does while the menu is open, which takes each one whole,
+    /// whether or not the layout binds it here: see [`Keyboard::menu`].
     fn key(&mut self, key: Option<MenuKey>) -> ControlFlow<()> {
         let last = self.count.saturating_sub(1);
         match key {
             Some(MenuKey::Up) => self.cursor = self.cursor.saturating_sub(1),
             Some(MenuKey::Down) => self.cursor = (self.cursor + 1).min(last),
-            Some(MenuKey::Choose) => return self.choose(self.cursor),
+            Some(MenuKey::Pick) => return self.choose(self.cursor),
             Some(MenuKey::Close) => self.open = false,
             None => {}
         }
@@ -442,7 +442,7 @@ impl Model {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                return self.menu.key(self.keyboard.menu_key(stroke));
+                return self.menu.key(self.keyboard.menu(stroke));
             }
             Msg::Key(stroke, read) => {
                 // any press closes the overlay and still does what it does,

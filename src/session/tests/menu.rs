@@ -1,20 +1,22 @@
 //! The scene menu: opened by the layout's `scene` key, moved by its
-//! `normal.up` and `normal.down`, picked from by `normal.choose`, and shut
-//! by `stop` or `scene` again.
+//! `menu_up` and `menu_down`, picked from by `menu_pick`, and shut by
+//! `menu_close` or `scene` again.
 
 use std::path::Path;
 
 use super::*;
 
 /// `model()` with its menu keys rebound away from `j`, `k` and the arrows:
-/// `p` up, `n` down, enter chooses, esc stops.
+/// `p` up, `n` down, enter picks, esc closes.
 fn rebound() -> Model {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
     keymap.normal.left = vec![Key::Char('h')];
-    keymap.normal.up = vec![Key::Char('p')];
-    keymap.normal.down = vec![Key::Char('n')];
-    keymap.normal.choose = vec![Key::Enter];
+    keymap.menu_up = vec![Key::Char('p')];
+    keymap.menu_down = vec![Key::Char('n')];
+    keymap.menu_pick = vec![Key::Enter];
+    keymap.menu_close = vec![Key::Esc];
+    // stop's key too, which the open menu takes whole
     keymap.stop = vec![Key::Esc];
     model.keyboard = Keyboard::new(keymap, Gating::Held);
     model
@@ -48,7 +50,7 @@ fn plays(cmds: &[Cmd]) -> bool {
 }
 
 #[test]
-fn the_layouts_up_and_down_move_the_cursor() {
+fn the_layouts_menu_up_and_down_move_the_cursor() {
     let mut model = opened();
     assert_eq!(model.menu.cursor, 0);
     send(&mut model, key('n', false));
@@ -73,7 +75,7 @@ fn a_held_move_keeps_moving() {
 }
 
 #[test]
-fn choose_picks_the_scene_under_the_cursor() {
+fn menu_pick_picks_the_scene_under_the_cursor() {
     let mut model = opened();
     send(&mut model, key('n', false));
     assert!(quits(&mut model, named(Key::Enter)));
@@ -101,7 +103,7 @@ fn the_playing_scene_chosen_again_only_shuts_the_menu() {
 }
 
 #[test]
-fn stop_or_the_scene_key_shuts_it() {
+fn menu_close_or_the_scene_key_shuts_it() {
     let mut model = opened();
     send(&mut model, named(Key::Esc));
     assert!(!model.menu.open);
@@ -137,7 +139,7 @@ fn note_keys_play_again_once_it_shuts() {
     let mut model = opened();
     assert_eq!(model.mode, Mode::Instrument);
     send(&mut model, named(Key::Esc));
-    // stop took the menu down, not the mode
+    // the menu closed; stop, on the same key, did not act
     assert_eq!(model.mode, Mode::Instrument);
     assert!(plays(&send(&mut model, key('a', false))));
     send(&mut model, released('a'));

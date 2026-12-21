@@ -85,7 +85,7 @@ pub(crate) enum Action {
 pub(crate) enum MenuKey {
     Up,
     Down,
-    Choose,
+    Pick,
     Close,
 }
 
@@ -159,24 +159,24 @@ impl Keyboard {
         self.last_key
     }
 
-    /// What `stroke` does in the open scene menu: `normal.up` and
-    /// `normal.down` move, held or pressed; `normal.choose` picks; `stop`
-    /// or `scene` closes.
-    pub(crate) fn menu_key(&self, stroke: Stroke) -> Option<MenuKey> {
+    /// What `stroke` does with the scene menu open: `menu_up` and
+    /// `menu_down` move, held or pressed; `menu_pick` picks; `menu_close`,
+    /// or the key that opened it, closes it.
+    pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
         let keymap = &self.keymap;
         let moves = [
-            (&keymap.normal.up, MenuKey::Up),
-            (&keymap.normal.down, MenuKey::Down),
+            (&keymap.menu_up, MenuKey::Up),
+            (&keymap.menu_down, MenuKey::Down),
         ];
         let presses = [
-            (&keymap.normal.choose, MenuKey::Choose),
-            (&keymap.stop, MenuKey::Close),
+            (&keymap.menu_pick, MenuKey::Pick),
+            (&keymap.menu_close, MenuKey::Close),
             (&keymap.scene, MenuKey::Close),
         ];
         let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
             pairs
                 .iter()
-                .find_map(|&(keys, pick)| stroke.bound(keys).then_some(pick))
+                .find_map(|&(keys, does)| stroke.bound(keys).then_some(does))
         };
         match stroke.kind {
             Kind::Press => found(&moves).or_else(|| found(&presses)),

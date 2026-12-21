@@ -611,6 +611,10 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("scroll to top", keys(&keymap.scroll_top)),
         ("scroll to end", keys(&keymap.scroll_end)),
         ("scene menu", keys(&keymap.scene)),
+        ("menu up", keys(&keymap.menu_up)),
+        ("menu down", keys(&keymap.menu_down)),
+        ("menu pick", keys(&keymap.menu_pick)),
+        ("menu close", keys(&keymap.menu_close)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -662,7 +666,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NORMAL` actions in the order help lists them, each with its keys.
-pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13] {
+pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
     let normal = &keymap.normal;
     [
         ("move left", normal.left.clone()),
@@ -677,6 +681,5 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13]
         ("debug pane", normal.debug.clone()),
         ("log level", normal.verbosity.clone()),
         ("maximize", normal.maximize.clone()),
-        ("choose a scene", normal.choose.clone()),
     ]
 }

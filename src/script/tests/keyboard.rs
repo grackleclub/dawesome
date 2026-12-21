@@ -134,6 +134,7 @@ fn a_scene_can_write_its_own_notes() {
             notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
             page_up = {}, page_down = {},
             scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
+            scene = {}, menu_up = {}, menu_down = {}, menu_pick = {}, menu_close = {},
             octave_up = {}, octave_down = {}, help = {},
         } })"#,
     )
@@ -290,6 +291,7 @@ fn a_note_outside_midi_is_named() {
                 notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
                 page_up = {{}}, page_down = {{}},
                 scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
+                scene = {{}}, menu_up = {{}}, menu_down = {{}}, menu_pick = {{}}, menu_close = {{}},
                 octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
         ))
@@ -385,6 +387,10 @@ fn every_built_in_layout_binds_the_control_keys() {
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
         assert_eq!(keymap.scroll_end, keys(&["end"]), "{layout}");
         assert_eq!(keymap.scene, keys(&["ctrl-s"]), "{layout}");
+        assert_eq!(keymap.menu_up, keys(&["up", "k"]), "{layout}");
+        assert_eq!(keymap.menu_down, keys(&["down", "j"]), "{layout}");
+        assert_eq!(keymap.menu_pick, keys(&["enter"]), "{layout}");
+        assert_eq!(keymap.menu_close, keys(&["escape"]), "{layout}");
         assert_eq!(keymap.quit, keys(&["ctrl-q"]), "{layout}");
         assert_eq!(keymap.quit_now, keys(&["ctrl-c", "ctrl-d"]), "{layout}");
         assert_eq!(
@@ -404,26 +410,75 @@ fn a_keyboard_rebinds_one_control_and_keeps_the_layouts_others() {
 
 #[test]
 fn a_layout_missing_a_control_key_fails_to_load() {
-    let error = with_keyboard(
-        r#"daw.input.keyboard({ layout = {
-            notes = { a = 60 }, stop = { "escape" },
-            page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
-            quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
-        } })"#,
-    )
-    .err()
-    .expect("scope is missing");
-    assert!(
-        matches!(
-            error.kind(),
-            ErrorKind::Convert {
-                what: "keyboard layout",
-                ..
-            }
+    let controls = [
+        ("scope", "{}"),
+        ("page_up", "{}"),
+        ("page_down", "{}"),
+        ("scroll_top", "{}"),
+        ("scroll_end", "{}"),
+        ("scene", "{}"),
+        ("menu_up", "{}"),
+        ("menu_down", "{}"),
+        ("menu_pick", "{}"),
+        ("menu_close", "{}"),
+        ("stop", r#"{ "escape" }"#),
+        ("quit", r#"{ "ctrl-q" }"#),
+        ("quit_now", "{}"),
+        ("octave_up", "{}"),
+        ("octave_down", "{}"),
+        ("help", "{}"),
+    ];
+    let without = |missing: &str| {
+        let bound: String = controls
+            .iter()
+            .filter(|(name, _)| *name != missing)
+            .map(|(name, keys)| format!("{name} = {keys}, "))
+            .collect();
+        with_keyboard(&format!(
+            "daw.input.keyboard({{ layout = {{ notes = {{ a = 60 }}, {bound} }} }})"
+        ))
+    };
+    assert!(without("").is_ok());
+    for (name, _) in controls {
+        let error = without(name).err().expect(name);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { what: "keyboard layout", source }
+                if source.to_string().contains(&format!("missing field `{name}`"))),
+            "{:?}",
+            error.kind()
+        );
+    }
+}
+
+#[test]
+fn menu_keys_rebind_and_an_empty_list_binds_none() {
+    let scene =
+        with_keyboard(r#"daw.input.keyboard({ menu_up = { "w" }, menu_close = {} })"#).unwrap();
+    assert_eq!(scene.keymap.menu_up, [Key::Char('w')]);
+    assert!(scene.keymap.menu_close.is_empty());
+    assert_eq!(scene.keymap.menu_pick, [Key::Enter]);
+}
+
+#[test]
+fn a_menu_key_bound_twice_or_to_quit_now_fails_to_load() {
+    for (opts, one, two) in [
+        (
+            r#"{ menu_up = { "w" }, menu_down = { "w" } }"#,
+            "menu_up",
+            "menu_down",
         ),
-        "{:?}",
-        error.kind()
-    );
+        (r#"{ menu_pick = { "ctrl-c" } }"#, "menu_pick", "quit_now"),
+    ] {
+        let error = with_keyboard(&format!("daw.input.keyboard({opts})"))
+            .err()
+            .expect("bound twice");
+        assert!(
+            matches!(error.kind(), ErrorKind::KeyBoundTwice { first, second, .. }
+                if *first == one && *second == two),
+            "{:?}",
+            error.kind()
+        );
+    }
 }
 
 fn load_layout_with_warnings(layout: &str) -> (Keymap, Vec<Diagnostic>) {
@@ -450,7 +505,7 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
-    assert_eq!(keymap.normal.choose, [Key::Enter]);
+    assert_eq!(keymap.menu_pick, [Key::Enter]);
     assert_eq!(keymap.scene, [Key::Ctrl('s')]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
@@ -532,21 +587,6 @@ fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
     )));
     assert_eq!(keymap.normal.maximize, [Key::Char('i')]);
     assert!(keymap.normal.instrument.is_empty());
-}
-
-#[test]
-fn a_choose_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { choose = { "m" } }"#);
-    assert!(warnings.iter().any(|w| matches!(
-        w.kind,
-        DiagnosticKind::KeyTaken {
-            written: "normal.choose",
-            default: "normal.maximize",
-            ..
-        }
-    )));
-    assert_eq!(keymap.normal.choose, [Key::Char('m')]);
-    assert!(keymap.normal.maximize.is_empty());
 }
 
 #[test]

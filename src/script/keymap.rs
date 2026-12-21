@@ -40,9 +40,11 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
-    /// Optional, so a layout written before the scene menu still loads.
-    #[serde(default)]
     scene: Vec<String>,
+    menu_up: Vec<String>,
+    menu_down: Vec<String>,
+    menu_pick: Vec<String>,
+    menu_close: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     octave_up: Vec<String>,
@@ -67,7 +69,6 @@ struct NormalLayout {
     debug: Vec<String>,
     verbosity: Vec<String>,
     maximize: Vec<String>,
-    choose: Vec<String>,
     rows: Vec<String>,
 }
 
@@ -132,13 +133,33 @@ pub(super) fn keymap(
         ("help", bindings(layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
-    for warning in once_each(&mut controls, |what| set.contains(what))? {
+    let mut taken = once_each(&mut controls, |what| set.contains(what))?;
+    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+        controls;
+
+    // the open menu takes every press but quit_now, so its keys are checked
+    // against that and each other, and may be notes or controls outside it.
+    // quit_now never loses a key to the menu: it is the way out
+    let mut menu = [
+        ("menu_up", bindings(layout.menu_up, "layout.menu_up")?),
+        ("menu_down", bindings(layout.menu_down, "layout.menu_down")?),
+        ("menu_pick", bindings(layout.menu_pick, "layout.menu_pick")?),
+        (
+            "menu_close",
+            bindings(layout.menu_close, "layout.menu_close")?,
+        ),
+        ("quit_now", quit_now.clone()),
+    ];
+    taken.extend(once_each(&mut menu, |what| {
+        what == "quit_now" || set.contains(what)
+    })?);
+    let [(_, menu_up), (_, menu_down), (_, menu_pick), (_, menu_close), _] = menu;
+
+    for warning in taken {
         let mut warning = Diagnostic::new(warning);
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, stop), (_, scope), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
-        controls;
 
     // the NORMAL keys act in their own mode, so a note key may be one;
     // they only compete with each other and the controls that work in
@@ -182,10 +203,6 @@ pub(super) fn keymap(
             "normal.maximize",
             bindings(normal.maximize, "layout.normal.maximize")?,
         ),
-        (
-            "normal.choose",
-            bindings(normal.choose, "layout.normal.choose")?,
-        ),
         ("normal.rows", numbered.clone()),
         ("stop", stop),
         ("scope", scope),
@@ -199,7 +216,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, verbosity), (_, maximize), (_, choose), (_, kept), (_, stop), (_, scope), (_, scene), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, debug), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, scene), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -262,6 +279,10 @@ pub(super) fn keymap(
         scroll_top,
         scroll_end,
         scene,
+        menu_up,
+        menu_down,
+        menu_pick,
+        menu_close,
         help,
         normal: Normal {
             left,
@@ -276,7 +297,6 @@ pub(super) fn keymap(
             debug,
             verbosity,
             maximize,
-            choose,
             rows,
         },
         quit,

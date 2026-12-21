@@ -69,8 +69,6 @@ pub(crate) struct Normal {
     /// Shows the focused node in place of the tree; while one shows, it
     /// minimizes from any mode.
     pub maximize: Vec<Key>,
-    /// Picks the scene under the cursor while the scene menu is open.
-    pub choose: Vec<Key>,
     /// `rows[n]` focuses row `n + 1`. A row whose key another control took
     /// is `None`, so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,
@@ -95,6 +93,12 @@ pub(crate) struct Keymap {
     pub scroll_end: Vec<Key>,
     /// Opens and closes the scene menu.
     pub scene: Vec<Key>,
+    /// Only while the scene menu is open, so each may also be a note or a
+    /// control outside it.
+    pub menu_up: Vec<Key>,
+    pub menu_down: Vec<Key>,
+    pub menu_pick: Vec<Key>,
+    pub menu_close: Vec<Key>,
     pub help: Vec<Key>,
     pub normal: Normal,
     /// Asks before quitting.

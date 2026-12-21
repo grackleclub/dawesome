@@ -17,6 +17,10 @@ local controls = {
 	"scroll_top",
 	"scroll_end",
 	"scene",
+	"menu_up",
+	"menu_down",
+	"menu_pick",
+	"menu_close",
 	"quit",
 	"quit_now",
 	"octave_up",
@@ -40,7 +44,6 @@ local normal_defaults = {
 	debug = { "d" },
 	verbosity = { "v" },
 	maximize = { "m" },
-	choose = { "enter" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
@@ -108,7 +111,11 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
----@field scene? string[]
+---@field scene string[]
+---@field menu_up string[]
+---@field menu_down string[]
+---@field menu_pick string[]
+---@field menu_close string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
@@ -130,14 +137,15 @@ local keyboard = setmetatable({}, {
 ---@field debug? string[] toggle the debug view
 ---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
 ---@field maximize? string[] show the focused node in place of the tree; minimizes from any mode
----@field choose? string[] pick the scene under the cursor while the scene menu is open
 ---@field rows? string[] `rows[n]` focuses row n
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to
 -- a MIDI note, and every control key is bound here. A layout with
 -- `degrees` instead has its notes filled in by the keyboard's key; one
 -- with `notes` plays them as written, whatever the key. A key in a
--- control and a note is an error. A binding is a character or a key name;
+-- control and a note is an error, except in a `menu_` control: the open
+-- menu takes every press, so its keys may do something else outside it. A
+-- binding is a character or a key name;
 -- "ctrl-c" names a key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
@@ -150,7 +158,11 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
----@field scene? string[] open or close the scene menu, to switch scenes; may be empty
+---@field scene string[] open or close the scene menu, to switch scenes; may be empty
+---@field menu_up string[] with the scene menu open: move up; may be empty
+---@field menu_down string[] with it open: move down; may be empty
+---@field menu_pick string[] with it open: switch to the scene under the cursor; may be empty
+---@field menu_close string[] with it open: close it without switching; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
@@ -287,6 +299,10 @@ end
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
 ---@field scene? string[] open or close the scene menu, to switch scenes; may be empty
+---@field menu_up? string[] with the scene menu open: move up; may be empty
+---@field menu_down? string[] with it open: move down; may be empty
+---@field menu_pick? string[] with it open: switch to the scene under the cursor; may be empty
+---@field menu_close? string[] with it open: close it without switching; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported

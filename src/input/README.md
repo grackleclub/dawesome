@@ -33,7 +33,7 @@ The computer keyboard is shared between playing and shortcuts, in the TUI only. 
 | `INSTRUMENT` | `i` on a voice the keyboard is connected to | the layout's note, octave, and stop keys, as today |
 | `NORMAL` | `esc`, or moving focus | shortcuts, drawn in their highlight colour |
 
-The `NORMAL` keys are a layout's `normal` table (`Keymap::normal`): `left`, `down`, `up`, `right` move focus, `instrument` enters `INSTRUMENT`, `gain`, `scope` (the oscilloscope), `spectrum` (the spectrograph) and `tuner` toggle monitors, `debug` toggles the debug pane, `verbosity` cycles the log's shown level (error, warn, info, debug, then error again; it is named on the log section's border, centred, and hides the counts it filters out), `maximize` shows the focused node in place of the tree, `choose` picks in the scene menu, and `rows[n]` focuses row n. The moves also act on a held key's repeats; the rest act on a press only. They are checked against each other and against `stop`, `scope` (Tab), `scene`, `quit`, `quit_now` and `help`, never against note, octave or scroll keys, since they act only in `NORMAL`. A row that loses its key to another control keeps its number, so the rows after it are not renumbered.
+The `NORMAL` keys are a layout's `normal` table (`Keymap::normal`): `left`, `down`, `up`, `right` move focus, `instrument` enters `INSTRUMENT`, `gain`, `scope` (the oscilloscope), `spectrum` (the spectrograph) and `tuner` toggle monitors, `debug` toggles the debug pane, `verbosity` cycles the log's shown level (error, warn, info, debug, then error again; it is named on the log section's border, centred, and hides the counts it filters out), `maximize` shows the focused node in place of the tree, and `rows[n]` focuses row n. The moves also act on a held key's repeats; the rest act on a press only. They are checked against each other and against `stop`, `scope` (Tab), `scene`, `quit`, `quit_now` and `help`, never against note, octave or scroll keys, since they act only in `NORMAL`. A row that loses its key to another control keeps its number, so the rows after it are not renumbered.
 
 Focus is on a node of the tree, or on the log while the debug pane shows it. A click on a node focuses it exactly as a move there does: moving off the played voice leaves `INSTRUMENT` and releases its notes. Only a click on the log focuses it, which also leaves `INSTRUMENT`; the keyboard never does. The moves always go through the tree, so a move to another node takes focus back from the log, as do a click in the tree and hiding the debug pane.
 
@@ -52,7 +52,9 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 ## scene menu
 
-The tree pane's title names the scene playing, and the maximized node's pane's while one is. The layout's `scene` key (`ctrl-s`) or a click on the title opens a menu of `scene/`s, in either mode. While it is open it takes every press: `normal.up` and `normal.down` move (held too), `normal.choose` (`enter`) or a click picks, and `stop` (`escape`), `scene` again, or a click outside the menu closes it. `quit_now` still quits. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
+The tree pane's title names the scene playing, and the maximized node's pane's while one is. The layout's `scene` key (`ctrl-s`) or a click on the title opens a menu of `scene/`s, in either mode. While it is open it takes every press: `menu_up` and `menu_down` move (held too), `menu_pick` or a click picks, and `menu_close`, `scene` again, or a click outside the menu closes it. `quit_now` still quits. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
+
+A layout sets its keys: `scene`, and `menu_up`, `menu_down`, `menu_pick`, and `menu_close`, which work only while the menu is open, so they may also be notes or controls. `{}` binds none.
 
 ## midi
 
