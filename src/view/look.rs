@@ -9,9 +9,9 @@ pub(crate) struct Look {
     pub(crate) marks: miette::ThemeCharacters,
     /// a shortcut key where it shows, in `NORMAL`
     pub(crate) shortcut: Color,
-    /// `NORMAL`: the footer's mode block and the focused node
+    /// `NORMAL`: the footer's mode tab; and the selection, in every mode
     pub(crate) normal: Color,
-    /// `INSTRUMENT`: the footer's mode block and the focused node
+    /// `INSTRUMENT`: the footer's mode tab
     pub(crate) instrument: Color,
     /// a warning in the footer, and its count
     pub(crate) warn: Color,

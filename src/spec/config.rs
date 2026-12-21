@@ -226,9 +226,9 @@ pub struct TuiConfig {
     pub debug_visible: bool,
     /// A shortcut key where it shows, in `NORMAL`.
     pub colour_shortcut: ratatui::style::Color,
-    /// `NORMAL`: the footer's mode block and the focused node.
+    /// `NORMAL`: the footer's mode tab; and the selection, in every mode.
     pub colour_normal: ratatui::style::Color,
-    /// `INSTRUMENT`: the footer's mode block and the focused node.
+    /// `INSTRUMENT`: the footer's mode tab.
     pub colour_instrument: ratatui::style::Color,
     /// A warning in the footer, and its count.
     pub colour_warn: ratatui::style::Color,

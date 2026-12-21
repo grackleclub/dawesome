@@ -351,10 +351,10 @@ impl Widget for Tree<'_> {
             let Some((cx, cy)) = cell(area, x, y) else {
                 continue;
             };
-            let focus = match (i == self.focus, self.mode) {
-                (false, _) => Style::new(),
-                (true, Mode::Normal) => Style::new().fg(self.look.normal),
-                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
+            // the selection is one colour in every mode
+            let focus = match i == self.focus {
+                true => Style::new().fg(self.look.normal),
+                false => Style::new(),
             };
             // focused, the label reverses in the border's colour
             let label = match i == self.focus {
