@@ -1596,3 +1596,35 @@ fn the_focused_scene_title_draws_in_the_selection_colour() {
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert!(!buffer[(2, 0)].modifier.contains(Modifier::REVERSED));
 }
+
+#[test]
+fn the_scene_menu_marks_and_highlights_in_the_selection_colour() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let menu = Menu {
+        count: 3,
+        current: Some(2),
+        cursor: 0,
+        open: true,
+        chosen: None,
+    };
+    let names = ["default", "drone", "lick"].map(String::from);
+    let buffer = drawn_buffer(30, 8, |frame| {
+        scene_menu(frame, Rect::new(1, 1, 28, 1), &names, &menu, &look);
+    });
+    // the cursor's row, `  default`, reversed in the selection colour
+    for x in 1..10 {
+        assert_eq!(buffer[(x, 3)].fg, look.normal, "{x}");
+        assert!(buffer[(x, 3)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    // the playing scene's row, `▸ lick`, in it too, not reversed
+    assert_eq!(buffer[(1, 5)].symbol(), "▸");
+    for x in 1..7 {
+        assert_eq!(buffer[(x, 5)].fg, look.normal, "{x}");
+        assert!(!buffer[(x, 5)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    // nothing in the INSTRUMENT colour
+    let green = (0..30)
+        .flat_map(|x| (0..8).map(move |y| (x, y)))
+        .any(|cell| buffer[cell].fg == look.instrument);
+    assert!(!green);
+}

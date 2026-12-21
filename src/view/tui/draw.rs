@@ -310,14 +310,16 @@ pub(super) fn scene_menu(
     let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
     let items = scenes.iter().enumerate().map(|(index, name)| {
         let (mark, style) = match menu.current == Some(index) {
-            true => ("▸ ", Style::new().fg(look.instrument)),
+            true => ("▸ ", Style::new().fg(look.normal)),
             false => ("  ", Style::new()),
         };
         ListItem::new(format!("{mark}{name}")).style(style)
     });
-    let list = List::new(items)
-        .block(pane())
-        .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+    let list = List::new(items).block(pane()).highlight_style(
+        Style::new()
+            .fg(look.normal)
+            .add_modifier(Modifier::REVERSED),
+    );
     // an offset of its own, rather than the list's, so a click can tell
     // which scene is on the row it landed on
     let rows = area.height.saturating_sub(2);
