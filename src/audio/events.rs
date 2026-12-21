@@ -187,7 +187,9 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             "dropped"
         ),
         Fault::InputAudioTeeDropped { frames } => {
-            error!(target: "input.audio", device, frames, "tee dropped");
+            // the view's alone, as the output's tee is: a drop costs a
+            // monitor, not sound
+            warn!(target: "input.audio", device, frames, "tee dropped");
         }
         Fault::OutputAudioTeeDropped { frames } => {
             warn!(target: "output.audio", device, frames, "tee dropped");

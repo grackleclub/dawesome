@@ -1108,14 +1108,22 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
 }
 
 #[test]
-fn input_audio_tee_drops_count_with_the_outputs() {
-    let (_, counts) = logged(&[
+fn input_audio_tee_drops_warn_as_the_outputs_do() {
+    let (events, counts) = logged(&[
         Fault::OutputAudioTeeDropped { frames: 1 },
         Fault::InputAudioTeeDropped { frames: 2 },
     ]);
-    assert_eq!(counts, Counts { warn: 1, error: 1 });
+    // the tees feed only the view, so a drop costs a monitor, not sound
+    assert_eq!(counts, Counts { warn: 2, error: 0 });
+    let input = events
+        .iter()
+        .find(|event| event.target == "input.audio")
+        .unwrap();
+    assert_eq!(input.severity, Severity::Warn);
+    assert_eq!(input.field("frames"), Some("2"));
+    assert!(!input.alert());
     let text = drawn_footer(Mode::Normal, None, counts, 40);
-    assert!(text.ends_with(" ⚠ 1  × 1  diagnostics ─"), "{text}");
+    assert!(text.ends_with(" ⚠ 2  × 0  diagnostics ─"), "{text}");
 }
 
 #[test]
