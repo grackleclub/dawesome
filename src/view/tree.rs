@@ -356,11 +356,17 @@ impl Widget for Tree<'_> {
                 (true, Mode::Normal) => Style::new().fg(self.look.normal),
                 (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
+            // focused, the label reverses in the border's colour
+            let label = match i == self.focus {
+                true => focus.reversed(),
+                false => Style::new(),
+            };
             let wide = u16::try_from(part.wide(layout.cap)).unwrap_or(u16::MAX);
             let tiny = |monitor| (self.monitors)(i, monitor);
             Node {
                 title: &truncated(&part.label, layout.cap),
                 focus,
+                label,
                 caption: part.caption,
                 body: part.body,
                 monitors: &part.monitors,

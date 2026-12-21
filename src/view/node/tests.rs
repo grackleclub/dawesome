@@ -46,6 +46,7 @@ fn drawn_at(monitors: &[Monitor], body: &[String], large: bool, w: u16, h: u16) 
     Node {
         title: "morph",
         focus: Style::new(),
+        label: Style::new(),
         caption: "A4 440.0",
         body,
         monitors,
@@ -202,6 +203,7 @@ fn any_size_draws_without_panic() {
             Node {
                 title: "a long title",
                 focus: Style::new(),
+                label: Style::new(),
                 caption: "a long caption",
                 body: &body,
                 monitors: &ALL,

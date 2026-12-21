@@ -322,7 +322,7 @@ fn a_label_truncates_only_when_that_makes_the_tree_fit() {
 }
 
 #[test]
-fn the_focused_nodes_whole_border_takes_the_modes_colour() {
+fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
     let t = topology(DEFAULT_SCENE, false);
     let morph = node(&t, "morph");
     let look = look();
@@ -347,18 +347,23 @@ fn the_focused_nodes_whole_border_takes_the_modes_colour() {
         ] {
             assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
         }
-        // the label stays plain, so it reads
-        let label = buffer[(at.x + 2, at.y)].clone();
-        assert_eq!(label.symbol(), "m");
-        assert_eq!(label.fg, Color::Reset, "{mode:?}");
-        assert!(!label.modifier.contains(Modifier::REVERSED), "{mode:?}");
-        // another node's border stays plain
+        // the label reversed in the same colour, as before the border
+        for x in at.x + 1..at.x + 8 {
+            let label = &buffer[(x, at.y)];
+            assert_eq!(label.fg, colour, "{mode:?} {x}");
+            assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
+        }
+        assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");
+        // another node's border and label stay plain
         let keyboard = areas[node(&t, "qwerty")];
         assert_eq!(
             buffer[(keyboard.x, keyboard.y)].fg,
             Color::Reset,
             "{mode:?}"
         );
+        let other = &buffer[(keyboard.x + 2, keyboard.y)];
+        assert_eq!(other.fg, Color::Reset, "{mode:?}");
+        assert!(!other.modifier.contains(Modifier::REVERSED), "{mode:?}");
     }
 }
 

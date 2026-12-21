@@ -11,7 +11,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
@@ -84,6 +84,8 @@ pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// the border's style, which shows focus
     pub(crate) focus: Style,
+    /// the label's style, which shows focus too
+    pub(crate) label: Style,
     pub(crate) caption: &'a str,
     /// the lines a node without monitors shows
     pub(crate) body: &'a [String],
@@ -248,11 +250,7 @@ impl Widget for Node<'_> {
         }
         let mut block = Block::bordered()
             .border_style(self.focus)
-            // the border shows focus; the label keeps the plain ink, so it reads
-            .title(Line::styled(
-                format!(" {} ", self.title),
-                Style::new().fg(Color::Reset),
-            ));
+            .title(Line::styled(format!(" {} ", self.title), self.label));
         if self.large && !self.caption.is_empty() {
             block = block.title(Line::from(format!(" {} ", self.caption)).right_aligned());
         }

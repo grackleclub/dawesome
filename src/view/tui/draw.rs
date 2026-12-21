@@ -217,6 +217,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         let node = Node {
             title: &format!("{row}{}{pick}", node.label),
             focus: Style::new(),
+            label: Style::new(),
             caption: &captions[glance.focus],
             body: &bodies[glance.focus],
             monitors: &crate::view::tree::monitors(node, shows),
