@@ -9,6 +9,7 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
+use ratatui::text::Line;
 use ratatui::widgets::Widget;
 
 use crate::session::Mode;
@@ -70,6 +71,9 @@ pub(crate) struct Tree<'a> {
     pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<String>],
+    /// what the focused node's bottom border says at its right end; `None`
+    /// while focus is off the tree
+    pub(crate) word: Option<&'a Line<'a>>,
 }
 
 /// What one node needs from the layout.
@@ -375,6 +379,7 @@ impl Widget for Tree<'_> {
                 tiny: &tiny,
                 spectrum: 0,
                 large: false,
+                word: self.word.filter(|_| i == self.focus),
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }

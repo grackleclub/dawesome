@@ -55,9 +55,84 @@ fn drawn_at(monitors: &[Monitor], body: &[String], large: bool, w: u16, h: u16) 
         tiny: &|monitor| tiny(monitor),
         spectrum: 50,
         large,
+        word: None,
     }
     .render(area, &mut buffer);
     buffer
+}
+
+/// A small `w` wide box with no caption, `word` on its bottom border.
+fn worded(w: u16, word: &Line) -> Buffer {
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    Node {
+        title: "o",
+        focus: Style::new().fg(Color::Green),
+        label: Style::new(),
+        caption: "",
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tiny: &|monitor| tiny(monitor),
+        spectrum: 50,
+        large: false,
+        word: Some(word),
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn the_word_ends_the_bottom_border_one_cell_in() {
+    let word = Line::from(vec![
+        Span::raw(" "),
+        Span::styled("m", BADGE),
+        Span::raw("aximize "),
+    ]);
+    let buffer = worded(16, &word);
+    assert_eq!(row(&buffer, 2, 0, 16), "└─── maximize ─┘");
+    // its letters plain, its key in the badge, the border in its own
+    assert_eq!(buffer[(5, 2)].fg, Color::Blue);
+    assert_eq!(buffer[(6, 2)].fg, Color::Reset);
+    assert_eq!(buffer[(14, 2)].fg, Color::Green);
+    assert_eq!(buffer[(3, 2)].fg, Color::Green);
+}
+
+#[test]
+fn a_box_too_narrow_for_the_word_keeps_a_plain_border() {
+    let word = Line::from(" maximize ");
+    // the word, both corners and a cell of border each side
+    let buffer = worded(14, &word);
+    assert_eq!(row(&buffer, 2, 0, 14), "└─ maximize ─┘");
+    let buffer = worded(13, &word);
+    assert_eq!(row(&buffer, 2, 0, 13), format!("└{}┘", "─".repeat(11)));
+}
+
+#[test]
+fn the_word_keeps_clear_of_the_caption() {
+    let area = Rect::new(0, 0, 20, 3);
+    let mut buffer = Buffer::empty(area);
+    let word = Line::from(" maximize ");
+    Node {
+        title: "o",
+        focus: Style::new(),
+        label: Style::new(),
+        caption: "A4 440",
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tiny: &|monitor| tiny(monitor),
+        spectrum: 50,
+        large: false,
+        word: Some(&word),
+    }
+    .render(area, &mut buffer);
+    assert_eq!(
+        row(&buffer, 2, 0, 20),
+        format!("└ A4 440 {}┘", "─".repeat(10))
+    );
 }
 
 /// A small node in exactly the cells it asks for.
@@ -212,6 +287,7 @@ fn any_size_draws_without_panic() {
                 tiny: &|monitor| tiny(monitor),
                 spectrum: 50,
                 large: height > 6,
+                word: Some(&Line::from(" maximize ")),
             }
             .render(area, &mut buffer);
         }

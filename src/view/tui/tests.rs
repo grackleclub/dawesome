@@ -1795,3 +1795,97 @@ fn the_footers_words_stay_plain_on_a_green_border() {
     assert_eq!(buffer[(118, 59)].fg, look.instrument);
     assert_eq!(buffer[(119, 59)].fg, look.instrument);
 }
+
+/// The bottom row of node `i`'s box, as drawn, and where it starts.
+fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
+    let area = hits.nodes[i].rect();
+    let y = area.bottom() - 1;
+    (cells(buffer, y, area.x, area.right()), area.right(), y)
+}
+
+#[test]
+fn the_selected_node_says_maximize_on_its_bottom_border() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    let look = Look::new(&crate::script::config_defaults().tui);
+    // its key in the shortcut colour, the border still in the mode's
+    assert_eq!(buffer[(right - 11, y)].symbol(), "m");
+    assert_eq!(buffer[(right - 11, y)].fg, shortcut());
+    assert_eq!(buffer[(right - 10, y)].fg, Color::Reset);
+    assert_eq!(buffer[(right - 2, y)].fg, look.navigate);
+    assert_eq!(buffer[(right - 1, y)].fg, look.navigate);
+}
+
+#[test]
+fn the_selected_voice_says_maximize_in_the_instrument_colour() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert_eq!(model.mode, Mode::Instrument);
+    let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+    assert!(row.ends_with(" maximize ─┘"), "{row}");
+    let look = Look::new(&crate::script::config_defaults().tui);
+    assert_eq!(buffer[(right - 11, y)].fg, Color::Reset);
+    assert_eq!(buffer[(right - 2, y)].fg, look.instrument);
+}
+
+#[test]
+fn an_unselected_node_keeps_a_plain_bottom_border() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let others: Vec<_> = (0..hits.nodes.len())
+        .filter(|&i| i != model.focus)
+        .collect();
+    assert!(!others.is_empty());
+    for i in others {
+        let (row, _, _) = bottom_of(&buffer, &hits, i);
+        assert!(!row.contains("maximize"), "{row}");
+    }
+}
+
+#[test]
+fn no_node_says_maximize_while_the_log_or_the_title_has_focus() {
+    for adjust in [
+        |model: &mut crate::session::Model| {
+            navigate(model);
+            model.on_log = true;
+        },
+        |model: &mut crate::session::Model| {
+            navigate(model);
+            model.on_scene = true;
+        },
+    ] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, adjust);
+        for i in 0..hits.nodes.len() {
+            let (row, _, _) = bottom_of(&buffer, &hits, i);
+            assert!(!row.contains("maximize"), "{row}");
+        }
+    }
+}
+
+#[test]
+fn the_maximized_window_says_minimize_on_its_bottom_border() {
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.maximized = true;
+    });
+    // inside the main pane, whose bottom border is the screen's last row
+    let (right, y) = (118, 58);
+    assert_eq!(cells(&buffer, y, right - 11, right + 1), " minimize ─┘");
+    assert_eq!(buffer[(right - 10, y)].symbol(), "m");
+    assert_eq!(buffer[(right - 10, y)].fg, shortcut());
+    assert!(!text_of(&buffer).contains("maximize"));
+}
+
+#[test]
+fn the_word_follows_the_maximize_binding() {
+    for (key, at) in [("b", 13), ("x", 9)] {
+        let source = DEFAULT_SCENE.replace(
+            "keyboard({",
+            &format!("keyboard({{ navigate = {{ maximize = {{ \"{key}\" }} }},"),
+        );
+        let (buffer, hits, model) = screen_hits(&source, false, navigate);
+        let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+        assert!(row.ends_with(" maximize ─┘"), "{row}");
+        assert_eq!(buffer[(right - at, y)].symbol(), key);
+        assert_eq!(buffer[(right - at, y)].fg, shortcut());
+    }
+}

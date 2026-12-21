@@ -11,7 +11,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
@@ -99,6 +99,9 @@ pub(crate) struct Node<'a> {
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
     pub(crate) large: bool,
+    /// what the bottom border says at its right end, one cell in from the
+    /// corner; left off when the border is too short to hold it
+    pub(crate) word: Option<&'a Line<'a>>,
 }
 
 impl Node<'_> {
@@ -260,5 +263,32 @@ impl Widget for Node<'_> {
             true => self.draw_large(inner, buf),
             false => self.draw_small(area, inner, buf),
         }
+        self.draw_word(area, buf);
+    }
+}
+
+impl Node<'_> {
+    /// The word at the bottom border's right end: a corner and a cell of
+    /// border on each side of it, and on a small node past its caption.
+    fn draw_word(&self, area: Rect, buf: &mut Buffer) {
+        let Some(word) = self.word.filter(|_| area.height > 1) else {
+            return;
+        };
+        let wide = word.width();
+        let caption = match (self.large, self.caption.chars().count()) {
+            (true, _) | (_, 0) => 0,
+            (false, n) => n + 2,
+        };
+        if usize::from(area.width) < wide + caption + 4 {
+            return;
+        }
+        let x = area.right() - 2 - u16::try_from(wide).unwrap_or(u16::MAX);
+        let y = area.bottom() - 1;
+        // the border may be coloured; only its dashes take that
+        let mut word = word.clone();
+        for span in &mut word.spans {
+            span.style.fg = span.style.fg.or(Some(Color::Reset));
+        }
+        buf.set_line(x, y, &word, area.right() - 2 - x);
     }
 }

@@ -100,6 +100,7 @@ fn drawn_with(
         keys: &KEYS,
         captions,
         bodies,
+        word: None,
     };
     let areas = tree.areas(area);
     let mut buffer = Buffer::empty(area);

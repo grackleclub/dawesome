@@ -155,6 +155,13 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
+    // the key that maximizes or minimizes, named on what it acts on
+    let maximize = keymap.navigate.maximize.first().copied();
+    let badge = shortcut(glance.mode, look);
+    let word = match glance.maximized {
+        true => keyed("minimize", maximize, badge),
+        false => keyed("maximize", maximize, badge),
+    };
     let tree = Tree {
         topology,
         grid,
@@ -166,6 +173,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         captions: &captions,
         bodies: &bodies,
+        word: (!glance.on_log && !glance.on_scene).then_some(&word),
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -239,6 +247,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             tiny: &tiny,
             spectrum: config.spectrum_height.round() as u16,
             large: true,
+            word: Some(&word),
         };
         frame.render_widget(node, main_inner);
     } else {
