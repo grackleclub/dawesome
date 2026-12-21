@@ -386,6 +386,10 @@ fn every_built_in_layout_binds_the_control_keys() {
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
         assert_eq!(keymap.scroll_end, keys(&["end"]), "{layout}");
         assert_eq!(keymap.scene, keys(&["ctrl-s"]), "{layout}");
+        assert_eq!(keymap.menu_up, keys(&["up", "k"]), "{layout}");
+        assert_eq!(keymap.menu_down, keys(&["down", "j"]), "{layout}");
+        assert_eq!(keymap.menu_pick, keys(&["enter"]), "{layout}");
+        assert_eq!(keymap.menu_close, keys(&["escape"]), "{layout}");
         assert_eq!(keymap.quit, keys(&["ctrl-q"]), "{layout}");
         assert_eq!(keymap.quit_now, keys(&["ctrl-c", "ctrl-d"]), "{layout}");
         assert_eq!(
@@ -425,4 +429,75 @@ fn a_layout_missing_a_control_key_fails_to_load() {
         "{:?}",
         error.kind()
     );
+}
+
+/// A keyboard on a layout that writes its own notes and `more`, and none
+/// of the menu's keys.
+fn with_old_layout(more: &str) -> Result<Scene, Error> {
+    with_keyboard(&format!(
+        r#"daw.input.keyboard({{ layout = {{
+            name = "old", notes = {{ j = 60, k = 62 }},
+            stop = {{ "escape" }}, scope = {{}},
+            scroll_up = {{ "up" }}, scroll_down = {{ "down" }},
+            page_up = {{}}, page_down = {{}}, scroll_top = {{}}, scroll_end = {{}},
+            quit = {{}}, octave_up = {{}}, octave_down = {{}}, help = {{}},
+            {more}
+        }} }})"#
+    ))
+}
+
+#[test]
+fn a_layout_without_menu_keys_gets_the_defaults() {
+    let scene = with_old_layout(r#"quit_now = { "ctrl-c" }"#).unwrap();
+    let keymap = &scene.keymap;
+    assert_eq!(keymap.menu_up, [Key::Up, Key::Char('k')]);
+    assert_eq!(keymap.menu_down, [Key::Down, Key::Char('j')]);
+    assert_eq!(keymap.menu_pick, [Key::Enter]);
+    assert_eq!(keymap.menu_close, [Key::Esc]);
+    // the same keys keep their notes and controls outside the menu
+    assert_eq!(keymap.notes[&'k'], 62);
+    assert_eq!(keymap.scroll_up, [Key::Up]);
+    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
+}
+
+#[test]
+fn a_menu_default_loses_its_key_to_an_old_layouts_quit_now() {
+    let scene = with_old_layout(r#"quit_now = { "enter" }"#).unwrap();
+    assert_eq!(
+        bound_twice(&scene),
+        [&taken("enter", "quit_now", "menu_pick", &[])]
+    );
+    assert_eq!(scene.keymap.quit_now, [Key::Enter]);
+    assert!(scene.keymap.menu_pick.is_empty());
+}
+
+#[test]
+fn menu_keys_rebind_and_an_empty_list_binds_none() {
+    let scene =
+        with_keyboard(r#"daw.input.keyboard({ menu_up = { "w" }, menu_close = {} })"#).unwrap();
+    assert_eq!(scene.keymap.menu_up, [Key::Char('w')]);
+    assert!(scene.keymap.menu_close.is_empty());
+    assert_eq!(scene.keymap.menu_pick, [Key::Enter]);
+}
+
+#[test]
+fn a_menu_key_bound_twice_or_to_quit_now_fails_to_load() {
+    for (opts, one, two) in [
+        (
+            r#"{ menu_up = { "w" }, menu_down = { "w" } }"#,
+            "menu_up",
+            "menu_down",
+        ),
+        (r#"{ menu_pick = { "ctrl-c" } }"#, "menu_pick", "quit_now"),
+    ] {
+        let error = with_keyboard(&format!("daw.input.keyboard({opts})"))
+            .err()
+            .expect("bound twice");
+        assert!(
+            matches!(error.kind(), ErrorKind::KeyBoundTwice { first, second, .. }
+                if *first == one && *second == two),
+            "{:?}",
+            error.kind()
+        );
+    }
 }

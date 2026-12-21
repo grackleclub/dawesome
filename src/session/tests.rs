@@ -20,6 +20,10 @@ pub(crate) fn model() -> Model {
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
         scene: vec![Key::Ctrl('s')],
+        menu_up: vec![Key::Up, Key::Char('k')],
+        menu_down: vec![Key::Down, Key::Char('j')],
+        menu_pick: vec![Key::Enter],
+        menu_close: vec![Key::Esc],
         help: vec![Key::Char('?')],
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
@@ -577,4 +581,25 @@ fn without_a_home_there_is_nothing_to_switch_to() {
     assert!(scenes.names.is_empty());
     assert_eq!((scenes.current, scenes.label.as_str()), (None, "default"));
     assert!(scenes.at(0).is_none());
+}
+
+#[test]
+fn the_menu_answers_only_the_layouts_keys() {
+    let mut model = model();
+    let mut keymap = model.keyboard.keymap().clone();
+    keymap.menu_down = vec![Key::Char('n')];
+    keymap.menu_pick = vec![Key::Char('p')];
+    keymap.menu_close = Vec::new();
+    model.keyboard = Keyboard::new(keymap, Gating::Held);
+    send(&mut model, key('s', true));
+    // none of the usual keys is built in
+    for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
+        assert!(!quits(&mut model, named(usual)));
+        assert!(model.menu.open);
+        assert_eq!(model.menu.cursor, 0);
+    }
+    send(&mut model, key('n', false));
+    assert_eq!(model.menu.cursor, 1);
+    assert!(quits(&mut model, key('p', false)));
+    assert_eq!(model.menu.chosen, Some(1));
 }

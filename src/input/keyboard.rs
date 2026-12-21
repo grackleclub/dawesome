@@ -59,6 +59,15 @@ pub(crate) enum Outcome {
     Scene,
 }
 
+/// What a key does with the scene menu open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MenuKey {
+    Up,
+    Down,
+    Pick,
+    Close,
+}
+
 /// A scroll key, for the window under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
@@ -137,13 +146,26 @@ impl Keyboard {
 
     /// The resolved layout, so a view can show what the bindings are rather
     /// than restate them in prose that drifts.
-    /// Whether `stroke` is a press of `scene`.
-    pub(crate) fn opens_scenes(&self, stroke: Stroke) -> bool {
-        stroke.kind == Kind::Press && stroke.bound(&self.keymap.scene)
-    }
-
     pub(crate) fn keymap(&self) -> &Keymap {
         &self.keymap
+    }
+
+    /// What `stroke` does with the scene menu open, if it is a press of one
+    /// of its keys; the key that opened it closes it too.
+    pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        [
+            (&keymap.menu_up, MenuKey::Up),
+            (&keymap.menu_down, MenuKey::Down),
+            (&keymap.menu_pick, MenuKey::Pick),
+            (&keymap.menu_close, MenuKey::Close),
+            (&keymap.scene, MenuKey::Close),
+        ]
+        .into_iter()
+        .find_map(|(keys, does)| stroke.bound(keys).then_some(does))
     }
 
     /// Dispatch for a press answering the quit prompt: `Quit` for

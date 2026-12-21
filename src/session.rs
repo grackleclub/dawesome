@@ -16,7 +16,7 @@ use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
 use crate::input::audio::Channel;
-use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
+use crate::input::keyboard::{Gating, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES};
 use crate::script;
 use crate::spec::{Config, Event, Key, Severity, StreamName};
 use crate::{input, output};
@@ -77,17 +77,15 @@ impl Menu {
     }
 
     /// What a press does while the menu is open, which takes each one
-    /// whole: up and down (or k and j) move, enter chooses, esc or the
-    /// scene key closes.
+    /// whole, whether or not the layout binds it here.
     fn key(&mut self, stroke: Stroke, keyboard: &Keyboard) -> ControlFlow<()> {
         let last = self.count.saturating_sub(1);
-        match (stroke.ctrl, stroke.key) {
-            (false, Key::Up | Key::Char('k')) => self.cursor = self.cursor.saturating_sub(1),
-            (false, Key::Down | Key::Char('j')) => self.cursor = (self.cursor + 1).min(last),
-            (false, Key::Enter) => return self.choose(self.cursor),
-            (false, Key::Esc) => self.open = false,
-            _ if keyboard.opens_scenes(stroke) => self.open = false,
-            _ => {}
+        match keyboard.menu(stroke) {
+            Some(MenuKey::Up) => self.cursor = self.cursor.saturating_sub(1),
+            Some(MenuKey::Down) => self.cursor = (self.cursor + 1).min(last),
+            Some(MenuKey::Pick) => return self.choose(self.cursor),
+            Some(MenuKey::Close) => self.open = false,
+            None => {}
         }
         ControlFlow::Continue(())
     }

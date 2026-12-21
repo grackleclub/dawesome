@@ -16,6 +16,11 @@ return daw.input.keyboard.grid({
 		scroll_top = { "home" }, -- the oldest line
 		scroll_end = { "end" }, -- the newest line, following again
 		scene = { "ctrl-s" }, -- open or close the scene menu, to switch scenes
+		-- only while the menu is open, so these may also be notes or controls
+		menu_up = { "up", "k" },
+		menu_down = { "down", "j" },
+		menu_pick = { "enter" }, -- switch to the scene under the cursor
+		menu_close = { "escape" }, -- close without switching
 		-- either may be empty, not both
 		quit = { "ctrl-q" }, -- quit after a y/n prompt
 		quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
