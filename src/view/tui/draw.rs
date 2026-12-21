@@ -19,7 +19,6 @@ pub(super) struct View<'a> {
     /// input.audio's level; `None` when the device has none open
     pub(super) heard: Option<&'a Meter>,
     pub(super) activity: &'a Activity,
-    pub(super) freqs: &'a Freqs,
     pub(super) names: &'a Names,
     /// the meter's floor, from `settings.lua`
     pub(super) floor_db: f32,
@@ -151,7 +150,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             quiet: look.navigate,
         }
     };
-    let (captions, bodies) = notes(topology, glance, view.freqs, view.names);
+    let bodies = notes(topology, glance, view.names, config.keyboard_notes);
+    // no node captions its bottom border today
+    let captions = vec![String::new(); topology.nodes.len()];
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
@@ -394,59 +395,93 @@ pub(super) fn first(cursor: usize, rows: u16) -> usize {
     (cursor + 1).saturating_sub(usize::from(rows))
 }
 
-/// What each node's box says: the keyboard lists its octave and last
-/// key, a MIDI input its device, the sum how many it mixes, a filter its
-/// settings, and the focused voice that plays the sounding note captions
-/// it with its Hz.
+/// What each node's box lists: the keyboard its gating, octave, and held
+/// notes, a MIDI input its device, the sum how many it mixes, and a filter
+/// its settings. A keyboard lists at most `notes` held notes.
 pub(super) fn notes(
     topology: &Topology,
     glance: &Glance,
-    freqs: &Freqs,
     names: &Names,
-) -> (Vec<String>, Vec<Vec<String>>) {
-    let bodies = topology
+    notes: usize,
+) -> Vec<Vec<Row>> {
+    topology
         .nodes
         .iter()
         .enumerate()
         .map(|(i, node)| match node.role {
-            Role::Keyboard => {
-                let key = glance.last_key.map_or("—".to_string(), String::from);
-                vec![format!("oct {:+}", glance.octave.0), format!("last  {key}")]
-            }
+            Role::Keyboard => keyboard_rows(glance, names, node.voices.min(notes)),
             Role::Sum => {
                 let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
-                vec![format!("{mixed} in")]
+                vec![Row::line(format!("{mixed} in"))]
             }
             _ => match &node.filter {
                 Some(filter) => filter_rows(filter),
-                None => node.device.iter().cloned().collect(),
+                None => node.device.iter().map(Row::line).collect(),
             },
         })
-        .collect();
-    let mut captions = vec![String::new(); topology.nodes.len()];
-    let sounding = glance.sounding.and_then(|note| {
-        // the scene's tuning defines frequency
-        let hz = freqs.hz(note)?;
-        Some(format!("{} {hz:.1}", names.name(note)?))
-    });
-    if let (Some(caption), Some(sounding)) = (captions.get_mut(glance.focus), sounding) {
-        *caption = sounding;
-    }
-    (captions, bodies)
+        .collect()
 }
 
-/// A filter's settings, a row each: its kind, its cutoff, and its
-/// resonance when it has one.
-pub(super) fn filter_rows(filter: &Filter) -> Vec<String> {
+/// The keyboard's rows: how a note ends, the octave, then `rows` rows of
+/// held notes, newest first, each its key and its note's name. More held
+/// than fit, the last reads `+n more`; two or more listed, the oldest
+/// listed dims. As many rows silent as sounding, so the box keeps its
+/// height.
+pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
+    let gate = match glance.gating {
+        Gating::Held => "release",
+        Gating::Fixed => "repeat",
+    };
+    let mut out = vec![
+        Row::pair("gate", gate),
+        Row::pair("oct", format!("{:+}", glance.octave.0)),
+    ];
+    let rows = rows.max(1);
+    let held = &glance.held;
+    let listed = &held.notes[..held.len];
+    // one row is left whole for the newest note
+    let (shown, more) = match held.total > rows && rows > 1 {
+        true => (rows - 1, Some(held.total - (rows - 1))),
+        false => (rows.min(listed.len()), None),
+    };
+    for (i, &(key, note)) in listed.iter().take(shown).enumerate() {
+        let label = if i == 0 { "note " } else { "     " };
+        let name = names
+            .name(note)
+            .map_or_else(|| note.to_string(), str::to_string);
+        out.push(Row {
+            key: format!("{label}{key}"),
+            value: name,
+            dim: shown >= 2 && i == shown - 1,
+        });
+    }
+    if shown == 0 {
+        out.push(Row::pair("note", "—"));
+    }
+    if let Some(more) = more {
+        out.push(Row::line(format!("     +{more} more")));
+    }
+    out.resize(rows + 2, Row::default());
+    out
+}
+
+/// A filter's settings, a row each: its cutoff, its resonance when it has
+/// one, and its gain when it has one.
+pub(super) fn filter_rows(filter: &Filter) -> Vec<Row> {
     let cutoff = match filter.cutoff {
         hz if hz < 1000.0 => format!("{hz:.0} Hz"),
         hz => format!("{:.1} kHz", hz / 1000.0),
     };
-    let mut rows = vec![filter.kind.to_string(), cutoff];
+    let mut rows = vec![Row::pair("cutoff", cutoff)];
     rows.extend(
         filter
             .resonance
-            .map(|resonance| format!("res {resonance:.2}")),
+            .map(|resonance| Row::pair("res", format!("{resonance:.2}"))),
+    );
+    rows.extend(
+        filter
+            .gain
+            .map(|db| Row::pair("gain", format!("{db:+.1} dB"))),
     );
     rows
 }

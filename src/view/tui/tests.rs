@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, navigate_bindings, notes, pane, popup, scene_bar,
-    scene_menu, status, words,
+    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, notes, pane, popup,
+    scene_bar, scene_menu, status, words,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -854,7 +854,6 @@ fn screen_hits(
         peak: &peak,
         heard: None,
         activity: &activity,
-        freqs: &model.freqs,
         names: &model.names,
         floor_db: config.meter_floor_db,
         latency: &[],
@@ -1142,6 +1141,7 @@ fn a_tap_updates_only_the_monitors_shown() {
             filter: None,
             show: None,
             stream: Some(0),
+            voices: 0,
         }],
         edges: Vec::new(),
     };
@@ -1175,6 +1175,7 @@ fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
             filter: None,
             show: None,
             stream: Some(0),
+            voices: 0,
         }],
         edges: Vec::new(),
     };
@@ -1351,51 +1352,215 @@ fn a_zoomed_nodes_titles_keep_their_keys_plain_in_instrument() {
     }
 }
 
-#[test]
-fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
-    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    let mut glance = model.glance();
-    glance.sounding = Some(69);
-    glance.last_key = Some('a');
-    let (captions, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
-    let role = |role: crate::tree::Role| {
-        let nodes = &model.topology.nodes;
-        nodes.iter().position(|node| node.role == role).unwrap()
+/// A scene of one instrument of `voices` voices, played from qwerty.
+fn voiced(voices: usize) -> String {
+    format!(
+        r#"
+        local v = daw.instrument({{ voice_count = {voices} }})
+        local keys = daw.input.keyboard({{ layout = daw.keyboard.qwerty }})
+        keys:connect(v)
+        return daw.scene({{ input = {{ keys }} }})
+        "#
+    )
+}
+
+/// The node of `role` in `model`'s tree.
+fn role_of(model: &crate::session::Model, role: crate::tree::Role) -> usize {
+    let nodes = &model.topology.nodes;
+    nodes.iter().position(|node| node.role == role).unwrap()
+}
+
+/// `notes` held, newest first.
+fn holding(notes: &[(char, u8)], total: usize) -> crate::input::keyboard::Held {
+    let mut held = crate::input::keyboard::Held {
+        len: notes.len(),
+        total,
+        ..Default::default()
     };
-    let (keyboard, midi, sum, filter) = (
-        role(crate::tree::Role::Keyboard),
-        role(crate::tree::Role::Midi),
-        role(crate::tree::Role::Sum),
-        role(crate::tree::Role::Filter),
-    );
-    let hz = model.freqs.hz(69).unwrap();
-    let note = model.names.name(69).unwrap();
-    for (i, (caption, body)) in captions.iter().zip(&bodies).enumerate() {
-        let (want_caption, want_body) = match i {
-            i if i == keyboard => (
-                String::new(),
-                vec![format!("oct {:+}", glance.octave.0), "last  a".to_string()],
-            ),
-            i if i == midi => (String::new(), vec!["any port".to_string()]),
-            // the one voice it mixes
-            i if i == sum => (String::new(), vec!["1 in".to_string()]),
-            // the default scene's lowpass at 1000 Hz, resonance 0
-            i if i == filter => (
-                String::new(),
-                ["lowpass", "1.0 kHz", "res 0.00"]
-                    .map(String::from)
-                    .to_vec(),
-            ),
-            i if i == glance.focus => (format!("{note} {hz:.1}"), Vec::new()),
-            _ => (String::new(), Vec::new()),
-        };
-        assert_eq!((caption, body), (&want_caption, &want_body), "{i}");
+    held.notes[..notes.len()].copy_from_slice(notes);
+    held
+}
+
+/// A row that is not dim.
+fn pair(key: &str, value: &str) -> Row {
+    Row::pair(key, value)
+}
+
+fn dim(key: &str, value: &str) -> Row {
+    Row {
+        dim: true,
+        ..Row::pair(key, value)
     }
-    glance.sounding = None;
-    glance.last_key = None;
-    let (captions, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
-    assert_eq!(bodies[keyboard][1], "last  —");
-    assert_eq!(captions[glance.focus], "");
+}
+
+#[test]
+fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let glance = model.glance();
+    let bodies = notes(&model.topology, &glance, &model.names, 4);
+    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let midi = role_of(&model, crate::tree::Role::Midi);
+    let sum = role_of(&model, crate::tree::Role::Sum);
+    let filter = role_of(&model, crate::tree::Role::Filter);
+    let silent = |octave: &str| {
+        let mut rows = vec![
+            pair("gate", "release"),
+            pair("oct", octave),
+            pair("note", "—"),
+        ];
+        rows.resize(6, Row::default());
+        rows
+    };
+    for (i, body) in bodies.iter().enumerate() {
+        let want = match i {
+            i if i == keyboard => silent(&format!("{:+}", glance.octave.0)),
+            i if i == midi => vec![Row::line("any port")],
+            // the one voice it mixes
+            i if i == sum => vec![Row::line("1 in")],
+            // the default scene's lowpass at 1000 Hz, resonance 0
+            i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
+            _ => Vec::new(),
+        };
+        assert_eq!(body, &want, "{i}");
+    }
+    // a sounding note captions no voice
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        crate::session::tests::mode::press(model, 'a');
+    });
+    let note = model.glance().sounding.unwrap();
+    let name = model.names.name(note).unwrap();
+    let area = hits.nodes[model.focus].rect();
+    let bottom = cells(&buffer, area.bottom() - 1, area.x, area.right());
+    assert!(bottom.starts_with("└─ esc ─"), "{bottom}");
+    assert!(!bottom.contains(name), "{bottom}");
+    assert!(!bottom.contains("Hz") && !bottom.contains('.'), "{bottom}");
+}
+
+#[test]
+fn the_keyboard_lists_held_notes_newest_first() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let name = |note: u8| names.name(note).unwrap();
+    let mut glance = model.glance();
+    glance.held = holding(&[('h', 77), ('g', 76), ('d', 73), ('a', 69)], 4);
+    glance.octave = (1, false);
+    assert_eq!(
+        keyboard_rows(&glance, names, 4),
+        [
+            pair("gate", "release"),
+            pair("oct", "+1"),
+            pair("note h", name(77)),
+            pair("     g", name(76)),
+            pair("     d", name(73)),
+            // the oldest listed dims
+            dim("     a", name(69)),
+        ]
+    );
+    // one listed never dims, and the rest stay blank
+    glance.held = holding(&[('a', 69)], 1);
+    glance.gating = crate::input::keyboard::Gating::Fixed;
+    glance.octave = (-2, false);
+    assert_eq!(
+        keyboard_rows(&glance, names, 4),
+        [
+            pair("gate", "repeat"),
+            pair("oct", "-2"),
+            pair("note a", name(69)),
+            Row::default(),
+            Row::default(),
+            Row::default(),
+        ]
+    );
+}
+
+#[test]
+fn more_held_than_rows_ends_in_a_count() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let name = |note: u8| names.name(note).unwrap();
+    let mut glance = model.glance();
+    let six = [
+        ('j', 79),
+        ('h', 77),
+        ('g', 76),
+        ('f', 74),
+        ('d', 73),
+        ('a', 69),
+    ];
+    glance.held = holding(&six, 6);
+    assert_eq!(
+        keyboard_rows(&glance, names, 4)[2..],
+        [
+            pair("note j", name(79)),
+            pair("     h", name(77)),
+            dim("     g", name(76)),
+            Row::line("     +3 more"),
+        ]
+    );
+    // two rows: one note, which never dims, then the count
+    assert_eq!(
+        keyboard_rows(&glance, names, 2)[2..],
+        [pair("note j", name(79)), Row::line("     +5 more")]
+    );
+}
+
+#[test]
+fn a_mono_keyboard_lists_its_newest_note_and_never_dims() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let mut glance = model.glance();
+    glance.held = holding(&[('h', 77), ('g', 76), ('a', 69)], 3);
+    assert_eq!(
+        keyboard_rows(&glance, names, 1)[2..],
+        [pair("note h", names.name(77).unwrap())]
+    );
+}
+
+#[test]
+fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
+    for (voices, cap, rows) in [(1, 4, 1), (2, 4, 2), (32, 4, 4), (32, 16, 16), (8, 16, 8)] {
+        let (_, _, model) = screen_hits(&voiced(voices), false, |_| {});
+        let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+        assert_eq!(model.topology.nodes[keyboard].voices, voices);
+        let bodies = notes(&model.topology, &model.glance(), &model.names, cap);
+        // its gate and octave, then the notes, silent or not
+        assert_eq!(bodies[keyboard].len(), rows + 2, "{voices} {cap}");
+    }
+}
+
+#[test]
+fn the_keyboard_box_aligns_its_values_and_dims_its_oldest_note() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        crate::session::tests::mode::press(model, 'a');
+        crate::session::tests::mode::press(model, 'g');
+    });
+    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let area = hits.nodes[keyboard].rect();
+    let names = &model.names;
+    let held = model.glance().held;
+    let (newest, oldest) = (held.notes[0].1, held.notes[1].1);
+    let line = |dy: u16| cells(&buffer, area.y + dy, area.x, area.right());
+    let inner = usize::from(area.width) - 4;
+    let row = |key: &str, value: &str| {
+        let gap = inner - key.chars().count() - value.chars().count();
+        format!("│ {key}{}{value} │", " ".repeat(gap))
+    };
+    assert_eq!(line(1), row("gate", "release"));
+    assert_eq!(
+        line(2),
+        row("oct", &format!("{:+}", model.glance().octave.0))
+    );
+    assert_eq!(line(3), row("note g", names.name(newest).unwrap()));
+    assert_eq!(line(4), row("     a", names.name(oldest).unwrap()));
+    let dimmed = |dy: u16| {
+        buffer[(area.x + 7, area.y + dy)]
+            .modifier
+            .contains(Modifier::DIM)
+    };
+    assert!(!dimmed(3));
+    assert!(dimmed(4));
+    // the box keeps the height of every row it may list
+    assert_eq!(area.height, 2 + 2 + 4);
 }
 
 #[test]
@@ -1556,57 +1721,84 @@ fn the_sum_counts_what_it_mixes() {
         crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
-    let (_, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
+    let bodies = notes(&model.topology, &glance, &model.names, 4);
     let sum = model
         .topology
         .nodes
         .iter()
         .position(|node| node.role == crate::tree::Role::Sum)
         .unwrap();
-    assert_eq!(bodies[sum], ["2 in"]);
+    assert_eq!(bodies[sum], [Row::line("2 in")]);
 }
 
 #[test]
 fn a_filter_lists_its_settings_a_row_each_and_leaves_out_what_it_lacks() {
-    let filter = |kind, cutoff, resonance| crate::tree::Filter {
+    let filter = |kind, cutoff, resonance, gain| crate::tree::Filter {
         kind,
         cutoff,
         resonance,
+        gain,
     };
     assert_eq!(
-        filter_rows(&filter("lowpass", 1234.0, Some(0.7))),
-        ["lowpass", "1.2 kHz", "res 0.70"]
+        filter_rows(&filter("lowpass", 1234.0, Some(0.7), None)),
+        [pair("cutoff", "1.2 kHz"), pair("res", "0.70")]
     );
     assert_eq!(
-        filter_rows(&filter("highpass", 80.0, Some(0.0))),
-        ["highpass", "80 Hz", "res 0.00"]
+        filter_rows(&filter("highpass", 80.0, Some(0.0), None)),
+        [pair("cutoff", "80 Hz"), pair("res", "0.00")]
     );
-    // a shelf has no resonance
+    // a shelf has no resonance, and a gain in signed dB
     assert_eq!(
-        filter_rows(&filter("low_shelf", 250.0, None)),
-        ["low_shelf", "250 Hz"]
+        filter_rows(&filter("low_shelf", 250.0, None, Some(6.0))),
+        [pair("cutoff", "250 Hz"), pair("gain", "+6.0 dB")]
+    );
+    assert_eq!(
+        filter_rows(&filter("high_shelf", 4000.0, None, Some(-3.25))),
+        [pair("cutoff", "4.0 kHz"), pair("gain", "-3.2 dB")]
     );
 }
 
 #[test]
-fn the_filter_node_is_titled_filter_over_its_rows() {
+fn the_filter_node_is_titled_by_its_kind_over_its_rows() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    let (x, y) = cell_of(&buffer, "┌ filter ");
+    let (x, y) = cell_of(&buffer, "┌ lowpass ");
     let node = hits
         .nodes
         .iter()
         .map(Area::rect)
         .find(|area| (area.x, area.y) == (x, y))
         .unwrap();
-    let row = |dy: u16| -> String {
-        (node.x + 2..node.x + 9)
-            .map(|x| buffer[(x, node.y + dy)].symbol())
-            .collect()
-    };
-    assert_eq!(row(1), "lowpass");
-    assert_eq!(row(2), "1.0 kHz");
-    assert_eq!(row(3).trim_end(), "res 0.0");
-    assert_eq!(node.height, 5);
+    let line = |dy: u16| cells(&buffer, node.y + dy, node.x, node.right());
+    assert_eq!(line(1), "│ cutoff  1.0 kHz │");
+    assert_eq!(line(2), format!("│ res{}0.00 │", " ".repeat(8)));
+    assert_eq!(node.height, 4);
+}
+
+#[test]
+fn every_filter_kind_titles_its_node_in_words() {
+    let kinds = [
+        ("lowpass", "lowpass"),
+        ("highpass", "highpass"),
+        ("bandpass", "bandpass"),
+        ("notch", "notch"),
+        ("bell", "bell"),
+        ("low_shelf", "low shelf"),
+        ("high_shelf", "high shelf"),
+    ];
+    for (constructor, title) in kinds {
+        let source =
+            DEFAULT_SCENE.replace("daw.filter.lowpass(", &format!("daw.filter.{constructor}("));
+        let (_, _, model) = screen_hits(&source, false, |_| {});
+        let filter = role_of(&model, crate::tree::Role::Filter);
+        assert_eq!(model.topology.nodes[filter].label, title, "{constructor}");
+        let bodies = notes(&model.topology, &model.glance(), &model.names, 4);
+        let gain = bodies[filter].iter().any(|row| row.key == "gain");
+        assert_eq!(
+            gain,
+            matches!(constructor, "bell" | "low_shelf" | "high_shelf"),
+            "{constructor}"
+        );
+    }
 }
 
 #[test]

@@ -18,7 +18,7 @@ use std::time::Instant;
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
 use crate::input::audio::Channel;
 use crate::input::keyboard::{
-    Action, Gating, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
+    Action, Gating, Held, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
 };
 use crate::script;
 use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
@@ -614,6 +614,8 @@ impl Model {
         Glance {
             sounding: self.keyboard.sounding(),
             last_key: self.keyboard.last_key(),
+            held: self.keyboard.held(),
+            gating: self.keyboard.gating(),
             octave: self.keyboard.octave(),
             reach: self.keyboard.reach(),
             help: self.help,
@@ -640,6 +642,10 @@ impl Model {
 pub(crate) struct Glance {
     pub(crate) sounding: Option<u8>,
     pub(crate) last_key: Option<char>,
+    /// The keyboard's held keys, newest first.
+    pub(crate) held: Held,
+    /// Whether the terminal reports key release.
+    pub(crate) gating: Gating,
     /// The current shift, and whether it is the one the keyboard started at.
     pub(crate) octave: (i32, bool),
     /// The lowest and highest shift the octave keys can reach.

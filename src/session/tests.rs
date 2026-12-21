@@ -68,6 +68,7 @@ fn topology() -> Topology {
         filter: None,
         show: None,
         stream,
+        voices: 0,
     };
     let edge = |from, to| Edge {
         from,

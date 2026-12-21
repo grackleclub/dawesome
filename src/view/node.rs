@@ -19,8 +19,11 @@ use crate::spec::Key;
 use crate::tree::Monitor;
 use crate::view::monitor::Tiny;
 
+mod row;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use row::Row;
 
 /// The cells a small node's stack takes across.
 const STACK: usize = 20;
@@ -44,12 +47,12 @@ fn word(monitor: Monitor) -> (&'static str, u16) {
 
 /// The cells a small node takes across: a border and a pad each side of
 /// its widest part.
-pub(crate) fn width(title: &str, caption: &str, body: &[String], monitors: &[Monitor]) -> usize {
+pub(crate) fn width(title: &str, caption: &str, body: &[Row], monitors: &[Monitor]) -> usize {
     let text = |s: &str| match s.chars().count() {
         0 => 0,
         n => n + 2,
     };
-    let body = body.iter().map(|line| line.chars().count());
+    let body = body.iter().map(Row::width);
     let gain = monitors.contains(&Monitor::Gain);
     let stack = monitors.iter().any(|&m| m != Monitor::Gain);
     let monitors = usize::from(gain) * GAIN_SMALL + usize::from(stack) * STACK;
@@ -64,7 +67,7 @@ pub(crate) fn width(title: &str, caption: &str, body: &[String], monitors: &[Mon
 
 /// The rows a small node takes down: its borders around its stack, or its
 /// lines, at least one.
-pub(crate) fn height(body: &[String], monitors: &[Monitor]) -> u16 {
+pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     let stack: u16 = monitors.iter().map(|&m| word(m).1).sum();
     // the gain's name over at least two rows of bar
     let gain = if monitors.contains(&Monitor::Gain) {
@@ -88,7 +91,7 @@ pub(crate) struct Node<'a> {
     pub(crate) label: Style,
     pub(crate) caption: &'a str,
     /// the lines a node without monitors shows
-    pub(crate) body: &'a [String],
+    pub(crate) body: &'a [Row],
     /// the monitors shown, in drawing order
     pub(crate) monitors: &'a [Monitor],
     /// each monitor's key, by `Monitor as usize`
@@ -170,8 +173,8 @@ impl Node<'_> {
             width: stack.width.saturating_sub(2),
             ..stack
         };
-        for (y, line) in (stack.y..stack.bottom()).zip(self.body) {
-            buf.set_stringn(stack.x, y, line, usize::from(stack.width), Style::new());
+        for (y, row) in (stack.y..stack.bottom()).zip(self.body) {
+            row.draw(stack.x, y, stack.width, buf);
         }
         let mut y = stack.y;
         for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Gain) {

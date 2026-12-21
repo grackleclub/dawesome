@@ -373,6 +373,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+        optional(field::KEYBOARD, Ty::Table, Bound::Any),
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
@@ -426,6 +427,15 @@ pub(super) const CONFIG_FOOTER: Schema = Schema {
 pub(super) const CONFIG_DIAGNOSTICS: Schema = Schema {
     what: "settings.lua tui diagnostics",
     fields: &[optional(field::VISIBLE, Ty::Boolean, Bound::Any)],
+};
+
+pub(super) const CONFIG_TUI_KEYBOARD: Schema = Schema {
+    what: "settings.lua tui keyboard",
+    fields: &[
+        // a row each in the keyboard's box; the view carries at most
+        // `input::keyboard::HELD`
+        optional(field::NOTES, Ty::Integer, Bound::Between(1.0, 16.0)),
+    ],
 };
 
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {

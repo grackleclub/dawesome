@@ -395,3 +395,55 @@ fn a_row_after_a_taken_key_keeps_its_number() {
     assert_eq!(row('1'), Some(Action::Row(1)));
     assert_eq!(row('3'), Some(Action::Row(3)));
 }
+
+/// The keys `held` lists, newest first.
+fn listed(held: &Held) -> Vec<(char, u8)> {
+    held.notes[..held.len].to_vec()
+}
+
+#[test]
+fn held_lists_the_newest_key_first() {
+    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::ZERO);
+    assert_eq!(keyboard.held(), Held::default());
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Char('s'));
+    press(&mut keyboard, &mut out, Key::Char('A'));
+    let held = keyboard.held();
+    assert_eq!(listed(&held), [('A', 72), ('s', 62), ('a', 60)]);
+    assert_eq!(held.total, 3);
+    release(&mut keyboard, &mut out, Key::Char('s'));
+    assert_eq!(listed(&keyboard.held()), [('A', 72), ('a', 60)]);
+    // pressed again, a key comes to the front
+    release(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    assert_eq!(listed(&keyboard.held()), [('a', 60), ('A', 72)]);
+    keyboard.panic(&mut out);
+    assert_eq!(keyboard.held(), Held::default());
+}
+
+#[test]
+fn fixed_notes_leave_held_when_their_gate_ends() {
+    let (mut keyboard, mut out) = keyboard(Gating::Fixed, Duration::ZERO);
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    assert_eq!(listed(&keyboard.held()), [('a', 60)]);
+    keyboard.tick(&mut out);
+    assert_eq!(keyboard.held().total, 0);
+    assert_eq!(keyboard.gating(), Gating::Fixed);
+}
+
+#[test]
+fn held_carries_at_most_its_array_and_counts_the_rest() {
+    let notes: HashMap<char, u8> = ('a'..='z').zip(40..).collect();
+    let (keyboard, _) = keyboard(Gating::Held, Duration::ZERO);
+    let mut keymap = keyboard.keymap().clone();
+    keymap.notes = notes;
+    let mut keyboard = Keyboard::new(keymap, Gating::Held);
+    let mut out = Vec::new();
+    for ch in 'a'..='z' {
+        press(&mut keyboard, &mut out, Key::Char(ch));
+    }
+    let held = keyboard.held();
+    assert_eq!(held.len, HELD);
+    assert_eq!(held.total, 26);
+    assert_eq!(held.notes[0], ('z', 65));
+}

@@ -206,6 +206,8 @@ pub struct TuiConfig {
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
+    /// The most held notes the keyboard's box lists.
+    pub keyboard_notes: usize,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,

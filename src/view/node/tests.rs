@@ -1,4 +1,4 @@
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::*;
 
@@ -40,7 +40,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
     }
 }
 
-fn drawn_at(monitors: &[Monitor], body: &[String], large: bool, w: u16, h: u16) -> Buffer {
+fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> Buffer {
     let area = Rect::new(0, 0, w, h);
     let mut buffer = Buffer::empty(area);
     Node {
@@ -158,7 +158,7 @@ fn the_words_keep_clear_of_the_caption() {
 }
 
 /// A small node in exactly the cells it asks for.
-fn small(monitors: &[Monitor], body: &[String]) -> Buffer {
+fn small(monitors: &[Monitor], body: &[Row]) -> Buffer {
     let w = width("morph", "A4 440.0", body, monitors);
     let h = height(body, monitors);
     drawn_at(monitors, body, false, w as u16, h)
@@ -224,18 +224,67 @@ fn small_grows_only_by_the_monitors_shown() {
 
 #[test]
 fn small_without_monitors_lists_its_body() {
-    let body = ["oct +0".to_string(), "last  a".to_string()];
+    let body = [Row::pair("oct", "+0"), Row::line("1 in")];
     let buffer = small(&[], &body);
     assert_eq!(buffer.area.height, 4);
-    assert_eq!(row(&buffer, 1, 0, 8), "│ oct +0");
-    assert_eq!(row(&buffer, 2, 0, 9), "│ last  a");
+    // the caption is widest: the value sits at the inner right edge
+    assert_eq!(
+        row(&buffer, 1, 0, 14),
+        format!("│ oct{}+0 │", " ".repeat(5))
+    );
+    assert_eq!(row(&buffer, 2, 0, 14), format!("│ 1 in{} │", " ".repeat(6)));
     assert_eq!(buffer[(0, 3)].symbol(), "└");
+}
+
+/// `rows` drawn `width` cells wide, a line each.
+fn rows_at(rows: &[Row], width: u16) -> Buffer {
+    let mut buffer = Buffer::empty(Rect::new(0, 0, width, rows.len() as u16));
+    for (y, at) in rows.iter().enumerate() {
+        at.draw(0, y as u16, width, &mut buffer);
+    }
+    buffer
+}
+
+#[test]
+fn a_row_puts_its_key_left_and_its_value_right() {
+    let rows = [Row::pair("cutoff", "1.2 kHz"), Row::pair("res", "0.50")];
+    assert_eq!(rows[0].width(), 15);
+    let buffer = rows_at(&rows, 21);
+    assert_eq!(
+        row(&buffer, 0, 0, 21),
+        format!("cutoff{}1.2 kHz", " ".repeat(8))
+    );
+    assert_eq!(row(&buffer, 1, 0, 21), format!("res{}0.50", " ".repeat(14)));
+}
+
+#[test]
+fn a_row_too_narrow_cuts_its_value_from_the_left() {
+    let rows = [Row::pair("gate", "release")];
+    // the key, a cell, and the value's right end
+    assert_eq!(row(&rows_at(&rows, 9), 0, 0, 9), "gate ease");
+    assert_eq!(row(&rows_at(&rows, 5), 0, 0, 5), "gate ");
+    // never the key
+    assert_eq!(row(&rows_at(&rows, 3), 0, 0, 3), "gat");
+}
+
+#[test]
+fn a_dim_row_dims_its_key_and_value() {
+    let dim = Row {
+        dim: true,
+        ..Row::pair("     a", "A4")
+    };
+    let buffer = rows_at(&[dim, Row::pair("     g", "E5")], 12);
+    for x in [5, 10, 11] {
+        assert!(buffer[(x, 0)].modifier.contains(Modifier::DIM), "{x}");
+        assert!(!buffer[(x, 1)].modifier.contains(Modifier::DIM), "{x}");
+    }
 }
 
 #[test]
 fn small_size_fits_its_parts() {
-    let body = ["minilogue".to_string()];
+    let body = [Row::line("minilogue")];
     assert_eq!(width("midi", "", &body, &[]), 13);
+    assert_eq!(width("", "", &[Row::pair("gate", "release")], &[]), 17);
     assert_eq!(width("midi", "", &[], &ALL), 29);
     assert_eq!(width("midi", "", &[], &[Monitor::Oscilloscope]), 24);
     assert_eq!(height(&body, &[]), 3);
@@ -296,7 +345,7 @@ fn any_size_draws_without_panic() {
         for height in 0..12 {
             let area = Rect::new(3, 2, width, height);
             let mut buffer = Buffer::empty(Rect::new(0, 0, 50, 20));
-            let body = ["oct +0".to_string()];
+            let body = [Row::pair("oct", "+0")];
             Node {
                 title: "a long title",
                 focus: Style::new(),

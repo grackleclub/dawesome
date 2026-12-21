@@ -83,7 +83,7 @@ fn drawn_with(
     mode: Mode,
     area: Rect,
     captions: &[String],
-    bodies: &[Vec<String>],
+    bodies: &[Vec<Row>],
 ) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
@@ -210,13 +210,21 @@ fn a_node_lists_its_body_and_captions_its_bottom_border() {
     let mut captions = vec![String::new(); t.nodes.len()];
     let mut bodies = vec![Vec::new(); t.nodes.len()];
     captions[keyboard] = "a caption".to_string();
-    bodies[keyboard] = vec!["oct +0".to_string(), "last  a".to_string()];
+    bodies[keyboard] = vec![Row::pair("oct", "+0"), Row::pair("last", "a")];
     let area = Rect::new(0, 0, 240, 20);
     let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &captions, &bodies);
     let at = areas[keyboard];
     assert_eq!(at.width, 15);
-    assert_eq!(row(&buffer, at.y + 1, at.x + 2, at.x + 8), "oct +0");
-    assert_eq!(row(&buffer, at.y + 2, at.x + 2, at.x + 9), "last  a");
+    // each value at the inner right edge
+    let (from, to) = (at.x + 2, at.x + 13);
+    assert_eq!(
+        row(&buffer, at.y + 1, from, to),
+        format!("oct{}+0", " ".repeat(6))
+    );
+    assert_eq!(
+        row(&buffer, at.y + 2, from, to),
+        format!("last{}a", " ".repeat(6))
+    );
     assert_eq!(row(&buffer, at.y + 3, at.x, at.x + 12), "└ a caption ");
 }
 
@@ -320,7 +328,7 @@ fn a_label_truncates_only_when_that_makes_the_tree_fit() {
     let full = areas.iter().map(|area| area.right()).max().unwrap();
     // one cell short: the longest labels cut a cell
     let text = drawn_tree(DEFAULT_SCENE, false, full - 1, 20);
-    assert!(text.contains("┌ filt… "), "{text}");
+    assert!(text.contains("┌ lowpa… "), "{text}");
     assert!(!text.contains('·'), "{text}");
     // far too narrow to fit: whole labels, clipped
     let text = drawn_tree(DEFAULT_SCENE, false, 40, 20);

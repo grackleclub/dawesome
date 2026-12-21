@@ -44,6 +44,20 @@ pub enum Gating {
     Fixed,
 }
 
+/// The most held notes a [`Held`] carries.
+pub(crate) const HELD: usize = 16;
+
+/// The keyboard's held keys and their notes, newest first, copied for the
+/// view without allocating.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Held {
+    pub(crate) notes: [(char, u8); HELD],
+    /// how many of `notes` are filled
+    pub(crate) len: usize,
+    /// how many are held, `len` and past it
+    pub(crate) total: usize,
+}
+
 /// What the session should do about a key the keyboard has seen. Dispatch stays
 /// here rather than in the view sniffing key codes, so the keymap remains the
 /// one place a binding is decided.
@@ -103,10 +117,10 @@ pub(crate) struct Keyboard {
     keymap: Keymap,
     gating: Gating,
     octave: i32,
-    /// The note each held key started. Recomputing it on release would use
-    /// whatever octave is current by then, which orphans the note if the
-    /// octave moved while the key was down.
-    held: HashMap<char, u8>,
+    /// The note each held key started, oldest first. Recomputing it on
+    /// release would use whatever octave is current by then, which orphans
+    /// the note if the octave moved while the key was down.
+    held: Vec<(char, u8)>,
     /// the latest note, for the view to report
     sounding: Option<u8>,
     /// when each `Fixed` note ends; one per note, so a chord releases whole
@@ -128,7 +142,7 @@ impl Keyboard {
             octave: keymap.octave,
             keymap,
             gating,
-            held: HashMap::with_capacity(keys),
+            held: Vec::with_capacity(keys),
             sounding: None,
             release_at: HashMap::with_capacity(PITCHES),
             pressed_at: HashMap::with_capacity(keys),
@@ -158,6 +172,24 @@ impl Keyboard {
 
     pub(crate) fn last_key(&self) -> Option<char> {
         self.last_key
+    }
+
+    pub(crate) fn gating(&self) -> Gating {
+        self.gating
+    }
+
+    /// The held keys and their notes, newest first, as many as [`Held`]
+    /// carries.
+    pub(crate) fn held(&self) -> Held {
+        let mut held = Held {
+            total: self.held.len(),
+            ..Held::default()
+        };
+        for (at, &key) in held.notes.iter_mut().zip(self.held.iter().rev()) {
+            *at = key;
+            held.len += 1;
+        }
+        held
     }
 
     /// What `stroke` does with the scene menu open, which is navigation:
@@ -336,7 +368,8 @@ impl Keyboard {
         };
 
         self.last_key = Some(ch);
-        self.held.insert(ch, note);
+        self.held.retain(|&(key, _)| key != ch);
+        self.held.push((ch, note));
         self.sounding = Some(note);
         for &instrument in &self.keymap.instruments {
             out.push(Event::NoteOn {
@@ -360,7 +393,7 @@ impl Keyboard {
     fn repeated(&mut self, ch: char, now: Instant) -> bool {
         match self.gating {
             // a key cannot go down twice without a release in between
-            Gating::Held => self.held.contains_key(&ch),
+            Gating::Held => self.held.iter().any(|&(key, _)| key == ch),
             // no release ever arrives, so only timing tells them apart;
             // the keymap's `autorepeat` is how close counts
             Gating::Fixed => self
@@ -371,7 +404,8 @@ impl Keyboard {
     }
 
     fn release(&mut self, ch: char, out: &mut Vec<Event>) {
-        if let Some(note) = self.held.remove(&ch) {
+        if let Some(at) = self.held.iter().position(|&(key, _)| key == ch) {
+            let (_, note) = self.held.remove(at);
             self.end(note, out);
         }
     }
@@ -421,7 +455,7 @@ impl Keyboard {
     fn end(&mut self, note: u8, out: &mut Vec<Event>) {
         // also reached by tick(), which sees no key release, so this is the
         // only place `held` drains one note at a time
-        self.held.retain(|_, held| *held != note);
+        self.held.retain(|&(_, held)| held != note);
         self.release_at.remove(&note);
         if self.sounding == Some(note) {
             self.sounding = None;

@@ -32,7 +32,7 @@ use super::fft::Transform;
 use super::look::Look;
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};
-use super::node::{Node, Words};
+use super::node::{Node, Row, Words};
 use super::scope::Scope;
 use super::tree::Tree;
 
@@ -573,7 +573,6 @@ fn drive(
             peak: &peak,
             heard: hearing.then_some(&heard),
             activity: &activity,
-            freqs: &still.freqs,
             names: &still.names,
             floor_db: config.meter_floor_db,
             latency: &latency,

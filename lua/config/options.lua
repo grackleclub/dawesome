@@ -196,6 +196,12 @@ return {
 				},
 			},
 			{
+				"keyboard",
+				{
+					{ "notes", 4, "integer", "held notes the keyboard's box lists, at most 16" },
+				},
+			},
+			{
 				"log",
 				{
 					{ "rows", 4, "integer", "events the log pane shows at once" },

@@ -3,7 +3,7 @@
 //! Pure data: no terminal, no session. The widget draws a [`Grid`], and the
 //! session reads each tapped node's `stream` to find its samples.
 
-use crate::spec::{Device, Scene};
+use crate::spec::{Device, Instrument, Scene};
 
 #[cfg(test)]
 mod tests;
@@ -70,6 +70,8 @@ pub(crate) struct Filter {
     pub(crate) cutoff: f64,
     /// 0 to 1; `None` on kinds without one
     pub(crate) resonance: Option<f64>,
+    /// dB; `None` on kinds without gain
+    pub(crate) gain: Option<f64>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +88,9 @@ pub(crate) struct Node {
     pub(crate) show: Option<[bool; 4]>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
+    /// the most notes any instrument a keyboard plays sounds at once; 0 on
+    /// every other node
+    pub(crate) voices: usize,
 }
 
 #[derive(Clone, Debug)]
@@ -126,7 +131,15 @@ impl Topology {
         if !keymap.instruments.is_empty() {
             let label = keymap.name.as_deref().unwrap_or("keyboard");
             sources.push((nodes.len(), keymap.instruments.clone()));
-            nodes.push(node(Column::In, Role::Keyboard, label, None));
+            let mut keyboard = node(Column::In, Role::Keyboard, label, None);
+            keyboard.voices = keymap
+                .instruments
+                .iter()
+                .filter_map(|&i| scene.timeline.instruments.get(i))
+                .map(Instrument::voice_count)
+                .max()
+                .unwrap_or(0);
+            nodes.push(keyboard);
         }
         for input in &scene.midi {
             let label = match input.channel {
@@ -192,11 +205,14 @@ impl Topology {
         }
         let mut last = sum;
         if let Some(report) = &scene.filter_report {
-            let mut filter = node(Column::Mix, Role::Filter, "filter", None);
+            // titled by its kind as words: `low shelf`
+            let kind = report.kind.replace('_', " ");
+            let mut filter = node(Column::Mix, Role::Filter, &kind, None);
             filter.filter = Some(Filter {
                 kind: report.kind,
                 cutoff: report.cutoff,
                 resonance: report.resonance,
+                gain: report.gain,
             });
             nodes.push(filter);
             edges.push(Edge {
@@ -231,6 +247,7 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
         filter: None,
         show: None,
         stream,
+        voices: 0,
     }
 }
 

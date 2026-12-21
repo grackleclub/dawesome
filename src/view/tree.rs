@@ -16,7 +16,7 @@ use crate::spec::Key;
 use crate::tree::{Column, Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tiny;
-use crate::view::node::{self, Node, Words};
+use crate::view::node::{self, Node, Row, Words};
 
 #[cfg(test)]
 mod tests;
@@ -69,7 +69,7 @@ pub(crate) struct Tree<'a> {
     /// none
     pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
-    pub(crate) bodies: &'a [Vec<String>],
+    pub(crate) bodies: &'a [Vec<Row>],
     /// what the focused node's bottom border says; `None` while focus is
     /// off the tree
     pub(crate) words: Option<&'a Words<'a>>,
@@ -81,7 +81,7 @@ struct Part<'a> {
     line: usize,
     label: Vec<char>,
     caption: &'a str,
-    body: &'a [String],
+    body: &'a [Row],
     monitors: Vec<Monitor>,
 }
 
