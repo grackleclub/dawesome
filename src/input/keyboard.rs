@@ -74,6 +74,8 @@ pub(crate) enum Action {
     Verbosity,
     /// show the focused node in place of the tree
     Zoom,
+    /// mute or unmute the focused node
+    Mute,
     /// act on what has focus: play a voice, open the scene menu from its
     /// title
     Select,
@@ -241,6 +243,7 @@ impl Keyboard {
             (&navigate.diagnostics, Action::Diagnostics),
             (&navigate.verbosity, Action::Verbosity),
             (&navigate.zoom, Action::Zoom),
+            (&navigate.mute, Action::Mute),
             (&navigate.select, Action::Select),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {

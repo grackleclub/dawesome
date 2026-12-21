@@ -737,7 +737,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13] {
+pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 14] {
     let navigate = &keymap.navigate;
     [
         ("move left", navigate.left.clone()),
@@ -752,6 +752,7 @@ pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 1
         ("diagnostics", navigate.diagnostics.clone()),
         ("log level", navigate.verbosity.clone()),
         ("zoom", navigate.zoom.clone()),
+        ("mute", navigate.mute.clone()),
         ("select", navigate.select.clone()),
     ]
 }

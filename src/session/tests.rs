@@ -8,6 +8,7 @@ use crate::tree::{Column, Edge, Node, Role, Topology};
 
 mod menu;
 pub(crate) mod mode;
+mod mute;
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {

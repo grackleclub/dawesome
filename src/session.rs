@@ -164,6 +164,8 @@ pub(crate) struct Model {
     pub(crate) verbosity: Severity,
     /// whether the focused node shows in place of the tree
     pub(crate) zoomed: bool,
+    /// per node, whether it is muted; only a `Role::mutable` one can be
+    pub(crate) muted: Vec<bool>,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
     /// what the last key could not do, for the footer
@@ -239,6 +241,12 @@ impl Model {
             diagnostics: false,
             verbosity: Severity::Info,
             zoomed: false,
+            // the audio input is never mixed in yet
+            muted: topology
+                .nodes
+                .iter()
+                .map(|node| node.role == Role::Through)
+                .collect(),
             grid: Grid::new(&topology),
             topology,
             notice: None,
@@ -447,6 +455,16 @@ impl Model {
         }
     }
 
+    /// Mute or unmute the focused node, when mute acts on it.
+    fn mute(&mut self) {
+        let off_tree = self.on_scene || self.on_log;
+        if off_tree || !self.topology.nodes[self.focus].role.mutable() {
+            return;
+        }
+        let muted = &mut self.muted[self.focus];
+        *muted = !*muted;
+    }
+
     /// A press in `NAVIGATE`, which never plays.
     fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
@@ -480,6 +498,7 @@ impl Model {
                 self.on_log &= self.diagnostics;
             }
             Action::Zoom => self.zoomed = true,
+            Action::Mute => self.mute(),
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,

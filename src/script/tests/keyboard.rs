@@ -462,6 +462,7 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.navigate.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.navigate.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.navigate.zoom, [Key::Char('z')]);
+    assert_eq!(keymap.navigate.mute, [Key::Char('m')]);
     assert_eq!(keymap.navigate.diagnostics, [Key::Char('d')]);
     assert_eq!(keymap.navigate.oscilloscope, [Key::Char('o')]);
     assert_eq!(keymap.navigate.spectrograph, [Key::Char('s')]);
@@ -548,6 +549,21 @@ fn a_zoom_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
     )));
     assert_eq!(keymap.navigate.zoom, [Key::Char('i')]);
     assert!(keymap.navigate.instrument.is_empty());
+}
+
+#[test]
+fn a_mute_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { mute = { "z" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.mute",
+            default: "navigate.zoom",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.mute, [Key::Char('z')]);
+    assert!(keymap.navigate.zoom.is_empty());
 }
 
 #[test]

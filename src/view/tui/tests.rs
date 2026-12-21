@@ -347,6 +347,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &navigate.diagnostics,
             &navigate.verbosity,
             &navigate.zoom,
+            &navigate.mute,
             &navigate.select,
         ];
         assert_eq!(listed, bound, "{layout}");

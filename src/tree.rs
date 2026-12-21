@@ -43,6 +43,13 @@ pub(crate) enum Role {
     Output,
 }
 
+impl Role {
+    /// Whether mute acts on it: a tapped node with a signal in and out.
+    pub(crate) fn mutable(self) -> bool {
+        matches!(self, Role::Instrument(_) | Role::Through | Role::Output)
+    }
+}
+
 /// The four views of a tap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Monitor {
