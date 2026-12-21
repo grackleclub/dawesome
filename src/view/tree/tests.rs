@@ -231,10 +231,10 @@ fn row_numbers_take_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 12));
-    assert_eq!(buffer[(1, 1)].symbol(), "1");
-    assert_eq!(buffer[(1, 1)].fg, look.shortcut);
+    assert_eq!(buffer[(1, 0)].symbol(), "1");
+    assert_eq!(buffer[(1, 0)].fg, look.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
-    assert_ne!(buffer[(1, 1)].fg, look.shortcut);
+    assert_ne!(buffer[(1, 0)].fg, look.shortcut);
 }
 
 #[test]
@@ -253,17 +253,34 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
 }
 
 #[test]
-fn the_header_names_the_columns() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 120, 12);
-    let names: Vec<_> = text.lines().next().unwrap().split_whitespace().collect();
-    assert_eq!(names, ["in", "voice", "sum", "mix", "out"]);
+fn the_first_line_of_boxes_starts_at_the_top_row() {
+    for source in [DEFAULT_SCENE, NO_FILTER] {
+        let t = topology(source, false);
+        let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 12));
+        // no header: the row number and the first box's corner on row 0
+        assert_eq!(buffer[(1, 0)].symbol(), "1");
+        assert_eq!(buffer[(3, 0)].symbol(), "┌");
+        let names = ["in", "voice", "sum", "mix", "out"];
+        let top: String = (0..120).map(|x| buffer[(x, 0)].symbol()).collect();
+        assert!(
+            top.split_whitespace().all(|word| !names.contains(&word)),
+            "{top}"
+        );
+    }
 }
 
 #[test]
-fn the_header_names_an_empty_column_too() {
-    let text = drawn_tree(NO_FILTER, false, 120, 12);
-    let names: Vec<_> = text.lines().next().unwrap().split_whitespace().collect();
-    assert_eq!(names, ["in", "voice", "sum", "mix", "out"]);
+fn an_empty_column_takes_no_room() {
+    let (_, with) = {
+        let t = topology(NO_FILTER, false);
+        let (b, a) = drawn_with(&t, 0, Mode::Normal, Rect::new(0, 0, 240, 20), &[], &[]);
+        (b, a)
+    };
+    let t = topology(NO_FILTER, false);
+    let out = node(&t, "test device");
+    let sum = t.nodes.iter().position(|n| n.label == "Σ").unwrap();
+    // the empty mix band between them is only the two gaps around it
+    assert_eq!(with[out].x - with[sum].right(), 8);
 }
 
 #[test]

@@ -29,12 +29,13 @@ const ORDER: [Monitor; 4] = [
     Monitor::Tuner,
 ];
 
-const COLUMNS: [(Column, &str); 5] = [
-    (Column::In, "in"),
-    (Column::Voice, "voice"),
-    (Column::Sum, "sum"),
-    (Column::Mix, "mix"),
-    (Column::Out, "out"),
+/// The column bands, left to right.
+const COLUMNS: [Column; 5] = [
+    Column::In,
+    Column::Voice,
+    Column::Sum,
+    Column::Mix,
+    Column::Out,
 ];
 
 /// The row number's two cells and a space.
@@ -135,10 +136,7 @@ impl Tree<'_> {
             .iter()
             .enumerate()
             .map(|(i, node)| {
-                let column = COLUMNS
-                    .iter()
-                    .position(|&(c, _)| c == node.column)
-                    .unwrap_or(0);
+                let column = COLUMNS.iter().position(|&c| c == node.column).unwrap_or(0);
                 let shown = self.shown.get(i).copied().unwrap_or_default();
                 let monitors = monitors(node, shown);
                 Part {
@@ -183,15 +181,8 @@ impl Tree<'_> {
 
 /// Lay the bands and lines out for one choice of gap and cap.
 fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
-    // an empty band keeps room for its name, so the header always shows
-    // all five columns
-    let mut widths: [usize; 5] = core::array::from_fn(|c| {
-        if parts.iter().any(|p| p.column == c) {
-            0
-        } else {
-            COLUMNS[c].1.len()
-        }
-    });
+    // an empty band takes only the gaps either side of it
+    let mut widths = [0; 5];
     for part in parts {
         widths[part.column] = widths[part.column].max(part.wide(cap));
     }
@@ -212,9 +203,8 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     for part in parts {
         talls[part.line] = talls[part.line].max(usize::from(part.tall()));
     }
-    // the header takes the first row
     let mut rows = Vec::with_capacity(lines);
-    let mut y = 1;
+    let mut y = 0;
     for tall in talls {
         rows.push(y);
         y += tall;
@@ -338,14 +328,6 @@ impl Widget for Tree<'_> {
         let parts = self.parts();
         let width = usize::from(area.width);
         let layout = self.layout(&parts, width);
-
-        for (c, &(_, name)) in COLUMNS.iter().enumerate() {
-            let x = layout.bands[c];
-            let next = layout.bands.get(c + 1).copied().unwrap_or(width);
-            let room = next.saturating_sub(x + 1).max(1);
-            let name: String = name.chars().take(room).collect();
-            put(buf, area, x, 0, &name, Style::new());
-        }
 
         self.wire(buf, area, &parts, &layout);
 
