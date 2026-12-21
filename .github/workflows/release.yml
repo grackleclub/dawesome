@@ -6,6 +6,8 @@ name: release
 # test.yml checks them; the tag follows Cargo.toml. Any other push is an
 # alpha, a prerelease of the next version: v<X.Y.Z+1>-alpha.<N>+<sha7> after
 # a stable, v<X.Y.Z-beta.K>.<N>+<sha7> after a beta, N commits past its tag.
+# An unreleased bump, as on a branch, is v<X.Y.Z>-alpha.<N>+<sha7> of its
+# own core, N commits past the nearest stable or beta tag.
 # A manual run on any other branch (mise run release:deploy) publishes an
 # alpha of it for testers, +<sha7>.<branch>, without bench or winstall.
 # A bench regression stops the release;
@@ -82,19 +84,28 @@ jobs:
           if [ "$RELEASE" = true ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             tag="v$VERSION"
           else
-            if ! git rev-parse --quiet --verify "refs/tags/v$VERSION" >/dev/null; then
-              fail "no tag v$VERSION to count this alpha's commits from"
+            if git rev-parse --quiet --verify "refs/tags/v$VERSION" >/dev/null; then
+              if ! n=$(git rev-list --count "v$VERSION..HEAD"); then
+                fail "cannot count the commits since v$VERSION"
+              fi
+              case $VERSION in
+              *-beta.*) pre="$VERSION.$n" ;;
+              *)
+                IFS=. read -r major minor patch <<<"$VERSION"
+                pre="$major.$minor.$((patch + 1))-alpha.$n"
+                ;;
+              esac
+            else
+              # an unreleased bump is an alpha of its own core, counted from
+              # the nearest stable or beta tag; alpha sorts below beta.1
+              if ! base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+*' HEAD); then
+                fail "v$VERSION is not tagged and no release tag is reachable from HEAD"
+              fi
+              if ! n=$(git rev-list --count "$base..HEAD"); then
+                fail "cannot count the commits since $base"
+              fi
+              pre="${VERSION%%-*}-alpha.$n"
             fi
-            if ! n=$(git rev-list --count "v$VERSION..HEAD"); then
-              fail "cannot count the commits since v$VERSION"
-            fi
-            case $VERSION in
-            *-beta.*) pre="$VERSION.$n" ;;
-            *)
-              IFS=. read -r major minor patch <<<"$VERSION"
-              pre="$major.$minor.$((patch + 1))-alpha.$n"
-              ;;
-            esac
             meta=${GITHUB_SHA::7}
             if [ "$GITHUB_REF" != refs/heads/main ]; then
               meta="$meta.${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}"
