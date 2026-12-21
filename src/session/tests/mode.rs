@@ -35,17 +35,23 @@ pub(crate) fn tui() -> TuiConfig {
 /// `source` launched as a session would: the output is stream 0 with two
 /// channels, the audio input stream 1, and each instrument's pool after.
 fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) -> Model {
-    started(source, audio_in, gating, tui, Severity::Info)
+    started(
+        source,
+        audio_in,
+        gating,
+        tui,
+        Carried::first(tui, Severity::Info),
+    )
 }
 
 /// `source` as a session opens it: its tree, keys and monitors built
-/// afresh, its log shown from `verbosity`.
+/// afresh, with what `carried` brings from the session before.
 pub(crate) fn started(
     source: &str,
     audio_in: bool,
     gating: Gating,
     tui: &TuiConfig,
-    verbosity: Severity,
+    carried: Carried,
 ) -> Model {
     let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
     // a zero gate is due at the next tick
@@ -74,7 +80,7 @@ pub(crate) fn started(
         4,
         topology,
     );
-    model.start(tui, verbosity);
+    model.start(tui, carried);
     model
 }
 

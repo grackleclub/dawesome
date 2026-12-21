@@ -248,9 +248,19 @@ impl Model {
 
     /// Ready a session's new model: launched, its log shown from
     /// `verbosity`, which a switch carries over from the scene before.
-    pub(crate) fn start(&mut self, config: &TuiConfig, verbosity: Severity) {
+    pub(crate) fn start(&mut self, config: &TuiConfig, carried: Carried) {
         self.launch(config);
-        self.verbosity = verbosity;
+        self.verbosity = carried.verbosity;
+        self.diagnostics = carried.diagnostics;
+    }
+
+    /// What the next scene's model starts with, so a switch leaves the log
+    /// and its pane as the player had them.
+    pub(crate) fn carried(&self) -> Carried {
+        Carried {
+            verbosity: self.verbosity,
+            diagnostics: self.diagnostics,
+        }
     }
 
     /// Set the starting mode, focus, and monitors: playing the keyboard's
@@ -811,6 +821,26 @@ impl Scenes {
     }
 }
 
+/// What one session hands the next across a switch: the log's shown
+/// level, and whether its pane shows. The settings decide both only at the
+/// TUI's first launch.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Carried {
+    pub(crate) verbosity: Severity,
+    pub(crate) diagnostics: bool,
+}
+
+impl Carried {
+    /// At the TUI's first launch: the log shown from `verbosity` up, and its
+    /// pane as the settings say.
+    pub fn first(config: &TuiConfig, verbosity: Severity) -> Self {
+        Self {
+            verbosity,
+            diagnostics: config.diagnostics_visible,
+        }
+    }
+}
+
 /// How [`Session::switch`] went, short of the device failing to reopen.
 pub enum Switched {
     /// the new scene is playing
@@ -843,13 +873,13 @@ pub struct Session {
 
 impl Session {
     /// Open the device, load the scene at `path` (or the default without
-    /// one), and start it playing from the keyboard, its log shown from
-    /// `verbosity` up.
+    /// one), and start it playing from the keyboard, with what `carried`
+    /// brings from the session before.
     pub fn open(
         path: Option<&Path>,
         gating: Gating,
         config: &Config,
-        verbosity: Severity,
+        carried: Carried,
     ) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size)?;
         let started = std::time::Instant::now();
@@ -992,7 +1022,7 @@ impl Session {
             config.tui.log_rows.into(),
             topology,
         );
-        model.start(&config.tui, verbosity);
+        model.start(&config.tui, carried);
 
         Ok(Self {
             input: Input::new(model, keys),
@@ -1054,10 +1084,11 @@ impl Session {
         {
             return Ok(Switched::Kept(self, error.into()));
         }
-        // the log stays up across the switch, at the level it was shown at
-        let verbosity = self.input.model.verbosity;
+        // the log stays up across the switch, at the level it was shown at,
+        // its pane shown or hidden as it was
+        let carried = self.input.model.carried();
         drop(self);
-        let session = Self::open(Some(&path), gating, config, verbosity)?;
+        let session = Self::open(Some(&path), gating, config, carried)?;
         Ok(Switched::Now(session.with_scenes(scenes)))
     }
 

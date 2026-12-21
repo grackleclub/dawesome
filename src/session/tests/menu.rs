@@ -233,7 +233,7 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
         false,
         Gating::Held,
         &tui,
-        Severity::Info,
+        Carried::first(&tui, Severity::Info),
     );
     // left as the player had it
     before.verbosity = Severity::Warn;
@@ -241,7 +241,7 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     before.mode = Mode::Normal;
     before.focus = before.topology.nodes.len() - 1;
     // the model `Session::switch` opens the chosen scene with
-    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.verbosity);
+    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
     let voices = |model: &Model| {
         model
             .topology
@@ -265,6 +265,34 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     assert_eq!(after.topology.nodes[after.focus].role, Role::Instrument(0));
     // the log stays up at the level it was shown at
     assert_eq!(after.verbosity, Severity::Warn);
+}
+
+#[test]
+fn the_diagnostics_pane_shows_at_first_launch_as_the_setting_says() {
+    for visible in [true, false] {
+        let mut tui = mode::tui();
+        tui.diagnostics_visible = visible;
+        let first = Carried::first(&tui, Severity::Info);
+        let model = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+        assert_eq!(model.diagnostics, visible);
+    }
+}
+
+#[test]
+fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
+    for visible in [true, false] {
+        let mut tui = mode::tui();
+        tui.diagnostics_visible = visible;
+        let first = Carried::first(&tui, Severity::Info);
+        let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+        // the player turns it the other way with its key
+        before.mode = Mode::Normal;
+        mode::press(&mut before, 'd');
+        assert_eq!(before.diagnostics, !visible);
+        // the model `Session::switch` opens the chosen scene with
+        let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
+        assert_eq!(after.glance().diagnostics, !visible, "{visible}");
+    }
 }
 
 /// The default scene, launched playing morph on the tree's top line, with

@@ -1512,7 +1512,7 @@ fn the_sum_counts_what_it_mixes() {
         true,
         crate::input::keyboard::Gating::Held,
         &crate::script::config_defaults().tui,
-        Severity::Info,
+        crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
     let (_, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);

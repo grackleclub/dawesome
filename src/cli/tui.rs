@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use dawesome::log::queue::Queue;
-use dawesome::session::{Scenes, Session, Switched};
+use dawesome::session::{Carried, Scenes, Session, Switched};
 use dawesome::spec::Severity;
 use dawesome::view::report;
 use dawesome::view::tui::Exit;
@@ -25,7 +25,8 @@ pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> a
     };
     let gating = super::gating();
     let scenes = Scenes::new(home, path.as_deref())?;
-    let mut session = Session::open(path.as_deref(), gating, &config, least)?.with_scenes(scenes);
+    let first = Carried::first(&config.tui, least);
+    let mut session = Session::open(path.as_deref(), gating, &config, first)?.with_scenes(scenes);
     let _watch = config
         .custom
         .clone()
