@@ -1373,7 +1373,7 @@ fn the_open_menu_drops_from_the_title_over_the_tree() {
             ..Menu::default()
         };
     });
-    assert_eq!(hits.menu.rect(), Rect::new(0, 1, 11, 4));
+    assert_eq!(hits.menu.rect(), Rect::new(0, 1, 12, 4));
     assert_eq!(cell_of(&buffer, "▸ default"), (1, 2));
     assert_eq!(cell_of(&buffer, "  lick"), (1, 3));
     let (_, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
@@ -1403,9 +1403,10 @@ fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
     });
     let rows: Vec<&str> = text.lines().collect();
     // the names alone, no title, flush with the bar's left border
-    assert_eq!(rows[2].trim_end(), "┌─────────┐");
-    assert_eq!(rows[3].trim_end(), "│  default│");
-    assert_eq!(rows[5].trim_end(), "│▸ lick   │");
+    // a cell of padding after the longest name
+    assert_eq!(rows[2].trim_end(), "┌──────────┐");
+    assert_eq!(rows[3].trim_end(), "│  default │");
+    assert_eq!(rows[5].trim_end(), "│▸ lick    │");
 }
 
 /// The scene box across the top, and the menu dropped from it, as drawn.

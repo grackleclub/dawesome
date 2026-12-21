@@ -303,8 +303,8 @@ pub(super) fn scene_menu(
     look: &Look,
 ) -> Rect {
     let widest = scenes.iter().map(|name| name.chars().count()).max();
-    // the mark and both borders
-    let width = u16::try_from(widest.unwrap_or(0) + 4).unwrap_or(u16::MAX);
+    // the mark, a cell of padding after the name, and both borders
+    let width = u16::try_from(widest.unwrap_or(0) + 5).unwrap_or(u16::MAX);
     let height = u16::try_from(scenes.len() + 2).unwrap_or(u16::MAX);
     let left = row.x.saturating_sub(1);
     let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
