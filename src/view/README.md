@@ -4,7 +4,7 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | drives a `Session` and draws the screen: the tree, or in its place the focused node drawn large, the `debug` pane while it shows, and a one-line footer; [`tui/`](./tui): drawing, the footer (mode, the newest warning or error, which fades and flashes when an alert, the log's level by its key, and the warn and error counts it shows), each tap's monitor data, keys, latency, meters, and the log pane |
+| [`tui.rs`](./tui.rs) | drives a `Session` and draws the screen: the tree, or in its place the focused node drawn large, the `debug` pane while it shows, and a one-line footer; [`tui/`](./tui): drawing, the footer (mode, the newest warning or error, which fades and flashes when an alert, and the warn and error counts), each tap's monitor data, keys, latency, meters, and the log pane (its border lists the counts at the shown level, which it names centred) |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
 | [`scope.rs`](./scope.rs) | oscilloscope widget and trigger: a source's newest samples, held still on a rising zero crossing |
 | [`spectrum.rs`](./spectrum.rs) | spectrum widget: amplitude per bin as bars on a log frequency axis |

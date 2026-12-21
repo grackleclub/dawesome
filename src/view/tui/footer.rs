@@ -63,8 +63,8 @@ impl Latest {
 
 /// The footer line: the mode as a block in its colour, then in
 /// `INSTRUMENT` what plays and its octave, then the first of: the model's
-/// notice, the newest message, the config notice. At the right edge, the
-/// log's level by its key, then the counts it shows.
+/// notice, the newest message, the config notice. The counts sit at the
+/// right edge.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
     /// the focused voice's label, while the keyboard plays it
@@ -74,10 +74,6 @@ pub(super) struct Footer<'a> {
     /// from [`Latest::at`]
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
-    /// the least severe level the log shows; a count below it hides
-    pub(super) verbosity: Severity,
-    /// the key that cycles `verbosity`
-    pub(super) verbosity_key: Option<Key>,
     /// what a key could not do; shown over `message`
     pub(super) notice: Option<&'a str>,
     /// about the config; shown only while there is no `message`
@@ -85,40 +81,30 @@ pub(super) struct Footer<'a> {
     pub(super) look: &'a Look,
 }
 
-impl Footer<'_> {
-    /// `verbosity warn  ⚠ 1  ✖ 0`: the log's level, named by the key
-    /// that cycles it, then the counts.
-    pub(super) fn right(&self) -> Line<'static> {
-        let style = shortcut(self.mode, self.look);
-        let mut line = keyed("verbosity", self.verbosity_key, style);
-        line.spans
-            .push(Span::raw(format!("{}  ", self.verbosity.name())));
-        line.spans.extend(self.counts_line().spans);
-        line
-    }
-
-    /// `⚠ 1  ✖ 0`, each in its colour once it moves; the warnings only
-    /// while the log shows them.
-    pub(super) fn counts_line(&self) -> Line<'static> {
-        let count = |mark: &str, count: u64, colour: Color| {
-            let style = match count {
-                0 => Style::new(),
-                _ => Style::new().fg(colour),
-            };
-            Span::styled(format!("{mark} {count}"), style)
+/// `⚠ 1  ✖ 0 `, each in its colour once it moves; the warnings only when
+/// `warnings`.
+pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
+    let count = |mark: &str, count: u64, colour: Color| {
+        let style = match count {
+            0 => Style::new(),
+            _ => Style::new().fg(colour),
         };
-        let mut spans = Vec::new();
-        if self.verbosity <= Severity::Warn {
-            spans.push(count(
-                &self.look.marks.warning,
-                self.counts.warn,
-                self.look.warn,
-            ));
-            spans.push(Span::raw("  "));
-        }
-        spans.push(count("✖", self.counts.error, self.look.error));
-        spans.push(Span::raw(" "));
-        Line::from(spans)
+        Span::styled(format!("{mark} {count}"), style)
+    };
+    let mut spans = Vec::new();
+    if warnings {
+        spans.push(count(&look.marks.warning, counts.warn, look.warn));
+        spans.push(Span::raw("  "));
+    }
+    spans.push(count("✖", counts.error, look.error));
+    spans.push(Span::raw(" "));
+    spans
+}
+
+impl Footer<'_> {
+    /// `⚠ 1  ✖ 0`, each in its colour once it moves.
+    pub(super) fn counts_line(&self) -> Line<'static> {
+        Line::from(counts(self.look, self.counts, true))
     }
 
     pub(super) fn left(&self) -> Line<'static> {
@@ -157,7 +143,7 @@ impl Footer<'_> {
 
 impl Widget for Footer<'_> {
     fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
-        let counts = self.right();
+        let counts = self.counts_line();
         let width = u16::try_from(counts.width()).unwrap_or(u16::MAX);
         let [left, right] =
             Layout::horizontal([Constraint::Min(0), Constraint::Length(width)]).areas(area);

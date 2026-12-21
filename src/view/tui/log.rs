@@ -111,6 +111,11 @@ impl Log {
             .filter(|event| event.severity >= self.level)
     }
 
+    /// The least severe level shown.
+    pub(super) fn level(&self) -> Severity {
+        self.level
+    }
+
     /// Errors and warnings this session, shown or not.
     pub(super) fn counts(&self) -> (u64, u64) {
         (self.errors, self.warnings)

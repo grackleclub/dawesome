@@ -219,8 +219,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             octave: glance.octave,
             message: view.message,
             counts: view.counts,
-            verbosity: glance.verbosity,
-            verbosity_key: keymap.normal.verbosity.first().copied(),
             notice: glance.notice,
             config: view.notice,
             look,
@@ -320,7 +318,16 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    log_section(frame, area, log_area, log, look, glance.on_log);
+    log_section(
+        frame,
+        area,
+        log_area,
+        log,
+        look,
+        glance.on_log,
+        keymap.normal.verbosity.first().copied(),
+        style,
+    );
     hits.log.set(Rect {
         x: area.x,
         width: area.width,

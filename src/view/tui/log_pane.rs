@@ -1,8 +1,10 @@
 use super::*;
 
 /// The log section of the stats block, in `area`: a divider across
-/// `block`'s borders titled with the session's counts, then the tail. Its
-/// name is highlighted while `focused`.
+/// `block`'s borders titled `log` and the counts at the shown level, the
+/// level centred on it, then the tail. Its name is highlighted while
+/// `focused`; the key that cycles the level draws in `badge`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
     block: Rect,
@@ -10,6 +12,8 @@ pub(super) fn log_section(
     log: &Log,
     look: &Look,
     focused: bool,
+    key: Option<Key>,
+    badge: Style,
 ) {
     let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let divider = Rect {
@@ -18,33 +22,45 @@ pub(super) fn log_section(
         ..divider
     };
     let line = ratatui::symbols::line::NORMAL;
+    let fill = usize::from(divider.width).saturating_sub(2);
+    frame.render_widget(
+        Line::from(vec![
+            Span::raw(line.vertical_right),
+            Span::raw(line.horizontal.repeat(fill)),
+            Span::raw(line.vertical_left),
+        ]),
+        divider,
+    );
+    let mut level = keyed("verbosity", key, badge);
+    level
+        .spans
+        .push(Span::raw(format!("{} ", log.level().name())));
+    frame.render_widget(level.centered(), divider);
+    // over the level where the two meet: a narrow border keeps the counts
     let mut title = log_title(log, look);
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
         name.style = Style::new().reversed().fg(look.normal);
     }
-    let fill = usize::from(divider.width).saturating_sub(title.width() + 2);
-    let mut spans = vec![Span::raw(line.vertical_right)];
-    spans.extend(title.spans);
-    spans.push(Span::raw(line.horizontal.repeat(fill)));
-    spans.push(Span::raw(line.vertical_left));
-    frame.render_widget(Line::from(spans), divider);
+    let after = Rect {
+        x: divider.x.saturating_add(1).min(divider.right()),
+        width: divider.width.saturating_sub(2),
+        ..divider
+    };
+    frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
     frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
 }
 
-/// ` log  × 0  ⚠ 0 `: the session's errors and warnings, then how many
-/// newer events wait below a held view, and any lost to a full queue.
+/// ` log · ⚠ 1  ✖ 0 `: the session's counts of the levels shown, then how
+/// many newer events wait below a held view, and any lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
-    let count = |mark: &str, count: u64, color: Color| {
-        let color = if count == 0 { Color::Green } else { color };
-        Span::styled(format!("  {mark} {count}"), Style::new().fg(color))
-    };
-    let (errors, warnings) = log.counts();
-    let mut title = vec![
-        Span::raw(" log"),
-        count(&look.marks.error, errors, Color::Red),
-        count(&look.marks.warning, warnings, Color::Yellow),
-    ];
+    let (error, warn) = log.counts();
+    let counts = crate::log::queue::Counts { warn, error };
+    let shown = super::footer::counts(look, counts, log.level() <= Severity::Warn);
+    let mut title = vec![Span::raw(" log"), Span::raw(" · ")];
+    title.extend(shown);
+    // the counts' trailing pad goes last
+    title.pop();
     if let newer @ 1.. = log.newer() {
         title.push(Span::raw(format!("  ↓ {newer} newer")));
     }

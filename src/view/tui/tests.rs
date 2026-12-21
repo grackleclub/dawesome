@@ -373,7 +373,12 @@ fn the_status_line_says_which_midi_ports_play() {
 
 /// `log` as the bottom of a stats block `width` wide, with `rows` rows.
 fn section(log: &Log, width: u16, rows: u16) -> String {
-    drawn(width, rows + 3, |frame| {
+    text_of(&section_buffer(log, width, rows))
+}
+
+/// The log section in a pane, `rows` of tail, its key drawn in blue.
+fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
+    drawn_buffer(width, rows + 3, |frame| {
         let block = frame.area();
         frame.render_widget(pane(), block);
         let inner = pane().inner(block);
@@ -384,6 +389,8 @@ fn section(log: &Log, width: u16, rows: u16) -> String {
             log,
             &Look::new(&crate::script::config_defaults().tui),
             false,
+            Some(Key::Char('v')),
+            Style::new().fg(Color::Blue),
         );
     })
 }
@@ -401,17 +408,60 @@ fn stamped(severity: Severity, text: &str) -> Event {
 #[test]
 fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
     let log = Log::new(2, 100, Severity::Info);
-    let text = section(&log, 24, 2);
+    let text = section(&log, 50, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌──────────────────────┐",
-            "├ log  × 0  ⚠ 0 ───────┤",
-            "│                      │",
-            "│                      │",
-            "└──────────────────────┘",
+            "┌────────────────────────────────────────────────┐",
+            "├ log · ⚠ 0  ✖ 0  verbosity info ────────────────┤",
+            "│                                                │",
+            "│                                                │",
+            "└────────────────────────────────────────────────┘",
         ]
     );
+}
+
+/// A log with one warning and one error, shown from `level` up.
+fn counted(level: Severity) -> Log {
+    let mut log = Log::new(2, 100, Severity::Info);
+    log.push(stamped(Severity::Warn, "bright"));
+    log.push(stamped(Severity::Error, "cannot"));
+    log.show(level);
+    log
+}
+
+#[test]
+fn the_log_border_at_warn_shows_both_counts_then_verbosity() {
+    let buffer = section_buffer(&counted(Severity::Warn), 60, 2);
+    assert_eq!(
+        cells(&buffer, 1, 0, 60),
+        "├ log · ⚠ 1  ✖ 1 ───── verbosity warn ─────────────────────┤"
+    );
+    assert_eq!(buffer[(23, 1)].symbol(), "v");
+    assert_eq!(buffer[(23, 1)].fg, Color::Blue);
+    assert_ne!(buffer[(24, 1)].fg, Color::Blue);
+}
+
+#[test]
+fn the_log_border_at_error_shows_only_the_error_count() {
+    let buffer = section_buffer(&counted(Severity::Error), 60, 2);
+    assert_eq!(
+        cells(&buffer, 1, 0, 60),
+        "├ log · ✖ 1 ───────── verbosity error ─────────────────────┤"
+    );
+    assert_eq!(buffer[(22, 1)].fg, Color::Blue);
+}
+
+#[test]
+fn the_log_borders_verbosity_is_centred() {
+    for width in [60_u16, 61, 90] {
+        let buffer = section_buffer(&counted(Severity::Warn), width, 2);
+        let border = cells(&buffer, 1, 0, width);
+        let at = border.chars().position(|c| c == 'v').unwrap();
+        // ` verbosity warn `: sixteen cells, as much border either side
+        let after = usize::from(width) - (at - 1 + 16);
+        assert!((at - 1).abs_diff(after) <= 1, "{border}");
+    }
 }
 
 #[test]
@@ -429,7 +479,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log  × 1  ⚠ 1 ─────────────────────────────────────────────────────┤",
+            "├ log · ⚠ 1  ✖ 1 ────────── verbosity info ──────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -487,7 +537,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────────────────────────────┤",
+            "├ log · ⚠ 4  ✖ 0  ↓ 2 newer verbosity info ──────────────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -496,7 +546,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     log.follow();
     assert_eq!(
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
-        " log  × 0  ⚠ 4 "
+        " log · ⚠ 4  ✖ 0 "
     );
 }
 
@@ -565,21 +615,20 @@ fn event(severity: Severity, message: &str, alert: bool) -> Event {
 }
 
 /// The footer alone, `width` wide, in `NORMAL` or on `morph` in
-/// `INSTRUMENT`, the log at warn.
+/// `INSTRUMENT`.
 fn drawn_footer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
     counts: Counts,
     width: u16,
 ) -> String {
-    text_of(&footer_buffer(mode, message, counts, Severity::Warn, width))
+    text_of(&footer_buffer(mode, message, counts, width))
 }
 
 fn footer_buffer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
     counts: Counts,
-    verbosity: Severity,
     width: u16,
 ) -> Buffer {
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -590,8 +639,6 @@ fn footer_buffer(
             octave: (0, true),
             message,
             counts,
-            verbosity,
-            verbosity_key: Some(Key::Char('v')),
             notice: None,
             config: None,
             look: &look,
@@ -600,29 +647,16 @@ fn footer_buffer(
     })
 }
 
-fn cells(buffer: &Buffer, from: u16, to: u16) -> String {
-    (from..to).map(|x| buffer[(x, 0)].symbol()).collect()
+fn cells(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
+    (from..to).map(|x| buffer[(x, y)].symbol()).collect()
 }
 
 #[test]
-fn the_footer_shows_verbosity_left_of_both_counts_at_warn() {
+fn the_footer_shows_both_counts_and_no_verbosity() {
     let counts = Counts { warn: 2, error: 1 };
-    let buffer = footer_buffer(Mode::Normal, None, counts, Severity::Warn, 40);
-    assert_eq!(cells(&buffer, 15, 40), "verbosity warn  ⚠ 2  ✖ 1 ");
-    assert_eq!(buffer[(15, 0)].fg, shortcut());
-    assert_ne!(buffer[(16, 0)].fg, shortcut());
-    let buffer = footer_buffer(Mode::Instrument, None, counts, Severity::Warn, 40);
-    assert_eq!(buffer[(15, 0)].symbol(), "v");
-    assert_eq!(buffer[(15, 0)].fg, Color::Reset);
-}
-
-#[test]
-fn the_footer_at_error_shows_only_the_error_count() {
-    let counts = Counts { warn: 2, error: 1 };
-    let buffer = footer_buffer(Mode::Normal, None, counts, Severity::Error, 40);
-    assert_eq!(cells(&buffer, 19, 40), "verbosity error  ✖ 1 ");
-    assert_eq!(buffer[(19, 0)].fg, shortcut());
-    assert_eq!(cells(&buffer, 0, 18).trim_end(), " NORMAL");
+    let buffer = footer_buffer(Mode::Normal, None, counts, 40);
+    assert_eq!(cells(&buffer, 0, 31, 40), "⚠ 2  ✖ 1 ");
+    assert_eq!(cells(&buffer, 0, 0, 31).trim_end(), " NORMAL");
 }
 
 /// `source` launched as a session would, the debug pane shown or not,
@@ -821,8 +855,6 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
             octave: (0, true),
             message,
             counts: Counts::default(),
-            verbosity: Severity::Warn,
-            verbosity_key: None,
             notice: None,
             config: Some("settings.lua is outdated"),
             look: &look,
@@ -854,8 +886,6 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
         octave: (0, true),
         message: Some(("x", severity, false)),
         counts: Counts { warn: 1, error: 1 },
-        verbosity: Severity::Warn,
-        verbosity_key: None,
         notice: None,
         config: None,
         look: &look,
@@ -889,8 +919,6 @@ fn the_mode_block_takes_its_modes_colour() {
             octave: (0, true),
             message: None,
             counts: Counts::default(),
-            verbosity: Severity::Warn,
-            verbosity_key: None,
             notice: None,
             config: None,
             look: &look,
@@ -921,8 +949,6 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
         octave: (0, true),
         message: None,
         counts,
-        verbosity: Severity::Warn,
-        verbosity_key: None,
         notice: None,
         config: None,
         look: &look,
