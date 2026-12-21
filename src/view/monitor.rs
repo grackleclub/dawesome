@@ -34,7 +34,7 @@ pub(crate) struct Tiny<'a> {
     pub(crate) amplitudes: &'a [f32],
     pub(crate) level: f32,
     pub(crate) clipped: bool,
-    /// the note, then its Hz, apart
+    /// the note, then its Hz, apart; drawn on one line, right-aligned
     pub(crate) reading: Option<&'a str>,
     /// the quietest level the spectrum draws, in dB below full scale
     pub(crate) floor_db: f32,
@@ -64,13 +64,17 @@ impl Widget for Tiny<'_> {
             }
             .render(area, buf),
             Monitor::Tuner => {
-                let words = self.reading.unwrap_or("—").split_whitespace();
-                for (y, word) in (area.y..area.bottom()).zip(words) {
-                    let width = word.chars().count();
-                    let pad = usize::from(area.width).saturating_sub(width) / 2;
-                    let x = area.x + u16::try_from(pad).unwrap_or(0);
-                    buf.set_stringn(x, y, word, usize::from(area.right() - x), Style::new());
-                }
+                let words: Vec<&str> = self.reading.unwrap_or("—").split_whitespace().collect();
+                let reading = words.join("  ");
+                let pad = usize::from(area.width).saturating_sub(reading.chars().count());
+                let x = area.x + u16::try_from(pad).unwrap_or(0);
+                buf.set_stringn(
+                    x,
+                    area.y,
+                    reading,
+                    usize::from(area.right() - x),
+                    Style::new(),
+                );
             }
         }
     }

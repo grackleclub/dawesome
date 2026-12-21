@@ -100,16 +100,16 @@ fn a_tuner_without_a_reading_shows_a_dash() {
 }
 
 #[test]
-fn a_tuner_centres_its_reading_a_word_a_row() {
+fn a_tuner_right_aligns_its_reading_on_one_line() {
     let shown = drawn(
         Tiny {
             reading: Some("A4+3 440.0"),
             ..tiny(Monitor::Tuner)
         },
-        7,
+        13,
         2,
     );
-    assert_eq!(shown, " A4+3  \n 440.0 ");
+    assert_eq!(shown, "  A4+3  440.0\n             ");
 }
 
 #[test]
