@@ -19,8 +19,11 @@ pub(super) struct Tap {
     /// the tuner's reading, its note then its Hz, empty when there is no
     /// pitch or it is hidden; kept to reuse its allocation
     reading: String,
-    /// time since the tuner last ran; `None` runs it on the next frame
-    since: Option<Duration>,
+    /// time since the tuner last ran; at `interval` it runs again
+    since: Duration,
+    /// what `since` starts from, so the taps' first runs spread across one
+    /// interval rather than land on one frame
+    start: Duration,
     /// whether the last run found no pitch
     missed: bool,
     /// the tuner's time between runs
@@ -31,38 +34,45 @@ pub(super) struct Tap {
 
 /// One entry per node of `topology`, `Some` for each tapped one.
 pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> {
+    let interval = config.monitor_tuner_interval;
+    let count = topology.nodes.iter().filter(|n| n.stream.is_some()).count();
+    let mut tapped = 0u32;
     topology
         .nodes
         .iter()
         .map(|node| {
-            node.stream.map(|stream| Tap {
-                stream,
-                wave: Vec::new(),
-                transform: Transform::new(config.spectrum_size),
-                meter: Meter::new(config.meter_hold, config.meter_fall),
-                clipped: false,
-                reading: String::new(),
-                since: None,
-                missed: false,
-                interval: config.monitor_tuner_interval,
-                scores: Vec::new(),
+            node.stream.map(|stream| {
+                let start = interval - interval * tapped / count as u32;
+                tapped += 1;
+                Tap {
+                    stream,
+                    wave: Vec::new(),
+                    transform: Transform::new(config.spectrum_size),
+                    meter: Meter::new(config.meter_hold, config.meter_fall),
+                    clipped: false,
+                    reading: String::new(),
+                    since: start,
+                    start,
+                    missed: false,
+                    interval,
+                    scores: Vec::new(),
+                }
             })
         })
         .collect()
 }
 
 impl Tap {
-    /// Run the tuner when its interval is up, on the first frame it shows.
+    /// Run the tuner when its interval is up.
     /// A run that finds no pitch keeps the last reading; a second in a row
     /// clears it, so `—` shows once nothing has read for a full interval
     /// beyond the one that held it.
     fn tune(&mut self, window: &[f32], rate: f32, dt: Duration) {
-        let since = self.since.map(|since| since + dt);
-        if since.is_some_and(|since| since < self.interval) {
-            self.since = since;
+        self.since += dt;
+        if self.since < self.interval {
             return;
         }
-        self.since = Some(Duration::ZERO);
+        self.since = Duration::ZERO;
         match pitch::detect(window, rate, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;
@@ -108,7 +118,7 @@ impl Tap {
             self.tune(window, rate, dt);
         } else {
             self.reading.clear();
-            self.since = None;
+            self.since = self.start;
             self.missed = false;
         }
         // the samples that arrived since the last frame, near enough

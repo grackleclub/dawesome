@@ -1795,3 +1795,47 @@ fn the_footers_words_stay_plain_on_a_green_border() {
     assert_eq!(buffer[(118, 59)].fg, look.instrument);
     assert_eq!(buffer[(119, 59)].fg, look.instrument);
 }
+
+#[test]
+fn taps_first_tune_on_staggered_frames() {
+    let config = crate::script::config_defaults().tui;
+    let interval = config.monitor_tuner_interval;
+    let node = |stream| crate::tree::Node {
+        column: crate::tree::Column::Out,
+        role: crate::tree::Role::Output,
+        label: "out".to_string(),
+        device: None,
+        filter: None,
+        show: None,
+        stream: Some(stream),
+    };
+    let topology = crate::tree::Topology {
+        nodes: vec![node(0), node(1), node(2)],
+        edges: Vec::new(),
+    };
+    let mut taps: Vec<Tap> = taps(&topology, &config).into_iter().flatten().collect();
+    let a4 = tone(440.0);
+    let frame = |taps: &mut Vec<Tap>, dt: Duration| {
+        for tap in taps.iter_mut() {
+            tap.update(
+                [false, false, false, true],
+                &a4,
+                48000.0,
+                &Scope::new(1.0),
+                dt,
+                -60.0,
+            )
+            .unwrap();
+        }
+        taps.iter()
+            .map(|tap| tap.reading().is_some())
+            .collect::<Vec<_>>()
+    };
+    let step = interval / 3;
+    assert_eq!(
+        frame(&mut taps, Duration::from_millis(1)),
+        [true, false, false]
+    );
+    assert_eq!(frame(&mut taps, step), [true, true, false]);
+    assert_eq!(frame(&mut taps, step), [true, true, true]);
+}
