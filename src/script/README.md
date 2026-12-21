@@ -21,6 +21,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
 | [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
 | [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
+| [`monitors.rs`](./monitors.rs) | `daw.monitor` values read back from a list, for `tui.monitor.show` and a scene's `show` |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid
