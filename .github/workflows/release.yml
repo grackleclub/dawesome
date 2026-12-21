@@ -2,11 +2,12 @@ name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
 # It is a prerelease unless the push bumps Cargo.toml to a stable X.Y.Z.
-# Versions are bumped only by PR (mise run bump <part>), where test.yml checks
-# them; the tag follows Cargo.toml. Any other push is a dev build, tagged
-# v<version>+<sha7>.
-# A manual run on any other branch publishes a dev build of it for testers,
-# tagged v<version>+<sha7>.<branch>, without bench or winstall.
+# Versions are bumped only by PR (mise run release:bump <part>), where
+# test.yml checks them; the tag follows Cargo.toml. Any other push is an
+# alpha, a prerelease of the next version: v<X.Y.Z+1>-alpha.<N>+<sha7> after
+# a stable, v<X.Y.Z-beta.K>.<N>+<sha7> after a beta, N commits past its tag.
+# A manual run on any other branch (mise run release:deploy) publishes an
+# alpha of it for testers, +<sha7>.<branch>, without bench or winstall.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -15,7 +16,7 @@ on:
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
   # on main, retries a failed release of the version Cargo.toml has now;
-  # on any other branch, publishes a dev build of it
+  # on any other branch, publishes an alpha of it
   workflow_dispatch:
     inputs:
       accept_regression:
@@ -64,23 +65,41 @@ jobs:
             || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
         run: mise run version
 
-      # semver build metadata names the commit without ordering it,
-      # so a dev build shows what it was built from and never outranks a release.
-      # A branch build puts the sha first, where update --dev <sha> looks,
-      # and the branch after it, cut to semver's [0-9A-Za-z-].
+      # An alpha's prerelease orders it after the release it builds on and
+      # before the next; its build metadata names the commit, where
+      # update --alpha <sha> looks, and a branch build's branch after it,
+      # cut to semver's [0-9A-Za-z-].
       - name: Name the build
         id: name
         env:
           RELEASE: ${{ steps.check.outputs.release }}
           VERSION: ${{ steps.check.outputs.version }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ]; then
-            branch=${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}
-            tag="v$VERSION+${GITHUB_SHA::7}.$branch"
-          elif [ "$RELEASE" = true ]; then
+          fail() {
+            echo "::error title=name the build::$*"
+            exit 1
+          }
+          if [ "$RELEASE" = true ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             tag="v$VERSION"
           else
-            tag="v$VERSION+${GITHUB_SHA::7}"
+            if ! git rev-parse --quiet --verify "refs/tags/v$VERSION" >/dev/null; then
+              fail "no tag v$VERSION to count this alpha's commits from"
+            fi
+            if ! n=$(git rev-list --count "v$VERSION..HEAD"); then
+              fail "cannot count the commits since v$VERSION"
+            fi
+            case $VERSION in
+            *-beta.*) pre="$VERSION.$n" ;;
+            *)
+              IFS=. read -r major minor patch <<<"$VERSION"
+              pre="$major.$minor.$((patch + 1))-alpha.$n"
+              ;;
+            esac
+            meta=${GITHUB_SHA::7}
+            if [ "$GITHUB_REF" != refs/heads/main ]; then
+              meta="$meta.${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}"
+            fi
+            tag="v$pre+$meta"
           fi
           case $tag in
           *-* | *+*) prerelease=true ;;
@@ -232,10 +251,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -xzf dawesome-x86_64-unknown-linux-gnu.tar.gz
+          meta=${TAG#*+}
           case $TAG in
-          *+*) channel=(--dev "${TAG##*+}") ;;
+          *+*) channel=(--alpha "${meta%%.*}") ;;
           *-*) channel=(--beta) ;;
-          *) channel=(--stable) ;;
+          *) channel=() ;;
           esac
           if ! out=$(./dawesome update --dry-run --json "${channel[@]}"); then
             echo "::error::update --dry-run ${channel[*]} failed"
@@ -251,8 +271,8 @@ jobs:
             exit 1
           fi
 
-  # once a new build is proven installable, old dev builds go;
-  # stables, betas, and main's newest dev build stay
+  # once a new build is proven installable, old alphas go;
+  # stables, betas, and main's highest alpha stay
   prune:
     needs: verify
     if: ${{ !failure() && !cancelled() }}
@@ -264,10 +284,10 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      - name: Delete old dev builds
+      - name: Delete old alphas
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise run deploy:prune
+        run: mise run release:prune
 
   # install.ps1 end to end from the release just published, once per release:
   # it installs the latest stable, so a PR or branch build would test nothing new
