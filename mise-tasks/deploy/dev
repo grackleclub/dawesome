@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+#MISE description="publish a dev build of this branch for testers, built by release.yml from the pushed commit"
+#
+# release.yml builds the branch as GitHub has it, so this refuses when HEAD
+# is not the pushed commit, rather than pushing for you. On main a manual
+# run retries a release instead, so main is refused too.
+
+fail() {
+    echo "deploy:dev: $*" >&2
+    exit 1
+}
+
+if ! branch=$(git symbolic-ref --short --quiet HEAD); then
+    fail "HEAD is detached; check out a branch"
+fi
+if [ "$branch" = main ]; then
+    fail "main publishes on push; run this from another branch"
+fi
+if ! git fetch --quiet origin "$branch"; then
+    fail "origin has no $branch; push it with: git push --set-upstream origin $branch"
+fi
+if ! head=$(git rev-parse HEAD); then
+    fail "cannot read HEAD"
+fi
+if ! pushed=$(git rev-parse "origin/$branch"); then
+    fail "cannot read origin/$branch"
+fi
+if [ "$head" != "$pushed" ]; then
+    fail "HEAD is not origin/$branch; push or pull first"
+fi
+
+if ! gh workflow run release.yml --ref "$branch"; then
+    fail "cannot start release.yml on $branch"
+fi
+
+sha=${head::7}
+echo "building $branch at $sha; follow it with: gh run watch"
+echo "testers install it with: dawesome update --dev $sha"
+echo "and return to stable with: dawesome update"
