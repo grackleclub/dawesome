@@ -1125,6 +1125,16 @@ fn input_audio_tee_drops_warn_as_the_outputs_do() {
 }
 
 #[test]
+fn instrument_tee_drops_warn_on_their_own() {
+    let (events, counts) = logged(&[Fault::InstrumentTeeDropped { frames: 4 }]);
+    assert_eq!(counts, Counts { warn: 1, error: 0 });
+    assert_eq!(events[0].target, "instrument");
+    assert_eq!(events[0].severity, Severity::Warn);
+    assert_eq!(events[0].field("frames"), Some("4"));
+    assert!(!events[0].alert());
+}
+
+#[test]
 fn a_peak_reads_a_non_finite_sample_as_silence() {
     assert_eq!(peak(&[0.5, f32::NAN, -0.7, f32::INFINITY]), 0.7);
     assert_eq!(peak(&[]), 0.0);

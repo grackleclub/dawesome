@@ -325,6 +325,7 @@ where
         tally.non_finite += part.non_finite;
         tally.peak = tally.peak.max(part.peak);
         tally.output_tee_dropped += part.output_tee_dropped;
+        tally.instrument_tee_dropped += part.instrument_tee_dropped;
     }
     tally
 }
@@ -348,6 +349,14 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
     if tally.output_tee_dropped > 0 {
         faults.push(Fault::OutputAudioTeeDropped {
             frames: tally.output_tee_dropped,
+        });
+    }
+    stats
+        .instrument_tee_dropped
+        .fetch_add(tally.instrument_tee_dropped, Ordering::Relaxed);
+    if tally.instrument_tee_dropped > 0 {
+        faults.push(Fault::InstrumentTeeDropped {
+            frames: tally.instrument_tee_dropped,
         });
     }
 

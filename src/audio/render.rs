@@ -470,7 +470,7 @@ impl Player {
 
     /// Give each pool its own mono tee, in pool order. Fewer tees than
     /// pools leaves the rest untapped. A full tee drops the frames that do
-    /// not fit and `fill` counts them in `output_tee_dropped`.
+    /// not fit and `fill` counts them in `instrument_tee_dropped`.
     pub fn with_pool_tees(mut self, tees: Vec<rtrb::Producer<f32>>) -> Self {
         let tees: Vec<_> = tees.into_iter().take(self.pools.len()).collect();
         self.pool_frames = tees
@@ -665,6 +665,8 @@ pub(crate) struct Tally {
     pub peak: f32,
     /// frames the output tee had no room for
     pub output_tee_dropped: u64,
+    /// frames the pool tees had no room for, summed over every pool
+    pub instrument_tee_dropped: u64,
 }
 
 /// Full scale. A sample beyond this cannot be represented, so `fill`
@@ -694,7 +696,7 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
     }
     if !player.pool_tees.is_empty() {
-        tally.output_tee_dropped += push_pools(player);
+        tally.instrument_tee_dropped += push_pools(player);
     }
     tally
 }
@@ -732,7 +734,7 @@ fn keep_pools(player: &mut Player, tally: &mut Tally) {
         if frames.len() < frames.capacity() {
             frames.push(pool.last);
         } else {
-            tally.output_tee_dropped += 1;
+            tally.instrument_tee_dropped += 1;
         }
     }
 }

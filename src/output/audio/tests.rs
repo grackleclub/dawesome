@@ -160,3 +160,43 @@ fn an_output_needs_one_to_scratch_channels() {
     assert_eq!(channels(1).ok(), Some(1));
     assert_eq!(channels(SCRATCH as u16).ok(), Some(SCRATCH));
 }
+
+#[test]
+fn instrument_and_output_tee_drops_are_counted_apart() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let instrument = Tally {
+        frames: 48,
+        instrument_tee_dropped: 3,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &instrument, 10, 48_000);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::InstrumentTeeDropped { frames: 3 })
+    );
+    let snap = stats.snapshot();
+    assert_eq!(
+        (snap.instrument_tee_dropped, snap.output_tee_dropped),
+        (3, 0)
+    );
+
+    let output = Tally {
+        frames: 48,
+        output_tee_dropped: 2,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &output, 10, 48_000);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::OutputAudioTeeDropped { frames: 2 })
+    );
+    let snap = stats.snapshot();
+    assert_eq!(
+        (snap.instrument_tee_dropped, snap.output_tee_dropped),
+        (3, 2)
+    );
+}
