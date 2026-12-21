@@ -517,13 +517,13 @@ fn a_loaded_scene_logs_each_diagnostic() {
 fn page_keys_scroll_the_shown_log_from_anywhere() {
     // launched: the debug pane shown, the log without focus
     let mut model = model();
-    assert!(model.debug && !model.on_log);
+    assert!(model.diagnostics && !model.on_log);
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll.lines, 4);
     send(&mut model, named(Key::Home));
     assert_eq!(model.glance().scroll.jump, Jump::Top);
     // with the pane hidden there is no log to page
-    model.debug = false;
+    model.diagnostics = false;
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.glance().scroll.lines, 0);
 }

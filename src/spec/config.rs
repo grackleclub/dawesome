@@ -222,8 +222,8 @@ pub struct TuiConfig {
     pub footer_flash: Duration,
     /// How long an alert stays reversed, then plain, while it flashes.
     pub footer_blink: Duration,
-    /// Whether the debug pane shows at start.
-    pub debug_visible: bool,
+    /// Whether the diagnostics pane shows at start.
+    pub diagnostics_visible: bool,
     /// A shortcut key where it shows, in `NORMAL`.
     pub colour_shortcut: ratatui::style::Color,
     /// `NORMAL`: the footer's mode tab; and the selection, in every mode.

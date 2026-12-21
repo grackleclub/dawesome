@@ -63,7 +63,7 @@ pub(crate) struct Normal {
     pub spectrum: Vec<Key>,
     pub gain: Vec<Key>,
     pub tuner: Vec<Key>,
-    pub debug: Vec<Key>,
+    pub diagnostics: Vec<Key>,
     /// Cycles the log's shown level.
     pub verbosity: Vec<Key>,
     /// Shows the focused node in place of the tree; while one shows, it
@@ -85,7 +85,7 @@ pub(crate) struct Keymap {
     pub stop: Vec<Key>,
     /// Moves the scope to its next source.
     pub scope: Vec<Key>,
-    /// Scroll the log a page or to either end while the debug pane shows
+    /// Scroll the log a page or to either end while the diagnostics pane shows
     /// it.
     pub page_up: Vec<Key>,
     pub page_down: Vec<Key>,

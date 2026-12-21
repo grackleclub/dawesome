@@ -99,7 +99,7 @@ pub(super) fn status(
 }
 
 /// Top to bottom: the tree or the maximized node in a pane titled with the
-/// scene picker, then the debug pane while it shows. The footer lies along
+/// scene picker, then the diagnostics pane while it shows. The footer lies along
 /// the lowest one's bottom border. The scene menu drops from the title over
 /// the tree.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
@@ -168,7 +168,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     };
 
     let mut rows = vec![Constraint::Min(0)];
-    if glance.debug {
+    if glance.diagnostics {
         rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
     }
     let areas = Layout::vertical(rows)
@@ -419,7 +419,11 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
     let style = shortcut(glance.mode, look);
-    let title = keyed("debug", keymap.normal.debug.first().copied(), style);
+    let title = keyed(
+        "diagnostics",
+        keymap.normal.diagnostics.first().copied(),
+        style,
+    );
     // centred: the spectrum's axis labels sit on this border's row at either end
     let stats_block = pane().title(title.centered());
     let stats_inner = stats_block.inner(area);
@@ -679,7 +683,7 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12]
         ("spectrograph", normal.spectrum.clone()),
         ("gain", normal.gain.clone()),
         ("tuner", normal.tuner.clone()),
-        ("debug pane", normal.debug.clone()),
+        ("diagnostics", normal.diagnostics.clone()),
         ("log level", normal.verbosity.clone()),
         ("maximize", normal.maximize.clone()),
     ]

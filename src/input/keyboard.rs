@@ -68,8 +68,8 @@ pub(crate) enum Action {
     Instrument,
     /// show or hide one monitor on the focused node
     Toggle(Monitor),
-    /// show or hide the debug pane
-    Debug,
+    /// show or hide the diagnostics pane
+    Diagnostics,
     /// cycle the log's shown level
     Verbosity,
     /// show the focused node in place of the tree
@@ -229,7 +229,7 @@ impl Keyboard {
             (&normal.spectrum, Action::Toggle(Monitor::Spectrum)),
             (&normal.gain, Action::Toggle(Monitor::Gain)),
             (&normal.tuner, Action::Toggle(Monitor::Tuner)),
-            (&normal.debug, Action::Debug),
+            (&normal.diagnostics, Action::Diagnostics),
             (&normal.verbosity, Action::Verbosity),
             (&normal.maximize, Action::Maximize),
         ];

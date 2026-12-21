@@ -156,7 +156,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
         };
         assert_eq!(*shown, expected, "{}", node.label);
     }
-    assert_eq!(model.debug, tui.debug_visible);
+    assert_eq!(model.diagnostics, tui.diagnostics_visible);
 }
 
 #[test]
@@ -289,9 +289,9 @@ fn a_view_reads_the_monitors_the_model_shows() {
 #[test]
 fn d_flips_the_debug_pane() {
     let mut model = launched(MIDI_ONLY);
-    let was = model.debug;
+    let was = model.diagnostics;
     press(&mut model, 'd');
-    assert_eq!(model.glance().debug, !was);
+    assert_eq!(model.glance().diagnostics, !was);
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn a_click_past_the_last_node_does_nothing() {
 /// `DEFAULT_SCENE` in `NORMAL` with the log focused by a click.
 fn on_the_log() -> Model {
     let mut model = launched(DEFAULT_SCENE);
-    assert!(model.debug);
+    assert!(model.diagnostics);
     press_key(&mut model, Key::Esc);
     click(&mut model, Target::Log);
     assert!(model.on_log);
@@ -500,7 +500,7 @@ fn a_click_on_a_node_returns_from_the_log_to_that_node() {
 #[test]
 fn a_click_on_a_hidden_log_does_nothing() {
     let mut model = launched(DEFAULT_SCENE);
-    model.debug = false;
+    model.diagnostics = false;
     assert!(click(&mut model, Target::Log).is_empty());
     assert!(!model.on_log);
     assert_eq!(model.mode, Mode::Instrument);
@@ -511,7 +511,7 @@ fn d_hides_the_log_and_returns_focus_to_the_tree() {
     let mut model = on_the_log();
     let voice = model.focus;
     press(&mut model, 'd');
-    assert!(!model.debug);
+    assert!(!model.diagnostics);
     assert!(!model.on_log);
     assert_eq!(model.focus, voice);
 }

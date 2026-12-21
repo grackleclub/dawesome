@@ -9,7 +9,7 @@ fn monitor_and_footer_defaults() {
     assert_eq!(tui.footer_fade, Duration::from_millis(4000));
     assert_eq!(tui.footer_flash, Duration::from_millis(600));
     assert_eq!(tui.footer_blink, Duration::from_millis(150));
-    assert!(tui.debug_visible);
+    assert!(tui.diagnostics_visible);
 }
 
 #[test]
@@ -17,6 +17,23 @@ fn a_user_sets_a_show() {
     let source = current("tui = { monitor = { show = { out = 's' } } }");
     let tui = user(&source).unwrap().tui;
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
+}
+
+#[test]
+fn a_user_hides_the_diagnostics_pane_at_start() {
+    let source = current("tui = { diagnostics = { visible = false } }");
+    assert!(!user(&source).unwrap().tui.diagnostics_visible);
+}
+
+#[test]
+fn the_debug_pane_setting_is_gone() {
+    let source = current("tui = { debug = { visible = false } }");
+    let error = user(&source).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "debug"),
+        "{:?}",
+        error.kind()
+    );
 }
 
 #[test]

@@ -503,6 +503,7 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
+    assert_eq!(keymap.normal.diagnostics, [Key::Char('d')]);
     assert_eq!(keymap.menu_pick, [Key::Enter]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
@@ -563,12 +564,12 @@ fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
         w.kind,
         DiagnosticKind::KeyTaken {
             written: "normal.verbosity",
-            default: "normal.debug",
+            default: "normal.diagnostics",
             ..
         }
     )));
     assert_eq!(keymap.normal.verbosity, [Key::Char('d')]);
-    assert!(keymap.normal.debug.is_empty());
+    assert!(keymap.normal.diagnostics.is_empty());
 }
 
 #[test]
@@ -597,8 +598,9 @@ fn a_layout_has_no_scene_key() {
         error.kind()
     );
     // ctrl-s is free for a NORMAL key, with nothing to warn about
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { debug = { "ctrl-s" } }"#);
-    assert_eq!(keymap.normal.debug, [Key::Ctrl('s')]);
+    let (keymap, warnings) =
+        load_keyboard_with_warnings(r#"normal = { diagnostics = { "ctrl-s" } }"#);
+    assert_eq!(keymap.normal.diagnostics, [Key::Ctrl('s')]);
     assert!(!warnings
         .iter()
         .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
@@ -612,4 +614,17 @@ fn a_row_that_loses_its_key_keeps_its_number() {
     assert_eq!(rows[3], Some(Key::Char('4')));
     assert_eq!(rows[4], None);
     assert_eq!(rows[5], Some(Key::Char('6')));
+}
+
+#[test]
+fn the_normal_debug_key_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ normal = { debug = { "d" } } })"#)
+        .err()
+        .expect("normal.debug is no key");
+    assert!(
+        matches!(error.kind(), ErrorKind::Convert { source, .. }
+            if source.to_string().contains("unknown field `debug`")),
+        "{:?}",
+        error.kind()
+    );
 }

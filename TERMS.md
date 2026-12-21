@@ -106,6 +106,7 @@
 | monitor | `o` `s` `g` `t` | a view of a tap: gain, oscilloscope, spectrograph, tuner; in a tree node, the gain a bar down its left and the rest stacked beside it, each named over its graph; each in its own box while its node is maximized (`m`) |
 | mode | `INSTRUMENT` `NORMAL` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
 | alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer, which lies along the lowest pane's bottom border |
+| diagnostics | `d` | the errors and warnings a scene's load reports, as `dawesome check` prints them; and the TUI pane that shows them in its log with latency and meters, which `d` shows or hides (`tui.diagnostics.visible` at start) |
 
 ## theory
 

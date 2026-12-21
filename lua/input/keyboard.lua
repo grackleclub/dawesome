@@ -40,7 +40,7 @@ local normal_defaults = {
 	spectrum = { "s" },
 	gain = { "g" },
 	tuner = { "t" },
-	debug = { "d" },
+	diagnostics = { "d" },
 	verbosity = { "v" },
 	maximize = { "m" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
@@ -132,7 +132,7 @@ local keyboard = setmetatable({}, {
 ---@field spectrum? string[] toggle the spectrum monitor
 ---@field gain? string[] toggle the gain monitor
 ---@field tuner? string[] toggle the tuner monitor
----@field debug? string[] toggle the debug view
+---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
 ---@field maximize? string[] show the focused node in place of the tree; minimizes from any mode
 ---@field rows? string[] `rows[n]` focuses row n

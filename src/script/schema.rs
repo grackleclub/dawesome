@@ -375,7 +375,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::LOG, Ty::Table, Bound::Any),
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
-        optional(field::DEBUG, Ty::Table, Bound::Any),
+        optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
         optional(field::COLOUR, Ty::Table, Bound::Any),
     ],
 };
@@ -423,15 +423,15 @@ pub(super) const CONFIG_FOOTER: Schema = Schema {
     ],
 };
 
-pub(super) const CONFIG_DEBUG: Schema = Schema {
-    what: "settings.lua tui debug",
+pub(super) const CONFIG_DIAGNOSTICS: Schema = Schema {
+    what: "settings.lua tui diagnostics",
     fields: &[optional(field::VISIBLE, Ty::Boolean, Bound::Any)],
 };
 
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {
     what: "settings.lua tui log",
     fields: &[
-        // the debug pane grows by this many rows, plus its header
+        // the diagnostics pane grows by this many rows, plus its header
         optional(field::ROWS, Ty::Integer, Bound::Between(1.0, 64.0)),
         // allocated when the TUI starts and drained every redraw; a full
         // queue loses the event, never the count

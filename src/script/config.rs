@@ -417,8 +417,8 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
             super::schema::CONFIG_FOOTER.check(&footer, None)?;
         }
-        if let Some(debug) = tui.get::<Option<mlua::Table>>(field::DEBUG)? {
-            super::schema::CONFIG_DEBUG.check(&debug, None)?;
+        if let Some(diagnostics) = tui.get::<Option<mlua::Table>>(field::DIAGNOSTICS)? {
+            super::schema::CONFIG_DIAGNOSTICS.check(&diagnostics, None)?;
         }
         if let Some(colour) = tui.get::<Option<mlua::Table>>(field::COLOUR)? {
             super::schema::CONFIG_COLOUR.check(&colour, None)?;
@@ -639,7 +639,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
     let pane: mlua::Table = tui.get(field::LOG)?;
     let footer: mlua::Table = tui.get(field::FOOTER)?;
-    let debug: mlua::Table = tui.get(field::DEBUG)?;
+    let diagnostics: mlua::Table = tui.get(field::DIAGNOSTICS)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
         return Err(ErrorKind::SpectrumSize { size }.into());
@@ -714,7 +714,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
-            debug_visible: debug.get(field::VISIBLE)?,
+            diagnostics_visible: diagnostics.get(field::VISIBLE)?,
             colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
             colour_normal: colour::named(&tui, field::NORMAL)?,
             colour_instrument: colour::named(&tui, field::INSTRUMENT)?,

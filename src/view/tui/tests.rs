@@ -348,7 +348,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.spectrum,
             &normal.gain,
             &normal.tuner,
-            &normal.debug,
+            &normal.diagnostics,
             &normal.verbosity,
             &normal.maximize,
         ];
@@ -737,13 +737,13 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument() {
     assert_eq!(cells(&buffer, 0, 0, 30), "─ INSTRUMENT ─── ⚠ 0  × 0 ────");
 }
 
-/// `source` launched as a session would, the debug pane shown or not,
+/// `source` launched as a session would, the diagnostics pane shown or not,
 /// drawn on a terminal large enough for every pane.
 fn drawn_screen(source: &str, debug: bool) -> String {
     text_of(&screen(source, debug, |_| {}))
 }
 
-/// `source` launched, the debug pane shown or not, then `adjust`ed, drawn
+/// `source` launched, the diagnostics pane shown or not, then `adjust`ed, drawn
 /// on a terminal large enough for every pane.
 fn screen(source: &str, debug: bool, adjust: impl FnOnce(&mut crate::session::Model)) -> Buffer {
     screen_hits(source, debug, adjust).0
@@ -778,7 +778,7 @@ fn screen_hits(
         topology,
     );
     model.launch(&config);
-    model.debug = debug;
+    model.diagnostics = debug;
     adjust(&mut model);
     let glance = model.glance();
     let taps = taps(&model.topology, &config);
@@ -857,9 +857,10 @@ fn a_message_fades_after_its_timeout() {
 }
 
 #[test]
-fn the_debug_pane_is_titled_debug_and_hides() {
-    assert!(drawn_screen(DEFAULT_SCENE, true).contains(" debug "));
-    assert!(!drawn_screen(DEFAULT_SCENE, false).contains(" debug "));
+fn the_diagnostics_pane_is_titled_diagnostics_and_hides() {
+    assert!(drawn_screen(DEFAULT_SCENE, true).contains("─ diagnostics ─"));
+    assert!(!drawn_screen(DEFAULT_SCENE, true).contains(" debug "));
+    assert!(!drawn_screen(DEFAULT_SCENE, false).contains("─ diagnostics ─"));
 }
 
 #[test]
@@ -1189,29 +1190,29 @@ fn normal(model: &mut crate::session::Model) {
 }
 
 #[test]
-fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
+fn the_diagnostics_title_takes_its_key_in_the_shortcut_colour_in_normal() {
     let buffer = screen(DEFAULT_SCENE, true, normal);
-    let (x, y) = cell_of(&buffer, " debug ");
+    let (x, y) = cell_of(&buffer, " diagnostics ─");
     assert_eq!(buffer[(x + 1, y)].symbol(), "d");
     assert_eq!(buffer[(x + 1, y)].fg, shortcut());
     assert_ne!(buffer[(x + 2, y)].fg, shortcut());
 }
 
 #[test]
-fn the_debug_title_is_only_debug() {
+fn the_diagnostics_title_is_only_diagnostics() {
     let buffer = screen(DEFAULT_SCENE, true, |model| {
         normal(model);
         model.verbosity = Severity::Warn;
     });
-    let (x, y) = cell_of(&buffer, " debug ");
-    assert_eq!(buffer[(x + 7, y)].symbol(), "─");
+    let (x, y) = cell_of(&buffer, " diagnostics ─");
+    assert_eq!(buffer[(x + 13, y)].symbol(), "─");
     assert_eq!(buffer[(x - 1, y)].symbol(), "─");
 }
 
 #[test]
-fn the_debug_title_is_plain_in_instrument() {
+fn the_diagnostics_title_is_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, true, |_| {});
-    let (x, y) = cell_of(&buffer, " debug ");
+    let (x, y) = cell_of(&buffer, " diagnostics ─");
     assert_eq!(buffer[(x + 1, y)].fg, Color::Reset);
 }
 

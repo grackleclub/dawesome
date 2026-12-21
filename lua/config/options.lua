@@ -232,8 +232,8 @@ return {
 				},
 			},
 			{
-				"debug",
-				{ { "visible", true, "boolean", "whether the debug pane shows at start" } },
+				"diagnostics",
+				{ { "visible", true, "boolean", "whether the diagnostics pane shows at start" } },
 			},
 			{
 				"colour",

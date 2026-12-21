@@ -367,7 +367,7 @@ fn focusing_a_node_or_the_log_takes_focus_off_the_title() {
     mode::press(&mut model, 'k');
     mode::press(&mut model, 'k');
     assert!(model.on_scene);
-    model.debug = true;
+    model.diagnostics = true;
     send(&mut model, Msg::Click(Target::Log, read()));
     assert_eq!((model.on_scene, model.on_log), (false, true));
 }

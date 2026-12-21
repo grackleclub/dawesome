@@ -59,7 +59,7 @@ pub(crate) enum Target {
     Node(usize),
     /// the tree's pane, off every node
     Tree,
-    /// the log section of the debug pane
+    /// the log section of the diagnostics pane
     Log,
 }
 
@@ -158,8 +158,8 @@ pub(crate) struct Model {
     pub(crate) shown_epoch: u32,
     /// `shown`, as a view on another thread reads it
     pub(crate) published: Published,
-    /// whether the debug pane shows
-    pub(crate) debug: bool,
+    /// whether the diagnostics pane shows
+    pub(crate) diagnostics: bool,
     /// the least severe event the log shows
     pub(crate) verbosity: Severity,
     /// whether the focused node shows in place of the tree
@@ -236,7 +236,7 @@ impl Model {
             shown: vec![[false; 4]; topology.nodes.len()],
             shown_epoch: 0,
             published: Published::new(topology.nodes.len()),
-            debug: false,
+            diagnostics: false,
             verbosity: Severity::Info,
             maximized: false,
             grid: Grid::new(&topology),
@@ -260,7 +260,7 @@ impl Model {
         self.on_log = false;
         self.on_scene = false;
         self.maximized = false;
-        self.debug = config.debug_visible;
+        self.diagnostics = config.diagnostics_visible;
         let show = &config.monitor_show;
         self.shown = self
             .topology
@@ -333,7 +333,7 @@ impl Model {
 
     /// Focus the log, when it shows.
     fn focus_log(&mut self, events: &mut Vec<Event>) {
-        if self.debug {
+        if self.diagnostics {
             self.leave_instrument(events);
             self.on_log = true;
             self.on_scene = false;
@@ -422,10 +422,10 @@ impl Model {
                     self.shown_epoch = self.shown_epoch.wrapping_add(1);
                 }
             }
-            Action::Debug => {
-                self.debug = !self.debug;
+            Action::Diagnostics => {
+                self.diagnostics = !self.diagnostics;
                 // a hidden log cannot keep focus
-                self.on_log &= self.debug;
+                self.on_log &= self.diagnostics;
             }
             Action::Maximize => self.maximized = true,
             Action::Verbosity => {
@@ -542,7 +542,7 @@ impl Model {
             self.maximized = false;
             return None;
         }
-        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.debug) {
+        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.diagnostics) {
             self.scroll.by(by, self.page);
             return None;
         }
@@ -577,7 +577,7 @@ impl Model {
             focus: self.focus,
             on_log: self.on_log,
             on_scene: self.on_scene,
-            debug: self.debug,
+            diagnostics: self.diagnostics,
             verbosity: self.verbosity,
             maximized: self.maximized,
             notice: self.notice,
@@ -605,7 +605,7 @@ pub(crate) struct Glance {
     pub(crate) focus: usize,
     pub(crate) on_log: bool,
     pub(crate) on_scene: bool,
-    pub(crate) debug: bool,
+    pub(crate) diagnostics: bool,
     pub(crate) verbosity: Severity,
     pub(crate) maximized: bool,
     pub(crate) notice: Option<&'static str>,
