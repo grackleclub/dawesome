@@ -219,6 +219,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             octave: glance.octave,
             message: view.message,
             counts: view.counts,
+            verbosity: glance.verbosity,
+            verbosity_key: keymap.normal.verbosity.first().copied(),
             notice: glance.notice,
             config: view.notice,
             look,
@@ -267,7 +269,7 @@ pub(super) fn notes(
     (captions, bodies)
 }
 
-/// Today's stats, titled `debug` and the log's shown level: latency, meters, the status line, and
+/// Today's stats, titled `debug`: latency, meters, the status line, and
 /// the log.
 fn debug(frame: &mut Frame, area: Rect, view: &View) {
     let View {
@@ -293,10 +295,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
     let style = shortcut(glance.mode, look);
-    let mut title = keyed("debug", keymap.normal.debug.first().copied(), style);
-    title.push_span("·");
-    let key = keymap.normal.verbosity.first().copied();
-    title.extend(keyed(glance.verbosity.name(), key, style));
+    let title = keyed("debug", keymap.normal.debug.first().copied(), style);
     // centred: the spectrum's axis labels sit on this border's row at either end
     let stats_block = pane().title(title.centered());
     let stats_inner = stats_block.inner(area);

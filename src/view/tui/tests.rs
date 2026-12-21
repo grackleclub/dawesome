@@ -565,27 +565,64 @@ fn event(severity: Severity, message: &str, alert: bool) -> Event {
 }
 
 /// The footer alone, `width` wide, in `NORMAL` or on `morph` in
-/// `INSTRUMENT`.
+/// `INSTRUMENT`, the log at warn.
 fn drawn_footer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
     counts: Counts,
     width: u16,
 ) -> String {
+    text_of(&footer_buffer(mode, message, counts, Severity::Warn, width))
+}
+
+fn footer_buffer(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    counts: Counts,
+    verbosity: Severity,
+    width: u16,
+) -> Buffer {
     let look = Look::new(&crate::script::config_defaults().tui);
-    drawn(width, 1, |frame| {
+    drawn_buffer(width, 1, |frame| {
         let footer = Footer {
             mode,
             instrument: (mode == Mode::Instrument).then_some("morph"),
             octave: (0, true),
             message,
             counts,
+            verbosity,
+            verbosity_key: Some(Key::Char('v')),
             notice: None,
             config: None,
             look: &look,
         };
         frame.render_widget(footer, frame.area());
     })
+}
+
+fn cells(buffer: &Buffer, from: u16, to: u16) -> String {
+    (from..to).map(|x| buffer[(x, 0)].symbol()).collect()
+}
+
+#[test]
+fn the_footer_shows_verbosity_left_of_both_counts_at_warn() {
+    let counts = Counts { warn: 2, error: 1 };
+    let buffer = footer_buffer(Mode::Normal, None, counts, Severity::Warn, 40);
+    assert_eq!(cells(&buffer, 15, 40), "verbosity warn  ⚠ 2  ✖ 1 ");
+    assert_eq!(buffer[(15, 0)].fg, shortcut());
+    assert_ne!(buffer[(16, 0)].fg, shortcut());
+    let buffer = footer_buffer(Mode::Instrument, None, counts, Severity::Warn, 40);
+    assert_eq!(buffer[(15, 0)].symbol(), "v");
+    assert_eq!(buffer[(15, 0)].fg, Color::Reset);
+}
+
+#[test]
+fn the_footer_at_error_shows_only_the_error_count() {
+    let counts = Counts { warn: 2, error: 1 };
+    let buffer = footer_buffer(Mode::Normal, None, counts, Severity::Error, 40);
+    assert_eq!(cells(&buffer, 19, 40), "verbosity error  ✖ 1 ");
+    assert_eq!(buffer[(19, 0)].fg, shortcut());
+    assert_eq!(cells(&buffer, 0, 18).trim_end(), " NORMAL");
 }
 
 /// `source` launched as a session would, the debug pane shown or not,
@@ -784,6 +821,8 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
             octave: (0, true),
             message,
             counts: Counts::default(),
+            verbosity: Severity::Warn,
+            verbosity_key: None,
             notice: None,
             config: Some("settings.lua is outdated"),
             look: &look,
@@ -815,6 +854,8 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
         octave: (0, true),
         message: Some(("x", severity, false)),
         counts: Counts { warn: 1, error: 1 },
+        verbosity: Severity::Warn,
+        verbosity_key: None,
         notice: None,
         config: None,
         look: &look,
@@ -848,6 +889,8 @@ fn the_mode_block_takes_its_modes_colour() {
             octave: (0, true),
             message: None,
             counts: Counts::default(),
+            verbosity: Severity::Warn,
+            verbosity_key: None,
             notice: None,
             config: None,
             look: &look,
@@ -878,6 +921,8 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
         octave: (0, true),
         message: None,
         counts,
+        verbosity: Severity::Warn,
+        verbosity_key: None,
         notice: None,
         config: None,
         look: &look,
@@ -1047,19 +1092,14 @@ fn the_debug_title_takes_its_key_in_the_shortcut_colour_in_normal() {
 }
 
 #[test]
-fn the_debug_title_names_the_shown_level_by_its_key() {
+fn the_debug_title_is_only_debug() {
     let buffer = screen(DEFAULT_SCENE, true, |model| {
         normal(model);
         model.verbosity = Severity::Warn;
     });
-    let (x, y) = cell_of(&buffer, " debug · ");
-    let key = x + 9;
-    assert_eq!(buffer[(key, y)].symbol(), "v");
-    assert_eq!(buffer[(key, y)].fg, shortcut());
-    let word: String = (key + 2..key + 6)
-        .map(|x| buffer[(x, y)].symbol())
-        .collect();
-    assert_eq!(word, Severity::Warn.name());
+    let (x, y) = cell_of(&buffer, " debug ");
+    assert_eq!(buffer[(x + 7, y)].symbol(), "─");
+    assert_eq!(buffer[(x - 1, y)].symbol(), "─");
 }
 
 #[test]
