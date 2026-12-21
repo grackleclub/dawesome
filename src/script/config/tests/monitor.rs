@@ -13,10 +13,16 @@ fn monitor_and_footer_defaults() {
 }
 
 #[test]
-fn a_user_sets_a_show() {
-    let source = current("tui = { monitor = { show = { out = 's' } } }");
+fn a_user_sets_a_show_by_monitor_values() {
+    let source = current(
+        "tui = { monitor = { show = { out = { daw.monitor.spectrograph }, voice = {} } } }",
+    );
     let tui = user(&source).unwrap().tui;
+    // oscilloscope, spectrograph, gain, tuner
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
+    assert_eq!(tui.monitor_show.voice, [false; 4]);
+    // what it left alone keeps its default
+    assert_eq!(tui.monitor_show.through, [true, false, true, true]);
 }
 
 #[test]
@@ -48,15 +54,31 @@ fn a_monitor_floor_is_no_setting() {
 }
 
 #[test]
-fn a_show_letter_outside_osgt_is_an_error() {
-    let source = current(r#"tui = { monitor = { show = { voice = "ox" } } }"#);
+fn a_show_of_anything_but_monitor_values_is_an_error() {
+    // the letters it once took are no list
+    let source = current(r#"tui = { monitor = { show = { voice = "og" } } }"#);
     let error = user(&source).unwrap_err();
     assert!(
-        matches!(error.kind(), ErrorKind::MonitorShow { field, .. }
-            if field == "tui.monitor.show.voice"),
+        matches!(error.kind(), ErrorKind::WrongType { expected: "a table", got }
+            if got == "a string"),
         "{:?}",
         error.kind()
     );
+    for (show, value) in [
+        (r#"{ "o", "g" }"#, r#""o""#),
+        ("{ daw.monitor.gain, daw.output.audio }", "daw.output.audio"),
+    ] {
+        let source = current(&format!(
+            "tui = {{ monitor = {{ show = {{ voice = {show} }} }} }}"
+        ));
+        let error = user(&source).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::MonitorShow { field, got }
+                if field == "tui.monitor.show.voice" && got == value),
+            "{show}: {:?}",
+            error.kind()
+        );
+    }
 }
 
 #[test]

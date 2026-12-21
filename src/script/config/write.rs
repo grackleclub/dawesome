@@ -45,13 +45,15 @@ pub(super) fn nested(table: &mlua::Table) -> bool {
     table.metatable().is_none()
 }
 
-/// Whether `table` is a list of options, not a list of values such as a
-/// `{ width, height }` default.
+/// Whether `table` holds options, or settings by name, not a list of
+/// values such as a `{ width, height }` default or a list of constants.
 pub(super) fn holds_options(table: &mlua::Table) -> mlua::Result<bool> {
-    Ok(!matches!(
-        table.raw_get::<mlua::Value>(1)?,
-        mlua::Value::Integer(_) | mlua::Value::Number(_)
-    ))
+    Ok(match table.raw_get::<mlua::Value>(1)? {
+        mlua::Value::Integer(_) | mlua::Value::Number(_) => false,
+        // an option is a table with no metatable; a constant has one
+        mlua::Value::Table(first) => nested(&first),
+        _ => true,
+    })
 }
 
 /// The table of options an option holds, if it holds them.

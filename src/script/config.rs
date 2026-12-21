@@ -709,7 +709,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             log_rows: pane.get(field::ROWS)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
-            monitor_show: monitor::shown(&tui)?,
+            monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,

@@ -18,7 +18,7 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     at("---@field stream? daw.input.audio|daw.output.audio scope stream at start\n");
     at("---@field meter_fps? daw.ConfigTuiMeterFps frames per second; the view warns below these\n");
     at("---@field tui? daw.ConfigTui\n");
-    at("---@field voice? string monitors each instrument shows at start: o s g t\n");
+    at("---@field voice? daw.Monitor[] monitors each instrument shows at start, unless its scene's show names it\n");
     let template = template().unwrap();
     assert!(template.contains("\n---@type daw.Config\nreturn {\n"));
 }

@@ -1,0 +1,64 @@
+use super::*;
+
+fn lua() -> mlua::Lua {
+    let lua = mlua::Lua::new();
+    crate::script::lua_register(&lua, None, None).unwrap();
+    lua
+}
+
+fn eval(lua: &mlua::Lua, source: &str) -> mlua::Value {
+    crate::script::sandbox::chunk(lua, source, "test")
+        .and_then(mlua::chunk::Chunk::eval)
+        .unwrap()
+}
+
+#[test]
+fn each_monitor_is_a_value_of_its_own() {
+    let lua = lua();
+    let monitors: Vec<mlua::Value> = NAMES
+        .iter()
+        .map(|name| eval(&lua, &format!("return daw.monitor.{name}")))
+        .collect();
+    for (i, a) in monitors.iter().enumerate() {
+        assert!(matches!(a, mlua::Value::Table(_)), "{}", NAMES[i]);
+        for b in &monitors[i + 1..] {
+            assert_ne!(a, b);
+        }
+    }
+}
+
+#[test]
+fn a_list_of_monitors_reads_as_shown_flags_by_monitor() {
+    let lua = lua();
+    let list = eval(&lua, "return { daw.monitor.gain, daw.monitor.tuner }");
+    // oscilloscope, spectrograph, gain, tuner
+    assert_eq!(shown(&lua, &list).unwrap(), Ok([false, false, true, true]));
+    let every = eval(
+        &lua,
+        "return { daw.monitor.tuner, daw.monitor.oscilloscope, daw.monitor.spectrograph, daw.monitor.gain }",
+    );
+    assert_eq!(shown(&lua, &every).unwrap(), Ok([true; 4]));
+    let none = eval(&lua, "return {}");
+    assert_eq!(shown(&lua, &none).unwrap(), Ok([false; 4]));
+}
+
+#[test]
+fn anything_but_a_list_of_monitors_is_named() {
+    let lua = lua();
+    for (source, got) in [
+        (r#"return { "g" }"#, r#""g""#),
+        (r#"return "og""#, r#""og""#),
+        (
+            "return { daw.monitor.gain, daw.output.audio }",
+            "daw.output.audio",
+        ),
+        ("return { gain = daw.monitor.gain }", "a table"),
+    ] {
+        let value = eval(&lua, source);
+        assert_eq!(
+            shown(&lua, &value).unwrap(),
+            Err(got.to_string()),
+            "{source}"
+        );
+    }
+}

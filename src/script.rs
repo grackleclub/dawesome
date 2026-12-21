@@ -15,6 +15,7 @@ pub mod home;
 mod keymap;
 pub mod log;
 mod midi;
+mod monitors;
 mod presets;
 mod sandbox;
 pub mod scenes;
@@ -51,6 +52,7 @@ const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
 const LUA_CONNECT: &str = include_str!("../lua/input/connect.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
 const LUA_INPUT_LAYOUT: &str = include_str!("../lua/input/layout.lua");
+const LUA_MONITOR: &str = include_str!("../lua/monitor.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
 const LUA_FILTER: &str = include_str!("../lua/filter.lua");
@@ -68,7 +70,7 @@ const LUA_CHORD: &str = include_str!("../lua/chord.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 25] = [
+const MODULES: [(&str, &str); 26] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
@@ -83,6 +85,7 @@ const MODULES: [(&str, &str); 25] = [
     (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
     (module::INPUT_LAYOUT, LUA_INPUT_LAYOUT),
+    (module::MONITOR, LUA_MONITOR),
     (module::OUTPUT, LUA_OUTPUT),
     (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
     (module::FILTER, LUA_FILTER),
@@ -397,6 +400,7 @@ mod module {
     pub(super) const INPUT_AUDIO: &str = "daw.input.audio";
     /// a layout's presses to notes, shared by every input; not re-exported.
     pub(super) const INPUT_LAYOUT: &str = "daw.input.layout";
+    pub(super) const MONITOR: &str = "daw.monitor";
     pub(super) const OUTPUT: &str = "daw.output";
     pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
     pub(super) const FILTER: &str = "daw.filter";

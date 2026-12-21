@@ -405,10 +405,10 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
 pub(super) const CONFIG_MONITOR_SHOW: Schema = Schema {
     what: "settings.lua tui monitor show",
     fields: &[
-        // each a string of the letters o s g t, checked once read
-        optional(field::VOICE, Ty::Text, Bound::Any),
-        optional(field::THROUGH, Ty::Text, Bound::Any),
-        optional(field::OUT, Ty::Text, Bound::Any),
+        // each a list of daw.monitor values, checked once read
+        optional(field::VOICE, Ty::Table, Bound::Any),
+        optional(field::THROUGH, Ty::Table, Bound::Any),
+        optional(field::OUT, Ty::Table, Bound::Any),
     ],
 };
 

@@ -240,7 +240,7 @@ pub struct TuiConfig {
 }
 
 /// Which monitors a kind of node shows at start, each indexed scope,
-/// spectrum, gain, tuner.
+/// spectrograph, gain, tuner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Show {

@@ -321,7 +321,7 @@ pub enum ErrorKind {
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("settings.lua: {field} is {got}; must be a string of the letters o s g t")]
+    #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
     MonitorShow { field: String, got: String },
 
     #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]

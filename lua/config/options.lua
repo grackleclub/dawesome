@@ -211,14 +211,24 @@ return {
 					{
 						"show",
 						{
-							{ "voice", "og", "string", "monitors each instrument shows at start: o s g t" },
+							{
+								"voice",
+								{ daw.monitor.gain, daw.monitor.oscilloscope },
+								"daw.Monitor[]",
+								"monitors each instrument shows at start, unless its scene's show names it",
+							},
 							{
 								"through",
-								"ogt",
-								"string",
-								"monitors the input heard through the mix shows at start: o s g t",
+								{ daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.tuner },
+								"daw.Monitor[]",
+								"monitors the input heard through the mix shows at start",
 							},
-							{ "out", "osg", "string", "monitors the output shows at start: o s g t" },
+							{
+								"out",
+								{ daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.spectrograph },
+								"daw.Monitor[]",
+								"monitors the output shows at start",
+							},
 						},
 					},
 				},
