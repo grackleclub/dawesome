@@ -172,5 +172,5 @@ esac
 ### RELEASE ###
 
 [tasks.bump]
-description = "bump the crate version in Cargo.toml and Cargo.lock: mise run bump <patch|minor|major>"
+description = "bump the crate version in Cargo.toml and Cargo.lock: mise run bump <patch|minor|major|beta|release>"
 run = "mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump"

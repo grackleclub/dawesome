@@ -251,6 +251,24 @@ jobs:
             exit 1
           fi
 
+  # once a new build is proven installable, old dev builds go;
+  # stables, betas, and main's newest dev build stay
+  prune:
+    needs: verify
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install tools
+        uses: jdx/mise-action@v5
+
+      - name: Delete old dev builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run deploy:prune
+
   # install.ps1 end to end from the release just published, once per release:
   # it installs the latest stable, so a PR or branch build would test nothing new
   winstall:
