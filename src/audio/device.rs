@@ -202,7 +202,7 @@ pub enum Error {
     #[error("device wants {format:?}; f32, i16, and i32 are wired up")]
     Format { format: cpal::SampleFormat },
 
-    #[error("device has {channels} channels; at most {max} are wired up")]
+    #[error("device has {channels} channels; 1 to {max} are wired up")]
     Channels { channels: u16, max: usize },
 
     #[error("settings.lua: buffer.size is {frames}; this device takes {min} to {max}")]

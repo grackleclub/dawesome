@@ -148,3 +148,15 @@ fn a_clean_callback_ends_an_underrun_streak() {
         })
     ));
 }
+
+#[test]
+fn an_output_needs_one_to_scratch_channels() {
+    for bad in [0, SCRATCH as u16 + 1] {
+        let Err(Error::Channels { channels, max }) = channels(bad) else {
+            panic!("{bad} channels opened");
+        };
+        assert_eq!((channels, max), (bad, SCRATCH));
+    }
+    assert_eq!(channels(1).ok(), Some(1));
+    assert_eq!(channels(SCRATCH as u16).ok(), Some(SCRATCH));
+}

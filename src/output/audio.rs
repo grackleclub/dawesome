@@ -38,6 +38,19 @@ impl Device {
     }
 }
 
+/// `count` channels as a frame's width, if the callback can render them:
+/// none would leave it no frames to fill.
+fn channels(count: u16) -> Result<usize, Error> {
+    let width = usize::from(count);
+    if width == 0 || width > SCRATCH {
+        return Err(Error::Channels {
+            channels: count,
+            max: SCRATCH,
+        });
+    }
+    Ok(width)
+}
+
 /// Open the default output device, asking for `buffer_frames` per callback
 /// if given. Separated from playback so every view and command negotiates
 /// the device the same way.
@@ -50,17 +63,11 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
     if !readable(format) {
         return Err(Error::Format { format });
     }
-    if usize::from(config.channels()) > SCRATCH {
-        return Err(Error::Channels {
-            channels: config.channels(),
-            max: SCRATCH,
-        });
-    }
+    let channels = channels(config.channels())?;
 
     let buffer = buffer_size(buffer_frames, config.buffer_size())?;
 
     let sample_rate = config.sample_rate();
-    let channels = config.channels() as usize;
     let name = device
         .description()
         .map(|description| description.name().to_string())
