@@ -225,8 +225,8 @@ impl Keyboard {
         ];
         let presses = [
             (&normal.instrument, Action::Instrument),
-            (&normal.scope, Action::Toggle(Monitor::Oscilloscope)),
-            (&normal.spectrum, Action::Toggle(Monitor::Spectrograph)),
+            (&normal.oscilloscope, Action::Toggle(Monitor::Oscilloscope)),
+            (&normal.spectrograph, Action::Toggle(Monitor::Spectrograph)),
             (&normal.gain, Action::Toggle(Monitor::Gain)),
             (&normal.tuner, Action::Toggle(Monitor::Tuner)),
             (&normal.diagnostics, Action::Diagnostics),

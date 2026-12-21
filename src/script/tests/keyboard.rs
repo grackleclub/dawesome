@@ -504,6 +504,8 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
     assert_eq!(keymap.normal.diagnostics, [Key::Char('d')]);
+    assert_eq!(keymap.normal.oscilloscope, [Key::Char('o')]);
+    assert_eq!(keymap.normal.spectrograph, [Key::Char('s')]);
     assert_eq!(keymap.normal.instrument, [Key::Char('i'), Key::Enter]);
     assert_eq!(keymap.menu_pick, [Key::Enter]);
     assert_eq!(keymap.normal.rows.len(), 9);
@@ -521,12 +523,12 @@ fn a_normal_key_may_also_be_a_note_key() {
 
 #[test]
 fn two_normal_controls_on_one_key_warn() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { scope = { "g" } }"#);
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { oscilloscope = { "g" } }"#);
     assert!(warnings
         .iter()
         .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
     assert!(
-        keymap.normal.scope.contains(&Key::Char('g'))
+        keymap.normal.oscilloscope.contains(&Key::Char('g'))
             ^ keymap.normal.gain.contains(&Key::Char('g'))
     );
 }
@@ -642,6 +644,23 @@ fn enter_enters_instrument_and_picks_in_the_menu_without_a_clash() {
                 .iter()
                 .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })),
             "{layout}"
+        );
+    }
+}
+
+#[test]
+fn the_normal_scope_and_spectrum_keys_are_gone() {
+    for old in ["scope", "spectrum"] {
+        let error = with_keyboard(&format!(
+            r#"daw.input.keyboard({{ normal = {{ {old} = {{ "o" }} }} }})"#
+        ))
+        .err()
+        .expect(old);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { source, .. }
+                if source.to_string().contains(&format!("unknown field `{old}`"))),
+            "{old}: {:?}",
+            error.kind()
         );
     }
 }

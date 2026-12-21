@@ -61,8 +61,8 @@ struct NormalLayout {
     up: Vec<String>,
     right: Vec<String>,
     instrument: Vec<String>,
-    scope: Vec<String>,
-    spectrum: Vec<String>,
+    oscilloscope: Vec<String>,
+    spectrograph: Vec<String>,
     gain: Vec<String>,
     tuner: Vec<String>,
     diagnostics: Vec<String>,
@@ -177,12 +177,12 @@ pub(super) fn keymap(
             bindings(normal.instrument, "layout.normal.instrument")?,
         ),
         (
-            "normal.scope",
-            bindings(normal.scope, "layout.normal.scope")?,
+            "normal.oscilloscope",
+            bindings(normal.oscilloscope, "layout.normal.oscilloscope")?,
         ),
         (
-            "normal.spectrum",
-            bindings(normal.spectrum, "layout.normal.spectrum")?,
+            "normal.spectrograph",
+            bindings(normal.spectrograph, "layout.normal.spectrograph")?,
         ),
         ("normal.gain", bindings(normal.gain, "layout.normal.gain")?),
         (
@@ -213,7 +213,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, normal_scope), (_, spectrum), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, maximize), (_, kept), (_, stop), (_, scope), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -285,8 +285,8 @@ pub(super) fn keymap(
             up,
             right,
             instrument,
-            scope: normal_scope,
-            spectrum,
+            oscilloscope,
+            spectrograph,
             gain,
             tuner,
             diagnostics,

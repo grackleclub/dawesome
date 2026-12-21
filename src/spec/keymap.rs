@@ -59,8 +59,8 @@ pub(crate) struct Normal {
     pub right: Vec<Key>,
     /// Enters `INSTRUMENT`.
     pub instrument: Vec<Key>,
-    pub scope: Vec<Key>,
-    pub spectrum: Vec<Key>,
+    pub oscilloscope: Vec<Key>,
+    pub spectrograph: Vec<Key>,
     pub gain: Vec<Key>,
     pub tuner: Vec<Key>,
     pub diagnostics: Vec<Key>,

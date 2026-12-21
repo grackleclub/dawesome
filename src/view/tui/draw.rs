@@ -153,7 +153,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     };
     let (captions, bodies) = notes(topology, glance, view.freqs, view.names);
     let n = &keymap.normal;
-    let keys = [&n.scope, &n.spectrum, &n.gain, &n.tuner].map(|keys| keys.first().copied());
+    let keys =
+        [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
     let tree = Tree {
         topology,
         grid,
@@ -689,8 +690,8 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12]
         ("move up", normal.up.clone()),
         ("move right", normal.right.clone()),
         ("enter INSTRUMENT", normal.instrument.clone()),
-        ("oscilloscope", normal.scope.clone()),
-        ("spectrograph", normal.spectrum.clone()),
+        ("oscilloscope", normal.oscilloscope.clone()),
+        ("spectrograph", normal.spectrograph.clone()),
         ("gain", normal.gain.clone()),
         ("tuner", normal.tuner.clone()),
         ("diagnostics", normal.diagnostics.clone()),

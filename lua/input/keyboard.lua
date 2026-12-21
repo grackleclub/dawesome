@@ -36,8 +36,8 @@ local normal_defaults = {
 	up = { "k", "up" },
 	right = { "l", "right" },
 	instrument = { "i", "enter" },
-	scope = { "o" },
-	spectrum = { "s" },
+	oscilloscope = { "o" },
+	spectrograph = { "s" },
 	gain = { "g" },
 	tuner = { "t" },
 	diagnostics = { "d" },
@@ -128,8 +128,8 @@ local keyboard = setmetatable({}, {
 ---@field up? string[] move focus up
 ---@field right? string[] move focus right
 ---@field instrument? string[] enter INSTRUMENT mode
----@field scope? string[] toggle the scope monitor
----@field spectrum? string[] toggle the spectrum monitor
+---@field oscilloscope? string[] toggle the oscilloscope monitor
+---@field spectrograph? string[] toggle the spectrograph monitor
 ---@field gain? string[] toggle the gain monitor
 ---@field tuner? string[] toggle the tuner monitor
 ---@field diagnostics? string[] show or hide the diagnostics pane

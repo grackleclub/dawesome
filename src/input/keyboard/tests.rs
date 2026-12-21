@@ -360,11 +360,11 @@ fn a_ctrl_binding_needs_ctrl() {
 }
 
 /// A keyboard whose `NORMAL` keys are `j` to move down, `o` to toggle the
-/// scope, and rows 1 and 3 with row 2's key taken.
+/// oscilloscope, and rows 1 and 3 with row 2's key taken.
 fn normal_keyboard() -> Keyboard {
     let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));
     keyboard.keymap.normal.down = vec![Key::Char('j')];
-    keyboard.keymap.normal.scope = vec![Key::Char('o')];
+    keyboard.keymap.normal.oscilloscope = vec![Key::Char('o')];
     keyboard.keymap.normal.rows = vec![Some(Key::Char('1')), None, Some(Key::Char('3'))];
     keyboard
 }
