@@ -152,7 +152,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         }
     };
     let (captions, bodies) = notes(topology, glance, view.freqs, view.names);
-    let n = &keymap.normal;
+    let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
     let tree = Tree {
@@ -266,7 +266,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             counts: view.counts,
             notice: glance.notice,
             config: view.notice,
-            diagnostics: keymap.normal.diagnostics.first().copied(),
+            diagnostics: keymap.navigate.diagnostics.first().copied(),
             look,
         },
         footer_area,
@@ -427,7 +427,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     let style = shortcut(glance.mode, look);
     let mut title = keyed(
         "diagnostics",
-        keymap.normal.diagnostics.first().copied(),
+        keymap.navigate.diagnostics.first().copied(),
         style,
     );
     // its top border is the main pane's bottom one, which may be coloured;
@@ -466,7 +466,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         log,
         look,
         glance.on_log,
-        keymap.normal.verbosity.first().copied(),
+        keymap.navigate.verbosity.first().copied(),
         style,
     );
     hits.log.set(Rect {
@@ -637,13 +637,13 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
     ];
     // a row whose key another control took keeps its place
     let rows = keymap
-        .normal
+        .navigate
         .rows
         .iter()
         .map(|key| key.map_or_else(|| "—".to_string(), label))
         .collect::<Vec<_>>()
         .join(" ");
-    let normal: Vec<(&str, String)> = normal_bindings(keymap)
+    let navigate: Vec<(&str, String)> = navigate_bindings(keymap)
         .into_iter()
         .map(|(what, bound)| (what, keys(&bound)))
         .chain([("focus row n", rows)])
@@ -661,7 +661,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
             .collect::<Vec<_>>()
     };
     let left = column(&controls);
-    let right = column(&normal);
+    let right = column(&navigate);
     let width = left
         .iter()
         .map(|line| line.chars().count())
@@ -682,20 +682,20 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
-    let normal = &keymap.normal;
+pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
+    let navigate = &keymap.navigate;
     [
-        ("move left", normal.left.clone()),
-        ("move down", normal.down.clone()),
-        ("move up", normal.up.clone()),
-        ("move right", normal.right.clone()),
-        ("enter INSTRUMENT", normal.instrument.clone()),
-        ("oscilloscope", normal.oscilloscope.clone()),
-        ("spectrograph", normal.spectrograph.clone()),
-        ("gain", normal.gain.clone()),
-        ("tuner", normal.tuner.clone()),
-        ("diagnostics", normal.diagnostics.clone()),
-        ("log level", normal.verbosity.clone()),
-        ("maximize", normal.maximize.clone()),
+        ("move left", navigate.left.clone()),
+        ("move down", navigate.down.clone()),
+        ("move up", navigate.up.clone()),
+        ("move right", navigate.right.clone()),
+        ("enter INSTRUMENT", navigate.instrument.clone()),
+        ("oscilloscope", navigate.oscilloscope.clone()),
+        ("spectrograph", navigate.spectrograph.clone()),
+        ("gain", navigate.gain.clone()),
+        ("tuner", navigate.tuner.clone()),
+        ("diagnostics", navigate.diagnostics.clone()),
+        ("log level", navigate.verbosity.clone()),
+        ("maximize", navigate.maximize.clone()),
     ]
 }

@@ -26,7 +26,7 @@ pub(crate) fn model() -> Model {
         menu_pick: vec![Key::Enter],
         menu_close: vec![Key::Esc],
         help: vec![Key::Char('?')],
-        normal: Default::default(),
+        navigate: Default::default(),
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
         gate: Duration::ZERO,

@@ -1,7 +1,7 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, normal_bindings, notes, pane, popup, scene_bar,
+    buffer, filter_rows, fps_style, help, navigate_bindings, notes, pane, popup, scene_bar,
     scene_menu, status,
 };
 use super::footer::{Footer, Latest};
@@ -335,22 +335,22 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             "daw.input.keyboard({{ layout = daw.input.keyboard.{layout} }})"
         ))
         .unwrap();
-        let normal = &scene.keymap.normal;
-        let bindings = normal_bindings(&scene.keymap);
+        let navigate = &scene.keymap.navigate;
+        let bindings = navigate_bindings(&scene.keymap);
         let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| keys.as_slice()).collect();
         let bound: Vec<&[Key]> = vec![
-            &normal.left,
-            &normal.down,
-            &normal.up,
-            &normal.right,
-            &normal.instrument,
-            &normal.oscilloscope,
-            &normal.spectrograph,
-            &normal.gain,
-            &normal.tuner,
-            &normal.diagnostics,
-            &normal.verbosity,
-            &normal.maximize,
+            &navigate.left,
+            &navigate.down,
+            &navigate.up,
+            &navigate.right,
+            &navigate.instrument,
+            &navigate.oscilloscope,
+            &navigate.spectrograph,
+            &navigate.gain,
+            &navigate.tuner,
+            &navigate.diagnostics,
+            &navigate.verbosity,
+            &navigate.maximize,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
@@ -1256,13 +1256,13 @@ fn shortcut() -> Color {
     Look::new(&crate::script::config_defaults().tui).shortcut
 }
 
-fn normal(model: &mut crate::session::Model) {
+fn navigate(model: &mut crate::session::Model) {
     model.mode = Mode::Navigate;
 }
 
 #[test]
 fn the_diagnostics_title_takes_its_key_in_the_shortcut_colour_in_normal() {
-    let buffer = screen(DEFAULT_SCENE, true, normal);
+    let buffer = screen(DEFAULT_SCENE, true, navigate);
     let (x, y) = cell_of(&buffer, " diagnostics ─");
     assert_eq!(buffer[(x + 1, y)].symbol(), "d");
     assert_eq!(buffer[(x + 1, y)].fg, shortcut());
@@ -1272,7 +1272,7 @@ fn the_diagnostics_title_takes_its_key_in_the_shortcut_colour_in_normal() {
 #[test]
 fn the_diagnostics_title_is_only_diagnostics() {
     let buffer = screen(DEFAULT_SCENE, true, |model| {
-        normal(model);
+        navigate(model);
         model.verbosity = Severity::Warn;
     });
     let (x, y) = cell_of(&buffer, " diagnostics ─");
@@ -1330,7 +1330,7 @@ fn an_unbound_key_leaves_the_word_plain() {
 #[test]
 fn a_maximized_node_titles_its_monitors_by_key_in_normal() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
-        normal(model);
+        navigate(model);
         model.maximized = true;
         model.shown[model.focus] = [true; 4];
     });
@@ -1613,7 +1613,7 @@ fn the_filter_node_is_titled_filter_over_its_rows() {
 
 #[test]
 fn the_footer_is_the_debug_panes_bottom_border() {
-    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, normal);
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, navigate);
     // 120 by 60: the last row is the border, with no row under it
     let bottom = cells(&buffer, 59, 0, 120);
     assert!(bottom.starts_with("└─ NAV ─"), "{bottom}");
@@ -1627,7 +1627,7 @@ fn the_footer_is_the_debug_panes_bottom_border() {
 fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
     for maximized in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-            normal(model);
+            navigate(model);
             model.maximized = maximized;
         });
         let bottom = cells(&buffer, 59, 0, 120);

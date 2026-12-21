@@ -26,7 +26,7 @@ pub use filter::{
 pub use instrument::{
     Event, Freqs, FreqsError, Instrument, InstrumentError, Lfo, Segment, Timeline, Wavetable,
 };
-pub(crate) use keymap::{Key, Keymap, Normal};
+pub(crate) use keymap::{Key, Keymap, Navigate};
 pub(crate) use midi::{Device, MidiInput};
 pub(crate) use scene::Node;
 pub use scene::{Names, Report, Scene, Sequence};

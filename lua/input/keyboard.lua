@@ -27,10 +27,10 @@ local controls = {
 	"help",
 }
 
--- The keys of NAVIGATE mode, as a layout's `normal` holds them. A layout or
+-- The keys of NAVIGATE mode, as a layout's `navigate` holds them. A layout or
 -- keyboard names only the ones it changes. They never clash with note keys,
 -- since a note key only plays in INSTRUMENT.
-local normal_defaults = {
+local navigate_defaults = {
 	left = { "h", "left" },
 	down = { "j", "down" },
 	up = { "k", "up" },
@@ -74,14 +74,14 @@ local keyboard = setmetatable({}, {
 			for _, key in ipairs(controls) do
 				set[key] = true
 			end
-			for key in pairs(normal_defaults) do
-				set["normal." .. key] = true
+			for key in pairs(navigate_defaults) do
+				set["navigate." .. key] = true
 			end
 		end
-		-- a `normal` the keyboard writes sets each key it names
-		if type(opts) == "table" and type(opts.normal) == "table" then
-			for key in pairs(opts.normal) do
-				set["normal." .. tostring(key)] = true
+		-- a `navigate` the keyboard writes sets each key it names
+		if type(opts) == "table" and type(opts.navigate) == "table" then
+			for key in pairs(opts.navigate) do
+				set["navigate." .. tostring(key)] = true
 			end
 		end
 		getmetatable(made).set = set
@@ -122,7 +122,7 @@ local keyboard = setmetatable({}, {
 
 -- The keys of NAVIGATE mode, which moves focus and toggles monitors. Each is a
 -- list of bindings, as a control key is; a missing field takes its default.
----@class daw.Normal
+---@class daw.Navigate
 ---@field left? string[] move focus left
 ---@field down? string[] move focus down
 ---@field up? string[] move focus up
@@ -165,7 +165,7 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
----@field normal? daw.Normal the NAVIGATE mode keys; unnamed ones take their defaults
+---@field navigate? daw.Navigate the NAVIGATE mode keys; unnamed ones take their defaults
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
@@ -311,7 +311,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
----@field normal? daw.Normal NAVIGATE mode keys to replace one by one; a key spent on another action is taken from it, with a warning
+---@field navigate? daw.Navigate NAVIGATE mode keys to replace one by one; a key spent on another action is taken from it, with a warning
 ---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
@@ -335,13 +335,13 @@ override = function(out)
 			out[key] = nil
 		end
 	end
-	-- a layout's `normal`, with the keyboard's over it and the defaults
+	-- a layout's `navigate`, with the keyboard's over it and the defaults
 	-- under, so Rust always reads every key
 	if type(out.layout) == "table" then
-		local normal = {}
-		for _, source in ipairs({ normal_defaults, out.layout.normal or {}, out.normal or {} }) do
+		local navigate = {}
+		for _, source in ipairs({ navigate_defaults, out.layout.navigate or {}, out.navigate or {} }) do
 			for key, keys in pairs(source) do
-				normal[key] = keys
+				navigate[key] = keys
 			end
 		end
 		if layout == nil then
@@ -350,10 +350,10 @@ override = function(out)
 				layout[k] = v
 			end
 		end
-		layout.normal = normal
+		layout.navigate = navigate
 		out.layout = layout
 	end
-	out.normal = nil
+	out.navigate = nil
 	return out
 end
 

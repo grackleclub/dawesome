@@ -11,7 +11,7 @@ use super::*;
 fn rebound() -> Model {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
-    keymap.normal.left = vec![Key::Char('h')];
+    keymap.navigate.left = vec![Key::Char('h')];
     keymap.menu_up = vec![Key::Char('p')];
     keymap.menu_down = vec![Key::Char('n')];
     keymap.menu_pick = vec![Key::Enter];

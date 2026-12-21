@@ -570,7 +570,7 @@ impl Model {
             return None;
         }
         // maximize minimizes in every mode, over a note on its key
-        if self.maximized && self.keyboard.normal(stroke) == Some(Action::Maximize) {
+        if self.maximized && self.keyboard.navigate(stroke) == Some(Action::Maximize) {
             self.maximized = false;
             return None;
         }
@@ -578,8 +578,8 @@ impl Model {
             self.scroll.by(by, self.page);
             return None;
         }
-        let normal = self.keyboard.normal(stroke);
-        match (self.mode, normal) {
+        let navigate = self.keyboard.navigate(stroke);
+        match (self.mode, navigate) {
             // the keys of a move that are not characters, the arrows,
             // move focus even while the characters play
             (Mode::Instrument, Some(Action::Move(dir))) if !matches!(stroke.key, Key::Char(_)) => {

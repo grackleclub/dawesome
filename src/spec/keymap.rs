@@ -52,7 +52,7 @@ impl Key {
 /// They are never checked against note keys: a note key only plays in
 /// `INSTRUMENT`.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Normal {
+pub(crate) struct Navigate {
     pub left: Vec<Key>,
     pub down: Vec<Key>,
     pub up: Vec<Key>,
@@ -98,7 +98,7 @@ pub(crate) struct Keymap {
     pub menu_pick: Vec<Key>,
     pub menu_close: Vec<Key>,
     pub help: Vec<Key>,
-    pub normal: Normal,
+    pub navigate: Navigate,
     /// Asks before quitting.
     pub quit: Vec<Key>,
     /// Quits without asking.

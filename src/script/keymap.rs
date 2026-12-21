@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::{Error, ErrorKind, PathSegment};
-use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap, Normal};
+use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap, Navigate};
 
 /// The raw keyboard layout as written in Lua. Field names live here, in
 /// the same snake_case the Lua side uses.
@@ -49,13 +49,13 @@ struct Layout {
     octave_up: Vec<String>,
     octave_down: Vec<String>,
     help: Vec<String>,
-    normal: NormalLayout,
+    navigate: NavigateLayout,
 }
 
 /// The keys of `NAVIGATE` mode, each a list of bindings.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct NormalLayout {
+struct NavigateLayout {
     left: Vec<String>,
     down: Vec<String>,
     up: Vec<String>,
@@ -162,46 +162,55 @@ pub(super) fn keymap(
     // the NAVIGATE keys act in their own mode, so a note key may be one;
     // they only compete with each other and the controls that work in
     // every mode
-    let normal = layout.normal;
-    let numbered = bindings(normal.rows, "layout.normal.rows")?;
+    let navigate = layout.navigate;
+    let numbered = bindings(navigate.rows, "layout.navigate.rows")?;
     let mut group = [
-        ("normal.left", bindings(normal.left, "layout.normal.left")?),
-        ("normal.down", bindings(normal.down, "layout.normal.down")?),
-        ("normal.up", bindings(normal.up, "layout.normal.up")?),
         (
-            "normal.right",
-            bindings(normal.right, "layout.normal.right")?,
+            "navigate.left",
+            bindings(navigate.left, "layout.navigate.left")?,
         ),
         (
-            "normal.instrument",
-            bindings(normal.instrument, "layout.normal.instrument")?,
+            "navigate.down",
+            bindings(navigate.down, "layout.navigate.down")?,
+        ),
+        ("navigate.up", bindings(navigate.up, "layout.navigate.up")?),
+        (
+            "navigate.right",
+            bindings(navigate.right, "layout.navigate.right")?,
         ),
         (
-            "normal.oscilloscope",
-            bindings(normal.oscilloscope, "layout.normal.oscilloscope")?,
+            "navigate.instrument",
+            bindings(navigate.instrument, "layout.navigate.instrument")?,
         ),
         (
-            "normal.spectrograph",
-            bindings(normal.spectrograph, "layout.normal.spectrograph")?,
-        ),
-        ("normal.gain", bindings(normal.gain, "layout.normal.gain")?),
-        (
-            "normal.tuner",
-            bindings(normal.tuner, "layout.normal.tuner")?,
+            "navigate.oscilloscope",
+            bindings(navigate.oscilloscope, "layout.navigate.oscilloscope")?,
         ),
         (
-            "normal.diagnostics",
-            bindings(normal.diagnostics, "layout.normal.diagnostics")?,
+            "navigate.spectrograph",
+            bindings(navigate.spectrograph, "layout.navigate.spectrograph")?,
         ),
         (
-            "normal.verbosity",
-            bindings(normal.verbosity, "layout.normal.verbosity")?,
+            "navigate.gain",
+            bindings(navigate.gain, "layout.navigate.gain")?,
         ),
         (
-            "normal.maximize",
-            bindings(normal.maximize, "layout.normal.maximize")?,
+            "navigate.tuner",
+            bindings(navigate.tuner, "layout.navigate.tuner")?,
         ),
-        ("normal.rows", numbered.clone()),
+        (
+            "navigate.diagnostics",
+            bindings(navigate.diagnostics, "layout.navigate.diagnostics")?,
+        ),
+        (
+            "navigate.verbosity",
+            bindings(navigate.verbosity, "layout.navigate.verbosity")?,
+        ),
+        (
+            "navigate.maximize",
+            bindings(navigate.maximize, "layout.navigate.maximize")?,
+        ),
+        ("navigate.rows", numbered.clone()),
         ("stop", stop),
         ("scope", scope),
         ("quit", quit),
@@ -279,7 +288,7 @@ pub(super) fn keymap(
         menu_pick,
         menu_close,
         help,
-        normal: Normal {
+        navigate: Navigate {
             left,
             down,
             up,

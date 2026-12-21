@@ -215,23 +215,29 @@ impl Keyboard {
 
     /// The `NAVIGATE` action `stroke` is bound to, if it is a press of one.
     /// A move also takes a held key's repeats, so holding it keeps moving.
-    pub(crate) fn normal(&self, stroke: Stroke) -> Option<Action> {
-        let normal = &self.keymap.normal;
+    pub(crate) fn navigate(&self, stroke: Stroke) -> Option<Action> {
+        let navigate = &self.keymap.navigate;
         let moves = [
-            (&normal.left, Action::Move(Dir::Left)),
-            (&normal.down, Action::Move(Dir::Down)),
-            (&normal.up, Action::Move(Dir::Up)),
-            (&normal.right, Action::Move(Dir::Right)),
+            (&navigate.left, Action::Move(Dir::Left)),
+            (&navigate.down, Action::Move(Dir::Down)),
+            (&navigate.up, Action::Move(Dir::Up)),
+            (&navigate.right, Action::Move(Dir::Right)),
         ];
         let presses = [
-            (&normal.instrument, Action::Instrument),
-            (&normal.oscilloscope, Action::Toggle(Monitor::Oscilloscope)),
-            (&normal.spectrograph, Action::Toggle(Monitor::Spectrograph)),
-            (&normal.gain, Action::Toggle(Monitor::Gain)),
-            (&normal.tuner, Action::Toggle(Monitor::Tuner)),
-            (&normal.diagnostics, Action::Diagnostics),
-            (&normal.verbosity, Action::Verbosity),
-            (&normal.maximize, Action::Maximize),
+            (&navigate.instrument, Action::Instrument),
+            (
+                &navigate.oscilloscope,
+                Action::Toggle(Monitor::Oscilloscope),
+            ),
+            (
+                &navigate.spectrograph,
+                Action::Toggle(Monitor::Spectrograph),
+            ),
+            (&navigate.gain, Action::Toggle(Monitor::Gain)),
+            (&navigate.tuner, Action::Toggle(Monitor::Tuner)),
+            (&navigate.diagnostics, Action::Diagnostics),
+            (&navigate.verbosity, Action::Verbosity),
+            (&navigate.maximize, Action::Maximize),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {
             pairs
@@ -244,7 +250,7 @@ impl Keyboard {
             Kind::Release => return None,
         }
         let row = || {
-            normal
+            navigate
                 .rows
                 .iter()
                 .position(|&key| key.is_some_and(|key| stroke.bound(&[key])))

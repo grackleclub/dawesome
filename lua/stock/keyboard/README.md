@@ -1,6 +1,6 @@
 # keyboard
 
-Key layouts: which key plays which note, and every control key (stop, scope, scroll, quit, octave, help, and the `normal` keys of `NAVIGATE` mode). `keyboard/qwerty.lua` is `daw.keyboard.qwerty`; a keyboard with no layout uses it.
+Key layouts: which key plays which note, and every control key (stop, scope, scroll, quit, octave, help, and the `navigate` keys of `NAVIGATE` mode). `keyboard/qwerty.lua` is `daw.keyboard.qwerty`; a keyboard with no layout uses it.
 
 ```lua
 daw.input.keyboard({ layout = daw.keyboard.dvorak })
@@ -17,4 +17,4 @@ A layout missing a control key fails to load. An empty list leaves that control 
 
 For your own bindings, copy a layout to a new file and edit it: `keyboard/qwerty_alt.lua` is `daw.keyboard.qwerty_alt`.
 
-Every layout takes the `normal` defaults (`hjkl` and the arrows move focus, `i` instrument, `o` scope, `s` spectrum, `g` gain, `t` tuner, `d` debug, `1` to `9` rows); a layout or keyboard sets `normal = { scope = { "x" } }` to change only the ones it names.
+Every layout takes the `navigate` defaults (`hjkl` and the arrows move focus, `i` instrument, `o` scope, `s` spectrum, `g` gain, `t` tuner, `d` debug, `1` to `9` rows); a layout or keyboard sets `navigate = { scope = { "x" } }` to change only the ones it names.

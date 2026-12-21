@@ -500,16 +500,16 @@ fn load_keyboard_with_warnings(options: &str) -> (Keymap, Vec<Diagnostic>) {
 #[test]
 fn qwerty_has_normal_defaults() {
     let keymap = load_layout("qwerty");
-    assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
-    assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
-    assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
-    assert_eq!(keymap.normal.diagnostics, [Key::Char('d')]);
-    assert_eq!(keymap.normal.oscilloscope, [Key::Char('o')]);
-    assert_eq!(keymap.normal.spectrograph, [Key::Char('s')]);
-    assert_eq!(keymap.normal.instrument, [Key::Char('i'), Key::Enter]);
+    assert_eq!(keymap.navigate.left, [Key::Char('h'), Key::Left]);
+    assert_eq!(keymap.navigate.verbosity, [Key::Char('v')]);
+    assert_eq!(keymap.navigate.maximize, [Key::Char('m')]);
+    assert_eq!(keymap.navigate.diagnostics, [Key::Char('d')]);
+    assert_eq!(keymap.navigate.oscilloscope, [Key::Char('o')]);
+    assert_eq!(keymap.navigate.spectrograph, [Key::Char('s')]);
+    assert_eq!(keymap.navigate.instrument, [Key::Char('i'), Key::Enter]);
     assert_eq!(keymap.menu_pick, [Key::Enter]);
-    assert_eq!(keymap.normal.rows.len(), 9);
-    assert!(keymap.normal.rows.iter().all(Option::is_some));
+    assert_eq!(keymap.navigate.rows.len(), 9);
+    assert!(keymap.navigate.rows.iter().all(Option::is_some));
 }
 
 #[test]
@@ -523,28 +523,29 @@ fn a_normal_key_may_also_be_a_note_key() {
 
 #[test]
 fn two_normal_controls_on_one_key_warn() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { oscilloscope = { "g" } }"#);
+    let (keymap, warnings) =
+        load_keyboard_with_warnings(r#"navigate = { oscilloscope = { "g" } }"#);
     assert!(warnings
         .iter()
         .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
     assert!(
-        keymap.normal.oscilloscope.contains(&Key::Char('g'))
-            ^ keymap.normal.gain.contains(&Key::Char('g'))
+        keymap.navigate.oscilloscope.contains(&Key::Char('g'))
+            ^ keymap.navigate.gain.contains(&Key::Char('g'))
     );
 }
 
 #[test]
 fn a_normal_key_on_the_scope_control_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { left = { "tab" } }"#);
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { left = { "tab" } }"#);
     assert!(warnings.iter().any(|w| matches!(
         w.kind,
         DiagnosticKind::KeyTaken {
-            written: "normal.left",
+            written: "navigate.left",
             default: "scope",
             ..
         }
     )));
-    assert_eq!(keymap.normal.left, [Key::Tab]);
+    assert_eq!(keymap.navigate.left, [Key::Tab]);
     assert!(!keymap.scope.contains(&Key::Tab));
 
     let (keymap, warnings) = load_keyboard_with_warnings(r#"scope = { "left" }"#);
@@ -552,43 +553,43 @@ fn a_normal_key_on_the_scope_control_warns_and_the_written_side_keeps_it() {
         w.kind,
         DiagnosticKind::KeyTaken {
             written: "scope",
-            default: "normal.left",
+            default: "navigate.left",
             ..
         }
     )));
     assert_eq!(keymap.scope, [Key::Left]);
-    assert_eq!(keymap.normal.left, [Key::Char('h')]);
+    assert_eq!(keymap.navigate.left, [Key::Char('h')]);
 }
 
 #[test]
 fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { verbosity = { "d" } }"#);
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { verbosity = { "d" } }"#);
     assert!(warnings.iter().any(|w| matches!(
         w.kind,
         DiagnosticKind::KeyTaken {
-            written: "normal.verbosity",
-            default: "normal.diagnostics",
+            written: "navigate.verbosity",
+            default: "navigate.diagnostics",
             ..
         }
     )));
-    assert_eq!(keymap.normal.verbosity, [Key::Char('d')]);
-    assert!(keymap.normal.diagnostics.is_empty());
+    assert_eq!(keymap.navigate.verbosity, [Key::Char('d')]);
+    assert!(keymap.navigate.diagnostics.is_empty());
 }
 
 #[test]
 fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
-    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { maximize = { "i" } }"#);
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { maximize = { "i" } }"#);
     assert!(warnings.iter().any(|w| matches!(
         w.kind,
         DiagnosticKind::KeyTaken {
-            written: "normal.maximize",
-            default: "normal.instrument",
+            written: "navigate.maximize",
+            default: "navigate.instrument",
             ..
         }
     )));
-    assert_eq!(keymap.normal.maximize, [Key::Char('i')]);
+    assert_eq!(keymap.navigate.maximize, [Key::Char('i')]);
     // it keeps enter
-    assert_eq!(keymap.normal.instrument, [Key::Enter]);
+    assert_eq!(keymap.navigate.instrument, [Key::Enter]);
 }
 
 #[test]
@@ -603,8 +604,8 @@ fn a_layout_has_no_scene_key() {
     );
     // ctrl-s is free for a NAVIGATE key, with nothing to warn about
     let (keymap, warnings) =
-        load_keyboard_with_warnings(r#"normal = { diagnostics = { "ctrl-s" } }"#);
-    assert_eq!(keymap.normal.diagnostics, [Key::Ctrl('s')]);
+        load_keyboard_with_warnings(r#"navigate = { diagnostics = { "ctrl-s" } }"#);
+    assert_eq!(keymap.navigate.diagnostics, [Key::Ctrl('s')]);
     assert!(!warnings
         .iter()
         .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
@@ -612,8 +613,8 @@ fn a_layout_has_no_scene_key() {
 
 #[test]
 fn a_row_that_loses_its_key_keeps_its_number() {
-    let (keymap, _) = load_keyboard_with_warnings(r#"normal = { gain = { "5" } }"#);
-    let rows = &keymap.normal.rows;
+    let (keymap, _) = load_keyboard_with_warnings(r#"navigate = { gain = { "5" } }"#);
+    let rows = &keymap.navigate.rows;
     assert_eq!(rows.len(), 9);
     assert_eq!(rows[3], Some(Key::Char('4')));
     assert_eq!(rows[4], None);
@@ -622,9 +623,9 @@ fn a_row_that_loses_its_key_keeps_its_number() {
 
 #[test]
 fn the_normal_debug_key_is_gone() {
-    let error = with_keyboard(r#"daw.input.keyboard({ normal = { debug = { "d" } } })"#)
+    let error = with_keyboard(r#"daw.input.keyboard({ navigate = { debug = { "d" } } })"#)
         .err()
-        .expect("normal.debug is no key");
+        .expect("navigate.debug is no key");
     assert!(
         matches!(error.kind(), ErrorKind::Convert { source, .. }
             if source.to_string().contains("unknown field `debug`")),
@@ -637,7 +638,7 @@ fn the_normal_debug_key_is_gone() {
 fn enter_enters_instrument_and_picks_in_the_menu_without_a_clash() {
     for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
         let (keymap, warnings) = load_layout_with_warnings(layout);
-        assert!(keymap.normal.instrument.contains(&Key::Enter), "{layout}");
+        assert!(keymap.navigate.instrument.contains(&Key::Enter), "{layout}");
         assert_eq!(keymap.menu_pick, [Key::Enter], "{layout}");
         assert!(
             !warnings
@@ -652,7 +653,7 @@ fn enter_enters_instrument_and_picks_in_the_menu_without_a_clash() {
 fn the_normal_scope_and_spectrum_keys_are_gone() {
     for old in ["scope", "spectrum"] {
         let error = with_keyboard(&format!(
-            r#"daw.input.keyboard({{ normal = {{ {old} = {{ "o" }} }} }})"#
+            r#"daw.input.keyboard({{ navigate = {{ {old} = {{ "o" }} }} }})"#
         ))
         .err()
         .expect(old);
@@ -663,4 +664,16 @@ fn the_normal_scope_and_spectrum_keys_are_gone() {
             error.kind()
         );
     }
+}
+
+#[test]
+fn the_normal_table_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ normal = { left = { "h" } } })"#)
+        .err()
+        .expect("normal is no option");
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "normal"),
+        "{:?}",
+        error.kind()
+    );
 }

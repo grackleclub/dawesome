@@ -23,7 +23,7 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         menu_pick: vec![Key::Enter],
         menu_close: vec![Key::Esc],
         help: vec![],
-        normal: Default::default(),
+        navigate: Default::default(),
         quit: vec![],
         quit_now: vec![Key::Ctrl('c')],
         gate,
@@ -363,9 +363,9 @@ fn a_ctrl_binding_needs_ctrl() {
 /// oscilloscope, and rows 1 and 3 with row 2's key taken.
 fn normal_keyboard() -> Keyboard {
     let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));
-    keyboard.keymap.normal.down = vec![Key::Char('j')];
-    keyboard.keymap.normal.oscilloscope = vec![Key::Char('o')];
-    keyboard.keymap.normal.rows = vec![Some(Key::Char('1')), None, Some(Key::Char('3'))];
+    keyboard.keymap.navigate.down = vec![Key::Char('j')];
+    keyboard.keymap.navigate.oscilloscope = vec![Key::Char('o')];
+    keyboard.keymap.navigate.rows = vec![Some(Key::Char('1')), None, Some(Key::Char('3'))];
     keyboard
 }
 
@@ -373,17 +373,29 @@ fn normal_keyboard() -> Keyboard {
 fn a_held_move_key_repeats_and_the_other_normal_keys_do_not() {
     let keyboard = normal_keyboard();
     let down = Some(Action::Move(Dir::Down));
-    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Press)), down);
-    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Repeat)), down);
-    assert_eq!(keyboard.normal(stroke(Key::Char('j'), Kind::Release)), None);
-    assert_eq!(keyboard.normal(stroke(Key::Char('o'), Kind::Repeat)), None);
-    assert_eq!(keyboard.normal(stroke(Key::Char('1'), Kind::Repeat)), None);
+    assert_eq!(keyboard.navigate(stroke(Key::Char('j'), Kind::Press)), down);
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('j'), Kind::Repeat)),
+        down
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('j'), Kind::Release)),
+        None
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('o'), Kind::Repeat)),
+        None
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('1'), Kind::Repeat)),
+        None
+    );
 }
 
 #[test]
 fn a_row_after_a_taken_key_keeps_its_number() {
     let keyboard = normal_keyboard();
-    let row = |ch| keyboard.normal(stroke(Key::Char(ch), Kind::Press));
+    let row = |ch| keyboard.navigate(stroke(Key::Char(ch), Kind::Press));
     assert_eq!(row('1'), Some(Action::Row(1)));
     assert_eq!(row('3'), Some(Action::Row(3)));
 }
