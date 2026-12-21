@@ -821,17 +821,18 @@ fn the_status_row_has_no_fault_counters() {
 #[test]
 fn maximizing_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    assert_eq!(cell_of(&buffer, " tree "), (1, 2));
+    assert_eq!(cell_of(&buffer, "┌ default ▾ (ctrl-s) "), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.maximized = true;
     });
     // the node's row number and label, then its monitors boxed inside
-    assert_eq!(cell_of(&buffer, " 1 morph "), (1, 2));
-    assert_eq!(cell_of(&buffer, " gain "), (2, 3));
-    assert_eq!(buffer[(1, 3)].symbol(), "┌");
+    assert_eq!(cell_of(&buffer, "┌ default ▾ (ctrl-s) "), (0, 0));
+    assert_eq!(cell_of(&buffer, " 1 morph "), (2, 1));
+    assert_eq!(cell_of(&buffer, " gain "), (3, 2));
+    assert_eq!(buffer[(2, 2)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
-    assert_eq!(hits.target(10, 7), Some(Target::Tree));
+    assert_eq!(hits.target(10, 5), Some(Target::Tree));
 }
 
 /// Each fault logged by `Faults::drain`, and the counts the footer reads.
@@ -1281,23 +1282,42 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
 }
 
 #[test]
-fn the_scene_box_sits_above_the_tree() {
+fn the_scene_picker_is_the_tree_panes_title() {
     for maximized in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
             model.maximized = maximized;
         });
-        assert_eq!(cell_of(&buffer, " scene "), (1, 0));
-        assert_eq!(cell_of(&buffer, "default ▾  (ctrl-s)"), (1, 1));
-        // the box's lower border is the top border of what is under it
-        assert_eq!(buffer[(0, 2)].symbol(), "├", "{maximized}");
-        assert_eq!(buffer[(119, 2)].symbol(), "┤");
-        assert_eq!(hits.bar.rect(), Rect::new(0, 0, 120, 3));
-        assert_eq!(hits.tree.rect().y, 2);
+        // no box of its own: the pane under it starts on the top row
+        assert_eq!(
+            cell_of(&buffer, "┌ default ▾ (ctrl-s) ─"),
+            (0, 0),
+            "{maximized}"
+        );
+        // the tree, or the maximized node's own box, right inside it
+        let inside = if maximized { "┌" } else { " " };
+        assert_eq!(buffer[(1, 1)].symbol(), inside, "{maximized}");
+        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 20, 1), "{maximized}");
+        assert_eq!(hits.tree.rect().y, 0, "{maximized}");
     }
+    // the tree's first line right under the title
+    let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
+    assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 1));
 }
 
 #[test]
-fn the_open_menu_drops_from_the_box_over_the_tree() {
+fn a_click_on_the_scene_title_opens_the_menu() {
+    let (_, hits, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
+    let click = Read::Click { column: 5, row: 0 };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
+    assert!(glance.menu.open);
+    // off the title, the same border row does not
+    let click = Read::Click { column: 40, row: 0 };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
+    assert!(!glance.menu.open);
+}
+
+#[test]
+fn the_open_menu_drops_from_the_title_over_the_tree() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.menu = Menu {
             count: 2,
@@ -1306,9 +1326,9 @@ fn the_open_menu_drops_from_the_box_over_the_tree() {
             ..Menu::default()
         };
     });
-    assert_eq!(hits.menu.rect(), Rect::new(0, 2, 11, 4));
-    assert_eq!(cell_of(&buffer, "▸ default"), (1, 3));
-    assert_eq!(cell_of(&buffer, "  lick"), (1, 4));
+    assert_eq!(hits.menu.rect(), Rect::new(0, 1, 11, 4));
+    assert_eq!(cell_of(&buffer, "▸ default"), (1, 2));
+    assert_eq!(cell_of(&buffer, "  lick"), (1, 3));
     let (_, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert_eq!(hits.menu.rect(), Rect::default());
 }
@@ -1318,7 +1338,7 @@ fn the_scene_bar_names_the_scene_and_how_to_switch() {
     let look = Look::new(&crate::script::config_defaults().tui);
     assert_eq!(
         scene_bar("lick", &keymap(), true, &look).to_string(),
-        "lick ▾  (ctrl-s)"
+        "lick ▾ (ctrl-s)"
     );
     // nothing to switch to, so no way to
     assert_eq!(

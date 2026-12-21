@@ -98,9 +98,9 @@ pub(super) fn status(
     ])
 }
 
-/// Top to bottom: the scene box, the tree or the maximized node, the debug
-/// pane while it shows, then the footer, which has no border. The scene
-/// menu drops from the box over the tree.
+/// Top to bottom: the tree or the maximized node in a pane titled with the
+/// scene picker, the debug pane while it shows, then the footer, which has
+/// no border. The scene menu drops from the title over the tree.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
         keymap,
@@ -159,19 +159,29 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         bodies: &bodies,
     };
 
-    // the scene box, a row inside its borders, sits on the tree's top
-    let mut rows = vec![Constraint::Length(3), Constraint::Min(0)];
+    let mut rows = vec![Constraint::Min(0)];
     if glance.debug {
         rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
     }
     let areas = Layout::vertical(rows)
         .spacing(Spacing::Overlap(1))
         .split(panes);
-    let (bar_area, main) = (areas[0], areas[1]);
-    let bar_row = pane().inner(bar_area);
-    frame.render_widget(pane().title(" scene "), bar_area);
-    frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty(), look), bar_row);
-    hits.bar.set(bar_area);
+    let main = areas[0];
+    // the scene picker is the main pane's title, whatever the pane shows
+    let mut title = scene_bar(scene, keymap, !scenes.is_empty(), look);
+    title.spans.insert(0, Span::raw(" "));
+    title.spans.push(Span::raw(" "));
+    let title_at = Rect {
+        x: main.x.saturating_add(1),
+        width: u16::try_from(title.width()).unwrap_or(u16::MAX),
+        height: 1,
+        ..main
+    }
+    .intersection(main);
+    hits.bar.set(title_at);
+    let main_block = pane().title(title);
+    let main_inner = main_block.inner(main);
+    frame.render_widget(main_block, main);
 
     // a click anywhere here hands focus back from the log
     hits.tree.set(main);
@@ -208,18 +218,15 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             spectrum: config.spectrum_height.round() as u16,
             large: true,
         };
-        frame.render_widget(node, main);
+        frame.render_widget(node, main_inner);
     } else {
-        let tree_block = pane().title(" tree ");
-        let tree_inner = tree_block.inner(main);
-        frame.render_widget(tree_block, main);
-        for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
+        for (at, area) in hits.nodes.iter().zip(tree.areas(main_inner)) {
             at.set(area);
         }
-        frame.render_widget(tree, tree_inner);
+        frame.render_widget(tree, main_inner);
     }
 
-    match areas.get(2) {
+    match areas.get(1) {
         Some(&area) => debug(frame, area, view),
         // nothing to scroll while it is hidden
         None => hits.log.set(Rect::default()),
@@ -246,7 +253,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     match glance.menu.open {
         true => hits
             .menu
-            .set(scene_menu(frame, bar_row, scenes, &glance.menu, look)),
+            .set(scene_menu(frame, title_at, scenes, &glance.menu, look)),
         false => hits.menu.set(Rect::default()),
     }
 
@@ -259,8 +266,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 }
 
-/// The scene box's row: the playing scene, and the key that switches, when
-/// there are scenes to switch to.
+/// The scene picker, the main pane's title: the playing scene, and the key
+/// that switches, when there are scenes to switch to.
 pub(super) fn scene_bar(
     scene: &str,
     keymap: &Keymap,
@@ -271,15 +278,15 @@ pub(super) fn scene_bar(
     match key {
         Some(key) => Line::from(vec![
             Span::raw(format!("{scene} ▾")),
-            Span::styled(format!("  ({})", label(*key)), Style::new().fg(look.dim)),
+            Span::styled(format!(" ({})", label(*key)), Style::new().fg(look.dim)),
         ]),
         None => Line::from(scene.to_string()),
     }
 }
 
-/// The scene menu, dropped over the box's lower border from its row, `row`,
-/// flush with its left border: each scene, the playing one marked, the
-/// cursor's highlighted. Returns where it landed, borders included.
+/// The scene menu, dropped from the title at `row` over what is under it,
+/// flush with the pane's left border: each scene, the playing one marked,
+/// the cursor's highlighted. Returns where it landed, borders included.
 pub(super) fn scene_menu(
     frame: &mut Frame,
     row: Rect,

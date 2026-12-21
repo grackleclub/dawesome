@@ -12,7 +12,6 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style};
-use ratatui::symbols::merge::MergeStrategy;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
@@ -256,10 +255,6 @@ impl Widget for Node<'_> {
             ));
         if self.large && !self.caption.is_empty() {
             block = block.title(Line::from(format!(" {} ", self.caption)).right_aligned());
-        }
-        // large, it is a pane: its borders join the panes it meets
-        if self.large {
-            block = block.merge_borders(MergeStrategy::Exact);
         }
         let inner = block.inner(area);
         block.render(area, buf);
