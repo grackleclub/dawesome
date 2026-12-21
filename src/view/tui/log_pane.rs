@@ -67,7 +67,7 @@ pub(super) fn log_section(
     frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
 }
 
-/// ` log · ⚠ 1  ✖ 0 `: the session's counts of the levels shown, then how
+/// ` log · ⚠ 1  × 0 `: the session's counts of the levels shown, then how
 /// many newer events wait below a held view, and any lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     let (error, warn) = log.counts();

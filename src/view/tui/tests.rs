@@ -413,7 +413,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ log · ⚠ 0  ✖ 0 ─ verbosity · info ─────────────┤",
+            "├ log · ⚠ 0  × 0 ─ verbosity · info ─────────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -435,7 +435,7 @@ fn the_log_border_at_warn_shows_both_counts_then_verbosity() {
     let buffer = section_buffer(&counted(Severity::Warn), 60, 2);
     assert_eq!(
         cells(&buffer, 1, 0, 60),
-        "├ log · ⚠ 1  ✖ 1 ──── verbosity · warn ────────────────────┤"
+        "├ log · ⚠ 1  × 1 ──── verbosity · warn ────────────────────┤"
     );
     assert_eq!(buffer[(22, 1)].symbol(), "v");
     assert_eq!(buffer[(22, 1)].fg, Color::Blue);
@@ -468,7 +468,7 @@ fn the_log_border_at_error_shows_only_the_error_count() {
     let buffer = section_buffer(&counted(Severity::Error), 60, 2);
     assert_eq!(
         cells(&buffer, 1, 0, 60),
-        "├ log · ✖ 1 ──────── verbosity · error ────────────────────┤"
+        "├ log · × 1 ──────── verbosity · error ────────────────────┤"
     );
     assert_eq!(buffer[(21, 1)].fg, Color::Blue);
 }
@@ -500,7 +500,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 1  ✖ 1 ───────── verbosity · info ─────────────────────────┤",
+            "├ log · ⚠ 1  × 1 ───────── verbosity · info ─────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -558,7 +558,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 4  ✖ 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
+            "├ log · ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -567,7 +567,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     log.follow();
     assert_eq!(
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
-        " log · ⚠ 4  ✖ 0 "
+        " log · ⚠ 4  × 0 "
     );
 }
 
@@ -676,7 +676,7 @@ fn cells(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
 fn the_footer_shows_both_counts_and_no_verbosity() {
     let counts = Counts { warn: 2, error: 1 };
     let buffer = footer_buffer(Mode::Normal, None, counts, 40);
-    assert_eq!(cells(&buffer, 0, 31, 40), "⚠ 2  ✖ 1 ");
+    assert_eq!(cells(&buffer, 0, 31, 40), "⚠ 2  × 1 ");
     assert_eq!(cells(&buffer, 0, 0, 31).trim_end(), " NORMAL");
 }
 
@@ -776,7 +776,7 @@ fn the_footer_shows_mode_message_and_counts() {
         text.starts_with(" NORMAL  midi: Launchkey not found"),
         "{text}"
     );
-    assert!(text.trim_end().ends_with("⚠ 2  ✖ 0"), "{text}");
+    assert!(text.trim_end().ends_with("⚠ 2  × 0"), "{text}");
 }
 
 #[test]
@@ -863,7 +863,7 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Normal, message, counts, 70);
     assert!(text.starts_with(" NORMAL  underrun"), "{text}");
-    assert!(text.trim_end().ends_with("⚠ 0  ✖ 1"), "{text}");
+    assert!(text.trim_end().ends_with("⚠ 0  × 1"), "{text}");
 }
 
 /// The footer's left part with a config notice beside `message`.
@@ -984,8 +984,8 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
     };
     assert_eq!(span("⚠").content, "⚠ 2");
     assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
-    assert_eq!(span("✖").content, "✖ 0");
-    assert_eq!(span("✖").style, Style::new());
+    assert_eq!(span("×").content, "× 0");
+    assert_eq!(span("×").style, Style::new());
 }
 
 #[test]
@@ -996,7 +996,7 @@ fn input_audio_tee_drops_count_with_the_outputs() {
     ]);
     assert_eq!(counts, Counts { warn: 1, error: 1 });
     let text = drawn_footer(Mode::Normal, None, counts, 40);
-    assert!(text.trim_end().ends_with("⚠ 1  ✖ 1"), "{text}");
+    assert!(text.trim_end().ends_with("⚠ 1  × 1"), "{text}");
 }
 
 #[test]

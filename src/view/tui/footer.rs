@@ -81,7 +81,7 @@ pub(super) struct Footer<'a> {
     pub(super) look: &'a Look,
 }
 
-/// `⚠ 1  ✖ 0 `, each in its colour once it moves; the warnings only when
+/// `⚠ 1  × 0 `, each in its colour once it moves; the warnings only when
 /// `warnings`.
 pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
     let count = |mark: &str, count: u64, colour: Color| {
@@ -96,13 +96,13 @@ pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'s
         spans.push(count(&look.marks.warning, counts.warn, look.warn));
         spans.push(Span::raw("  "));
     }
-    spans.push(count("✖", counts.error, look.error));
+    spans.push(count(&look.marks.error, counts.error, look.error));
     spans.push(Span::raw(" "));
     spans
 }
 
 impl Footer<'_> {
-    /// `⚠ 1  ✖ 0`, each in its colour once it moves.
+    /// `⚠ 1  × 0`, each in its colour once it moves.
     pub(super) fn counts_line(&self) -> Line<'static> {
         Line::from(counts(self.look, self.counts, true))
     }
