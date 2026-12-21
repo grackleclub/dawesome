@@ -3,7 +3,7 @@
 //! Pure data: no terminal, no session. The widget draws a [`Grid`], and the
 //! session reads each tapped node's `stream` to find its samples.
 
-use crate::spec::{Device, Instrument, Scene};
+use crate::spec::{Device, Scene};
 
 #[cfg(test)]
 mod tests;
@@ -135,8 +135,7 @@ impl Topology {
             keyboard.voices = keymap
                 .instruments
                 .iter()
-                .filter_map(|&i| scene.timeline.instruments.get(i))
-                .map(Instrument::voice_count)
+                .filter_map(|&i| scene.voices.get(i).copied())
                 .max()
                 .unwrap_or(0);
             nodes.push(keyboard);

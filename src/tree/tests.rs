@@ -201,3 +201,23 @@ return daw.scene({ input = { pads } })
     let others = t.nodes.iter().skip(1).filter_map(|n| n.device.as_deref());
     assert_eq!(others.count(), 0);
 }
+
+#[test]
+fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
+    let mut scene = scene(DEFAULT_SCENE);
+    // as `Session::open` hands them to the player before wiring the tree
+    let taken = std::mem::take(&mut scene.timeline.instruments);
+    assert_eq!(taken[0].voice_count(), 32);
+    let streams = Streams {
+        output: 0,
+        input: None,
+        pools: (0..scene.reports.len()).map(|i| 2 + i).collect(),
+    };
+    let t = Topology::new(&scene, false, "test device", &streams);
+    let keyboard = t
+        .nodes
+        .iter()
+        .position(|n| n.role == Role::Keyboard)
+        .unwrap();
+    assert_eq!(t.nodes[keyboard].voices, 32);
+}

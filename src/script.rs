@@ -1051,7 +1051,13 @@ fn baked(
         .map(|spec| spec.bake(sample_rate, &config.bake))
         .transpose()?
         .unzip();
+    let voices = played
+        .instruments
+        .iter()
+        .map(crate::spec::Instrument::voice_count)
+        .collect();
     let mut scene = Scene {
+        voices,
         timeline: crate::spec::Timeline {
             instruments: played.instruments,
             events: played.events,
