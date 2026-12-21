@@ -450,6 +450,8 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.normal.left, [Key::Char('h'), Key::Left]);
     assert_eq!(keymap.normal.verbosity, [Key::Char('v')]);
     assert_eq!(keymap.normal.maximize, [Key::Char('m')]);
+    assert_eq!(keymap.normal.choose, [Key::Enter]);
+    assert_eq!(keymap.scene, [Key::Ctrl('s')]);
     assert_eq!(keymap.normal.rows.len(), 9);
     assert!(keymap.normal.rows.iter().all(Option::is_some));
 }
@@ -530,6 +532,36 @@ fn a_maximize_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
     )));
     assert_eq!(keymap.normal.maximize, [Key::Char('i')]);
     assert!(keymap.normal.instrument.is_empty());
+}
+
+#[test]
+fn a_choose_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { choose = { "m" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "normal.choose",
+            default: "normal.maximize",
+            ..
+        }
+    )));
+    assert_eq!(keymap.normal.choose, [Key::Char('m')]);
+    assert!(keymap.normal.maximize.is_empty());
+}
+
+#[test]
+fn a_normal_key_on_the_scene_key_warns() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"normal = { debug = { "ctrl-s" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "normal.debug",
+            default: "scene",
+            ..
+        }
+    )));
+    assert_eq!(keymap.normal.debug, [Key::Ctrl('s')]);
+    assert!(keymap.scene.is_empty());
 }
 
 #[test]
