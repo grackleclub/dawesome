@@ -1,6 +1,8 @@
 use ratatui::buffer::Buffer;
 
-use super::draw::{buffer, fps_style, help, normal_bindings, notes, pane, popup, status};
+use super::draw::{
+    buffer, fps_style, help, normal_bindings, notes, pane, popup, scene_bar, scene_menu, status,
+};
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
@@ -164,7 +166,8 @@ fn the_screen_places_each_node_where_its_label_draws() {
             node.label
         );
     }
-    assert_eq!(hits.target(0, 0), Some(Target::Tree));
+    // the row under the scene box is the tree's top border
+    assert_eq!(hits.target(0, 2), Some(Target::Tree));
 }
 
 #[test]
@@ -289,6 +292,7 @@ fn help_lists_the_controls_and_no_notes() {
         "page down            pagedown",
         "scroll to top        home",
         "scroll to end        end",
+        "scene menu           ctrl-s",
         "help                 ?",
         "quit                 q",
         "quit now             ctrl-c or ctrl-d",
@@ -343,6 +347,7 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &normal.debug,
             &normal.verbosity,
             &normal.maximize,
+            &normal.choose,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
@@ -732,6 +737,7 @@ fn screen_hits(
     let peak = Meter::new(config.meter_hold, config.meter_fall);
     let activity = Activity::default();
     let hits = Hits::new(model.topology.nodes.len());
+    let scenes = ["default", "lick"].map(String::from);
     let view = View {
         wave: &[],
         transform: &transform,
@@ -759,6 +765,8 @@ fn screen_hits(
         taps: &taps,
         message: None,
         counts: Counts::default(),
+        scene: "default",
+        scenes: &scenes,
     };
     let buffer = drawn_buffer(120, 60, |frame| draw(frame, &view));
     (buffer, hits, model)
@@ -812,17 +820,17 @@ fn the_status_row_has_no_fault_counters() {
 #[test]
 fn maximizing_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    assert_eq!(cell_of(&buffer, " tree "), (1, 0));
+    assert_eq!(cell_of(&buffer, " tree "), (1, 2));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.maximized = true;
     });
     // the node's row number and label, then its monitors boxed inside
-    assert_eq!(cell_of(&buffer, " 1 morph "), (1, 0));
-    assert_eq!(cell_of(&buffer, " gain "), (2, 1));
-    assert_eq!(buffer[(1, 1)].symbol(), "┌");
+    assert_eq!(cell_of(&buffer, " 1 morph "), (1, 2));
+    assert_eq!(cell_of(&buffer, " gain "), (2, 3));
+    assert_eq!(buffer[(1, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
-    assert_eq!(hits.target(10, 5), Some(Target::Tree));
+    assert_eq!(hits.target(10, 7), Some(Target::Tree));
 }
 
 /// Each fault logged by `Faults::drain`, and the counts the footer reads.
@@ -1256,4 +1264,138 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
     let (captions, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
     assert_eq!(bodies[keyboard][1], "last  —");
     assert_eq!(captions[glance.focus], "");
+}
+
+#[test]
+fn the_scene_box_sits_above_the_tree() {
+    for maximized in [false, true] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
+            model.maximized = maximized;
+        });
+        assert_eq!(cell_of(&buffer, " scene "), (1, 0));
+        assert_eq!(cell_of(&buffer, "default ▾  (ctrl-s)"), (1, 1));
+        // the box's lower border is the top border of what is under it
+        assert_eq!(buffer[(0, 2)].symbol(), "├", "{maximized}");
+        assert_eq!(buffer[(119, 2)].symbol(), "┤");
+        assert_eq!(hits.bar.rect(), Rect::new(0, 0, 120, 3));
+        assert_eq!(hits.tree.rect().y, 2);
+    }
+}
+
+#[test]
+fn the_open_menu_drops_from_the_box_over_the_tree() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.menu = Menu {
+            count: 2,
+            current: Some(0),
+            open: true,
+            ..Menu::default()
+        };
+    });
+    assert_eq!(hits.menu.rect(), Rect::new(0, 2, 11, 4));
+    assert_eq!(cell_of(&buffer, "▸ default"), (1, 3));
+    assert_eq!(cell_of(&buffer, "  lick"), (1, 4));
+    let (_, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert_eq!(hits.menu.rect(), Rect::default());
+}
+
+#[test]
+fn the_scene_bar_names_the_scene_and_how_to_switch() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    assert_eq!(
+        scene_bar("lick", &keymap(), true, &look).to_string(),
+        "lick ▾  (ctrl-s)"
+    );
+    // nothing to switch to, so no way to
+    assert_eq!(
+        scene_bar("default", &keymap(), false, &look).to_string(),
+        "default"
+    );
+}
+
+#[test]
+fn the_scene_menu_drops_from_the_bar_with_the_playing_scene_marked() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let menu = Menu {
+        count: 3,
+        current: Some(2),
+        cursor: 0,
+        open: true,
+        chosen: None,
+    };
+    let names = ["default", "drone", "lick"].map(String::from);
+    let text = drawn(30, 8, |frame| {
+        scene_menu(frame, Rect::new(1, 1, 28, 1), &names, &menu, &look);
+    });
+    let rows: Vec<&str> = text.lines().collect();
+    // the names alone, no title, flush with the bar's left border
+    assert_eq!(rows[2].trim_end(), "┌─────────┐");
+    assert_eq!(rows[3].trim_end(), "│  default│");
+    assert_eq!(rows[5].trim_end(), "│▸ lick   │");
+}
+
+/// The scene box across the top, and the menu dropped from it, as drawn.
+fn box_and_menu() -> Hits {
+    let hits = Hits::default();
+    hits.bar.set(Rect::new(0, 0, 40, 3));
+    hits.menu.set(Rect::new(0, 2, 11, 5));
+    hits
+}
+
+#[test]
+fn a_click_on_the_box_opens_the_menu_and_one_on_a_scene_switches() {
+    let hits = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    // the menu's rows are 3, 4 and 5; the last is the third scene
+    let script = Script(vec![Ok(vec![click(20, 1), click(4, 5)])]);
+    let (read, glance) = glanced(script, &hits);
+    // the loop stopped for the switch, not for the script running out
+    assert!(read.is_ok());
+    assert!(!glance.menu.open);
+    assert_eq!(glance.menu.chosen, Some(2));
+}
+
+#[test]
+fn a_click_off_the_menu_shuts_it_and_one_on_its_border_does_nothing() {
+    let hits = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![
+        Ok(vec![click(20, 1), click(0, 2)]),
+        Ok(vec![click(30, 20)]),
+    ]);
+    let (read, glance) = glanced(script, &hits);
+    assert!(read.is_err(), "the script ran out without a switch");
+    assert!(!glance.menu.open);
+    assert_eq!(glance.menu.chosen, None);
+}
+
+#[test]
+fn a_click_off_the_open_menu_reaches_nothing_under_it() {
+    let hits = Hits::new(1);
+    hits.bar.set(Rect::new(0, 0, 40, 3));
+    hits.menu.set(Rect::new(0, 2, 11, 5));
+    hits.nodes[0].set(Rect::new(30, 10, 6, 3));
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![Ok(vec![click(20, 1), click(31, 11)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert!(!glance.menu.open);
+    assert_ne!(glance.focus, 0);
+}
+
+#[test]
+fn a_click_elsewhere_with_the_menu_shut_does_nothing() {
+    let hits = box_and_menu();
+    let script = Script(vec![Ok(vec![Read::Click { column: 4, row: 5 }])]);
+    let (read, glance) = glanced(script, &hits);
+    assert!(read.is_err());
+    assert!(!glance.menu.open);
+}
+
+#[test]
+fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
+    let hits = Hits::default();
+    // one row between the borders, so the cursor's scene is the one shown
+    hits.menu.set(Rect::new(0, 2, 11, 3));
+    assert_eq!(hits.scene(4, 3, 2), Some(2));
+    assert_eq!(hits.scene(0, 3, 2), None);
 }

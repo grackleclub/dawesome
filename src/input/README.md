@@ -50,6 +50,10 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 | `Held` | release reported: Windows, or a terminal with the kitty keyboard protocol | on release |
 | `Fixed` | no release reported | after `gate` ms; a press within `autorepeat_threshold` ms of the key's last press is OS autorepeat and ignored, so a held key sounds once, then once more at the OS repeat delay |
 
+## scene menu
+
+The box at the top names the scene playing. `ctrl-s` or click to open a menu of `scene/`s. Select a scene with arrow keys, j and k, or the mouse. Click outside the menu or `esc` to close. 
+
 ## midi
 
 [`lua/input/midi.lua`](../../lua/input/midi.lua) builds an input; a scene lists it in `input` and wires it with `:connect`.

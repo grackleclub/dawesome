@@ -6,6 +6,7 @@ use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
 use crate::tree::{Column, Edge, Node, Role, Topology};
 
+mod menu;
 pub(crate) mod mode;
 
 pub(crate) fn model() -> Model {
@@ -20,6 +21,7 @@ pub(crate) fn model() -> Model {
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
+        scene: vec![Key::Ctrl('s')],
         help: vec![Key::Char('?')],
         normal: Default::default(),
         quit: vec![Key::Char('q')],
@@ -47,6 +49,11 @@ pub(crate) fn model() -> Model {
     );
     // playing the voice, as `launch` leaves it
     model.launch(&crate::script::config_defaults().tui);
+    model.menu = Menu {
+        count: 3,
+        current: Some(0),
+        ..Menu::default()
+    };
     model
 }
 

@@ -32,6 +32,7 @@ Open TUI from the terminal:
 ```sh
 dawesome tui
 ```
+Select a `scene/` with `ctrl-s` to reconfigure with alternate settings.
 
 Edit settings:
 ```sh
@@ -63,6 +64,16 @@ return daw.instrument({
 	}),
 	envelope = daw.envelope({ attack = 10, release = 400 }),
 })
+```
+
+View logs in realtime from another window:
+```sh
+dawesome log --follow
+```
+
+View log report folder (attach to bug report):
+```sh
+dawesome log --show
 ```
 
 Uninstall and purge:

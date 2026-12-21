@@ -1,3 +1,5 @@
+use ratatui::widgets::{List, ListItem, ListState};
+
 use super::*;
 
 /// Everything one frame is drawn from, gathered once per iteration.
@@ -44,6 +46,10 @@ pub(super) struct View<'a> {
     /// the newest warn or error, from [`Latest::at`]
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
+    /// the playing scene, in the scene box
+    pub(super) scene: &'a str,
+    /// what the scene menu lists
+    pub(super) scenes: &'a [String],
 }
 
 /// The buffer the device gave, and whether it differs from the one asked
@@ -92,8 +98,9 @@ pub(super) fn status(
     ])
 }
 
-/// Top to bottom: the tree or the maximized node, the debug pane while it
-/// shows, then the footer, which has no border.
+/// Top to bottom: the scene box, the tree or the maximized node, the debug
+/// pane while it shows, then the footer, which has no border. The scene
+/// menu drops from the box over the tree.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
         keymap,
@@ -105,6 +112,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         grid,
         shown,
         taps,
+        scene,
+        scenes,
         ..
     } = *view;
 
@@ -149,16 +158,22 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         bodies: &bodies,
     };
 
-    let mut rows = vec![Constraint::Min(0)];
+    // the scene box, a row inside its borders, sits on the tree's top
+    let mut rows = vec![Constraint::Length(3), Constraint::Min(0)];
     if glance.debug {
         rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
     }
     let areas = Layout::vertical(rows)
         .spacing(Spacing::Overlap(1))
         .split(panes);
+    let (bar_area, main) = (areas[0], areas[1]);
+    let bar_row = pane().inner(bar_area);
+    frame.render_widget(pane().title(" scene "), bar_area);
+    frame.render_widget(scene_bar(scene, keymap, !scenes.is_empty(), look), bar_row);
+    hits.bar.set(bar_area);
 
     // a click anywhere here hands focus back from the log
-    hits.tree.set(areas[0]);
+    hits.tree.set(main);
     if let Some(node) = topology
         .nodes
         .get(glance.focus)
@@ -192,18 +207,18 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             spectrum: config.spectrum_height.round() as u16,
             large: true,
         };
-        frame.render_widget(node, areas[0]);
+        frame.render_widget(node, main);
     } else {
         let tree_block = pane().title(" tree ");
-        let tree_inner = tree_block.inner(areas[0]);
-        frame.render_widget(tree_block, areas[0]);
+        let tree_inner = tree_block.inner(main);
+        frame.render_widget(tree_block, main);
         for (at, area) in hits.nodes.iter().zip(tree.areas(tree_inner)) {
             at.set(area);
         }
         frame.render_widget(tree, tree_inner);
     }
 
-    match areas.get(1) {
+    match areas.get(2) {
         Some(&area) => debug(frame, area, view),
         // nothing to scroll while it is hidden
         None => hits.log.set(Rect::default()),
@@ -226,6 +241,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         footer_area,
     );
 
+    // over the panes, under the popups
+    match glance.menu.open {
+        true => hits
+            .menu
+            .set(scene_menu(frame, bar_row, scenes, &glance.menu, look)),
+        false => hits.menu.set(Rect::default()),
+    }
+
     // last, so it lands on top of everything already drawn
     if glance.help {
         popup(frame, " keymap ", help(keymap), " any key closes ");
@@ -233,6 +256,66 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     if glance.asking {
         popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
     }
+}
+
+/// The scene box's row: the playing scene, and the key that switches, when
+/// there are scenes to switch to.
+pub(super) fn scene_bar(
+    scene: &str,
+    keymap: &Keymap,
+    switches: bool,
+    look: &Look,
+) -> Line<'static> {
+    let key = keymap.scene.first().filter(|_| switches);
+    match key {
+        Some(key) => Line::from(vec![
+            Span::raw(format!("{scene} ▾")),
+            Span::styled(format!("  ({})", label(*key)), Style::new().fg(look.dim)),
+        ]),
+        None => Line::from(scene.to_string()),
+    }
+}
+
+/// The scene menu, dropped over the box's lower border from its row, `row`,
+/// flush with its left border: each scene, the playing one marked, the
+/// cursor's highlighted. Returns where it landed, borders included.
+pub(super) fn scene_menu(
+    frame: &mut Frame,
+    row: Rect,
+    scenes: &[String],
+    menu: &Menu,
+    look: &Look,
+) -> Rect {
+    let widest = scenes.iter().map(|name| name.chars().count()).max();
+    // the mark and both borders
+    let width = u16::try_from(widest.unwrap_or(0) + 4).unwrap_or(u16::MAX);
+    let height = u16::try_from(scenes.len() + 2).unwrap_or(u16::MAX);
+    let left = row.x.saturating_sub(1);
+    let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
+    let items = scenes.iter().enumerate().map(|(index, name)| {
+        let (mark, style) = match menu.current == Some(index) {
+            true => ("▸ ", Style::new().fg(look.instrument)),
+            false => ("  ", Style::new()),
+        };
+        ListItem::new(format!("{mark}{name}")).style(style)
+    });
+    let list = List::new(items)
+        .block(pane())
+        .highlight_style(Style::new().add_modifier(Modifier::REVERSED));
+    // an offset of its own, rather than the list's, so a click can tell
+    // which scene is on the row it landed on
+    let rows = area.height.saturating_sub(2);
+    let mut state = ListState::default()
+        .with_selected(Some(menu.cursor))
+        .with_offset(first(menu.cursor, rows));
+    frame.render_widget(Clear, area);
+    frame.render_stateful_widget(list, area, &mut state);
+    area
+}
+
+/// The first scene a menu `rows` tall shows, so `cursor` is always in view.
+pub(super) fn first(cursor: usize, rows: u16) -> usize {
+    (cursor + 1).saturating_sub(usize::from(rows))
 }
 
 /// What each node's box says: the keyboard lists its octave and last
@@ -486,6 +569,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),
         ("scroll to end", keys(&keymap.scroll_end)),
+        ("scene menu", keys(&keymap.scene)),
         ("help", keys(&keymap.help)),
         ("quit", keys(&keymap.quit)),
         ("quit now", keys(&keymap.quit_now)),
@@ -537,7 +621,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NORMAL` actions in the order help lists them, each with its keys.
-pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
+pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13] {
     let normal = &keymap.normal;
     [
         ("move left", normal.left.clone()),
@@ -552,5 +636,6 @@ pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12]
         ("debug pane", normal.debug.clone()),
         ("log level", normal.verbosity.clone()),
         ("maximize", normal.maximize.clone()),
+        ("choose a scene", normal.choose.clone()),
     ]
 }

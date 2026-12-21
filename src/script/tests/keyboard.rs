@@ -384,6 +384,7 @@ fn every_built_in_layout_binds_the_control_keys() {
         assert_eq!(keymap.page_down, keys(&["pagedown"]), "{layout}");
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
         assert_eq!(keymap.scroll_end, keys(&["end"]), "{layout}");
+        assert_eq!(keymap.scene, keys(&["ctrl-s"]), "{layout}");
         assert_eq!(keymap.quit, keys(&["ctrl-q"]), "{layout}");
         assert_eq!(keymap.quit_now, keys(&["ctrl-c", "ctrl-d"]), "{layout}");
         assert_eq!(

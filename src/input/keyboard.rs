@@ -58,6 +58,8 @@ pub(crate) enum Outcome {
     Scope,
     /// `stop` silenced the keyboard's instruments
     Stop,
+    /// open or close the scene menu
+    Scene,
 }
 
 /// What a key does in `NORMAL` mode, where no key plays.
@@ -76,6 +78,15 @@ pub(crate) enum Action {
     Maximize,
     /// focus the voice of the row with this number, from 1
     Row(usize),
+}
+
+/// What a key does in the open scene menu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MenuKey {
+    Up,
+    Down,
+    Choose,
+    Close,
 }
 
 /// A scroll key, for the log.
@@ -125,10 +136,6 @@ impl Keyboard {
         }
     }
 
-    pub(crate) fn gating(&self) -> Gating {
-        self.gating
-    }
-
     /// The lowest and highest shift the octave keys can reach.
     pub(crate) fn reach(&self) -> (i32, i32) {
         let start = self.keymap.octave;
@@ -150,6 +157,32 @@ impl Keyboard {
 
     pub(crate) fn last_key(&self) -> Option<char> {
         self.last_key
+    }
+
+    /// What `stroke` does in the open scene menu: `normal.up` and
+    /// `normal.down` move, held or pressed; `normal.choose` picks; `stop`
+    /// or `scene` closes.
+    pub(crate) fn menu_key(&self, stroke: Stroke) -> Option<MenuKey> {
+        let keymap = &self.keymap;
+        let moves = [
+            (&keymap.normal.up, MenuKey::Up),
+            (&keymap.normal.down, MenuKey::Down),
+        ];
+        let presses = [
+            (&keymap.normal.choose, MenuKey::Choose),
+            (&keymap.stop, MenuKey::Close),
+            (&keymap.scene, MenuKey::Close),
+        ];
+        let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
+            pairs
+                .iter()
+                .find_map(|&(keys, pick)| stroke.bound(keys).then_some(pick))
+        };
+        match stroke.kind {
+            Kind::Press => found(&moves).or_else(|| found(&presses)),
+            Kind::Repeat => found(&moves),
+            Kind::Release => None,
+        }
     }
 
     /// The resolved layout, so a view can show what the bindings are rather
@@ -224,7 +257,7 @@ impl Keyboard {
     }
 
     /// Dispatch for the keys that act in every mode: quit, help, scope,
-    /// and `stop`, which silences at once. `None` for any other stroke.
+    /// the scene menu, and `stop`, which silences at once. `None` for any other stroke.
     pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
         if stroke.kind != Kind::Press {
             return None;
@@ -241,6 +274,9 @@ impl Keyboard {
         }
         if stroke.bound(&keymap.scope) {
             return Some(Outcome::Scope);
+        }
+        if stroke.bound(&keymap.scene) {
+            return Some(Outcome::Scene);
         }
         // control bindings are matched as keys,
         // so "backspace" works alongside "="

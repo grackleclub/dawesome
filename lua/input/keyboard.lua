@@ -16,6 +16,7 @@ local controls = {
 	"page_down",
 	"scroll_top",
 	"scroll_end",
+	"scene",
 	"quit",
 	"quit_now",
 	"octave_up",
@@ -39,6 +40,7 @@ local normal_defaults = {
 	debug = { "d" },
 	verbosity = { "v" },
 	maximize = { "m" },
+	choose = { "enter" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
@@ -106,6 +108,7 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
+---@field scene? string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
@@ -127,6 +130,7 @@ local keyboard = setmetatable({}, {
 ---@field debug? string[] toggle the debug view
 ---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
 ---@field maximize? string[] show the focused node in place of the tree; minimizes from any mode
+---@field choose? string[] pick the scene under the cursor while the scene menu is open
 ---@field rows? string[] `rows[n]` focuses row n
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to
@@ -146,6 +150,7 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
+---@field scene? string[] open or close the scene menu, to switch scenes; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
@@ -281,6 +286,7 @@ end
 ---@field page_down? string[] scroll it down a page; may be empty
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty
 ---@field scroll_end? string[] scroll it to its newest line, following again; may be empty
+---@field scene? string[] open or close the scene menu, to switch scenes; may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
