@@ -2275,3 +2275,73 @@ fn the_zoomed_window_says_esc_while_it_plays() {
     assert!(row.starts_with("└─ esc ─"), "{row}");
     assert!(row.ends_with(" unzoom ─┘"), "{row}");
 }
+
+/// Each of the keyboard box's note rows: whether any of its cells is dim,
+/// and whether any carries any other style, with `keys` held.
+fn note_rows(keys: &[char]) -> Vec<(bool, bool)> {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        for &key in keys {
+            crate::session::tests::mode::press(model, key);
+        }
+    });
+    assert_eq!(model.glance().held.len, keys.len());
+    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let area = hits.nodes[keyboard].rect();
+    // inside the borders, below gate and oct
+    (area.y + 3..area.bottom() - 1)
+        .map(|y| {
+            let cells: Vec<_> = (area.x + 1..area.right() - 1)
+                .map(|x| &buffer[(x, y)])
+                .collect();
+            let dim = cells.iter().any(|c| c.modifier.contains(Modifier::DIM));
+            let other = cells.iter().any(|c| {
+                c.modifier.difference(Modifier::DIM) != Modifier::empty()
+                    || c.fg != Color::Reset
+                    || c.bg != Color::Reset
+            });
+            (dim, other)
+        })
+        .collect()
+}
+
+#[test]
+fn only_the_oldest_listed_note_dims() {
+    // three listed: the third dims, the reserved fourth has no style
+    assert_eq!(
+        note_rows(&['a', 's', 'd']),
+        [
+            (false, false),
+            (false, false),
+            (true, false),
+            (false, false)
+        ]
+    );
+    assert_eq!(
+        note_rows(&['a', 's', 'd', 'f']),
+        [
+            (false, false),
+            (false, false),
+            (false, false),
+            (true, false)
+        ]
+    );
+    // two listed, the second dims; one listed, none
+    assert_eq!(
+        note_rows(&['a', 's']),
+        [
+            (false, false),
+            (true, false),
+            (false, false),
+            (false, false)
+        ]
+    );
+    assert_eq!(
+        note_rows(&['a']),
+        [
+            (false, false),
+            (false, false),
+            (false, false),
+            (false, false)
+        ]
+    );
+}
