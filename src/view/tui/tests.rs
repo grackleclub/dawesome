@@ -413,7 +413,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ log · ⚠ 0  ✖ 0  verbosity info ────────────────┤",
+            "├ log · ⚠ 0  ✖ 0 ─ verbosity · info ─────────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -435,11 +435,32 @@ fn the_log_border_at_warn_shows_both_counts_then_verbosity() {
     let buffer = section_buffer(&counted(Severity::Warn), 60, 2);
     assert_eq!(
         cells(&buffer, 1, 0, 60),
-        "├ log · ⚠ 1  ✖ 1 ───── verbosity warn ─────────────────────┤"
+        "├ log · ⚠ 1  ✖ 1 ──── verbosity · warn ────────────────────┤"
     );
-    assert_eq!(buffer[(23, 1)].symbol(), "v");
-    assert_eq!(buffer[(23, 1)].fg, Color::Blue);
-    assert_ne!(buffer[(24, 1)].fg, Color::Blue);
+    assert_eq!(buffer[(22, 1)].symbol(), "v");
+    assert_eq!(buffer[(22, 1)].fg, Color::Blue);
+    assert_ne!(buffer[(23, 1)].fg, Color::Blue);
+}
+
+#[test]
+fn the_log_borders_level_takes_its_rows_colour() {
+    // ` verbosity · ` then the level, centred on sixty cells
+    for (level, colour) in [
+        (Severity::Error, Color::LightRed),
+        (Severity::Warn, Color::LightYellow),
+        (Severity::Info, Color::LightGreen),
+        (Severity::Debug, Color::LightBlue),
+    ] {
+        let name = level.name();
+        let wide = 13 + name.len() as u16 + 1;
+        let at = (60 - wide) / 2 + 13;
+        let buffer = section_buffer(&counted(level), 60, 2);
+        assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
+        for x in at..at + name.len() as u16 {
+            assert_eq!(buffer[(x, 1)].fg, colour, "{name}");
+        }
+        assert_ne!(buffer[(at - 1, 1)].fg, colour, "{name}");
+    }
 }
 
 #[test]
@@ -447,9 +468,9 @@ fn the_log_border_at_error_shows_only_the_error_count() {
     let buffer = section_buffer(&counted(Severity::Error), 60, 2);
     assert_eq!(
         cells(&buffer, 1, 0, 60),
-        "├ log · ✖ 1 ───────── verbosity error ─────────────────────┤"
+        "├ log · ✖ 1 ──────── verbosity · error ────────────────────┤"
     );
-    assert_eq!(buffer[(22, 1)].fg, Color::Blue);
+    assert_eq!(buffer[(21, 1)].fg, Color::Blue);
 }
 
 #[test]
@@ -458,8 +479,8 @@ fn the_log_borders_verbosity_is_centred() {
         let buffer = section_buffer(&counted(Severity::Warn), width, 2);
         let border = cells(&buffer, 1, 0, width);
         let at = border.chars().position(|c| c == 'v').unwrap();
-        // ` verbosity warn `: sixteen cells, as much border either side
-        let after = usize::from(width) - (at - 1 + 16);
+        // ` verbosity · warn `: eighteen cells, as much border either side
+        let after = usize::from(width) - (at - 1 + 18);
         assert!((at - 1).abs_diff(after) <= 1, "{border}");
     }
 }
@@ -479,7 +500,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 1  ✖ 1 ────────── verbosity info ──────────────────────────┤",
+            "├ log · ⚠ 1  ✖ 1 ───────── verbosity · info ─────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -537,7 +558,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 4  ✖ 0  ↓ 2 newer verbosity info ──────────────────────────┤",
+            "├ log · ⚠ 4  ✖ 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",

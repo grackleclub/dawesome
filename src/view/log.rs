@@ -137,7 +137,8 @@ pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
         .collect()
 }
 
-fn level_color(level: &str) -> Color {
+/// A level's colour, by its label, wherever the log draws it.
+pub(crate) fn level_color(level: &str) -> Color {
     match level {
         "ERROR" => Color::Red,
         "WARN" => Color::Yellow,

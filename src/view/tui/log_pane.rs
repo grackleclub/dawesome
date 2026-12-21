@@ -31,12 +31,6 @@ pub(super) fn log_section(
         ]),
         divider,
     );
-    let mut level = keyed("verbosity", key, badge);
-    level
-        .spans
-        .push(Span::raw(format!("{} ", log.level().name())));
-    frame.render_widget(level.centered(), divider);
-    // over the level where the two meet: a narrow border keeps the counts
     let mut title = log_title(log, look);
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
         name.style = Style::new().reversed().fg(look.normal);
@@ -46,6 +40,28 @@ pub(super) fn log_section(
         width: divider.width.saturating_sub(2),
         ..divider
     };
+    let mut level = keyed("verbosity", key, badge);
+    level.spans.push(Span::raw("· "));
+    // in the colour its rows take below
+    let shown = log.level();
+    let ink = Color::from_crossterm(crate::view::log::level_color(shown.label()));
+    level
+        .spans
+        .push(Span::styled(shown.name(), Style::new().fg(ink)));
+    level.spans.push(Span::raw(" "));
+    // centred, unless that runs into the title: then a cell of border
+    // after it
+    let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
+    let centred = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
+    let x = centred
+        .max(after.x.saturating_add(wide(&title)).saturating_add(1))
+        .min(after.right());
+    let at = Rect {
+        x,
+        width: after.right() - x,
+        ..divider
+    };
+    frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
     frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
