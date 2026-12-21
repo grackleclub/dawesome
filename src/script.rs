@@ -894,6 +894,45 @@ fn scene(
     baked(lua, returned, name, sample_rate, custom, config)
 }
 
+/// What the scene's `show` names: each instrument it plays by index, with
+/// the monitors its node shows at start.
+fn show(
+    lua: &mlua::Lua,
+    scene: &mlua::Table,
+    played: &Played,
+) -> Result<Vec<(usize, [bool; 4])>, Error> {
+    let Some(show) = scene.get::<Option<mlua::Table>>(field::SHOW)? else {
+        return Ok(Vec::new());
+    };
+    let within =
+        |kind: ErrorKind| Error::from(kind).within(PathSegment::Field(field::SHOW.to_string()));
+    let mut out = Vec::new();
+    for pair in show.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let index = match &key {
+            mlua::Value::Table(instrument) if matches!(structure::kind(instrument), Ok(Some(kind)) if kind == "instrument") => {
+                played.played(instrument)
+            }
+            _ => None,
+        };
+        let Some(index) = index else {
+            let got = match &key {
+                mlua::Value::Table(table) => match structure::kind(table)? {
+                    Some(kind) => format!("a daw.{kind}"),
+                    None => monitors::named(&key)?,
+                },
+                other => monitors::named(other)?,
+            };
+            return Err(within(ErrorKind::ShowKey { got }));
+        };
+        let shown =
+            monitors::shown(lua, &value)?.map_err(|got| within(ErrorKind::ShowMonitor { got }))?;
+        out.push((index, shown));
+    }
+    out.sort_by_key(|&(index, _)| index);
+    Ok(out)
+}
+
 /// The scene `returned` by the file `name`, checked and baked.
 fn baked(
     lua: &mlua::Lua,
@@ -1002,6 +1041,7 @@ fn baked(
     for (input, table) in midi.iter_mut().zip(&midis) {
         input.instruments = connect(table, DiagnosticKind::MidiUnconnected)?;
     }
+    let show = show(lua, &table, &played)?;
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
     diagnostics.extend(played.diagnostics(config.instruments_warn));
@@ -1030,6 +1070,7 @@ fn baked(
         diagnostics,
         fallbacks: Vec::new(),
         structure,
+        show,
     };
     if let Some(report) = &mut scene.filter_report {
         let at = scene

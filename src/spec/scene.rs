@@ -29,6 +29,9 @@ pub struct Scene {
     pub diagnostics: Vec<Diagnostic>,
     /// the stock files a built-in copy stood in for
     pub fallbacks: Vec<String>,
+    /// the monitors the scene's `show` names for an instrument, by its
+    /// index, each indexed oscilloscope, spectrograph, gain, tuner
+    pub(crate) show: Vec<(usize, [bool; 4])>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
 }

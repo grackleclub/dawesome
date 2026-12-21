@@ -73,6 +73,8 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::Convert { what, source } => script::convert(w, what, source),
         ErrorKind::UnknownKey { key } => script::unknown_key(w, key),
         ErrorKind::Keyboards { count } => script::keyboards(w, *count),
+        ErrorKind::ShowKey { got } => script::show_key(w, got),
+        ErrorKind::ShowMonitor { got } => script::show_monitor(w, got),
         ErrorKind::DeviceName => script::device_name(w),
         ErrorKind::NoStopKey => script::no_stop_key(w),
         ErrorKind::NoQuitKey => script::no_quit_key(w),

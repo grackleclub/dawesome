@@ -21,6 +21,7 @@ mod sandboxed;
 mod scale;
 mod sequence;
 mod shapes;
+mod show;
 mod system;
 mod tuning;
 

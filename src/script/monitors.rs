@@ -59,7 +59,7 @@ fn monitors(lua: &Lua) -> mlua::Result<Table> {
 
 /// `value` as an error names it: a constant by its path, a string quoted,
 /// anything else by its type.
-fn named(value: &Value) -> mlua::Result<String> {
+pub(super) fn named(value: &Value) -> mlua::Result<String> {
     Ok(match value {
         Value::Table(table) => match table.metatable() {
             Some(meta) => match meta.get::<Option<String>>(CONSTANT)? {

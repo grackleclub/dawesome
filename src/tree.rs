@@ -81,6 +81,9 @@ pub(crate) struct Node {
     pub(crate) device: Option<String>,
     /// a filter's settings, as the scene wrote them
     pub(crate) filter: Option<Filter>,
+    /// the monitors the scene's `show` names for it, indexed by
+    /// `Monitor as usize`; `None` takes the settings' default
+    pub(crate) show: Option<[bool; 4]>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
 }
@@ -147,7 +150,13 @@ impl Topology {
         let first_voice = nodes.len();
         for (i, (label, _)) in scene.reports.iter().enumerate() {
             let stream = streams.pools.get(i).copied();
-            nodes.push(node(Column::Voice, Role::Instrument(i), label, stream));
+            let mut voice = node(Column::Voice, Role::Instrument(i), label, stream);
+            voice.show = scene
+                .show
+                .iter()
+                .find(|&&(at, _)| at == i)
+                .map(|&(_, shown)| shown);
+            nodes.push(voice);
         }
         let through = mic.map(|_| {
             nodes.push(node(Column::Voice, Role::Through, "through", streams.input));
@@ -220,6 +229,7 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
         label: label.to_string(),
         device: None,
         filter: None,
+        show: None,
         stream,
     }
 }

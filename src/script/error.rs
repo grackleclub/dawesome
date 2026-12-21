@@ -110,6 +110,12 @@ pub enum ErrorKind {
     #[error("input lists {count} keyboards; a scene plays from one")]
     Keyboards { count: usize },
 
+    #[error("show is keyed by {got}; each key must be an instrument the scene plays")]
+    ShowKey { got: String },
+
+    #[error("show holds {got}; each value must be a list of daw.monitor values, as {{ daw.monitor.gain }}")]
+    ShowMonitor { got: String },
+
     #[error("device name is empty; it must be the name the device reports")]
     DeviceName,
 

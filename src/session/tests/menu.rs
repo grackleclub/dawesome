@@ -500,3 +500,53 @@ fn enter_in_the_open_menu_picks_not_instrument() {
     assert_eq!(model.menu.chosen, Some(1));
     assert_eq!(model.mode, Mode::Normal);
 }
+
+/// Morph and another voice, morph showing only its tuner.
+const MORPH_SHOWS_ITS_TUNER: &str = r"
+local morph = daw.instrument.morph
+local keys = daw.input.keyboard({})
+keys:connect(morph)
+keys:connect(daw.instrument({}))
+return daw.scene({ input = { keys }, show = { [morph] = { daw.monitor.tuner } } })
+";
+
+#[test]
+fn a_scenes_show_beats_the_settings_for_its_instrument() {
+    let tui = mode::tui();
+    let first = Carried::first(&tui, Severity::Info);
+    let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
+    let morph = labelled(&model, Role::Instrument(0), "morph");
+    // oscilloscope, spectrograph, gain, tuner
+    assert_eq!(model.shown[morph], [false, false, false, true]);
+    let mut published = Vec::new();
+    model.published.read(&mut published);
+    assert_eq!(published[morph], [false, false, false, true]);
+    // the voice it does not name keeps the settings' default
+    let other = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
+        .unwrap();
+    assert_eq!(model.shown[other], tui.monitor_show.voice);
+}
+
+#[test]
+fn toggles_carried_across_a_switch_beat_a_scenes_show() {
+    let tui = mode::tui();
+    let first = Carried::first(&tui, Severity::Info);
+    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+    before.mode = Mode::Normal;
+    before.focus = labelled(&before, Role::Instrument(0), "morph");
+    mode::press(&mut before, 's');
+    let toggled = before.shown[before.focus];
+    let after = mode::started(
+        MORPH_SHOWS_ITS_TUNER,
+        false,
+        Gating::Held,
+        &tui,
+        before.carried(),
+    );
+    let morph = labelled(&after, Role::Instrument(0), "morph");
+    assert_eq!(after.shown[morph], toggled);
+}

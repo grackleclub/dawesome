@@ -94,6 +94,11 @@ impl Played {
         vec![Diagnostic::new(DiagnosticKind::Instruments { built, most })]
     }
 
+    /// The index of the instrument `table`, if the scene plays it.
+    pub(super) fn played(&self, table: &mlua::Table) -> Option<usize> {
+        self.index.get(&table.to_pointer()).copied()
+    }
+
     /// The index of the instrument `table`, baking it the first time it is
     /// reached.
     pub(super) fn instrument(

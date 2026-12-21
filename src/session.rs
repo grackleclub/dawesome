@@ -295,11 +295,14 @@ impl Model {
             .topology
             .nodes
             .iter()
-            .map(|node| match node.role {
-                Role::Instrument(_) => show.voice,
-                Role::Through => show.through,
-                Role::Output => show.out,
-                _ => [false; 4],
+            // a scene's own `show` first, then the settings' for its kind
+            .map(|node| {
+                node.show.unwrap_or(match node.role {
+                    Role::Instrument(_) => show.voice,
+                    Role::Through => show.through,
+                    Role::Output => show.out,
+                    _ => [false; 4],
+                })
             })
             .collect();
         for (node, &shown) in self.shown.iter().enumerate() {

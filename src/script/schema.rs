@@ -575,6 +575,9 @@ pub(super) const SCENE: Schema = Schema {
         field(field::TUNING, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
         optional(field::KEY, Ty::Table, Bound::Any),
+        // keyed by instrument, each a list of daw.monitor values, checked
+        // once the instruments are baked
+        optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };
 
