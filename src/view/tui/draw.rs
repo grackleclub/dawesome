@@ -99,8 +99,9 @@ pub(super) fn status(
 }
 
 /// Top to bottom: the tree or the maximized node in a pane titled with the
-/// scene picker, the debug pane while it shows, then the footer, which has
-/// no border. The scene menu drops from the title over the tree.
+/// scene picker, then the debug pane while it shows. The footer lies along
+/// the lowest one's bottom border. The scene menu drops from the title over
+/// the tree.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
         keymap,
@@ -117,8 +118,15 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         ..
     } = *view;
 
-    let [panes, footer_area] =
-        Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(frame.area());
+    let panes = frame.area();
+    // the lowest pane's bottom border, between its corners, whichever
+    // pane that is
+    let footer_area = Rect {
+        x: panes.x.saturating_add(1),
+        y: panes.bottom().saturating_sub(1),
+        width: panes.width.saturating_sub(2),
+        height: panes.height.min(1),
+    };
 
     // a maximized node draws the scope's own source, so a picked channel
     // shows

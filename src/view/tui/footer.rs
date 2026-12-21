@@ -61,10 +61,11 @@ impl Latest {
     }
 }
 
-/// The footer line: the mode as a block in its colour, then in
-/// `INSTRUMENT` what plays and its octave, then the first of: the model's
-/// notice, the newest message, the config notice. The counts sit at the
-/// right edge.
+/// The footer, along the lowest pane's bottom border between its corners:
+/// a tab with the mode in its colour, and in `INSTRUMENT` what plays and
+/// its octave; then the first of the model's notice, the newest message,
+/// the config notice; then the counts near the right end. Too narrow, the
+/// message is cut first, then the tab's voice and octave.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
     /// the focused voice's label, while the keyboard plays it
@@ -101,28 +102,38 @@ pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'s
     spans
 }
 
+/// Border after the counts, before the corner.
+const TAIL: usize = 4;
+
 impl Footer<'_> {
     /// `⚠ 1  × 0`, each in its colour once it moves.
     pub(super) fn counts_line(&self) -> Line<'static> {
         Line::from(counts(self.look, self.counts, true))
     }
 
-    pub(super) fn left(&self) -> Line<'static> {
+    /// ` NORMAL `, or ` INSTRUMENT · morph oct +0 ` while a voice plays
+    /// and `full`, in the mode's colour.
+    fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
             Mode::Normal => ("NORMAL", self.look.normal),
             Mode::Instrument => ("INSTRUMENT", self.look.instrument),
         };
-        let mut spans = vec![Span::styled(
-            format!(" {name} "),
-            Style::new().fg(colour).reversed(),
-        )];
-        if let (Mode::Instrument, Some(instrument)) = (self.mode, self.instrument) {
-            let (octave, _) = self.octave;
-            spans.push(Span::raw(format!(" {instrument} {octave:+} ")));
-        }
-        let notice = |text: &str| Span::styled(format!(" {text}"), Style::new().fg(self.look.warn));
+        let text = match (self.mode, self.instrument) {
+            (Mode::Instrument, Some(instrument)) if full => {
+                let (octave, _) = self.octave;
+                format!(" {name} · {instrument} oct {octave:+} ")
+            }
+            _ => format!(" {name} "),
+        };
+        Span::styled(text, Style::new().fg(colour).reversed())
+    }
+
+    /// What follows the tab, and how it draws: the notice, else the
+    /// message, flashing as [`Latest::at`] says, else the config notice.
+    fn said(&self) -> Option<(&str, Style)> {
+        let notice = Style::new().fg(self.look.warn);
         match (self.notice, self.message) {
-            (Some(text), _) => spans.push(notice(text)),
+            (Some(text), _) => Some((text, notice)),
             (None, Some((message, severity, reversed))) => {
                 let colour = match severity {
                     Severity::Error => self.look.error,
@@ -132,22 +143,45 @@ impl Footer<'_> {
                     true => Style::new().fg(colour).reversed(),
                     false => Style::new().fg(colour),
                 };
-                spans.push(Span::raw(" "));
-                spans.push(Span::styled(message.to_string(), style));
+                Some((message, style))
             }
-            (None, None) => spans.extend(self.config.map(notice)),
+            (None, None) => self.config.map(|text| (text, notice)),
         }
-        Line::from(spans)
     }
 }
 
 impl Widget for Footer<'_> {
     fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
-        let counts = self.counts_line();
-        let width = u16::try_from(counts.width()).unwrap_or(u16::MAX);
-        let [left, right] =
-            Layout::horizontal([Constraint::Min(0), Constraint::Length(width)]).areas(area);
-        self.left().render(left, buf);
-        counts.render(right, buf);
+        let line = ratatui::symbols::line::NORMAL.horizontal;
+        let width = usize::from(area.width);
+        let mut counts = vec![Span::raw(" ")];
+        counts.extend(self.counts_line().spans);
+        counts.push(Span::raw(line.repeat(TAIL)));
+        let counts = Line::from(counts);
+        // a dash either side of the tab
+        let fixed = |tab: &Span| tab.width() + 2 + counts.width();
+        let mut tab = self.tab(true);
+        let mut room = width.saturating_sub(fixed(&tab));
+        let said = self.said().and_then(|(text, style)| {
+            // its pads, and at least a cell of it beside the cut mark
+            let room = room.checked_sub(2).filter(|&room| room >= 2)?;
+            let text = match text.chars().count() {
+                n if n <= room => text.to_string(),
+                _ => text.chars().take(room - 1).chain(['…']).collect(),
+            };
+            Some(Span::styled(text, style))
+        });
+        if said.is_none() && fixed(&tab) > width {
+            tab = self.tab(false);
+            room = width.saturating_sub(fixed(&tab));
+        }
+        let mut spans = vec![Span::raw(line), tab, Span::raw(line)];
+        if let Some(said) = said {
+            room -= said.width() + 2;
+            spans.extend([Span::raw(" "), said, Span::raw(" ")]);
+        }
+        spans.push(Span::raw(line.repeat(room)));
+        spans.extend(counts.spans);
+        Line::from(spans).render(area, buf);
     }
 }

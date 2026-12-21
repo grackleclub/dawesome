@@ -641,8 +641,8 @@ fn event(severity: Severity, message: &str, alert: bool) -> Event {
     event
 }
 
-/// The footer alone, `width` wide, in `NORMAL` or on `morph` in
-/// `INSTRUMENT`.
+/// The footer alone, `width` wide, as it lies along a pane's bottom border
+/// between the corners, in `NORMAL` or on `morph` in `INSTRUMENT`.
 fn drawn_footer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
@@ -678,12 +678,61 @@ fn cells(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
     (from..to).map(|x| buffer[(x, y)].symbol()).collect()
 }
 
+/// `n` cells of border.
+fn dashes(n: usize) -> String {
+    "─".repeat(n)
+}
+
+#[test]
+fn the_footer_lies_along_the_border_tab_message_then_counts() {
+    let counts = Counts { warn: 2, error: 1 };
+    let message = Some(("underrun", Severity::Error, false));
+    let buffer = footer_buffer(Mode::Normal, message, counts, 60);
+    let want = format!("─ NORMAL ─ underrun {} ⚠ 2  × 1 ────", dashes(60 - 34));
+    assert_eq!(cells(&buffer, 0, 0, 60), want);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    // the tab in the mode's colour, the message in its severity's
+    for x in 1..9 {
+        assert_eq!(buffer[(x, 0)].fg, look.normal, "{x}");
+        assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    assert_eq!(buffer[(0, 0)].fg, Color::Reset);
+    assert_eq!(buffer[(11, 0)].fg, look.error);
+    assert_eq!(buffer[(9, 0)].fg, Color::Reset);
+}
+
 #[test]
 fn the_footer_shows_both_counts_and_no_verbosity() {
     let counts = Counts { warn: 2, error: 1 };
     let buffer = footer_buffer(Mode::Normal, None, counts, 40);
-    assert_eq!(cells(&buffer, 0, 31, 40), "⚠ 2  × 1 ");
-    assert_eq!(cells(&buffer, 0, 0, 31).trim_end(), " NORMAL");
+    assert_eq!(cells(&buffer, 0, 26, 40), " ⚠ 2  × 1 ────");
+    assert_eq!(cells(&buffer, 0, 0, 26), format!("─ NORMAL {}", dashes(17)));
+}
+
+#[test]
+fn the_instrument_tab_names_the_voice_and_its_octave() {
+    let buffer = footer_buffer(Mode::Instrument, None, Counts::default(), 60);
+    let tab = "─ INSTRUMENT · morph oct +0 ─";
+    assert_eq!(cells(&buffer, 0, 0, 29), tab);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for x in 1..28 {
+        assert_eq!(buffer[(x, 0)].fg, look.instrument, "{x}");
+    }
+}
+
+#[test]
+fn a_narrow_footer_cuts_the_message_then_the_instrument() {
+    let message = Some(("a message that is long", Severity::Warn, false));
+    let counts = Counts::default();
+    // room for the tab, the counts and a cut message
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 52);
+    assert_eq!(
+        cells(&buffer, 0, 0, 52),
+        "─ INSTRUMENT · morph oct +0 ─ a mess…  ⚠ 0  × 0 ────"
+    );
+    // no room for the message: it goes, then the voice and octave
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
+    assert_eq!(cells(&buffer, 0, 0, 30), "─ INSTRUMENT ─── ⚠ 0  × 0 ────");
 }
 
 /// `source` launched as a session would, the debug pane shown or not,
@@ -782,10 +831,10 @@ fn the_footer_shows_mode_message_and_counts() {
         70,
     );
     assert!(
-        text.starts_with(" NORMAL  midi: Launchkey not found"),
+        text.starts_with("─ NORMAL ─ midi: Launchkey not found ─"),
         "{text}"
     );
-    assert!(text.trim_end().ends_with("⚠ 2  × 0"), "{text}");
+    assert!(text.ends_with(" ⚠ 2  × 0 ────"), "{text}");
 }
 
 #[test]
@@ -872,8 +921,8 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     let message = latest.at(now);
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Normal, message, counts, 70);
-    assert!(text.starts_with(" NORMAL  underrun"), "{text}");
-    assert!(text.trim_end().ends_with("⚠ 0  × 1"), "{text}");
+    assert!(text.starts_with("─ NORMAL ─ underrun ─"), "{text}");
+    assert!(text.ends_with(" ⚠ 0  × 1 ────"), "{text}");
 }
 
 /// The footer's left part with a config notice beside `message`.
@@ -897,10 +946,10 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
 #[test]
 fn a_message_shows_over_the_config_notice() {
     let text = with_config(Some(("underrun", Severity::Error, false)));
-    assert!(text.starts_with(" NORMAL  underrun"), "{text}");
+    assert!(text.starts_with("─ NORMAL ─ underrun ─"), "{text}");
     let text = with_config(None);
     assert!(
-        text.starts_with(" NORMAL  settings.lua is outdated"),
+        text.starts_with("─ NORMAL ─ settings.lua is outdated ─"),
         "{text}"
     );
 }
@@ -911,59 +960,55 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
     config.colour_warn = Color::Magenta;
     config.colour_error = Color::LightRed;
     let look = Look::new(&config);
-    let footer = |severity| Footer {
-        mode: Mode::Normal,
-        instrument: None,
-        octave: (0, true),
-        message: Some(("x", severity, false)),
-        counts: Counts { warn: 1, error: 1 },
-        notice: None,
-        config: None,
-        look: &look,
+    let footer = |severity| {
+        drawn_buffer(40, 1, |frame| {
+            let footer = Footer {
+                mode: Mode::Normal,
+                instrument: None,
+                octave: (0, true),
+                message: Some(("x", severity, false)),
+                counts: Counts { warn: 1, error: 1 },
+                notice: None,
+                config: None,
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        })
     };
-    let colour = |line: Line| line.spans.last().unwrap().style.fg;
-    assert_eq!(colour(footer(Severity::Warn).left()), Some(Color::Magenta));
-    assert_eq!(
-        colour(footer(Severity::Error).left()),
-        Some(Color::LightRed)
-    );
-    let counts: Vec<_> = footer(Severity::Warn)
-        .counts_line()
-        .spans
-        .iter()
-        .map(|span| span.style.fg)
-        .collect();
-    assert_eq!(counts[0], Some(Color::Magenta));
-    assert_eq!(counts[2], Some(Color::LightRed));
+    // `─ NORMAL ─ x ─`: the message at 11
+    assert_eq!(footer(Severity::Warn)[(11, 0)].fg, Color::Magenta);
+    assert_eq!(footer(Severity::Error)[(11, 0)].fg, Color::LightRed);
+    // ` ⚠ 1  × 1 ────` at the right end
+    let buffer = footer(Severity::Warn);
+    assert_eq!(buffer[(27, 0)].fg, Color::Magenta);
+    assert_eq!(buffer[(32, 0)].fg, Color::LightRed);
 }
 
 #[test]
-fn the_mode_block_takes_its_modes_colour() {
+fn the_mode_tab_takes_its_modes_colour() {
     let mut config = crate::script::config_defaults().tui;
     config.colour_normal = Color::Magenta;
     config.colour_instrument = Color::LightCyan;
     let look = Look::new(&config);
-    let block = |mode| {
-        let footer = Footer {
-            mode,
-            instrument: Some("morph"),
-            octave: (0, true),
-            message: None,
-            counts: Counts::default(),
-            notice: None,
-            config: None,
-            look: &look,
-        };
-        footer.left().spans[0].style
+    let tab = |mode| {
+        let buffer = drawn_buffer(60, 1, |frame| {
+            let footer = Footer {
+                mode,
+                instrument: Some("morph"),
+                octave: (0, true),
+                message: None,
+                counts: Counts::default(),
+                notice: None,
+                config: None,
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        });
+        let cell = &buffer[(2, 0)];
+        (cell.fg, cell.modifier.contains(Modifier::REVERSED))
     };
-    assert_eq!(
-        block(Mode::Normal),
-        Style::new().fg(Color::Magenta).reversed()
-    );
-    assert_eq!(
-        block(Mode::Instrument),
-        Style::new().fg(Color::LightCyan).reversed()
-    );
+    assert_eq!(tab(Mode::Normal), (Color::Magenta, true));
+    assert_eq!(tab(Mode::Instrument), (Color::LightCyan, true));
 }
 
 #[test]
@@ -1006,7 +1051,7 @@ fn input_audio_tee_drops_count_with_the_outputs() {
     ]);
     assert_eq!(counts, Counts { warn: 1, error: 1 });
     let text = drawn_footer(Mode::Normal, None, counts, 40);
-    assert!(text.trim_end().ends_with("⚠ 1  × 1"), "{text}");
+    assert!(text.ends_with(" ⚠ 1  × 1 ────"), "{text}");
 }
 
 #[test]
@@ -1496,4 +1541,44 @@ fn the_filter_node_is_titled_filter_over_its_rows() {
     assert_eq!(row(2), "1.0 kHz");
     assert_eq!(row(3).trim_end(), "res 0.0");
     assert_eq!(node.height, 5);
+}
+
+#[test]
+fn the_footer_is_the_debug_panes_bottom_border() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, normal);
+    // 120 by 60: the last row is the border, with no row under it
+    let bottom = cells(&buffer, 59, 0, 120);
+    assert!(bottom.starts_with("└─ NORMAL ─"), "{bottom}");
+    assert!(bottom.ends_with(" ⚠ 0  × 0 ────┘"), "{bottom}");
+    // the log's rows right above it
+    assert_eq!(hits.log.rect().bottom(), 59);
+    assert_eq!(buffer[(0, 58)].symbol(), "│");
+}
+
+#[test]
+fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
+    for maximized in [false, true] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+            normal(model);
+            model.maximized = maximized;
+        });
+        let bottom = cells(&buffer, 59, 0, 120);
+        assert!(bottom.starts_with("└─ NORMAL ─"), "{maximized}: {bottom}");
+        assert!(bottom.ends_with(" ⚠ 0  × 0 ────┘"), "{maximized}: {bottom}");
+        assert_eq!(hits.tree.rect().bottom(), 60, "{maximized}");
+    }
+}
+
+#[test]
+fn the_instrument_tab_sits_on_the_border_in_its_colour() {
+    let (buffer, _, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.mode = Mode::Instrument;
+    });
+    let label = &model.topology.nodes[model.focus].label;
+    let octave = model.glance().octave.0;
+    let tab = format!("└─ INSTRUMENT · {label} oct {octave:+} ─");
+    let width = tab.chars().count() as u16;
+    assert_eq!(cells(&buffer, 59, 0, width), tab);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    assert_eq!(buffer[(3, 59)].fg, look.instrument);
 }
