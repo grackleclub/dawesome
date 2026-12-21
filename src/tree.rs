@@ -46,8 +46,8 @@ pub(crate) enum Role {
 /// The four views of a tap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Monitor {
-    Scope,
-    Spectrum,
+    Oscilloscope,
+    Spectrograph,
     Gain,
     Tuner,
 }

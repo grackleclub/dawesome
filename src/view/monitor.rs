@@ -48,11 +48,11 @@ impl Widget for Tiny<'_> {
             return;
         }
         match self.monitor {
-            Monitor::Scope => {
+            Monitor::Oscilloscope => {
                 let wave: Vec<f32> = self.wave.iter().copied().map(finite).collect();
                 Oscilloscope { wave: &wave }.render(area, buf);
             }
-            Monitor::Spectrum => {
+            Monitor::Spectrograph => {
                 let amplitudes: Vec<f32> = self.amplitudes.iter().copied().map(finite).collect();
                 Spectrum {
                     amplitudes: &amplitudes,

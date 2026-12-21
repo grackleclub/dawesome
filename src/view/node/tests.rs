@@ -11,8 +11,8 @@ const KEYS: [Option<Key>; 4] = [
 ];
 const ALL: [Monitor; 4] = [
     Monitor::Gain,
-    Monitor::Scope,
-    Monitor::Spectrum,
+    Monitor::Oscilloscope,
+    Monitor::Spectrograph,
     Monitor::Tuner,
 ];
 
@@ -115,7 +115,7 @@ fn a_small_name_highlights_its_key() {
 
 #[test]
 fn small_grows_only_by_the_monitors_shown() {
-    let buffer = small(&[Monitor::Scope], &[]);
+    let buffer = small(&[Monitor::Oscilloscope], &[]);
     assert_eq!(buffer.area, Rect::new(0, 0, 24, 5));
     assert_eq!(row(&buffer, 1, 0, 14), "│ oscilloscope");
     assert_eq!(buffer[(0, 4)].symbol(), "└");
@@ -140,12 +140,12 @@ fn small_size_fits_its_parts() {
     let body = ["minilogue".to_string()];
     assert_eq!(width("midi", "", &body, &[]), 13);
     assert_eq!(width("midi", "", &[], &ALL), 29);
-    assert_eq!(width("midi", "", &[], &[Monitor::Scope]), 24);
+    assert_eq!(width("midi", "", &[], &[Monitor::Oscilloscope]), 24);
     assert_eq!(height(&body, &[]), 3);
     assert_eq!(height(&[], &[]), 3);
     assert_eq!(height(&[], &ALL), 9);
-    assert_eq!(height(&[], &[Monitor::Gain, Monitor::Scope]), 5);
-    assert_eq!(height(&[], &[Monitor::Scope, Monitor::Tuner]), 6);
+    assert_eq!(height(&[], &[Monitor::Gain, Monitor::Oscilloscope]), 5);
+    assert_eq!(height(&[], &[Monitor::Oscilloscope, Monitor::Tuner]), 6);
     assert_eq!(height(&[], &[Monitor::Gain, Monitor::Tuner]), 5);
 }
 
@@ -181,14 +181,14 @@ fn large_titles_highlight_each_key() {
 
 #[test]
 fn large_lets_the_rest_fill_a_missing_monitor() {
-    let buffer = large(&[Monitor::Scope], 64, 17);
+    let buffer = large(&[Monitor::Oscilloscope], 64, 17);
     assert_eq!(row(&buffer, 1, 1, 17), "┌ oscilloscope ─");
     assert_eq!(buffer[(62, 1)].symbol(), "┐");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
-    let buffer = large(&[Monitor::Gain, Monitor::Spectrum], 64, 17);
+    let buffer = large(&[Monitor::Gain, Monitor::Spectrograph], 64, 17);
     assert_eq!(row(&buffer, 1, 9, 25), "┌ spectrograph ─");
     assert_eq!(buffer[(9, 15)].symbol(), "└");
-    let buffer = large(&[Monitor::Scope, Monitor::Tuner], 64, 17);
+    let buffer = large(&[Monitor::Oscilloscope, Monitor::Tuner], 64, 17);
     assert_eq!(buffer[(1, 12)].symbol(), "└");
     assert_eq!(row(&buffer, 13, 1, 10), "┌ tuner ─");
 }

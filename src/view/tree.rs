@@ -24,8 +24,8 @@ mod tests;
 /// The order a node's monitors draw in: the gain, then the stack.
 const ORDER: [Monitor; 4] = [
     Monitor::Gain,
-    Monitor::Scope,
-    Monitor::Spectrum,
+    Monitor::Oscilloscope,
+    Monitor::Spectrograph,
     Monitor::Tuner,
 ];
 

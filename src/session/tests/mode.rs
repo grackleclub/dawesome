@@ -272,7 +272,7 @@ fn toggles_only_apply_to_tapped_nodes() {
 #[test]
 fn a_toggle_flips_the_focused_nodes_monitor() {
     let mut model = launched(MIDI_ONLY);
-    let scope = Monitor::Scope as usize;
+    let scope = Monitor::Oscilloscope as usize;
     let was = model.shown[model.focus][scope];
     let epoch = model.glance().shown_epoch;
     press(&mut model, 'o');

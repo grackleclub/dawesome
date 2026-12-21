@@ -36,8 +36,8 @@ const TUNER: u16 = 3;
 fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
         Monitor::Gain => ("gain", 0),
-        Monitor::Scope => ("oscilloscope", 3),
-        Monitor::Spectrum => ("spectrograph", 3),
+        Monitor::Oscilloscope => ("oscilloscope", 3),
+        Monitor::Spectrograph => ("spectrograph", 3),
         Monitor::Tuner => ("tuner", 1),
     }
 }
@@ -210,8 +210,8 @@ impl Node<'_> {
             boxed(Monitor::Gain, left, buf);
         }
         let (scope, spectrum, tuner) = (
-            self.has(Monitor::Scope),
-            self.has(Monitor::Spectrum),
+            self.has(Monitor::Oscilloscope),
+            self.has(Monitor::Spectrograph),
             self.has(Monitor::Tuner),
         );
         // the tuner's one line takes a short box only under a graph
@@ -231,10 +231,10 @@ impl Node<'_> {
             Layout::vertical([Constraint::Percentage(100 - share), Constraint::Min(0)])
                 .areas(graphs);
         if scope {
-            boxed(Monitor::Scope, upper, buf);
+            boxed(Monitor::Oscilloscope, upper, buf);
         }
         if spectrum {
-            boxed(Monitor::Spectrum, lower, buf);
+            boxed(Monitor::Spectrograph, lower, buf);
         }
         if tuner {
             boxed(Monitor::Tuner, bottom, buf);

@@ -95,11 +95,11 @@ impl Tap {
         dt: Duration,
         floor_db: f32,
     ) -> anyhow::Result<()> {
-        if shown[Monitor::Scope as usize] {
+        if shown[Monitor::Oscilloscope as usize] {
             self.wave.clear();
             self.wave.extend_from_slice(scope.window(window, rate));
         }
-        if shown[Monitor::Spectrum as usize] {
+        if shown[Monitor::Spectrograph as usize] {
             self.transform
                 .update(window)
                 .context("transforming a tap's spectrum")?;

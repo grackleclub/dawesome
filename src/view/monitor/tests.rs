@@ -55,7 +55,7 @@ fn a_scope_draws_the_wave() {
     let shown = drawn(
         Tiny {
             wave: &wave,
-            ..tiny(Monitor::Scope)
+            ..tiny(Monitor::Oscilloscope)
         },
         16,
         2,
@@ -71,7 +71,7 @@ fn a_spectrum_draws_bars() {
     let shown = drawn(
         Tiny {
             amplitudes: &amplitudes,
-            ..tiny(Monitor::Spectrum)
+            ..tiny(Monitor::Spectrograph)
         },
         16,
         2,
@@ -138,8 +138,8 @@ fn a_tuner_right_aligns_its_reading_on_one_line() {
 #[test]
 fn a_one_cell_area_never_panics() {
     for m in [
-        Monitor::Scope,
-        Monitor::Spectrum,
+        Monitor::Oscilloscope,
+        Monitor::Spectrograph,
         Monitor::Gain,
         Monitor::Tuner,
     ] {
@@ -152,8 +152,8 @@ fn a_one_cell_area_never_panics() {
 fn non_finite_samples_never_panic() {
     let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.5];
     for m in [
-        Monitor::Scope,
-        Monitor::Spectrum,
+        Monitor::Oscilloscope,
+        Monitor::Spectrograph,
         Monitor::Gain,
         Monitor::Tuner,
     ] {
