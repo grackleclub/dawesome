@@ -1,11 +1,13 @@
 //! One node of the tree, drawn to fit its area at one of two sizes.
 //!
-//! Small, five rows: a box titled with the node's label, a row of
-//! monitor names over two rows of their graphs, or the node's own lines,
-//! and a caption on the bottom border. Large, any taller area: each
-//! monitor in its own titled box, the gain down the left edge, the
-//! oscilloscope beside the tuner over the spectrograph, and the caption on
-//! the top border. Either clips what does not fit.
+//! Small: a box titled with the node's label, its caption on the bottom
+//! border. Inside, the gain's name over a bar down the left, then a stack
+//! of the rest: the oscilloscope's name over two rows of its graph, the
+//! spectrograph's the same, and the tuner's name beside its reading. A
+//! node without monitors lists its own lines. It is as tall as what it
+//! shows. Large, when maximized: each monitor in its own titled box, the
+//! gain down the left edge and the rest stacked in the same order. Either
+//! clips what does not fit.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -20,22 +22,23 @@ use crate::view::monitor::Tiny;
 #[cfg(test)]
 mod tests;
 
-/// The rows of a small node: its borders, a row of names, two of graphs.
-pub(crate) const SMALL: u16 = 5;
-/// Cells between two monitors in a small node.
-const GAP: usize = 2;
+/// The cells a small node's stack takes across.
+const STACK: usize = 20;
+/// The gain's name, then its rule, in a small node.
+const GAIN_SMALL: usize = 5;
 /// The gain's width in a large node, borders included.
 const GAIN: u16 = 8;
-/// The tuner's width in a large node, borders included.
-const TUNER: u16 = 15;
+/// The tuner's height in a large node, borders included.
+const TUNER: u16 = 3;
 
-/// What a monitor is called, and the cells it takes in a small node.
-fn word(monitor: Monitor) -> (&'static str, usize) {
+/// What a monitor is called, and the rows it takes in a small node's
+/// stack.
+fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
-        Monitor::Gain => ("gain", 4),
-        Monitor::Scope => ("oscilloscope", 20),
-        Monitor::Spectrum => ("spectrograph", 20),
-        Monitor::Tuner => ("tuner", 6),
+        Monitor::Gain => ("gain", 0),
+        Monitor::Scope => ("oscilloscope", 3),
+        Monitor::Spectrum => ("spectrograph", 3),
+        Monitor::Tuner => ("tuner", 1),
     }
 }
 
@@ -47,18 +50,36 @@ pub(crate) fn width(title: &str, caption: &str, body: &[String], monitors: &[Mon
         n => n + 2,
     };
     let body = body.iter().map(|line| line.chars().count());
-    let monitors = monitors.iter().map(|&m| word(m).1 + GAP).sum::<usize>();
+    let gain = monitors.contains(&Monitor::Gain);
+    let stack = monitors.iter().any(|&m| m != Monitor::Gain);
+    let monitors = usize::from(gain) * GAIN_SMALL + usize::from(stack) * STACK;
     let parts = [
         text(title),
         text(caption),
         body.max().unwrap_or(0),
-        monitors.saturating_sub(GAP),
+        monitors,
     ];
     parts.into_iter().max().unwrap_or(0) + 4
 }
 
-/// A node, drawn small in an area `SMALL` rows tall or less, large in any
-/// taller.
+/// The rows a small node takes down: its borders around its stack, or its
+/// lines, at least one.
+pub(crate) fn height(body: &[String], monitors: &[Monitor]) -> u16 {
+    let stack: u16 = monitors.iter().map(|&m| word(m).1).sum();
+    // the gain's name over at least two rows of bar
+    let gain = if monitors.contains(&Monitor::Gain) {
+        3
+    } else {
+        0
+    };
+    let lines = match monitors {
+        [] => u16::try_from(body.len()).unwrap_or(u16::MAX),
+        _ => stack.max(gain),
+    };
+    lines.max(1).saturating_add(2)
+}
+
+/// A node, drawn small in the tree or large when maximized.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// the title's style, which shows focus
@@ -73,11 +94,16 @@ pub(crate) struct Node<'a> {
     /// how a key draws in its monitor's name
     pub(crate) badge: Style,
     pub(crate) tiny: &'a dyn Fn(Monitor) -> Tiny<'a>,
-    /// percent of a large node's height the spectrograph takes
+    /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
+    pub(crate) large: bool,
 }
 
 impl Node<'_> {
+    fn has(&self, monitor: Monitor) -> bool {
+        self.monitors.contains(&monitor)
+    }
+
     /// `monitor`'s name, its key in the badge style where it appears.
     fn named(&self, monitor: Monitor) -> Line<'static> {
         let (name, _) = word(monitor);
@@ -95,7 +121,7 @@ impl Node<'_> {
         }
     }
 
-    fn small(&self, area: Rect, inner: Rect, buf: &mut Buffer) {
+    fn draw_small(&self, area: Rect, inner: Rect, buf: &mut Buffer) {
         if let Some(y) = (area.height > 1).then(|| area.bottom() - 1) {
             let caption = match self.caption {
                 "" => String::new(),
@@ -109,32 +135,63 @@ impl Node<'_> {
                 Style::new(),
             );
         }
-        // a pad inside each border
-        let inner = Rect {
-            x: inner.x + 1,
-            width: inner.width.saturating_sub(2),
-            ..inner
-        };
-        for (y, line) in (inner.y..inner.bottom()).zip(self.body) {
-            buf.set_stringn(inner.x, y, line, usize::from(inner.width), Style::new());
+        let mut stack = inner;
+        if self.has(Monitor::Gain) {
+            let [gain, rule, rest] = Layout::horizontal([
+                Constraint::Length(4),
+                Constraint::Length(1),
+                Constraint::Min(0),
+            ])
+            .areas(inner);
+            let [name, bar] =
+                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(gain);
+            self.named(Monitor::Gain).render(name, buf);
+            (self.tiny)(Monitor::Gain).render(bar, buf);
+            for y in rule.top()..rule.bottom() {
+                buf.set_stringn(rule.x, y, "│", 1, Style::new());
+            }
+            stack = rest;
         }
-        let mut x = inner.x;
-        for &monitor in self.monitors {
-            if x >= inner.right() {
+        // a pad inside each side
+        let stack = Rect {
+            x: stack.x.saturating_add(1).min(stack.right()),
+            width: stack.width.saturating_sub(2),
+            ..stack
+        };
+        for (y, line) in (stack.y..stack.bottom()).zip(self.body) {
+            buf.set_stringn(stack.x, y, line, usize::from(stack.width), Style::new());
+        }
+        let mut y = stack.y;
+        for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Gain) {
+            let rows = word(monitor).1;
+            let part = Rect {
+                y,
+                height: rows,
+                ..stack
+            }
+            .intersection(stack);
+            y = y.saturating_add(rows);
+            if part.is_empty() {
                 break;
             }
-            let width = u16::try_from(word(monitor).1).unwrap_or(u16::MAX);
-            let column = Rect { x, width, ..inner }.intersection(inner);
-            let [name, graph] =
-                Layout::vertical([Constraint::Length(1), Constraint::Length(2)]).areas(column);
-            self.named(monitor).render(name, buf);
+            let named = self.named(monitor);
+            let graph = match monitor {
+                Monitor::Tuner => {
+                    let wide = u16::try_from(named.width()).unwrap_or(u16::MAX);
+                    let [_, reading] =
+                        Layout::horizontal([Constraint::Length(wide), Constraint::Min(0)])
+                            .areas(part);
+                    reading
+                }
+                _ => Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas::<2>(part)
+                    [1],
+            };
+            named.render(part, buf);
             (self.tiny)(monitor).render(graph, buf);
-            x = x.saturating_add(width + GAP as u16);
         }
     }
 
-    fn large(&self, inner: Rect, buf: &mut Buffer) {
-        let has = |monitor| self.monitors.contains(&monitor);
+    fn draw_large(&self, inner: Rect, buf: &mut Buffer) {
         let boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
             let mut title = self.named(monitor);
             title.spans.insert(0, Span::raw(" "));
@@ -144,39 +201,41 @@ impl Node<'_> {
             block.render(area, buf);
             (self.tiny)(monitor).render(inside, buf);
         };
-        let gain = if has(Monitor::Gain) { GAIN } else { 0 };
+        let gain = if self.has(Monitor::Gain) { GAIN } else { 0 };
         let [left, rest] =
             Layout::horizontal([Constraint::Length(gain), Constraint::Min(0)]).areas(inner);
-        if has(Monitor::Gain) {
+        if self.has(Monitor::Gain) {
             boxed(Monitor::Gain, left, buf);
         }
-        let (top, spectrum) = (
-            has(Monitor::Scope) || has(Monitor::Tuner),
-            has(Monitor::Spectrum),
+        let (scope, spectrum, tuner) = (
+            self.has(Monitor::Scope),
+            self.has(Monitor::Spectrum),
+            self.has(Monitor::Tuner),
         );
-        let share = match (top, spectrum) {
+        // the tuner's one line takes a short box only under a graph
+        let tuner_rows = match (tuner, scope || spectrum) {
+            (false, _) => 0,
+            (true, true) => TUNER,
+            (true, false) => rest.height,
+        };
+        let share = match (scope, spectrum) {
             (true, true) => self.spectrum.min(100),
             (false, _) => 100,
             (true, false) => 0,
         };
+        let [graphs, bottom] =
+            Layout::vertical([Constraint::Min(0), Constraint::Length(tuner_rows)]).areas(rest);
         let [upper, lower] =
-            Layout::vertical([Constraint::Percentage(100 - share), Constraint::Min(0)]).areas(rest);
+            Layout::vertical([Constraint::Percentage(100 - share), Constraint::Min(0)])
+                .areas(graphs);
+        if scope {
+            boxed(Monitor::Scope, upper, buf);
+        }
         if spectrum {
             boxed(Monitor::Spectrum, lower, buf);
         }
-        let tuner = if has(Monitor::Tuner) { TUNER } else { 0 };
-        let tuner = if has(Monitor::Scope) {
-            tuner
-        } else {
-            upper.width
-        };
-        let [scope, right] =
-            Layout::horizontal([Constraint::Min(0), Constraint::Length(tuner)]).areas(upper);
-        if has(Monitor::Scope) {
-            boxed(Monitor::Scope, scope, buf);
-        }
-        if has(Monitor::Tuner) {
-            boxed(Monitor::Tuner, right, buf);
+        if tuner {
+            boxed(Monitor::Tuner, bottom, buf);
         }
     }
 }
@@ -187,17 +246,16 @@ impl Widget for Node<'_> {
         if area.is_empty() {
             return;
         }
-        let large = area.height > SMALL;
         let mut block =
             Block::bordered().title(Line::styled(format!(" {} ", self.title), self.focus));
-        if large && !self.caption.is_empty() {
+        if self.large && !self.caption.is_empty() {
             block = block.title(Line::from(format!(" {} ", self.caption)).right_aligned());
         }
         let inner = block.inner(area);
         block.render(area, buf);
-        match large {
-            true => self.large(inner, buf),
-            false => self.small(area, inner, buf),
+        match self.large {
+            true => self.draw_large(inner, buf),
+            false => self.draw_small(area, inner, buf),
         }
     }
 }

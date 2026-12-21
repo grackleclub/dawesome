@@ -1,5 +1,6 @@
 //! The tree: a scene's signal path drawn left to right in five column
-//! bands, each node a small [`Node`].
+//! bands, each node a small [`Node`] as tall as the monitors it shows, and
+//! each line as tall as its tallest node.
 //!
 //! When the area is too narrow, labels truncate, down to three cells, then
 //! the edges' bends tighten, as far as that makes the tree fit. A tree that
@@ -15,12 +16,12 @@ use crate::spec::Key;
 use crate::tree::{Column, Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tiny;
-use crate::view::node::{self, Node, SMALL};
+use crate::view::node::{self, Node};
 
 #[cfg(test)]
 mod tests;
 
-/// The order a node's monitors draw in, left to right.
+/// The order a node's monitors draw in: the gain, then the stack.
 const ORDER: [Monitor; 4] = [
     Monitor::Gain,
     Monitor::Scope,
@@ -44,8 +45,6 @@ const STRAIGHT: usize = 4;
 const BENT: usize = 7;
 /// Labels never truncate below this many cells.
 const LABEL_MIN: usize = 3;
-/// A node's rows.
-const TALL: usize = SMALL as usize;
 
 /// A node's edge out of each side of a cell.
 const LEFT: u8 = 1;
@@ -88,6 +87,11 @@ impl Part<'_> {
         let title = truncated(&self.label, cap);
         node::width(&title, self.caption, self.body, &self.monitors)
     }
+
+    /// The box's height, borders included.
+    fn tall(&self) -> u16 {
+        node::height(self.body, &self.monitors)
+    }
 }
 
 /// Where everything sits, in cells from the area's corner.
@@ -120,7 +124,7 @@ impl Tree<'_> {
                     return Rect::default();
                 };
                 let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
-                Rect::new(cx, cy, size(wide), size(TALL)).intersection(area)
+                Rect::new(cx, cy, size(wide), part.tall()).intersection(area)
             })
             .collect()
     }
@@ -204,15 +208,24 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     }
 
     let lines = parts.iter().map(|p| p.line + 1).max().unwrap_or(0);
+    let mut talls = vec![0; lines];
+    for part in parts {
+        talls[part.line] = talls[part.line].max(usize::from(part.tall()));
+    }
     // the header takes the first row
-    let rows: Vec<usize> = (0..lines).map(|line| 1 + line * TALL).collect();
+    let mut rows = Vec::with_capacity(lines);
+    let mut y = 1;
+    for tall in talls {
+        rows.push(y);
+        y += tall;
+    }
     Layout {
         bands,
         gaps,
         cap,
         rows,
         width: x,
-        height: 1 + lines * TALL,
+        height: y,
     }
 }
 
@@ -373,8 +386,9 @@ impl Widget for Tree<'_> {
                 badge,
                 tiny: &tiny,
                 spectrum: 0,
+                large: false,
             }
-            .render(Rect::new(cx, cy, wide, SMALL).intersection(area), buf);
+            .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }
     }
 }

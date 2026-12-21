@@ -190,6 +190,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             badge: shortcut(glance.mode, look),
             tiny: &tiny,
             spectrum: config.spectrum_height.round() as u16,
+            large: true,
         };
         frame.render_widget(node, areas[0]);
     } else {

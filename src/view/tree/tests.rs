@@ -137,17 +137,50 @@ fn row(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
 }
 
 #[test]
-fn every_node_is_a_five_row_box_titled_on_its_top_border() {
-    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 20);
+fn every_node_is_a_box_as_tall_as_what_it_shows() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 30);
     for (node, area) in t.nodes.iter().zip(&areas) {
-        let (x, y, right) = (area.x, area.y, area.right() - 1);
+        let (x, y, right, bottom) = (area.x, area.y, area.right() - 1, area.bottom() - 1);
         let first = node.label.chars().next().unwrap().to_string();
-        assert_eq!(area.height, 5, "{}", node.label);
         assert_eq!(buffer[(x, y)].symbol(), "┌", "{}", node.label);
         assert_eq!(buffer[(x + 2, y)].symbol(), first, "{}", node.label);
         assert_eq!(buffer[(right, y)].symbol(), "┐", "{}", node.label);
-        assert_eq!(buffer[(x, y + 4)].symbol(), "└", "{}", node.label);
-        assert_eq!(buffer[(right, y + 4)].symbol(), "┘", "{}", node.label);
+        assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
+        assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
+    }
+    // o g, then o g t, then o s g: a name row and graph rows each
+    let tall = |label| areas[node(&t, label)].height;
+    assert_eq!(tall("morph"), 5);
+    assert_eq!(tall("through"), 6);
+    assert_eq!(tall("test device"), 8);
+    assert_eq!(tall("qwerty"), 3);
+}
+
+#[test]
+fn a_line_is_as_tall_as_its_tallest_node() {
+    let (t, areas, _) = boxes(DEFAULT_SCENE, false, 240, 30);
+    let (out, midi) = (areas[node(&t, "test device")], areas[node(&t, "midi")]);
+    assert_eq!(midi.y, out.bottom());
+}
+
+#[test]
+fn the_default_tree_fits_120_columns_unclipped() {
+    // a 120-column terminal, less the tree pane's borders
+    for audio_in in [false, true] {
+        let (t, areas, buffer) = boxes(DEFAULT_SCENE, audio_in, 118, 40);
+        for (node, area) in t.nodes.iter().zip(&areas) {
+            let len = node.label.chars().count() as u16;
+            let label = row(&buffer, area.y, area.x + 2, area.x + 2 + len);
+            assert_eq!(label, node.label, "{audio_in}");
+            assert_eq!(
+                buffer[(area.right() - 1, area.y)].symbol(),
+                "┐",
+                "{}",
+                node.label
+            );
+        }
+        let right = areas.iter().map(|area| area.right()).max().unwrap();
+        assert!(right <= 118, "{audio_in} {right}");
     }
 }
 
@@ -155,12 +188,11 @@ fn every_node_is_a_five_row_box_titled_on_its_top_border() {
 fn a_voice_names_its_monitors_gain_first() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
     let morph = areas[node(&t, "morph")];
-    let (x, y) = (morph.x + 2, morph.y + 1);
-    assert_eq!(row(&buffer, y, x, x + 4), "gain");
-    assert_eq!(row(&buffer, y, x + 6, x + 18), "oscilloscope");
-    // half a gain: the lower graph row filled, the upper empty
-    assert_eq!(buffer[(x + 1, y + 2)].symbol(), "█");
-    assert_eq!(buffer[(x + 1, y + 1)].symbol(), " ");
+    let (x, y) = (morph.x, morph.y + 1);
+    assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
+    // half a gain: the lower bar row filled, the upper empty
+    assert_eq!(buffer[(x + 2, y + 2)].symbol(), "█");
+    assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 
 #[test]
@@ -177,7 +209,7 @@ fn a_node_lists_its_body_and_captions_its_bottom_border() {
     assert_eq!(at.width, 15);
     assert_eq!(row(&buffer, at.y + 1, at.x + 2, at.x + 8), "oct +0");
     assert_eq!(row(&buffer, at.y + 2, at.x + 2, at.x + 9), "last  a");
-    assert_eq!(row(&buffer, at.y + 4, at.x, at.x + 12), "└ a caption ");
+    assert_eq!(row(&buffer, at.y + 3, at.x, at.x + 12), "└ a caption ");
 }
 
 #[test]
@@ -212,7 +244,7 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let area = Rect::new(0, 0, 240, 20);
     let (buffer, areas) = drawn_with(&t, 0, Mode::Normal, area, &[], &[]);
     let morph = areas[node(&t, "morph")];
-    let (x, y) = (morph.x + 2, morph.y + 1);
+    let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.shortcut);
     assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, area);
