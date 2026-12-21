@@ -21,6 +21,7 @@ mod install;
 mod log;
 mod logging;
 mod play;
+mod show;
 mod tui;
 mod update;
 
@@ -135,3 +136,6 @@ fn ready(home: Option<&Path>) -> anyhow::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod short_flags;

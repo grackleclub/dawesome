@@ -4,19 +4,24 @@ use super::bake::{inspect, rising_zero};
 use super::*;
 use std::path::Path;
 
+mod chord;
 mod defaults;
 mod envelope;
 mod errors;
 mod filters;
 mod fixtures;
+mod key;
 mod keyboard;
+mod layout;
 mod loader;
 mod logging;
 mod modules;
 mod osc;
 mod sandboxed;
+mod scale;
 mod sequence;
 mod shapes;
+mod system;
 mod tuning;
 
 /// A scratch folder, removed on drop so a panicking test cleans up too.
@@ -62,6 +67,15 @@ pub(crate) fn with_keyboard(keyboard: &str) -> Result<Scene, Error> {
     load_source(&source, "test", 48000)
 }
 
+/// `expr` evaluated with `daw` and the stock files built in.
+fn eval<T: mlua::FromLuaMulti>(expr: &str) -> T {
+    let lua = mlua::Lua::new();
+    lua_register(&lua, None, None).unwrap();
+    lua.load(format!("local daw = require(\"daw\")\nreturn {expr}"))
+        .eval()
+        .unwrap_or_else(|error| panic!("{expr}: {error}"))
+}
+
 /// The built-in settings.
 fn settings() -> crate::spec::Config {
     config_defaults()
@@ -73,6 +87,28 @@ fn fixture(case: &str) -> std::path::PathBuf {
         .join("tests/lua/loader")
         .join(case)
         .join("song.lua")
+}
+
+/// A home folder with every stock file, then the files of
+/// `tests/lua/loader/home` over them.
+fn fixture_home(test: &str) -> TempDir {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let into = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy(&path, &into);
+            } else {
+                std::fs::copy(&path, &into).unwrap();
+            }
+        }
+    }
+    let home = TempDir::new(test);
+    super::home::ready(&home).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    copy(&fixture, &home);
+    home
 }
 
 /// The `.lua` files in `tests/lua/{folder}/`, sorted.

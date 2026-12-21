@@ -21,6 +21,7 @@ pub mod scenes;
 mod schema;
 mod structure;
 pub mod sync;
+mod tuning;
 
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
@@ -40,6 +41,7 @@ pub(crate) mod tests;
 
 const LUA_SLOPE: &str = include_str!("../lua/slope.lua");
 const LUA_ENVELOPE: &str = include_str!("../lua/envelope.lua");
+const LUA_TEMPERAMENT: &str = include_str!("../lua/temperament.lua");
 const LUA_TUNING: &str = include_str!("../lua/tuning.lua");
 const LUA_INSTRUMENT: &str = include_str!("../lua/instrument.lua");
 const LUA_SEQUENCE: &str = include_str!("../lua/sequence.lua");
@@ -48,6 +50,7 @@ const LUA_KEYBOARD: &str = include_str!("../lua/input/keyboard.lua");
 const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
 const LUA_CONNECT: &str = include_str!("../lua/input/connect.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
+const LUA_INPUT_LAYOUT: &str = include_str!("../lua/input/layout.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
 const LUA_FILTER: &str = include_str!("../lua/filter.lua");
@@ -56,13 +59,21 @@ const LUA_SCENE: &str = include_str!("../lua/scene.lua");
 const LUA_LFO: &str = include_str!("../lua/lfo.lua");
 const LUA_ROOT: &str = include_str!("../lua/daw.lua");
 const LUA_CONSTRUCT: &str = include_str!("../lua/construct.lua");
+const LUA_VET: &str = include_str!("../lua/vet.lua");
 const LUA_LOADING: &str = include_str!("../lua/loading.lua");
+const LUA_SYSTEM: &str = include_str!("../lua/system.lua");
+const LUA_SCALE: &str = include_str!("../lua/scale.lua");
+const LUA_KEY: &str = include_str!("../lua/key.lua");
+const LUA_CHORD: &str = include_str!("../lua/chord.lua");
+const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 18] = [
+const MODULES: [(&str, &str); 25] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
+    (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
     (module::ENVELOPE, LUA_ENVELOPE),
+    (module::TEMPERAMENT, LUA_TEMPERAMENT),
     (module::TUNING, LUA_TUNING),
     (module::INSTRUMENT, LUA_INSTRUMENT),
     (module::SEQUENCE, LUA_SEQUENCE),
@@ -71,12 +82,17 @@ const MODULES: [(&str, &str); 18] = [
     (module::KEYBOARD, LUA_KEYBOARD),
     (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
+    (module::INPUT_LAYOUT, LUA_INPUT_LAYOUT),
     (module::OUTPUT, LUA_OUTPUT),
     (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
     (module::FILTER, LUA_FILTER),
     (module::OSC, LUA_OSC),
     (module::SCENE, LUA_SCENE),
     (module::LFO, LUA_LFO),
+    (module::SYSTEM, LUA_SYSTEM),
+    (module::SCALE, LUA_SCALE),
+    (module::KEY, LUA_KEY),
+    (module::CHORD, LUA_CHORD),
     (module::ROOT, LUA_ROOT),
 ];
 
@@ -365,8 +381,11 @@ fn chunk(lua: &mlua::Lua, source: Option<&str>, short_src: Option<&str>) -> Stri
 mod module {
     /// The helper every constructor builds its value with; not re-exported.
     pub(super) const CONSTRUCT: &str = "daw.construct";
+    /// quick checks the builders share; not re-exported
+    pub(super) const VET: &str = "daw.vet";
     pub(super) const SLOPE: &str = "daw.slope";
     pub(super) const ENVELOPE: &str = "daw.envelope";
+    pub(super) const TEMPERAMENT: &str = "daw.temperament";
     pub(super) const TUNING: &str = "daw.tuning";
     pub(super) const INSTRUMENT: &str = "daw.instrument";
     pub(super) const SEQUENCE: &str = "daw.sequence";
@@ -376,12 +395,18 @@ mod module {
     pub(super) const KEYBOARD: &str = "daw.input.keyboard";
     pub(super) const MIDI: &str = "daw.input.midi";
     pub(super) const INPUT_AUDIO: &str = "daw.input.audio";
+    /// a layout's presses to notes, shared by every input; not re-exported.
+    pub(super) const INPUT_LAYOUT: &str = "daw.input.layout";
     pub(super) const OUTPUT: &str = "daw.output";
     pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
     pub(super) const FILTER: &str = "daw.filter";
     pub(super) const OSC: &str = "daw.osc";
     pub(super) const SCENE: &str = "daw.scene";
     pub(super) const LFO: &str = "daw.lfo";
+    pub(super) const SYSTEM: &str = "daw.system";
+    pub(super) const SCALE: &str = "daw.scale";
+    pub(super) const KEY: &str = "daw.key";
+    pub(super) const CHORD: &str = "daw.chord";
     /// Re-exports every other module; the sandbox sets it as `daw`.
     pub(super) const ROOT: &str = "daw";
     /// a Rust function, set straight into `package.loaded`
@@ -415,6 +440,7 @@ mod field {
     pub(super) const DEPTH_OCTAVES: &str = "depth_octaves";
     pub(super) const ENVELOPE: &str = "envelope";
     pub(super) const VOICE_COUNT: &str = "voice_count";
+    pub(super) const TRANSPOSITION: &str = "transposition";
 
     pub(super) const ATTACK: &str = "attack";
     pub(super) const ATTACK_CURVE: &str = "attack_curve";
@@ -428,6 +454,7 @@ mod field {
     pub(super) const PLAY: &str = "play";
     pub(super) const DIVISION: &str = "division";
     pub(super) const STEPS: &str = "steps";
+    pub(super) const DIVISIONS: &str = "divisions";
     pub(super) const CHAIN: &str = "chain";
     pub(super) const LOOP: &str = "loop";
 
@@ -449,6 +476,15 @@ mod field {
     pub(super) const AUTO: &str = "auto";
 
     pub(super) const TUNING: &str = "tuning";
+    pub(super) const TEMPERAMENT: &str = "temperament";
+    pub(super) const RATIOS: &str = "ratios";
+    pub(super) const REFERENCE: &str = "reference";
+    pub(super) const HZ: &str = "hz";
+    pub(super) const ROOT: &str = "root";
+    pub(super) const KEY: &str = "key";
+    pub(super) const SCALE: &str = "scale";
+    pub(super) const TONIC: &str = "tonic";
+    pub(super) const SPELLED: &str = "spelled";
 
     pub(super) const FILTER: &str = "filter";
     // reserved: stamped by the daw.filter constructors, never by users
@@ -863,9 +899,9 @@ fn baked(
 
     let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
 
-    let to_hz: mlua::Function = table.get(field::TUNING)?;
-
-    let (freqs, tuning_diagnostics) = tune(&to_hz, sample_rate)?;
+    let tuning = tuning::Tuning::read(&table.get(field::TUNING)?)?;
+    let (names, root) = names(lua, &table)?;
+    let (freqs, tuning_diagnostics) = tune(&tuning, root, sample_rate)?;
 
     let inputs: Vec<mlua::Table> = table.get::<Option<_>>(field::INPUT)?.unwrap_or_default();
     // each input's kind is checked by the structure walk
@@ -960,6 +996,7 @@ fn baked(
             total_samples,
         },
         freqs,
+        names,
         keymap,
         midi,
         bpm: bpm as f32,
@@ -984,31 +1021,55 @@ fn baked(
     Ok(scene)
 }
 
+/// What views call every MIDI note, spelled by the scene's key, and the
+/// root of a note played in no key: the key's tonic, else C4.
+fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<(crate::spec::Names, u8), Error> {
+    let key: Option<mlua::Table> = scene.get(field::KEY)?;
+    let root = match &key {
+        Some(key) => {
+            schema::KEY.check(key, None)?;
+            key.raw_get(field::TONIC)?
+        }
+        None => 60,
+    };
+    let names: Vec<String> = sandbox::chunk(lua, LUA_NAMES, NAMES)?
+        .call(key)
+        .map_err(Error::from)?;
+    Ok((crate::spec::Names::new(names), root))
+}
+
+/// The chunk name of the Lua that names notes, as places name it.
+const NAMES: &str = "daw.names";
+
 /// Hz for every MIDI note from the scene's tuning.
 ///
 /// A frequency that is not positive and finite stops the load: it would
 /// reach the oscillator as a NaN or a frozen phase. One above Nyquist is
 /// only a warning, since it plays, folded back to a lower pitch.
-fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnostic>), Error> {
-    let notes = (0..128u8).map(f64::from);
-    // the check passes only values the f32 table holds, so none clamp
-    let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
-        // an integer, not 69.0, so `math.type` and `tostring` see a note
-        let note = x as u8;
-        let hz: f64 = to_hz.call(note).map_err(|source| ErrorKind::TuningCall {
-            note,
-            source: error::trimmed(source),
+fn tune(
+    tuning: &tuning::Tuning,
+    scene_root: u8,
+    sample_rate: u32,
+) -> Result<(Freqs, Vec<Diagnostic>), Error> {
+    let mut rows = Vec::new();
+    for root in tuning.roots() {
+        let notes = (0..128u8).map(f64::from);
+        // the check passes only values the f32 table holds, so none clamp
+        let (sampled, _) = bake::sample(notes, 0.0..=f64::from(f32::MAX), |x| {
+            let note = x as u8;
+            let hz = tuning.hz(note, root);
+            // checked after narrowing, so a value too large for f32 is caught
+            let narrowed = hz as f32;
+            if !(narrowed.is_finite() && narrowed > 0.0) {
+                return Err(ErrorKind::TuningHz { note, hz }.into());
+            }
+            Ok(hz)
         })?;
-        // checked after narrowing, so a value too large for f32 is caught
-        let narrowed = hz as f32;
-        if !(narrowed.is_finite() && narrowed > 0.0) {
-            return Err(ErrorKind::TuningHz { note, hz }.into());
+        let mut row = [0.0; 128];
+        for (slot, hz) in row.iter_mut().zip(sampled) {
+            *slot = hz;
         }
-        Ok(hz)
-    })?;
-    let mut freqs = [0.0; 128];
-    for (slot, hz) in freqs.iter_mut().zip(sampled) {
-        *slot = hz;
+        rows.push(row);
     }
 
     let nyquist = sample_rate as f32 / 2.0;
@@ -1016,7 +1077,7 @@ fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnost
     // tunings rise with the note, but nothing requires it, so every note is
     // checked rather than the first one over
     let over: Vec<u8> = (0..128u8)
-        .filter(|&note| freqs[note as usize] > nyquist)
+        .filter(|&note| rows.iter().any(|row| row[note as usize] > nyquist))
         .collect();
     if let (Some(first), Some(last)) = (over.first(), over.last()) {
         diagnostics.push(Diagnostic::new(DiagnosticKind::AboveNyquist {
@@ -1027,5 +1088,5 @@ fn tune(to_hz: &mlua::Function, sample_rate: u32) -> Result<(Freqs, Vec<Diagnost
             sample_rate,
         }));
     }
-    Ok((Freqs::new(freqs)?, diagnostics))
+    Ok((Freqs::rooted(rows, scene_root)?, diagnostics))
 }

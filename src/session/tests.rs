@@ -35,6 +35,7 @@ pub(crate) fn model() -> Model {
     Model {
         keyboard: Keyboard::new(keymap, Gating::Held),
         freqs: crate::spec::Freqs::unchecked([0.0; 128]),
+        names: crate::spec::Names::new(Vec::new()),
         help: false,
         asking: false,
         scope: Selection {
@@ -108,6 +109,7 @@ fn a_note_key_plays() {
                 instrument: 0,
                 note: 60,
                 velocity: 100,
+                root: None,
             },
             Origin::Key { read: read() },
         )]
@@ -341,6 +343,7 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         instrument: 0,
         note: 60,
         velocity: 90,
+        root: None,
     };
     let origin = Origin::Midi { read: read() };
     let info = allocation_counter::measure(|| {

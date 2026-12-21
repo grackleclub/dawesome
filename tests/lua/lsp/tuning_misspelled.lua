@@ -1,2 +1,2 @@
 -- expect: undefined-field
-return daw.scene({ tuning = daw.tuning.a440_12tte })
+return daw.scene({ tuning = daw.tuning.equal_a44 })

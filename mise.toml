@@ -42,8 +42,10 @@ description = "dawesome's log interleaved with the OS audio log"
 env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
 run = "cargo run --quiet -- log"
 
-# doctor, edit, log, play, and tui use target/home, written by the build that first
-# runs there, unless DAWESOME_HOME is set.
+# doctor, edit, log, play, and tui use target/home unless DAWESOME_HOME is set.
+# play and tui sync target/home with this build's stock files first, so stock
+# folders added since it was written are there; a DAWESOME_HOME you set is
+# left alone.
 #
 # play and tui run the audio callback in real time. Debug by default: the
 # slowest render loop, a worst case to compare against. --release builds
@@ -54,7 +56,7 @@ depends = ["system"]
 description = "play the default sequence aloud, logging to stderr; --release builds optimized"
 usage = 'flag "--release" help="build optimized, as releases are"'
 env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/dawesome" -v play lick'
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && { [ "$DAWESOME_HOME" != "{{ config_root }}/target/home" ] || "target/$profile/dawesome" edit --sync >/dev/null; } && "target/$profile/dawesome" -v play lick'
 
 [tasks.tui]
 depends = ["system"]
@@ -64,7 +66,13 @@ flag "--release" help="build optimized, as releases are"
 arg "[scene]" help="the scene to play; the default scene without one"
 '''
 env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
-run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
+run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && { [ "$DAWESOME_HOME" != "{{ config_root }}/target/home" ] || "target/$profile/dawesome" edit --sync >/dev/null; } && "target/$profile/dawesome" tui --verbose ${usage_scene:+"$usage_scene"}'
+
+[tasks.purge]
+depends = ["system"]
+description = "delete the dev home, target/home, and write it fresh from this build's stock"
+env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+run = '[ "$DAWESOME_HOME" = "{{ config_root }}/target/home" ] || { echo "purge: DAWESOME_HOME is $DAWESOME_HOME, not {{ config_root }}/target/home; refusing" >&2; exit 1; }; cargo build && rm -rf "$DAWESOME_HOME" && "${CARGO_TARGET_DIR:-target}/debug/dawesome" edit --sync'
 
 
 ### TEST ###

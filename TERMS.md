@@ -71,14 +71,20 @@
 | `input.*` | | inputs, e.g. `input.keyboard`, `input.midi`, `input.audio` |
 | `output.*` | | outputs, e.g. `output.audio` |
 | instrument | `daw.instrument` | lua-defined sound: waveform and envelope, baked once |
+| temperament | `daw.temperament` | the frequency ratio of each tone, root (`1`) to period (`2` for double/octave) |
+| period | ratio | where a temperament's tones repeat; `2` is the octave |
+| tuning | `daw.tuning` | a temperament pinned so one reference note sounds at its Hz |
+| root | MIDI note | tuning's ratio `1`: the tuning's own, else the tonic of the key each note was played in |
 | note | `instrument:note` | one sounding instance of an instrument at a pitch; in a sequence, built by the instrument that plays it |
-| chord | `instrument:notes` | notes of one instrument started together |
+| chord | `instrument:notes`, `d.chord.V` | notes of one instrument started together; from a key, a numeral's triad |
 | step | | one grid slot of a sequence: a note, a chord, `daw.rest`, or a list of these played together |
 | pattern | | a list of steps; `chain` plays patterns in order |
 | rest | `daw.rest` | a step that starts no note |
 | input | `daw.input.*` | input `:connect`ed to instruments |
 | device | `daw.input.midi.device` | MIDI hardware device connected to an input, matched by reported name (`device.auto`: every non-passthrough port) |
 | channel | `1` - `16` | the MIDI channel an input reads from (omitted: all) |
+| layout | `daw.keyboard.*`, `daw.layout.*` | which press plays which degree or note |
+| offset | tones | tones between grid rows: 5 for fourths |
 | connect | `keys:connect(lead)` | connection through which an audio signal travels |
 | voice | | one slot that can sound one note at a time |
 | polyphony | count | how many voices exist; 1 is monophonic |
@@ -94,3 +100,25 @@
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |
+
+## theory
+
+| term | type | definition |
+| ---  | ---  | ---        |
+| system | `daw.system` | musical context: tuning, temperament, spelling, and naming |
+| tone | integer | a system's smallest step: one semitone in 12-tone |
+| period | tones | a system's repetition interval (octave, tritave, etc.) |
+| scale | `daw.scale` | tones above a root; a set or subset of system's tones |
+| mode | `scale:mode(n)` | a scale, shifted (dorian is ionian from 2nd mode) |
+| key | `daw.key` | a scale on a tonic note: `daw.scale.dorian:on(daw.note.D4)` |
+| tonic | note | degree 1 of a key, the root note of a scale |
+| degree | `1` - | a note's place in a key's scale, from the tonic as 1 |
+| numeral | `V`, `ii` | a chord on a key's degree: upper case major, lower minor |
+| bound | `d.chord.V` | a chord taken from a key; plays the same in any sequence |
+| unbound | `daw.chord.V`, `daw.degree(3)` | a chord with no key yet; plays in its sequence's key, else the key of the sequence whose chain holds it, else the scene's |
+| inversion | `V:over(3)` | a chord with another of its tones in the bass |
+| slash chord | `iv:over(d:degree(5))` | a chord over a bass note that may be no tone of it |
+| transposition | tones | how far an instrument sounds from what is written: `clarinet:transpose(-2)` |
+| spelling | `"♯4"` | a degree as named by chart or Nashville Number convention |
+| alphabet rule | | all scales contain each letter exactly once |
+| accidental | `♯` `♭` `𝄪` `𝄫` | adjustment up or down a tone or two, helps preserve alphabet rule |

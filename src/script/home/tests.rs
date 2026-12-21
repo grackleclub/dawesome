@@ -166,6 +166,15 @@ fn each_module_comes_after_what_it_requires() {
 }
 
 #[test]
+fn a_stock_file_in_an_unregistered_folder_is_written() {
+    let dir = home("unregistered");
+    let wrote = write(&dir, &[("unregistered/deep/file.lua", "return 1")]).unwrap();
+    assert_eq!(wrote, ["unregistered/deep/file.lua"]);
+    let written = fs::read_to_string(dir.join("unregistered/deep/file.lua")).unwrap();
+    assert_eq!(written, "return 1");
+}
+
+#[test]
 fn stock_is_found_by_path() {
     assert!(stock("wave/sine.lua").is_some());
     assert!(stock("wave/none.lua").is_none());

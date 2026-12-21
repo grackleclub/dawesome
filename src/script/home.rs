@@ -13,14 +13,18 @@ use super::{Error, MODULES};
 pub mod events;
 
 /// The folder per kind of module, created in every home folder.
-pub const KINDS: [&str; 10] = [
+pub const KINDS: [&str; 14] = [
     "scene",
     "instrument",
     "envelope",
     "keyboard",
+    "layout",
     "wave",
     "slope",
+    "temperament",
     "tuning",
+    "system",
+    "scale",
     "pattern",
     "effect",
     "device",
@@ -28,13 +32,17 @@ pub const KINDS: [&str; 10] = [
 
 /// The folders whose files are values, as `daw.wave.sine` is
 /// `wave/sine.lua`. Scenes are played, never indexed.
-pub const FOLDERS: [&str; 9] = [
+pub const FOLDERS: [&str; 13] = [
     "instrument",
     "envelope",
     "keyboard",
+    "layout",
     "wave",
     "slope",
+    "temperament",
     "tuning",
+    "system",
+    "scale",
     "pattern",
     "effect",
     "device",
@@ -92,19 +100,32 @@ pub(super) fn stock(path: &str) -> Option<&'static str> {
 /// an existing one gets nothing but a current `.meta.lua`. Returns the
 /// stock files it wrote.
 pub fn ready(home: &Path) -> Result<Vec<String>, Error> {
-    let mut wrote = Vec::new();
-    if fresh(home)? {
+    let wrote = if fresh(home)? {
         for kind in KINDS {
             let dir = home.join(kind);
             fs::create_dir_all(&dir).map_err(|error| Error::io("create", &dir, error))?;
         }
-        for &(path, source) in STOCK.iter() {
-            if create(&home.join(path), source)? {
-                wrote.push(path.to_string());
-            }
+        write(home, &STOCK)?
+    } else {
+        Vec::new()
+    };
+    refresh(home)?;
+    Ok(wrote)
+}
+
+/// Writes each of `files` into `home` that is not there yet, returning
+/// those written. A file's folder need not be one of [`KINDS`].
+fn write(home: &Path, files: &[(&str, &str)]) -> Result<Vec<String>, Error> {
+    let mut wrote = Vec::new();
+    for &(path, source) in files {
+        let file = home.join(path);
+        if let Some(dir) = file.parent() {
+            fs::create_dir_all(dir).map_err(|error| Error::io("create", dir, error))?;
+        }
+        if create(&file, source)? {
+            wrote.push(path.to_string());
         }
     }
-    refresh(home)?;
     Ok(wrote)
 }
 

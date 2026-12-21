@@ -29,4 +29,4 @@ pub use instrument::{
 pub(crate) use keymap::{Key, Keymap};
 pub(crate) use midi::{Device, MidiInput};
 pub(crate) use scene::Node;
-pub use scene::{Report, Scene, Sequence};
+pub use scene::{Names, Report, Scene, Sequence};
