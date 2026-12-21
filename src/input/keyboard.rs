@@ -55,6 +55,17 @@ pub(crate) enum Outcome {
     Help,
     /// move the scope to its next source
     Scope,
+    /// open or close the scene menu
+    Scene,
+}
+
+/// What a key does with the scene menu open.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MenuKey {
+    Up,
+    Down,
+    Pick,
+    Close,
 }
 
 /// A scroll key, for the window under the pointer.
@@ -139,6 +150,24 @@ impl Keyboard {
         &self.keymap
     }
 
+    /// What `stroke` does with the scene menu open, if it is a press of one
+    /// of its keys; the key that opened it closes it too.
+    pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        [
+            (&keymap.menu_up, MenuKey::Up),
+            (&keymap.menu_down, MenuKey::Down),
+            (&keymap.menu_pick, MenuKey::Pick),
+            (&keymap.menu_close, MenuKey::Close),
+            (&keymap.scene, MenuKey::Close),
+        ]
+        .into_iter()
+        .find_map(|(keys, does)| stroke.bound(keys).then_some(does))
+    }
+
     /// Dispatch for a press answering the quit prompt: `Quit` for
     /// `quit_now`, otherwise `Continue`, and nothing sounds.
     pub(crate) fn answer(&self, stroke: Stroke) -> Outcome {
@@ -183,6 +212,9 @@ impl Keyboard {
                 }
                 if stroke.bound(&self.keymap.scope) {
                     return Outcome::Scope;
+                }
+                if stroke.bound(&self.keymap.scene) {
+                    return Outcome::Scene;
                 }
                 self.press(stroke, out)
             }

@@ -22,7 +22,8 @@ use crate::audio::{Fault, Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Msg, Scroll, Session, Sources, Split, Spread, Timing, Window,
+    Glance, Input, Jump, Latency, Menu, Msg, Scroll, Session, Sources, Split, Spread, Timing,
+    Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
 
@@ -38,7 +39,7 @@ mod latency;
 mod log_pane;
 mod meters;
 
-use self::draw::{draw, View};
+use self::draw::{draw, first, pane, View};
 use self::keys::{label, stroke};
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log, Look};
@@ -67,103 +68,156 @@ const GLANCES: usize = 4;
 /// Keys taken from the terminal per read; any more wait for the next.
 const KEYS: usize = 64;
 
-/// Draw `session` and feed it keys until the player quits. `notice` is a
-/// line about the config, shown in the footer. The log pane shows the
-/// scene's diagnostics and what `queue` carries, from `least` up.
-pub fn run(
-    session: &mut Session,
-    config: &TuiConfig,
-    notice: Option<&'static str>,
+/// How a session's view ended.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Exit {
+    Quit,
+    /// the player chose this scene from the menu
+    Scene(usize),
+}
+
+/// The terminal and the log pane, kept while one session after another
+/// plays in them, so switching scenes keeps the screen and the log up.
+pub struct Screen {
+    terminal: Terminal<CrosstermBackend<Stdout>>,
+    log: Log,
+    /// `None` when nothing feeds the log pane but the scene
     queue: Option<Queue>,
-    least: Severity,
-) -> anyhow::Result<()> {
-    crate::terminal::require()?;
-    let gating = session.model().keyboard.gating();
+    notice: Option<&'static str>,
+    /// restores the terminal on every way out, a panic included
+    _restore: crate::terminal::Guard,
+}
 
-    // built before enter(), so a failure here needs no teardown.
-    // backend goes straight over stdout rather than through ratatui::init()
-    let backend = CrosstermBackend::new(std::io::stdout());
-    let mut terminal = Terminal::new(backend).context("building terminal")?;
+impl Screen {
+    /// Take over the terminal. `notice` is a line about the config, shown
+    /// in the footer. The log pane shows each scene's diagnostics and what
+    /// `queue` carries, from `least` up.
+    pub fn enter(
+        gating: Gating,
+        config: &TuiConfig,
+        notice: Option<&'static str>,
+        queue: Option<Queue>,
+        least: Severity,
+    ) -> anyhow::Result<Self> {
+        crate::terminal::require()?;
+        // built before enter(), so a failure here needs no teardown.
+        // backend goes straight over stdout rather than through ratatui::init()
+        let backend = CrosstermBackend::new(std::io::stdout());
+        let terminal = Terminal::new(backend).context("building terminal")?;
+        let restore = crate::terminal::enter(gating)?;
+        Ok(Self {
+            terminal,
+            log: Log::new(config.log_rows.into(), config.log_history, least),
+            queue,
+            notice,
+            _restore: restore,
+        })
+    }
 
-    // restores the terminal on every way out of here, a panic included
-    let _restore = crate::terminal::enter(gating)?;
-
-    // the view's own copies of what never changes while playing,
-    // so the draw loop shares nothing with the input thread but the ring
-    let model = session.model();
-    let still = Still {
-        keymap: model.keyboard.keymap().clone(),
-        freqs: model.freqs.clone(),
-        names: model.names.clone(),
-        gating,
-        glance: model.glance(),
-        notice,
-        midi: session
-            .midi
-            .iter()
-            .map(ToString::to_string)
-            .collect::<Vec<_>>()
-            .join("  "),
-        look: Look::now(),
-        log_at: Area::default(),
-    };
-    let mut log = Log::new(config.log_rows.into(), config.log_history, least);
-    let timestamp = crate::log::queue::timestamp();
-    for (severity, text) in &session.diagnostics {
-        log.push(Event {
-            severity: *severity,
-            target: "script".to_string(),
-            message: text.clone(),
+    /// An error in the log pane, from `target`.
+    pub fn error(&mut self, target: &str, message: String) {
+        self.log.push(Event {
+            severity: Severity::Error,
+            target: target.to_string(),
+            message,
             fields: Vec::new(),
-            timestamp: timestamp.clone(),
+            timestamp: crate::log::queue::timestamp(),
         });
     }
-    let Split {
-        input,
-        timing,
-        stats,
-        faults,
-        sources,
-    } = session.split();
-    let lent = Lent {
-        stats,
-        timing,
-        faults,
-        sources,
-        log,
-        queue,
-    };
 
-    // a ring rather than a lock on the keyboard: a push never waits, so a
-    // key is never held up behind a draw, and the view only ever needs the
-    // latest copy. unpark wakes the view to draw it at once.
-    let (tx, rx) = rtrb::RingBuffer::new(GLANCES);
-    let view = std::thread::current();
-    let done = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let reader = std::thread::Builder::new()
-            .name("input".into())
-            .spawn_scoped(scope, || {
-                let read = read(
-                    input,
-                    &mut Console,
-                    config.poll,
-                    &done,
-                    tx,
-                    &view,
-                    &still.log_at,
-                );
-                view.unpark();
-                read
-            })
-            .context("spawning input thread")?;
-        let drawn = drive(&mut terminal, lent, &still, rx, config);
-        done.store(true, Ordering::Relaxed);
-        let read = reader
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        drawn.and(read)
-    })
+    /// Draw `session` and feed it keys until the player quits or chooses
+    /// another scene.
+    pub fn play(&mut self, session: &mut Session, config: &TuiConfig) -> anyhow::Result<Exit> {
+        let gating = session.model().keyboard.gating();
+        // the view's own copies of what never changes while playing,
+        // so the draw loop shares nothing with the input thread but the ring
+        let model = session.model();
+        let still = Still {
+            keymap: model.keyboard.keymap().clone(),
+            freqs: model.freqs.clone(),
+            names: model.names.clone(),
+            gating,
+            glance: model.glance(),
+            notice: self.notice,
+            midi: session
+                .midi
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("  "),
+            look: Look::now(),
+            log_at: Area::default(),
+            scene: session.scenes.label.clone(),
+            scenes: session.scenes.names.clone(),
+            bar_at: Area::default(),
+            menu_at: Area::default(),
+        };
+        let timestamp = crate::log::queue::timestamp();
+        for (severity, text) in &session.diagnostics {
+            self.log.push(Event {
+                severity: *severity,
+                target: "script".to_string(),
+                message: text.clone(),
+                fields: Vec::new(),
+                timestamp: timestamp.clone(),
+            });
+        }
+        let Split {
+            input,
+            timing,
+            stats,
+            faults,
+            sources,
+        } = session.split();
+        let lent = Lent {
+            stats,
+            timing,
+            faults,
+            sources,
+            log: &mut self.log,
+            queue: &mut self.queue,
+        };
+
+        // a ring rather than a lock on the keyboard: a push never waits, so a
+        // key is never held up behind a draw, and the view only ever needs the
+        // latest copy. unpark wakes the view to draw it at once.
+        let (tx, rx) = rtrb::RingBuffer::new(GLANCES);
+        let view = std::thread::current();
+        let done = AtomicBool::new(false);
+        let terminal = &mut self.terminal;
+        std::thread::scope(|scope| {
+            let reader = std::thread::Builder::new()
+                .name("input".into())
+                .spawn_scoped(scope, || {
+                    let read = read(
+                        input,
+                        &mut Console,
+                        config.poll,
+                        &done,
+                        tx,
+                        &view,
+                        Areas {
+                            log: &still.log_at,
+                            bar: &still.bar_at,
+                            menu: &still.menu_at,
+                        },
+                    );
+                    view.unpark();
+                    read
+                })
+                .context("spawning input thread")?;
+            let drawn = drive(terminal, lent, &still, rx, config);
+            done.store(true, Ordering::Relaxed);
+            let read = reader
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            drawn.and(read)
+        })?;
+        Ok(match session.chosen() {
+            Some(index) => Exit::Scene(index),
+            None => Exit::Quit,
+        })
+    }
 }
 
 /// One thing the input thread reads.
@@ -178,6 +232,11 @@ enum Read {
     },
     /// the pointer moved to a cell
     Pointer {
+        column: u16,
+        row: u16,
+    },
+    /// the left button went down on a cell
+    Click {
         column: u16,
         row: u16,
     },
@@ -196,11 +255,37 @@ impl Area {
         self.0.store(packed, Ordering::Relaxed);
     }
 
-    fn contains(&self, column: u16, row: u16) -> bool {
+    fn rect(&self) -> Rect {
         let packed = self.0.load(Ordering::Relaxed);
         let part = |at: u32| (packed >> (48 - 16 * at)) as u16;
-        let area = Rect::new(part(0), part(1), part(2), part(3));
-        area.contains(ratatui::layout::Position::new(column, row))
+        Rect::new(part(0), part(1), part(2), part(3))
+    }
+
+    fn contains(&self, column: u16, row: u16) -> bool {
+        self.rect()
+            .contains(ratatui::layout::Position::new(column, row))
+    }
+}
+
+/// Where the view last drew what the pointer reaches.
+#[derive(Clone, Copy)]
+struct Areas<'a> {
+    log: &'a Area,
+    /// the scene box, which opens and closes the menu
+    bar: &'a Area,
+    /// the scene menu, borders included; empty while it is shut
+    menu: &'a Area,
+}
+
+impl Areas<'_> {
+    /// The scene listed at a cell of the open menu, as drawn with its
+    /// cursor on `cursor`.
+    fn scene(self, column: u16, row: u16, cursor: usize) -> Option<usize> {
+        let inner = pane().inner(self.menu.rect());
+        if !inner.contains(ratatui::layout::Position::new(column, row)) {
+            return None;
+        }
+        Some(first(cursor, inner.height) + usize::from(row - inner.y))
     }
 }
 
@@ -230,6 +315,10 @@ impl Source for Console {
                     let lines = match mouse.kind {
                         event::MouseEventKind::ScrollUp => 1,
                         event::MouseEventKind::ScrollDown => -1,
+                        event::MouseEventKind::Down(event::MouseButton::Left) => {
+                            out.push((Read::Click { column, row }, Instant::now()));
+                            continue;
+                        }
                         _ => {
                             out.push((Read::Pointer { column, row }, Instant::now()));
                             continue;
@@ -254,8 +343,9 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
-    log_at: &Area,
+    areas: Areas,
 ) -> anyhow::Result<()> {
+    let log_at = areas.log;
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
     let mut pointer = None;
@@ -291,6 +381,17 @@ fn read(
                 Read::Pointer { column, row } => {
                     pointer = Some((column, row));
                     continue;
+                }
+                // with the menu open, a click lands on a scene or shuts it
+                Read::Click { column, row } => {
+                    pointer = Some((column, row));
+                    let menu = input.model().menu;
+                    match areas.scene(column, row, menu.cursor) {
+                        Some(index) if menu.open => Msg::Scene(index),
+                        _ if menu.open && areas.menu.contains(column, row) => continue,
+                        _ if menu.open || areas.bar.contains(column, row) => Msg::SceneMenu,
+                        _ => continue,
+                    }
                 }
             };
             // checked at each key, since a redraw can move the log under a
@@ -341,6 +442,12 @@ struct Still {
     midi: String,
     look: Look,
     log_at: Area,
+    /// what the scene bar calls the playing scene
+    scene: String,
+    /// what the scene menu lists
+    scenes: Vec<String>,
+    bar_at: Area,
+    menu_at: Area,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -350,9 +457,9 @@ struct Lent<'a> {
     timing: &'a mut Timing,
     faults: &'a mut Faults,
     sources: &'a mut Sources,
-    log: Log,
+    log: &'a mut Log,
     /// `None` when nothing feeds the log pane but the scene
-    queue: Option<Queue>,
+    queue: &'a mut Option<Queue>,
 }
 
 /// Redraw every `poll`, and at once when the input thread reports a change,
@@ -369,8 +476,8 @@ fn drive(
         timing,
         faults,
         sources,
-        mut log,
-        mut queue,
+        log,
+        queue,
     } = lent;
     // ballistics are the view's, not the device's: the callback has no
     // business knowing the frame rate a bar falls at
@@ -408,10 +515,10 @@ fn drive(
         timing.drain(now);
         // before the log, which shows the warnings it raises
         faults.drain();
-        if let Some(queue) = &mut queue {
+        if let Some(queue) = queue.as_mut() {
             log.drain(queue);
         }
-        scroll_log(&mut log, &scrolled, &glance.scroll);
+        scroll_log(log, &scrolled, &glance.scroll);
         scrolled = glance.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
@@ -450,9 +557,13 @@ fn drive(
             config,
             notice: still.notice,
             midi: &still.midi,
-            log: &log,
+            log,
             look: &still.look,
             log_at: &still.log_at,
+            scene: &still.scene,
+            scenes: &still.scenes,
+            bar_at: &still.bar_at,
+            menu_at: &still.menu_at,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());

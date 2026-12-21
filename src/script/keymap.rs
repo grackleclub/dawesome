@@ -42,6 +42,11 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
+    scene: Vec<String>,
+    menu_up: Vec<String>,
+    menu_down: Vec<String>,
+    menu_pick: Vec<String>,
+    menu_close: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     octave_up: Vec<String>,
@@ -104,6 +109,7 @@ pub(super) fn keymap(
             "scroll_end",
             bindings(layout.scroll_end, "layout.scroll_end")?,
         ),
+        ("scene", bindings(layout.scene, "layout.scene")?),
         ("quit", bindings(layout.quit, "layout.quit")?),
         ("quit_now", bindings(layout.quit_now, "layout.quit_now")?),
         ("octave_up", bindings(layout.octave_up, "layout.octave_up")?),
@@ -114,13 +120,33 @@ pub(super) fn keymap(
         ("help", bindings(layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
-    for warning in once_each(&mut controls, |what| set.contains(what))? {
+    let mut taken = once_each(&mut controls, |what| set.contains(what))?;
+    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+        controls;
+
+    // the open menu takes every press but quit_now, so its keys are checked
+    // against that and each other, and may be notes or controls outside it.
+    // quit_now never loses a key to the menu: it is the way out
+    let mut menu = [
+        ("menu_up", bindings(layout.menu_up, "layout.menu_up")?),
+        ("menu_down", bindings(layout.menu_down, "layout.menu_down")?),
+        ("menu_pick", bindings(layout.menu_pick, "layout.menu_pick")?),
+        (
+            "menu_close",
+            bindings(layout.menu_close, "layout.menu_close")?,
+        ),
+        ("quit_now", quit_now.clone()),
+    ];
+    taken.extend(once_each(&mut menu, |what| {
+        what == "quit_now" || set.contains(what)
+    })?);
+    let [(_, menu_up), (_, menu_down), (_, menu_pick), (_, menu_close), _] = menu;
+
+    for warning in taken {
         let mut warning = Diagnostic::new(warning);
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
-        controls;
 
     // a live instrument with no way to silence a stuck note is a trap, and
     // quitting is the only other recovery
@@ -146,6 +172,7 @@ pub(super) fn keymap(
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
         ("layout.scroll_end", &scroll_end),
+        ("layout.scene", &scene),
         ("layout.help", &help),
         ("layout.quit", &quit),
         ("layout.quit_now", &quit_now),
@@ -179,6 +206,11 @@ pub(super) fn keymap(
         page_down,
         scroll_top,
         scroll_end,
+        scene,
+        menu_up,
+        menu_down,
+        menu_pick,
+        menu_close,
         help,
         quit,
         quit_now,
