@@ -259,3 +259,108 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     // the log stays up at the level it was shown at
     assert_eq!(after.verbosity, Severity::Warn);
 }
+
+/// The default scene, launched playing morph on the tree's top line, with
+/// scenes to pick from.
+fn on_top() -> Model {
+    let mut model = mode::launched(mode::DEFAULT_SCENE);
+    model.menu = Menu {
+        count: 2,
+        current: Some(0),
+        ..Menu::default()
+    };
+    model
+}
+
+#[test]
+fn up_from_the_top_line_focuses_the_scene_title() {
+    let mut model = on_top();
+    let voice = model.focus;
+    assert_eq!(model.grid.line(voice), 0);
+    // the arrow leaves INSTRUMENT, as any move does, and releases its notes
+    mode::press(&mut model, 'a');
+    let cmds = mode::press_key(&mut model, Key::Up);
+    assert!(cmds
+        .iter()
+        .any(|cmd| matches!(cmd, Cmd::Play(Event::AllNotesOff { .. }, _))));
+    assert!(model.glance().on_scene);
+    assert_eq!((model.mode, model.focus), (Mode::Normal, voice));
+    // up again goes nowhere
+    mode::press(&mut model, 'k');
+    assert!(model.on_scene);
+}
+
+#[test]
+fn normal_up_reaches_the_title_and_normal_down_returns() {
+    let mut model = on_top();
+    let voice = model.focus;
+    model.mode = Mode::Normal;
+    mode::press(&mut model, 'k');
+    assert!(model.on_scene);
+    // a move along it goes nowhere
+    mode::press(&mut model, 'l');
+    assert_eq!((model.on_scene, model.focus), (true, voice));
+    mode::press(&mut model, 'j');
+    assert!(!model.glance().on_scene);
+    assert_eq!(model.focus, voice);
+    // the arrow returns too
+    mode::press(&mut model, 'k');
+    mode::press_key(&mut model, Key::Down);
+    assert_eq!((model.on_scene, model.focus), (false, voice));
+}
+
+#[test]
+fn up_below_the_top_line_moves_through_the_tree() {
+    let mut model = on_top();
+    model.mode = Mode::Normal;
+    let midi = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == Role::Midi)
+        .unwrap();
+    model.focus = midi;
+    assert_eq!(model.grid.line(midi), 1);
+    mode::press(&mut model, 'k');
+    assert!(!model.on_scene);
+    assert_eq!(model.grid.line(model.focus), 0);
+}
+
+#[test]
+fn menu_pick_on_the_title_opens_the_menu() {
+    let mut model = on_top();
+    mode::press_key(&mut model, Key::Up);
+    assert!(!model.menu.open);
+    mode::press_key(&mut model, Key::Enter);
+    assert!(model.glance().menu.open);
+    // the menu's keys apply while it is open
+    mode::press_key(&mut model, Key::Down);
+    assert_eq!(model.menu.cursor, 1);
+    mode::press_key(&mut model, Key::Esc);
+    assert!(!model.menu.open);
+    // and the title keeps focus once it shuts
+    assert!(model.on_scene);
+}
+
+#[test]
+fn menu_pick_off_the_title_opens_nothing() {
+    let mut model = on_top();
+    model.mode = Mode::Normal;
+    mode::press_key(&mut model, Key::Enter);
+    assert!(!model.menu.open);
+}
+
+#[test]
+fn focusing_a_node_or_the_log_takes_focus_off_the_title() {
+    let mut model = on_top();
+    mode::press_key(&mut model, Key::Up);
+    send(&mut model, Msg::Click(Target::Node(0), read()));
+    assert!(!model.on_scene);
+    mode::press_key(&mut model, Key::Down);
+    mode::press(&mut model, 'k');
+    mode::press(&mut model, 'k');
+    assert!(model.on_scene);
+    model.debug = true;
+    send(&mut model, Msg::Click(Target::Log, read()));
+    assert_eq!((model.on_scene, model.on_log), (false, true));
+}

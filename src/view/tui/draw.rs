@@ -179,6 +179,13 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let mut title = scene_bar(scene, keymap, !scenes.is_empty(), look);
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
+    // focused, it draws as the selection does
+    if glance.on_scene {
+        let selected = Style::new().fg(look.normal).reversed();
+        for span in &mut title.spans {
+            span.style = span.style.patch(selected);
+        }
+    }
     let title_at = Rect {
         x: main.x.saturating_add(1),
         width: u16::try_from(title.width()).unwrap_or(u16::MAX),

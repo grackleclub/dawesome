@@ -86,11 +86,11 @@ fn launched_fixed(source: &str) -> Model {
     launched_from(source, true, Gating::Fixed, &tui())
 }
 
-fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
+pub(crate) fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
     send(model, key(ch, false))
 }
 
-fn press_key(model: &mut Model, key: Key) -> Vec<Cmd> {
+pub(crate) fn press_key(model: &mut Model, key: Key) -> Vec<Cmd> {
     send(model, named(key))
 }
 
@@ -191,14 +191,6 @@ fn an_arrow_leaves_instrument_and_releases_held_notes_in_fixed_gating() {
         .iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
     assert!(tick_after_gate(&mut model).is_empty()); // nothing ends twice
-}
-
-#[test]
-fn an_arrow_with_nowhere_to_go_stays_in_instrument() {
-    let mut model = launched(DEFAULT_SCENE);
-    let before = model.focus;
-    assert!(press_key(&mut model, Key::Up).is_empty());
-    assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
 }
 
 #[test]

@@ -1585,3 +1585,22 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     let look = Look::new(&crate::script::config_defaults().tui);
     assert_eq!(buffer[(3, 59)].fg, look.instrument);
 }
+
+#[test]
+fn the_focused_scene_title_draws_in_the_selection_colour() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for mode in [Mode::Normal, Mode::Instrument] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+            model.mode = mode;
+            model.on_scene = true;
+        });
+        let title = hits.bar.rect();
+        for x in title.left()..title.right() {
+            let cell = &buffer[(x, 0)];
+            assert_eq!(cell.fg, look.normal, "{mode:?} {x}");
+            assert!(cell.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
+        }
+    }
+    let (buffer, _, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert!(!buffer[(2, 0)].modifier.contains(Modifier::REVERSED));
+}

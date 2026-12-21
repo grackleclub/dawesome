@@ -145,6 +145,10 @@ pub(crate) struct Model {
     /// whether the log has focus rather than the tree, which keeps `focus`
     /// to return to
     pub(crate) on_log: bool,
+    /// whether the scene title on the main pane's top border has focus,
+    /// reached by moving up off the tree's top line; `focus` keeps the node
+    /// a move down returns to
+    pub(crate) on_scene: bool,
     pub(crate) mode: Mode,
     /// the focused node, by its index in `topology`
     pub(crate) focus: usize,
@@ -226,6 +230,7 @@ impl Model {
             page,
             scroll: Scroll::default(),
             on_log: false,
+            on_scene: false,
             mode: Mode::Normal,
             focus: 0,
             shown: vec![[false; 4]; topology.nodes.len()],
@@ -253,6 +258,7 @@ impl Model {
     /// scope's starting stream names.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.on_log = false;
+        self.on_scene = false;
         self.maximized = false;
         self.debug = config.debug_visible;
         let show = &config.monitor_show;
@@ -294,6 +300,7 @@ impl Model {
     /// mix.
     fn focus_on(&mut self, node: usize) {
         self.on_log = false;
+        self.on_scene = false;
         // a move off a maximized node minimizes it first
         self.maximized &= node == self.focus;
         self.focus = node;
@@ -329,12 +336,25 @@ impl Model {
         if self.debug {
             self.leave_instrument(events);
             self.on_log = true;
+            self.on_scene = false;
         }
     }
 
-    /// Move focus `dir` through the tree.
+    /// Move focus `dir` through the tree: up off its top line to the scene
+    /// title, and down off the title back to the node it left.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
-        self.move_to(self.grid.step(self.focus, dir), events);
+        if self.on_scene {
+            self.on_scene = dir != Dir::Down;
+            return;
+        }
+        match self.grid.step(self.focus, dir) {
+            None if dir == Dir::Up && self.grid.line(self.focus) == 0 => {
+                self.leave_instrument(events);
+                self.on_log = false;
+                self.on_scene = true;
+            }
+            next => self.move_to(next, events),
+        }
     }
 
     /// The focused node's next channel when it has another, otherwise the
@@ -366,7 +386,10 @@ impl Model {
                 self.move_to(Some(node), events);
             }
             Target::Node(_) => {}
-            Target::Tree => self.on_log = false,
+            Target::Tree => {
+                self.on_log = false;
+                self.on_scene = false;
+            }
             Target::Log => self.focus_log(events),
         }
     }
@@ -383,6 +406,7 @@ impl Model {
             Action::Instrument => match self.topology.nodes[self.focus].role {
                 Role::Instrument(i) if self.keyboard.keymap().instruments.contains(&i) => {
                     self.on_log = false;
+                    self.on_scene = false;
                     self.mode = Mode::Instrument;
                 }
                 Role::Instrument(_) => {
@@ -512,6 +536,11 @@ impl Model {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
         }
+        // the scene title, focused, opens its menu as a click on it does
+        if self.on_scene && self.keyboard.menu(stroke) == Some(MenuKey::Pick) {
+            self.menu.toggle();
+            return None;
+        }
         // maximize minimizes in every mode, over a note on its key
         if self.maximized && self.keyboard.normal(stroke) == Some(Action::Maximize) {
             self.maximized = false;
@@ -551,6 +580,7 @@ impl Model {
             mode: self.mode,
             focus: self.focus,
             on_log: self.on_log,
+            on_scene: self.on_scene,
             debug: self.debug,
             verbosity: self.verbosity,
             maximized: self.maximized,
@@ -578,6 +608,7 @@ pub(crate) struct Glance {
     pub(crate) mode: Mode,
     pub(crate) focus: usize,
     pub(crate) on_log: bool,
+    pub(crate) on_scene: bool,
     pub(crate) debug: bool,
     pub(crate) verbosity: Severity,
     pub(crate) maximized: bool,
