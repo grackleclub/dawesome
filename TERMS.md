@@ -100,12 +100,12 @@
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |
-| tree | | the TUI's drawing of a scene's signal path, left to right in columns `in voice sum mix out` |
+| tree | | the TUI's drawing of a scene's signal path, left to right in columns `in voice sum mix out`, unlabelled |
 | node | | one module of the tree: an input, a voice, the sum, the filter, or the output |
 | tap | | a node's copy of its signal for the view to read; `o s g t` are ways of looking at one |
 | monitor | `o` `s` `g` `t` | a view of a tap: gain, oscilloscope, spectrograph, tuner; in a tree node, the gain a bar down its left and the rest stacked beside it, each named over its graph; each in its own box while its node is maximized (`m`) |
 | mode | `INSTRUMENT` `NORMAL` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
-| alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer |
+| alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer, which lies along the lowest pane's bottom border |
 
 ## theory
 

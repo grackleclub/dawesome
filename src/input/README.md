@@ -52,7 +52,7 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 ## scene menu
 
-The box at the top names the scene playing. The layout's `scene` key (`ctrl-s`) or a click on the box opens a menu of `scene/`s, in either mode. While it is open it takes every press: `normal.up` and `normal.down` move (held too), `normal.choose` (`enter`) or a click picks, and `stop` (`escape`), `scene` again, or a click outside the menu closes it. `quit_now` still quits. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
+The tree pane's title names the scene playing, and the maximized node's pane's while one is. The layout's `scene` key (`ctrl-s`) or a click on the title opens a menu of `scene/`s, in either mode. While it is open it takes every press: `normal.up` and `normal.down` move (held too), `normal.choose` (`enter`) or a click picks, and `stop` (`escape`), `scene` again, or a click outside the menu closes it. `quit_now` still quits. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
 
 ## midi
 
