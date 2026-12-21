@@ -37,7 +37,7 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 The box at the top names the scene playing. `ctrl-s` or click to open a menu of `scene/`s. Select a scene with arrow keys, j and k, or the mouse. Click outside the menu or `esc` to close.
 
-A layout sets its keys: `scene`, and `menu_up`, `menu_down`, `menu_pick`, and `menu_close`, which work only while the menu is open, so they may also be notes or controls. A layout without the `menu_` keys gets the defaults; `{}` binds none.
+A layout sets its keys: `scene`, and `menu_up`, `menu_down`, `menu_pick`, and `menu_close`, which work only while the menu is open, so they may also be notes or controls. `{}` binds none.
 
 ## midi
 

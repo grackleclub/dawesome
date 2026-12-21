@@ -42,10 +42,7 @@ struct Layout {
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
-    /// Optional, so a layout written before the scene menu still loads.
-    #[serde(default)]
     scene: Vec<String>,
-    /// The menu's keys; Lua fills in any a layout leaves out.
     menu_up: Vec<String>,
     menu_down: Vec<String>,
     menu_pick: Vec<String>,

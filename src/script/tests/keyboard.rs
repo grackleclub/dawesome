@@ -133,6 +133,7 @@ fn a_scene_can_write_its_own_notes() {
             notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
             scroll_up = {}, scroll_down = {}, page_up = {}, page_down = {},
             scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
+            scene = {}, menu_up = {}, menu_down = {}, menu_pick = {}, menu_close = {},
             octave_up = {}, octave_down = {}, help = {},
         } })"#,
     )
@@ -289,6 +290,7 @@ fn a_note_outside_midi_is_named() {
                 notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
                 scroll_up = {{}}, scroll_down = {{}}, page_up = {{}}, page_down = {{}},
                 scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
+                scene = {{}}, menu_up = {{}}, menu_down = {{}}, menu_pick = {{}}, menu_close = {{}},
                 octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
         ))
@@ -409,66 +411,46 @@ fn a_keyboard_rebinds_one_control_and_keeps_the_layouts_others() {
 
 #[test]
 fn a_layout_missing_a_control_key_fails_to_load() {
-    let error = with_keyboard(
-        r#"daw.input.keyboard({ layout = {
-            notes = { a = 60 }, stop = { "escape" }, scroll_up = {}, scroll_down = {},
-            page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
-            quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
-        } })"#,
-    )
-    .err()
-    .expect("scope is missing");
-    assert!(
-        matches!(
-            error.kind(),
-            ErrorKind::Convert {
-                what: "keyboard layout",
-                ..
-            }
-        ),
-        "{:?}",
-        error.kind()
-    );
-}
-
-/// A keyboard on a layout that writes its own notes and `more`, and none
-/// of the menu's keys.
-fn with_old_layout(more: &str) -> Result<Scene, Error> {
-    with_keyboard(&format!(
-        r#"daw.input.keyboard({{ layout = {{
-            name = "old", notes = {{ j = 60, k = 62 }},
-            stop = {{ "escape" }}, scope = {{}},
-            scroll_up = {{ "up" }}, scroll_down = {{ "down" }},
-            page_up = {{}}, page_down = {{}}, scroll_top = {{}}, scroll_end = {{}},
-            quit = {{}}, octave_up = {{}}, octave_down = {{}}, help = {{}},
-            {more}
-        }} }})"#
-    ))
-}
-
-#[test]
-fn a_layout_without_menu_keys_gets_the_defaults() {
-    let scene = with_old_layout(r#"quit_now = { "ctrl-c" }"#).unwrap();
-    let keymap = &scene.keymap;
-    assert_eq!(keymap.menu_up, [Key::Up, Key::Char('k')]);
-    assert_eq!(keymap.menu_down, [Key::Down, Key::Char('j')]);
-    assert_eq!(keymap.menu_pick, [Key::Enter]);
-    assert_eq!(keymap.menu_close, [Key::Esc]);
-    // the same keys keep their notes and controls outside the menu
-    assert_eq!(keymap.notes[&'k'], 62);
-    assert_eq!(keymap.scroll_up, [Key::Up]);
-    assert_eq!(bound_twice(&scene), Vec::<&DiagnosticKind>::new());
-}
-
-#[test]
-fn a_menu_default_loses_its_key_to_an_old_layouts_quit_now() {
-    let scene = with_old_layout(r#"quit_now = { "enter" }"#).unwrap();
-    assert_eq!(
-        bound_twice(&scene),
-        [&taken("enter", "quit_now", "menu_pick", &[])]
-    );
-    assert_eq!(scene.keymap.quit_now, [Key::Enter]);
-    assert!(scene.keymap.menu_pick.is_empty());
+    let controls = [
+        ("scope", "{}"),
+        ("scroll_up", "{}"),
+        ("scroll_down", "{}"),
+        ("page_up", "{}"),
+        ("page_down", "{}"),
+        ("scroll_top", "{}"),
+        ("scroll_end", "{}"),
+        ("scene", "{}"),
+        ("menu_up", "{}"),
+        ("menu_down", "{}"),
+        ("menu_pick", "{}"),
+        ("menu_close", "{}"),
+        ("stop", r#"{ "escape" }"#),
+        ("quit", r#"{ "ctrl-q" }"#),
+        ("quit_now", "{}"),
+        ("octave_up", "{}"),
+        ("octave_down", "{}"),
+        ("help", "{}"),
+    ];
+    let without = |missing: &str| {
+        let bound: String = controls
+            .iter()
+            .filter(|(name, _)| *name != missing)
+            .map(|(name, keys)| format!("{name} = {keys}, "))
+            .collect();
+        with_keyboard(&format!(
+            "daw.input.keyboard({{ layout = {{ notes = {{ a = 60 }}, {bound} }} }})"
+        ))
+    };
+    assert!(without("").is_ok());
+    for (name, _) in controls {
+        let error = without(name).err().expect(name);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { what: "keyboard layout", source }
+                if source.to_string().contains(&format!("missing field `{name}`"))),
+            "{:?}",
+            error.kind()
+        );
+    }
 }
 
 #[test]

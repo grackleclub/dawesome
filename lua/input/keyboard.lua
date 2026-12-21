@@ -30,35 +30,6 @@ local controls = {
 	"help",
 }
 
--- the scene menu's keys, for a layout that leaves them out, as one written
--- before the menu does; `{}` in the layout binds none
-local menu_defaults = {
-	menu_up = { "up", "k" },
-	menu_down = { "down", "j" },
-	menu_pick = { "enter" },
-	menu_close = { "escape" },
-}
-
--- `layout` with the menu keys it lacks filled in. Those are defaults, so
--- they leave `set`, and lose a key to a binding that was written.
-local function with_menu(layout, set)
-	-- a layout that is not a table is left for Rust to name
-	if type(layout) ~= "table" then
-		return layout
-	end
-	local out = {}
-	for key, value in pairs(layout) do
-		out[key] = value
-	end
-	for key, value in pairs(menu_defaults) do
-		if out[key] == nil then
-			out[key] = value
-			set[key] = nil
-		end
-	end
-	return out
-end
-
 -- `file:line` of whoever called the constructor, read by Rust
 local site = require("daw.site")
 -- requires a stock module, or its built-in copy when missing
@@ -90,7 +61,6 @@ local keyboard = setmetatable({}, {
 		end
 		getmetatable(made).set = set
 		made = override(made)
-		made.layout = with_menu(made.layout, set)
 		made.layout = resolve(made.layout, made.key) or made.layout
 		made.key = nil
 		return input(made)
@@ -117,11 +87,11 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
----@field scene? string[]
----@field menu_up? string[]
----@field menu_down? string[]
----@field menu_pick? string[]
----@field menu_close? string[]
+---@field scene string[]
+---@field menu_up string[]
+---@field menu_down string[]
+---@field menu_pick string[]
+---@field menu_close string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
@@ -149,11 +119,11 @@ local keyboard = setmetatable({}, {
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
 ---@field scroll_end string[] scroll it to its newest line, following again; may be empty
----@field scene? string[] open or close the scene menu, to switch scenes; may be empty
----@field menu_up? string[] with the scene menu open: move up; may be empty
----@field menu_down? string[] with it open: move down; may be empty
----@field menu_pick? string[] with it open: switch to the scene under the cursor; may be empty
----@field menu_close? string[] with it open: close it without switching; may be empty
+---@field scene string[] open or close the scene menu, to switch scenes; may be empty
+---@field menu_up string[] with the scene menu open: move up; may be empty
+---@field menu_down string[] with it open: move down; may be empty
+---@field menu_pick string[] with it open: switch to the scene under the cursor; may be empty
+---@field menu_close string[] with it open: close it without switching; may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
