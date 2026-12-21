@@ -832,6 +832,7 @@ fn screen_hits(
         channels.collect(),
         config.log_rows.into(),
         topology,
+        crate::session::Mutes::new(pools),
     );
     model.launch(&config);
     model.diagnostics = debug;

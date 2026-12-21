@@ -46,6 +46,7 @@ pub(crate) fn model() -> Model {
         vec![2, 2],
         4,
         topology(),
+        Mutes::new(1),
     );
     // playing the voice, as `launch` leaves it
     // the diagnostics pane shown, which the log tests here want
@@ -251,6 +252,7 @@ fn never_allocates(model: Model) {
     let (mut stamps, _, _) = audio::timing(1, 1, 1);
     let mut faults = Faults::new(1);
     let stats = Arc::new(Stats::default());
+    let mutes = model.mutes.clone();
     let mut input = Input::new(
         model,
         Ring {
@@ -260,6 +262,7 @@ fn never_allocates(model: Model) {
             faults: faults.ring(),
             labels: Arc::from([]),
             from: crate::input::Source::Keyboard,
+            mutes,
         },
     );
     let release = Msg::Key(
@@ -415,6 +418,7 @@ fn a_midi_event_is_stamped_with_its_arrival_and_a_full_ring_drops_it() {
         faults: faults.ring(),
         labels: Arc::from([]),
         from: crate::input::Source::Keyboard,
+        mutes: Mutes::new(1),
     };
     let on = Event::NoteOn {
         instrument: 0,

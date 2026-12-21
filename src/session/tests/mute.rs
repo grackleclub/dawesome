@@ -73,3 +73,50 @@ fn mute_is_a_note_in_instrument() {
     assert!(!model.muted[model.focus]);
     assert!(matches!(cmds[..], [Cmd::Play(Event::NoteOn { .. }, _)]));
 }
+
+#[test]
+fn muting_a_voice_silences_it_and_unmuting_sends_nothing() {
+    let mut model = on(Role::Instrument(0));
+    let cmds = press(&mut model, 'm');
+    assert!(matches!(
+        cmds[..],
+        [Cmd::Play(Event::AllSoundOff { instrument: 0 }, _)]
+    ));
+    assert!(press(&mut model, 'm').is_empty());
+}
+
+#[test]
+fn a_muted_voice_drops_note_on_from_every_ring_and_passes_note_off() {
+    let mut model = on(Role::Instrument(0));
+    press(&mut model, 'm');
+    let (tx, mut rx) = rtrb::RingBuffer::new(16);
+    let (mut stamps, _, _) = audio::timing(1, 16, 1);
+    let mut ring = Ring {
+        tx,
+        stamps: stamps.remove(0),
+        stats: Arc::new(Stats::default()),
+        faults: Faults::new(1).ring(),
+        labels: Arc::from(["morph".to_string()]),
+        from: input::Source::Midi("pads".to_string()),
+        mutes: model.mutes.clone(),
+    };
+    let on = Event::NoteOn {
+        instrument: 0,
+        note: 60,
+        velocity: 100,
+        root: None,
+    };
+    let off = Event::NoteOff {
+        instrument: 0,
+        note: 60,
+    };
+    let origin = Origin::Midi { read: read() };
+    ring.play(on, origin);
+    ring.play(off, origin);
+    assert_eq!(rx.pop(), Ok(off));
+    assert!(rx.pop().is_err());
+
+    press(&mut model, 'm');
+    ring.play(on, origin);
+    assert_eq!(rx.pop(), Ok(on));
+}

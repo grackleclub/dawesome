@@ -7,6 +7,7 @@
 //! so a second view can reuse this wiring unchanged.
 
 mod latency;
+mod mute;
 mod published;
 mod source;
 
@@ -26,6 +27,7 @@ use crate::tree::{Dir, Grid, Role, Streams, Topology};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
+pub(crate) use mute::Mutes;
 pub(crate) use published::Published;
 pub(crate) use source::{Pick, Selection, Sources, Stream};
 
@@ -166,6 +168,8 @@ pub(crate) struct Model {
     pub(crate) zoomed: bool,
     /// per node, whether it is muted; only a `Role::mutable` one can be
     pub(crate) muted: Vec<bool>,
+    /// `muted`, as the rings and the audio callback read it
+    pub(crate) mutes: Mutes,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
     /// what the last key could not do, for the footer
@@ -220,6 +224,7 @@ impl Model {
         streams: Vec<usize>,
         page: i64,
         topology: Topology,
+        mutes: Mutes,
     ) -> Self {
         Self {
             keyboard,
@@ -247,6 +252,7 @@ impl Model {
                 .iter()
                 .map(|node| node.role == Role::Through)
                 .collect(),
+            mutes,
             grid: Grid::new(&topology),
             topology,
             notice: None,
@@ -456,13 +462,21 @@ impl Model {
     }
 
     /// Mute or unmute the focused node, when mute acts on it.
-    fn mute(&mut self) {
-        let off_tree = self.on_scene || self.on_log;
-        if off_tree || !self.topology.nodes[self.focus].role.mutable() {
+    /// A voice is muted before it is silenced, so no note on slips
+    /// between the two.
+    fn mute(&mut self, events: &mut Vec<Event>) {
+        let role = self.topology.nodes[self.focus].role;
+        if self.on_scene || self.on_log || !role.mutable() {
             return;
         }
-        let muted = &mut self.muted[self.focus];
-        *muted = !*muted;
+        let muted = !self.muted[self.focus];
+        self.muted[self.focus] = muted;
+        if let Role::Instrument(instrument) = role {
+            self.mutes.set_voice(instrument, muted);
+            if muted {
+                events.push(Event::AllSoundOff { instrument });
+            }
+        }
     }
 
     /// A press in `NAVIGATE`, which never plays.
@@ -498,7 +512,7 @@ impl Model {
                 self.on_log &= self.diagnostics;
             }
             Action::Zoom => self.zoomed = true,
-            Action::Mute => self.mute(),
+            Action::Mute => self.mute(events),
             Action::Verbosity => {
                 self.verbosity = match self.verbosity {
                     Severity::Error => Severity::Warn,
@@ -699,12 +713,17 @@ pub(crate) struct Ring {
     labels: Arc<[String]>,
     /// the input whose events these are
     from: input::Source,
+    /// a muted instrument's note on goes no further
+    mutes: Mutes,
 }
 
 impl Ring {
     // the queue is bounded; a full queue means the audio thread has
     // stalled, and dropping an event is better than blocking input
     fn play(&mut self, event: Event, origin: Origin) {
+        if !self.mutes.passes(&event) {
+            return;
+        }
         // checked together, so a stamp is never left without its event;
         // nothing else pushes, so room cannot shrink after
         if self.stamps.slots() == 0 || self.tx.slots() == 0 {
@@ -785,6 +804,7 @@ impl Input {
     pub(crate) fn detached(model: Model) -> Self {
         let (tx, _) = rtrb::RingBuffer::new(16);
         let (mut stamps, _, _) = audio::timing(1, 16, 1);
+        let mutes = model.mutes.clone();
         Self::new(
             model,
             Ring {
@@ -794,6 +814,7 @@ impl Input {
                 faults: Faults::new(1).ring(),
                 labels: Arc::from([]),
                 from: input::Source::Keyboard,
+                mutes,
             },
         )
     }
@@ -1027,6 +1048,7 @@ impl Session {
         .with_output_tee(tee_tx)
         .with_pool_tees(pool_tees);
 
+        let mutes = Mutes::new(scene.reports.len());
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
         let stats = Arc::new(Stats::default());
@@ -1079,6 +1101,7 @@ impl Session {
                 faults: faults.ring(),
                 labels: Arc::clone(&labels),
                 from,
+                mutes: mutes.clone(),
             })
             .collect();
         let keys = rings.remove(0);
@@ -1103,6 +1126,7 @@ impl Session {
             channels,
             config.tui.log_rows.into(),
             topology,
+            mutes,
         );
         model.start(&config.tui, &carried);
 

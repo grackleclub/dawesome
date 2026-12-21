@@ -83,6 +83,7 @@ pub(crate) fn started(
         channels,
         4,
         topology,
+        Mutes::new(pools),
     );
     model.start(tui, &carried);
     model
