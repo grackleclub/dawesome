@@ -1951,12 +1951,14 @@ fn a_voice_in_navigate_says_instrument_and_maximize_then_their_keys() {
     let words = words(&stock(), Mode::Navigate, false, true, &look);
     let (row, buffer) = border_row(&words, 27);
     assert_eq!(row, "└─ instrument ─ maximize ─┘");
-    // the whole word green, its key bold
+    // only its key green, the rest as maximize's letters, nothing bold
     assert_eq!(buffer[(3, 2)].symbol(), "i");
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
-    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
-    assert_eq!(buffer[(4, 2)].fg, look.instrument);
-    assert!(!buffer[(4, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(4, 2)].fg, Color::Reset);
+    assert_eq!(buffer[(12, 2)].fg, Color::Reset);
+    for x in 0..27 {
+        assert!(!buffer[(x, 2)].modifier.contains(Modifier::BOLD));
+    }
     assert_eq!(buffer[(16, 2)].symbol(), "m");
     assert_eq!(buffer[(16, 2)].fg, look.shortcut);
     assert_eq!(buffer[(17, 2)].fg, Color::Reset);
@@ -1964,7 +1966,7 @@ fn a_voice_in_navigate_says_instrument_and_maximize_then_their_keys() {
     let (row, buffer) = border_row(&words, 26);
     assert_eq!(row, format!("└─ i {} m ─┘", dashes(16)));
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
-    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
     assert_eq!(buffer[(22, 2)].fg, look.shortcut);
     let (row, _) = border_row(&words, 11);
     assert_eq!(row, "└─ i ─ m ─┘");
@@ -2024,7 +2026,8 @@ fn the_left_word_follows_instrument_and_stop() {
     let (row, buffer) = border_row(&navigate, 29);
     assert_eq!(row, "└─ b instrument ─ maximize ─┘");
     assert_eq!(buffer[(3, 2)].symbol(), "b");
-    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert_eq!(buffer[(5, 2)].fg, Color::Reset);
     assert_eq!(
         border_row(&navigate, 28).0,
         format!("└─ b {} m ─┘", dashes(18))
@@ -2035,7 +2038,7 @@ fn the_left_word_follows_instrument_and_stop() {
         border_row(&playing, 25).0,
         format!("└─ backspace {} m ─┘", dashes(7))
     );
-    // a key inside the word takes its place, bold
+    // a key inside the word takes its place, green
     let source = DEFAULT_SCENE.replace(
         "keyboard({",
         "keyboard({ navigate = { instrument = { \"n\" } },",
@@ -2044,8 +2047,8 @@ fn the_left_word_follows_instrument_and_stop() {
     let navigate = words(model.keyboard.keymap(), Mode::Navigate, false, true, &look);
     let (row, buffer) = border_row(&navigate, 27);
     assert_eq!(row, "└─ instrument ─ maximize ─┘");
-    assert!(buffer[(4, 2)].modifier.contains(Modifier::BOLD));
-    assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(4, 2)].fg, look.instrument);
+    assert_eq!(buffer[(3, 2)].fg, Color::Reset);
     assert_eq!(
         border_row(&navigate, 26).0,
         format!("└─ n {} m ─┘", dashes(16))

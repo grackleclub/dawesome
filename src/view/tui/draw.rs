@@ -329,12 +329,7 @@ pub(super) fn words(
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();
             let green = Style::new().fg(look.instrument);
-            let bold = green.add_modifier(Modifier::BOLD);
-            let mut full = keyed("instrument", key, bold);
-            for span in &mut full.spans {
-                span.style = green.patch(span.style);
-            }
-            Some(both(full, key, bold))
+            Some(both(keyed("instrument", key, green), key, green))
         }
         Mode::Instrument => keymap.stop.first().map(|&key| {
             let stop = Line::from(Span::styled(
