@@ -1,7 +1,9 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::fx::{Lfo, Svf};
+use super::mute::Mute;
 use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
 
 enum Stage {
@@ -395,6 +397,8 @@ pub struct Player {
     /// events applied from each live ring since [`Player::applied`] was
     /// last cleared; sized at construction so the callback never allocates
     applied: Vec<u32>,
+    /// silences the output after its tees, so its monitors still read
+    mute: Option<Mute>,
 }
 
 /// One LFO moving the shared filter's cutoff from `base`. Never restarted,
@@ -452,6 +456,7 @@ impl Player {
             pool_tees: Vec::new(),
             pool_frames: Vec::new(),
             applied: vec![0; rings],
+            mute: None,
         }
     }
 
@@ -466,6 +471,15 @@ impl Player {
     /// stalled reader never holds up the callback.
     pub fn with_output_tee(mut self, output_tee: rtrb::Producer<f32>) -> Self {
         self.output_tee = Some(output_tee);
+        self
+    }
+
+    /// Silence the output while `flag` is set, fading over
+    /// [`mute::RAMP`](crate::audio::mute::RAMP). The output tee reads
+    /// before it.
+    pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>) -> Self {
+        let frames = (crate::audio::mute::RAMP.as_secs_f32() * self.sample_rate).round();
+        self.mute = Some(Mute::new(flag, frames as usize));
         self
     }
 
@@ -696,6 +710,9 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
     }
     if !player.pool_tees.is_empty() {
         tally.output_tee_dropped += push_pools(player);
+    }
+    if let Some(mute) = &mut player.mute {
+        mute.apply(out, channels);
     }
     tally
 }

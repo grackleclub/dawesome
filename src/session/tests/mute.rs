@@ -120,3 +120,14 @@ fn a_muted_voice_drops_note_on_from_every_ring_and_passes_note_off() {
     ring.play(on, origin);
     assert_eq!(rx.pop(), Ok(on));
 }
+
+#[test]
+fn muting_out_sets_the_flag_the_callback_reads() {
+    let mut model = on(Role::Output);
+    let flag = model.mutes.out();
+    let cmds = press(&mut model, 'm');
+    assert!(cmds.is_empty());
+    assert!(flag.load(std::sync::atomic::Ordering::Relaxed));
+    press(&mut model, 'm');
+    assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
+}

@@ -382,3 +382,39 @@ fn a_silent_player_sums_to_the_same_bits_as_before_pool_tees() {
         two_instrument_player_with_note_on(0).with_pool_tees(vec![tee(8, 1).0, tee(8, 1).0]);
     assert_eq!(tapped.render().to_bits(), want.to_bits());
 }
+
+#[test]
+fn a_muted_output_is_silent_after_its_ramp_while_its_tee_still_reads() {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (tx, mut rx) = tee(8, 2);
+    let mut player = player(flat_instrument())
+        .with_output_tee(tx)
+        .with_mute(Arc::clone(&flag));
+    let mut out = [0.0f32; 8];
+    fill(&mut out, 2, &mut player);
+
+    // at 4 Hz the ramp is one frame
+    assert_eq!(out, [0.0; 8]);
+    assert_eq!(drain(&mut rx), [0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0]);
+
+    flag.store(false, std::sync::atomic::Ordering::Relaxed);
+    fill(&mut out, 2, &mut player);
+    assert_eq!(out, drain(&mut rx)[..]);
+    assert!(out.iter().any(|&sample| sample != 0.0));
+}
+
+#[test]
+fn fill_with_a_mute_never_allocates() {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut player = player(flat_instrument()).with_mute(Arc::clone(&flag));
+    let mut out = [0.0f32; 8];
+    let info = allocation_counter::measure(|| {
+        fill(&mut out, 2, &mut player);
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        fill(&mut out, 2, &mut player);
+        fill(&mut out, 2, &mut player);
+        flag.store(false, std::sync::atomic::Ordering::Relaxed);
+        fill(&mut out, 2, &mut player);
+    });
+    assert_eq!(info.count_total, 0);
+}

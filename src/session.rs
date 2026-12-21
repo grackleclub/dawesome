@@ -471,11 +471,15 @@ impl Model {
         }
         let muted = !self.muted[self.focus];
         self.muted[self.focus] = muted;
-        if let Role::Instrument(instrument) = role {
-            self.mutes.set_voice(instrument, muted);
-            if muted {
-                events.push(Event::AllSoundOff { instrument });
+        match role {
+            Role::Instrument(instrument) => {
+                self.mutes.set_voice(instrument, muted);
+                if muted {
+                    events.push(Event::AllSoundOff { instrument });
+                }
             }
+            Role::Output => self.mutes.set_out(muted),
+            _ => {}
         }
     }
 
@@ -1036,6 +1040,7 @@ impl Session {
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
         let (pool_tees, pool_streams) = pools(&scene, sample_rate, tee_frames(sample_rate));
         let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
+        let mutes = Mutes::new(scene.reports.len());
         let player = Player::new(
             Feed::Live {
                 instruments: std::mem::take(&mut scene.timeline.instruments),
@@ -1046,9 +1051,9 @@ impl Session {
         )
         .with_filter(scene.filter.take())
         .with_output_tee(tee_tx)
-        .with_pool_tees(pool_tees);
+        .with_pool_tees(pool_tees)
+        .with_mute(mutes.out());
 
-        let mutes = Mutes::new(scene.reports.len());
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
         let stats = Arc::new(Stats::default());
