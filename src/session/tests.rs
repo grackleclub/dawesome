@@ -65,6 +65,7 @@ fn topology() -> Topology {
         role,
         label: String::new(),
         device: None,
+        filter: None,
         stream,
     };
     let edge = |from, to| Edge {

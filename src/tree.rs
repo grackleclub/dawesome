@@ -61,6 +61,17 @@ pub(crate) enum Dir {
     Right,
 }
 
+/// A filter's settings, as the scene wrote them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Filter {
+    /// the constructor's name, e.g. `lowpass`
+    pub(crate) kind: &'static str,
+    /// Hz
+    pub(crate) cutoff: f64,
+    /// 0 to 1; `None` on kinds without one
+    pub(crate) resonance: Option<f64>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Node {
     pub(crate) column: Column,
@@ -68,6 +79,8 @@ pub(crate) struct Node {
     pub(crate) label: String,
     /// the hardware a source reads, by the name it reports
     pub(crate) device: Option<String>,
+    /// a filter's settings, as the scene wrote them
+    pub(crate) filter: Option<Filter>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
 }
@@ -170,7 +183,13 @@ impl Topology {
         }
         let mut last = sum;
         if let Some(report) = &scene.filter_report {
-            nodes.push(node(Column::Mix, Role::Filter, report.kind, None));
+            let mut filter = node(Column::Mix, Role::Filter, "filter", None);
+            filter.filter = Some(Filter {
+                kind: report.kind,
+                cutoff: report.cutoff,
+                resonance: report.resonance,
+            });
+            nodes.push(filter);
             edges.push(Edge {
                 from: last,
                 to: nodes.len() - 1,
@@ -200,6 +219,7 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
         role,
         label: label.to_string(),
         device: None,
+        filter: None,
         stream,
     }
 }

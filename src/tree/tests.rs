@@ -57,7 +57,7 @@ fn the_default_scene_is_one_row_into_the_filter() {
             (Column::In, "midi"),
             (Column::Voice, "morph"),
             (Column::Sum, "Σ"),
-            (Column::Mix, "lowpass"),
+            (Column::Mix, "filter"),
             (Column::Out, "test device"),
         ]
     );

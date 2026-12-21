@@ -1,7 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, fps_style, help, normal_bindings, notes, pane, popup, scene_bar, scene_menu, status,
+    buffer, filter_rows, fps_style, help, normal_bindings, notes, pane, popup, scene_bar,
+    scene_menu, status,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -1022,6 +1023,7 @@ fn a_tap_updates_only_the_monitors_shown() {
             role: crate::tree::Role::Output,
             label: "out".to_string(),
             device: None,
+            filter: None,
             stream: Some(0),
         }],
         edges: Vec::new(),
@@ -1053,6 +1055,7 @@ fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
             role: crate::tree::Role::Output,
             label: "out".to_string(),
             device: None,
+            filter: None,
             stream: Some(0),
         }],
         edges: Vec::new(),
@@ -1241,9 +1244,11 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
         let nodes = &model.topology.nodes;
         nodes.iter().position(|node| node.role == role).unwrap()
     };
-    let (keyboard, midi) = (
+    let (keyboard, midi, sum, filter) = (
         role(crate::tree::Role::Keyboard),
         role(crate::tree::Role::Midi),
+        role(crate::tree::Role::Sum),
+        role(crate::tree::Role::Filter),
     );
     let hz = model.freqs.hz(69).unwrap();
     let note = model.names.name(69).unwrap();
@@ -1254,6 +1259,15 @@ fn the_keyboard_lists_its_notes_and_the_sounding_voice_captions_them() {
                 vec![format!("oct {:+}", glance.octave.0), "last  a".to_string()],
             ),
             i if i == midi => (String::new(), vec!["any port".to_string()]),
+            // the one voice it mixes
+            i if i == sum => (String::new(), vec!["1 in".to_string()]),
+            // the default scene's lowpass at 1000 Hz, resonance 0
+            i if i == filter => (
+                String::new(),
+                ["lowpass", "1.0 kHz", "res 0.00"]
+                    .map(String::from)
+                    .to_vec(),
+            ),
             i if i == glance.focus => (format!("{note} {hz:.1}"), Vec::new()),
             _ => (String::new(), Vec::new()),
         };
@@ -1398,4 +1412,68 @@ fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
     hits.menu.set(Rect::new(0, 2, 11, 3));
     assert_eq!(hits.scene(4, 3, 2), Some(2));
     assert_eq!(hits.scene(0, 3, 2), None);
+}
+
+#[test]
+fn the_sum_counts_what_it_mixes() {
+    // with audio in, the voice and the input heard through
+    let model = crate::session::tests::mode::started(
+        DEFAULT_SCENE,
+        true,
+        crate::input::keyboard::Gating::Held,
+        &crate::script::config_defaults().tui,
+        Severity::Info,
+    );
+    let glance = model.glance();
+    let (_, bodies) = notes(&model.topology, &glance, &model.freqs, &model.names);
+    let sum = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == crate::tree::Role::Sum)
+        .unwrap();
+    assert_eq!(bodies[sum], ["2 in"]);
+}
+
+#[test]
+fn a_filter_lists_its_settings_a_row_each_and_leaves_out_what_it_lacks() {
+    let filter = |kind, cutoff, resonance| crate::tree::Filter {
+        kind,
+        cutoff,
+        resonance,
+    };
+    assert_eq!(
+        filter_rows(&filter("lowpass", 1234.0, Some(0.7))),
+        ["lowpass", "1.2 kHz", "res 0.70"]
+    );
+    assert_eq!(
+        filter_rows(&filter("highpass", 80.0, Some(0.0))),
+        ["highpass", "80 Hz", "res 0.00"]
+    );
+    // a shelf has no resonance
+    assert_eq!(
+        filter_rows(&filter("low_shelf", 250.0, None)),
+        ["low_shelf", "250 Hz"]
+    );
+}
+
+#[test]
+fn the_filter_node_is_titled_filter_over_its_rows() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let (x, y) = cell_of(&buffer, "┌ filter ");
+    let node = hits
+        .nodes
+        .iter()
+        .map(Area::rect)
+        .find(|area| (area.x, area.y) == (x, y))
+        .unwrap();
+    let row = |dy: u16| -> String {
+        (node.x + 2..node.x + 9)
+            .map(|x| buffer[(x, node.y + dy)].symbol())
+            .collect()
+    };
+    assert_eq!(row(1), "lowpass");
+    assert_eq!(row(2), "1.0 kHz");
+    assert_eq!(row(3).trim_end(), "res 0.0");
+    assert_eq!(node.height, 5);
 }

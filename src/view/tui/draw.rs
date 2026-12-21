@@ -319,8 +319,9 @@ pub(super) fn first(cursor: usize, rows: u16) -> usize {
 }
 
 /// What each node's box says: the keyboard lists its octave and last
-/// key, a MIDI input its device, and the focused voice that plays the
-/// sounding note captions it with its Hz.
+/// key, a MIDI input its device, the sum how many it mixes, a filter its
+/// settings, and the focused voice that plays the sounding note captions
+/// it with its Hz.
 pub(super) fn notes(
     topology: &Topology,
     glance: &Glance,
@@ -330,12 +331,20 @@ pub(super) fn notes(
     let bodies = topology
         .nodes
         .iter()
-        .map(|node| match node.role {
+        .enumerate()
+        .map(|(i, node)| match node.role {
             Role::Keyboard => {
                 let key = glance.last_key.map_or("—".to_string(), String::from);
                 vec![format!("oct {:+}", glance.octave.0), format!("last  {key}")]
             }
-            _ => node.device.iter().cloned().collect(),
+            Role::Sum => {
+                let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
+                vec![format!("{mixed} in")]
+            }
+            _ => match &node.filter {
+                Some(filter) => filter_rows(filter),
+                None => node.device.iter().cloned().collect(),
+            },
         })
         .collect();
     let mut captions = vec![String::new(); topology.nodes.len()];
@@ -348,6 +357,22 @@ pub(super) fn notes(
         *caption = sounding;
     }
     (captions, bodies)
+}
+
+/// A filter's settings, a row each: its kind, its cutoff, and its
+/// resonance when it has one.
+pub(super) fn filter_rows(filter: &Filter) -> Vec<String> {
+    let cutoff = match filter.cutoff {
+        hz if hz < 1000.0 => format!("{hz:.0} Hz"),
+        hz => format!("{:.1} kHz", hz / 1000.0),
+    };
+    let mut rows = vec![filter.kind.to_string(), cutoff];
+    rows.extend(
+        filter
+            .resonance
+            .map(|resonance| format!("res {resonance:.2}")),
+    );
+    rows
 }
 
 /// Today's stats, titled `debug`: latency, meters, the status line, and

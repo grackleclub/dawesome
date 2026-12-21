@@ -312,7 +312,7 @@ fn a_label_truncates_only_when_that_makes_the_tree_fit() {
     let full = areas.iter().map(|area| area.right()).max().unwrap();
     // one cell short: the longest labels cut a cell
     let text = drawn_tree(DEFAULT_SCENE, false, full - 1, 20);
-    assert!(text.contains("┌ lowpa… "), "{text}");
+    assert!(text.contains("┌ filt… "), "{text}");
     assert!(!text.contains('·'), "{text}");
     // far too narrow to fit: whole labels, clipped
     let text = drawn_tree(DEFAULT_SCENE, false, 40, 20);
