@@ -332,7 +332,7 @@ impl Widget for Tree<'_> {
         self.wire(buf, area, &parts, &layout);
 
         let shortcut = match self.mode {
-            Mode::Normal => Style::new().fg(self.look.shortcut),
+            Mode::Navigate => Style::new().fg(self.look.shortcut),
             Mode::Instrument => Style::new().fg(self.look.dim),
         };
         for number in 1..=9 {
@@ -343,7 +343,7 @@ impl Widget for Tree<'_> {
         }
 
         let badge = match self.mode {
-            Mode::Normal => Style::new().fg(self.look.shortcut),
+            Mode::Navigate => Style::new().fg(self.look.shortcut),
             Mode::Instrument => Style::new(),
         };
         for (i, part) in parts.iter().enumerate() {
@@ -353,7 +353,7 @@ impl Widget for Tree<'_> {
             };
             let focus = match (i == self.focus, self.mode) {
                 (false, _) => Style::new(),
-                (true, Mode::Normal) => Style::new().fg(self.look.normal),
+                (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
                 (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
             // focused, the label reverses in the border's colour

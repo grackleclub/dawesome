@@ -116,10 +116,10 @@ pub(crate) enum Cmd {
 }
 
 /// What the keyboard does: in `INSTRUMENT` it plays the focused voice, in
-/// `NORMAL` it moves focus and toggles monitors and never plays.
+/// `NAVIGATE` it moves focus and toggles monitors and never plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
-    Normal,
+    Navigate,
     Instrument,
 }
 
@@ -208,7 +208,7 @@ impl Scroll {
 }
 
 impl Model {
-    /// A model in `NORMAL` on the first node, showing no monitors, until
+    /// A model in `NAVIGATE` on the first node, showing no monitors, until
     /// `launch`.
     pub(crate) fn new(
         keyboard: Keyboard,
@@ -231,7 +231,7 @@ impl Model {
             scroll: Scroll::default(),
             on_log: false,
             on_scene: false,
-            mode: Mode::Normal,
+            mode: Mode::Navigate,
             focus: 0,
             shown: vec![[false; 4]; topology.nodes.len()],
             shown_epoch: 0,
@@ -283,7 +283,7 @@ impl Model {
     }
 
     /// Set the starting mode, focus, and monitors: playing the keyboard's
-    /// first voice if it has one, otherwise in `NORMAL` on the node the
+    /// first voice if it has one, otherwise in `NAVIGATE` on the node the
     /// scope's starting stream names.
     pub(crate) fn launch(&mut self, config: &TuiConfig) {
         self.on_log = false;
@@ -313,7 +313,7 @@ impl Model {
             self.focus_on(voice);
             return;
         }
-        self.mode = Mode::Normal;
+        self.mode = Mode::Navigate;
         let find = |role| self.topology.nodes.iter().position(|n| n.role == role);
         let out = find(Role::Output);
         let node = match config.source_stream {
@@ -358,7 +358,7 @@ impl Model {
     /// does.
     fn leave_instrument(&mut self, events: &mut Vec<Event>) {
         if self.mode == Mode::Instrument {
-            self.mode = Mode::Normal;
+            self.mode = Mode::Navigate;
             self.keyboard.panic(events);
         }
     }
@@ -426,7 +426,7 @@ impl Model {
         }
     }
 
-    /// A press in `NORMAL`, which never plays.
+    /// A press in `NAVIGATE`, which never plays.
     fn act(&mut self, action: Action, events: &mut Vec<Event>) {
         match action {
             Action::Move(dir) => self.step(dir, events),
@@ -517,13 +517,13 @@ impl Model {
                         self.help = true;
                         ControlFlow::Continue(())
                     }
-                    // a NORMAL shortcut: in INSTRUMENT it does nothing
-                    Some(Outcome::Scope) if self.mode == Mode::Normal => {
+                    // a NAVIGATE shortcut: in INSTRUMENT it does nothing
+                    Some(Outcome::Scope) if self.mode == Mode::Navigate => {
                         self.tab(events);
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Stop) => {
-                        self.mode = Mode::Normal;
+                        self.mode = Mode::Navigate;
                         self.maximized = false;
                         ControlFlow::Continue(())
                     }
@@ -587,11 +587,11 @@ impl Model {
                 None
             }
             (Mode::Instrument, _) => Some(self.keyboard.handle(stroke, events)),
-            (Mode::Normal, Some(action)) => {
+            (Mode::Navigate, Some(action)) => {
                 self.act(action, events);
                 None
             }
-            (Mode::Normal, None) => None,
+            (Mode::Navigate, None) => None,
         }
     }
 

@@ -52,7 +52,7 @@ struct Layout {
     normal: NormalLayout,
 }
 
-/// The keys of `NORMAL` mode, each a list of bindings.
+/// The keys of `NAVIGATE` mode, each a list of bindings.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NormalLayout {
@@ -159,7 +159,7 @@ pub(super) fn keymap(
         warnings.push(warning);
     }
 
-    // the NORMAL keys act in their own mode, so a note key may be one;
+    // the NAVIGATE keys act in their own mode, so a note key may be one;
     // they only compete with each other and the controls that work in
     // every mode
     let normal = layout.normal;

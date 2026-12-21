@@ -118,7 +118,7 @@ fn a_click_on_a_nodes_area_focuses_it() {
     let (_, glance) = glanced(Script(vec![Ok(vec![click(29, 2)])]), &hits);
     assert_eq!((glance.focus, glance.mode), (1, Mode::Instrument));
     let (_, glance) = glanced(Script(vec![Ok(vec![click(35, 2)])]), &hits);
-    assert_eq!((glance.focus, glance.mode), (3, Mode::Normal));
+    assert_eq!((glance.focus, glance.mode), (3, Mode::Navigate));
 }
 
 #[test]
@@ -130,7 +130,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
     let click = |column, row| Read::Click { column, row };
     let (_, glance) = glanced(Script(vec![Ok(vec![click(10, 22)])]), &hits);
     assert!(glance.on_log);
-    assert_eq!((glance.focus, glance.mode), (1, Mode::Normal));
+    assert_eq!((glance.focus, glance.mode), (1, Mode::Navigate));
     let script = Script(vec![Ok(vec![click(10, 22), click(10, 4)])]);
     let (_, glance) = glanced(script, &hits);
     assert!(!glance.on_log);
@@ -150,7 +150,7 @@ fn the_log_title_takes_the_normal_colour_while_the_log_has_focus() {
         buffer[(column + 1, row)].style()
     };
     let style = focused(true);
-    assert_eq!(style.fg, Some(look.normal));
+    assert_eq!(style.fg, Some(look.navigate));
     assert!(style.add_modifier.contains(Modifier::REVERSED));
     assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
 }
@@ -221,7 +221,7 @@ fn the_wheel_scrolls_only_the_focused_log() {
     assert_eq!(glance.scroll.lines, 2);
     assert_eq!(
         (glance.focus, glance.mode, glance.on_log),
-        (1, Mode::Normal, true)
+        (1, Mode::Navigate, true)
     );
 }
 
@@ -314,7 +314,7 @@ fn help_reads_quit_off_every_shipped_layout() {
         ))
         .unwrap();
         let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
-        // the left column, whatever NORMAL lists beside it
+        // the left column, whatever NAVIGATE lists beside it
         let listed = |row: &str| {
             lines
                 .iter()
@@ -644,7 +644,7 @@ fn event(severity: Severity, message: &str, alert: bool) -> Event {
 }
 
 /// The footer alone, `width` wide, as it lies along a pane's bottom border
-/// between the corners, in `NORMAL` or on `morph` in `INSTRUMENT`.
+/// between the corners, in `NAVIGATE` or on `morph` in `INSTRUMENT`.
 fn drawn_footer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
@@ -690,21 +690,21 @@ fn dashes(n: usize) -> String {
 fn the_footer_lies_along_the_border_tab_message_then_counts() {
     let counts = Counts { warn: 2, error: 1 };
     let message = Some(("underrun", Severity::Error, false));
-    let buffer = footer_buffer(Mode::Normal, message, counts, 60);
+    let buffer = footer_buffer(Mode::Navigate, message, counts, 60);
     let want = format!(
-        "─ NORMAL ─ underrun {} ⚠ 2  × 1  diagnostics ─",
-        dashes(60 - 44)
+        "─ NAV ─ underrun {} ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 41)
     );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
     // the tab in the mode's colour, the message in its severity's
-    for x in 1..9 {
-        assert_eq!(buffer[(x, 0)].fg, look.normal, "{x}");
+    for x in 1..6 {
+        assert_eq!(buffer[(x, 0)].fg, look.navigate, "{x}");
         assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     assert_eq!(buffer[(0, 0)].fg, Color::Reset);
-    assert_eq!(buffer[(11, 0)].fg, look.error);
-    assert_eq!(buffer[(9, 0)].fg, Color::Reset);
+    assert_eq!(buffer[(8, 0)].fg, look.error);
+    assert_eq!(buffer[(6, 0)].fg, Color::Reset);
     // the diagnostics key in the shortcut colour, the rest of its word not
     assert_eq!(buffer[(47, 0)].symbol(), "d");
     assert_eq!(buffer[(47, 0)].fg, look.shortcut);
@@ -721,9 +721,9 @@ fn the_footers_diagnostics_key_is_plain_in_instrument() {
 #[test]
 fn the_footer_shows_both_counts_and_no_verbosity() {
     let counts = Counts { warn: 2, error: 1 };
-    let buffer = footer_buffer(Mode::Normal, None, counts, 40);
+    let buffer = footer_buffer(Mode::Navigate, None, counts, 40);
     assert_eq!(cells(&buffer, 0, 16, 40), " ⚠ 2  × 1  diagnostics ─");
-    assert_eq!(cells(&buffer, 0, 0, 16), format!("─ NORMAL {}", dashes(7)));
+    assert_eq!(cells(&buffer, 0, 0, 16), format!("─ NAV {}", dashes(10)));
 }
 
 #[test]
@@ -884,13 +884,13 @@ fn screen_hits(
 #[test]
 fn the_footer_shows_mode_message_and_counts() {
     let text = drawn_footer(
-        Mode::Normal,
+        Mode::Navigate,
         Some(("midi: Launchkey not found", Severity::Warn, false)),
         Counts { warn: 2, error: 0 },
         70,
     );
     assert!(
-        text.starts_with("─ NORMAL ─ midi: Launchkey not found ─"),
+        text.starts_with("─ NAV ─ midi: Launchkey not found ─"),
         "{text}"
     );
     assert!(text.ends_with(" ⚠ 2  × 0  diagnostics ─"), "{text}");
@@ -980,8 +980,8 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     }
     let message = latest.at(now);
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
-    let text = drawn_footer(Mode::Normal, message, counts, 70);
-    assert!(text.starts_with("─ NORMAL ─ underrun ─"), "{text}");
+    let text = drawn_footer(Mode::Navigate, message, counts, 70);
+    assert!(text.starts_with("─ NAV ─ underrun ─"), "{text}");
     assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
@@ -990,7 +990,7 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
     let look = Look::new(&crate::script::config_defaults().tui);
     drawn(70, 1, |frame| {
         let footer = Footer {
-            mode: Mode::Normal,
+            mode: Mode::Navigate,
             instrument: None,
             octave: (0, true),
             message,
@@ -1007,10 +1007,10 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
 #[test]
 fn a_message_shows_over_the_config_notice() {
     let text = with_config(Some(("underrun", Severity::Error, false)));
-    assert!(text.starts_with("─ NORMAL ─ underrun ─"), "{text}");
+    assert!(text.starts_with("─ NAV ─ underrun ─"), "{text}");
     let text = with_config(None);
     assert!(
-        text.starts_with("─ NORMAL ─ settings.lua is outdated ─"),
+        text.starts_with("─ NAV ─ settings.lua is outdated ─"),
         "{text}"
     );
 }
@@ -1024,7 +1024,7 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
     let footer = |severity| {
         drawn_buffer(40, 1, |frame| {
             let footer = Footer {
-                mode: Mode::Normal,
+                mode: Mode::Navigate,
                 instrument: None,
                 octave: (0, true),
                 message: Some(("x", severity, false)),
@@ -1037,9 +1037,9 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
             frame.render_widget(footer, frame.area());
         })
     };
-    // `─ NORMAL ─ x ─`: the message at 11
-    assert_eq!(footer(Severity::Warn)[(11, 0)].fg, Color::Magenta);
-    assert_eq!(footer(Severity::Error)[(11, 0)].fg, Color::LightRed);
+    // `─ NAV ─ x ─`: the message at 8
+    assert_eq!(footer(Severity::Warn)[(8, 0)].fg, Color::Magenta);
+    assert_eq!(footer(Severity::Error)[(8, 0)].fg, Color::LightRed);
     // ` ⚠ 1  × 1  diagnostics ─` at the right end
     let buffer = footer(Severity::Warn);
     assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
@@ -1049,7 +1049,7 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
 #[test]
 fn the_mode_tab_takes_its_modes_colour() {
     let mut config = crate::script::config_defaults().tui;
-    config.colour_normal = Color::Magenta;
+    config.colour_navigate = Color::Magenta;
     config.colour_instrument = Color::LightCyan;
     let look = Look::new(&config);
     let tab = |mode| {
@@ -1070,7 +1070,7 @@ fn the_mode_tab_takes_its_modes_colour() {
         let cell = &buffer[(2, 0)];
         (cell.fg, cell.modifier.contains(Modifier::REVERSED))
     };
-    assert_eq!(tab(Mode::Normal), (Color::Magenta, true));
+    assert_eq!(tab(Mode::Navigate), (Color::Magenta, true));
     assert_eq!(tab(Mode::Instrument), (Color::LightCyan, true));
 }
 
@@ -1083,7 +1083,7 @@ fn tee_drops_and_input_errors_have_counts_that_warn() {
     assert_eq!(counts, Counts { warn: 2, error: 0 });
     let look = Look::new(&crate::script::config_defaults().tui);
     let footer = Footer {
-        mode: Mode::Normal,
+        mode: Mode::Navigate,
         instrument: None,
         octave: (0, true),
         message: None,
@@ -1122,7 +1122,7 @@ fn input_audio_tee_drops_warn_as_the_outputs_do() {
     assert_eq!(input.severity, Severity::Warn);
     assert_eq!(input.field("frames"), Some("2"));
     assert!(!input.alert());
-    let text = drawn_footer(Mode::Normal, None, counts, 40);
+    let text = drawn_footer(Mode::Navigate, None, counts, 40);
     assert!(text.ends_with(" ⚠ 2  × 0  diagnostics ─"), "{text}");
 }
 
@@ -1257,7 +1257,7 @@ fn shortcut() -> Color {
 }
 
 fn normal(model: &mut crate::session::Model) {
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
 }
 
 #[test]
@@ -1616,7 +1616,7 @@ fn the_footer_is_the_debug_panes_bottom_border() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, normal);
     // 120 by 60: the last row is the border, with no row under it
     let bottom = cells(&buffer, 59, 0, 120);
-    assert!(bottom.starts_with("└─ NORMAL ─"), "{bottom}");
+    assert!(bottom.starts_with("└─ NAV ─"), "{bottom}");
     assert!(bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"), "{bottom}");
     // the log's rows right above it
     assert_eq!(hits.log.rect().bottom(), 59);
@@ -1631,7 +1631,7 @@ fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
             model.maximized = maximized;
         });
         let bottom = cells(&buffer, 59, 0, 120);
-        assert!(bottom.starts_with("└─ NORMAL ─"), "{maximized}: {bottom}");
+        assert!(bottom.starts_with("└─ NAV ─"), "{maximized}: {bottom}");
         assert!(
             bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
             "{maximized}: {bottom}"
@@ -1660,7 +1660,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
 #[test]
 fn the_focused_scene_title_draws_in_the_selection_colour() {
     let look = Look::new(&crate::script::config_defaults().tui);
-    for mode in [Mode::Normal, Mode::Instrument] {
+    for mode in [Mode::Navigate, Mode::Instrument] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
             model.mode = mode;
             model.on_scene = true;
@@ -1668,7 +1668,7 @@ fn the_focused_scene_title_draws_in_the_selection_colour() {
         let title = hits.bar.rect();
         for x in title.left()..title.right() {
             let cell = &buffer[(x, 0)];
-            assert_eq!(cell.fg, look.normal, "{mode:?} {x}");
+            assert_eq!(cell.fg, look.navigate, "{mode:?} {x}");
             assert!(cell.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
     }
@@ -1692,13 +1692,13 @@ fn the_scene_menu_marks_and_highlights_in_the_selection_colour() {
     });
     // the cursor's row, `  default`, reversed in the selection colour
     for x in 1..10 {
-        assert_eq!(buffer[(x, 3)].fg, look.normal, "{x}");
+        assert_eq!(buffer[(x, 3)].fg, look.navigate, "{x}");
         assert!(buffer[(x, 3)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     // the playing scene's row, `▸ lick`, in it too, not reversed
     assert_eq!(buffer[(1, 5)].symbol(), "▸");
     for x in 1..7 {
-        assert_eq!(buffer[(x, 5)].fg, look.normal, "{x}");
+        assert_eq!(buffer[(x, 5)].fg, look.navigate, "{x}");
         assert!(!buffer[(x, 5)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     // nothing in the INSTRUMENT colour
@@ -1714,7 +1714,7 @@ fn the_main_panes_border_is_green_while_playing() {
     for maximized in [false, true] {
         for (mode, colour) in [
             (Mode::Instrument, look.instrument),
-            (Mode::Normal, Color::Reset),
+            (Mode::Navigate, Color::Reset),
         ] {
             let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
                 model.mode = mode;

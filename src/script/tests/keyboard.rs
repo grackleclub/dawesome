@@ -601,7 +601,7 @@ fn a_layout_has_no_scene_key() {
         "{:?}",
         error.kind()
     );
-    // ctrl-s is free for a NORMAL key, with nothing to warn about
+    // ctrl-s is free for a NAVIGATE key, with nothing to warn about
     let (keymap, warnings) =
         load_keyboard_with_warnings(r#"normal = { diagnostics = { "ctrl-s" } }"#);
     assert_eq!(keymap.normal.diagnostics, [Key::Ctrl('s')]);

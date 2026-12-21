@@ -7,11 +7,11 @@ use crate::spec::TuiConfig;
 pub(crate) struct Look {
     /// the error snippets' marks
     pub(crate) marks: miette::ThemeCharacters,
-    /// a shortcut key where it shows, in `NORMAL`
+    /// a shortcut key where it shows, in `NAVIGATE`
     pub(crate) shortcut: Color,
-    /// `NORMAL`: the footer's mode tab and the focused node; the scene title
+    /// `NAVIGATE`: the footer's mode tab and the focused node; the scene title
     /// and menu in every mode
-    pub(crate) normal: Color,
+    pub(crate) navigate: Color,
     /// `INSTRUMENT`: the footer's mode tab and the focused node
     pub(crate) instrument: Color,
     /// a warning in the footer, and its count
@@ -27,7 +27,7 @@ impl Look {
         Self {
             marks: miette::ThemeCharacters::unicode(),
             shortcut: config.colour_shortcut,
-            normal: config.colour_normal,
+            navigate: config.colour_navigate,
             instrument: config.colour_instrument,
             warn: config.colour_warn,
             error: config.colour_error,

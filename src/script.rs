@@ -559,7 +559,7 @@ mod field {
     pub(super) const VISIBLE: &str = "visible";
     pub(super) const COLOUR: &str = "colour";
     pub(super) const SHORTCUT: &str = "shortcut";
-    pub(super) const NORMAL: &str = "normal";
+    pub(super) const NAVIGATE: &str = "navigate";
     pub(super) const ERROR: &str = "error";
     pub(super) const DIM: &str = "dim";
     pub(super) const WINDOW: &str = "window";

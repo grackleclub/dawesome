@@ -116,7 +116,7 @@ fn render(t: &Topology, focus: usize, mode: Mode, area: Rect) -> Buffer {
 fn boxes(source: &str, audio_in: bool, width: u16, height: u16) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(source, audio_in);
     let area = Rect::new(0, 0, width, height);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Normal, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
     (t, areas, buffer)
 }
 
@@ -126,7 +126,12 @@ fn look() -> Look {
 
 fn drawn_tree(source: &str, audio_in: bool, width: u16, height: u16) -> String {
     let t = topology(source, audio_in);
-    text(&render(&t, 0, Mode::Normal, Rect::new(0, 0, width, height)))
+    text(&render(
+        &t,
+        0,
+        Mode::Navigate,
+        Rect::new(0, 0, width, height),
+    ))
 }
 
 fn node(t: &Topology, label: &str) -> usize {
@@ -205,7 +210,7 @@ fn a_node_lists_its_body_and_captions_its_bottom_border() {
     captions[keyboard] = "a caption".to_string();
     bodies[keyboard] = vec!["oct +0".to_string(), "last  a".to_string()];
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Normal, area, &captions, &bodies);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &captions, &bodies);
     let at = areas[keyboard];
     assert_eq!(at.width, 15);
     assert_eq!(row(&buffer, at.y + 1, at.x + 2, at.x + 8), "oct +0");
@@ -231,7 +236,7 @@ fn a_row_number_sits_beside_its_voices_top_border() {
 fn row_numbers_take_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
-    let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 12));
+    let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
     assert_eq!(buffer[(1, 0)].symbol(), "1");
     assert_eq!(buffer[(1, 0)].fg, look.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
@@ -243,7 +248,7 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Normal, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.shortcut);
@@ -257,7 +262,7 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
 fn the_first_line_of_boxes_starts_at_the_top_row() {
     for source in [DEFAULT_SCENE, NO_FILTER] {
         let t = topology(source, false);
-        let buffer = render(&t, 0, Mode::Normal, Rect::new(0, 0, 120, 12));
+        let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
         // no header: the row number and the first box's corner on row 0
         assert_eq!(buffer[(1, 0)].symbol(), "1");
         assert_eq!(buffer[(3, 0)].symbol(), "┌");
@@ -274,7 +279,7 @@ fn the_first_line_of_boxes_starts_at_the_top_row() {
 fn an_empty_column_takes_no_room() {
     let (_, with) = {
         let t = topology(NO_FILTER, false);
-        let (b, a) = drawn_with(&t, 0, Mode::Normal, Rect::new(0, 0, 240, 20), &[], &[]);
+        let (b, a) = drawn_with(&t, 0, Mode::Navigate, Rect::new(0, 0, 240, 20), &[], &[]);
         (b, a)
     };
     let t = topology(NO_FILTER, false);
@@ -328,7 +333,7 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
     for (mode, colour) in [
-        (Mode::Normal, look.normal),
+        (Mode::Navigate, look.navigate),
         (Mode::Instrument, look.instrument),
     ] {
         let (buffer, areas) = drawn_with(&t, morph, mode, area, &[], &[]);
@@ -371,7 +376,7 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
 fn each_nodes_area_is_its_box_off_the_corner() {
     let t = topology(DEFAULT_SCENE, true);
     let area = Rect::new(1, 1, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Normal, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
     for (node, spot) in t.nodes.iter().zip(&areas) {
         assert_eq!(buffer[(spot.x, spot.y)].symbol(), "┌", "{}", node.label);
     }

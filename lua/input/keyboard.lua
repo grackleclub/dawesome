@@ -27,7 +27,7 @@ local controls = {
 	"help",
 }
 
--- The keys of NORMAL mode, as a layout's `normal` holds them. A layout or
+-- The keys of NAVIGATE mode, as a layout's `normal` holds them. A layout or
 -- keyboard names only the ones it changes. They never clash with note keys,
 -- since a note key only plays in INSTRUMENT.
 local normal_defaults = {
@@ -120,7 +120,7 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field help string[]
 
--- The keys of NORMAL mode, which moves focus and toggles monitors. Each is a
+-- The keys of NAVIGATE mode, which moves focus and toggles monitors. Each is a
 -- list of bindings, as a control key is; a missing field takes its default.
 ---@class daw.Normal
 ---@field left? string[] move focus left
@@ -165,7 +165,7 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
----@field normal? daw.Normal the NORMAL mode keys; unnamed ones take their defaults
+---@field normal? daw.Normal the NAVIGATE mode keys; unnamed ones take their defaults
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
@@ -311,7 +311,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
----@field normal? daw.Normal NORMAL mode keys to replace one by one; a key spent on another action is taken from it, with a warning
+---@field normal? daw.Normal NAVIGATE mode keys to replace one by one; a key spent on another action is taken from it, with a warning
 ---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,

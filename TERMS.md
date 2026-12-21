@@ -104,7 +104,7 @@
 | node | | one module of the tree: an input, a voice, the sum, the filter, or the output |
 | tap | | a node's copy of its signal for the view to read; `o s g t` are ways of looking at one |
 | monitor | `daw.monitor.*` | a view of a tap: gain, oscilloscope, spectrograph, tuner, toggled by `g` `o` `s` `t` and listed by value in `tui.monitor.show` and a scene's `show`; in a tree node, the gain a bar down its left and the rest stacked beside it, each named over its graph; each in its own box while its node is maximized (`m`) |
-| mode | `INSTRUMENT` `NORMAL` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
+| mode | `INSTRUMENT` `NAVIGATE` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
 | alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer, which lies along the lowest pane's bottom border |
 | diagnostics | `d` | the errors and warnings a scene's load reports, as `dawesome check` prints them; and the TUI pane that shows them in its log with latency and meters, which `d` shows or hides (`tui.diagnostics.visible` at start) |
 

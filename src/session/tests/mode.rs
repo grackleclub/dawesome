@@ -118,7 +118,7 @@ fn launch_plays_the_keyboards_instrument() {
 #[test]
 fn a_midi_only_scene_launches_in_normal_on_out() {
     let model = launched(MIDI_ONLY);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert_eq!(role(&model), Role::Output);
 }
 
@@ -170,7 +170,7 @@ fn hjkl_play_in_instrument_and_move_in_normal() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
     assert!(!press(&mut model, 'j').is_empty()); // a note
     press_key(&mut model, Key::Esc);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     let before = model.focus;
     assert!(press(&mut model, 'j').is_empty()); // no note
     assert_ne!(model.focus, before);
@@ -192,7 +192,7 @@ fn an_arrow_leaves_instrument_and_releases_held_notes_in_fixed_gating() {
     let mut model = launched_fixed(DEFAULT_SCENE);
     press(&mut model, 'a');
     let cmds = press_key(&mut model, Key::Down);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert!(cmds
         .iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
@@ -224,7 +224,7 @@ fn i_on_an_unconnected_voice_says_so() {
     press_key(&mut model, Key::Esc);
     press(&mut model, '2');
     press(&mut model, 'i');
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert!(model.notice.is_some());
     assert_eq!(model.glance().notice, model.notice);
 }
@@ -233,7 +233,7 @@ fn i_on_an_unconnected_voice_says_so() {
 fn i_off_a_voice_says_so() {
     let mut model = launched(MIDI_ONLY);
     press(&mut model, 'i');
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert!(model.notice.is_some());
 }
 
@@ -245,7 +245,7 @@ fn a_digit_focuses_its_rows_voice() {
     assert_eq!(role(&model), Role::Instrument(1));
     press(&mut model, '1');
     assert_eq!(role(&model), Role::Instrument(0));
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
 }
 
 #[test]
@@ -326,7 +326,7 @@ fn tab_in_normal_moves_off_a_mono_voice_to_the_next_tapped_node() {
     press_key(&mut model, Key::Esc);
     assert!(press_key(&mut model, Key::Tab).is_empty());
     assert_eq!(role(&model), Role::Output);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
 }
 
 #[test]
@@ -335,7 +335,7 @@ fn the_glance_shows_mode_and_focus() {
     let before = model.glance();
     assert_eq!((before.mode, before.focus), (model.mode, model.focus));
     press_key(&mut model, Key::Esc);
-    assert_eq!(model.glance().mode, Mode::Normal);
+    assert_eq!(model.glance().mode, Mode::Navigate);
 }
 
 #[test]
@@ -394,7 +394,7 @@ fn a_click_focuses_a_node() {
     press_key(&mut model, Key::Esc);
     let second = model.grid.row_voice(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
-    assert_eq!((model.focus, model.mode), (second, Mode::Normal));
+    assert_eq!((model.focus, model.mode), (second, Mode::Navigate));
     assert_eq!(model.glance().focus, second);
 }
 
@@ -404,7 +404,7 @@ fn a_click_leaves_instrument_and_releases_held_notes() {
     press(&mut model, 'a');
     let out = node_of(&model, Role::Output);
     let cmds = click(&mut model, Target::Node(out));
-    assert_eq!((model.focus, model.mode), (out, Mode::Normal));
+    assert_eq!((model.focus, model.mode), (out, Mode::Navigate));
     assert!(cmds
         .iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
@@ -428,7 +428,7 @@ fn a_click_past_the_last_node_does_nothing() {
     assert_eq!((model.focus, model.mode), before);
 }
 
-/// `DEFAULT_SCENE` in `NORMAL` with the log focused by a click.
+/// `DEFAULT_SCENE` in `NAVIGATE` with the log focused by a click.
 fn on_the_log() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     assert!(model.diagnostics);
@@ -446,7 +446,7 @@ fn j_at_the_trees_bottom_stays_in_the_tree() {
     press(&mut model, 'j');
     press_key(&mut model, Key::Down);
     assert!(!model.on_log);
-    assert_eq!((model.focus, model.mode), (voice, Mode::Normal));
+    assert_eq!((model.focus, model.mode), (voice, Mode::Navigate));
     assert_eq!(model.scroll, Scroll::default());
 }
 
@@ -476,7 +476,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
     let voice = model.focus;
     click(&mut model, Target::Log);
     assert!(model.on_log);
-    assert_eq!((model.focus, model.mode), (voice, Mode::Normal));
+    assert_eq!((model.focus, model.mode), (voice, Mode::Navigate));
     click(&mut model, Target::Tree);
     assert!(!model.on_log);
     assert_eq!(model.focus, voice);
@@ -488,7 +488,7 @@ fn a_click_on_the_log_leaves_instrument_and_releases_held_notes() {
     press(&mut model, 'a');
     let cmds = click(&mut model, Target::Log);
     assert!(model.on_log);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert!(cmds
         .iter()
         .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
@@ -570,7 +570,7 @@ fn v_cycles_the_shown_level_in_normal() {
     );
 }
 
-/// `DEFAULT_SCENE` in `NORMAL` with its voice maximized.
+/// `DEFAULT_SCENE` in `NAVIGATE` with its voice maximized.
 fn maximized() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
@@ -633,7 +633,7 @@ fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
     let mut model = launched(DEFAULT_SCENE);
     press(&mut model, 'a');
     let first = press_key(&mut model, Key::Esc);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
     assert!(notes_off(&first) && !sound_off(&first));
     assert!(sound_off(&press_key(&mut model, Key::Esc)));
 }

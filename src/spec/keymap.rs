@@ -48,7 +48,7 @@ impl Key {
     }
 }
 
-/// The keys that act in `NORMAL` mode, moving focus and toggling monitors.
+/// The keys that act in `NAVIGATE` mode, moving focus and toggling monitors.
 /// They are never checked against note keys: a note key only plays in
 /// `INSTRUMENT`.
 #[derive(Clone, Debug, Default)]

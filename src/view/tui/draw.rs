@@ -148,7 +148,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             clipped: tap.is_some_and(|tap| tap.clipped),
             reading: tap.and_then(Tap::reading),
             floor_db: config.spectrum_floor_db,
-            quiet: look.normal,
+            quiet: look.navigate,
         }
     };
     let (captions, bodies) = notes(topology, glance, view.freqs, view.names);
@@ -182,7 +182,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     title.spans.push(Span::raw(" "));
     // focused, it draws as the selection does
     if glance.on_scene {
-        let selected = Style::new().fg(look.normal).reversed();
+        let selected = Style::new().fg(look.navigate).reversed();
         for span in &mut title.spans {
             span.style = span.style.patch(selected);
         }
@@ -316,14 +316,14 @@ pub(super) fn scene_menu(
     let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
     let items = scenes.iter().enumerate().map(|(index, name)| {
         let (mark, style) = match menu.current == Some(index) {
-            true => ("▸ ", Style::new().fg(look.normal)),
+            true => ("▸ ", Style::new().fg(look.navigate)),
             false => ("  ", Style::new()),
         };
         ListItem::new(format!("{mark}{name}")).style(style)
     });
     let list = List::new(items).block(pane()).highlight_style(
         Style::new()
-            .fg(look.normal)
+            .fg(look.navigate)
             .add_modifier(Modifier::REVERSED),
     );
     // an offset of its own, rather than the list's, so a click can tell
@@ -608,7 +608,7 @@ pub(super) fn shadow(frame: &mut Frame, area: Rect) {
 
 /// Read the bindings off the resolved keymap, so this screen cannot drift
 /// from what the keys actually do: the keys of every mode on the left,
-/// `NORMAL`'s on the right.
+/// `NAVIGATE`'s on the right.
 pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
     let keys = |keys: &[Key]| match keys {
         [] => "—".to_string(),
@@ -667,7 +667,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .map(|line| line.chars().count())
         .max()
         .unwrap_or(0);
-    let heading = format!("{:<width$}   NORMAL", "every mode");
+    let heading = format!("{:<width$}   NAVIGATE", "every mode");
     let lines = (0..left.len().max(right.len())).map(|i| {
         let left = left.get(i).map_or("", String::as_str);
         match right.get(i) {
@@ -681,7 +681,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// The `NORMAL` actions in the order help lists them, each with its keys.
+/// The `NAVIGATE` actions in the order help lists them, each with its keys.
 pub(super) fn normal_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 12] {
     let normal = &keymap.normal;
     [

@@ -120,7 +120,7 @@ fn quits(model: &mut Model, msg: Msg) -> bool {
 #[test]
 fn the_scope_key_moves_the_scope() {
     let mut model = model();
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
     let tab = Msg::Key(
         Stroke {
             key: Key::Tab,

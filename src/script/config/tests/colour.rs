@@ -6,7 +6,7 @@ use super::*;
 fn colour_defaults() {
     let tui = resolve(None).unwrap().tui;
     assert_eq!(tui.colour_shortcut, Color::Blue);
-    assert_eq!(tui.colour_normal, Color::Blue);
+    assert_eq!(tui.colour_navigate, Color::Blue);
     assert_eq!(tui.colour_instrument, Color::Green);
     assert_eq!(tui.colour_warn, Color::Yellow);
     assert_eq!(tui.colour_error, Color::Red);
@@ -15,10 +15,11 @@ fn colour_defaults() {
 
 #[test]
 fn a_user_sets_a_colour() {
-    let source = current(r#"tui = { colour = { instrument = "light_cyan", normal = "magenta" } }"#);
+    let source =
+        current(r#"tui = { colour = { instrument = "light_cyan", navigate = "magenta" } }"#);
     let tui = user(&source).unwrap().tui;
     assert_eq!(tui.colour_instrument, Color::LightCyan);
-    assert_eq!(tui.colour_normal, Color::Magenta);
+    assert_eq!(tui.colour_navigate, Color::Magenta);
     assert_eq!(tui.colour_shortcut, Color::Blue);
 }
 
@@ -50,4 +51,15 @@ fn a_colour_without_a_name_is_an_error() {
 fn a_colour_that_is_not_text_is_an_error() {
     let source = current("tui = { colour = { shortcut = 3 } }");
     assert!(user(&source).is_err());
+}
+
+#[test]
+fn the_normal_colour_is_gone() {
+    let source = current(r#"tui = { colour = { normal = "magenta" } }"#);
+    let error = user(&source).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "normal"),
+        "{:?}",
+        error.kind()
+    );
 }

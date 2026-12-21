@@ -716,7 +716,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             footer_blink: within(&footer, field::BLINK)?,
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
             colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
-            colour_normal: colour::named(&tui, field::NORMAL)?,
+            colour_navigate: colour::named(&tui, field::NAVIGATE)?,
             colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
             colour_warn: colour::named(&tui, field::WARN)?,
             colour_error: colour::named(&tui, field::ERROR)?,

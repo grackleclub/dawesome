@@ -33,7 +33,7 @@ pub(super) fn log_section(
     );
     let mut title = log_title(log, look);
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
-        name.style = Style::new().reversed().fg(look.normal);
+        name.style = Style::new().reversed().fg(look.navigate);
     }
     let after = Rect {
         x: divider.x.saturating_add(1).min(divider.right()),

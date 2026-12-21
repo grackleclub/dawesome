@@ -115,12 +115,12 @@ impl Footer<'_> {
         Line::from(counts(self.look, self.counts, true))
     }
 
-    /// ` NORMAL `, or ` INSTRUMENT · morph ` while a voice plays and `full`,
+    /// ` NAV `, or ` INSTRUMENT · morph ` while a voice plays and `full`,
     /// its octave beside it when not 0: ` INSTRUMENT · morph +1 `. In the
     /// mode's colour.
     fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
-            Mode::Normal => ("NORMAL", self.look.normal),
+            Mode::Navigate => ("NAV", self.look.navigate),
             Mode::Instrument => ("INSTRUMENT", self.look.instrument),
         };
         let text = match (self.mode, self.instrument) {

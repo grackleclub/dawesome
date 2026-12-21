@@ -385,7 +385,7 @@ pub(super) const CONFIG_COLOUR: Schema = Schema {
     fields: &[
         // each a ratatui colour name, checked once read
         optional(field::SHORTCUT, Ty::Text, Bound::Any),
-        optional(field::NORMAL, Ty::Text, Bound::Any),
+        optional(field::NAVIGATE, Ty::Text, Bound::Any),
         optional(field::INSTRUMENT, Ty::Text, Bound::Any),
         optional(field::WARN, Ty::Text, Bound::Any),
         optional(field::ERROR, Ty::Text, Bound::Any),

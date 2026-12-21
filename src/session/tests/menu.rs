@@ -129,11 +129,11 @@ fn quit_now_still_quits_from_the_open_menu() {
 
 #[test]
 fn the_open_menu_takes_presses_whole_in_either_mode() {
-    for mode in [Mode::Instrument, Mode::Normal] {
+    for mode in [Mode::Instrument, Mode::Navigate] {
         let mut model = opened();
         model.mode = mode;
         assert!(send(&mut model, key('a', false)).is_empty(), "{mode:?}");
-        // a NORMAL key does nothing behind it either
+        // a NAVIGATE key does nothing behind it either
         let focus = model.focus;
         send(&mut model, key('h', false));
         assert_eq!(model.focus, focus, "{mode:?}");
@@ -238,7 +238,7 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     // left as the player had it
     before.verbosity = Severity::Warn;
     before.maximized = true;
-    before.mode = Mode::Normal;
+    before.mode = Mode::Navigate;
     before.focus = before.topology.nodes.len() - 1;
     // the model `Session::switch` opens the chosen scene with
     let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
@@ -286,7 +286,7 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
         let first = Carried::first(&tui, Severity::Info);
         let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
         // the player turns it the other way with its key
-        before.mode = Mode::Normal;
+        before.mode = Mode::Navigate;
         mode::press(&mut before, 'd');
         assert_eq!(before.diagnostics, !visible);
         // the model `Session::switch` opens the chosen scene with
@@ -319,7 +319,7 @@ fn up_from_the_top_line_focuses_the_scene_title() {
         .iter()
         .any(|cmd| matches!(cmd, Cmd::Play(Event::AllNotesOff { .. }, _))));
     assert!(model.glance().on_scene);
-    assert_eq!((model.mode, model.focus), (Mode::Normal, voice));
+    assert_eq!((model.mode, model.focus), (Mode::Navigate, voice));
     // up again goes nowhere
     mode::press(&mut model, 'k');
     assert!(model.on_scene);
@@ -329,7 +329,7 @@ fn up_from_the_top_line_focuses_the_scene_title() {
 fn normal_up_reaches_the_title_and_normal_down_returns() {
     let mut model = on_top();
     let voice = model.focus;
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
     mode::press(&mut model, 'k');
     assert!(model.on_scene);
     // a move along it goes nowhere
@@ -347,7 +347,7 @@ fn normal_up_reaches_the_title_and_normal_down_returns() {
 #[test]
 fn up_below_the_top_line_moves_through_the_tree() {
     let mut model = on_top();
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
     let midi = model
         .topology
         .nodes
@@ -380,7 +380,7 @@ fn menu_pick_on_the_title_opens_the_menu() {
 #[test]
 fn menu_pick_off_the_title_opens_nothing() {
     let mut model = on_top();
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
     mode::press_key(&mut model, Key::Enter);
     assert!(!model.menu.open);
 }
@@ -425,7 +425,7 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     let tui = mode::tui();
     let first = Carried::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
-    before.mode = Mode::Normal;
+    before.mode = Mode::Navigate;
     // morph: the spectrograph on, the gain off
     before.focus = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
@@ -475,7 +475,7 @@ fn a_first_launch_starts_every_node_from_the_settings() {
 fn enter_on_a_voice_enters_instrument_as_i_does() {
     let mut model = on_top();
     let voice = model.focus;
-    model.mode = Mode::Normal;
+    model.mode = Mode::Navigate;
     mode::press_key(&mut model, Key::Enter);
     assert_eq!((model.mode, model.focus), (Mode::Instrument, voice));
     assert!(!model.menu.open);
@@ -487,7 +487,7 @@ fn enter_on_the_scene_title_opens_the_menu_not_instrument() {
     mode::press_key(&mut model, Key::Up);
     mode::press_key(&mut model, Key::Enter);
     assert!(model.menu.open);
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
 }
 
 #[test]
@@ -498,7 +498,7 @@ fn enter_in_the_open_menu_picks_not_instrument() {
     mode::press_key(&mut model, Key::Down);
     assert!(quits(&mut model, named(Key::Enter)));
     assert_eq!(model.menu.chosen, Some(1));
-    assert_eq!(model.mode, Mode::Normal);
+    assert_eq!(model.mode, Mode::Navigate);
 }
 
 /// Morph and another voice, morph showing only its tuner.
@@ -536,7 +536,7 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     let tui = mode::tui();
     let first = Carried::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
-    before.mode = Mode::Normal;
+    before.mode = Mode::Navigate;
     before.focus = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
     let toggled = before.shown[before.focus];

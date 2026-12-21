@@ -248,12 +248,12 @@ return {
 			{
 				"colour",
 				{
-					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NORMAL" },
+					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NAVIGATE" },
 					{
-						"normal",
+						"navigate",
 						"blue",
 						"string",
-						"NORMAL: the footer's mode tab and the focused node; the scene title and menu in every mode",
+						"NAVIGATE: the footer's mode tab and the focused node; the scene title and menu in every mode",
 					},
 					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab and the focused node" },
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },

@@ -1,6 +1,6 @@
 # keyboard
 
-Key layouts: which key plays which note, and every control key (stop, scope, scroll, quit, octave, help, and the `normal` keys of `NORMAL` mode). `keyboard/qwerty.lua` is `daw.keyboard.qwerty`; a keyboard with no layout uses it.
+Key layouts: which key plays which note, and every control key (stop, scope, scroll, quit, octave, help, and the `normal` keys of `NAVIGATE` mode). `keyboard/qwerty.lua` is `daw.keyboard.qwerty`; a keyboard with no layout uses it.
 
 ```lua
 daw.input.keyboard({ layout = daw.keyboard.dvorak })

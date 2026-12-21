@@ -359,7 +359,7 @@ fn a_ctrl_binding_needs_ctrl() {
     assert_eq!(keyboard.handle(plain, &mut out), Outcome::Continue);
 }
 
-/// A keyboard whose `NORMAL` keys are `j` to move down, `o` to toggle the
+/// A keyboard whose `NAVIGATE` keys are `j` to move down, `o` to toggle the
 /// oscilloscope, and rows 1 and 3 with row 2's key taken.
 fn normal_keyboard() -> Keyboard {
     let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));

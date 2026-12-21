@@ -60,7 +60,7 @@ pub(crate) enum Outcome {
     Stop,
 }
 
-/// What a key does in `NORMAL` mode, where no key plays.
+/// What a key does in `NAVIGATE` mode, where no key plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Action {
     Move(Dir),
@@ -213,7 +213,7 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
-    /// The `NORMAL` action `stroke` is bound to, if it is a press of one.
+    /// The `NAVIGATE` action `stroke` is bound to, if it is a press of one.
     /// A move also takes a held key's repeats, so holding it keeps moving.
     pub(crate) fn normal(&self, stroke: Stroke) -> Option<Action> {
         let normal = &self.keymap.normal;
