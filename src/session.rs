@@ -248,18 +248,37 @@ impl Model {
 
     /// Ready a session's new model: launched, its log shown from
     /// `verbosity`, which a switch carries over from the scene before.
-    pub(crate) fn start(&mut self, config: &TuiConfig, carried: Carried) {
+    pub(crate) fn start(&mut self, config: &TuiConfig, carried: &Carried) {
         self.launch(config);
         self.verbosity = carried.verbosity;
         self.diagnostics = carried.diagnostics;
+        // a node the scene before also had keeps its monitors
+        for (node, at) in self.topology.nodes.iter().enumerate() {
+            let shown = carried
+                .shown
+                .iter()
+                .find(|(key, _)| *key == NodeKey::of(at))
+                .map(|&(_, shown)| shown);
+            if let Some(shown) = shown {
+                self.shown[node] = shown;
+                self.published.set(node, shown);
+            }
+        }
     }
 
-    /// What the next scene's model starts with, so a switch leaves the log
-    /// and its pane as the player had them.
+    /// What the next scene's model starts with, so a switch leaves the log,
+    /// its pane, and each node's monitors as the player had them.
     pub(crate) fn carried(&self) -> Carried {
         Carried {
             verbosity: self.verbosity,
             diagnostics: self.diagnostics,
+            shown: self
+                .topology
+                .nodes
+                .iter()
+                .zip(&self.shown)
+                .map(|(node, &shown)| (NodeKey::of(node), shown))
+                .collect(),
         }
     }
 
@@ -822,21 +841,41 @@ impl Scenes {
 }
 
 /// What one session hands the next across a switch: the log's shown
-/// level, and whether its pane shows. The settings decide both only at the
-/// TUI's first launch.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// level, whether its pane shows, and the monitors each node shows. The
+/// settings decide them only at the TUI's first launch.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Carried {
     pub(crate) verbosity: Severity,
     pub(crate) diagnostics: bool,
+    /// by node, indexed by `Monitor as usize`
+    pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
 }
 
 impl Carried {
-    /// At the TUI's first launch: the log shown from `verbosity` up, and its
-    /// pane as the settings say.
+    /// At the TUI's first launch: the log shown from `verbosity` up, its
+    /// pane and every node's monitors as the settings say.
     pub fn first(config: &TuiConfig, verbosity: Severity) -> Self {
         Self {
             verbosity,
             diagnostics: config.diagnostics_visible,
+            shown: Vec::new(),
+        }
+    }
+}
+
+/// A node as the next scene finds it again: its role, whatever its index,
+/// and its label, as `Output` or an instrument named `morph`.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NodeKey {
+    role: std::mem::Discriminant<Role>,
+    label: String,
+}
+
+impl NodeKey {
+    fn of(node: &crate::tree::Node) -> Self {
+        Self {
+            role: std::mem::discriminant(&node.role),
+            label: node.label.clone(),
         }
     }
 }
@@ -1022,7 +1061,7 @@ impl Session {
             config.tui.log_rows.into(),
             topology,
         );
-        model.start(&config.tui, carried);
+        model.start(&config.tui, &carried);
 
         Ok(Self {
             input: Input::new(model, keys),

@@ -399,3 +399,74 @@ fn focusing_a_node_or_the_log_takes_focus_off_the_title() {
     send(&mut model, Msg::Click(Target::Log, read()));
     assert_eq!((model.on_scene, model.on_log), (false, true));
 }
+
+/// Morph again, beside a voice the default scene does not have.
+const MORPH_AND_ANOTHER: &str = r"
+local keys = daw.input.keyboard({})
+keys:connect(daw.instrument.morph)
+keys:connect(daw.instrument({}))
+return daw.scene({ input = { keys } })
+";
+
+fn labelled(model: &Model, role: Role, label: &str) -> usize {
+    model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| {
+            std::mem::discriminant(&node.role) == std::mem::discriminant(&role)
+                && node.label == label
+        })
+        .unwrap()
+}
+
+#[test]
+fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
+    let tui = mode::tui();
+    let first = Carried::first(&tui, Severity::Info);
+    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+    before.mode = Mode::Normal;
+    // morph: the spectrograph on, the gain off
+    before.focus = labelled(&before, Role::Instrument(0), "morph");
+    mode::press(&mut before, 's');
+    mode::press(&mut before, 'g');
+    let morph = before.shown[before.focus];
+    assert_ne!(morph, tui.monitor_show.voice);
+    // the output: the tuner on
+    before.focus = labelled(&before, Role::Output, "test device");
+    mode::press(&mut before, 't');
+    let out = before.shown[before.focus];
+    assert_ne!(out, tui.monitor_show.out);
+
+    let after = mode::started(
+        MORPH_AND_ANOTHER,
+        false,
+        Gating::Held,
+        &tui,
+        before.carried(),
+    );
+    let at = |role, label| after.shown[labelled(&after, role, label)];
+    assert_eq!(at(Role::Instrument(0), "morph"), morph);
+    assert_eq!(at(Role::Output, "test device"), out);
+    // the view reads what it shows from the published copy
+    let mut published = Vec::new();
+    after.published.read(&mut published);
+    assert_eq!(published, after.shown);
+    // the voice it did not have starts from the settings
+    let other = after
+        .topology
+        .nodes
+        .iter()
+        .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
+        .unwrap();
+    assert_eq!(after.shown[other], tui.monitor_show.voice);
+}
+
+#[test]
+fn a_first_launch_starts_every_node_from_the_settings() {
+    let tui = mode::tui();
+    let first = Carried::first(&tui, Severity::Info);
+    let model = mode::started(MORPH_AND_ANOTHER, false, Gating::Held, &tui, first);
+    let fresh = mode::launched(MORPH_AND_ANOTHER);
+    assert_eq!(model.shown, fresh.shown);
+}

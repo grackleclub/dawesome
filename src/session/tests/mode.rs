@@ -80,7 +80,7 @@ pub(crate) fn started(
         4,
         topology,
     );
-    model.start(tui, carried);
+    model.start(tui, &carried);
     model
 }
 
