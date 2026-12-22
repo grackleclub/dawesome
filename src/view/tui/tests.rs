@@ -320,7 +320,7 @@ fn help_lists_every_key_off_every_shipped_layout_and_fits() {
         );
         let navigate = &scene.keymap.navigate;
         let bindings = navigate_bindings(&scene.keymap);
-        let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| keys.as_slice()).collect();
+        let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| *keys).collect();
         let bound: Vec<&[Key]> = vec![
             &navigate.left,
             &navigate.down,

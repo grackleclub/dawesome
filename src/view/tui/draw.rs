@@ -722,7 +722,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .join(" ");
     let navigate: Vec<(&str, String)> = navigate_bindings(keymap)
         .into_iter()
-        .map(|(what, bound)| (what, keys(&bound)))
+        .map(|(what, bound)| (what, keys(bound)))
         .chain([("focus row n", rows)])
         .chain([("click", "a node or the log".to_string())])
         .collect();
@@ -759,23 +759,23 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 15] {
+pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, &[Key]); 15] {
     let navigate = &keymap.navigate;
     [
-        ("move left", navigate.left.clone()),
-        ("move down", navigate.down.clone()),
-        ("move up", navigate.up.clone()),
-        ("move right", navigate.right.clone()),
-        ("enter INSTRUMENT", navigate.instrument.clone()),
-        ("oscilloscope", navigate.oscilloscope.clone()),
-        ("spectrograph", navigate.spectrograph.clone()),
-        ("gain", navigate.gain.clone()),
-        ("tuner", navigate.tuner.clone()),
-        ("diagnostics", navigate.diagnostics.clone()),
-        ("log level", navigate.verbosity.clone()),
-        ("zoom", navigate.zoom.clone()),
-        ("select", navigate.select.clone()),
-        ("next tapped node", navigate.next.clone()),
-        ("previous tapped node", navigate.previous.clone()),
+        ("move left", &navigate.left),
+        ("move down", &navigate.down),
+        ("move up", &navigate.up),
+        ("move right", &navigate.right),
+        ("enter INSTRUMENT", &navigate.instrument),
+        ("oscilloscope", &navigate.oscilloscope),
+        ("spectrograph", &navigate.spectrograph),
+        ("gain", &navigate.gain),
+        ("tuner", &navigate.tuner),
+        ("diagnostics", &navigate.diagnostics),
+        ("log level", &navigate.verbosity),
+        ("zoom", &navigate.zoom),
+        ("select", &navigate.select),
+        ("next tapped node", &navigate.next),
+        ("previous tapped node", &navigate.previous),
     ]
 }
