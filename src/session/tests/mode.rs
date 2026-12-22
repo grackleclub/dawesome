@@ -560,13 +560,13 @@ fn z_in_instrument_plays_and_zooms_nothing() {
 }
 
 #[test]
-fn z_unzooms_from_any_mode_and_focus() {
+fn z_plays_in_instrument_while_zoomed_and_unzooms_in_navigate_from_any_focus() {
     let mut model = zoomed();
     let voice = model.ui.node;
     press(&mut model, 'i');
     assert_eq!(model.ui.mode, Mode::Instrument);
-    assert!(press(&mut model, 'z').is_empty());
-    assert!(!model.ui.zoomed);
+    assert!(!press(&mut model, 'z').is_empty());
+    assert!(model.ui.zoomed);
     let mut model = zoomed();
     click(&mut model, Target::Log);
     press(&mut model, 'z');

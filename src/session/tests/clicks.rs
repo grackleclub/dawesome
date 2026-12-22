@@ -78,18 +78,15 @@ fn a_click_on_a_word_does_what_its_key_does() {
 }
 
 #[test]
-fn unzoom_works_in_instrument_as_its_key_does() {
-    let (mut by_key, mut by_click) = twins(|model| {
-        model.ui.zoomed = true;
-        assert_eq!(model.ui.mode, Mode::Instrument);
-    });
-    let key = first(&by_key.keyboard.keymap().navigate.zoom);
-    let want = after(&mut by_key, key);
-    assert!(!want.0.zoomed);
-    assert_eq!(
-        after(&mut by_click, click(Target::Word(Action::Zoom))),
-        want
-    );
+fn a_click_on_zoom_toggles_it_in_either_mode() {
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let mut model = launched(DEFAULT_SCENE);
+        model.ui.mode = mode;
+        let (ui, ..) = after(&mut model, click(Target::Word(Action::Zoom)));
+        assert_eq!((ui.zoomed, ui.mode), (true, mode));
+        let (ui, ..) = after(&mut model, click(Target::Word(Action::Zoom)));
+        assert_eq!((ui.zoomed, ui.mode), (false, mode));
+    }
 }
 
 #[test]

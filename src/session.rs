@@ -387,11 +387,7 @@ impl Model {
             // a press of a key clears the notice, so a click does too
             Target::Word(action) => {
                 self.ui.notice = None;
-                match action {
-                    // zoom unzooms in every mode, as its key does
-                    Action::Zoom if self.ui.zoomed => self.ui.zoomed = false,
-                    action => self.act(action, events),
-                }
+                self.act(action, events);
             }
             Target::Count(severity) => {
                 self.ui.notice = None;
@@ -458,7 +454,8 @@ impl Model {
                 }
             }
             // off the tree no node shows focus, so none is acted on
-            Action::Toggle(_) | Action::Zoom if self.ui.focus != Focus::Node => {}
+            Action::Toggle(_) if self.ui.focus != Focus::Node => {}
+            Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,
             Action::Toggle(monitor) => {
                 let node = self.ui.node;
                 if self.topology.nodes[node].stream.is_some() {
@@ -474,7 +471,9 @@ impl Model {
                     self.ui.focus = Focus::Node;
                 }
             }
-            Action::Zoom => self.ui.zoomed = zooms(&self.topology.nodes[self.ui.node]),
+            Action::Zoom => {
+                self.ui.zoomed = !self.ui.zoomed && zooms(&self.topology.nodes[self.ui.node]);
+            }
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
                     Severity::Error => Severity::Warn,
@@ -604,11 +603,6 @@ impl Model {
             return Some(outcome);
         }
         let navigate = self.keyboard.navigate(stroke);
-        // zoom unzooms in every mode, over a note on its key
-        if self.ui.zoomed && navigate == Some(Action::Zoom) {
-            self.ui.zoomed = false;
-            return None;
-        }
         if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.ui.diagnostics) {
             self.ui.scroll.by(by, self.page);
             return None;
