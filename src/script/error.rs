@@ -333,9 +333,6 @@ pub enum ErrorKind {
     #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
     UnknownColour { field: String, got: String },
 
-    #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
-    UnknownStream { stream: String, expected: String },
-
     #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },
 

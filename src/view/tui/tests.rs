@@ -20,6 +20,7 @@ fn every_key_survives_the_terminal_and_back() {
         Key::Delete,
         Key::Enter,
         Key::Tab,
+        Key::BackTab,
         Key::Esc,
         Key::Up,
         Key::Down,
@@ -286,16 +287,15 @@ fn help_lists_the_controls_and_no_notes() {
         popup(frame, " keymap ", help(&keymap()), "");
     });
     for row in [
-        "octave up            =",
-        "octave down          —",
-        "next channel or tap  tab",
-        "page up              pageup",
-        "page down            pagedown",
-        "scroll to top        home",
-        "scroll to end        end",
-        "help                 ?",
-        "quit                 q",
-        "quit now             ctrl-c or ctrl-d",
+        "octave up      =",
+        "octave down    —",
+        "page up        pageup",
+        "page down      pagedown",
+        "scroll to top  home",
+        "scroll to end  end",
+        "help           ?",
+        "quit           q",
+        "quit now       ctrl-c or ctrl-d",
     ] {
         assert!(text.contains(row), "{row}\n{text}");
     }
@@ -316,9 +316,9 @@ fn help_reads_quit_off_every_shipped_layout() {
                 .iter()
                 .any(|line| line == row || line.starts_with(&format!("{row} ")))
         };
-        assert!(listed("quit                 ctrl-q"), "{layout}: {lines:?}");
+        assert!(listed("quit           ctrl-q"), "{layout}: {lines:?}");
         assert!(
-            listed("quit now             ctrl-c or ctrl-d"),
+            listed("quit now       ctrl-c or ctrl-d"),
             "{layout}: {lines:?}"
         );
     }
@@ -332,6 +332,8 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
         ))
         .unwrap();
         let navigate = &scene.keymap.navigate;
+        assert_eq!(navigate.next, [Key::Tab], "{layout}");
+        assert_eq!(navigate.previous, [Key::BackTab], "{layout}");
         let bindings = navigate_bindings(&scene.keymap);
         let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| keys.as_slice()).collect();
         let bound: Vec<&[Key]> = vec![
@@ -348,6 +350,8 @@ fn help_lists_the_normal_keys_off_every_shipped_layout() {
             &navigate.verbosity,
             &navigate.zoom,
             &navigate.select,
+            &navigate.next,
+            &navigate.previous,
         ];
         assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
@@ -810,6 +814,16 @@ fn screen_hits(
     debug: bool,
     adjust: impl FnOnce(&mut crate::session::Model),
 ) -> (Buffer, Hits, crate::session::Model) {
+    screen_tapped(source, debug, adjust, |_| {})
+}
+
+/// [`screen_hits`], with each node's tap `fed` before the draw.
+fn screen_tapped(
+    source: &str,
+    debug: bool,
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
     let config = crate::script::config_defaults().tui;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
@@ -819,16 +833,10 @@ fn screen_hits(
         pools: (0..pools).map(|i| 2 + i).collect(),
     };
     let topology = crate::tree::Topology::new(&scene, false, "test device", &streams);
-    let channels = [0, 2].into_iter().chain(std::iter::repeat_n(1, pools));
     let mut model = crate::session::Model::new(
         crate::input::keyboard::Keyboard::new(scene.keymap, crate::input::keyboard::Gating::Held),
         scene.freqs,
         scene.names,
-        crate::session::Selection {
-            stream: 1,
-            pick: crate::session::Pick::Mix,
-        },
-        channels.collect(),
         config.log_rows.into(),
         topology,
     );
@@ -836,8 +844,8 @@ fn screen_hits(
     model.diagnostics = debug;
     adjust(&mut model);
     let glance = model.glance();
-    let taps = taps(&model.topology, &config);
-    let transform = Transform::new(config.spectrum_size);
+    let mut taps = taps(&model.topology, &config);
+    fed(&mut taps);
     let look = Look::new(&config);
     let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
     let snap = Snapshot::default();
@@ -846,8 +854,6 @@ fn screen_hits(
     let hits = Hits::new(model.topology.nodes.len());
     let scenes = ["default", "lick"].map(String::from);
     let view = View {
-        wave: &[],
-        transform: &transform,
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
@@ -939,6 +945,27 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
     assert_eq!(hits.target(10, 5), Some(Target::Tree));
+}
+
+#[test]
+fn a_zoomed_node_draws_its_own_taps_wave() {
+    let zoom = |model: &mut crate::session::Model| {
+        model.zoomed = true;
+        model.shown[model.focus] = [true, false, false, false];
+    };
+    let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
+    let focus = model.focus;
+    let (fed, _, _) = screen_tapped(DEFAULT_SCENE, false, zoom, |taps| {
+        let tap = taps[focus].as_mut().unwrap();
+        tap.wave = tone(440.0);
+    });
+    let (x, y) = cell_of(&quiet, " oscilloscope ");
+    let inside = |buffer: &Buffer| -> String {
+        (y + 1..y + 12)
+            .map(|row| cells(buffer, row, x, x + 40))
+            .collect()
+    };
+    assert_ne!(inside(&fed), inside(&quiet));
 }
 
 /// Each fault logged by `Faults::drain`, and the counts the footer reads.

@@ -9,9 +9,6 @@ use super::*;
 /// and whatever a second screen needs will land here too.
 #[derive(Clone, Copy)]
 pub(super) struct View<'a> {
-    /// the zoomed node's scope window, oldest first
-    pub(super) wave: &'a [f32],
-    pub(super) transform: &'a Transform,
     pub(super) keymap: &'a Keymap,
     pub(super) glance: &'a Glance,
     pub(super) snap: &'a Snapshot,
@@ -127,22 +124,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         height: panes.height.min(1),
     };
 
-    // a zoomed node draws the scope's own source, so a picked channel
-    // shows
-    let wave: Vec<f32> = view.wave.iter().copied().map(finite).collect();
     let monitors = |node: usize, monitor: Monitor| {
         let tap = taps.get(node).and_then(Option::as_ref);
-        let picked = glance.zoomed && node == glance.focus;
         Tiny {
             monitor,
-            wave: match picked {
-                true => &wave,
-                false => tap.map_or(&[], |tap| &tap.wave),
-            },
-            amplitudes: match picked {
-                true => view.transform.amplitudes(),
-                false => tap.map_or(&[], |tap| tap.transform.amplitudes()),
-            },
+            wave: tap.map_or(&[], |tap| &tap.wave),
+            amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
             level: tap.map_or(0.0, |tap| tap.meter.level()),
             clipped: tap.is_some_and(|tap| tap.clipped),
             reading: tap.and_then(Tap::reading),
@@ -218,19 +205,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         }
         let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.focus));
         let row = row.map_or(String::new(), |n| format!("{n} "));
-        // the scope reads the focused node's stream, so a channel picked on
-        // it is named beside its label
-        let pick = match (node.stream, glance.scope) {
-            (Some(stream), Selection { stream: at, pick }) if stream == at => match pick {
-                Pick::Channel(channel) => format!(" ch {}", channel + 1),
-                Pick::Mix => String::new(),
-            },
-            _ => String::new(),
-        };
         let shows = shown.get(glance.focus).copied().unwrap_or_default();
         let tiny = |monitor| monitors(glance.focus, monitor);
         let node = Node {
-            title: &format!("{row}{}{pick}", node.label),
+            title: &format!("{row}{}", node.label),
             focus: Style::new(),
             label: Style::new(),
             caption: &captions[glance.focus],
@@ -717,7 +695,6 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         ("octave up", keys(&keymap.octave_up)),
         ("octave down", keys(&keymap.octave_down)),
         ("silence", keys(&keymap.stop)),
-        ("next channel or tap", keys(&keymap.scope)),
         ("page up", keys(&keymap.page_up)),
         ("page down", keys(&keymap.page_down)),
         ("scroll to top", keys(&keymap.scroll_top)),
@@ -773,7 +750,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
 }
 
 /// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 13] {
+pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 15] {
     let navigate = &keymap.navigate;
     [
         ("move left", navigate.left.clone()),
@@ -789,5 +766,7 @@ pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, Vec<Key>); 1
         ("log level", navigate.verbosity.clone()),
         ("zoom", navigate.zoom.clone()),
         ("select", navigate.select.clone()),
+        ("next tapped node", navigate.next.clone()),
+        ("previous tapped node", navigate.previous.clone()),
     ]
 }

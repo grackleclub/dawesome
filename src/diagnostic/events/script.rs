@@ -897,21 +897,6 @@ pub(super) fn unknown_colour(w: &Where, field: &str, got: &str) {
     );
 }
 
-pub(super) fn unknown_stream(w: &Where, stream: &str, expected: &str) {
-    error!(
-        target: TARGET,
-        kind = "unknown_stream",
-        stream = stream,
-        expected = expected,
-        file = w.file,
-        line = w.line,
-        col = w.col,
-        help = w.help.as_deref(),
-        "{}",
-        w.message
-    );
-}
-
 pub(super) fn unknown_level(w: &Where, level: &str, expected: &str) {
     error!(
         target: TARGET,

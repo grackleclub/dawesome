@@ -454,10 +454,6 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
 pub(super) const CONFIG_SOURCE: Schema = Schema {
     what: "settings.lua tui source",
     fields: &[
-        // a name, checked against the streams once read
-        optional(field::STREAM, Ty::Constant, Bound::Any),
-        // 0 is the mix; the device's channel count is checked when it opens
-        optional(field::CHANNEL, Ty::Integer, Bound::Between(0.0, 64.0)),
         // ms; one ring per stream, allocated when the session opens and
         // drained every redraw, so it needs only outlast a slow frame
         optional(field::TEE, Ty::Number, Bound::Between(1.0, 10_000.0)),

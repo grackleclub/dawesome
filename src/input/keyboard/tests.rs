@@ -13,7 +13,6 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
         octave_up: vec![],
         octave_down: vec![],
         stop: vec![Key::Backspace],
-        scope: vec![Key::Tab],
         page_up: vec![Key::PageUp],
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
@@ -57,14 +56,6 @@ fn octaves(octave: i32, low: i32, high: i32) -> (Keyboard, Vec<Event>) {
     keyboard.keymap.octave_up = vec![Key::Char('=')];
     keyboard.octave = octave;
     (keyboard, out)
-}
-
-#[test]
-fn the_scope_key_moves_the_scope_and_plays_nothing() {
-    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::from_millis(200));
-    let outcome = keyboard.handle(stroke(Key::Tab, Kind::Press), &mut out);
-    assert_eq!(outcome, Outcome::Scope);
-    assert!(out.is_empty());
 }
 
 #[test]

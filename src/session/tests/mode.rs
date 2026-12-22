@@ -67,20 +67,10 @@ pub(crate) fn started(
         pools: (0..pools).map(|i| 2 + i).collect(),
     };
     let topology = Topology::new(&scene, audio_in, "test device", &streams);
-    let channels = [2, usize::from(audio_in)]
-        .into_iter()
-        .chain(std::iter::repeat_n(1, pools))
-        .collect();
-    let scope = Selection {
-        stream: 0,
-        pick: Pick::Mix,
-    };
     let mut model = Model::new(
         Keyboard::new(scene.keymap, gating),
         scene.freqs,
         scene.names,
-        scope,
-        channels,
         4,
         topology,
     );
@@ -127,21 +117,9 @@ fn a_midi_only_scene_launches_in_normal_on_out() {
 }
 
 #[test]
-fn launch_on_input_audio_focuses_through_or_falls_back_to_out() {
-    let mut tui = tui();
-    tui.source_stream = StreamName::InputAudio;
-    tui.source_channel = 1;
-    let model = launched_from(MIDI_ONLY, true, Gating::Held, &tui);
-    assert_eq!(role(&model), Role::Through);
-    assert_eq!(
-        model.scope,
-        Selection {
-            stream: 1,
-            pick: Pick::Channel(0)
-        }
-    );
-    let model = launched_from(MIDI_ONLY, false, Gating::Held, &tui);
-    assert_eq!(role(&model), Role::Output);
+fn without_a_keyboard_launch_focuses_the_output_even_with_an_input() {
+    let model = launched_from(MIDI_ONLY, true, Gating::Held, &tui());
+    assert_eq!((model.mode, role(&model)), (Mode::Navigate, Role::Output));
 }
 
 #[test]
@@ -304,24 +282,55 @@ fn d_flips_the_debug_pane() {
     assert_eq!(model.glance().diagnostics, !was);
 }
 
+/// Every tapped node, in node order.
+fn tapped(model: &Model) -> Vec<usize> {
+    let nodes = &model.topology.nodes;
+    (0..nodes.len())
+        .filter(|&node| nodes[node].stream.is_some())
+        .collect()
+}
+
+/// Where focus lands after each of `count` presses of `key`.
+fn landings(model: &mut Model, key: Key, count: usize) -> Vec<usize> {
+    (0..count)
+        .map(|_| {
+            press_key(model, key);
+            model.focus
+        })
+        .collect()
+}
+
 #[test]
-fn tab_steps_a_nodes_channels_then_the_next_tapped_node() {
-    let mut model = launched(MIDI_ONLY);
-    let out = model.focus;
-    press_key(&mut model, Key::Tab);
-    assert_eq!(model.scope.pick, Pick::Channel(0));
-    press_key(&mut model, Key::Tab);
-    assert_eq!(model.scope.pick, Pick::Channel(1));
-    assert_eq!(model.focus, out);
-    press_key(&mut model, Key::Tab);
-    assert_eq!(role(&model), Role::Instrument(0));
-    assert_eq!(
-        model.scope,
-        Selection {
-            stream: 2,
-            pick: Pick::Mix
-        }
-    );
+fn next_and_previous_step_through_tapped_nodes_and_wrap() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    press_key(&mut model, Key::Esc);
+    let tapped = tapped(&model);
+    let [a, b, out] = tapped[..] else {
+        panic!("{tapped:?}");
+    };
+    assert_eq!(model.focus, a);
+    assert_eq!(landings(&mut model, Key::Tab, 3), [b, out, a]);
+    assert_eq!(landings(&mut model, Key::BackTab, 3), [out, b, a]);
+}
+
+#[test]
+fn next_and_previous_skip_a_node_without_monitors() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    press_key(&mut model, Key::Esc);
+    let [_, b, out] = tapped(&model)[..] else {
+        panic!("three tapped nodes");
+    };
+    let sum = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == Role::Sum)
+        .unwrap();
+    assert!((b..out).contains(&sum));
+    model.focus = sum;
+    assert_eq!(landings(&mut model, Key::Tab, 1), [out]);
+    model.focus = sum;
+    assert_eq!(landings(&mut model, Key::BackTab, 1), [b]);
 }
 
 #[test]
@@ -334,16 +343,16 @@ fn tab_in_normal_moves_off_a_mono_voice_to_the_next_tapped_node() {
 }
 
 #[test]
-fn the_glance_shows_mode_and_focus() {
-    let mut model = launched(DEFAULT_SCENE);
-    let before = model.glance();
-    assert_eq!((before.mode, before.focus), (model.mode, model.focus));
+fn tab_off_a_zoomed_node_unzooms_it() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
     press_key(&mut model, Key::Esc);
-    assert_eq!(model.glance().mode, Mode::Navigate);
+    model.zoomed = true;
+    press_key(&mut model, Key::Tab);
+    assert!(!model.zoomed);
 }
 
 #[test]
-fn tab_on_the_only_tapped_node_cycles_back_to_its_mix() {
+fn tab_on_the_only_tapped_node_takes_focus_back_from_the_log() {
     let mut model = launched(MIDI_ONLY);
     for node in &mut model.topology.nodes {
         if node.role != Role::Output {
@@ -351,14 +360,9 @@ fn tab_on_the_only_tapped_node_cycles_back_to_its_mix() {
         }
     }
     let out = model.focus;
-    let picks: Vec<_> = (0..3)
-        .map(|_| {
-            press_key(&mut model, Key::Tab);
-            model.scope.pick
-        })
-        .collect();
-    assert_eq!(picks, [Pick::Channel(0), Pick::Channel(1), Pick::Mix]);
-    assert_eq!(model.focus, out);
+    model.on_log = true;
+    press_key(&mut model, Key::Tab);
+    assert_eq!((model.focus, model.on_log), (out, false));
 }
 
 #[test]
@@ -366,7 +370,17 @@ fn tab_in_instrument_neither_moves_focus_nor_leaves() {
     let mut model = launched(DEFAULT_SCENE);
     let before = model.focus;
     assert!(press_key(&mut model, Key::Tab).is_empty());
+    assert!(press_key(&mut model, Key::BackTab).is_empty());
     assert_eq!((model.mode, model.focus), (Mode::Instrument, before));
+}
+
+#[test]
+fn the_glance_shows_mode_and_focus() {
+    let mut model = launched(DEFAULT_SCENE);
+    let before = model.glance();
+    assert_eq!((before.mode, before.focus), (model.mode, model.focus));
+    press_key(&mut model, Key::Esc);
+    assert_eq!(model.glance().mode, Mode::Navigate);
 }
 
 #[test]

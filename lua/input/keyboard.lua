@@ -11,7 +11,6 @@ local override -- defined below
 -- itself replaces the layout's
 local controls = {
 	"stop",
-	"scope",
 	"page_up",
 	"page_down",
 	"scroll_top",
@@ -40,6 +39,8 @@ local navigate_defaults = {
 	diagnostics = { "d" },
 	verbosity = { "v" },
 	zoom = { "z" },
+	next = { "tab" },
+	previous = { "backtab" },
 	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
@@ -102,7 +103,6 @@ local keyboard = setmetatable({}, {
 ---@field rows string[]
 ---@field shifted string[]
 ---@field stop string[]
----@field scope string[]
 ---@field page_up string[]
 ---@field page_down string[]
 ---@field scroll_top string[]
@@ -129,6 +129,8 @@ local keyboard = setmetatable({}, {
 ---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
 ---@field zoom? string[] show the focused node in place of the tree; unzooms from any mode
+---@field next? string[] focus the next node with a tap, wrapping
+---@field previous? string[] focus the node with a tap before it, wrapping
 ---@field rows? string[] `rows[n]` focuses row n
 
 -- What Rust reads as a keyboard's `layout`: `notes` maps each character to
@@ -143,7 +145,6 @@ local keyboard = setmetatable({}, {
 ---@field degrees? fun(scale: daw.Scale): table<string, integer> each character's degree of the key
 ---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
----@field scope string[] next node with a tap, then that node's channels; may be empty
 ---@field page_up string[] scroll the shown log up a page; may be empty
 ---@field page_down string[] scroll it down a page; may be empty
 ---@field scroll_top string[] scroll it to its oldest line; may be empty
@@ -265,10 +266,15 @@ function keyboard.grid(opts)
 		return out
 	end
 
-	local layout = { name = template.name, degrees = degrees, note = note }
-	for _, key in ipairs(controls) do
-		layout[key] = template[key]
+	-- the template's other fields pass through, so Rust names a stray one
+	local layout = {}
+	for key, value in pairs(template) do
+		if key ~= "anchor" and key ~= "rows" and key ~= "shifted" then
+			layout[key] = value
+		end
 	end
+	layout.degrees = degrees
+	layout.note = note
 	return layout
 end
 
@@ -278,7 +284,6 @@ end
 ---@class daw.KeyboardOpts
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
----@field scope? string[] next node with a tap, then that node's channels; may be empty
 ---@field page_up? string[] scroll the shown log up a page; may be empty
 ---@field page_down? string[] scroll it down a page; may be empty
 ---@field scroll_top? string[] scroll it to its oldest line; may be empty

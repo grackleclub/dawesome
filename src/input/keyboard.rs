@@ -68,8 +68,6 @@ pub(crate) enum Outcome {
     Ask,
     Quit,
     Help,
-    /// move the scope to its next source
-    Scope,
     /// `stop` silenced the keyboard's instruments
     Stop,
 }
@@ -91,6 +89,8 @@ pub(crate) enum Action {
     /// act on what has focus: play a voice, open the scene menu from its
     /// title
     Select,
+    /// focus the next node with a tap, or with `false` the one before
+    Next(bool),
     /// focus the voice of the row with this number, from 1
     Row(usize),
 }
@@ -274,6 +274,8 @@ impl Keyboard {
             (&navigate.verbosity, Action::Verbosity),
             (&navigate.zoom, Action::Zoom),
             (&navigate.select, Action::Select),
+            (&navigate.next, Action::Next(true)),
+            (&navigate.previous, Action::Next(false)),
         ];
         let bound = |pairs: &[(&Vec<Key>, Action)]| {
             pairs
@@ -295,7 +297,7 @@ impl Keyboard {
         bound(&moves).or_else(|| bound(&presses)).or_else(row)
     }
 
-    /// Dispatch for the keys that act in every mode: quit, help, scope,
+    /// Dispatch for the keys that act in every mode: quit, help,
     /// and `stop`, which silences at once. `None` for any other stroke.
     pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
         if stroke.kind != Kind::Press {
@@ -310,9 +312,6 @@ impl Keyboard {
         }
         if stroke.bound(&keymap.help) {
             return Some(Outcome::Help);
-        }
-        if stroke.bound(&keymap.scope) {
-            return Some(Outcome::Scope);
         }
         // control bindings are matched as keys,
         // so "backspace" works alongside "="
