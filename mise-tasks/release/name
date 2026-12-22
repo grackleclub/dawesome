@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+#MISE description="name release.yml's build: tag, build, and prerelease"
+#
+# Reads RELEASE and VERSION from the version check, and GitHub's ref and sha.
+# update --alpha <sha> matches the sha right after the +.
+
+fail() {
+    echo "::error title=release:name::$*"
+    exit 1
+}
+emit() {
+    if ! echo "$1" | tee -a "$GITHUB_OUTPUT"; then
+        fail "cannot write $GITHUB_OUTPUT"
+    fi
+}
+
+if [ "$RELEASE" = true ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+    tag="v$VERSION"
+else
+    if git rev-parse --quiet --verify "refs/tags/v$VERSION" >/dev/null; then
+        if ! n=$(git rev-list --count "v$VERSION..HEAD"); then
+            fail "cannot count the commits since v$VERSION"
+        fi
+        case $VERSION in
+        *-beta.*) pre="$VERSION.$n" ;;
+        *)
+            IFS=. read -r major minor patch <<<"$VERSION"
+            pre="$major.$minor.$((patch + 1))-alpha.$n"
+            ;;
+        esac
+    else
+        # alpha sorts below beta.1, so a beta bump uses its core too
+        if ! base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+*' HEAD); then
+            fail "v$VERSION is not tagged and no release tag is reachable from HEAD"
+        fi
+        if ! n=$(git rev-list --count "$base..HEAD"); then
+            fail "cannot count the commits since $base"
+        fi
+        pre="${VERSION%%-*}-alpha.$n"
+    fi
+    meta=${GITHUB_SHA::7}
+    if [ "$GITHUB_REF" != refs/heads/main ]; then
+        meta="$meta.${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}"
+    fi
+    tag="v$pre+$meta"
+fi
+case $tag in
+*-* | *+*) prerelease=true ;;
+*) prerelease=false ;;
+esac
+emit "tag=$tag"
+emit "build=${tag#v}"
+emit "prerelease=$prerelease"

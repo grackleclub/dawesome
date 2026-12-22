@@ -22,6 +22,7 @@ CC_x86_64_pc_windows_gnu = "{{ config_root }}/tools/zig-cc"
 AR_x86_64_pc_windows_gnu = "zig ar"
 
 
+# HOME for doctor, edit, log, play, tui, and purge, unless DAWESOME_HOME is set.
 [vars]
 dev_home = "{{ config_root }}/target/home"
 home = "{{ get_env(name='DAWESOME_HOME', default=vars.dev_home) }}"
@@ -131,7 +132,6 @@ esac
 
 ### RELEASE ###
 
-# from a beta the version check accepts only beta, or patch to finish it
 [tasks."release:bump"]
 description = "bump the crate version"
 usage = 'arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }'

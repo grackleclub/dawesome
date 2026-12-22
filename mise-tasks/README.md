@@ -25,6 +25,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`version`](./version) | Cargo.toml's version is one bump from the last and has no tag yet |
 | [`notices`](./notices) | writes third-party license notices for a release |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish an alpha for testers; prints the `dawesome update --alpha <sha7>` that installs it |
+| [`release:name`](./release/name) | names `release.yml`'s build: a stable or beta tag, or an alpha; run by `release.yml` |
 | [`release:prune`](./release/prune) | deletes alphas whose branch is gone or older than `PRUNE_DAYS` (30), keeping stables, betas, and main's highest alpha; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |
