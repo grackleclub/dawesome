@@ -56,9 +56,12 @@ impl Latest {
     }
 }
 
-/// The footer along the lowest pane's bottom border. Too narrow, the
-/// message is cut first, then the tab's voice and octave, then the
-/// diagnostics key.
+/// The footer along the lowest pane's bottom border: a tab with the mode
+/// in its colour, and in `INSTRUMENT` the voice and its octave; the newest
+/// notice, warning or error; then near the right corner the warn and error
+/// counts and the diagnostics key, always, so the pane can be found. Too
+/// narrow, the message is cut first, then the tab's voice and octave, then
+/// the diagnostics key.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
     /// while the keyboard plays it

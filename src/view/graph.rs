@@ -1,5 +1,8 @@
 //! The graph: a scene's signal path left to right in five column bands.
 //!
+//! An empty band takes only its gaps, and each line is as tall as its
+//! tallest node.
+//!
 //! Too narrow, labels truncate down to three cells, then bends tighten. A
 //! graph that still cannot fit keeps its labels whole and is clipped; a box
 //! cut by the edge is drawn open there, a cut on the right marked `›`.
@@ -45,7 +48,8 @@ const DOWN: u8 = 8;
 pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    /// the focused node; `None` while focus is off the graph
+    /// the focused node, its whole border in the mode's colour and its label
+    /// reversed in it; `None` while focus is off the graph
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, by `Monitor as usize`

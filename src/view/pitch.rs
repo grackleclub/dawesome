@@ -24,7 +24,8 @@ const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// In hz.
+/// In hz, from `tui.monitor.tuner_low` and `tuner_high`: 25 to 2000 by
+/// default.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Range {
     pub(crate) low: f32,

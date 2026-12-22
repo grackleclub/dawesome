@@ -65,7 +65,9 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     lines.max(1).saturating_add(2)
 }
 
-/// A node, drawn small in the graph or large when zoomed.
+/// A node, drawn small in the graph or large when zoomed. Small, the gain's
+/// name sits over a bar down its left, and the other monitors stack to its
+/// right, each named over its graph, the tuner's name beside its reading.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// past it, `title` is cut to one fewer and `…`
@@ -83,6 +85,8 @@ pub(crate) struct Node<'a> {
     pub(crate) tinies: &'a Tinies<'a>,
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
+    /// each monitor in its own titled box: the gain down the left, the
+    /// oscilloscope over the spectrograph over a short tuner
     pub(crate) large: bool,
     /// the sides an edge cut off, drawn open
     pub(crate) cut: Cut,
