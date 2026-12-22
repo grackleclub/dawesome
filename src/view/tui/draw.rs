@@ -1,8 +1,6 @@
 use ratatui::widgets::{List, ListItem, ListState};
 
 use super::*;
-use crate::input::keyboard::Action;
-use crate::tree::Dir;
 use crate::view::node::Placed;
 
 /// Everything one frame is drawn from, gathered once per iteration.
@@ -319,12 +317,7 @@ fn placed_keys(hits: &Hits, placed: &Placed, on_tree: bool) {
     if !on_tree {
         return;
     }
-    for monitor in [
-        Monitor::Oscilloscope,
-        Monitor::Spectrograph,
-        Monitor::Gain,
-        Monitor::Tuner,
-    ] {
+    for monitor in Monitor::ALL {
         hits.key(Slot::title(monitor))
             .set(placed.titles[monitor as usize]);
     }
@@ -769,26 +762,5 @@ pub(super) fn shadow(frame: &mut Frame, area: Rect) {
                 cell.set_style(dim);
             }
         }
-    }
-}
-
-pub(super) fn action_words(action: Action) -> &'static str {
-    match action {
-        Action::Move(Dir::Left) => "move left",
-        Action::Move(Dir::Down) => "move down",
-        Action::Move(Dir::Up) => "move up",
-        Action::Move(Dir::Right) => "move right",
-        Action::Instrument => "enter INSTRUMENT",
-        Action::Toggle(Monitor::Oscilloscope) => "oscilloscope",
-        Action::Toggle(Monitor::Spectrograph) => "spectrograph",
-        Action::Toggle(Monitor::Gain) => "gain",
-        Action::Toggle(Monitor::Tuner) => "tuner",
-        Action::Diagnostics => "diagnostics",
-        Action::Verbosity => "log level",
-        Action::Zoom => "zoom",
-        Action::Select => "select",
-        Action::Next(true) => "next tapped node",
-        Action::Next(false) => "previous tapped node",
-        Action::Row(_) => "focus row n",
     }
 }

@@ -992,7 +992,7 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         diagnostics: Some(Key::Char('d')),
         look: &look,
     };
-    let spans = footer.counts_line().spans;
+    let spans = super::footer::counts(footer.look, footer.counts, true);
     let span = |mark: &str| {
         spans
             .iter()

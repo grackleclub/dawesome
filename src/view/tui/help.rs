@@ -76,7 +76,7 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
         [Dir::Left, Dir::Down, Dir::Up, Dir::Right].map(|dir| of(keymap, Action::Move(dir)));
     let monitor = |monitor| {
         let action = Action::Toggle(monitor);
-        (one(action), super::draw::action_words(action))
+        (one(action), crate::view::node::word(monitor).0)
     };
     [
         (
@@ -106,15 +106,7 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 ),
             ],
         ),
-        (
-            "VIEW",
-            vec![
-                monitor(Monitor::Oscilloscope),
-                monitor(Monitor::Spectrograph),
-                monitor(Monitor::Gain),
-                monitor(Monitor::Tuner),
-            ],
-        ),
+        ("VIEW", Monitor::ALL.map(monitor).into()),
         (
             "DIAGNOSTICS",
             vec![

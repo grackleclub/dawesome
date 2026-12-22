@@ -42,8 +42,16 @@ fn stroke(key: Key, kind: Kind) -> Stroke {
     }
 }
 
+/// As the session reads a key: the controls first, then the notes.
+fn handled(keyboard: &mut Keyboard, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
+    match keyboard.control(stroke, out) {
+        Some(outcome) => outcome,
+        None => keyboard.handle(stroke, out),
+    }
+}
+
 fn press(keyboard: &mut Keyboard, out: &mut Vec<Event>, key: Key) {
-    keyboard.handle(stroke(key, Kind::Press), out);
+    handled(keyboard, stroke(key, Kind::Press), out);
 }
 
 /// A held-gating keyboard starting at `octave`, with `low` and `high`
@@ -342,9 +350,9 @@ fn a_ctrl_binding_needs_ctrl() {
         kind: Kind::Press,
         ctrl: true,
     };
-    assert_eq!(keyboard.handle(ctrl, &mut out), Outcome::Quit);
+    assert_eq!(handled(&mut keyboard, ctrl, &mut out), Outcome::Quit);
     let plain = stroke(Key::Char('c'), Kind::Press);
-    assert_eq!(keyboard.handle(plain, &mut out), Outcome::Continue);
+    assert_eq!(handled(&mut keyboard, plain, &mut out), Outcome::Continue);
 }
 
 /// `j` moves down, `o` toggles the oscilloscope, and rows 1 and 3 have

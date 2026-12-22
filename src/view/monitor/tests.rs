@@ -113,12 +113,7 @@ fn gain_clipped_is_red() {
 
 #[test]
 fn a_one_cell_area_never_panics() {
-    for m in [
-        Monitor::Oscilloscope,
-        Monitor::Spectrograph,
-        Monitor::Gain,
-        Monitor::Tuner,
-    ] {
+    for m in Monitor::ALL {
         drawn_tiny(m, 1, 1);
         drawn_tiny(m, 0, 0);
     }
@@ -127,12 +122,7 @@ fn a_one_cell_area_never_panics() {
 #[test]
 fn non_finite_samples_never_panic() {
     let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.5];
-    for m in [
-        Monitor::Oscilloscope,
-        Monitor::Spectrograph,
-        Monitor::Gain,
-        Monitor::Tuner,
-    ] {
+    for m in Monitor::ALL {
         for (w, h) in [(1, 1), (16, 2), (40, 4)] {
             drawn(with(m, &bad, f32::NAN), w, h);
             drawn(with(m, &[], f32::INFINITY), w, h);

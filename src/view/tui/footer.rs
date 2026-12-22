@@ -76,14 +76,15 @@ pub(super) struct Footer<'a> {
 }
 
 /// `⚠ 1  × 0 `, each coloured once it moves.
-pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
-    let count = |mark: &str, count: u64, colour: Color| {
-        let style = match count {
-            0 => Style::new(),
-            _ => Style::new().fg(colour),
-        };
-        Span::styled(format!("{mark} {count}"), style)
+fn count(mark: &str, count: u64, colour: Color) -> Span<'static> {
+    let style = match count {
+        0 => Style::new(),
+        _ => Style::new().fg(colour),
     };
+    Span::styled(format!("{mark} {count}"), style)
+}
+
+pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     if warnings {
         spans.push(count(&look.marks.warning, counts.warn, look.warn));
@@ -97,10 +98,6 @@ pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'s
 const TAIL: usize = 1;
 
 impl Footer<'_> {
-    pub(super) fn counts_line(&self) -> Line<'static> {
-        Line::from(counts(self.look, self.counts, true))
-    }
-
     fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
             Mode::Navigate => ("NAV", self.look.navigate),
@@ -161,26 +158,43 @@ impl Footer<'_> {
     pub(super) fn draw(self, area: Rect, buf: &mut ratatui::buffer::Buffer) -> Placed {
         let line = ratatui::symbols::line::NORMAL.horizontal;
         let width = usize::from(area.width);
+        // with where its warn and error counts and diagnostics key went
         let right = |key: bool| {
             let mut spans = vec![Span::raw(" ")];
-            spans.extend(self.counts_line().spans);
-            if key {
+            let warn = spans.len();
+            spans.push(count(
+                &self.look.marks.warning,
+                self.counts.warn,
+                self.look.warn,
+            ));
+            spans.push(Span::raw("  "));
+            let error = spans.len();
+            spans.push(count(
+                &self.look.marks.error,
+                self.counts.error,
+                self.look.error,
+            ));
+            spans.push(Span::raw(" "));
+            let diagnostics = key.then(|| {
+                let start = spans.len();
                 let style = self.look.key(self.mode);
                 spans.extend(keyed("diagnostics", self.diagnostics, style).spans);
-            }
+                start..spans.len()
+            });
             spans.push(Span::raw(line.repeat(TAIL)));
-            Line::from(spans)
+            (Line::from(spans), warn, error, diagnostics)
         };
         let fixed = |tab: &Span, right: &Line| tab.width() + 2 + right.width();
         let full = self.tab(true);
         let full_width = full.width();
         let (mut tab, mut counts) = (full, right(true));
-        if fixed(&tab, &counts) > width {
+        if fixed(&tab, &counts.0) > width {
             tab = self.tab(false);
         }
-        if fixed(&tab, &counts) > width {
+        if fixed(&tab, &counts.0) > width {
             counts = right(false);
         }
+        let (counts, warn, error, diagnostics) = counts;
         let mut room = width.saturating_sub(fixed(&tab, &counts));
         let said = self.said().filter(|_| tab.width() == full_width).and_then(
             |(text, style, severity)| {
@@ -202,7 +216,6 @@ impl Footer<'_> {
         }
         spans.push(Span::raw(line.repeat(room)));
         let counted = spans.len();
-        let keyed = counts.spans.len() > 6;
         spans.extend(counts.spans);
         // the border under it may be coloured; only its dashes take that
         own_ink(spans.iter_mut().filter(|span| {
@@ -215,12 +228,11 @@ impl Footer<'_> {
         let placed = Placed {
             tab: at(1..2),
             message: message.map(|(i, severity)| (at(i..i + 1), severity)),
-            warn: at(counted + 1..counted + 2),
-            error: at(counted + 3..counted + 4),
-            diagnostics: match keyed {
-                true => at(counted + 5..spans.len() - 1),
-                false => Rect::default(),
-            },
+            warn: at(counted + warn..counted + warn + 1),
+            error: at(counted + error..counted + error + 1),
+            diagnostics: diagnostics.map_or(Rect::default(), |keyed| {
+                at(counted + keyed.start..counted + keyed.end)
+            }),
         };
         Line::from(spans).render(area, buf);
         placed

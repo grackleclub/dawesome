@@ -329,11 +329,9 @@ impl Keyboard {
     }
 
     /// Read `stroke`, appending any note events it causes to `out`.
+    /// The caller has already offered `stroke` to `control`, so a control
+    /// key in the note grid never sounds.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
-        // before press(), so a control key in the note grid never sounds
-        if let Some(outcome) = self.control(stroke, out) {
-            return outcome;
-        }
         match stroke.kind {
             Kind::Press => self.press(stroke, out),
             // release only arrives when gating is Held;

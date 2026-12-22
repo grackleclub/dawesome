@@ -27,7 +27,7 @@ const GAIN: u16 = 8;
 const TUNER: u16 = 3;
 
 /// A monitor's name, and the rows it takes in a small node's stack.
-fn word(monitor: Monitor) -> (&'static str, u16) {
+pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
         Monitor::Gain => ("gain", 0),
         Monitor::Oscilloscope => ("oscilloscope", 3),

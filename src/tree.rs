@@ -49,6 +49,16 @@ pub(crate) enum Monitor {
     Tuner,
 }
 
+impl Monitor {
+    /// In the order the shown flags index them.
+    pub(crate) const ALL: [Monitor; 4] = [
+        Monitor::Oscilloscope,
+        Monitor::Spectrograph,
+        Monitor::Gain,
+        Monitor::Tuner,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dir {
     Left,
