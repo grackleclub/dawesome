@@ -394,6 +394,11 @@ impl Hits {
         }
     }
 
+    /// The scenes the open menu shows; 0 while it is shut.
+    fn menu_rows(&self) -> usize {
+        usize::from(pane().inner(self.menu.rect()).height)
+    }
+
     /// Empty when not drawn this frame.
     fn key(&self, slot: Slot) -> &Area {
         &self.keys[slot as usize]
@@ -531,7 +536,14 @@ fn read(
         for &(got, read) in &keys {
             let msg = match got {
                 Read::Key(key) => match stroke(key) {
-                    Some(stroke) => Msg::Key(stroke, read),
+                    Some(stroke) => {
+                        let rows = hits.menu_rows();
+                        if rows != input.model().ui.menu.rows {
+                            // the view drew it, so only the view can say
+                            let _ = input.update(Msg::MenuRows(rows));
+                        }
+                        Msg::Key(stroke, read)
+                    }
                     None => continue,
                 },
                 Read::Wheel { lines } => Msg::Scroll(lines),

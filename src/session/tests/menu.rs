@@ -90,6 +90,22 @@ fn the_menu_cursor_stops_at_either_end() {
 }
 
 #[test]
+fn home_end_and_the_page_keys_move_the_menu_cursor() {
+    let mut model = opened();
+    model.ui.menu.count = 10;
+    send(&mut model, Msg::MenuRows(3));
+    send(&mut model, named(Key::PageDown));
+    assert_eq!(model.ui.menu.cursor, 3);
+    send(&mut model, named(Key::End));
+    assert_eq!(model.ui.menu.cursor, 9);
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.ui.menu.cursor, 6);
+    send(&mut model, named(Key::Home));
+    assert_eq!(model.ui.menu.cursor, 0);
+    assert_eq!(model.ui.scroll, Scroll::default());
+}
+
+#[test]
 fn the_playing_scene_chosen_again_only_shuts_the_menu() {
     let mut model = opened();
     assert!(!quits(&mut model, named(Key::Enter)));

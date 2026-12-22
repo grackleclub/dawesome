@@ -711,3 +711,23 @@ fn off_the_tree_the_monitor_keys_and_zoom_do_nothing() {
         assert_eq!((after, model.ui.zoomed), (shown, false), "{focus:?}");
     }
 }
+
+#[test]
+fn home_and_end_reach_the_first_and_last_node_from_the_tree() {
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let mut model = launched(DEFAULT_SCENE);
+        model.ui.mode = mode;
+        let last = model.topology.nodes.len() - 1;
+        press_key(&mut model, Key::End);
+        assert_eq!((model.ui.node, model.ui.mode), (last, Mode::Navigate));
+        press_key(&mut model, Key::Home);
+        assert_eq!(model.ui.node, 0);
+        assert_eq!(model.ui.scroll, Scroll::default());
+    }
+    // the focused log still jumps
+    let mut model = launched(DEFAULT_SCENE);
+    click(&mut model, Target::Log);
+    let node = model.ui.node;
+    press_key(&mut model, Key::Home);
+    assert_eq!((model.ui.node, model.ui.scroll.jump), (node, Jump::Top));
+}

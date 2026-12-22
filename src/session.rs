@@ -43,6 +43,8 @@ pub(crate) enum Msg {
     /// Wheel lines toward older log events; negative toward newer.
     Scroll(i64),
     Click(Target, Instant),
+    /// how many scenes the open menu shows, for its page keys
+    MenuRows(usize),
 }
 
 /// What a click landed on. `update` decides what it does.
@@ -77,6 +79,8 @@ pub(crate) struct Menu {
     pub(crate) current: Option<usize>,
     pub(crate) cursor: usize,
     pub(crate) chosen: Option<usize>,
+    /// how many scenes it shows as last drawn, which a page key moves by
+    pub(crate) rows: usize,
 }
 
 /// What lies over the panes and takes input first.
@@ -113,6 +117,10 @@ impl Ui {
         match key {
             Some(MenuKey::Up) => menu.cursor = menu.cursor.saturating_sub(1),
             Some(MenuKey::Down) => menu.cursor = (menu.cursor + 1).min(last),
+            Some(MenuKey::PageUp) => menu.cursor = menu.cursor.saturating_sub(menu.rows.max(1)),
+            Some(MenuKey::PageDown) => menu.cursor = (menu.cursor + menu.rows.max(1)).min(last),
+            Some(MenuKey::First) => menu.cursor = 0,
+            Some(MenuKey::Last) => menu.cursor = last,
             Some(MenuKey::Pick) => return self.choose(self.menu.cursor),
             Some(MenuKey::Close) => self.overlay = Overlay::None,
             None => {}
@@ -566,6 +574,10 @@ impl Model {
                 self.keyboard.tick(events);
                 (ControlFlow::Continue(()), Origin::Release)
             }
+            (_, Msg::MenuRows(rows)) => {
+                self.ui.menu.rows = rows;
+                return ControlFlow::Continue(());
+            }
             // plays nothing, so there is no event to time
             (_, Msg::Scroll(lines)) => {
                 if self.ui.focus == Focus::Log {
@@ -603,9 +615,22 @@ impl Model {
             return Some(outcome);
         }
         let navigate = self.keyboard.navigate(stroke);
-        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.ui.diagnostics) {
-            self.ui.scroll.by(by, self.page);
-            return None;
+        match self.keyboard.scroll(stroke) {
+            // off the log, the ends of the tree
+            Some(by @ (Move::Top | Move::End)) if self.ui.focus != Focus::Log => {
+                let node = match by {
+                    Move::Top => 0,
+                    _ => self.topology.nodes.len().saturating_sub(1),
+                };
+                self.leave_instrument(events);
+                self.focus_on(node);
+                return None;
+            }
+            Some(by) if self.ui.diagnostics => {
+                self.ui.scroll.by(by, self.page);
+                return None;
+            }
+            _ => {}
         }
         match (self.ui.mode, navigate) {
             // arrows move even while the characters play

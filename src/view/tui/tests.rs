@@ -1523,6 +1523,7 @@ fn the_scene_menu_drops_from_the_bar_marking_the_playing_scene_and_cursor() {
         current: Some(2),
         cursor: 0,
         chosen: None,
+        rows: 0,
     };
     let names = ["default", "drone", "lick"].map(String::from);
     let buffer = drawn_buffer(30, 8, |frame| {
@@ -2510,4 +2511,13 @@ fn a_tight_tree_keeps_a_stub_at_each_bus_and_its_muted_marks() {
         // the mic is heard through the mix muted
         assert_eq!(wire(crate::tree::Role::Through), " x┘ ", "{size:?}");
     }
+}
+
+#[test]
+fn a_key_carries_how_many_scenes_the_menu_shows() {
+    let hits = Hits::new(4);
+    hits.menu.set(Rect::new(0, 1, 12, 5));
+    let page = Read::Key(KeyEvent::from(KeyCode::PageDown));
+    let (_, glance) = glanced(Script(vec![Ok(vec![page])]), &hits);
+    assert_eq!(glance.ui.menu.rows, 3);
 }

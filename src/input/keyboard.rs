@@ -118,6 +118,10 @@ pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
 pub(crate) enum MenuKey {
     Up,
     Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
     Pick,
     Close,
 }
@@ -215,10 +219,14 @@ impl Keyboard {
         let moves = [
             (&keymap.navigate.up, MenuKey::Up),
             (&keymap.navigate.down, MenuKey::Down),
+            (&keymap.page_up, MenuKey::PageUp),
+            (&keymap.page_down, MenuKey::PageDown),
         ];
         let presses = [
             (&keymap.navigate.select, MenuKey::Pick),
             (&keymap.stop, MenuKey::Close),
+            (&keymap.scroll_top, MenuKey::First),
+            (&keymap.scroll_end, MenuKey::Last),
         ];
         let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
             pairs

@@ -41,7 +41,7 @@ While a node is zoomed, `zoom` unzooms it in `NAVIGATE` from any focus; in `INST
 
 Anything on screen that names a key is clickable, and a click does what the key does, through the same `update`: the focused node's left word (`instrument` or `esc`) and the footer's mode tab do what `instrument` or `stop` does on the focused voice, and nothing off a voice or on the title; `zoom` and `unzoom`, the footer's `diagnostics`, the log's `verbosity` and the focused node's monitor titles do what their keys do, and in `NAVIGATE` a row number focuses that row as its key does. Only the focused node colours its monitor keys, since they act on it alone. The warn and error counts, in the footer or on the log's border, and the footer's newest warning or error, open the diagnostics pane with the log focused at that level. The main pane's `? help` opens help, as the help key does. The quit prompt's `y` and `n` answer it. Help closes on its own keys, on `stop`, on a click on its close hint or the `? help` word, or on a click off its box; a box too short for all of help drops its blank lines first, then cuts after a whole row and ends on `… more`. Under help or the quit prompt nothing else acts; with the scene menu open, a click off its entries shuts it and reaches nothing under it.
 
-The page, top and end keys scroll the shown log from anywhere. The mouse wheel scrolls the log while it has focus, and does nothing otherwise.
+The page keys scroll the shown log from anywhere; the top and end keys jump it while it has focus, and elsewhere focus the tree's first or last node, leaving `INSTRUMENT` as any move does. The mouse wheel scrolls the log while it has focus, and does nothing otherwise.
 
 ## gating
 
@@ -54,7 +54,7 @@ How a note ends depends on whether the terminal reports key release. `dawesome d
 
 ## scene menu
 
-The tree pane's title names the scene playing, and the zoomed node's pane's while one is. A click on the title, or `select` while the title has focus, opens a menu of `scene/`s. The menu is navigation: while it is open it takes every press, `navigate.up` and `navigate.down` move (held too, and rebound with them), `select` or a click picks, and `stop` or a click outside the menu closes it. `quit_now` still quits; any other key does nothing, and no note plays. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
+The tree pane's title names the scene playing, and the zoomed node's pane's while one is. A click on the title, or `select` while the title has focus, opens a menu of `scene/`s. The menu is navigation: while it is open it takes every press, `navigate.up` and `navigate.down` move (held too, and rebound with them), the page keys move by the scenes it shows, the top and end keys go to the first and last scene, `select` or a click picks, and `stop` or a click outside the menu closes it. `quit_now` still quits; any other key does nothing, and no note plays. Picking another scene stops this one and opens it, with its own tree and monitors; the log stays.
 
 ## midi
 

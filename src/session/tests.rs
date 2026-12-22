@@ -401,6 +401,7 @@ fn the_wheel_moves_the_focused_log_a_line() {
 #[test]
 fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, named(Key::PageUp));
     send(&mut model, named(Key::Home));
     assert_eq!(model.ui.scroll.jump, Jump::Top);
@@ -454,18 +455,19 @@ fn a_loaded_scene_logs_each_diagnostic() {
 }
 
 #[test]
-fn page_keys_scroll_the_shown_log_from_anywhere() {
+fn page_keys_scroll_the_shown_log_from_anywhere_and_home_only_from_it() {
     let mut model = model();
     assert!(model.ui.diagnostics);
     assert_eq!(model.ui.focus, Focus::Node);
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.ui.scroll.lines, 4);
+    // off the log, home is the tree's
     send(&mut model, named(Key::Home));
-    assert_eq!(model.ui.scroll.jump, Jump::Top);
+    assert_eq!((model.ui.scroll.jumps, model.ui.node), (0, 0));
     // with the pane hidden there is no log to page
     model.ui.diagnostics = false;
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.ui.scroll.lines, 0);
+    assert_eq!(model.ui.scroll.lines, 4);
 }
 
 #[test]
