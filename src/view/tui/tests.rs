@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, notes, pane, popup,
-    scene_bar, scene_menu, status, words,
+    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, notes, overflow, pane,
+    popup, scene_bar, scene_menu, status, words,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -1397,7 +1397,7 @@ fn dim(key: &str, value: &str) -> Row {
 fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let glance = model.glance();
-    let bodies = notes(&model.topology, &glance, &model.names, 4);
+    let bodies = notes(&model.topology, &glance, &model.names, 4).0;
     let keyboard = role_of(&model, crate::tree::Role::Keyboard);
     let midi = role_of(&model, crate::tree::Role::Midi);
     let sum = role_of(&model, crate::tree::Role::Sum);
@@ -1474,12 +1474,13 @@ fn the_keyboard_lists_held_notes_newest_first() {
 }
 
 #[test]
-fn more_held_than_rows_ends_in_a_count() {
+fn every_row_shows_a_note_and_the_rest_are_counted_for_the_border() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let names = &model.names;
     let name = |note: u8| names.name(note).unwrap();
     let mut glance = model.glance();
-    let six = [
+    let seven = [
+        ('k', 81),
         ('j', 79),
         ('h', 77),
         ('g', 76),
@@ -1487,21 +1488,18 @@ fn more_held_than_rows_ends_in_a_count() {
         ('d', 73),
         ('a', 69),
     ];
-    glance.held = holding(&six, 6);
-    assert_eq!(
-        keyboard_rows(&glance, names, 4)[2..],
-        [
-            pair("note j", name(79)),
-            pair("     h", name(77)),
-            pair("     g", name(76)),
-            // the bottom row is full, so it dims, count or not
-            dim("     +3 more", ""),
-        ]
-    );
-    assert_eq!(
-        keyboard_rows(&glance, names, 2)[2..],
-        [pair("note j", name(79)), dim("     +5 more", "")]
-    );
+    let newest_four = [
+        pair("note k", name(81)),
+        pair("     j", name(79)),
+        pair("     h", name(77)),
+        // every row full: the bottom one dims
+        dim("     g", name(76)),
+    ];
+    for (held, count) in [(4, ""), (5, "+1 more"), (7, "+3 more")] {
+        glance.held = holding(&seven[..held], held);
+        assert_eq!(keyboard_rows(&glance, names, 4)[2..], newest_four, "{held}");
+        assert_eq!(overflow(&glance, 4), count, "{held}");
+    }
 }
 
 #[test]
@@ -1509,11 +1507,48 @@ fn a_mono_keyboard_lists_its_newest_note_and_never_dims() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let names = &model.names;
     let mut glance = model.glance();
-    glance.held = holding(&[('h', 77), ('g', 76), ('a', 69)], 3);
+    glance.held = holding(&[('h', 77)], 1);
+    assert_eq!(overflow(&glance, 1), "");
+    glance.held = holding(&[('h', 77), ('g', 76)], 2);
     assert_eq!(
         keyboard_rows(&glance, names, 1)[2..],
         [pair("note h", names.name(77).unwrap())]
     );
+    assert_eq!(overflow(&glance, 1), "+1 more");
+}
+
+#[test]
+fn the_keyboard_box_counts_what_does_not_fit_on_its_bottom_border() {
+    for (keys, count) in [
+        (&['a', 's', 'd', 'f'][..], None),
+        (&['a', 's', 'd', 'f', 'g'][..], Some(" +1 more ")),
+        (&['a', 's', 'd', 'f', 'g', 'h', 'j'][..], Some(" +3 more ")),
+    ] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            for &key in keys {
+                crate::session::tests::mode::press(model, key);
+            }
+        });
+        let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+        let area = hits.nodes[keyboard].rect();
+        // the box never grows
+        assert_eq!(area.height, 2 + 2 + 4);
+        let y = area.bottom() - 1;
+        let bottom = cells(&buffer, y, area.x, area.right());
+        match count {
+            None => assert_eq!(bottom, plain(area.width), "{keys:?}"),
+            Some(count) => {
+                let wide = count.chars().count() as u16;
+                let from = area.right() - 2 - wide;
+                assert_eq!(cells(&buffer, y, from, area.right()), format!("{count}─┘"));
+                // dim, and a border cell before the corner
+                assert!(buffer[(from + 1, y)].modifier.contains(Modifier::DIM));
+                assert!(!buffer[(area.right() - 2, y)]
+                    .modifier
+                    .contains(Modifier::DIM));
+            }
+        }
+    }
 }
 
 #[test]
@@ -1522,7 +1557,7 @@ fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let (_, _, model) = screen_hits(&voiced(voices), false, |_| {});
         let keyboard = role_of(&model, crate::tree::Role::Keyboard);
         assert_eq!(model.topology.nodes[keyboard].voices, voices);
-        let bodies = notes(&model.topology, &model.glance(), &model.names, cap);
+        let bodies = notes(&model.topology, &model.glance(), &model.names, cap).0;
         // its gate and octave, then the notes, silent or not
         assert_eq!(bodies[keyboard].len(), rows + 2, "{voices} {cap}");
     }
@@ -1722,7 +1757,7 @@ fn the_sum_counts_what_it_mixes() {
         crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
-    let bodies = notes(&model.topology, &glance, &model.names, 4);
+    let bodies = notes(&model.topology, &glance, &model.names, 4).0;
     let sum = model
         .topology
         .nodes
@@ -1792,7 +1827,7 @@ fn every_filter_kind_titles_its_node_in_words() {
         let (_, _, model) = screen_hits(&source, false, |_| {});
         let filter = role_of(&model, crate::tree::Role::Filter);
         assert_eq!(model.topology.nodes[filter].label, title, "{constructor}");
-        let bodies = notes(&model.topology, &model.glance(), &model.names, 4);
+        let bodies = notes(&model.topology, &model.glance(), &model.names, 4).0;
         let gain = bodies[filter].iter().any(|row| row.key == "gain");
         assert_eq!(
             gain,
@@ -2124,6 +2159,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         spectrum: 0,
         large: false,
         words: Some(words),
+        overflow: "",
     }
     .render(area, &mut buffer);
     buffer

@@ -150,7 +150,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             quiet: look.navigate,
         }
     };
-    let bodies = notes(topology, glance, view.names, config.keyboard_notes);
+    let (bodies, overflows) = notes(topology, glance, view.names, config.keyboard_notes);
     // no node captions its bottom border today
     let captions = vec![String::new(); topology.nodes.len()];
     let n = &keymap.navigate;
@@ -171,6 +171,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         captions: &captions,
         bodies: &bodies,
+        overflows: &overflows,
         words: (!glance.on_log && !glance.on_scene).then_some(&words),
     };
 
@@ -242,6 +243,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             spectrum: config.spectrum_height.round() as u16,
             large: true,
             words: Some(&words),
+            overflow: &overflows[glance.focus],
         };
         frame.render_widget(node, main_inner);
     } else {
@@ -398,19 +400,29 @@ pub(super) fn first(cursor: usize, rows: u16) -> usize {
 
 /// What each node's box lists: the keyboard its gating, octave, and held
 /// notes, a MIDI input its device, the sum how many it mixes, and a filter
-/// its settings. A keyboard lists at most `notes` held notes.
+/// its settings; and what each bottom border counts, the held notes a
+/// keyboard has no row for. A keyboard lists at most `notes` held notes.
 pub(super) fn notes(
     topology: &Topology,
     glance: &Glance,
     names: &Names,
     notes: usize,
-) -> Vec<Vec<Row>> {
-    topology
+) -> (Vec<Vec<Row>>, Vec<String>) {
+    let rows = |node: &crate::tree::Node| node.voices.min(notes);
+    let overflows = topology
+        .nodes
+        .iter()
+        .map(|node| match node.role {
+            Role::Keyboard => overflow(glance, rows(node)),
+            _ => String::new(),
+        })
+        .collect();
+    let bodies = topology
         .nodes
         .iter()
         .enumerate()
         .map(|(i, node)| match node.role {
-            Role::Keyboard => keyboard_rows(glance, names, node.voices.min(notes)),
+            Role::Keyboard => keyboard_rows(glance, names, rows(node)),
             Role::Sum => {
                 let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
                 vec![Row::line(format!("{mixed} in"))]
@@ -420,14 +432,14 @@ pub(super) fn notes(
                 None => node.device.iter().map(Row::line).collect(),
             },
         })
-        .collect()
+        .collect();
+    (bodies, overflows)
 }
 
 /// The keyboard's rows: how a note ends, the octave, then `rows` rows of
-/// held notes, newest first, each its key and its note's name. More held
-/// than fit, the last reads `+n more`. While every row is full, and there
-/// is more than one, the bottom row dims. As many rows silent as sounding,
-/// so the box keeps its height.
+/// held notes, newest first, each its key and its note's name. While every
+/// row is full, and there is more than one, the bottom row dims. As many
+/// rows silent as sounding, so the box keeps its height.
 pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
     let gate = match glance.gating {
         Gating::Held => "release",
@@ -439,13 +451,8 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
     ];
     let rows = rows.max(1);
     let held = &glance.held;
-    let listed = &held.notes[..held.len];
-    // one row is left whole for the newest note
-    let (shown, more) = match held.total > rows && rows > 1 {
-        true => (rows - 1, Some(held.total - (rows - 1))),
-        false => (rows.min(listed.len()), None),
-    };
-    for (i, &(key, note)) in listed.iter().take(shown).enumerate() {
+    let shown = rows.min(held.len);
+    for (i, &(key, note)) in held.notes[..shown].iter().enumerate() {
         let label = if i == 0 { "note " } else { "     " };
         let name = names
             .name(note)
@@ -455,15 +462,20 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
     if shown == 0 {
         out.push(Row::pair("note", "—"));
     }
-    if let Some(more) = more {
-        out.push(Row::line(format!("     +{more} more")));
-    }
-    let full = shown + usize::from(more.is_some()) == rows;
-    if let Some(bottom) = out.last_mut().filter(|_| full && rows > 1) {
+    if let Some(bottom) = out.last_mut().filter(|_| shown == rows && rows > 1) {
         bottom.dim = true;
     }
     out.resize(rows + 2, Row::default());
     out
+}
+
+/// The held notes the keyboard's `rows` have no room for, as its bottom
+/// border counts them: `+n more`, or nothing.
+pub(super) fn overflow(glance: &Glance, rows: usize) -> String {
+    match glance.held.total.saturating_sub(rows.max(1)) {
+        0 => String::new(),
+        more => format!("+{more} more"),
+    }
 }
 
 /// A filter's settings, a row each: its cutoff, its resonance when it has

@@ -56,6 +56,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         spectrum: 50,
         large,
         words: None,
+        overflow: "",
     }
     .render(area, &mut buffer);
     buffer
@@ -83,6 +84,7 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
         spectrum: 50,
         large: false,
         words: Some(&words),
+        overflow: "",
     }
     .render(area, &mut buffer);
     buffer
@@ -140,6 +142,7 @@ fn captioned(w: u16) -> String {
         spectrum: 50,
         large: false,
         words: Some(&words),
+        overflow: "",
     }
     .render(area, &mut buffer);
     row(&buffer, 2, 0, w)
@@ -362,6 +365,7 @@ fn any_size_draws_without_panic() {
                     left: Some([Line::from(" esc "), Line::from(" e ")]),
                     right: Some([Line::from(" zoom "), Line::from(" z ")]),
                 }),
+                overflow: "+3 more",
             }
             .render(area, &mut buffer);
         }
@@ -389,6 +393,7 @@ fn left_only(w: u16) -> String {
         spectrum: 50,
         large: false,
         words: Some(&words),
+        overflow: "",
     }
     .render(area, &mut buffer);
     row(&buffer, 2, 0, w)
@@ -401,4 +406,41 @@ fn a_left_word_alone_collapses_by_itself() {
     assert_eq!(left_only(15), format!("└─ i {}┘", "─".repeat(9)));
     assert_eq!(left_only(7), "└─ i ─┘");
     assert_eq!(left_only(6), format!("└{}┘", "─".repeat(4)));
+}
+
+/// A small `w` wide box with `overflow` on its bottom border.
+fn overflowing(w: u16, overflow: &str) -> Buffer {
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    Node {
+        title: "o",
+        focus: Style::new(),
+        label: Style::new(),
+        caption: "",
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tiny: &|monitor| tiny(monitor),
+        spectrum: 50,
+        large: false,
+        words: None,
+        overflow,
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn the_overflow_ends_the_bottom_border_dim_or_is_left_off() {
+    // a corner and a cell of border either side
+    let buffer = overflowing(13, "+1 more");
+    assert_eq!(row(&buffer, 2, 0, 13), "└─ +1 more ─┘");
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::DIM));
+    assert!(!buffer[(11, 2)].modifier.contains(Modifier::DIM));
+    // too narrow: left off, never cut
+    let buffer = overflowing(12, "+1 more");
+    assert_eq!(row(&buffer, 2, 0, 12), format!("└{}┘", "─".repeat(10)));
+    let buffer = overflowing(13, "");
+    assert_eq!(row(&buffer, 2, 0, 13), format!("└{}┘", "─".repeat(11)));
 }
