@@ -2395,3 +2395,34 @@ fn the_quit_prompts_y_and_n_answer_it_and_only_they_lie_over_the_rest() {
     assert_eq!(hits.target(x + 9, y), Target::Answer(false));
     assert_ne!(hits.target(x + 8, y), Target::Answer(true));
 }
+
+#[test]
+fn no_node_draws_focused_while_the_title_or_the_log_has_focus() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    // the remembered node's top-left corner and its label's first cell
+    let styles = |focus| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, |model| {
+            navigate(model);
+            model.ui.focus = focus;
+        });
+        let area = hits.nodes[model.ui.node].rect();
+        let top = cells(&buffer, area.y, area.x, area.right());
+        let label = &model.topology.nodes[model.ui.node].label;
+        let at = top[..top.find(label.as_str()).unwrap()].chars().count();
+        let at = area.x + u16::try_from(at).unwrap();
+        (
+            buffer[(area.x, area.y)].style(),
+            buffer[(at, area.y)].style(),
+        )
+    };
+    for focus in [Focus::Scene, Focus::Log] {
+        let (corner, label) = styles(focus);
+        assert_ne!(corner.fg, Some(look.navigate), "{focus:?}");
+        assert!(!label.add_modifier.contains(Modifier::REVERSED));
+    }
+    // back on the node, it draws focused again
+    let (corner, label) = styles(Focus::Node);
+    assert_eq!(corner.fg, Some(look.navigate));
+    assert!(label.add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(label.fg, Some(look.navigate));
+}

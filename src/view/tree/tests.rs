@@ -90,7 +90,7 @@ fn drawn_with(
     let tree = Tree {
         topology: t,
         grid: &grid,
-        focus,
+        focus: Some(focus),
         mode,
         shown: &shown,
         monitors: &monitors,

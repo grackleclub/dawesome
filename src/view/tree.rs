@@ -42,7 +42,8 @@ const DOWN: u8 = 8;
 pub(crate) struct Tree<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    pub(crate) focus: usize,
+    /// the focused node; `None` while focus is off the tree
+    pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, by `Monitor as usize`
     pub(crate) shown: &'a [[bool; 4]],
@@ -355,12 +356,13 @@ impl Tree<'_> {
             if at.is_empty() {
                 continue;
             }
-            let focus = match (i == self.focus, self.mode) {
+            let focused = self.focus == Some(i);
+            let focus = match (focused, self.mode) {
                 (false, _) => Style::new(),
                 (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
                 (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
-            let label = match i == self.focus {
+            let label = match focused {
                 true => focus.reversed(),
                 false => Style::new(),
             };
@@ -376,11 +378,11 @@ impl Tree<'_> {
                 tinies: &self.monitors[i],
                 spectrum: 0,
                 large: false,
-                words: self.words.filter(|_| i == self.focus),
+                words: self.words.filter(|_| focused),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }
             .draw(at, buf);
-            if i == self.focus {
+            if focused {
                 placed = drawn;
             }
         }

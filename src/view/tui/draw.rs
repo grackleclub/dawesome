@@ -131,10 +131,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
+    let on_tree = glance.ui.focus == Focus::Node;
     let tree = Tree {
         topology,
         grid,
-        focus: glance.ui.node,
+        focus: on_tree.then_some(glance.ui.node),
         mode: glance.ui.mode,
         shown,
         monitors: &monitors,
@@ -142,7 +143,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         bodies,
         overflows,
-        words: (glance.ui.focus == Focus::Node).then_some(&words),
+        words: on_tree.then_some(&words),
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -221,7 +222,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             tinies: &monitors[glance.ui.node],
             spectrum: config.spectrum_height.round() as u16,
             large: true,
-            words: Some(&words),
+            words: on_tree.then_some(&words),
             overflow: &overflows[glance.ui.node],
         };
         let placed = node.draw(main_inner, frame.buffer_mut());
