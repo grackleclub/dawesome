@@ -196,6 +196,7 @@ impl Topology {
         }
         let mut last = sum;
         if let Some(report) = &scene.filter_report {
+            // titled in words: `low shelf`
             let kind = report.kind.replace('_', " ");
             let mut filter = node(Column::Mix, Role::Filter, &kind, None);
             filter.filter = Some(report.clone());

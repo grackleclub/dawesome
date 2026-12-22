@@ -499,7 +499,9 @@ impl Boxes {
         }
     }
 
-    /// Rebuild the keyboards' rows unless they show `glance` already.
+    /// Rebuild the keyboards' rows unless they show `glance` already. A
+    /// keyboard gets a note row per voice of the instrument it plays with
+    /// the most, at most `notes` (`tui.keyboard.notes`).
     pub(super) fn key(
         &mut self,
         topology: &Topology,
@@ -522,7 +524,8 @@ impl Boxes {
 }
 
 /// The keyboard's rows: the gating, the octave, then held notes, newest
-/// first. Silent rows pad it so the box keeps its height.
+/// first. Silent rows pad it so the box keeps its height. The bottom row
+/// dims while every row holds a note and there is more than one.
 pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
     let gate = match glance.gating {
         Gating::Held => "release",
