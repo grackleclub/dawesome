@@ -106,7 +106,7 @@ fn over(height: u16) -> (Buffer, Rect) {
     let buffer = drawn_buffer(80, height, |frame| {
         let area = frame.area();
         frame.render_widget(pane(), area);
-        placed = overlay(frame, area, &stock(), &the_look());
+        placed = overlay(frame, area, &stock(), &the_look()).0;
     });
     (buffer, placed)
 }
@@ -155,4 +155,67 @@ fn the_main_pane_offers_help_on_its_top_border() {
     assert_eq!(buffer[(x, 0)].fg, shortcut());
     assert_eq!(hits.target(x, 0), crate::session::Target::Help);
     assert_eq!(hits.target(x + 3, 0), crate::session::Target::Help);
+}
+
+/// The lines between the box's title and its closing row.
+fn body(buffer: &Buffer, placed: Rect) -> Vec<(String, Style)> {
+    (placed.y + 1..placed.bottom() - 2)
+        .map(|y| {
+            let text = cells(buffer, y, placed.x + 2, placed.right() - 2);
+            let x = placed.x + 2 + u16::try_from(text.len() - text.trim_start().len()).unwrap();
+            (text.trim_end().to_string(), buffer[(x, y)].style())
+        })
+        .collect()
+}
+
+#[test]
+fn help_drops_its_spacers_first_when_short() {
+    let all = lines(&stock(), &the_look());
+    let filled = all.iter().filter(|line| line.width() > 0).count();
+    // the pane's borders, the box's, and the closing row
+    let height = u16::try_from(filled + 5).unwrap();
+    let (buffer, placed) = over(height);
+    let rows = body(&buffer, placed);
+    assert_eq!(rows.len(), filled);
+    assert!(rows.iter().all(|(text, _)| !text.is_empty()));
+}
+
+#[test]
+fn cut_help_keeps_each_heading_with_a_row_and_ends_on_more() {
+    let look = the_look();
+    for height in [24, 16, 9] {
+        let (buffer, placed) = over(height);
+        let rows = body(&buffer, placed);
+        let (last, style) = rows.last().unwrap();
+        assert_eq!(last, "… more", "{height}");
+        assert!(style.add_modifier.contains(Modifier::DIM), "{height}");
+        for pair in rows.windows(2) {
+            let heading = pair[0].1.fg == Some(look.shortcut);
+            let next_is_row = pair[1].0.starts_with("  ");
+            assert!(!heading || next_is_row, "{height}: {pair:?}");
+        }
+        assert!(rows.iter().all(|(text, _)| !text.is_empty()), "{height}");
+    }
+    let (buffer, placed) = over(50);
+    assert!(body(&buffer, placed)
+        .iter()
+        .all(|(text, _)| text != "… more"));
+}
+
+#[test]
+fn under_help_a_click_closes_on_its_hints_or_off_its_box() {
+    use crate::session::Target;
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.overlay = crate::session::Overlay::Help;
+    });
+    let (x, y) = cell_of(&buffer, "? or /  close");
+    assert_eq!(hits.target(x, y), Target::Help);
+    assert_eq!(hits.target(x + 9, y), Target::Help);
+    let (x, y) = cell_of(&buffer, "ctrl-q  quit");
+    assert_eq!(hits.target(x, y), Target::Blank);
+    let (x, y) = cell_of(&buffer, "NAVIGATE");
+    assert_eq!(hits.target(x, y), Target::Blank);
+    let top = buffer.area.width - 8;
+    assert_eq!(hits.target(top, 0), Target::Help);
+    assert_eq!(hits.target(1, 3), Target::Off);
 }

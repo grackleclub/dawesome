@@ -63,6 +63,8 @@ pub(crate) enum Target {
     Mode,
     Answer(bool),
     Help,
+    /// off an open help box
+    Off,
     Blank,
 }
 
@@ -375,7 +377,7 @@ impl Model {
             Target::Log => self.focus_log(events),
             Target::Bar => self.ui.toggle_menu(),
             // only there while the menu or prompt takes them first
-            Target::Scene(_) | Target::Menu | Target::Answer(_) | Target::Blank => {}
+            Target::Scene(_) | Target::Menu | Target::Answer(_) | Target::Off | Target::Blank => {}
             // a press of a key clears the notice, so a click does too
             Target::Word(action) => {
                 self.ui.notice = None;
@@ -512,13 +514,13 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
-            // only a help key closes; quit now still quits; a release
+            // only a help key or stop closes; quit now still quits; a release
             // still ends its note
             (Overlay::Help, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                if self.keyboard.help(stroke) {
+                if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
                     self.ui.overlay = Overlay::None;
                 }
                 return ControlFlow::Continue(());
@@ -528,6 +530,10 @@ impl Model {
             (Overlay::Menu, Msg::Click(Target::Menu, _)) => return ControlFlow::Continue(()),
             (Overlay::Menu, Msg::Click(..)) => {
                 self.ui.toggle_menu();
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help, Msg::Click(Target::Help | Target::Off, _)) => {
+                self.ui.overlay = Overlay::None;
                 return ControlFlow::Continue(());
             }
             (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),

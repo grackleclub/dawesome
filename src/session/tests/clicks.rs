@@ -230,3 +230,18 @@ fn a_click_on_help_does_what_its_key_does() {
         assert_eq!(after(&mut by_click, click(Target::Help)), want, "{mode:?}");
     }
 }
+
+#[test]
+fn help_closes_on_stop_on_its_own_hints_or_off_its_box() {
+    for msg in [named(Key::Esc), click(Target::Help), click(Target::Off)] {
+        let mut model = launched(DEFAULT_SCENE);
+        model.ui.overlay = Overlay::Help;
+        let (ui, _, _, quit) = after(&mut model, msg);
+        assert_eq!((ui.overlay, quit), (Overlay::None, false), "{msg:?}");
+    }
+    // a click inside the box off its hint stays dropped
+    let mut model = launched(DEFAULT_SCENE);
+    model.ui.overlay = Overlay::Help;
+    let (ui, _, _, _) = after(&mut model, click(Target::Blank));
+    assert_eq!(ui.overlay, Overlay::Help);
+}

@@ -290,6 +290,8 @@ struct Hits {
     menu: Area,
     /// the scene the open menu lists first, as drawn
     menu_first: AtomicU64,
+    /// the help box, borders included; empty while it is shut
+    help: Area,
     keys: [Area; SLOTS],
     /// each row number, from 1
     rows: [Area; 9],
@@ -317,9 +319,11 @@ enum Slot {
     Yes,
     No,
     Help,
+    /// help's own close hint
+    HelpClose,
 }
 
-const SLOTS: usize = 18;
+const SLOTS: usize = 19;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -347,7 +351,7 @@ impl Slot {
             Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
-            Self::Help => Target::Help,
+            Self::Help | Self::HelpClose => Target::Help,
         }
     }
 }
@@ -372,6 +376,7 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Yes,
     Slot::No,
     Slot::Help,
+    Slot::HelpClose,
 ];
 
 impl Hits {
@@ -383,6 +388,7 @@ impl Hits {
             bar: Area::default(),
             menu: Area::default(),
             menu_first: AtomicU64::new(0),
+            help: Area::default(),
             keys: Default::default(),
             rows: Default::default(),
         }
@@ -412,6 +418,19 @@ impl Hits {
                     Target::Scene(first + usize::from(row - inner.y))
                 }
                 false => Target::Menu,
+            };
+        }
+        // open help closes from its hints or off its box, and nothing
+        // under it takes a click
+        let help = self.help.rect();
+        if !help.is_empty() {
+            let hint = [Slot::HelpClose, Slot::Help]
+                .into_iter()
+                .any(|slot| self.key(slot).contains(column, row));
+            return match (hint, help.contains(at)) {
+                (true, _) => Target::Help,
+                (false, true) => Target::Blank,
+                (false, false) => Target::Off,
             };
         }
         // the prompt's answers lie over everything else

@@ -288,9 +288,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         _ => hits.menu.set(Rect::default()),
     }
 
+    hits.help.set(Rect::default());
     match glance.ui.overlay {
         Overlay::Help => {
-            super::help::overlay(frame, main, keymap, look);
+            let (area, close) = super::help::overlay(frame, main, keymap, look);
+            hits.help.set(area);
+            hits.key(Slot::HelpClose).set(close);
         }
         Overlay::Asking => {
             let answers = Line::from(vec![

@@ -166,7 +166,8 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
         .collect()
 }
 
-pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
+/// Each section's heading and rows; a section with no row is left out.
+fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>>)> {
     let heading =
         |text: &'static str| Line::from(Span::styled(text, Style::new().fg(look.shortcut)));
     let sections = sections(keymap);
@@ -175,21 +176,64 @@ pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
         .flat_map(|(_, rows)| rows.iter().map(|(keys, _)| keys.chars().count()))
         .max()
         .unwrap_or(0);
-    let mut lines = Vec::new();
+    let mut blocks = Vec::new();
     for (head, rows) in sections {
-        lines.push(heading(head));
-        for (keys, what) in rows.into_iter().filter(|(keys, _)| !keys.is_empty()) {
-            lines.push(Line::from(format!("  {keys:<width$}   {what}")));
+        let rows: Vec<Line> = rows
+            .into_iter()
+            .filter(|(keys, _)| !keys.is_empty())
+            .map(|(keys, what)| Line::from(format!("  {keys:<width$}   {what}")))
+            .collect();
+        blocks.push((heading(head), rows));
+    }
+    blocks.push((
+        heading("NOTES"),
+        notes(keymap).into_iter().map(Line::from).collect(),
+    ));
+    blocks.retain(|(_, rows)| !rows.is_empty());
+    blocks
+}
+
+#[cfg(test)]
+pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
+    fit(&blocks(keymap, look), usize::MAX)
+}
+
+/// `blocks` in at most `room` lines: spaced when they fit, then without
+/// the spacers, then cut after whole rows with a last `… more`.
+fn fit(blocks: &[(Line<'static>, Vec<Line<'static>>)], room: usize) -> Vec<Line<'static>> {
+    let packed: usize = blocks.iter().map(|(_, rows)| rows.len() + 1).sum();
+    let spaced = packed + blocks.len() <= room;
+    let mut out = Vec::new();
+    if spaced || packed <= room {
+        for (head, rows) in blocks {
+            out.push(head.clone());
+            out.extend(rows.iter().cloned());
+            if spaced {
+                out.push(Line::default());
+            }
         }
-        lines.push(Line::default());
+        return out;
     }
-    let notes = notes(keymap);
-    if !notes.is_empty() {
-        lines.push(heading("NOTES"));
-        lines.extend(notes.into_iter().map(Line::from));
-        lines.push(Line::default());
+    let Some(room) = room.checked_sub(1) else {
+        return out;
+    };
+    for (head, rows) in blocks {
+        let left = room - out.len();
+        if left < 2 {
+            break;
+        }
+        out.push(head.clone());
+        let take = rows.len().min(left - 1);
+        out.extend(rows[..take].iter().cloned());
+        if take < rows.len() {
+            break;
+        }
     }
-    lines
+    out.push(Line::from(Span::styled(
+        "… more",
+        Style::new().add_modifier(Modifier::DIM),
+    )));
+    out
 }
 
 fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
@@ -203,7 +247,8 @@ fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
     let mut spans = Vec::new();
     if !keymap.help.is_empty() {
         spans.push(Span::styled(names(&keymap.help), key));
-        spans.push(Span::raw("  close        "));
+        spans.push(Span::raw("  close"));
+        spans.push(Span::raw("        "));
     }
     let (quit, what) = match keymap.quit.is_empty() {
         true => (&keymap.quit_now, "  quit now"),
@@ -215,15 +260,19 @@ fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
 }
 
 /// Dims the frame, then draws help inside `main`, cut to fit, its closing
-/// row always last. Returns the box.
-pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> Rect {
+/// row always last. Returns the box and where its close hint went.
+pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> (Rect, Rect) {
     let dim = Style::new().fg(look.dim).add_modifier(Modifier::DIM);
     let whole = frame.area();
     frame.buffer_mut().set_style(whole, dim);
 
-    let body = lines(keymap, look);
     let closing = closing(keymap, look);
     let room = main.inner(Margin::new(1, 1));
+    // two borders and the closing row
+    let body = fit(
+        &blocks(keymap, look),
+        usize::from(room.height.saturating_sub(3)),
+    );
     let widest = body
         .iter()
         .chain([&closing])
@@ -250,6 +299,10 @@ pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Loo
     frame.render_widget(block, area);
     let [text, last] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
     frame.render_widget(Paragraph::new(body), text);
+    let close = match keymap.help.is_empty() {
+        true => Rect::default(),
+        false => super::spans_at(last, &closing.spans, 0..2),
+    };
     frame.render_widget(closing, last);
-    area
+    (area, close)
 }
