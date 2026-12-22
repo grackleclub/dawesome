@@ -23,6 +23,7 @@ fn the_defaults_are_the_built_in_file() {
     let config = resolve(None).unwrap();
     assert_eq!(config.buffer.size, None);
     assert_eq!(config.buffer.next(256), Some(512));
+    assert_eq!(config.mute_fade, Duration::from_millis(5));
     assert_eq!(config.queue, 256);
     assert_eq!(config.instruments_warn, 1024);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
@@ -105,4 +106,10 @@ fn a_constructor_default_overrides_alone() {
 #[test]
 fn an_empty_file_is_the_defaults() {
     assert_eq!(user("return {}").unwrap(), resolve(None).unwrap());
+}
+
+#[test]
+fn the_mute_fade_is_read_in_ms() {
+    let config = resolve(Some(("return { buffer = { mute_fade = 0.5 } }", "test"))).unwrap();
+    assert_eq!(config.mute_fade, Duration::from_micros(500));
 }

@@ -11,6 +11,9 @@ pub struct Config {
     /// Events each input's ring holds before the audio thread reads them:
     /// `input.queue`.
     pub queue: usize,
+    /// How long the output fades out on mute and back in on unmute:
+    /// `buffer.mute_fade`.
+    pub mute_fade: Duration,
     /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
     /// `None` when there is no home directory to put the default in.

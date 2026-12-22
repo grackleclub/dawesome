@@ -517,6 +517,7 @@ mod field {
     pub(super) const FIXED: &str = "fixed";
     pub(super) const MAX: &str = "max";
     pub(super) const FALLBACK_FACTOR: &str = "fallback_factor";
+    pub(super) const MUTE_FADE: &str = "mute_fade";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";

@@ -639,6 +639,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             factor: buffer.get(field::FALLBACK_FACTOR)?,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        mute_fade: within(&buffer, field::MUTE_FADE)?,
         instruments_warn: table
             .get::<mlua::Table>(field::INSTRUMENT)?
             .get(field::COUNT_WARN)?,

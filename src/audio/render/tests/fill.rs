@@ -390,7 +390,7 @@ fn a_muted_output_is_silent_after_its_ramp_while_its_tee_still_reads() {
     let (tx, mut rx) = tee(8, 2);
     let mut player = player(flat_instrument())
         .with_output_tee(tx)
-        .with_mute(Arc::clone(&flag));
+        .with_mute(Arc::clone(&flag), Duration::from_millis(5));
     let mut out = [0.0f32; 8];
     fill(&mut out, 2, &mut player);
 
@@ -405,9 +405,30 @@ fn a_muted_output_is_silent_after_its_ramp_while_its_tee_still_reads() {
 }
 
 #[test]
+fn the_output_fades_over_the_frames_its_setting_lasts() {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (tx, mut rx) = tee(8, 2);
+    // a second at 4 Hz is four frames
+    let mut player = player(flat_instrument())
+        .with_output_tee(tx)
+        .with_mute(Arc::clone(&flag), Duration::from_secs(1));
+    let mut out = [0.0f32; 8];
+    fill(&mut out, 2, &mut player);
+
+    let gains = [0.75, 0.75, 0.5, 0.5, 0.25, 0.25, 0.0, 0.0];
+    let want: Vec<f32> = drain(&mut rx)
+        .iter()
+        .zip(gains)
+        .map(|(s, g)| s * g)
+        .collect();
+    assert_eq!(out, want[..]);
+}
+
+#[test]
 fn fill_with_a_mute_never_allocates() {
     let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let mut player = player(flat_instrument()).with_mute(Arc::clone(&flag));
+    let mut player =
+        player(flat_instrument()).with_mute(Arc::clone(&flag), Duration::from_millis(5));
     let mut out = [0.0f32; 8];
     let info = allocation_counter::measure(|| {
         fill(&mut out, 2, &mut player);

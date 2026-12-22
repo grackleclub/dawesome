@@ -209,6 +209,16 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 8.0, bound: "16 to 8192" }"#,
         ),
         (
+            "return { buffer = { mute_fade = 0.05 } }",
+            "buffer.mute_fade",
+            r#"OutOfRange { value: 0.05, bound: "0.1 to 100" }"#,
+        ),
+        (
+            "return { buffer = { mute_fade = 101 } }",
+            "buffer.mute_fade",
+            r#"OutOfRange { value: 101.0, bound: "0.1 to 100" }"#,
+        ),
+        (
             "return { instrument = { steal_glide = 0 } }",
             "instrument.steal_glide",
             r#"OutOfRange { value: 0.0, bound: "1 to 50" }"#,

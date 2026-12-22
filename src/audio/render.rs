@@ -474,11 +474,10 @@ impl Player {
         self
     }
 
-    /// Silence the output while `flag` is set, fading over
-    /// [`mute::RAMP`](crate::audio::mute::RAMP). The output tee reads
-    /// before it.
-    pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>) -> Self {
-        let frames = (crate::audio::mute::RAMP.as_secs_f32() * self.sample_rate).round();
+    /// Silence the output while `flag` is set, fading over `fade`. The
+    /// output tee reads before it.
+    pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>, fade: Duration) -> Self {
+        let frames = (fade.as_secs_f32() * self.sample_rate).round();
         self.mute = Some(Mute::new(flag, frames as usize));
         self
     }

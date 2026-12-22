@@ -16,8 +16,14 @@ return {
 				"integer",
 				"after two failures at n frames, try n * fallback_factor",
 			},
+			{
+				"mute_fade",
+				5,
+				"number",
+				"ms the output takes to fade out on mute and back in on unmute, 0.1 to 100",
+			},
 		},
-		comment = "audio callback size",
+		comment = "the audio callback: its size, and the output's mute fade",
 	},
 	{
 		"editor",

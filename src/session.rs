@@ -1026,7 +1026,7 @@ impl Session {
         .with_filter(scene.filter.take())
         .with_output_tee(tee_tx)
         .with_pool_tees(pool_tees)
-        .with_mute(mutes.out());
+        .with_mute(mutes.out(), config.mute_fade);
 
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);

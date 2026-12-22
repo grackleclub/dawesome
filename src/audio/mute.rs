@@ -2,11 +2,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
-
-/// How long the output takes to fade out on mute, and back in on unmute.
-pub(crate) const RAMP: Duration = Duration::from_millis(5);
-
 /// Read once per buffer; while set, the output fades to silence and stays
 /// there, and once cleared it fades back.
 pub(crate) struct Mute {
