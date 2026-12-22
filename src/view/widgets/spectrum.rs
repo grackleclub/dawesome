@@ -12,8 +12,6 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Sparkline, Widget};
 
-use crate::approx;
-
 /// Bar heights: fine enough that a bar moves smoothly, and absolute, so a
 /// given height is always the same level.
 const STEPS: u64 = 100;
@@ -49,17 +47,17 @@ fn columns(amplitudes: &[f32], width: usize, floor_db: f32) -> Vec<f32> {
     if nyquist == 0 {
         return alloc::vec![0.0; width];
     }
-    let octaves = approx::log2(nyquist as f32);
+    let octaves = log2(nyquist as f32);
     // column edges in bins: 1 at the left, nyquist at the right
-    let edge = |at: f32| approx::exp2(octaves * at / width as f32);
+    let edge = |at: f32| exp2(octaves * at / width as f32);
     (0..width)
         .map(|column| {
-            let first = approx::ceil(edge(column as f32)) as usize;
+            let first = ceil(edge(column as f32)) as usize;
             // the last column takes nyquist, which no edge passes
             let last = if column + 1 == width {
                 nyquist
             } else {
-                (approx::ceil(edge(column as f32 + 1.0)) as usize).saturating_sub(1)
+                (ceil(edge(column as f32 + 1.0)) as usize).saturating_sub(1)
             };
             // low columns are narrower than a bin, so they repeat the
             // bin nearest their centre
@@ -79,8 +77,49 @@ fn scale(amplitude: f32, floor_db: f32) -> f32 {
     if amplitude < f32::MIN_POSITIVE {
         return 0.0;
     }
-    let db = 20.0 * core::f32::consts::LOG10_2 * approx::log2(amplitude);
+    let db = 20.0 * core::f32::consts::LOG10_2 * log2(amplitude);
     ((db - floor_db) / -floor_db).clamp(0.0, 1.0)
+}
+
+// `core` lacks these float functions. Copies of the crate's `approx`, so
+// the widget names nothing of the crate; its tests pin them to `std`.
+
+/// `2^x`, saturating past ±126.
+fn exp2(x: f32) -> f32 {
+    use core::f32::consts::LN_2;
+    const C2: f32 = LN_2 * LN_2 / 2.0;
+    const C3: f32 = C2 * LN_2 / 3.0;
+    const C4: f32 = C3 * LN_2 / 4.0;
+    const C5: f32 = C4 * LN_2 / 5.0;
+    let x = x.clamp(-126.0, 126.0);
+    let mut whole = x as i32;
+    if whole as f32 > x {
+        whole -= 1;
+    }
+    let f = x - whole as f32;
+    let frac = 1.0 + f * (LN_2 + f * (C2 + f * (C3 + f * (C4 + f * C5))));
+    frac * f32::from_bits(((whole + 127) as u32) << 23)
+}
+
+/// `log2(x)` for a normal, positive `x`.
+fn log2(x: f32) -> f32 {
+    let bits = x.to_bits();
+    let exponent = ((bits >> 23) & 0xff) as i32 - 127;
+    let m = f32::from_bits((bits & 0x007f_ffff) | 0x3f80_0000);
+    let s = (m - 1.0) / (m + 1.0);
+    let s2 = s * s;
+    let atanh = s * (1.0 + s2 * (1.0 / 3.0 + s2 * (1.0 / 5.0 + s2 * (1.0 / 7.0 + s2 / 9.0))));
+    exponent as f32 + 2.0 * atanh * core::f32::consts::LOG2_E
+}
+
+/// `ceil(x)` for `x` within `i32`'s range.
+fn ceil(x: f32) -> f32 {
+    let whole = x as i32 as f32;
+    if whole < x {
+        whole + 1.0
+    } else {
+        whole
+    }
 }
 
 #[cfg(test)]

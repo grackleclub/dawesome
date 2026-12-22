@@ -370,6 +370,42 @@ impl Segment {
         let frac = (pos - k as f64) as f32;
         self.curve[k] + (self.curve[k + 1] - self.curve[k]) * frac
     }
+
+    /// The first of `len` samples at or above `level`, `len` when none is.
+    /// A binary search of the baked points, then of the samples between
+    /// the two either side, so a long stage costs no more on the audio
+    /// thread. It assumes a rising curve; one that dips gives a crossing,
+    /// not always the first.
+    pub(crate) fn reach(&self, level: f32, len: usize) -> usize {
+        let below = |value: f32| value < level;
+        let last = self.curve.len().saturating_sub(1);
+        if len == 0 {
+            return 0;
+        }
+        // the points are finite, so a NaN level is never reached
+        if level.is_nan() {
+            return len;
+        }
+        if last == 0 {
+            return if below(self.along(0, len)) { len } else { 0 };
+        }
+        let k = self.curve.partition_point(|&point| below(point));
+        if k > last {
+            return len;
+        }
+        // the samples from point k - 1, still below, to point k, reached
+        let mut lo = k.saturating_sub(1) * len / last;
+        let mut hi = (k * len).div_ceil(last).min(len);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if below(self.along(mid, len)) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
 }
 
 /// MIDI-shaped on purpose: note numbers rather than frequencies, and an

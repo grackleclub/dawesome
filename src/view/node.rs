@@ -1,7 +1,6 @@
 //! One node of the tree, drawn to fit its area at one of two sizes.
 //!
-//! Small: a box titled with the node's label, its caption on the bottom
-//! border. Inside, the gain's name over a bar down the left, then a stack
+//! Small: a box titled with the node's label. Inside, the gain's name over a bar down the left, then a stack
 //! of the rest: the oscilloscope's name over two rows of its graph, the
 //! spectrograph's the same, and the tuner's name beside its reading. A
 //! node without monitors lists its own lines. It is as tall as what it
@@ -11,16 +10,20 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
 use crate::spec::Key;
 use crate::tree::Monitor;
+use crate::view::look::own_ink;
 use crate::view::monitor::Tiny;
 
+mod row;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use row::Row;
 
 /// The cells a small node's stack takes across.
 const STACK: usize = 20;
@@ -42,29 +45,24 @@ fn word(monitor: Monitor) -> (&'static str, u16) {
     }
 }
 
-/// The cells a small node takes across: a border and a pad each side of
-/// its widest part.
-pub(crate) fn width(title: &str, caption: &str, body: &[String], monitors: &[Monitor]) -> usize {
-    let text = |s: &str| match s.chars().count() {
+/// The cells a small node takes across, its title `title` cells wide: a
+/// border and a pad each side of its widest part.
+pub(crate) fn width(title: usize, body: &[Row], monitors: &[Monitor]) -> usize {
+    let text = |n: usize| match n {
         0 => 0,
         n => n + 2,
     };
-    let body = body.iter().map(|line| line.chars().count());
+    let body = body.iter().map(Row::width);
     let gain = monitors.contains(&Monitor::Gain);
     let stack = monitors.iter().any(|&m| m != Monitor::Gain);
     let monitors = usize::from(gain) * GAIN_SMALL + usize::from(stack) * STACK;
-    let parts = [
-        text(title),
-        text(caption),
-        body.max().unwrap_or(0),
-        monitors,
-    ];
+    let parts = [text(title), body.max().unwrap_or(0), monitors];
     parts.into_iter().max().unwrap_or(0) + 4
 }
 
 /// The rows a small node takes down: its borders around its stack, or its
 /// lines, at least one.
-pub(crate) fn height(body: &[String], monitors: &[Monitor]) -> u16 {
+pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     let stack: u16 = monitors.iter().map(|&m| word(m).1).sum();
     // the gain's name over at least two rows of bar
     let gain = if monitors.contains(&Monitor::Gain) {
@@ -86,9 +84,8 @@ pub(crate) struct Node<'a> {
     pub(crate) focus: Style,
     /// the label's style, which shows focus too
     pub(crate) label: Style,
-    pub(crate) caption: &'a str,
     /// the lines a node without monitors shows
-    pub(crate) body: &'a [String],
+    pub(crate) body: &'a [Row],
     /// the monitors shown, in drawing order
     pub(crate) monitors: &'a [Monitor],
     /// each monitor's key, by `Monitor as usize`
@@ -101,6 +98,9 @@ pub(crate) struct Node<'a> {
     pub(crate) large: bool,
     /// what the bottom border says at either end
     pub(crate) words: Option<&'a Words<'a>>,
+    /// what the bottom border says dim at its right end, such as how many
+    /// notes do not fit; empty for nothing, and left off when it cannot fit
+    pub(crate) overflow: &'a str,
 }
 
 /// What a bottom border says at either end, one cell in from each corner,
@@ -108,7 +108,7 @@ pub(crate) struct Node<'a> {
 /// short, else neither.
 pub(crate) struct Words<'a> {
     pub(crate) left: Option<[Line<'a>; 2]>,
-    pub(crate) right: [Line<'a>; 2],
+    pub(crate) right: Option<[Line<'a>; 2]>,
 }
 
 impl Node<'_> {
@@ -133,20 +133,7 @@ impl Node<'_> {
         }
     }
 
-    fn draw_small(&self, area: Rect, inner: Rect, buf: &mut Buffer) {
-        if let Some(y) = (area.height > 1).then(|| area.bottom() - 1) {
-            let caption = match self.caption {
-                "" => String::new(),
-                caption => format!(" {caption} "),
-            };
-            buf.set_stringn(
-                area.x + 1,
-                y,
-                caption,
-                usize::from(inner.width),
-                Style::new(),
-            );
-        }
+    fn draw_small(&self, inner: Rect, buf: &mut Buffer) {
         let mut stack = inner;
         if self.has(Monitor::Gain) {
             let [gain, rule, rest] = Layout::horizontal([
@@ -170,8 +157,8 @@ impl Node<'_> {
             width: stack.width.saturating_sub(2),
             ..stack
         };
-        for (y, line) in (stack.y..stack.bottom()).zip(self.body) {
-            buf.set_stringn(stack.x, y, line, usize::from(stack.width), Style::new());
+        for (y, row) in (stack.y..stack.bottom()).zip(self.body) {
+            row.draw(stack.x, y, stack.width, buf);
         }
         let mut y = stack.y;
         for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Gain) {
@@ -258,52 +245,68 @@ impl Widget for Node<'_> {
         if area.is_empty() {
             return;
         }
-        let mut block = Block::bordered()
+        let block = Block::bordered()
             .border_style(self.focus)
             .title(Line::styled(format!(" {} ", self.title), self.label));
-        if self.large && !self.caption.is_empty() {
-            block = block.title(Line::from(format!(" {} ", self.caption)).right_aligned());
-        }
         let inner = block.inner(area);
         block.render(area, buf);
         match self.large {
             true => self.draw_large(inner, buf),
-            false => self.draw_small(area, inner, buf),
+            false => self.draw_small(inner, buf),
         }
-        self.draw_words(area, buf);
+        let overflow = self.draw_overflow(area, buf);
+        self.draw_words(area, overflow, buf);
     }
 }
 
 impl Node<'_> {
+    /// The overflow at the bottom border's right end, a corner and a cell of
+    /// border on each side of it. The cells it takes, its border cell
+    /// included; 0 when it is left off.
+    fn draw_overflow(&self, area: Rect, buf: &mut Buffer) -> usize {
+        let wide = match self.overflow.chars().count() {
+            0 => return 0,
+            n => n + 2,
+        };
+        if area.height < 2 || wide + 4 > usize::from(area.width) {
+            return 0;
+        }
+        let word = Line::from(Span::styled(
+            format!(" {} ", self.overflow),
+            Style::new().add_modifier(ratatui::style::Modifier::DIM),
+        ));
+        let x = area.right() - 2 - u16::try_from(wide).unwrap_or(u16::MAX);
+        put(buf, x, area.bottom() - 1, &word);
+        wide + 1
+    }
+
     /// The words at the bottom border's ends: a corner and a cell of border
-    /// outside each, a cell between them, and on a small node past its
-    /// caption.
-    fn draw_words(&self, area: Rect, buf: &mut Buffer) {
+    /// outside each, and a cell between them.
+    fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) {
         let Some(words) = self.words.filter(|_| area.height > 1) else {
             return;
         };
-        let caption = match (self.large, self.caption.chars().count()) {
-            (true, _) | (_, 0) => 0,
-            (false, n) => n + 2,
-        };
-        let room = usize::from(area.width).saturating_sub(caption);
+        let room = usize::from(area.width).saturating_sub(overflow);
         let fits = |form: usize| {
-            let right = words.right[form].width();
-            match &words.left {
-                Some(left) => left[form].width() + right + 5 <= room,
-                None => right + 4 <= room,
+            let width = |words: &Option<[Line; 2]>| words.as_ref().map(|w| w[form].width());
+            match (width(&words.left), width(&words.right)) {
+                (Some(left), Some(right)) => left + right + 5 <= room,
+                (Some(one), None) | (None, Some(one)) => one + 4 <= room,
+                (None, None) => false,
             }
         };
         let Some(form) = (0..2).find(|&form| fits(form)) else {
             return;
         };
         let y = area.bottom() - 1;
-        let right = &words.right[form];
-        let x = area.right() - 2 - u16::try_from(right.width()).unwrap_or(u16::MAX);
-        put(buf, x, y, right);
+        if let Some(right) = &words.right {
+            let right = &right[form];
+            let at = right.width() + overflow;
+            let x = area.right() - 2 - u16::try_from(at).unwrap_or(u16::MAX);
+            put(buf, x, y, right);
+        }
         if let Some(left) = &words.left {
-            let x = area.x + 2 + u16::try_from(caption).unwrap_or(u16::MAX);
-            put(buf, x, y, &left[form]);
+            put(buf, area.x + 2, y, &left[form]);
         }
     }
 }
@@ -312,9 +315,7 @@ impl Node<'_> {
 /// take that.
 fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) {
     let mut word = word.clone();
-    for span in &mut word.spans {
-        span.style.fg = span.style.fg.or(Some(Color::Reset));
-    }
+    own_ink(&mut word.spans);
     let wide = u16::try_from(word.width()).unwrap_or(u16::MAX);
     buf.set_line(x, y, &word, wide);
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, midir stays in input/midi.rs, miette stays in view/, stderr writers stay in view/diagnostics, view/prompt, and cli/logging.rs, spec/ depends on none of them, view widgets use only core, alloc, ratatui, and crate::approx"
+#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, midir stays in input/midi.rs, miette stays in view/, stderr writers stay in view/diagnostics, view/prompt, and cli/logging.rs, spec/ depends on none of them, view widgets (src/view/widgets/) name nothing of the crate and use only core, alloc, and ratatui"
 
 fail() {
     echo "::error title=test:separation::$*"
@@ -56,16 +56,27 @@ case $? in
 *) fail "cannot search src/spec.rs and src/spec/" ;;
 esac
 
-# view widgets draw on an embedded display too: core, alloc, ratatui, and
-# the core-only crate::approx
-widgets=(src/view/scope.rs src/view/spectrum.rs)
-for widget in "${widgets[@]}"; do
+# view widgets draw on an embedded display or in another program too: no
+# file of theirs names the crate, and outside their tests they use only
+# core, alloc, and ratatui
+offenders=$(grep -rl "crate::" src/view/widgets.rs src/view/widgets/)
+case $? in
+0)
+    echo "::error title=test:separation::view widgets must not name crate::"
+    echo "view widgets must not name crate::, found in:" >&2
+    echo "$offenders" >&2
+    failed=1
+    ;;
+1) ;;
+*) fail "cannot search src/view/widgets/" ;;
+esac
+for widget in src/view/widgets/*.rs; do
     if ! body=$(sed '/^#\[cfg(test)\]/,$d' "$widget"); then
         fail "cannot read $widget"
     fi
-    if grep -vE "^use crate::approx;$" <<<"$body" | grep -qE "std::|crate::|crossterm"; then
-        echo "::error title=test:separation::$widget must use only core, alloc, ratatui, and crate::approx"
-        echo "$widget must use only core, alloc, ratatui, and crate::approx" >&2
+    if grep -qE "std::|crossterm" <<<"$body"; then
+        echo "::error title=test:separation::$widget must use only core, alloc, and ratatui"
+        echo "$widget must use only core, alloc, and ratatui" >&2
         failed=1
     fi
 done

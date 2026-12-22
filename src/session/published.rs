@@ -4,13 +4,12 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
-/// One bit per monitor and one for mute, one cell per node: the input
-/// thread, the only writer, stores a toggle without a lock or an
-/// allocation, and a view copies every cell once `Glance::shown_epoch`
-/// moves.
 /// The bit past the four monitors'.
 const MUTED: u8 = 1 << 4;
 
+/// One bit per monitor and one for mute, one cell per node: the input
+/// thread, the only writer, stores a toggle without a lock or an
+/// allocation, and a view reads every cell each frame.
 #[derive(Clone, Debug)]
 pub(crate) struct Published(Arc<[AtomicU8]>);
 
@@ -48,13 +47,20 @@ impl Published {
         );
     }
 
+    /// The monitors `node` shows, indexed by `Monitor as usize`; none for a
+    /// node it does not have.
+    pub(crate) fn get(&self, node: usize) -> [bool; 4] {
+        let bits = self
+            .0
+            .get(node)
+            .map_or(0, |cell| cell.load(Ordering::Relaxed));
+        core::array::from_fn(|at| bits & 1 << at != 0)
+    }
+
     /// Copy every node's monitors into `out`, one entry per node.
     pub(crate) fn read(&self, out: &mut Vec<[bool; 4]>) {
         out.clear();
-        out.extend(self.0.iter().map(|cell| {
-            let bits = cell.load(Ordering::Relaxed);
-            core::array::from_fn(|at| bits & 1 << at != 0)
-        }));
+        out.extend((0..self.0.len()).map(|node| self.get(node)));
     }
 }
 

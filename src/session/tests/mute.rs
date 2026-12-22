@@ -13,8 +13,8 @@ fn on(role: Role) -> Model {
         &tui,
         Carried::first(&tui, Severity::Info),
     );
-    model.mode = Mode::Navigate;
-    model.focus = node(&model, role);
+    model.ui.mode = Mode::Navigate;
+    model.ui.node = node(&model, role);
     model
 }
 
@@ -39,7 +39,7 @@ fn the_mic_starts_muted_and_nothing_else_does() {
 fn mute_toggles_a_voice_the_mic_and_out() {
     for role in [Role::Instrument(0), Role::Through, Role::Output] {
         let mut model = on(role);
-        let at = model.focus;
+        let at = model.ui.node;
         let before = model.muted[at];
         press(&mut model, 'm');
         assert_eq!(model.muted[at], !before, "{role:?}");
@@ -68,9 +68,9 @@ fn mute_does_nothing_on_a_node_without_a_tap_in_and_out() {
 #[test]
 fn mute_is_a_note_in_instrument() {
     let mut model = launched(DEFAULT_SCENE);
-    assert_eq!(model.mode, Mode::Instrument);
+    assert_eq!(model.ui.mode, Mode::Instrument);
     let cmds = press(&mut model, 'm');
-    assert!(!model.muted[model.focus]);
+    assert!(!model.muted[model.ui.node]);
     assert!(matches!(cmds[..], [Cmd::Play(Event::NoteOn { .. }, _)]));
 }
 

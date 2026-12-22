@@ -1,7 +1,9 @@
 //! How the TUI marks and colours what it draws, fixed for a session.
 
-use ratatui::style::Color;
+use ratatui::style::{Color, Style};
+use ratatui::text::Span;
 
+use crate::session::Mode;
 use crate::spec::TuiConfig;
 
 pub(crate) struct Look {
@@ -33,6 +35,23 @@ impl Look {
             error: config.colour_error,
             dim: config.colour_dim,
         }
+    }
+
+    /// How a shortcut key draws in `mode`: in its colour in `NAVIGATE`,
+    /// plain in `INSTRUMENT`, where it is a note key.
+    pub(crate) fn key(&self, mode: Mode) -> Style {
+        match mode {
+            Mode::Navigate => Style::new().fg(self.shortcut),
+            Mode::Instrument => Style::new(),
+        }
+    }
+}
+
+/// Words keep their own ink over a coloured border: each of `spans`
+/// without a colour of its own draws in the terminal's, not the border's.
+pub(crate) fn own_ink<'s, 'a: 's>(spans: impl IntoIterator<Item = &'s mut Span<'a>>) {
+    for span in spans {
+        span.style.fg = span.style.fg.or(Some(Color::Reset));
     }
 }
 

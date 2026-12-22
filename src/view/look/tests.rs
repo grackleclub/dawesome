@@ -25,3 +25,16 @@ fn the_message_colours_come_from_the_settings() {
     assert_eq!(look.error, Color::LightRed);
     assert_eq!(look.dim, Color::Gray);
 }
+
+#[test]
+fn words_keep_their_own_ink_and_the_rest_take_the_terminals() {
+    let mut spans = [
+        ratatui::text::Span::raw("plain"),
+        ratatui::text::Span::styled("blue", Style::new().fg(Color::Blue)),
+    ];
+    own_ink(&mut spans);
+    assert_eq!(
+        spans.map(|span| span.style.fg),
+        [Some(Color::Reset), Some(Color::Blue)]
+    );
+}

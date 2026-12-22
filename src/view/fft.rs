@@ -7,21 +7,20 @@ use std::sync::Arc;
 use realfft::num_complex::Complex;
 use realfft::{FftError, RealFftPlanner, RealToComplex};
 
-/// Amplitude per bin of the newest `size` samples handed to [`Transform::update`].
-pub(crate) struct Transform {
+use crate::view::monitor::finite;
+
+/// What every transform of one size shares: its planned FFT and its Hann
+/// window, made once and handed to each [`Transform`].
+#[derive(Clone)]
+pub(crate) struct Plan {
     size: usize,
-    window: Vec<f32>,
+    window: Arc<[f32]>,
     /// `2 / sum(window)`, so a full-scale sine on a bin reads 1.0
     gain: f32,
     fft: Arc<dyn RealToComplex<f32>>,
-    input: Vec<f32>,
-    output: Vec<Complex<f32>>,
-    scratch: Vec<Complex<f32>>,
-    /// amplitude per bin, DC to nyquist
-    amplitudes: Vec<f32>,
 }
 
-impl Transform {
+impl Plan {
     /// Transforms of `size` samples, which must be even so the last bin is nyquist.
     pub(crate) fn new(size: usize) -> Self {
         assert!(
@@ -31,7 +30,7 @@ impl Transform {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(size);
         // periodic rather than symmetric: the frame repeats every `size`
         // samples as far as the transform is concerned
-        let window: Vec<f32> = (0..size)
+        let window: Arc<[f32]> = (0..size)
             .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / size as f32).cos())
             .collect();
         let gain = 2.0 / window.iter().sum::<f32>();
@@ -39,36 +38,57 @@ impl Transform {
             size,
             window,
             gain,
+            fft,
+        }
+    }
+}
+
+/// Amplitude per bin of the newest `size` samples handed to [`Transform::update`].
+pub(crate) struct Transform {
+    plan: Plan,
+    input: Vec<f32>,
+    output: Vec<Complex<f32>>,
+    scratch: Vec<Complex<f32>>,
+    /// amplitude per bin, DC to nyquist
+    amplitudes: Vec<f32>,
+}
+
+impl Transform {
+    /// A transform as `plan` sets out, with its own buffers.
+    pub(crate) fn new(plan: &Plan) -> Self {
+        let fft = &plan.fft;
+        Self {
             input: fft.make_input_vec(),
             output: fft.make_output_vec(),
             scratch: fft.make_scratch_vec(),
-            amplitudes: vec![0.0; size / 2 + 1],
-            fft,
+            amplitudes: vec![0.0; plan.size / 2 + 1],
+            plan: plan.clone(),
         }
     }
 
     /// Transform the newest `size` of `recent`, oldest first; fewer are led by silence.
     pub(crate) fn update(&mut self, recent: &[f32]) -> Result<(), FftError> {
-        let newest = &recent[recent.len().saturating_sub(self.size)..];
-        let silence = self.size - newest.len();
+        let plan = &self.plan;
+        let newest = &recent[recent.len().saturating_sub(plan.size)..];
+        let silence = plan.size - newest.len();
         self.input[..silence].fill(0.0);
         for ((input, sample), weight) in self.input[silence..]
             .iter_mut()
             .zip(newest)
-            .zip(&self.window[silence..])
+            .zip(&plan.window[silence..])
         {
             // an instrument's tee is raw: one non-finite sample would
             // poison every bin
-            *input = crate::view::monitor::finite(*sample) * weight;
+            *input = finite(*sample) * weight;
         }
-        self.fft
+        plan.fft
             .process_with_scratch(&mut self.input, &mut self.output, &mut self.scratch)?;
 
         let last = self.output.len() - 1;
         for (bin, (amplitude, value)) in self.amplitudes.iter_mut().zip(&self.output).enumerate() {
             // DC and nyquist have no mirror image to fold back in
             let fold = if bin == 0 || bin == last { 0.5 } else { 1.0 };
-            *amplitude = value.norm() * self.gain * fold;
+            *amplitude = finite(value.norm() * plan.gain * fold);
         }
         Ok(())
     }

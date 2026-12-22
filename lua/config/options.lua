@@ -170,8 +170,6 @@ return {
 			{
 				"source",
 				{
-					{ "stream", daw.output.audio, "daw.input.audio|daw.output.audio", "scope stream at start" },
-					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
 			},
@@ -193,6 +191,12 @@ return {
 					},
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
 					{ "height", 50, "number", "percent of a zoomed node the spectrum takes" },
+				},
+			},
+			{
+				"keyboard",
+				{
+					{ "notes", 4, "integer", "held notes the keyboard's box lists, at most 16" },
 				},
 			},
 			{

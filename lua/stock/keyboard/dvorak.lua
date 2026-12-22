@@ -7,7 +7,6 @@ return daw.input.keyboard.grid({
 		rows = { ";qjkxbmwv", "aoeuidhtns", "',.pyfgcrl", "1234567890" },
 		shifted = { ":QJKXBMWV", "AOEUIDHTNS", '"<>PYFGCRL', "!@#$%^&*()" },
 		stop = { "escape" }, -- silence everything; must not be empty
-		scope = { "tab" }, -- next channel, then the next tapped node
 		-- the page and end keys scroll the shown log
 		page_up = { "pageup" },
 		page_down = { "pagedown" },

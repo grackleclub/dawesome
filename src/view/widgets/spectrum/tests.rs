@@ -73,3 +73,18 @@ fn a_loud_bin_draws_a_full_bar() {
     assert_eq!(buffer[(19, 0)].symbol(), "█");
     assert_eq!(buffer[(0, 0)].symbol(), " ");
 }
+
+#[test]
+fn its_float_functions_track_std() {
+    for i in -2000..=2000 {
+        let x = i as f32 / 100.0;
+        assert!((exp2(x) - x.exp2()).abs() <= 1e-4 * x.exp2(), "exp2({x})");
+        assert_eq!(ceil(x / 7.0), (x / 7.0).ceil(), "ceil({x})");
+    }
+    for i in 1..=4000 {
+        let x = i as f32 / 100.0;
+        for x in [x, x * 1e-4, x * 1e4] {
+            assert!((log2(x) - x.log2()).abs() <= 1e-5, "log2({x})");
+        }
+    }
+}

@@ -21,20 +21,22 @@ use crate::audio::{Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Menu, Mode, Msg, Pick, Published, Scroll, Selection, Session,
-    Sources, Split, Spread, Target, Timing, Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
+    Sources, Split, Spread, Target, Timing, Ui, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
-use crate::tree::{Filter, Grid, Monitor, Role, Topology};
+use crate::spec::{
+    Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
+};
+use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
-use super::fft::Transform;
-use super::look::Look;
+use super::fft::{Plan, Transform};
+use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};
-use super::node::{Node, Words};
-use super::scope::Scope;
+use super::node::{Node, Row, Words};
 use super::tree::Tree;
+use super::widgets::scope::Scope;
 
 mod draw;
 mod footer;
@@ -47,12 +49,12 @@ mod title;
 
 use self::draw::{draw, first, pane, View};
 use self::footer::{Footer, Latest};
-use self::keys::{label, stroke};
+use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
 use self::meters::{bar, health, level_label, peak};
 use self::taps::{taps, Tap};
-use self::title::{keyed, shortcut};
+use self::title::keyed;
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;
@@ -302,11 +304,12 @@ impl Hits {
     /// What a click at a cell asks of `menu`: the scene it lands on, or a
     /// toggle when it lands on the box, or anywhere off the open menu.
     /// `None` to leave the menu be.
-    fn menu_click(&self, column: u16, row: u16, menu: Menu) -> Option<Msg> {
-        match self.scene(column, row, menu.cursor) {
-            Some(index) if menu.open => Some(Msg::Scene(index)),
-            _ if menu.open && self.menu.contains(column, row) => None,
-            _ if menu.open || self.bar.contains(column, row) => Some(Msg::SceneMenu),
+    fn menu_click(&self, column: u16, row: u16, ui: Ui) -> Option<Msg> {
+        let open = ui.overlay == Overlay::Menu;
+        match self.scene(column, row, ui.menu.cursor) {
+            Some(index) if open => Some(Msg::Scene(index)),
+            _ if open && self.menu.contains(column, row) => None,
+            _ if open || self.bar.contains(column, row) => Some(Msg::SceneMenu),
             _ => None,
         }
     }
@@ -405,10 +408,9 @@ fn read(
                 // the scene box and the open menu come first: the menu
                 // lies over the tree, and a click off it only shuts it
                 Read::Click { column, row } => {
-                    let menu = input.model().menu;
-                    match (hits.menu_click(column, row, menu), hits.target(column, row)) {
+                    let ui = input.model().ui;
+                    match (hits.menu_click(column, row, ui), hits.target(column, row)) {
                         (Some(msg), _) => msg,
-                        (None, _) if menu.open => continue,
                         (None, Some(target)) => Msg::Click(target, read),
                         (None, None) => continue,
                     }
@@ -456,8 +458,8 @@ struct Still {
     hits: Hits,
     topology: Topology,
     grid: Grid,
-    /// the monitors each node shows and whether it is muted, copied when
-    /// `Glance::shown_epoch` moves
+    /// the monitors each node shows and whether it is muted, read each
+    /// frame
     published: Published,
     /// what the scene box calls the playing scene
     scene: String,
@@ -500,22 +502,21 @@ fn drive(
     let mut heard = Meter::new(config.meter_hold, config.meter_fall);
     let hearing = sources.is_open(StreamName::InputAudio.name());
     let mut activity = Activity::default();
-    let history = sources.sample_rate() * config.scope_history.as_secs_f32();
+    let rate = (0..sources.len())
+        .map(|i| sources.rate(i))
+        .fold(0.0, f32::max);
+    let history = rate * config.scope_history.as_secs_f32();
     let mut scope = Scope::new(config.scope_cycles);
-    let mut transform = Transform::new(config.spectrum_size);
-    // one window for both views: long enough to find the scope's trigger
+    // one window for every tap: long enough to find the scope's trigger
     // in, and to fill a transform
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut taps = taps(&still.topology, config);
     let mut shown = Vec::with_capacity(still.topology.nodes.len());
-    still.published.read(&mut shown);
     let mut muted = Vec::with_capacity(still.topology.nodes.len());
-    still.published.read_muted(&mut muted);
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
-    let mut scrolled = glance.scroll;
-    let mut epoch = glance.shown_epoch;
+    let mut scrolled = glance.ui.scroll;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -541,22 +542,15 @@ fn drive(
             log.drain(queue, |event| latest.saw(event, now));
         }
         let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
-        if glance.shown_epoch != epoch {
-            epoch = glance.shown_epoch;
-            still.published.read(&mut shown);
-            still.published.read_muted(&mut muted);
-        }
-        log.show(glance.verbosity);
-        scroll_log(log, &scrolled, &glance.scroll);
-        scrolled = glance.scroll;
+        still.published.read(&mut shown);
+        still.published.read_muted(&mut muted);
+        log.show(glance.ui.verbosity);
+        scroll_log(log, &scrolled, &glance.ui.scroll);
+        scrolled = glance.ui.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
-        sources.select(glance.scope);
         sources.read();
-        transform
-            .update(sources.recent())
-            .context("transforming the spectrum")?;
         scope.tune(glance.sounding.and_then(|note| still.freqs.hz(note)));
         for (tap, &shown) in taps.iter_mut().zip(&shown) {
             let Some(tap) = tap.as_mut().filter(|tap| tap.stream < sources.len()) else {
@@ -566,18 +560,13 @@ fn drive(
             let window = sources.window(tap.stream);
             tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
         }
-        let rate = sources.sample_rate();
-        let recent = sources.recent();
         let view = View {
-            wave: scope.window(recent, rate),
-            transform: &transform,
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
             peak: &peak,
             heard: hearing.then_some(&heard),
             activity: &activity,
-            freqs: &still.freqs,
             names: &still.names,
             floor_db: config.meter_floor_db,
             latency: &latency,

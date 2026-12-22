@@ -188,10 +188,6 @@ pub struct TuiConfig {
     /// Faults each producing thread can push before the view drains them;
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
-    /// The stream the scope reads at start.
-    pub source_stream: StreamName,
-    /// The channel the scope reads at start, from 1; 0 is the mix of all.
-    pub source_channel: usize,
     /// How much of each stream its tee holds for the view to drain.
     pub source_tee: Duration,
     /// How much of its source the scope keeps to find a trigger in.
@@ -206,6 +202,8 @@ pub struct TuiConfig {
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
+    /// The most held notes the keyboard's box lists.
+    pub keyboard_notes: usize,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,
@@ -263,8 +261,6 @@ pub enum StreamName {
 }
 
 impl StreamName {
-    pub const ALL: [Self; 2] = [Self::InputAudio, Self::OutputAudio];
-
     pub fn name(self) -> &'static str {
         match self {
             Self::OutputAudio => "output.audio",

@@ -147,9 +147,6 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
         ErrorKind::MonitorShow { field, got } => script::monitor_show(w, field, got),
         ErrorKind::UnknownColour { field, got } => script::unknown_colour(w, field, got),
-        ErrorKind::UnknownStream { stream, expected } => {
-            script::unknown_stream(w, stream, expected)
-        }
         ErrorKind::UnknownLevel { level, expected } => script::unknown_level(w, level, expected),
         ErrorKind::NotCallable { what } => script::not_callable(w, what),
         ErrorKind::ModuleName { name } => script::module_name(w, name),

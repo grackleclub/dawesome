@@ -13,10 +13,10 @@ use ratatui::widgets::Widget;
 
 use crate::session::Mode;
 use crate::spec::Key;
-use crate::tree::{Column, Grid, Monitor, Topology};
+use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tiny;
-use crate::view::node::{self, Node, Words};
+use crate::view::node::{self, Node, Row, Words};
 
 #[cfg(test)]
 mod tests;
@@ -27,15 +27,6 @@ const ORDER: [Monitor; 4] = [
     Monitor::Oscilloscope,
     Monitor::Spectrograph,
     Monitor::Tuner,
-];
-
-/// The column bands, left to right.
-const COLUMNS: [Column; 5] = [
-    Column::In,
-    Column::Voice,
-    Column::Sum,
-    Column::Mix,
-    Column::Out,
 ];
 
 /// The row number's two cells and a space.
@@ -65,11 +56,11 @@ pub(crate) struct Tree<'a> {
     pub(crate) look: &'a Look,
     /// each monitor's key, by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
-    /// per node, what its box's bottom border says; missing or empty for
-    /// none
-    pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
-    pub(crate) bodies: &'a [Vec<String>],
+    pub(crate) bodies: &'a [Vec<Row>],
+    /// per node, what its bottom border says dim at its right end; missing
+    /// or empty for none
+    pub(crate) overflows: &'a [String],
     /// what the focused node's bottom border says; `None` while focus is
     /// off the tree
     pub(crate) words: Option<&'a Words<'a>>,
@@ -84,16 +75,14 @@ struct Part<'a> {
     column: usize,
     line: usize,
     label: Vec<char>,
-    caption: &'a str,
-    body: &'a [String],
+    body: &'a [Row],
     monitors: Vec<Monitor>,
 }
 
 impl Part<'_> {
     /// The box's width, borders included, its label cut to `cap`.
     fn wide(&self, cap: usize) -> usize {
-        let title = truncated(&self.label, cap);
-        node::width(&title, self.caption, self.body, &self.monitors)
+        node::width(cells(&self.label, cap), self.body, &self.monitors)
     }
 
     /// The box's height, borders included.
@@ -143,14 +132,13 @@ impl Tree<'_> {
             .iter()
             .enumerate()
             .map(|(i, node)| {
-                let column = COLUMNS.iter().position(|&c| c == node.column).unwrap_or(0);
+                let column = node.column as usize;
                 let shown = self.shown.get(i).copied().unwrap_or_default();
                 let monitors = monitors(node, shown);
                 Part {
                     column,
                     line: self.grid.line(i),
                     label: node.label.chars().collect(),
-                    caption: self.captions.get(i).map_or("", String::as_str),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
                 }
@@ -238,6 +226,14 @@ pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monito
 /// Where a node's box starts, in cells from the area's corner.
 fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
+}
+
+/// The cells `truncated` draws `label` across.
+fn cells(label: &[char], cap: usize) -> usize {
+    match label.len() {
+        len if len <= cap => len,
+        _ => cap.max(1),
+    }
 }
 
 /// `label` cut to `cap` cells, ending in `…` when cut.
@@ -349,10 +345,7 @@ impl Widget for Tree<'_> {
             }
         }
 
-        let badge = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.shortcut),
-            Mode::Instrument => Style::new(),
-        };
+        let badge = self.look.key(self.mode);
         for (i, part) in parts.iter().enumerate() {
             let (x, y) = spot(part, &layout);
             let Some((cx, cy)) = cell(area, x, y) else {
@@ -374,7 +367,6 @@ impl Widget for Tree<'_> {
                 title: &truncated(&part.label, layout.cap),
                 focus,
                 label,
-                caption: part.caption,
                 body: part.body,
                 monitors: &part.monitors,
                 keys: self.keys,
@@ -383,6 +375,7 @@ impl Widget for Tree<'_> {
                 spectrum: 0,
                 large: false,
                 words: self.words.filter(|_| i == self.focus),
+                overflow: self.overflows.get(i).map_or("", String::as_str),
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }
@@ -480,13 +473,13 @@ impl Tree<'_> {
             let (x, y) = (i % layout.width, i / layout.width);
             match (live, muted) {
                 (0, 0) => {}
-                (0, muted) => put(buf, area, x, y, &dashed(muted).to_string(), dim),
+                (0, muted) => put(buf, area, x, y, dashed(muted).encode_utf8(&mut [0; 4]), dim),
                 (live, muted) => put(
                     buf,
                     area,
                     x,
                     y,
-                    &glyph(live | muted).to_string(),
+                    glyph(live | muted).encode_utf8(&mut [0; 4]),
                     Style::new(),
                 ),
             }

@@ -33,6 +33,8 @@ pub enum Fault {
     Dropped,
     /// output.audio frames found its tee full
     OutputAudioTeeDropped { frames: u64 },
+    /// frames an instrument's tee found full, summed over every instrument
+    InstrumentTeeDropped { frames: u64 },
     /// the driver reported an error on the input.audio stream, or could
     /// not open it, which leaves the session without one
     InputAudio(StreamKind),
@@ -71,6 +73,9 @@ impl fmt::Display for Fault {
             Self::Dropped => f.write_str("event dropped, queue full"),
             Self::OutputAudioTeeDropped { frames } => {
                 write!(f, "output.audio tee dropped {frames} frames")
+            }
+            Self::InstrumentTeeDropped { frames } => {
+                write!(f, "instrument tee dropped {frames} frames")
             }
             Self::TimingDropped { records } => write!(f, "timing dropped {records} records"),
             Self::InputAudio(kind) => write!(f, "input.audio: {kind}"),

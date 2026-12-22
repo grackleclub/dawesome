@@ -12,6 +12,8 @@ pub(crate) enum Key {
     Delete,
     Enter,
     Tab,
+    /// shift with tab, as terminals report it
+    BackTab,
     Esc,
     Up,
     Down,
@@ -34,6 +36,7 @@ impl Key {
             Key::Delete => "delete",
             Key::Enter => "enter",
             Key::Tab => "tab",
+            Key::BackTab => "backtab",
             Key::Esc => "esc",
             Key::Up => "up",
             Key::Down => "down",
@@ -74,6 +77,10 @@ pub(crate) struct Navigate {
     /// Acts on what has focus: a voice enters `INSTRUMENT`, the scene title
     /// opens its menu, the open menu picks the scene under its cursor.
     pub select: Vec<Key>,
+    /// Focuses the next node with a tap, in node order, wrapping.
+    pub next: Vec<Key>,
+    /// Focuses the one before.
+    pub previous: Vec<Key>,
     /// `rows[n]` focuses row `n + 1`. A row whose key another control took
     /// is `None`, so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,
@@ -88,8 +95,6 @@ pub(crate) struct Keymap {
     pub octave_up: Vec<Key>,
     pub octave_down: Vec<Key>,
     pub stop: Vec<Key>,
-    /// Moves the scope to its next source.
-    pub scope: Vec<Key>,
     /// Scroll the log a page or to either end while the diagnostics pane shows
     /// it.
     pub page_up: Vec<Key>,

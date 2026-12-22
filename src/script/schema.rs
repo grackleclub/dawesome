@@ -373,6 +373,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
+        optional(field::KEYBOARD, Ty::Table, Bound::Any),
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
@@ -428,6 +429,15 @@ pub(super) const CONFIG_DIAGNOSTICS: Schema = Schema {
     fields: &[optional(field::VISIBLE, Ty::Boolean, Bound::Any)],
 };
 
+pub(super) const CONFIG_TUI_KEYBOARD: Schema = Schema {
+    what: "settings.lua tui keyboard",
+    fields: &[
+        // a row each in the keyboard's box; the view carries at most
+        // `input::keyboard::HELD`
+        optional(field::NOTES, Ty::Integer, Bound::Between(1.0, 16.0)),
+    ],
+};
+
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {
     what: "settings.lua tui log",
     fields: &[
@@ -444,10 +454,6 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
 pub(super) const CONFIG_SOURCE: Schema = Schema {
     what: "settings.lua tui source",
     fields: &[
-        // a name, checked against the streams once read
-        optional(field::STREAM, Ty::Constant, Bound::Any),
-        // 0 is the mix; the device's channel count is checked when it opens
-        optional(field::CHANNEL, Ty::Integer, Bound::Between(0.0, 64.0)),
         // ms; one ring per stream, allocated when the session opens and
         // drained every redraw, so it needs only outlast a slow frame
         optional(field::TEE, Ty::Number, Bound::Between(1.0, 10_000.0)),

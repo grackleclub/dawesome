@@ -11,7 +11,7 @@ use super::{Error, ErrorKind, PathSegment};
 use super::field;
 use crate::spec::{
     BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
-    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
+    KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -413,6 +413,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
         }
+        if let Some(keyboard) = tui.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_TUI_KEYBOARD.check(&keyboard, None)?;
+        }
         monitor::check(&tui)?;
         if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
             super::schema::CONFIG_FOOTER.check(&footer, None)?;
@@ -570,27 +573,6 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-/// The stream whose constant on `daw` is `value`, the very table.
-fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
-    let constant = |stream: StreamName| format!("daw.{}", stream.name());
-    for stream in StreamName::ALL {
-        let named: mlua::Value =
-            super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
-                .and_then(mlua::chunk::Chunk::eval)?;
-        if named == *value {
-            return Ok(stream);
-        }
-    }
-    Err(ErrorKind::UnknownStream {
-        stream: match value {
-            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
-            other => super::schema::shown(other),
-        },
-        expected: StreamName::ALL.map(constant).join(", "),
-    }
-    .into())
-}
-
 /// The severity whose `daw.log.level` constant is `value`.
 fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, Error> {
     if let Some(severity) = super::log::level(lua, value)? {
@@ -698,8 +680,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
                 danger: fps_danger as f32,
             },
             faults: tui.get(field::FAULTS)?,
-            source_stream: stream(lua, &source.get(field::STREAM)?)?,
-            source_channel: source.get(field::CHANNEL)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
             scope_cycles: scope.get(field::CYCLES)?,
@@ -707,6 +687,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
+            keyboard_notes: tui.get::<mlua::Table>(field::KEYBOARD)?.get(field::NOTES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,

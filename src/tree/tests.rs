@@ -57,12 +57,11 @@ fn the_default_scene_is_one_row_into_the_filter() {
             (Column::In, "midi"),
             (Column::Voice, "morph"),
             (Column::Sum, "Σ"),
-            (Column::Mix, "filter"),
+            (Column::Mix, "lowpass"),
             (Column::Out, "test device"),
         ]
     );
     let grid = Grid::new(&t);
-    assert_eq!(grid.rows(), 1);
     assert_eq!(grid.row_voice(1), Some(2));
     assert_eq!(grid.row_voice(2), None);
 }
@@ -76,7 +75,7 @@ fn audio_in_adds_a_through_row() {
         .position(|n| n.role == Role::Through)
         .unwrap();
     assert!(t.edges.iter().any(|e| e.from == through));
-    assert_eq!(Grid::new(&t).place(through), (Column::Voice, 1));
+    assert_eq!(Grid::new(&t).row_voice(2), Some(through));
     let mic = t.nodes.iter().position(|n| n.role == Role::Mic).unwrap();
     assert!(t.edges.iter().any(|e| e.from == mic && e.to == through));
 }
@@ -85,13 +84,14 @@ fn audio_in_adds_a_through_row() {
 fn a_keyboard_feeding_two_voices_forks_to_two_rows() {
     let t = topology(TWO_VOICES_ONE_KEYBOARD, false);
     let grid = Grid::new(&t);
-    assert_eq!(grid.rows(), 2);
+    assert!(grid.row_voice(2).is_some());
+    assert_eq!(grid.row_voice(3), None);
     let keys = t
         .nodes
         .iter()
         .position(|n| n.role == Role::Keyboard)
         .unwrap();
-    assert_eq!(grid.place(keys), (Column::In, 0));
+    assert_eq!(grid.line(keys), 0);
     assert_eq!(t.edges.iter().filter(|e| e.from == keys).count(), 2);
 }
 
@@ -165,7 +165,7 @@ fn sources_sharing_a_voice_row_stack_on_lines() {
         .unwrap();
     let midi = t.nodes.iter().position(|n| n.role == Role::Midi).unwrap();
     assert_ne!(grid.line(keys), grid.line(midi));
-    assert_eq!(grid.lines(), 2);
+    assert_eq!(last_line(&t, &grid), 1);
     assert_eq!(grid.step(keys, Dir::Down), Some(midi));
     assert_eq!(grid.step(midi, Dir::Up), Some(keys));
     let morph = grid.row_voice(1).unwrap();
@@ -178,7 +178,7 @@ fn a_voice_row_starts_after_the_previous_rows_last_line() {
     let grid = Grid::new(&t);
     assert_eq!(grid.line(grid.row_voice(1).unwrap()), 0);
     assert_eq!(grid.line(grid.row_voice(2).unwrap()), 1);
-    assert_eq!(grid.lines(), 2);
+    assert_eq!(last_line(&t, &grid), 1);
 }
 
 #[test]
@@ -196,4 +196,29 @@ return daw.scene({ input = { pads } })
     assert_eq!(t.nodes[0].device.as_deref(), Some("minilogue"));
     let others = t.nodes.iter().skip(1).filter_map(|n| n.device.as_deref());
     assert_eq!(others.count(), 0);
+}
+
+#[test]
+fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
+    let mut scene = scene(DEFAULT_SCENE);
+    // as `Session::open` hands them to the player before wiring the tree
+    let taken = std::mem::take(&mut scene.timeline.instruments);
+    assert_eq!(taken[0].voice_count(), 32);
+    let streams = Streams {
+        output: 0,
+        input: None,
+        pools: (0..scene.reports.len()).map(|i| 2 + i).collect(),
+    };
+    let t = Topology::new(&scene, false, "test device", &streams);
+    let keyboard = t
+        .nodes
+        .iter()
+        .position(|n| n.role == Role::Keyboard)
+        .unwrap();
+    assert_eq!(t.nodes[keyboard].voices, 32);
+}
+
+/// The tree's last drawn line.
+fn last_line(t: &Topology, grid: &Grid) -> usize {
+    (0..t.nodes.len()).map(|n| grid.line(n)).max().unwrap()
 }

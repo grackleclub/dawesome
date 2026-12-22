@@ -1,5 +1,5 @@
 //! Cheap stand-ins for `std` float functions, which `core` lacks, shared by
-//! the audio path and the view's widgets.
+//! the audio path and the tuner; the spectrum widget keeps its own copies.
 //! Each is pinned against `std` in `tests.rs`, so their error is measured.
 
 use core::f32::consts::{FRAC_PI_2, FRAC_PI_4, LN_2, LOG2_E};

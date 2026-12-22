@@ -27,16 +27,7 @@ pub(super) fn keyed(word: &str, key: Option<Key>, style: Style) -> Line<'static>
 fn prefixed(word: &str, key: Key, style: Style) -> Line<'static> {
     Line::from(vec![
         Span::raw(" "),
-        Span::styled(label(key), style),
+        Span::styled(key.name(), style),
         Span::raw(format!(" {word} ")),
     ])
-}
-
-/// How a shortcut key draws in `mode`: in its colour in `NAVIGATE`, plain in
-/// `INSTRUMENT`, where it is a note key.
-pub(super) fn shortcut(mode: Mode, look: &Look) -> Style {
-    match mode {
-        Mode::Navigate => Style::new().fg(look.shortcut),
-        Mode::Instrument => Style::new(),
-    }
 }

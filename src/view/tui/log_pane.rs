@@ -65,9 +65,7 @@ pub(super) fn log_section(
         ..divider
     };
     // the words keep their own ink over a coloured line
-    for span in level.spans.iter_mut().chain(title.spans.iter_mut()) {
-        span.style.fg = span.style.fg.or(Some(Color::Reset));
-    }
+    own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
     frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));

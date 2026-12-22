@@ -7,7 +7,6 @@ return daw.input.keyboard.grid({
 		rows = { "zxcvbnm,.", "asdfghjkl;", "qwertyuiop", "1234567890" },
 		shifted = { "ZXCVBNM<>", "ASDFGHJKL:", "QWERTYUIOP", "!@#$%^&*()" },
 		stop = { "escape" }, -- silence everything; must not be empty
-		scope = { "tab" }, -- move the scope to the next channel, mix, or stream
 		-- the page and end keys scroll the shown log
 		page_up = { "pageup" },
 		page_down = { "pagedown" },
