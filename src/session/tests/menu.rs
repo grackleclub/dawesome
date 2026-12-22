@@ -1,15 +1,11 @@
-//! The scene menu, which is only navigation: opened from its title, by a
-//! click or by `navigate.select` with the title focused; moved by
-//! `navigate.up` and `navigate.down`, picked from by `navigate.select`, and
-//! shut by `stop`.
+//! The scene menu, which is only navigation.
 
 use std::path::Path;
 
 use super::*;
 
-/// `model()` with `navigate.up` and `navigate.down` rebound away from `j`,
-/// `k` and the arrows, which moves the menu too: `p` up, `n` down; enter
-/// selects, esc stops.
+/// `navigate.up` and `navigate.down` rebound to `p` and `n`, away from the
+/// defaults, which the menu also moves by.
 fn rebound() -> Model {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
@@ -62,7 +58,6 @@ fn navigate_up_and_down_move_the_cursor_as_rebound() {
         send(&mut model, msg);
     }
     assert_eq!(model.ui.menu.cursor, 1);
-    // nor did the log scroll under it
     assert_eq!(model.ui.scroll, Scroll::default());
 }
 
@@ -123,7 +118,6 @@ fn the_open_menu_takes_presses_whole_in_either_mode() {
         let mut model = opened();
         model.ui.mode = mode;
         assert!(send(&mut model, key('a', false)).is_empty(), "{mode:?}");
-        // a NAVIGATE key does nothing behind it either
         let focus = model.ui.node;
         send(&mut model, key('h', false));
         assert_eq!(model.ui.node, focus, "{mode:?}");
@@ -225,12 +219,11 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
         &tui,
         Carried::first(&tui, Severity::Info),
     );
-    // left as the player had it
     before.ui.verbosity = Severity::Warn;
     before.ui.zoomed = true;
     before.ui.mode = Mode::Navigate;
     before.ui.node = before.topology.nodes.len() - 1;
-    // the model `Session::switch` opens the chosen scene with
+    // as `Session::switch` opens the chosen scene
     let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
     let voices = |model: &Model| {
         model
@@ -243,16 +236,13 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     assert_eq!((voices(&before), voices(&after)), (1, 2));
     assert_ne!(after.topology.nodes.len(), before.topology.nodes.len());
     let nodes = after.topology.nodes.len();
-    // the second voice on a line of its own
     let lines: Vec<usize> = (0..nodes).map(|node| after.grid.line(node)).collect();
     assert_eq!(lines.iter().max(), Some(&1));
-    // launched afresh, on the new scene's first voice
     assert_eq!((after.ui.mode, after.ui.zoomed), (Mode::Instrument, false));
     assert_eq!(
         after.topology.nodes[after.ui.node].role,
         Role::Instrument(0)
     );
-    // the log stays up at the level it was shown at
     assert_eq!(after.ui.verbosity, Severity::Warn);
 }
 
@@ -274,18 +264,16 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
         tui.diagnostics_visible = visible;
         let first = Carried::first(&tui, Severity::Info);
         let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
-        // the player turns it the other way with its key
         before.ui.mode = Mode::Navigate;
         mode::press(&mut before, 'd');
         assert_eq!(before.ui.diagnostics, !visible);
-        // the model `Session::switch` opens the chosen scene with
+        // as `Session::switch` opens the chosen scene
         let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
         assert_eq!(after.ui.diagnostics, !visible, "{visible}");
     }
 }
 
-/// The default scene, launched playing morph on the tree's top line, with
-/// scenes to pick from.
+/// Playing morph on the tree's top line, with scenes to pick from.
 fn on_top() -> Model {
     let mut model = mode::launched(mode::DEFAULT_SCENE);
     model.ui.menu = Menu {
@@ -309,7 +297,6 @@ fn up_from_the_top_line_focuses_the_scene_title() {
         .any(|cmd| matches!(cmd, Cmd::Play(Event::AllNotesOff { .. }, _))));
     assert_eq!(model.ui.focus, Focus::Scene);
     assert_eq!((model.ui.mode, model.ui.node), (Mode::Navigate, voice));
-    // up again goes nowhere
     mode::press(&mut model, 'k');
     assert_eq!(model.ui.focus, Focus::Scene);
 }
@@ -366,7 +353,6 @@ fn select_on_the_title_opens_the_menu() {
     assert_eq!(model.ui.menu.cursor, 1);
     mode::press_key(&mut model, Key::Esc);
     assert_ne!(model.ui.overlay, Overlay::Menu);
-    // and the title keeps focus once it shuts
     assert_eq!(model.ui.focus, Focus::Scene);
     // select in the open menu picks, and never enters INSTRUMENT
     mode::press_key(&mut model, Key::Enter);
@@ -380,7 +366,7 @@ fn select_on_the_title_opens_the_menu() {
 fn select_off_the_title_opens_nothing() {
     let mut model = on_top();
     model.ui.mode = Mode::Navigate;
-    // on the sum, which neither plays nor opens anything
+    // the sum neither plays nor opens anything
     model.ui.node = labelled(&model, Role::Sum, "Σ");
     mode::press_key(&mut model, Key::Enter);
     assert_ne!(model.ui.overlay, Overlay::Menu);
@@ -413,7 +399,6 @@ fn a_click_on_the_log_takes_focus_off_the_title() {
     assert_eq!(model.ui.focus, Focus::Log);
 }
 
-/// Morph again, beside a voice the default scene does not have.
 const MORPH_AND_ANOTHER: &str = r"
 local keys = daw.input.keyboard({})
 keys:connect(daw.instrument.morph)
@@ -439,13 +424,11 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     let first = Carried::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     before.ui.mode = Mode::Navigate;
-    // morph: the spectrograph on, the gain off
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
     mode::press(&mut before, 'g');
     let morph = before.published.get(before.ui.node);
     assert_ne!(morph, tui.monitor_show.voice);
-    // the output: the tuner on
     before.ui.node = labelled(&before, Role::Output, "test device");
     mode::press(&mut before, 't');
     let out = before.published.get(before.ui.node);
@@ -471,7 +454,6 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     assert_eq!(after.published.get(other), tui.monitor_show.voice);
 }
 
-/// Morph and another voice, morph showing only its tuner.
 const MORPH_SHOWS_ITS_TUNER: &str = r"
 local morph = daw.instrument.morph
 local keys = daw.input.keyboard({})
@@ -488,7 +470,6 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let morph = labelled(&model, Role::Instrument(0), "morph");
     // oscilloscope, spectrograph, gain, tuner
     assert_eq!(model.published.get(morph), [false, false, false, true]);
-    // the voice it does not name keeps the settings' default
     let other = model
         .topology
         .nodes
@@ -526,7 +507,6 @@ fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
 fn a_click_on_the_sum_only_focuses_it() {
     let mut model = on_top();
     let sum = labelled(&model, Role::Sum, "Σ");
-    // from playing the voice, as any move off it does
     assert_eq!(model.ui.mode, Mode::Instrument);
     click(&mut model, sum);
     assert_eq!((model.ui.node, model.ui.mode), (sum, Mode::Navigate));

@@ -33,7 +33,7 @@ pub enum Fault {
     Dropped,
     /// output.audio frames found its tee full
     OutputAudioTeeDropped { frames: u64 },
-    /// frames an instrument's tee found full, summed over every instrument
+    /// summed over every instrument
     InstrumentTeeDropped { frames: u64 },
     /// the driver reported an error on the input.audio stream, or could
     /// not open it, which leaves the session without one

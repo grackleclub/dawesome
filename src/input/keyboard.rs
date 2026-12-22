@@ -44,15 +44,13 @@ pub enum Gating {
     Fixed,
 }
 
-/// The most held notes a [`Held`] carries.
 pub(crate) const HELD: usize = 16;
 
-/// The keyboard's held keys and their notes, newest first, copied for the
-/// view without allocating.
+/// Held keys and their notes, newest first, copied for the view without
+/// allocating.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Held {
     pub(crate) notes: [(char, u8); HELD],
-    /// how many of `notes` are filled
     pub(crate) len: usize,
     /// how many are held, `len` and past it
     pub(crate) total: usize,
@@ -68,36 +66,28 @@ pub(crate) enum Outcome {
     Ask,
     Quit,
     Help,
-    /// `stop` silenced the keyboard's instruments
     Stop,
 }
 
-/// What a key does in `NAVIGATE` mode, where no key plays.
+/// What a key does in `NAVIGATE`, where no key plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Move(Dir),
-    /// play the focused voice, in `INSTRUMENT`
     Instrument,
-    /// show or hide one monitor on the focused node
     Toggle(Monitor),
-    /// show or hide the diagnostics pane
     Diagnostics,
-    /// cycle the log's shown level
     Verbosity,
-    /// show the focused node in place of the tree
     Zoom,
-    /// act on what has focus: play a voice, open the scene menu from its
-    /// title
+    /// a voice plays; the scene title opens its menu
     Select,
-    /// focus the next node with a tap, or with `false` the one before
+    /// `false` for the one before
     Next(bool),
-    /// focus the voice of the row with this number, from 1
+    /// from 1
     Row(usize),
 }
 
-/// Every `NAVIGATE` action but the numbered rows, with its keys, in the
-/// order help lists them: the one table of them, which
-/// [`Keyboard::navigate`] searches and help words.
+/// Every `NAVIGATE` action but the rows, with its keys: the one table
+/// that [`Keyboard::navigate`] and help read.
 pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
     [
         (Action::Move(Dir::Left), &navigate.left),
@@ -124,7 +114,6 @@ pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
     ]
 }
 
-/// What a key does in the open scene menu.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MenuKey {
     Up,
@@ -133,7 +122,6 @@ pub(crate) enum MenuKey {
     Close,
 }
 
-/// A scroll key, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
     PageUp,
@@ -147,8 +135,7 @@ pub(crate) struct Keyboard {
     gating: Gating,
     octave: i32,
     /// The note each held key started, oldest first. Recomputing it on
-    /// release would use whatever octave is current by then, which orphans
-    /// the note if the octave moved while the key was down.
+    /// release would orphan the note if the octave moved meanwhile.
     held: Vec<(char, u8)>,
     /// the latest note, for the view to report
     sounding: Option<u8>,
@@ -207,8 +194,6 @@ impl Keyboard {
         self.gating
     }
 
-    /// The held keys and their notes, newest first, as many as [`Held`]
-    /// carries.
     pub(crate) fn held(&self) -> Held {
         let mut held = Held {
             total: self.held.len(),
@@ -221,9 +206,7 @@ impl Keyboard {
         held
     }
 
-    /// What `stroke` does with the scene menu open, which is navigation:
-    /// `navigate.up` and `navigate.down` move, held or pressed;
-    /// `navigate.select` picks; `stop` closes it.
+    /// With the scene menu open, every press is navigation.
     pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
         let keymap = &self.keymap;
         let moves = [
@@ -261,7 +244,6 @@ impl Keyboard {
         Outcome::Continue
     }
 
-    /// Whether `stroke` is a press of a help key.
     pub(crate) fn help(&self, stroke: Stroke) -> bool {
         stroke.kind == Kind::Press && stroke.bound(&self.keymap.help)
     }
@@ -282,7 +264,6 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
-    /// The `NAVIGATE` action `stroke` is bound to, if it is a press of one.
     /// A move also takes a held key's repeats, so holding it keeps moving.
     pub(crate) fn navigate(&self, stroke: Stroke) -> Option<Action> {
         let navigate = &self.keymap.navigate;
@@ -305,8 +286,7 @@ impl Keyboard {
         bound.or_else(|| row().filter(|_| stroke.kind == Kind::Press))
     }
 
-    /// Dispatch for the keys that act in every mode: quit, help,
-    /// and `stop`, which silences at once. `None` for any other stroke.
+    /// The keys that act in every mode: quit, help and `stop`.
     pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
         if stroke.kind != Kind::Press {
             return None;
@@ -321,16 +301,13 @@ impl Keyboard {
         if stroke.bound(&keymap.help) {
             return Some(Outcome::Help);
         }
-        // control bindings are matched as keys,
-        // so "backspace" works alongside "="
         if stroke.bound(&keymap.stop) {
             return Some(self.silence(out));
         }
         None
     }
 
-    /// What `stop` does: end every note at once, and on a double tap send
-    /// all sound off.
+    /// Ends every note; a double tap also sends all sound off.
     pub(crate) fn silence(&mut self, out: &mut Vec<Event>) -> Outcome {
         self.stop(Instant::now(), out);
         Outcome::Stop
@@ -338,8 +315,7 @@ impl Keyboard {
 
     /// Read `stroke`, appending any note events it causes to `out`.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
-        // tested before press(), so a layout that puts a control key
-        // somewhere in the note grid cannot also sound it
+        // before press(), so a control key in the note grid never sounds
         if let Some(outcome) = self.control(stroke, out) {
             return outcome;
         }

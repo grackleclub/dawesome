@@ -19,12 +19,10 @@ fn drawn(tiny: Tiny, width: u16, height: u16) -> String {
     rows(&buffer, area)
 }
 
-/// `monitor` drawing silence.
 fn tiny(monitor: Monitor) -> Tiny<'static> {
     with(monitor, &[], 0.0)
 }
 
-/// `monitor` drawing `samples` as its wave or its bins, and `level`.
 fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
     match monitor {
         Monitor::Oscilloscope => Tiny::Scope(samples),

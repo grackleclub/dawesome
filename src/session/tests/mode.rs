@@ -28,16 +28,15 @@ pads:connect(a)
 return daw.scene({ input = { pads } })
 ";
 
-/// The settings' defaults, but with the diagnostics pane shown at start,
-/// as most of these tests want its log there.
+/// The diagnostics pane shown at start, as most of these tests want.
 pub(crate) fn tui() -> TuiConfig {
     let mut tui = crate::script::config_defaults().tui;
     tui.diagnostics_visible = true;
     tui
 }
 
-/// `source` launched as a session would: the output is stream 0 with two
-/// channels, the audio input stream 1, and each instrument's pool after.
+/// Output on stream 0 with two channels, audio input on 1, each
+/// instrument's pool after.
 fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) -> Model {
     started(
         source,
@@ -48,8 +47,7 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
     )
 }
 
-/// `source` as a session opens it: its tree, keys and monitors built
-/// afresh, with what `carried` brings from the session before.
+/// As a session opens `source`, with what `carried` brings.
 pub(crate) fn started(
     source: &str,
     audio_in: bool,
@@ -90,7 +88,7 @@ pub(crate) fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
     send(model, key(ch, false))
 }
 
-/// A release of `ch`, as a terminal that reports releases sends it.
+/// As a terminal that reports releases sends it.
 pub(crate) fn release(model: &mut Model, ch: char) -> Vec<Cmd> {
     let stroke = Stroke {
         key: Key::Char(ch),
@@ -178,7 +176,6 @@ fn leaving_instrument_releases_held_notes_once_in_fixed_gating() {
         let cmds = send(&mut model, msg);
         assert_eq!(model.ui.mode, Mode::Navigate, "{msg:?}");
         assert!(notes_off(&cmds), "{msg:?}");
-        // nothing ends twice
         assert!(tick_after_gate(&mut model).is_empty(), "{msg:?}");
     }
 }
@@ -258,7 +255,6 @@ fn d_flips_the_diagnostics_pane() {
     assert_eq!(model.ui.diagnostics, !was);
 }
 
-/// Every tapped node, in node order.
 fn tapped(model: &Model) -> Vec<usize> {
     let nodes = &model.topology.nodes;
     (0..nodes.len())
@@ -266,7 +262,6 @@ fn tapped(model: &Model) -> Vec<usize> {
         .collect()
 }
 
-/// Where focus lands after each of `count` presses of `key`.
 fn landings(model: &mut Model, key: Key, count: usize) -> Vec<usize> {
     (0..count)
         .map(|_| {
@@ -391,7 +386,7 @@ fn a_click_under_an_overlay_leaves_the_tree_alone() {
         let before = model.ui;
         let second = model.grid.row_voice(2).unwrap();
         assert!(click(&mut model, Target::Node(second)).is_empty());
-        // the menu shuts, as a click anywhere off it does; the others stay
+        // a click off the menu shuts it; the others stay
         let overlay_after = match overlay {
             Overlay::Menu => Overlay::None,
             other => other,
@@ -421,7 +416,6 @@ fn a_click_past_the_last_node_does_nothing() {
     assert_eq!((model.ui.node, model.ui.mode), before);
 }
 
-/// `DEFAULT_SCENE` in `NAVIGATE` with the log focused by a click.
 fn on_the_log() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     assert!(model.ui.diagnostics);
@@ -530,7 +524,6 @@ fn the_wheel_scrolls_only_while_the_log_has_focus() {
 fn v_cycles_the_shown_level_in_normal() {
     let mut model = launched(DEFAULT_SCENE);
     assert_eq!(model.ui.verbosity, Severity::Info);
-    // a note in INSTRUMENT
     assert!(!press(&mut model, 'v').is_empty());
     assert_eq!(model.ui.verbosity, Severity::Info);
     press_key(&mut model, Key::Esc);
@@ -551,7 +544,6 @@ fn v_cycles_the_shown_level_in_normal() {
     );
 }
 
-/// `DEFAULT_SCENE` in `NAVIGATE` with its voice zoomed.
 fn zoomed() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
@@ -619,8 +611,6 @@ fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
     assert!(sound_off(&press_key(&mut model, Key::Esc)));
 }
 
-/// `DEFAULT_SCENE` with audio in, in `NAVIGATE` on the node of `role`, after
-/// a press of zoom.
 fn zoomed_on(role: Role) -> Model {
     let mut model = launched_from(DEFAULT_SCENE, true, Gating::Held, &tui());
     press_key(&mut model, Key::Esc);

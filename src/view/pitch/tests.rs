@@ -1,6 +1,5 @@
 use super::*;
 
-/// The range these tests were written for, before it was a setting.
 const RANGE: Range = Range {
     low: 40.0,
     high: 2000.0,
@@ -110,8 +109,7 @@ fn the_score_buffer_is_reused() {
     assert_eq!(scores.as_ptr(), at);
 }
 
-/// The squared correlation at `lag`, summed directly: what `detect`'s
-/// running sums and lanes must agree with.
+/// Summed directly: what `detect`'s running sums and lanes must agree with.
 fn brute(window: &[f32], lag: usize) -> f32 {
     let (head, tail) = (&window[..window.len() - lag], &window[lag..]);
     let (mut cross, mut first, mut second) = (0.0, 0.0, 0.0);
@@ -132,7 +130,7 @@ fn every_score_matches_the_direct_sum() {
     let low = sine(110.0, rate, 4096);
     let high = sine(1234.5, rate, 4096);
     let mixed: Vec<f32> = low.iter().zip(&high).map(|(a, b)| a + 0.3 * b).collect();
-    // a window of odd length, so the lanes leave a remainder
+    // odd length, so the lanes leave a remainder
     for wave in [sine(440.0, rate, 4096), mixed, sine(97.0, rate, 3001)] {
         let mut scores = Vec::new();
         detect(&wave, rate, RANGE, &mut scores).unwrap();
@@ -161,7 +159,7 @@ fn a_five_string_basss_low_b_reads_with_the_range_down_to_25_hz() {
         let got = detect(&wave, rate, wide, &mut Vec::new()).unwrap();
         assert!((got - b0).abs() < b0 * 0.01, "{rate}: read {got}");
         assert_eq!(name(got).octave, 0, "{rate}");
-        // the old floor of 40 hz misses it
+        // a floor of 40 hz misses it
         let missed = detect(&wave, rate, RANGE, &mut Vec::new());
         assert!(
             missed.is_none_or(|hz| (hz - b0).abs() > 1.0),

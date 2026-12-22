@@ -3,7 +3,6 @@ use super::*;
 const SIZE: usize = 4096;
 const FLOOR_DB: f32 = -60.0;
 
-/// Bins of a `SIZE` transform, silent but for `loud`.
 fn bins(loud: &[usize]) -> Vec<f32> {
     let mut amplitudes = alloc::vec![0.0; SIZE / 2 + 1];
     for &bin in loud {
@@ -33,8 +32,7 @@ fn silence_reads_empty() {
 
 #[test]
 fn the_axis_is_logarithmic() {
-    // one bin is 2^0 and nyquist is 2^11, so with 11 columns each
-    // column is one octave: bin 2^k lands in column k
+    // one bin is 2^0 and nyquist 2^11, so each of 11 columns is an octave
     let width = 11;
     for octave in 0..width {
         let bin = (2f32.powi(octave as i32) * 1.4).round() as usize;

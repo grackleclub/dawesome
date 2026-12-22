@@ -71,8 +71,7 @@ fn a_lifted_key_keeps_the_last_pitch() {
     assert_eq!(scope.hz, Some(440.0));
 }
 
-/// `wave` drawn as the scope drew it before reducing: a segment between
-/// every two samples.
+/// A segment between every two samples, as the scope drew before reducing.
 fn every_sample(wave: &[f32], area: Rect) -> Buffer {
     let mut buffer = Buffer::empty(area);
     Canvas::default()

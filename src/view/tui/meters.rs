@@ -39,8 +39,7 @@ pub(super) fn health(value: f32, warn: f32, danger: f32) -> Color {
     }
 }
 
-/// The loudest of `samples`, as an amplitude; a non-finite one, as a raw
-/// instrument tee can carry, reads as silence.
+/// As an amplitude; non-finite, as a raw tee can carry, reads as silence.
 pub(super) fn peak(samples: &[f32]) -> f32 {
     samples
         .iter()

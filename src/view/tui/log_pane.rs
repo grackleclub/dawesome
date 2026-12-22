@@ -1,11 +1,7 @@
 use super::*;
 
-/// The log section of the stats block, in `area`: a divider across
-/// `block`'s borders titled `log` and the counts at the shown level, the
-/// level centred on it, then the tail. Its name is highlighted while
-/// `focused`; the key that cycles the level draws in `badge`, and the
-/// divider's line in `border`, as the pane's own. Returns where the level
-/// and the counts went.
+/// The log section: a divider titled with the counts and the level, then
+/// the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
@@ -36,8 +32,6 @@ pub(super) fn log_section(
         divider,
     );
     let mut title = log_title(log, look);
-    // ` log`, ` · `, then the warn count and its gap while warnings show,
-    // then the error count
     let warned = log.level() <= Severity::Warn;
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
         name.style = Style::new().reversed().fg(look.navigate);
@@ -56,8 +50,7 @@ pub(super) fn log_section(
         .spans
         .push(Span::styled(shown.name(), Style::new().fg(ink)));
     level.spans.push(Span::raw(" "));
-    // centred, unless that runs into the title: then a cell of border
-    // after it
+    // centred, unless that runs into the title
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
     let centred = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
     let x = centred
@@ -86,18 +79,16 @@ pub(super) fn log_section(
     placed
 }
 
-/// Where the log's border drew what a click can land on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct LogPlaced {
-    /// `verbosity` and the level it shows
     pub(super) verbosity: Rect,
     /// empty while warnings are not shown
     pub(super) warn: Rect,
     pub(super) error: Rect,
 }
 
-/// ` log · ⚠ 1  × 0 `: the session's counts of the levels shown, then how
-/// many newer events wait below a held view, and any lost to a full queue.
+/// ` log · ⚠ 1  × 0 `, then events waiting below a held view, and any
+/// lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     let (error, warn) = log.counts();
     let counts = crate::log::queue::Counts { warn, error };

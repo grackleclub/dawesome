@@ -1,9 +1,7 @@
-//! Spectrum: amplitude per bin, drawn as bars on a log frequency axis from
-//! one bin to nyquist.
+//! Spectrum: amplitude per bin as bars on a log frequency axis.
 //!
-//! Only `core`, `alloc`, and ratatui's no_std widgets, so it can draw on an
-//! embedded display. The transform that makes the bins stays with the
-//! runtime, so an embedded build can swap it without touching this.
+//! Only `core`, `alloc` and ratatui's no_std widgets, so it can draw on an
+//! embedded display; the transform stays with the runtime.
 
 use alloc::vec::Vec;
 
@@ -12,14 +10,13 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::{Sparkline, Widget};
 
-/// Bar heights: fine enough that a bar moves smoothly, and absolute, so a
-/// given height is always the same level.
+/// Absolute, so a given height is always the same level.
 const STEPS: u64 = 100;
 
-/// Amplitude per bin, DC to nyquist, drawn one bar per column.
+/// Amplitude per bin, DC to nyquist.
 pub(crate) struct Spectrum<'a> {
     pub(crate) amplitudes: &'a [f32],
-    /// the quietest level drawn, in dB below full scale
+    /// dB below full scale
     pub(crate) floor_db: f32,
 }
 
@@ -38,9 +35,8 @@ impl Widget for Spectrum<'_> {
     }
 }
 
-/// `width` columns on a log frequency axis from one bin up to nyquist,
-/// each the loudest bin it covers as a 0.0..1.0 position on a dB scale.
-/// Starting at one bin rather than DC keeps every column a frequency the
+/// Each column the loudest bin it covers, on a dB scale from 0.0 to 1.0.
+/// The axis starts at one bin, not DC, so every column is a frequency the
 /// transform can resolve.
 fn columns(amplitudes: &[f32], width: usize, floor_db: f32) -> Vec<f32> {
     let nyquist = amplitudes.len().saturating_sub(1);
@@ -48,19 +44,17 @@ fn columns(amplitudes: &[f32], width: usize, floor_db: f32) -> Vec<f32> {
         return alloc::vec![0.0; width];
     }
     let octaves = log2(nyquist as f32);
-    // column edges in bins: 1 at the left, nyquist at the right
     let edge = |at: f32| exp2(octaves * at / width as f32);
     (0..width)
         .map(|column| {
             let first = ceil(edge(column as f32)) as usize;
-            // the last column takes nyquist, which no edge passes
+            // no edge passes nyquist
             let last = if column + 1 == width {
                 nyquist
             } else {
                 (ceil(edge(column as f32 + 1.0)) as usize).saturating_sub(1)
             };
-            // low columns are narrower than a bin, so they repeat the
-            // bin nearest their centre
+            // a column narrower than a bin repeats the nearest one
             let loudest = if first <= last {
                 amplitudes[first..=last].iter().copied().fold(0.0, f32::max)
             } else {
@@ -71,8 +65,7 @@ fn columns(amplitudes: &[f32], width: usize, floor_db: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Amplitude to a 0.0..1.0 position, with `floor_db` (below 0) at the
-/// bottom and full scale at the top.
+/// `floor_db`, below 0, at the bottom; full scale at the top.
 fn scale(amplitude: f32, floor_db: f32) -> f32 {
     if amplitude < f32::MIN_POSITIVE {
         return 0.0;
@@ -81,10 +74,10 @@ fn scale(amplitude: f32, floor_db: f32) -> f32 {
     ((db - floor_db) / -floor_db).clamp(0.0, 1.0)
 }
 
-// `core` lacks these float functions. Copies of the crate's `approx`, so
-// the widget names nothing of the crate; its tests pin them to `std`.
+// `core` lacks these. Copies of the crate's `approx`, so the widget names
+// nothing of the crate; its tests pin them to `std`.
 
-/// `2^x`, saturating past ±126.
+/// Saturates past ±126.
 fn exp2(x: f32) -> f32 {
     use core::f32::consts::LN_2;
     const C2: f32 = LN_2 * LN_2 / 2.0;
@@ -101,7 +94,7 @@ fn exp2(x: f32) -> f32 {
     frac * f32::from_bits(((whole + 127) as u32) << 23)
 }
 
-/// `log2(x)` for a normal, positive `x`.
+/// For a normal, positive `x`.
 fn log2(x: f32) -> f32 {
     let bits = x.to_bits();
     let exponent = ((bits >> 23) & 0xff) as i32 - 127;
@@ -112,7 +105,7 @@ fn log2(x: f32) -> f32 {
     exponent as f32 + 2.0 * atanh * core::f32::consts::LOG2_E
 }
 
-/// `ceil(x)` for `x` within `i32`'s range.
+/// For `x` within `i32`'s range.
 fn ceil(x: f32) -> f32 {
     let whole = x as i32 as f32;
     if whole < x {

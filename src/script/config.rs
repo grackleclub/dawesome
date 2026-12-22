@@ -510,8 +510,8 @@ fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> 
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
-/// field by field rather than replacing it; a list of values, such as a
-/// `{ width, height }` pair, is replaced whole.
+/// field by field; a list of values, such as `{ width, height }`, is
+/// replaced whole.
 fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;

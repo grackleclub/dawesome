@@ -1,11 +1,4 @@
-//! One node of the tree, drawn to fit its area at one of two sizes.
-//!
-//! Small: a box titled with the node's label. Inside, the gain's name over a bar down the left, then a stack
-//! of the rest: the oscilloscope's name over two rows of its graph, the
-//! spectrograph's the same, and the tuner's name beside its reading. A
-//! node without monitors lists its own lines. It is as tall as what it
-//! shows. Large, when zoomed: each monitor in its own titled box, the
-//! gain down the left edge and the rest stacked in the same order. Either
+//! One node of the tree: small in the tree, large when zoomed. Either
 //! clips what does not fit.
 
 use ratatui::buffer::Buffer;
@@ -25,17 +18,15 @@ mod tests;
 
 pub(crate) use row::Row;
 
-/// The cells a small node's stack takes across.
+/// Cells a small node's stack takes across.
 const STACK: usize = 20;
-/// The gain's name, then its rule, in a small node.
 const GAIN_SMALL: usize = 5;
-/// The gain's width in a large node, borders included.
+/// Borders included.
 const GAIN: u16 = 8;
-/// The tuner's height in a large node, borders included.
+/// Borders included.
 const TUNER: u16 = 3;
 
-/// What a monitor is called, and the rows it takes in a small node's
-/// stack.
+/// A monitor's name, and the rows it takes in a small node's stack.
 fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
         Monitor::Gain => ("gain", 0),
@@ -45,8 +36,7 @@ fn word(monitor: Monitor) -> (&'static str, u16) {
     }
 }
 
-/// The cells a small node takes across, its title `title` cells wide: a
-/// border and a pad each side of its widest part.
+/// Cells a small node takes across.
 pub(crate) fn width(title: usize, body: &[Row], monitors: &[Monitor]) -> usize {
     let text = |n: usize| match n {
         0 => 0,
@@ -60,11 +50,9 @@ pub(crate) fn width(title: usize, body: &[Row], monitors: &[Monitor]) -> usize {
     parts.into_iter().max().unwrap_or(0) + 4
 }
 
-/// The rows a small node takes down: its borders around its stack, or its
-/// lines, at least one.
+/// Rows a small node takes down, at least one.
 pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     let stack: u16 = monitors.iter().map(|&m| word(m).1).sum();
-    // the gain's name over at least two rows of bar
     let gain = if monitors.contains(&Monitor::Gain) {
         3
     } else {
@@ -80,35 +68,29 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
 /// A node, drawn small in the tree or large when zoomed.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
-    /// the most cells `title` draws: past it, cut to one fewer and `…`
+    /// past it, `title` is cut to one fewer and `…`
     pub(crate) cap: usize,
-    /// the border's style, which shows focus
     pub(crate) focus: Style,
-    /// the label's style, which shows focus too
     pub(crate) label: Style,
-    /// the lines a node without monitors shows
+    /// what a node without monitors shows
     pub(crate) body: &'a [Row],
-    /// the monitors shown, in drawing order
+    /// in drawing order
     pub(crate) monitors: &'a [Monitor],
-    /// each monitor's key, by `Monitor as usize`
+    /// by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
-    /// how a key draws in its monitor's name
     pub(crate) badge: Style,
-    /// what each monitor draws, by `Monitor as usize`
+    /// by `Monitor as usize`
     pub(crate) tinies: &'a Tinies<'a>,
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
     pub(crate) large: bool,
-    /// what the bottom border says at either end
     pub(crate) words: Option<&'a Words<'a>>,
-    /// what the bottom border says dim at its right end, such as how many
-    /// notes do not fit; empty for nothing, and left off when it cannot fit
+    /// dim at the bottom border's right end; left off when it cannot fit
     pub(crate) overflow: &'a str,
 }
 
-/// What a bottom border says at either end, one cell in from each corner,
-/// each in full and as its key alone. Both full when they fit, else both
-/// short, else neither.
+/// A bottom border's words, each in full and as its key. Both full when
+/// they fit, else both short, else neither.
 pub(crate) struct Words<'a> {
     pub(crate) left: Option<[Line<'a>; 2]>,
     pub(crate) right: Option<[Line<'a>; 2]>,
@@ -119,7 +101,6 @@ impl Node<'_> {
         self.monitors.contains(&monitor)
     }
 
-    /// `monitor`'s name, its key in the badge style where it appears.
     fn named(&self, monitor: Monitor) -> Line<'static> {
         let (name, _) = word(monitor);
         let at = match self.keys[monitor as usize] {
@@ -154,7 +135,6 @@ impl Node<'_> {
             }
             stack = rest;
         }
-        // a pad inside each side
         let stack = Rect {
             x: stack.x.saturating_add(1).min(stack.right()),
             width: stack.width.saturating_sub(2),
@@ -193,15 +173,13 @@ impl Node<'_> {
         }
     }
 
-    /// Each monitor in its own titled box; where each title went, by
-    /// `Monitor as usize`, empty for one not shown.
+    /// Where each title went, by `Monitor as usize`.
     fn draw_large(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
         let mut titles = [Rect::default(); 4];
         let mut boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
             let mut title = self.named(monitor);
             title.spans.insert(0, Span::raw(" "));
             title.spans.push(Span::raw(" "));
-            // between the box's corners, as the block draws it
             let wide = u16::try_from(title.width()).unwrap_or(u16::MAX);
             let room = area.width.saturating_sub(2);
             if area.height > 0 && room > 0 {
@@ -223,7 +201,7 @@ impl Node<'_> {
             self.has(Monitor::Spectrograph),
             self.has(Monitor::Tuner),
         );
-        // the tuner's one line takes a short box only under a graph
+        // the tuner's line takes a short box only under a graph
         let tuner_rows = match (tuner, scope || spectrum) {
             (false, _) => 0,
             (true, true) => TUNER,
@@ -252,9 +230,7 @@ impl Node<'_> {
     }
 }
 
-/// Where a node drew what names a key, each empty when not drawn: its
-/// bottom border's words, and a large node's monitor titles by
-/// `Monitor as usize`.
+/// Where a node drew what names a key; empty when not drawn.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Placed {
     pub(crate) left: Rect,
@@ -269,7 +245,7 @@ impl Widget for Node<'_> {
 }
 
 impl Node<'_> {
-    /// Draw the node in `area`, and say where what names a key went.
+    /// Draw the node, and say where what names a key went.
     pub(crate) fn draw(&self, area: Rect, buf: &mut Buffer) -> Placed {
         let mut placed = Placed::default();
         let area = area.intersection(buf.area);
@@ -289,10 +265,8 @@ impl Node<'_> {
         placed
     }
 
-    /// ` title `, cut to `cap`, on the top border between its corners.
     fn draw_title(&self, area: Rect, buf: &mut Buffer) {
         let title = self.title;
-        // more than `cap` chars: keep one fewer, then the cut mark
         let (head, mark) = match title.char_indices().nth(self.cap) {
             Some(_) => {
                 let keep = self.cap.saturating_sub(1);
@@ -316,9 +290,7 @@ impl Node<'_> {
         }
     }
 
-    /// The overflow at the bottom border's right end, a corner and a cell of
-    /// border on each side of it. The cells it takes, its border cell
-    /// included; 0 when it is left off.
+    /// Returns the cells it takes; 0 when left off.
     fn draw_overflow(&self, area: Rect, buf: &mut Buffer) -> usize {
         let wide = match self.overflow.chars().count() {
             0 => return 0,
@@ -336,10 +308,7 @@ impl Node<'_> {
         wide + 1
     }
 
-    /// The words at the bottom border's ends: a corner and a cell of border
-    /// outside each, and a cell between them.
-    /// Where the left word and the right one went, each empty when left
-    /// off.
+    /// Where the left word and the right one went; empty when left off.
     fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) -> (Rect, Rect) {
         let none = (Rect::default(), Rect::default());
         let Some(words) = self.words.filter(|_| area.height > 1) else {
@@ -372,9 +341,7 @@ impl Node<'_> {
     }
 }
 
-/// `word` at `x`, `y`. The border under it may be coloured; only its dashes
-/// take that.
-/// The cells it took.
+/// The border under `word` may be coloured; only its dashes take that.
 fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) -> Rect {
     let mut word = word.clone();
     own_ink(&mut word.spans);

@@ -896,8 +896,7 @@ fn scene(
     baked(lua, returned, name, sample_rate, custom, config)
 }
 
-/// What the scene's `show` names: each instrument it plays by index, with
-/// the monitors its node shows at start.
+/// Each instrument the scene's `show` names, by index, with its monitors.
 fn show(
     lua: &mlua::Lua,
     scene: &mlua::Table,

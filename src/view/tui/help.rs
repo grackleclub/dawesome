@@ -13,7 +13,6 @@ use crate::spec::{Key, Keymap};
 use crate::tree::{Dir, Monitor};
 use crate::view::look::Look;
 
-/// How help names a key: arrows as arrows, page keys short.
 fn label(key: Key) -> String {
     match key {
         Key::Left => "←".to_string(),
@@ -26,8 +25,8 @@ fn label(key: Key) -> String {
     }
 }
 
-/// Each action's first key, then each one's second, and so on, so
-/// `h j k l` and `← ↓ ↑ →` read as two sets.
+/// Each action's first key, then each one's second, so `h j k l` and
+/// `← ↓ ↑ →` read as two sets.
 fn ranked(keys: &[&[Key]]) -> String {
     let deepest = keys.iter().map(|keys| keys.len()).max().unwrap_or(0);
     (0..deepest)
@@ -41,7 +40,6 @@ fn ranked(keys: &[&[Key]]) -> String {
         .join("  ")
 }
 
-/// `1-9` for a run of digits, else each key, `—` for one another took.
 fn rows(keymap: &Keymap) -> String {
     let rows = &keymap.navigate.rows;
     let chars: Option<Vec<char>> = rows
@@ -65,7 +63,6 @@ fn rows(keymap: &Keymap) -> String {
         .join(" ")
 }
 
-/// The keys of NAVIGATE's `action`, from the one binding table.
 fn of(keymap: &Keymap, action: Action) -> &[Key] {
     bindings(&keymap.navigate)
         .into_iter()
@@ -73,7 +70,6 @@ fn of(keymap: &Keymap, action: Action) -> &[Key] {
         .unwrap_or(&[])
 }
 
-/// Each section's heading and its rows of keys and what they do.
 fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4] {
     let one = |action| ranked(&[of(keymap, action)]);
     let moves =
@@ -138,8 +134,7 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
     ]
 }
 
-/// The note keys as the physical keyboard holds them, top row first, each
-/// row a cell further in. A key the layout does not play leaves a gap.
+/// A key the layout does not play leaves a gap.
 pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
     if keymap.note_rows.is_empty() {
         let mut played: Vec<(u8, char)> =
@@ -171,7 +166,6 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
         .collect()
 }
 
-/// Help's rows: each section under its heading, then the notes.
 pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
     let heading =
         |text: &'static str| Line::from(Span::styled(text, Style::new().fg(look.shortcut)));
@@ -198,7 +192,6 @@ pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
     lines
 }
 
-/// How to close help and how to quit, keys in the shortcut colour.
 fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
     let key = Style::new().fg(look.shortcut);
     let names = |keys: &[Key]| {
@@ -221,8 +214,8 @@ fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Dims the frame, then draws help inside `main`, as tall as it needs and
-/// cut to fit, its closing row always last. Returns the box.
+/// Dims the frame, then draws help inside `main`, cut to fit, its closing
+/// row always last. Returns the box.
 pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> Rect {
     let dim = Style::new().fg(look.dim).add_modifier(Modifier::DIM);
     let whole = frame.area();

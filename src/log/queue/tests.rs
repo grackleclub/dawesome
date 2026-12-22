@@ -18,8 +18,7 @@ fn a_full_queue_drops_and_counts_what_follows() {
     assert_eq!(queue.dropped(), 1);
 }
 
-/// The counts are taken before the bounded queue, so a full one never
-/// undercounts; info is not counted.
+/// Counted before the bounded queue, so a full one never undercounts.
 #[test]
 fn counts_survive_a_full_queue() {
     let (layer, queue) = queue(1);

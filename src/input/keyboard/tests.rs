@@ -347,8 +347,8 @@ fn a_ctrl_binding_needs_ctrl() {
     assert_eq!(keyboard.handle(plain, &mut out), Outcome::Continue);
 }
 
-/// A keyboard whose `NAVIGATE` keys are `j` to move down, `o` to toggle the
-/// oscilloscope, and rows 1 and 3 with row 2's key taken.
+/// `j` moves down, `o` toggles the oscilloscope, and rows 1 and 3 have
+/// keys, row 2's taken.
 fn normal_keyboard() -> Keyboard {
     let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));
     keyboard.keymap.navigate.down = vec![Key::Char('j')];
@@ -388,7 +388,6 @@ fn a_row_after_a_taken_key_keeps_its_number() {
     assert_eq!(row('3'), Some(Action::Row(3)));
 }
 
-/// The keys `held` lists, newest first.
 fn listed(held: &Held) -> Vec<(char, u8)> {
     held.notes[..held.len].to_vec()
 }
@@ -405,7 +404,6 @@ fn held_lists_the_newest_key_first() {
     assert_eq!(held.total, 3);
     release(&mut keyboard, &mut out, Key::Char('s'));
     assert_eq!(listed(&keyboard.held()), [('A', 72), ('a', 60)]);
-    // pressed again, a key comes to the front
     release(&mut keyboard, &mut out, Key::Char('a'));
     press(&mut keyboard, &mut out, Key::Char('a'));
     assert_eq!(listed(&keyboard.held()), [('a', 60), ('A', 72)]);
@@ -461,7 +459,6 @@ fn every_navigate_binding_is_what_its_key_does() {
         &mut navigate.next,
         &mut navigate.previous,
     ];
-    // a key apiece, none shared
     for (field, key) in fields.into_iter().zip('A'..) {
         *field = vec![Key::Char(key)];
     }

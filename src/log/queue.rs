@@ -38,15 +38,13 @@ impl Event {
             .map(|(_, value)| value.trim_matches('"'))
     }
 
-    /// Whether the event is one that correlates with bad sound, marked by
-    /// the field `alert = true`.
+    /// Whether the event correlates with bad sound: `alert = true`.
     pub fn alert(&self) -> bool {
         self.field("alert") == Some("true")
     }
 }
 
-/// How many warn and error events arrived, whether or not the queue had
-/// room to show them.
+/// Warn and error events that arrived, whether or not the queue had room.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
     pub warn: u64,
@@ -61,8 +59,7 @@ pub struct Layer {
     errors: Arc<AtomicU64>,
 }
 
-/// The view's end: what the layer forwarded, how many it dropped, and
-/// how many warns and errors it saw.
+/// The view's end: what the layer forwarded, dropped, and counted.
 pub struct Queue {
     rx: Receiver<Event>,
     dropped: Arc<AtomicU64>,
@@ -103,8 +100,7 @@ impl Queue {
         self.dropped.load(Ordering::Relaxed)
     }
 
-    /// Warn and error events seen so far, counted before the queue, so a
-    /// full one never undercounts.
+    /// Counted before the queue, so a full one never undercounts.
     pub fn counts(&self) -> Counts {
         Counts {
             warn: self.warns.load(Ordering::Relaxed),

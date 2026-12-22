@@ -45,8 +45,8 @@ pub(super) fn nested(table: &mlua::Table) -> bool {
     table.metatable().is_none()
 }
 
-/// Whether `table` holds options, or settings by name, not a list of
-/// values such as a `{ width, height }` default or a list of constants.
+/// Whether `table` holds options, not a list of values such as a
+/// `{ width, height }` default or a list of constants.
 pub(super) fn holds_options(table: &mlua::Table) -> mlua::Result<bool> {
     Ok(match table.raw_get::<mlua::Value>(1)? {
         mlua::Value::Integer(_) | mlua::Value::Number(_) => false,

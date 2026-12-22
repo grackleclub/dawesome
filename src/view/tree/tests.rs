@@ -29,7 +29,6 @@ const KEYS: [Option<Key>; 4] = [
     Some(Key::Char('t')),
 ];
 
-/// Scene, then what the session would hold for it at launch.
 fn topology(source: &str, audio_in: bool) -> Topology {
     let scene = load_source(source, "test", 48000).unwrap();
     let streams = Streams {
@@ -40,7 +39,7 @@ fn topology(source: &str, audio_in: bool) -> Topology {
     Topology::new(&scene, audio_in, "test device", &streams)
 }
 
-/// Today's launch defaults: every monitor on each tapped node.
+/// Every monitor on each tapped node.
 fn shown(t: &Topology) -> Vec<[bool; 4]> {
     t.nodes
         .iter()
@@ -63,7 +62,6 @@ fn text(buffer: &Buffer) -> String {
         .join("\n")
 }
 
-/// Every monitor quiet, by `Monitor as usize`.
 const TINIES: Tinies<'static> = [
     Tiny::Scope(&[]),
     Tiny::Spectrum {
@@ -78,8 +76,6 @@ const TINIES: Tinies<'static> = [
     Tiny::Tuner(None),
 ];
 
-/// `t` drawn into `area` with `bodies` by node, and where
-/// each node's box went.
 fn drawn_with(
     t: &Topology,
     focus: usize,
@@ -155,8 +151,8 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // every monitor: the oscilloscope's and spectrograph's names over two
-    // rows each, the tuner's line, and borders; no monitors, a line
+    // every monitor: two rows each for the scope and spectrograph, the
+    // tuner's line, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
     assert_eq!(tall("morph"), 9);
     assert_eq!(tall("through"), 9);
@@ -173,7 +169,7 @@ fn a_line_is_as_tall_as_its_tallest_node() {
 
 #[test]
 fn the_default_tree_fits_120_columns_unclipped() {
-    // a 120-column terminal, less the tree pane's borders
+    // a 120-column terminal, less the pane's borders
     for audio_in in [false, true] {
         let (t, areas, buffer) = boxes(DEFAULT_SCENE, audio_in, 118, 40);
         for (node, area) in t.nodes.iter().zip(&areas) {
@@ -198,7 +194,7 @@ fn a_voice_names_its_monitors_gain_first() {
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain over its six rows: the lower three filled, the upper empty
+    // half a gain over six rows: the lower three filled
     assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
     assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
     assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
@@ -215,7 +211,6 @@ fn a_node_lists_its_body() {
     let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &bodies);
     let at = areas[keyboard];
     assert_eq!(at.width, 12);
-    // each value at the inner right edge
     let (from, to) = (at.x + 2, at.right() - 2);
     let gap = usize::from(to - from) - 5;
     assert_eq!(
@@ -295,7 +290,7 @@ fn an_empty_column_takes_no_room() {
     let t = topology(NO_FILTER, false);
     let out = node(&t, "test device");
     let sum = t.nodes.iter().position(|n| n.label == "Σ").unwrap();
-    // the empty mix band between them is only the two gaps around it
+    // the empty mix band is only the two gaps around it
     assert_eq!(with[out].x - with[sum].right(), 8);
 }
 
@@ -362,14 +357,12 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
         ] {
             assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
         }
-        // the label reversed in the same colour, as before the border
         for x in at.x + 1..at.x + 8 {
             let label = &buffer[(x, at.y)];
             assert_eq!(label.fg, colour, "{mode:?} {x}");
             assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
         assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");
-        // another node's border and label stay plain
         let keyboard = areas[node(&t, "qwerty")];
         assert_eq!(
             buffer[(keyboard.x, keyboard.y)].fg,

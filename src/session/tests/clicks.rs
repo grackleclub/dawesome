@@ -1,14 +1,12 @@
-//! A click on anything that names a key does what that key does, through
-//! the same path; under help or the quit prompt only the prompt's answers
-//! act.
+//! A click on anything that names a key does what that key does.
 
 use super::mode::{launched, press, press_key, DEFAULT_SCENE};
 use super::*;
 use crate::input::keyboard::Action;
 use crate::tree::{Monitor, Role};
 
-/// What a message left behind: the view's state, each node's monitors,
-/// what it asked to play, and whether it quit.
+/// The view's state, each node's monitors, what it asked to play, and
+/// whether it quit.
 fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; 4]>, Vec<Cmd>, bool) {
     let mut cmds = Vec::new();
     let flow = model.update(msg, &mut Vec::new(), &mut cmds);
@@ -22,13 +20,11 @@ fn click(target: Target) -> Msg {
     Msg::Click(target, read())
 }
 
-/// A press of `keys`' first.
 fn first(keys: &[Key]) -> Msg {
     named(keys[0])
 }
 
-/// `DEFAULT_SCENE` as `set` leaves it, twice: one for the key, one for the
-/// click.
+/// One for the key, one for the click.
 fn twins(set: impl Fn(&mut Model)) -> (Model, Model) {
     let (mut a, mut b) = (launched(DEFAULT_SCENE), launched(DEFAULT_SCENE));
     set(&mut a);
@@ -71,7 +67,6 @@ fn a_click_on_a_word_does_what_its_key_does() {
             want,
             "{action:?}"
         );
-        // and back again
         let key = first(keys(&by_key.keyboard.keymap().navigate));
         let want = after(&mut by_key, key);
         assert_eq!(
@@ -193,7 +188,6 @@ fn under_help_or_the_prompt_only_its_answers_act() {
             );
         }
     }
-    // help has no answers to give
     let mut model = launched(DEFAULT_SCENE);
     model.ui.overlay = Overlay::Help;
     let (ui, _, _, quit) = after(&mut model, click(Target::Answer(true)));
@@ -203,7 +197,6 @@ fn under_help_or_the_prompt_only_its_answers_act() {
 #[test]
 fn the_menu_decides_what_a_click_does_while_it_is_open() {
     let mut model = model();
-    // the box opens it, and shuts it
     after(&mut model, click(Target::Bar));
     assert_eq!(model.ui.overlay, Overlay::Menu);
     after(&mut model, click(Target::Bar));
@@ -219,11 +212,9 @@ fn the_menu_decides_what_a_click_does_while_it_is_open() {
         (model.ui.overlay, model.ui.zoomed, model.ui.node),
         (Overlay::None, false, before)
     );
-    // an entry picks its scene
     after(&mut model, click(Target::Bar));
     assert!(after(&mut model, click(Target::Scene(2))).3);
     assert_eq!(model.ui.menu.chosen, Some(2));
-    // with the menu shut, its entries are not there to click
     let mut model = super::model();
     after(&mut model, click(Target::Scene(2)));
     assert_eq!(model.ui.menu.chosen, None);

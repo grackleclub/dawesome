@@ -40,7 +40,7 @@ fn callback(c: &mut Criterion) {
             });
         });
     }
-    // the TUI's path: the same, through its tees, drained each callback
+    // the TUI's path, drained each callback
     for voices in [1, 8, 32] {
         let (mut player, mut keys, mut tees) = tapped(voices);
         let mut out = buffer();

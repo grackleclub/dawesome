@@ -80,13 +80,10 @@ fn reads(script: Script) -> anyhow::Result<()> {
     glanced(script, &Hits::default()).0
 }
 
-/// What the read loop made of `script` over what `hits` places, and the
-/// glance it left.
 fn glanced(script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
     glanced_from(crate::session::tests::model(), script, hits)
 }
 
-/// [`glanced`], from `model`.
 fn glanced_from(
     model: crate::session::Model,
     mut script: Script,
@@ -131,7 +128,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
     let (_, glance) = glanced(script, &hits);
     assert_ne!(glance.ui.focus, Focus::Log);
     assert_eq!(glance.ui.node, 1);
-    // off every pane: nothing
+    // off every pane
     let script = Script(vec![Ok(vec![click(10, 22), click(10, 12)])]);
     let (_, glance) = glanced(script, &hits);
     assert_eq!(glance.ui.focus, Focus::Log);
@@ -239,7 +236,6 @@ fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
 
-/// `draw` run on a `width` by `height` terminal.
 fn drawn_buffer(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
     let backend = ratatui::backend::TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
@@ -247,7 +243,6 @@ fn drawn_buffer(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffe
     terminal.backend().buffer().clone()
 }
 
-/// The symbols of `buffer`, a line per row.
 fn text_of(buffer: &Buffer) -> String {
     let width = usize::from(buffer.area.width);
     buffer
@@ -258,12 +253,10 @@ fn text_of(buffer: &Buffer) -> String {
         .join("\n")
 }
 
-/// `draw` run on a `width` by `height` terminal, as text.
 fn drawn(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
     text_of(&drawn_buffer(width, height, draw))
 }
 
-/// The cell where `needle` first starts, searched row by row.
 fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
     let text = text_of(buffer);
     for (y, line) in text.lines().enumerate() {
@@ -290,7 +283,6 @@ fn section(log: &Log, width: u16, rows: u16) -> String {
     text_of(&section_buffer(log, width, rows))
 }
 
-/// The log section in a pane, `rows` of tail, its key drawn in blue.
 fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
     drawn_buffer(width, rows + 3, |frame| {
         let block = frame.area();
@@ -336,7 +328,6 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
     );
 }
 
-/// A log with one warning and one error, shown from `level` up.
 fn counted(level: Severity) -> Log {
     let mut log = Log::new(2, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
@@ -369,7 +360,6 @@ fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
 
 #[test]
 fn the_log_borders_level_takes_its_rows_colour() {
-    // ` verbosity · ` then the level, centred on sixty cells
     for (level, colour) in [
         (Severity::Error, Color::LightRed),
         (Severity::Warn, Color::LightYellow),
@@ -394,7 +384,7 @@ fn the_log_borders_verbosity_is_centred() {
         let buffer = section_buffer(&counted(Severity::Warn), width, 2);
         let border = cells(&buffer, 1, 0, width);
         let at = border.chars().position(|c| c == 'v').unwrap();
-        // ` verbosity · warn `: eighteen cells, as much border either side
+        // ` verbosity · warn `: eighteen cells
         let after = usize::from(width) - (at - 1 + 18);
         assert!((at - 1).abs_diff(after) <= 1, "{border}");
     }
@@ -543,8 +533,7 @@ fn event(severity: Severity, message: &str, alert: bool) -> Event {
     event
 }
 
-/// The footer alone, `width` wide, as it lies along a pane's bottom border
-/// between the corners, in `NAVIGATE` or on `morph` in `INSTRUMENT`.
+/// The footer alone, `width` wide, on `morph` in `INSTRUMENT`.
 fn drawn_footer(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
@@ -581,7 +570,6 @@ fn cells(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
     (from..to).map(|x| buffer[(x, y)].symbol()).collect()
 }
 
-/// `n` cells of border.
 fn dashes(n: usize) -> String {
     "─".repeat(n)
 }
@@ -597,7 +585,6 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
-    // the tab in the mode's colour, the message in its severity's
     for x in 1..6 {
         assert_eq!(buffer[(x, 0)].fg, look.navigate, "{x}");
         assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
@@ -605,7 +592,6 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     assert_eq!(buffer[(0, 0)].fg, Color::Reset);
     assert_eq!(buffer[(8, 0)].fg, look.error);
     assert_eq!(buffer[(6, 0)].fg, Color::Reset);
-    // the diagnostics key in the shortcut colour, the rest of its word not
     assert_eq!(buffer[(47, 0)].symbol(), "d");
     assert_eq!(buffer[(47, 0)].fg, look.shortcut);
     assert_eq!(buffer[(48, 0)].fg, Color::Reset);
@@ -643,7 +629,6 @@ fn the_instrument_tab_names_the_voice_and_signs_any_octave_but_zero() {
         });
         let width = u16::try_from(tab.chars().count()).unwrap();
         assert_eq!(cells(&buffer, 0, 0, width), tab, "{octave:?}");
-        // the tab in the instrument colour, the border after it not
         for x in 1..width - 1 {
             assert_eq!(buffer[(x, 0)].fg, look.instrument, "{x}");
         }
@@ -661,19 +646,16 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
         cells(&buffer, 0, 0, 63),
         "─ INSTRUMENT · morph ─ a message that…  ⚠ 0  × 0  diagnostics ─"
     );
-    // no room for the message: it goes, and the voice stays
     let buffer = footer_buffer(Mode::Instrument, message, counts, 47);
     assert_eq!(
         cells(&buffer, 0, 0, 47),
         "─ INSTRUMENT · morph ── ⚠ 0  × 0  diagnostics ─"
     );
-    // then the voice
     let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
     assert_eq!(
         cells(&buffer, 0, 0, 45),
         format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(7))
     );
-    // then the diagnostics key
     let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
     assert_eq!(
         cells(&buffer, 0, 0, 30),
@@ -681,14 +663,10 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     );
 }
 
-/// `source` launched as a session would, the diagnostics pane shown or not,
-/// drawn on a terminal large enough for every pane.
 fn drawn_screen(source: &str, diagnostics: bool) -> String {
     text_of(&screen(source, diagnostics, |_| {}))
 }
 
-/// `source` launched, the diagnostics pane shown or not, then `adjust`ed, drawn
-/// on a terminal large enough for every pane.
 fn screen(
     source: &str,
     diagnostics: bool,
@@ -697,7 +675,6 @@ fn screen(
     screen_hits(source, diagnostics, adjust).0
 }
 
-/// [`screen`], and where it placed what a click can land on.
 fn screen_hits(
     source: &str,
     diagnostics: bool,
@@ -706,7 +683,6 @@ fn screen_hits(
     screen_tapped(source, diagnostics, adjust, |_| {})
 }
 
-/// [`screen_hits`], with each node's tap `fed` before the draw.
 fn screen_tapped(
     source: &str,
     diagnostics: bool,
@@ -794,11 +770,8 @@ fn a_message_fades_after_its_timeout() {
     );
     let t0 = Instant::now();
     latest.saw(&event(Severity::Error, "underrun", true), t0);
-    // flashing
     assert!(latest.at(t0 + Duration::from_millis(100)).unwrap().2);
-    // settled
     assert!(!latest.at(t0 + Duration::from_millis(700)).unwrap().2);
-    // gone
     assert!(latest.at(t0 + Duration::from_millis(4001)).is_none());
 }
 
@@ -816,7 +789,6 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.zoomed = true;
     });
-    // the node's row number and label, then its monitors boxed inside
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
     assert_eq!(cell_of(&buffer, " gain "), (3, 3));
@@ -848,7 +820,6 @@ fn a_zoomed_node_draws_its_own_taps_wave() {
     assert_ne!(inside(&fed), inside(&quiet));
 }
 
-/// Each fault logged by `Faults::drain`, and the counts the footer reads.
 fn logged(faults: &[Fault]) -> (Vec<Event>, Counts) {
     use tracing_subscriber::layer::SubscriberExt;
     let (layer, mut queue) = crate::log::queue::queue(16);
@@ -889,7 +860,6 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
-/// The footer's left part with a config notice beside `message`.
 fn with_config(message: Option<(&str, Severity, bool)>) -> String {
     let look = Look::new(&crate::script::config_defaults().tui);
     drawn(70, 1, |frame| {
@@ -944,7 +914,6 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
     // `─ NAV ─ x ─`: the message at 8
     assert_eq!(footer(Severity::Warn)[(8, 0)].fg, Color::Magenta);
     assert_eq!(footer(Severity::Error)[(8, 0)].fg, Color::LightRed);
-    // ` ⚠ 1  × 1  diagnostics ─` at the right end
     let buffer = footer(Severity::Warn);
     assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
     assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
@@ -1052,7 +1021,6 @@ fn a_tap_updates_only_the_monitors_shown() {
     assert!(tap.transform.amplitudes().iter().any(|&a| a > 0.0));
 }
 
-/// The taps of `count` output nodes, on streams 0 up.
 fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
     let node = |stream| crate::tree::Node {
         column: crate::tree::Column::Out,
@@ -1141,7 +1109,7 @@ fn a_tap_detects_once_per_interval() {
     tune(&mut tap, true, &a4, 20);
     let first = tap.reading();
     assert!(first.is_some());
-    // a different pitch, but the interval has not passed
+    // a new pitch, but the interval has not passed
     tune(&mut tap, true, &a3, 20);
     tune(&mut tap, true, &a3, 20);
     assert_eq!(tap.reading(), first);
@@ -1162,7 +1130,6 @@ fn a_reading_holds_across_one_failed_detection() {
     let silence = vec![0.0; 4800];
     tune(&mut tap, true, &silence, interval);
     assert_eq!(tap.reading(), held);
-    // nothing read for a full interval on top of that
     tune(&mut tap, true, &silence, interval);
     assert_eq!(tap.reading(), None);
 }
@@ -1243,7 +1210,6 @@ fn a_zoomed_node_titles_its_monitors_by_key_coloured_in_navigate() {
     }
 }
 
-/// A scene of one instrument of `voices` voices, played from qwerty.
 fn voiced(voices: usize) -> String {
     format!(
         r#"
@@ -1255,13 +1221,11 @@ fn voiced(voices: usize) -> String {
     )
 }
 
-/// The node of `role` in `model`'s tree.
 fn role_of(model: &crate::session::Model, role: crate::tree::Role) -> usize {
     let nodes = &model.topology.nodes;
     nodes.iter().position(|node| node.role == role).unwrap()
 }
 
-/// `notes` held, newest first.
 fn holding(notes: &[(char, u8)], total: usize) -> crate::input::keyboard::Held {
     let mut held = crate::input::keyboard::Held {
         len: notes.len(),
@@ -1272,7 +1236,6 @@ fn holding(notes: &[(char, u8)], total: usize) -> crate::input::keyboard::Held {
     held
 }
 
-/// A row that is not dim.
 fn pair(key: &str, value: &str) -> Row {
     Row::pair(key, value)
 }
@@ -1306,7 +1269,6 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
         let want = match i {
             i if i == keyboard => silent(&format!("{:+}", glance.octave.0)),
             i if i == midi => vec![Row::line("any port")],
-            // the one voice it mixes
             i if i == sum => vec![Row::line("1 in")],
             // the default scene's lowpass at 1000 Hz, resonance 0
             i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
@@ -1343,11 +1305,10 @@ fn the_keyboard_lists_held_notes_newest_first() {
             pair("note h", name(77)),
             pair("     g", name(76)),
             pair("     d", name(73)),
-            // every row full: the bottom one dims
             dim("     a", name(69)),
         ]
     );
-    // one listed never dims, and the rest stay blank
+    // one listed never dims
     glance.held = holding(&[('a', 69)], 1);
     glance.gating = crate::input::keyboard::Gating::Fixed;
     glance.octave = (-2, false);
@@ -1383,7 +1344,6 @@ fn every_row_shows_a_note_and_the_rest_are_counted_for_the_border() {
         pair("note k", name(81)),
         pair("     j", name(79)),
         pair("     h", name(77)),
-        // every row full: the bottom one dims
         dim("     g", name(76)),
     ];
     for (held, count) in [(4, ""), (5, "+1 more"), (7, "+3 more")] {
@@ -1432,7 +1392,6 @@ fn the_keyboard_box_counts_what_does_not_fit_on_its_bottom_border() {
                 let wide = count.chars().count() as u16;
                 let from = area.right() - 2 - wide;
                 assert_eq!(cells(&buffer, y, from, area.right()), format!("{count}─┘"));
-                // dim, and a border cell before the corner
                 assert!(buffer[(from + 1, y)].modifier.contains(Modifier::DIM));
                 assert!(!buffer[(area.right() - 2, y)]
                     .modifier
@@ -1449,7 +1408,7 @@ fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let keyboard = role_of(&model, crate::tree::Role::Keyboard);
         assert_eq!(model.topology.nodes[keyboard].voices, voices);
         let bodies = bodies(&model, &model.glance(), cap);
-        // its gate and octave, then the notes, silent or not
+        // gate and octave, then the notes
         assert_eq!(bodies[keyboard].len(), rows + 2, "{voices} {cap}");
     }
 }
@@ -1483,7 +1442,6 @@ fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
             .modifier
             .contains(Modifier::DIM)
     };
-    // two of four rows listed
     assert!(!dimmed(3));
     assert!(!dimmed(4));
     // the box keeps the height of every row it may list
@@ -1498,8 +1456,6 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
         });
         // no box of its own: the pane under it starts on the top row
         assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{zoomed}");
-        // a blank row under it, then the tree or the zoomed node's own
-        // box
         let row = |y| cells(&buffer, y, 1, 119);
         assert_eq!(row(1), " ".repeat(118), "{zoomed}");
         let inside = if zoomed { "┌" } else { " " };
@@ -1508,7 +1464,6 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
         assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{zoomed}");
         assert_eq!(hits.tree.rect().y, 0, "{zoomed}");
     }
-    // the tree's first line a row under the title
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
     assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 2));
 }
@@ -1545,7 +1500,6 @@ fn the_open_menu_drops_from_the_title_over_the_tree() {
 #[test]
 fn the_scene_bar_names_the_scene_and_marks_a_choice() {
     assert_eq!(scene_bar("lick", true).to_string(), "lick ▾");
-    // nothing to switch to
     assert_eq!(scene_bar("default", false).to_string(), "default");
 }
 
@@ -1564,22 +1518,18 @@ fn the_scene_menu_drops_from_the_bar_marking_the_playing_scene_and_cursor() {
     });
     let text = text_of(&buffer);
     let rows: Vec<&str> = text.lines().collect();
-    // the names alone, no title, flush with the bar's left border
-    // a cell of padding after the longest name
+    // flush with the bar's left border, a cell of padding after the name
     assert_eq!(rows[2].trim_end(), "┌──────────┐");
     assert_eq!(rows[3].trim_end(), "│  default │");
     assert_eq!(rows[5].trim_end(), "│▸ lick    │");
-    // the cursor's row, `  default`, reversed in the selection colour
     for x in 1..10 {
         assert_eq!(buffer[(x, 3)].fg, look.navigate, "{x}");
         assert!(buffer[(x, 3)].modifier.contains(Modifier::REVERSED), "{x}");
     }
-    // the playing scene's row, `▸ lick`, in it too, not reversed
     for x in 1..7 {
         assert_eq!(buffer[(x, 5)].fg, look.navigate, "{x}");
         assert!(!buffer[(x, 5)].modifier.contains(Modifier::REVERSED), "{x}");
     }
-    // nothing in the INSTRUMENT colour
     let green = (0..30)
         .flat_map(|x| (0..8).map(move |y| (x, y)))
         .any(|cell| buffer[cell].fg == look.instrument);
@@ -1656,7 +1606,6 @@ fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
 
 #[test]
 fn the_sum_counts_what_it_mixes() {
-    // with audio in, the voice and the input heard through
     let model = crate::session::tests::mode::started(
         DEFAULT_SCENE,
         true,
@@ -1754,14 +1703,13 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
             model.ui.zoomed = zoomed;
         });
         let at = format!("diagnostics {diagnostics} zoomed {zoomed}");
-        // 120 by 60: the last row is the border, with no row under it
+        // 120 by 60: the last row is the border
         let bottom = cells(&buffer, 59, 0, 120);
         assert!(bottom.starts_with("└─ NAV ─"), "{at}: {bottom}");
         assert!(
             bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
             "{at}: {bottom}"
         );
-        // the log's rows, or the tree pane, right above it
         match diagnostics {
             true => assert_eq!(hits.log.rect().bottom(), 59, "{at}"),
             false => assert_eq!(hits.tree.rect().bottom(), 60, "{at}"),
@@ -1821,8 +1769,6 @@ fn every_border_is_green_while_playing() {
                 let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
                 let main = hits.tree.rect();
                 let edge = main.bottom() - 1;
-                // the main pane: corners, an edge past the title, both sides
-                // and its bottom, which is the shared edge or the footer's line
                 let mut cells = vec![
                     (0, 0),
                     (60, 0),
@@ -1835,9 +1781,6 @@ fn every_border_is_green_while_playing() {
                 ];
                 if diagnostics {
                     let log = hits.log.rect().y;
-                    // the diagnostics pane: both sides, its log divider's
-                    // ends and a dash of it, and its bottom, the footer's
-                    // line, a dash of it beside the corner
                     cells.extend([
                         (0, edge + 3),
                         (119, edge + 3),
@@ -1862,8 +1805,6 @@ fn every_border_is_green_while_playing() {
                     let (x, y) = cell_of(&buffer, "verbosity");
                     assert_ne!(buffer[(x + 1, y)].fg, look.instrument, "{at}");
                 }
-                // the footer's words too: a zero count and the word plain,
-                // the dashes by the corner in the border's colour
                 let bottom = cells_row(&buffer, 59);
                 for word in ["⚠ 0", "iagnostics"] {
                     let byte = bottom.find(word).unwrap();
@@ -1880,7 +1821,6 @@ fn cells_row(buffer: &Buffer, y: u16) -> String {
     cells(buffer, y, 0, buffer.area.width)
 }
 
-/// The bottom row of node `i`'s box, as drawn, and where it starts.
 fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
     let area = hits.nodes[i].rect();
     let y = area.bottom() - 1;
@@ -1952,7 +1892,7 @@ fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
             model.ui.mode = mode;
             model.ui.zoomed = true;
         });
-        // inside the main pane, whose bottom border is the screen's last row
+        // the main pane's bottom border is the screen's last row
         let row = cells(&buffer, 58, 1, 119);
         assert!(row.starts_with(left), "{mode:?}: {row}");
         assert!(row.ends_with(" unzoom ─┘"), "{mode:?}: {row}");
@@ -1964,7 +1904,6 @@ fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
 
 #[test]
 fn the_word_follows_the_zoom_binding() {
-    // a key outside the word goes before it
     for (key, at) in [("b", 9), ("x", 9)] {
         let source = DEFAULT_SCENE.replace(
             "keyboard({",
@@ -1978,7 +1917,7 @@ fn the_word_follows_the_zoom_binding() {
     }
 }
 
-/// The default scene's keymap, qwerty's keys.
+/// qwerty's keys.
 fn stock() -> Keymap {
     screen_hits(DEFAULT_SCENE, false, |_| {})
         .2
@@ -1991,7 +1930,6 @@ fn the_look() -> Look {
     Look::new(&crate::script::config_defaults().tui)
 }
 
-/// A bare `width` wide box with `words` on its bottom border.
 fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
     use ratatui::widgets::Widget;
     let area = Rect::new(0, 0, width, 3);
@@ -2015,7 +1953,6 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
     buffer
 }
 
-/// The bottom row of [`bordered`].
 fn border_row(words: &crate::view::node::Words, width: u16) -> (String, Buffer) {
     let buffer = bordered(words, width);
     (cells(&buffer, 2, 0, width), buffer)
@@ -2031,7 +1968,6 @@ fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     let words = words(&stock(), Mode::Navigate, false, true, true, &look);
     let (row, buffer) = border_row(&words, 23);
     assert_eq!(row, "└─ instrument ─ zoom ─┘");
-    // only its key green, the rest as zoom's letters, nothing bold
     assert_eq!(buffer[(3, 2)].symbol(), "i");
     assert_eq!(buffer[(3, 2)].fg, look.instrument);
     assert_eq!(buffer[(4, 2)].fg, Color::Reset);
@@ -2118,7 +2054,6 @@ fn the_left_word_follows_instrument_and_stop() {
         border_row(&playing, 21).0,
         format!("└─ backspace {} z ─┘", dashes(3))
     );
-    // a key inside the word takes its place, green
     let source = DEFAULT_SCENE.replace(
         "keyboard({",
         "keyboard({ navigate = { instrument = { \"n\" } },",
@@ -2142,9 +2077,8 @@ fn the_left_word_follows_instrument_and_stop() {
     );
 }
 
-/// Each of the keyboard box's note rows: whether any of its cells is dim,
-/// and whether any carries any other style, with `keys` pressed and then
-/// `released` let go.
+/// Each note row of the keyboard's box: whether any cell is dim, and
+/// whether any has another style.
 fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         for &key in keys {
@@ -2157,7 +2091,7 @@ fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
     assert_eq!(model.glance().held.len, keys.len() - released.len());
     let keyboard = role_of(&model, crate::tree::Role::Keyboard);
     let area = hits.nodes[keyboard].rect();
-    // inside the borders, below gate and oct
+    // below gate and oct
     (area.y + 3..area.bottom() - 1)
         .map(|y| {
             let cells: Vec<_> = (area.x + 1..area.right() - 1)
@@ -2178,11 +2112,9 @@ fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
 fn the_bottom_note_row_dims_only_while_every_row_is_full() {
     let plain = (false, false);
     let dim = (true, false);
-    // short of four listed, nothing dims, and the reserved rows are plain
     assert_eq!(note_rows(&['a'], &[]), [plain; 4]);
     assert_eq!(note_rows(&['a', 's'], &[]), [plain; 4]);
     assert_eq!(note_rows(&['a', 's', 'd'], &[]), [plain; 4]);
-    // all four full: the bottom row dims
     assert_eq!(
         note_rows(&['a', 's', 'd', 'f'], &[]),
         [plain, plain, plain, dim]
@@ -2192,7 +2124,7 @@ fn the_bottom_note_row_dims_only_while_every_row_is_full() {
         note_rows(&['a', 's', 'd', 'f', 'g'], &[]),
         [plain, plain, plain, dim]
     );
-    // full, then one let go: no longer full, so nothing dims
+    // one let go: no longer full, so nothing dims
     assert_eq!(note_rows(&['a', 's', 'd', 'f'], &['s']), [plain; 4]);
 }
 
@@ -2249,7 +2181,6 @@ fn taps_first_tune_on_staggered_frames() {
     assert_eq!(frame(&mut taps, step), [true, true, true]);
 }
 
-/// Each node's box rows with `glance`, a keyboard listing at most `notes`.
 fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<Vec<Row>> {
     let mut boxes = Boxes::new(&model.topology);
     boxes.key(&model.topology, glance, &model.names, notes);
@@ -2312,7 +2243,6 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
-    // no tap: silence, in the same slots
     let idle = super::draw::tinies(None, &config, &look);
     assert_eq!(idle[Monitor::Oscilloscope as usize], Tiny::Scope(&[]));
     assert!(matches!(
@@ -2325,8 +2255,6 @@ fn each_monitor_draws_from_its_own_slot() {
     ));
 }
 
-/// Where a 60-cell footer in `mode` with `message` and a notice or not put
-/// its parts.
 fn footer_placed(
     mode: Mode,
     message: Option<(&str, Severity, bool)>,
@@ -2377,8 +2305,7 @@ fn the_footer_says_where_its_tab_message_counts_and_key_went() {
     assert_eq!(placed.message, None);
 }
 
-/// Where `hits` says a click on the first cell of `needle` on row `y`
-/// lands, and on its last.
+/// Where a click on the first and last cell of `needle` on row `y` lands.
 fn lands(buffer: &Buffer, hits: &Hits, y: u16, needle: &str) -> [Target; 2] {
     let row = cells(buffer, y, 0, buffer.area.width);
     let i = row
@@ -2393,7 +2320,6 @@ fn lands(buffer: &Buffer, hits: &Hits, y: u16, needle: &str) -> [Target; 2] {
 fn every_drawn_key_word_lands_on_what_its_key_does() {
     let both = |target| [target, target];
     let footer = 59;
-    // NAVIGATE on the voice: its border's words, the footer, the log
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, navigate);
     let voice = hits.nodes[model.ui.node].rect();
     let border = voice.bottom() - 1;
@@ -2438,7 +2364,6 @@ fn every_drawn_key_word_lands_on_what_its_key_does() {
         lands(&buffer, &hits, footer, "INSTRUMENT"),
         both(Target::Mode)
     );
-    // the log hidden, nothing of it lands
     assert_eq!(hits.key(Slot::Verbosity).rect(), Rect::default());
 }
 

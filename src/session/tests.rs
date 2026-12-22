@@ -46,8 +46,7 @@ pub(crate) fn model() -> Model {
         4,
         topology(),
     );
-    // playing the voice, as `start` leaves it, and the diagnostics pane
-    // shown, which the log tests here want
+    // the diagnostics pane shown, which the log tests here want
     let tui = mode::tui();
     model.start(&tui, &Carried::first(&tui, Severity::Info));
     model.ui.menu = Menu {
@@ -58,8 +57,7 @@ pub(crate) fn model() -> Model {
     model
 }
 
-/// A keyboard into one voice, tapped at stream 0, through the sum to the
-/// output at stream 1.
+/// A keyboard into one voice, tapped at stream 0, to the output at 1.
 fn topology() -> Topology {
     let node = |column, role, stream| Node {
         column,
@@ -154,7 +152,6 @@ fn only_a_help_key_closes_help_and_the_rest_do_nothing() {
     for close in ['?', '/'] {
         send(&mut model, key('?', false));
         assert_eq!(model.ui.overlay, Overlay::Help);
-        // a note, the octave and the quit prompt keys do nothing under it
         for other in ['a', '=', 'q'] {
             assert_eq!(send(&mut model, key(other, false)), vec![], "{other}");
             assert_eq!(model.ui.overlay, Overlay::Help, "{other}");
@@ -458,7 +455,6 @@ fn a_loaded_scene_logs_each_diagnostic() {
 
 #[test]
 fn page_keys_scroll_the_shown_log_from_anywhere() {
-    // launched: the diagnostics pane shown, the log without focus
     let mut model = model();
     assert!(model.ui.diagnostics);
     assert_eq!(model.ui.focus, Focus::Node);

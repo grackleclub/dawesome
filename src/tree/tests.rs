@@ -222,7 +222,6 @@ fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
     assert_eq!(t.nodes[keyboard].voices, 32);
 }
 
-/// The tree's last drawn line.
 fn last_line(t: &Topology, grid: &Grid) -> usize {
     (0..t.nodes.len()).map(|n| grid.line(n)).max().unwrap()
 }

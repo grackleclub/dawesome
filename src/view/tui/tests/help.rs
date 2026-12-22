@@ -1,7 +1,6 @@
 use super::*;
 use crate::view::tui::help::{lines, notes, overlay};
 
-/// `name`'s stock layout, as a keyboard resolves it.
 fn layout(name: &str) -> Keymap {
     crate::script::tests::with_keyboard(&format!(
         "daw.input.keyboard({{ layout = daw.keyboard.{name} }})"
@@ -10,7 +9,6 @@ fn layout(name: &str) -> Keymap {
     .keymap
 }
 
-/// The rows under `head`, up to the blank row that ends its section.
 fn section(lines: &[Line], head: &str) -> Vec<String> {
     lines
         .iter()
@@ -103,7 +101,6 @@ fn written_notes_list_in_pitch_order() {
     assert_eq!(notes(&keymap), ["  a b"]);
 }
 
-/// Help over a `height` tall pane filling an 80 wide frame, and its box.
 fn over(height: u16) -> (Buffer, Rect) {
     let mut placed = Rect::default();
     let buffer = drawn_buffer(80, height, |frame| {
@@ -132,7 +129,6 @@ fn help_sits_inside_the_pane_and_cuts_what_does_not_fit() {
         let (buffer, placed) = over(height);
         let pane = Rect::new(0, 0, 80, height).inner(ratatui::layout::Margin::new(1, 1));
         assert_eq!(placed.intersection(pane), placed, "{height}");
-        // the closing row stays, on the box's last row inside it
         let (_, y) = cell_of(&buffer, " close");
         assert_eq!(y, placed.bottom() - 2, "{height}");
     }

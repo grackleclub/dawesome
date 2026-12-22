@@ -1,38 +1,27 @@
-//! What the tree's tiny monitors read of each tapped node, updated once a
-//! frame from that node's stream.
+//! What the tree's monitors read of each tapped node, once a frame.
 
 use super::*;
 use crate::view::pitch;
 use crate::view::widgets::tuner::Reading;
 
-/// One tapped node's views, allocated once when the view starts.
+/// One tapped node's views, allocated once.
 pub(super) struct Tap {
-    /// the node's index into `Sources`
     pub(super) stream: usize,
-    /// the scope's window, triggered, oldest first
+    /// triggered, oldest first
     pub(super) wave: Vec<f32>,
     pub(super) transform: Transform,
     pub(super) meter: Meter,
-    /// whether the newest samples reached full scale
     pub(super) clipped: bool,
-    /// the tuner's reading; `None` when there is no pitch or it is hidden
     reading: Option<Reading>,
-    /// time since the tuner last ran; at `interval` it runs again
     since: Duration,
-    /// what `since` starts from, so the taps' first runs spread across one
-    /// interval rather than land on one frame
+    /// spreads the taps' first runs across one interval
     start: Duration,
-    /// whether the last run found no pitch
     missed: bool,
-    /// the tuner's time between runs
     interval: Duration,
-    /// the pitches the tuner looks for
     range: pitch::Range,
-    /// scratch for `pitch::detect`
     scores: Vec<f32>,
 }
 
-/// One entry per node of `topology`, `Some` for each tapped one.
 pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> {
     let interval = config.monitor_tuner_interval;
     let (low, high) = config.monitor_tuner_range;
@@ -67,10 +56,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
 }
 
 impl Tap {
-    /// Run the tuner when its interval is up.
-    /// A run that finds no pitch keeps the last reading; a second in a row
-    /// clears it, so `—` shows once nothing has read for a full interval
-    /// beyond the one that held it.
+    /// A miss keeps the last reading; a second in a row clears it.
     fn tune(&mut self, window: &[f32], rate: f32, dt: Duration) {
         self.since += dt;
         if self.since < self.interval {
@@ -87,17 +73,12 @@ impl Tap {
         }
     }
 
-    /// What the tuner reads, `None` without a pitch.
     pub(super) fn reading(&self) -> Option<Reading> {
         self.reading
     }
 
-    /// Read `window`, the stream's newest samples at `rate`, for the
-    /// monitors `shown`.
-    /// The scope is read as `scope` triggers it, a transform only while
-    /// the spectrum shows, and the pitch only while the tuner does.
-    /// The gain is always read, so its ballistics stay current.
-    /// `dt` is the time since the last frame.
+    /// The gain always reads, so its ballistics stay current; the rest only
+    /// while shown.
     pub(super) fn update(
         &mut self,
         shown: [bool; 4],
@@ -125,7 +106,7 @@ impl Tap {
             self.since = self.start;
             self.missed = false;
         }
-        // the samples that arrived since the last frame, near enough
+        // near enough
         let fresh = (rate * dt.as_secs_f32()).ceil() as usize;
         let peak = peak(&window[window.len().saturating_sub(fresh)..]);
         self.meter.update(meter::scale(peak, floor_db), dt);

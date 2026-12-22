@@ -98,9 +98,7 @@ pub struct Screen {
 
 impl Screen {
     /// Take over the terminal. `notice` is a line about the config, shown
-    /// in the footer while it has no newer notice or message. The log pane
-    /// shows each scene's diagnostics and what `queue` carries, from
-    /// `least` up.
+    /// in the footer until something newer.
     pub fn enter(
         gating: Gating,
         config: &TuiConfig,
@@ -135,8 +133,7 @@ impl Screen {
     }
 
     /// Draw `session` and feed it keys until the player quits or chooses
-    /// another scene. Everything drawn from the session, its tree, taps and
-    /// monitors among them, is built afresh from it here.
+    /// another scene.
     pub fn play(&mut self, session: &mut Session, config: &TuiConfig) -> anyhow::Result<Exit> {
         // the view's own copies of what never changes while playing,
         // so the draw loop shares nothing with the input thread but the ring
@@ -230,19 +227,17 @@ impl Screen {
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// the mouse wheel, in lines toward older log events
+    /// lines toward older log events
     Wheel {
         lines: i64,
     },
-    /// the left button went down at a cell
     Click {
         column: u16,
         row: u16,
     },
 }
 
-/// The cells `spans[range]` take, drawn as one line from `area`'s left,
-/// clipped to it; empty when none show.
+/// The cells `spans[range]` take in a line drawn from `area`'s left.
 fn spans_at(area: Rect, spans: &[Span], range: std::ops::Range<usize>) -> Rect {
     let before: usize = spans[..range.start].iter().map(Span::width).sum();
     let wide: usize = spans[range].iter().map(Span::width).sum();
@@ -280,15 +275,14 @@ impl Area {
     }
 }
 
-/// Where the view last drew what a click or the wheel can land on, for the
-/// input thread to tell what it is over.
+/// Where the view last drew what a click or the wheel can land on, read
+/// by the input thread.
 #[derive(Debug, Default)]
 struct Hits {
-    /// the log section, divider included
+    /// divider included
     log: Area,
-    /// the tree's pane, border included
+    /// border included
     tree: Area,
-    /// each node's label and monitors, by node index
     nodes: Box<[Area]>,
     /// the scene box, which opens and closes the menu
     bar: Area,
@@ -296,45 +290,36 @@ struct Hits {
     menu: Area,
     /// the scene the open menu lists first, as drawn
     menu_first: AtomicU64,
-    /// what names a key, by [`Slot`], where this frame drew it
     keys: [Area; SLOTS],
 }
 
 /// Each thing on screen that names a key, or answers the quit prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
-    /// the focused voice's word that enters or leaves `INSTRUMENT`
     Enter,
-    /// the focused node's `zoom` or `unzoom`
     Zoom,
-    /// the footer's mode tab
     Tab,
-    /// the footer's `diagnostics`
     Diagnostics,
-    /// the log's `verbosity` and its level
     Verbosity,
     FooterWarn,
     FooterError,
-    /// the footer's newest warning or error
     WarnMessage,
     ErrorMessage,
     LogWarn,
     LogError,
-    /// a zoomed node's monitor titles, by `Monitor as usize`
+    /// by `Monitor as usize`
     Oscilloscope,
     Spectrograph,
     Gain,
     Tuner,
     Yes,
     No,
-    /// the main pane's `? help`
     Help,
 }
 
 const SLOTS: usize = 18;
 
 impl Slot {
-    /// A zoomed node's title for `monitor`.
     fn title(monitor: Monitor) -> Self {
         match monitor {
             Monitor::Oscilloscope => Self::Oscilloscope,
@@ -344,7 +329,6 @@ impl Slot {
         }
     }
 
-    /// What a click on it asks of the session.
     fn target(self) -> Target {
         match self {
             Self::Enter | Self::Tab => Target::Mode,
@@ -366,7 +350,7 @@ impl Slot {
     }
 }
 
-/// Every slot, in the order `Hits::keys` holds them.
+/// In the order `Hits::keys` holds them.
 const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Enter,
     Slot::Zoom,
@@ -401,21 +385,19 @@ impl Hits {
         }
     }
 
-    /// Where `slot` was drawn this frame; empty for not at all.
+    /// Empty when not drawn this frame.
     fn key(&self, slot: Slot) -> &Area {
         &self.keys[slot as usize]
     }
 
-    /// Forget every slot, before a frame draws the ones it shows.
     fn clear_keys(&self) {
         for key in &self.keys {
             key.set(Rect::default());
         }
     }
 
-    /// What a click at a cell lands on, topmost first: the open menu, then
-    /// what names a key, then the scene box, a node, the log and the
-    /// tree's pane. [`Target::Blank`] off all of them.
+    /// Topmost first: the open menu, what names a key, the scene box, a
+    /// node, the log, then the tree's pane.
     fn target(&self, column: u16, row: u16) -> Target {
         let at = ratatui::layout::Position::new(column, row);
         let menu = self.menu.rect();
@@ -483,7 +465,6 @@ impl Source for Console {
                             out.push((Read::Click { column, row }, Instant::now()));
                             continue;
                         }
-                        // a resting or moving pointer changes nothing
                         _ => continue,
                     };
                     Read::Wheel { lines }
@@ -529,7 +510,6 @@ fn read(
                     None => continue,
                 },
                 Read::Wheel { lines } => Msg::Scroll(lines),
-                // what it lands on; the session decides what that does
                 Read::Click { column, row } => Msg::Click(hits.target(column, row), read),
             };
             if input.update(msg).is_break() {
@@ -572,13 +552,10 @@ struct Still {
     midi: String,
     look: Look,
     hits: Hits,
-    /// each node's box rows as the session starts, keyboards' empty
     boxes: Boxes,
     topology: Topology,
     grid: Grid,
-    /// the monitors each node shows, read each frame
     published: Published,
-    /// what the scene box calls the playing scene
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
@@ -624,8 +601,8 @@ fn drive(
         .fold(0.0, f32::max);
     let history = rate * config.scope_history.as_secs_f32();
     let mut scope = Scope::new(config.scope_cycles);
-    // one window for every tap: long enough to find the scope's trigger
-    // in, to fill a transform, and for the tuner's lowest pitch
+    // one window for every tap: the scope's trigger, a transform, and the
+    // tuner's lowest pitch all fit
     let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
     sources.keep(
         (history.ceil() as usize)

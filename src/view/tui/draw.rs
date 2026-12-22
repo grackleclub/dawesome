@@ -32,20 +32,15 @@ pub(super) struct View<'a> {
     pub(super) midi: &'a str,
     pub(super) log: &'a Log,
     pub(super) look: &'a Look,
-    /// where this frame put what a click or the wheel can land on
     pub(super) hits: &'a Hits,
     pub(super) topology: &'a Topology,
     pub(super) grid: &'a Grid,
-    /// per node, indexed by `Monitor as usize`
+    /// indexed by `Monitor as usize`
     pub(super) shown: &'a [[bool; 4]],
-    /// per node; `Some` for each tapped one
     pub(super) taps: &'a [Option<Tap>],
-    /// what each node's box lists and its bottom border counts
     pub(super) boxes: &'a Boxes,
-    /// the newest warn or error, from [`Latest::at`]
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
-    /// the playing scene, in the scene box
     pub(super) scene: &'a str,
     /// what the scene menu lists
     pub(super) scenes: &'a [String],
@@ -73,7 +68,6 @@ pub(super) fn fps_style(fps: usize, config: &TuiConfig) -> Style {
     }
 }
 
-/// The one status line: the buffer, the view's rate, and the MIDI ports.
 /// Faults are counted in the footer, since every fault logs.
 pub(super) fn status(
     snap: &Snapshot,
@@ -97,10 +91,7 @@ pub(super) fn status(
     ])
 }
 
-/// Top to bottom: the tree or the zoomed node in a pane titled with the
-/// scene picker, then the diagnostics pane while it shows. The footer lies along
-/// the lowest one's bottom border. The scene menu drops from the title over
-/// the tree.
+/// The footer lies along the lowest pane's bottom border.
 pub(super) fn draw(frame: &mut Frame, view: &View) {
     let View {
         keymap,
@@ -117,11 +108,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         ..
     } = *view;
 
-    // what names a key is set again as this frame draws it
+    // a frame sets only what it draws
     hits.clear_keys();
     let panes = frame.area();
-    // the lowest pane's bottom border, between its corners, whichever
-    // pane that is
     let footer_area = Rect {
         x: panes.x.saturating_add(1),
         y: panes.bottom().saturating_sub(1),
@@ -164,11 +153,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         .spacing(Spacing::Overlap(1))
         .split(panes);
     let main = areas[0];
-    // the scene picker is the main pane's title, whatever the pane shows
     let mut title = scene_bar(scene, !scenes.is_empty());
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
-    // focused, it draws as the selection does
     if glance.ui.focus == Focus::Scene {
         let selected = Style::new().fg(look.navigate).reversed();
         for span in &mut title.spans {
@@ -183,9 +170,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
     .intersection(main);
     hits.bar.set(title_at);
-    // a blank row under the title, so the picker stands apart
+    // a blank row so the picker stands apart
     let mut main_block = pane().title(title).padding(Padding::top(1));
-    // playing, the pane that holds what plays says so all round
     if glance.ui.mode == Mode::Instrument {
         main_block = main_block.border_style(Style::new().fg(look.instrument));
     }
@@ -262,7 +248,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     match areas.get(1) {
         Some(&area) => diagnostics_pane(frame, area, view),
-        // nothing to scroll while it is hidden
         None => hits.log.set(Rect::default()),
     }
 
@@ -294,7 +279,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     hits.key(Slot::WarnMessage).set(message(Severity::Warn));
     hits.key(Slot::ErrorMessage).set(message(Severity::Error));
 
-    // over the panes, under the popups
     match glance.ui.overlay {
         Overlay::Menu => {
             let menu = scene_menu(frame, title_at, scenes, &glance.ui.menu, look);
@@ -305,7 +289,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         _ => hits.menu.set(Rect::default()),
     }
 
-    // last, so it lands on top of everything already drawn
     match glance.ui.overlay {
         Overlay::Help => {
             super::help::overlay(frame, main, keymap, look);
@@ -327,11 +310,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 }
 
-/// What the focused node's bottom border says, each word in full and as its
-/// key alone: on a voice, at the left, the key that plays it, or in
-/// `INSTRUMENT` the one that stops it; at the right, the key that zooms
-/// or unzooms, on a node that zooms. A word whose action has no key stays
-/// whole.
+/// The focused node's bottom border words, each in full and as its key.
+/// A word whose action has no key stays whole.
 pub(super) fn words(
     keymap: &Keymap,
     mode: Mode,
@@ -378,8 +358,7 @@ pub(super) fn words(
     }
 }
 
-/// The scene picker, the main pane's title: the playing scene, marked when
-/// there are scenes to switch to.
+/// The main pane's title, marked when there are scenes to switch to.
 pub(super) fn scene_bar(scene: &str, switches: bool) -> Line<'static> {
     match switches {
         true => Line::from(format!("{scene} ▾")),
@@ -387,9 +366,8 @@ pub(super) fn scene_bar(scene: &str, switches: bool) -> Line<'static> {
     }
 }
 
-/// The scene menu, dropped from the title at `row` over what is under it,
-/// flush with the pane's left border: each scene, the playing one marked,
-/// the cursor's highlighted. Returns where it landed, borders included.
+/// The scene menu, dropped from the title. Returns its area, borders
+/// included.
 pub(super) fn scene_menu(
     frame: &mut Frame,
     row: Rect,
@@ -398,7 +376,7 @@ pub(super) fn scene_menu(
     look: &Look,
 ) -> Rect {
     let widest = scenes.iter().map(|name| name.chars().count()).max();
-    // the mark, a cell of padding after the name, and both borders
+    // the mark, a cell of padding, and both borders
     let width = u16::try_from(widest.unwrap_or(0) + 5).unwrap_or(u16::MAX);
     let height = u16::try_from(scenes.len() + 2).unwrap_or(u16::MAX);
     let left = row.x.saturating_sub(1);
@@ -415,8 +393,7 @@ pub(super) fn scene_menu(
             .fg(look.navigate)
             .add_modifier(Modifier::REVERSED),
     );
-    // an offset of its own, rather than the list's, so a click can tell
-    // which scene is on the row it landed on
+    // its own offset, so a click can tell which scene it landed on
     let rows = area.height.saturating_sub(2);
     let mut state = ListState::default()
         .with_selected(Some(menu.cursor))
@@ -426,8 +403,7 @@ pub(super) fn scene_menu(
     area
 }
 
-/// What each of a node's monitors draws from its `tap`; without one, they
-/// draw silence.
+/// Without a tap, a node's monitors draw silence.
 pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) -> Tinies<'a> {
     let mut tinies = [Tiny::Tuner(None); 4];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope(tap.map_or(&[], |tap| &tap.wave));
@@ -444,28 +420,23 @@ pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) 
     tinies
 }
 
-/// The first scene a menu `rows` tall shows, so `cursor` is always in view.
+/// The first scene a menu `rows` tall shows, so `cursor` stays in view.
 pub(super) fn first(cursor: usize, rows: u16) -> usize {
     (cursor + 1).saturating_sub(usize::from(rows))
 }
 
-/// What each node's box lists: the keyboard its gating, octave, and held
-/// notes, a MIDI input its device, the sum how many it mixes, and a filter
-/// its settings; and what each bottom border counts, the held notes a
-/// keyboard has no row for.
+/// What each node's box lists, and what its bottom border counts.
 #[derive(Clone)]
 pub(super) struct Boxes {
-    /// per node
     pub(super) bodies: Vec<Vec<Row>>,
-    /// per node; empty but for a keyboard with notes past its rows
+    /// empty but for a keyboard with notes past its rows
     pub(super) overflows: Vec<String>,
-    /// the glance the keyboards' rows show
     keyed: Option<Glance>,
 }
 
 impl Boxes {
-    /// The rows that hold for the whole session, built once; a keyboard's
-    /// wait for [`Boxes::key`].
+    /// Rows fixed for the session, built once; keyboards' wait for
+    /// [`Boxes::key`].
     pub(super) fn new(topology: &Topology) -> Self {
         let bodies = topology
             .nodes
@@ -490,8 +461,7 @@ impl Boxes {
         }
     }
 
-    /// Rebuild each keyboard's rows and count from `glance`, listing at
-    /// most `notes` held notes, unless they show it already.
+    /// Rebuild the keyboards' rows unless they show `glance` already.
     pub(super) fn key(
         &mut self,
         topology: &Topology,
@@ -513,10 +483,8 @@ impl Boxes {
     }
 }
 
-/// The keyboard's rows: how a note ends, the octave, then `rows` rows of
-/// held notes, newest first, each its key and its note's name. While every
-/// row is full, and there is more than one, the bottom row dims. As many
-/// rows silent as sounding, so the box keeps its height.
+/// The keyboard's rows: the gating, the octave, then held notes, newest
+/// first. Silent rows pad it so the box keeps its height.
 pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
     let gate = match glance.gating {
         Gating::Held => "release",
@@ -546,8 +514,7 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
     out
 }
 
-/// The held notes the keyboard's `rows` have no room for, as its bottom
-/// border counts them: `+n more`, or nothing.
+/// The held notes past the keyboard's rows: `+n more`, or nothing.
 pub(super) fn overflow(glance: &Glance, rows: usize) -> String {
     match glance.held.total.saturating_sub(rows.max(1)) {
         0 => String::new(),
@@ -555,8 +522,7 @@ pub(super) fn overflow(glance: &Glance, rows: usize) -> String {
     }
 }
 
-/// A filter's settings, a row each: its cutoff, its resonance when it has
-/// one, and its gain when it has one.
+/// A filter's cutoff, then resonance and gain when it has them.
 pub(super) fn filter_rows(filter: &FilterReport) -> Vec<Row> {
     let cutoff = match filter.cutoff {
         hz if hz < 1000.0 => format!("{hz:.0} Hz"),
@@ -576,8 +542,6 @@ pub(super) fn filter_rows(filter: &FilterReport) -> Vec<Row> {
     rows
 }
 
-/// Today's stats, titled `diagnostics`: latency, meters, the status line, and
-/// the log.
 fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     let View {
         snap,
@@ -607,12 +571,10 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         keymap.navigate.diagnostics.first().copied(),
         style,
     );
-    // its top border is the main pane's bottom one, which may be coloured;
-    // the words keep the plain ink
+    // its top border may be coloured; the words keep the plain ink
     own_ink(&mut title.spans);
-    // centred: the spectrum's axis labels sit on this border's row at either end
+    // centred: the spectrum's axis labels sit on this row at either end
     let mut stats_block = pane().title(title.centered());
-    // playing, every border on screen says so, this pane's too
     let border = match glance.ui.mode {
         Mode::Instrument => Style::new().fg(look.instrument),
         Mode::Navigate => Style::new(),
@@ -621,9 +583,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     let stats_inner = stats_block.inner(area);
     frame.render_widget(stats_block, area);
 
-    // latency, then graph, then input.audio, then output.audio, then cpu,
-    // then status, then the log: region order is what stacks them, not the
-    // order the widgets are rendered in
+    // region order stacks them, not render order
     let [latency_area, clip_area, heard_area, peak_area, load_area, status_area, log_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
@@ -732,20 +692,15 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
 
 /// A bordered section.
 ///
-/// `Spacing::Overlap(1)` makes neighbouring areas share the cell their
-/// borders land on, and `MergeStrategy::Exact` resolves whatever lands there
-/// into the right junction. Every pane keeps all four sides, so the panes
-/// tile the whole frame and their outer edges *are* the frame: there is no
-/// wrapping block, whose title would collide with the tree's on the shared
-/// top row. Paired here so a new pane cannot forget the strategy.
+/// `Spacing::Overlap(1)` shares the cell neighbouring borders land on, and
+/// `MergeStrategy::Exact` joins them. Every pane keeps all four sides, so
+/// their outer edges are the frame. Paired so no pane forgets the strategy.
 pub(super) fn pane() -> Block<'static> {
     Block::bordered().merge_borders(MergeStrategy::Exact)
 }
 
-/// `lines` in a box over the top of whatever is behind it, sized to them
-/// and no larger than the frame.
-///
-/// Returns where its text starts: the first line's row, from its left.
+/// `lines` in a box over whatever is behind it. Returns where its text
+/// starts.
 pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &str) -> Rect {
     let widest = lines.iter().map(Line::width).max().unwrap_or(0);
     // two borders and two cells of padding
@@ -795,7 +750,6 @@ pub(super) fn shadow(frame: &mut Frame, area: Rect) {
     }
 }
 
-/// What help calls a `NAVIGATE` action.
 pub(super) fn action_words(action: Action) -> &'static str {
     match action {
         Action::Move(Dir::Left) => "move left",

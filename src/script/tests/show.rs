@@ -1,10 +1,7 @@
-//! A scene's `show`: the monitors an instrument's node shows at start, over
-//! the settings' default for voices.
+//! A scene's `show`, over the settings' default for voices.
 
 use super::*;
 
-/// A scene playing morph and another voice from the keyboard, with `show`
-/// written as `show`.
 fn with_show(show: &str) -> Result<Scene, Error> {
     let source = format!(
         r"
@@ -55,7 +52,7 @@ fn a_key_that_is_not_an_instrument_of_the_scene_fails() {
     for key in [
         "daw.monitor.gain",
         r#""morph""#,
-        // built, but the scene never plays it
+        // built, but never played
         "daw.instrument({})",
     ] {
         let error = with_show(&format!("{{ [{key}] = {{ daw.monitor.gain }} }}"))

@@ -1,24 +1,18 @@
-//! One line a node lists: a key at its left, a value at its right.
-
 use ratatui::buffer::Buffer;
 use ratatui::style::{Modifier, Style};
 
-/// Cells between a key and its value when both fit.
 const GAP: usize = 2;
 
-/// One line a node lists: `key` at its left and `value` right-aligned to
-/// its right. A row too narrow for both cuts the value from its left,
-/// never the key.
+/// `key` at the left, `value` right-aligned. Too narrow for both, the
+/// value is cut from its left, never the key.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Row {
     pub(crate) key: String,
     pub(crate) value: String,
-    /// drawn dim
     pub(crate) dim: bool,
 }
 
 impl Row {
-    /// A row of `key` alone.
     pub(crate) fn line(key: impl Into<String>) -> Self {
         Self {
             key: key.into(),
@@ -34,7 +28,7 @@ impl Row {
         }
     }
 
-    /// The cells it takes with nothing cut.
+    /// Cells it takes with nothing cut.
     pub(crate) fn width(&self) -> usize {
         let (key, value) = (self.key.chars().count(), self.value.chars().count());
         match (key, value) {
@@ -44,7 +38,6 @@ impl Row {
         }
     }
 
-    /// Draws it `width` cells wide from `x`, `y`.
     pub(crate) fn draw(&self, x: u16, y: u16, width: u16, buf: &mut Buffer) {
         let style = match self.dim {
             true => Style::new().add_modifier(Modifier::DIM),
@@ -53,7 +46,6 @@ impl Row {
         let width = usize::from(width);
         let key = self.key.chars().count().min(width);
         buf.set_stringn(x, y, &self.key, width, style);
-        // a cell apart from the key, at least
         let room = match key {
             0 => width,
             key => width.saturating_sub(key + 1),

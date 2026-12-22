@@ -1,10 +1,7 @@
-//! The tree: a scene's signal path drawn left to right in five column
-//! bands, each node a small [`Node`] as tall as the monitors it shows, and
-//! each line as tall as its tallest node.
+//! The tree: a scene's signal path left to right in five column bands.
 //!
-//! When the area is too narrow, labels truncate, down to three cells, then
-//! the edges' bends tighten, as far as that makes the tree fit. A tree that
-//! cannot fit keeps its labels whole and is clipped.
+//! Too narrow, labels truncate down to three cells, then bends tighten. A
+//! tree that still cannot fit keeps its labels whole and is clipped.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -21,7 +18,6 @@ use crate::view::node::{self, Node, Placed, Row, Words};
 #[cfg(test)]
 mod tests;
 
-/// The order a node's monitors draw in: the gain, then the stack.
 const ORDER: [Monitor; 4] = [
     Monitor::Gain,
     Monitor::Oscilloscope,
@@ -31,102 +27,87 @@ const ORDER: [Monitor; 4] = [
 
 /// The row number's two cells and a space.
 const MARGIN: usize = 3;
-/// ` ─▶ `: an edge that stays on its line.
+/// ` ─▶ `
 const STRAIGHT: usize = 4;
-/// ` ──┬─▶ `: a gap where edges bend between lines.
+/// ` ──┬─▶ `
 const BENT: usize = 7;
-/// Labels never truncate below this many cells.
 const LABEL_MIN: usize = 3;
 
-/// A node's edge out of each side of a cell.
 const LEFT: u8 = 1;
 const RIGHT: u8 = 2;
 const UP: u8 = 4;
 const DOWN: u8 = 8;
 
-/// The tree widget: draws `topology` as `grid` places it.
+/// Draws `topology` as `grid` places it.
 pub(crate) struct Tree<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
     pub(crate) focus: usize,
     pub(crate) mode: Mode,
-    /// per node, indexed by `Monitor as usize`
+    /// per node, by `Monitor as usize`
     pub(crate) shown: &'a [[bool; 4]],
-    /// per node, one each, what each of its monitors draws
     pub(crate) monitors: &'a [Tinies<'a>],
     pub(crate) look: &'a Look,
-    /// each monitor's key, by `Monitor as usize`
+    /// by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
-    /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<Row>],
-    /// per node, what its bottom border says dim at its right end; missing
-    /// or empty for none
     pub(crate) overflows: &'a [String],
-    /// what the focused node's bottom border says; `None` while focus is
-    /// off the tree
+    /// `None` while focus is off the tree
     pub(crate) words: Option<&'a Words<'a>>,
 }
 
-/// What one node needs from the layout.
 struct Part<'a> {
     column: usize,
     line: usize,
     label: &'a str,
-    /// `label`'s length in chars
+    /// in chars
     chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
 }
 
 impl Part<'_> {
-    /// The box's width, borders included, its label cut to `cap`.
+    /// Borders included.
     fn wide(&self, cap: usize) -> usize {
         node::width(cells(self.chars, cap), self.body, &self.monitors)
     }
 
-    /// The box's height, borders included.
+    /// Borders included.
     fn tall(&self) -> u16 {
         node::height(self.body, &self.monitors)
     }
 }
 
-/// Where everything sits, in cells from the area's corner.
+/// In cells from the area's corner.
 struct Layout {
-    /// each column band's left edge
     bands: [usize; 5],
-    /// the gap before each column
     gaps: [usize; 5],
-    /// the longest a label draws
     cap: usize,
-    /// the top row of each drawn line
     rows: Vec<usize>,
     width: usize,
     height: usize,
 }
 
-/// The tree laid out in one area, once a frame: what both the hit areas
-/// and the drawing read.
+/// The tree laid out once a frame, read by both the hit areas and the
+/// drawing.
 pub(crate) struct Laid<'a> {
     area: Rect,
     parts: Vec<Part<'a>>,
     layout: Layout,
-    /// each node's box width, borders included, unclipped
+    /// borders included, unclipped
     wides: Vec<usize>,
-    /// each node's box in cells of `area`; empty when clipped out of it
+    /// empty when clipped out
     boxes: Vec<Rect>,
 }
 
 impl Laid<'_> {
-    /// Each node's box, in cells of the area, as the tree draws it there:
-    /// what a click on the node lands on. A node clipped out of the area has
-    /// an empty one.
+    /// Each node's box as drawn; empty when clipped out.
     pub(crate) fn areas(&self) -> &[Rect] {
         &self.boxes
     }
 }
 
 impl<'a> Tree<'a> {
-    /// The tree laid out in `area`.
     pub(crate) fn laid(&self, area: Rect) -> Laid<'a> {
         let parts = self.parts();
         let layout = self.layout(&parts, usize::from(area.width));
@@ -173,7 +154,6 @@ impl<'a> Tree<'a> {
             .collect()
     }
 
-    /// Whether any edge into each column bends between lines.
     fn bent(&self, parts: &[Part]) -> [bool; 5] {
         let mut bent = [false; 5];
         for edge in &self.topology.edges {
@@ -201,7 +181,6 @@ impl<'a> Tree<'a> {
     }
 }
 
-/// Lay the bands and lines out for one choice of gap and cap.
 fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     // an empty band takes only the gaps either side of it
     let mut widths = [0; 5];
@@ -241,8 +220,7 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     }
 }
 
-/// The monitors `node` draws of those `shown`, in drawing order: none
-/// without a tap.
+/// The monitors `node` draws, in drawing order: none without a tap.
 pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monitor> {
     match node.stream {
         Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
@@ -250,13 +228,11 @@ pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monito
     }
 }
 
-/// Where a node's box starts, in cells from the area's corner.
 fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
 }
 
-/// The cells a `chars` long label draws across cut to `cap`, as a node
-/// cuts its title: whole when it fits, else one fewer and `…`.
+/// Cells a `chars` long label takes cut to `cap`.
 fn cells(chars: usize, cap: usize) -> usize {
     match chars {
         chars if chars <= cap => chars,
@@ -264,7 +240,6 @@ fn cells(chars: usize, cap: usize) -> usize {
     }
 }
 
-/// The box-drawing character joining a cell's `sides`.
 fn glyph(sides: u8) -> char {
     match sides {
         0 => ' ',
@@ -282,7 +257,6 @@ fn glyph(sides: u8) -> char {
     }
 }
 
-/// The edges, as the sides each cell joins, over the whole laid-out tree.
 struct Wires {
     width: usize,
     sides: Vec<u8>,
@@ -326,14 +300,12 @@ impl Wires {
     }
 }
 
-/// The cell `x` across and `y` down from `area`'s corner, if inside it.
 fn cell(area: Rect, x: usize, y: usize) -> Option<(u16, u16)> {
     let x = u16::try_from(x).ok().filter(|&x| x < area.width)?;
     let y = u16::try_from(y).ok().filter(|&y| y < area.height)?;
     Some((area.x + x, area.y + y))
 }
 
-/// Draw `text` at a cell from `area`'s corner, clipped to `area`.
 fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Style) {
     if let Some((cx, cy)) = cell(area, x, y) {
         let room = usize::from(area.right() - cx);
@@ -341,7 +313,6 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
     }
 }
 
-/// Each voice row's number as the margin draws it.
 const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
 impl Widget for Tree<'_> {
@@ -389,7 +360,6 @@ impl Tree<'_> {
                 (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
                 (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
-            // focused, the label reverses in the border's colour
             let label = match i == self.focus {
                 true => focus.reversed(),
                 false => Style::new(),
@@ -422,7 +392,6 @@ impl Tree<'_> {
         let mut marks = Vec::new();
         for edge in &self.topology.edges {
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
-            // edges run along each box's row of names
             let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
             let start = layout.bands[from.column] + wides[edge.from] + 1;
             let (target, gap) = (layout.bands[to.column], layout.gaps[to.column]);

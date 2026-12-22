@@ -49,7 +49,6 @@ struct Layout {
     note_rows: Vec<String>,
 }
 
-/// The keys of `NAVIGATE` mode, each a list of bindings.
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct NavigateLayout {
@@ -140,10 +139,9 @@ pub(super) fn keymap(
         warnings.push(warning);
     }
 
-    // the NAVIGATE keys act in their own mode, so a note key may be one;
-    // they only compete with each other and the controls that work in
-    // every mode, the page keys among them. The scene menu moves, picks
-    // and closes with them too
+    // NAVIGATE keys act in their own mode, so a note key may be one. They
+    // compete only with each other and the every-mode controls; the scene
+    // menu uses them too
     let navigate = layout.navigate;
     let numbered = bindings(navigate.rows, "layout.navigate.rows")?;
     let mut group = [

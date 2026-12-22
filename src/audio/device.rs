@@ -46,8 +46,7 @@ pub struct Stats {
     /// output frames the callback could not push to the output tee because
     /// its ring was full
     pub(crate) output_tee_dropped: AtomicU64,
-    /// frames the callback could not push to an instrument's tee because
-    /// its ring was full
+    /// frames an instrument's full tee could not take
     pub(crate) instrument_tee_dropped: AtomicU64,
     /// timing records the callback could not push because their ring was full
     pub(crate) timing_dropped: AtomicU64,

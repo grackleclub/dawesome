@@ -1,9 +1,7 @@
-//! Pane titles that name the key which acts on them.
-
 use super::*;
 
-/// ` word `, its key drawn in `style`: in place when it is a letter of
-/// the word, otherwise before it, as `x word`. Plain when unbound.
+/// ` word `, its key in `style`: in place when it is a letter of the word,
+/// else before it. Plain when unbound.
 pub(super) fn keyed(word: &str, key: Option<Key>, style: Style) -> Line<'static> {
     let at = match key {
         Some(Key::Char(ch)) => word.char_indices().find(|&(_, c)| c == ch),
@@ -23,7 +21,6 @@ pub(super) fn keyed(word: &str, key: Option<Key>, style: Style) -> Line<'static>
     }
 }
 
-/// ` x word `, the key `x` drawn in `style`.
 fn prefixed(word: &str, key: Key, style: Style) -> Line<'static> {
     Line::from(vec![
         Span::raw(" "),

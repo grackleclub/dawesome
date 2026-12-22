@@ -205,11 +205,10 @@ impl Note {
     // waveform and envelope mid-flight rather than jumping to zero: no
     // click. Both notes share a pool, so they read the same wavetable.
     //
-    // The level carried is what was audible, env × velocity, re-expressed at
-    // this note's velocity. Attack resumes at its first sample at or above
-    // that level, found by searching the baked curve, so a long attack
-    // costs the callback no more. That assumes a rising attack; a curve
-    // that dips lands on one of its crossings.
+    // The level carried is what was audible, env × velocity, at this note's
+    // velocity. Attack resumes at its first baked sample at or above it, so
+    // a long attack costs the callback no more. A curve that dips lands on
+    // one of its crossings.
     //
     // The envelope cannot always land on that level: a soft note stealing a
     // loud one needs more than its peak, and an instrument with no attack
@@ -261,7 +260,7 @@ struct Pool {
     /// about sqrt(N) times one. Fixed at load: a gain that followed the live
     /// note count would step every other note's level on each note-on.
     gain: f32,
-    /// what `next` last returned, for the pool tees
+    /// for the pool tees
     last: f32,
 }
 
@@ -386,10 +385,9 @@ pub struct Player {
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
     output_tee: Option<rtrb::Producer<f32>>,
-    /// one mono tee per pool, in pool order; a pool past the end is untapped
+    /// in pool order; a pool past the end is untapped
     pool_tees: Vec<rtrb::Producer<f32>>,
-    /// each pool's samples since the last `fill` pushed them, sized to its
-    /// tee in `with_pool_tees` so the callback never allocates
+    /// sized in `with_pool_tees` so the callback never allocates
     pool_frames: Vec<Vec<f32>>,
     /// events applied from each live ring since [`Player::applied`] was
     /// last cleared; sized at construction so the callback never allocates
@@ -469,9 +467,8 @@ impl Player {
         self
     }
 
-    /// Give each pool its own mono tee, in pool order. Fewer tees than
-    /// pools leaves the rest untapped. A full tee drops the frames that do
-    /// not fit and `fill` counts them in `instrument_tee_dropped`.
+    /// One mono tee per pool, in pool order. A full tee drops what does not
+    /// fit, counted in `instrument_tee_dropped`.
     #[must_use]
     pub fn with_pool_tees(mut self, tees: Vec<rtrb::Producer<f32>>) -> Self {
         let tees: Vec<_> = tees.into_iter().take(self.pools.len()).collect();
@@ -668,7 +665,7 @@ pub(crate) struct Tally {
     pub peak: f32,
     /// frames the output tee had no room for
     pub output_tee_dropped: u64,
-    /// frames the pool tees had no room for, summed over every pool
+    /// frames the pool tees had no room for, over every pool
     pub instrument_tee_dropped: u64,
 }
 
@@ -690,9 +687,6 @@ const CLIP: f32 = 1.0;
 /// The feed is read where an event can land: once at the start, which
 /// takes everything a live ring holds, then at each timeline event's
 /// sample. The spans between render without looking at it.
-///
-/// Once the buffer is written, the player's output tee gets a copy of it,
-/// and each pool tee the frames its pool made.
 pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     let mut tally = render(out, channels, player);
     if let Some(output_tee) = &mut player.output_tee {
@@ -705,8 +699,8 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
 }
 
 // One loop for both cases: a second caller of `write` or `Player::render`
-// stops LLVM inlining the voice loop into this one, which costs more per
-// frame than the `tapped` branch.
+// stops LLVM inlining the voice loop here, which costs more per frame than
+// the `tapped` branch.
 fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     let mut tally = Tally::default();
     let mut frames = out.chunks_mut(channels);
@@ -728,8 +722,7 @@ fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     }
 }
 
-/// Appends each tapped pool's last sample to its scratch, or counts it
-/// dropped once the scratch is full.
+/// Counts a sample dropped once the scratch is full.
 fn keep_pools(player: &mut Player, tally: &mut Tally) {
     for (frames, pool) in player.pool_frames.iter_mut().zip(&player.pools) {
         if frames.len() < frames.capacity() {
@@ -740,8 +733,7 @@ fn keep_pools(player: &mut Player, tally: &mut Tally) {
     }
 }
 
-/// Hands each pool tee the frames its pool made this callback, and
-/// returns how many frames the tees had no room for.
+/// Returns how many frames the tees had no room for.
 #[cold]
 #[inline(never)]
 fn push_pools(player: &mut Player) -> u64 {

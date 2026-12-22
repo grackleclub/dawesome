@@ -40,8 +40,7 @@ fn live_step(voices: usize) -> (Player, Vec<f32>) {
     (player, buffer())
 }
 
-// As `live_step`, through the TUI's tees; they are kept so their rings
-// stay open for the counted callback.
+// The tees are kept so their rings stay open for the counted callback.
 #[cfg(target_os = "linux")]
 fn tapped_step(voices: usize) -> (Player, Vec<f32>, Keys, Vec<Tee>) {
     let (player, mut keys, tees) = tapped(voices);

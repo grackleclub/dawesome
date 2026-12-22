@@ -38,8 +38,7 @@ impl Device {
     }
 }
 
-/// `count` channels as a frame's width, if the callback can render them:
-/// none would leave it no frames to fill.
+/// None would leave the callback no frames to fill.
 fn channels(count: u16) -> Result<usize, Error> {
     let width = usize::from(count);
     if width == 0 || width > SCRATCH {

@@ -146,8 +146,7 @@ pub fn played(device: &str, snap: &super::Snapshot) {
 
 /// Every fault logs, unthrottled. An error is something heard, or our own
 /// callback over its budget: an underrun, an overrun, a lost event, or
-/// lost input that may feed the output.
-/// Alerts are the events that correlate with bad sound.
+/// lost input that may feed the output. Alerts correlate with bad sound.
 pub(crate) fn fault(fault: Fault, device: &str) {
     match fault {
         Fault::Underrun {
@@ -187,8 +186,7 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             "dropped"
         ),
         Fault::InputAudioTeeDropped { frames } => {
-            // the view's alone, as the output's tee is: a drop costs a
-            // monitor, not sound
+            // the view's alone: a drop costs a monitor, not sound
             warn!(target: "input.audio", device, frames, "tee dropped");
         }
         Fault::OutputAudioTeeDropped { frames } => {
