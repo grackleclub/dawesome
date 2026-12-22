@@ -35,7 +35,7 @@ use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tinies, Tiny};
 use super::node::{Node, Row, Words};
-use super::tree::Tree;
+use super::graph::Graph;
 use super::widgets::scope::Scope;
 
 mod draw;
@@ -282,7 +282,7 @@ struct Hits {
     /// divider included
     log: Area,
     /// border included
-    tree: Area,
+    graph: Area,
     nodes: Box<[Area]>,
     /// the scene box, which opens and closes the menu
     bar: Area,
@@ -383,7 +383,7 @@ impl Hits {
     fn new(nodes: usize) -> Self {
         Self {
             log: Area::default(),
-            tree: Area::default(),
+            graph: Area::default(),
             nodes: (0..nodes).map(|_| Area::default()).collect(),
             bar: Area::default(),
             menu: Area::default(),
@@ -459,7 +459,7 @@ impl Hits {
         match node {
             Some(node) => Target::Node(node),
             None if self.log.contains(column, row) => Target::Log,
-            None if self.tree.contains(column, row) => Target::Tree,
+            None if self.graph.contains(column, row) => Target::Graph,
             None => Target::Blank,
         }
     }

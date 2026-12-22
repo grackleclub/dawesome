@@ -13,6 +13,6 @@ pub(crate) mod pitch;
 pub mod prompt;
 pub mod report;
 pub(crate) mod table;
-pub(crate) mod tree;
+pub(crate) mod graph;
 pub mod tui;
 pub(crate) mod widgets;

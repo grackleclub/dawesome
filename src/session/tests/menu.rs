@@ -226,7 +226,7 @@ return daw.scene({ input = { keys } })
 ";
 
 #[test]
-fn a_switch_rebuilds_the_tree_for_the_new_scene() {
+fn a_switch_rebuilds_the_graph_for_the_new_scene() {
     let tui = mode::tui();
     let mut before = mode::started(
         mode::DEFAULT_SCENE,
@@ -341,7 +341,7 @@ fn down_or_right_off_the_title_returns_and_left_stays() {
 }
 
 #[test]
-fn up_below_the_top_line_moves_through_the_tree() {
+fn up_below_the_top_line_moves_through_the_graph() {
     let mut model = on_top();
     model.ui.mode = Mode::Navigate;
     let midi = model

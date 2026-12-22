@@ -52,7 +52,7 @@ pub(crate) enum Msg {
 pub(crate) enum Target {
     Node(usize),
     /// the tree's pane, off every node
-    Tree,
+    Graph,
     Log,
     Bar,
     Scene(usize),
@@ -390,7 +390,7 @@ impl Model {
                 }
             }
             Target::Node(_) => {}
-            Target::Tree => self.ui.focus = Focus::Node,
+            Target::Graph => self.ui.focus = Focus::Node,
             Target::Log => self.focus_log(events),
             Target::Bar => self.ui.toggle_menu(),
             // only there while the menu or prompt takes them first

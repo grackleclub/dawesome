@@ -378,7 +378,7 @@ fn a_click_on_a_voice_focuses_and_plays_it() {
 }
 
 #[test]
-fn a_click_under_an_overlay_leaves_the_tree_alone() {
+fn a_click_under_an_overlay_leaves_the_graph_alone() {
     for overlay in [Overlay::Asking, Overlay::Help, Overlay::Menu] {
         let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
         press_key(&mut model, Key::Esc);
@@ -426,7 +426,7 @@ fn on_the_log() -> Model {
 }
 
 #[test]
-fn j_at_the_trees_bottom_stays_in_the_tree() {
+fn j_at_the_graphs_bottom_stays_in_the_graph() {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
     let voice = model.ui.node;
@@ -438,7 +438,7 @@ fn j_at_the_trees_bottom_stays_in_the_tree() {
 }
 
 #[test]
-fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
+fn the_down_arrow_at_the_graphs_bottom_stays_in_instrument() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     press_key(&mut model, Key::Down);
@@ -447,7 +447,7 @@ fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
 }
 
 #[test]
-fn moves_go_through_the_tree_while_the_log_has_focus() {
+fn moves_go_through_the_graph_while_the_log_has_focus() {
     let mut model = on_the_log();
     press(&mut model, 'k');
     press(&mut model, 'j');
@@ -458,13 +458,13 @@ fn moves_go_through_the_tree_while_the_log_has_focus() {
 }
 
 #[test]
-fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     click(&mut model, Target::Log);
     assert_eq!(model.ui.focus, Focus::Log);
     assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Navigate));
-    click(&mut model, Target::Tree);
+    click(&mut model, Target::Graph);
     assert_ne!(model.ui.focus, Focus::Log);
     assert_eq!(model.ui.node, voice);
 }
@@ -488,7 +488,7 @@ fn a_click_on_a_hidden_log_does_nothing() {
 }
 
 #[test]
-fn d_hides_the_log_and_returns_focus_to_the_tree() {
+fn d_hides_the_log_and_returns_focus_to_the_graph() {
     let mut model = on_the_log();
     let voice = model.ui.node;
     press(&mut model, 'd');
@@ -694,7 +694,7 @@ fn the_quit_prompt_ignores_a_repeat() {
 }
 
 #[test]
-fn off_the_tree_the_monitor_keys_and_zoom_do_nothing() {
+fn off_the_graph_the_monitor_keys_and_zoom_do_nothing() {
     for focus in [Focus::Scene, Focus::Log] {
         let mut model = launched(DEFAULT_SCENE);
         press_key(&mut model, Key::Esc);
@@ -713,7 +713,7 @@ fn off_the_tree_the_monitor_keys_and_zoom_do_nothing() {
 }
 
 #[test]
-fn home_and_end_reach_the_first_and_last_node_from_the_tree() {
+fn home_and_end_reach_the_first_and_last_node_from_the_graph() {
     for mode in [Mode::Navigate, Mode::Instrument] {
         let mut model = launched(DEFAULT_SCENE);
         model.ui.mode = mode;

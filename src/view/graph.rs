@@ -42,7 +42,7 @@ const UP: u8 = 4;
 const DOWN: u8 = 8;
 
 /// Draws `topology` as `grid` places it.
-pub(crate) struct Tree<'a> {
+pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
     /// the focused node; `None` while focus is off the tree
@@ -111,7 +111,7 @@ impl Laid<'_> {
     }
 }
 
-impl<'a> Tree<'a> {
+impl<'a> Graph<'a> {
     pub(crate) fn laid(&self, area: Rect) -> Laid<'a> {
         let parts = self.parts();
         let layout = self.layout(&parts, usize::from(area.width));
@@ -323,14 +323,14 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
 
 const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
-impl Widget for Tree<'_> {
+impl Widget for Graph<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let laid = self.laid(area);
         self.draw(&laid, buf);
     }
 }
 
-impl Tree<'_> {
+impl Graph<'_> {
     /// Draw the tree as `laid` placed it, and say where the focused node
     /// drew what names a key.
     pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) -> Placed {

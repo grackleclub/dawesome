@@ -115,9 +115,9 @@ fn a_click_on_a_nodes_area_focuses_it() {
 }
 
 #[test]
-fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
     let hits = Hits::new(4);
-    hits.tree.set(Rect::new(0, 0, 80, 6));
+    hits.graph.set(Rect::new(0, 0, 80, 6));
     hits.nodes[3].set(Rect::new(30, 1, 6, 2));
     hits.log.set(Rect::new(0, 20, 80, 5));
     let click = |column, row| Read::Click { column, row };
@@ -160,7 +160,7 @@ fn the_screen_places_each_node_where_its_label_draws() {
         assert_eq!(hits.target(column, row), Target::Node(i), "{}", node.label);
     }
     // the row under the scene box is the tree's top border
-    assert_eq!(hits.target(0, 2), Target::Tree);
+    assert_eq!(hits.target(0, 2), Target::Graph);
 }
 
 #[test]
@@ -794,7 +794,7 @@ fn the_diagnostics_pane_is_titled_diagnostics_and_hides() {
 }
 
 #[test]
-fn zooming_replaces_the_tree_with_the_focused_node() {
+fn zooming_replaces_the_graph_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
@@ -806,7 +806,7 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     assert_eq!(cell_of(&buffer, " gain "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
-    assert_eq!(hits.target(10, 5), Target::Tree);
+    assert_eq!(hits.target(10, 5), Target::Graph);
 }
 
 #[test]
@@ -1474,7 +1474,7 @@ fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
 }
 
 #[test]
-fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
+fn the_scene_picker_is_the_graph_panes_title_over_a_blank_row() {
     for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
             model.ui.zoomed = zoomed;
@@ -1487,7 +1487,7 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
         assert_eq!(buffer[(1, 2)].symbol(), inside, "{zoomed}");
         assert_ne!(row(2).trim(), "", "{zoomed}");
         assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{zoomed}");
-        assert_eq!(hits.tree.rect().y, 0, "{zoomed}");
+        assert_eq!(hits.graph.rect().y, 0, "{zoomed}");
     }
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
     assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 2));
@@ -1506,7 +1506,7 @@ fn a_click_on_the_scene_title_opens_the_menu() {
 }
 
 #[test]
-fn the_open_menu_drops_from_the_title_over_the_tree() {
+fn the_open_menu_drops_from_the_title_over_the_graph() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.menu = Menu {
             count: 2,
@@ -1738,7 +1738,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
         );
         match diagnostics {
             true => assert_eq!(hits.log.rect().bottom(), 59, "{at}"),
-            false => assert_eq!(hits.tree.rect().bottom(), 60, "{at}"),
+            false => assert_eq!(hits.graph.rect().bottom(), 60, "{at}"),
         }
     }
 }
@@ -1793,7 +1793,7 @@ fn every_border_is_green_while_playing() {
                     model.ui.zoomed = zoomed;
                 });
                 let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
-                let main = hits.tree.rect();
+                let main = hits.graph.rect();
                 let edge = main.bottom() - 1;
                 let mut cells = vec![
                     (0, 0),
@@ -2492,7 +2492,7 @@ fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
 }
 
 #[test]
-fn off_the_tree_no_monitor_letter_is_a_key() {
+fn off_the_graph_no_monitor_letter_is_a_key() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         navigate(model);
         model.ui.focus = Focus::Scene;
@@ -2513,11 +2513,11 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let (x, y) = cell_of(&buffer, " 1 ┌");
     assert_ne!(buffer[(x + 1, y)].fg, shortcut());
-    assert_eq!(hits.target(x + 1, y), Target::Tree);
+    assert_eq!(hits.target(x + 1, y), Target::Graph);
 }
 
 #[test]
-fn a_tight_tree_keeps_a_stub_at_each_bus_and_its_muted_marks() {
+fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_marks() {
     for size in [(120, 40), (80, 24)] {
         let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
         let wire = |role| {

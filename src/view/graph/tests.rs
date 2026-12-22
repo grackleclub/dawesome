@@ -87,7 +87,7 @@ fn drawn_with(
     let shown = shown(t);
     let monitors = vec![TINIES; t.nodes.len()];
     let look = look();
-    let tree = Tree {
+    let graph = Graph {
         topology: t,
         grid: &grid,
         focus: Some(focus),
@@ -100,9 +100,9 @@ fn drawn_with(
         words: None,
         overflows: &[],
     };
-    let areas = tree.laid(area).areas().to_vec();
+    let areas = graph.laid(area).areas().to_vec();
     let mut buffer = Buffer::empty(area);
-    tree.render(area, &mut buffer);
+    graph.render(area, &mut buffer);
     (buffer, areas)
 }
 
@@ -121,7 +121,7 @@ fn look() -> Look {
     Look::new(&crate::script::config_defaults().tui)
 }
 
-fn drawn_tree(source: &str, audio_in: bool, width: u16, height: u16) -> String {
+fn drawn_graph(source: &str, audio_in: bool, width: u16, height: u16) -> String {
     let t = topology(source, audio_in);
     text(&render(
         &t,
@@ -168,7 +168,7 @@ fn a_line_is_as_tall_as_its_tallest_node() {
 }
 
 #[test]
-fn the_default_tree_fits_120_columns_unclipped() {
+fn the_default_graph_fits_120_columns_unclipped() {
     // a 120-column terminal, less the pane's borders
     for audio_in in [false, true] {
         let (t, areas, buffer) = boxes(DEFAULT_SCENE, audio_in, 118, 40);
@@ -297,7 +297,7 @@ fn an_empty_column_takes_no_room() {
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 120, 12);
+    let text = drawn_graph(DEFAULT_SCENE, false, 120, 12);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
     assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
@@ -305,7 +305,7 @@ fn a_source_joining_from_below_bends_up() {
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_tree(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
+    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
 }
@@ -319,15 +319,15 @@ fn audio_in_draws_a_muted_through() {
 }
 
 #[test]
-fn a_label_truncates_only_when_that_makes_the_tree_fit() {
+fn a_label_truncates_only_when_that_makes_the_graph_fit() {
     let (_, areas, _) = boxes(DEFAULT_SCENE, false, 240, 20);
     let full = areas.iter().map(|area| area.right()).max().unwrap();
     // one cell short: the longest labels cut a cell
-    let text = drawn_tree(DEFAULT_SCENE, false, full - 1, 20);
+    let text = drawn_graph(DEFAULT_SCENE, false, full - 1, 20);
     assert!(text.contains("┌ lowpa… "), "{text}");
     assert!(!text.contains('·'), "{text}");
     // far too narrow to fit: whole labels, clipped
-    let text = drawn_tree(DEFAULT_SCENE, false, 40, 20);
+    let text = drawn_graph(DEFAULT_SCENE, false, 40, 20);
     assert!(text.contains("┌ qwerty "), "{text}");
     assert!(!text.contains('…'), "{text}");
 }
@@ -389,7 +389,7 @@ fn each_nodes_area_is_its_box_off_the_corner() {
 #[test]
 fn any_size_draws_without_panic() {
     for (w, h) in [(0, 0), (1, 1), (10, 2), (200, 60)] {
-        drawn_tree(TWO_VOICES_ONE_KEYBOARD, true, w, h);
+        drawn_graph(TWO_VOICES_ONE_KEYBOARD, true, w, h);
     }
 }
 
