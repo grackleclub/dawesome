@@ -511,7 +511,7 @@ impl Session {
     /// Open the device, load the scene at `path` (or the default without
     /// one), and start it playing from the keyboard.
     pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
-        let output = output::audio::open(config.buffer.size)?;
+        let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
         let started = std::time::Instant::now();
         let scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom.as_deref(), config)?,

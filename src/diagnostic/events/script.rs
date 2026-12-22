@@ -811,13 +811,13 @@ pub(super) fn luarc(w: &Where, name: &str) {
     );
 }
 
-pub(super) fn buffer_size(w: &Where, size: u32, max: u32, origin: BufferOrigin) {
+pub(super) fn buffer_size(w: &Where, size: u32, max: u32, source: BufferOrigin) {
     error!(
         target: TARGET,
         kind = "buffer_size",
         size,
         max,
-        origin = %origin,
+        source = source.name(),
         file = w.file,
         line = w.line,
         col = w.col,

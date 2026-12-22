@@ -14,7 +14,7 @@ pub(super) fn run(path: &Path, buffer: Option<u32>) -> anyhow::Result<()> {
 }
 
 fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Result<()> {
-    let output = output::audio::open(config.buffer.size)?;
+    let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
     let sample_rate = output.sample_rate;
 
     let started = std::time::Instant::now();

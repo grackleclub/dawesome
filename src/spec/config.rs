@@ -109,6 +109,37 @@ pub struct BufferConfig {
     pub max: u32,
     /// What a failing size is multiplied by for the next: `fallback_factor`.
     pub factor: u32,
+    pub origin: BufferOrigin,
+}
+
+/// Where a buffer size was given; `Settings` also when none was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BufferOrigin {
+    Flag,
+    Env,
+    Settings,
+}
+
+impl BufferOrigin {
+    /// The log field's value.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Env => "env",
+            Self::Settings => "settings.lua",
+        }
+    }
+}
+
+impl std::fmt::Display for BufferOrigin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Flag => "--buffer",
+            Self::Env => crate::env::DAWESOME_BUFFER,
+            Self::Settings => "settings.lua: buffer.size",
+        })
+    }
 }
 
 impl BufferConfig {

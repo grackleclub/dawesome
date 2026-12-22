@@ -1,26 +1,7 @@
 //! The buffer size for one run: `--buffer`, `DAWESOME_BUFFER`, then settings.lua.
 
 use crate::script::{Error, ErrorKind};
-use crate::spec::BufferConfig;
-
-/// Where a buffer size was given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum BufferOrigin {
-    Flag,
-    Env,
-    Settings,
-}
-
-impl std::fmt::Display for BufferOrigin {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Flag => "--buffer",
-            Self::Env => crate::env::DAWESOME_BUFFER,
-            Self::Settings => "settings.lua: buffer.size",
-        })
-    }
-}
+use crate::spec::{BufferConfig, BufferOrigin};
 
 /// `settings` with the size from `flag`, else `env`, held to `buffer.max`.
 /// An empty `env` is unset.
@@ -50,5 +31,6 @@ pub fn buffer(
     }
     // 0 asks for nothing, as in settings.lua
     settings.size = Some(frames).filter(|&frames| frames > 0);
+    settings.origin = origin;
     Ok(settings)
 }

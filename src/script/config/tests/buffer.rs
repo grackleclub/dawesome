@@ -131,3 +131,24 @@ fn an_env_that_is_not_frames_fails() {
         );
     }
 }
+
+#[test]
+fn the_source_is_where_the_size_came_from() {
+    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let source = |flag, env| buffer(set.clone(), flag, env).unwrap().origin;
+    assert_eq!(source(Some(64), Some("256")), BufferOrigin::Flag);
+    assert_eq!(source(None, Some("256")), BufferOrigin::Env);
+    assert_eq!(source(None, None), BufferOrigin::Settings);
+    let stock = resolve(None).unwrap().buffer;
+    assert_eq!(
+        buffer(stock, None, None).unwrap().origin,
+        BufferOrigin::Settings
+    );
+}
+
+#[test]
+fn the_source_field_values() {
+    assert_eq!(BufferOrigin::Flag.name(), "flag");
+    assert_eq!(BufferOrigin::Env.name(), "env");
+    assert_eq!(BufferOrigin::Settings.name(), "settings.lua");
+}
