@@ -236,29 +236,29 @@ fn time(text: &str) -> Result<i64, String> {
 #[derive(clap::Args)]
 #[group(multiple = false)]
 pub(super) struct ChannelArgs {
-    /// latest release (default)
+    /// highest stable release (default)
     #[arg(short, long)]
     stable: bool,
-    /// latest beta if newer than stable, else dev
+    /// highest stable or beta release
     #[arg(long)]
     beta: bool,
-    /// newest dev build, or the build of SHA
+    /// highest build from main, or the alpha of a commit SHA or BRANCH
     #[arg(
         short,
         long,
-        value_name = "SHA",
+        value_name = "SHA|BRANCH",
         num_args = 0..=1,
-        default_missing_value = update::DEV_NEWEST
+        default_missing_value = update::ALPHA_HIGHEST
     )]
-    dev: Option<String>,
+    alpha: Option<String>,
 }
 
 impl ChannelArgs {
     pub(super) fn channel(self) -> update::Channel {
-        match (self.beta, self.dev) {
+        match (self.beta, self.alpha) {
             (true, _) => update::Channel::Beta,
-            (_, Some(sha)) if sha == update::DEV_NEWEST => update::Channel::Dev(None),
-            (_, Some(sha)) => update::Channel::Dev(Some(sha)),
+            (_, Some(of)) if of == update::ALPHA_HIGHEST => update::Channel::Alpha(None),
+            (_, Some(of)) => update::Channel::Alpha(Some(of)),
             _ => update::Channel::Stable,
         }
     }

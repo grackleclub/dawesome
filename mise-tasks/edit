@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="open the dev home in your editor; arguments pass through"
+#MISE depends=["system"]
+#MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
+#
+# Link first, or an edit lands in a copy instead of the repo.
+
+fail() {
+    echo "edit: $*" >&2
+    exit 1
+}
+
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/lib/stock"; then
+    fail "cannot read lib/stock"
+fi
+if [ "$DAWESOME_HOME" = "$DEV_HOME" ]; then
+    if ! link_home "$DAWESOME_HOME"; then
+        fail "cannot link the dev home"
+    fi
+fi
+exec cargo run -- edit "$@"

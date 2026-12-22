@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#MISE description="publish an alpha of this pushed branch for testers"
+#
+# release.yml builds the pushed commit, so a HEAD that differs is refused.
+# On main a manual run retries a release instead.
+
+fail() {
+    echo "release:deploy: $*" >&2
+    exit 1
+}
+
+if ! branch=$(git symbolic-ref --short --quiet HEAD); then
+    fail "HEAD is detached; check out a branch"
+fi
+if [ "$branch" = main ]; then
+    fail "main publishes on push; run this from another branch"
+fi
+if ! git fetch --quiet origin "$branch"; then
+    fail "origin has no $branch; push it with: git push --set-upstream origin $branch"
+fi
+if ! head=$(git rev-parse HEAD); then
+    fail "cannot read HEAD"
+fi
+if ! pushed=$(git rev-parse "origin/$branch"); then
+    fail "cannot read origin/$branch"
+fi
+if [ "$head" != "$pushed" ]; then
+    fail "HEAD is not origin/$branch; push or pull first"
+fi
+
+# a rebuild would fail late, on the existing tag
+if ! built=$(gh release list --limit 1000 --json tagName --jq ".[].tagName | select(contains(\"+${head::7}\"))"); then
+    fail "cannot list releases"
+fi
+if [ -n "$built" ]; then
+    fail "$built already exists; testers install it with: dawesome update --alpha ${head::7}"
+fi
+
+if ! gh workflow run release.yml --ref "$branch"; then
+    fail "cannot start release.yml on $branch"
+fi
+
+sha=${head::7}
+echo "building $branch at $sha; follow it with: gh run watch"
+echo "testers install it with: dawesome update --alpha $sha"
+echo "and return to stable with: dawesome update"

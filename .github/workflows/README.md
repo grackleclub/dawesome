@@ -6,7 +6,7 @@
 | [`test-platform.yml`](./test-platform.yml) | Rust tests, update tests, and clippy; called by `test.yml` or dispatch |
 | [`bench.yml`](./bench.yml) | benchmark on main's changes to Rust, Lua, or Cargo, committing result to `benches/results/`; called by `release.yml` |
 | [`project.yml`](./project.yml) | adds collaborator PRs to [project](https://github.com/orgs/grackleclub/projects/5) |
-| [`release.yml`](./release.yml) | auto-release; stable when Cargo.toml bumps to X.Y.Z, a prerelease otherwise; includes checks; a bench regression blocks it unless run with `accept_regression` |
+| [`release.yml`](./release.yml) | releases every push to main, and any branch run by hand |
 
 ```mermaid
 flowchart LR
