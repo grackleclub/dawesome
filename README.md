@@ -32,7 +32,6 @@ Open TUI from the terminal:
 ```sh
 dawesome
 ```
-Switch to another `scene/` from the tree's title: move up onto it and press `enter`, or click it.
 
 Edit settings:
 ```sh

@@ -100,13 +100,13 @@
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |
-| tree | | the TUI's drawing of a scene's signal path, left to right in columns `in voice sum mix out`, unlabelled |
+| graph | | the TUI's drawing of a scene's signal graph, left to right in columns `in voice sum mix out`, unlabelled |
 | node | | one module of the tree: an input, a voice, the sum, the filter, or the output |
-| tap | | a node's copy of its signal for the view to read; `o s g t` are ways of looking at one |
-| monitor | `daw.monitor.*` | a view of a tap: gain, oscilloscope, spectrograph, tuner, toggled by `g` `o` `s` `t` and listed by value in `tui.monitor.show` and a scene's `show`; in a tree node, the gain a bar down its left and the rest stacked beside it, each named over its graph; each in its own box while its node is zoomed (`m`) |
-| mode | `INSTRUMENT` `NAVIGATE` | what the computer keyboard does in the TUI: play the focused voice, or move focus and toggle monitors |
-| alert | | a warning or error that correlates with bad sound, marked `alert = true`; it flashes in the footer, which lies along the lowest pane's bottom border |
-| diagnostics | `d` | the errors and warnings a scene's load reports, as `dawesome check` prints them; and the TUI pane that shows them in its log with latency and meters, which `d` shows or hides (`tui.diagnostics.visible` at start) |
+| tap | | a node's copy of signals for monitor |
+| monitor | `daw.monitor.*` | a view of a tap: gain, oscilloscope, spectrograph, tuner, listed by value in `tui.monitor.show` |
+| mode | `INSTRUMENT` `NAVIGATE` | navigation modes analogous to VIM's `INSERT` and `NORMAL`, respectively |
+| alert | | warning or error that may affect sound quality, shown in diagnostics |
+| diagnostics | `d` | errors and warnings a scene's load reports, as `dawesome check` prints them; and the TUI pane that shows full logs, toggled with `tui.diagnostics.visible` |
 
 ## theory
 
