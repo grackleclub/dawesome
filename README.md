@@ -28,7 +28,7 @@ irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | ie
 
 ## usage
 
-Open TUI from the terminal:
+Open TUI from the terminal (bare `dawesome` does the same):
 ```sh
 dawesome tui
 ```
@@ -43,6 +43,12 @@ dawesome edit settings
 > *Optimize for your hardware.*
 > 
 > Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default). Try `buffer.size = 128`, or the lowest value that runs error-free and with acceptable responsiveness (<10ms).
+> 
+> Try a size for one run without editing settings, with the flag or its environment variable (the flag wins, then the variable, then `buffer.size`; each is held to `buffer.max`):
+> ```sh
+> dawesome --buffer 128
+> DAWESOME_BUFFER=128 dawesome play scene/lick
+> ```
 > 
 > Crashed devices re-establish if `buffer.fackback` is true, scaled up by `buffer.fallback_factor` unless `buffer.fixed` is true.
 
