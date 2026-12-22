@@ -68,6 +68,7 @@ fn update_dry_run() {
 /// Right after a release the highest build is this one, so the test skips.
 #[test]
 #[ignore = "network: GitHub releases"]
+#[allow(clippy::print_stderr)]
 fn update_replaces_itself() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
