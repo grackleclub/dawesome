@@ -110,7 +110,6 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
 
 const NO_HOME: &str = "no DAWESOME_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows";
 
-/// settings.lua with `--buffer`, else `DAWESOME_BUFFER`, over its own size.
 fn config(buffer: Option<u32>) -> anyhow::Result<dawesome::spec::Config> {
     let mut config = script::config()?;
     let env = std::env::var(dawesome::env::DAWESOME_BUFFER).ok();

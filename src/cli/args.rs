@@ -13,7 +13,6 @@ use dawesome::{release, update};
     disable_version_flag = true
 )]
 pub(super) struct Args {
-    /// none opens the TUI at the default scene, as `tui` does
     #[command(subcommand)]
     command: Option<Commands>,
     /// frames per callback for this run, 0 for the system's (also:

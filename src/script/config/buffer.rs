@@ -1,5 +1,4 @@
-//! The buffer size for one run: `--buffer`, then `DAWESOME_BUFFER`,
-//! then settings.lua's `buffer.size`.
+//! The buffer size for one run: `--buffer`, `DAWESOME_BUFFER`, then settings.lua.
 
 use crate::script::{Error, ErrorKind};
 use crate::spec::BufferConfig;
@@ -23,8 +22,8 @@ impl std::fmt::Display for BufferOrigin {
     }
 }
 
-/// `settings` with the size from `flag`, else from `env`, held to the
-/// same `buffer.max` as settings.lua's own. An empty `env` is unset.
+/// `settings` with the size from `flag`, else `env`, held to `buffer.max`.
+/// An empty `env` is unset.
 pub fn buffer(
     mut settings: BufferConfig,
     flag: Option<u32>,
