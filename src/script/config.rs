@@ -619,7 +619,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
     if frames > max {
-        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+        return Err(ErrorKind::BufferSize {
+            size: frames,
+            max,
+            origin: BufferOrigin::Settings,
+        }
+        .into());
     }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
@@ -706,6 +711,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod buffer;
 mod lacking;
 mod luarc;
 mod rewrite;
@@ -713,6 +719,7 @@ mod rewrite;
 mod tests;
 mod write;
 
+pub use buffer::{buffer, BufferOrigin};
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]

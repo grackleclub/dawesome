@@ -141,7 +141,8 @@ fn script(w: &Where, kind: &ErrorKind) {
         } => script::config_order(w, low, *low_value, high, *high_value),
         ErrorKind::Json { name, source } => script::json(w, name, source),
         ErrorKind::Luarc { name } => script::luarc(w, name),
-        ErrorKind::BufferSize { size, max } => script::buffer_size(w, *size, *max),
+        ErrorKind::BufferSize { size, max, origin } => script::buffer_size(w, *size, *max, *origin),
+        ErrorKind::BufferEnv { value } => script::buffer_env(w, value),
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
         ErrorKind::UnknownStream { stream, expected } => {
             script::unknown_stream(w, stream, expected)
