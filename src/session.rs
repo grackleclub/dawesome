@@ -555,6 +555,18 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
+            // help takes every press and repeat whole: a help key closes it,
+            // quit now still quits, and the rest do nothing; a release
+            // still ends its note
+            (Overlay::Help, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
+                if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
+                    return ControlFlow::Break(());
+                }
+                if self.keyboard.help(stroke) {
+                    self.ui.overlay = Overlay::None;
+                }
+                return ControlFlow::Continue(());
+            }
             // an entry picks its scene; the menu off its entries keeps it
             // open; anywhere else, the scene box among them, shuts it and
             // reaches nothing under it
@@ -568,12 +580,7 @@ impl Model {
             // nothing under them
             (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),
             (_, Msg::Key(stroke, read)) => {
-                // any press closes the overlay and still does what it does,
-                // so no key is lost to it; the help key keeps it up
                 if stroke.kind == Kind::Press {
-                    if self.ui.overlay == Overlay::Help {
-                        self.ui.overlay = Overlay::None;
-                    }
                     self.ui.notice = None;
                 }
                 let outcome = self.key(stroke, events);

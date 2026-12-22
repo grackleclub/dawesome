@@ -290,7 +290,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // last, so it lands on top of everything already drawn
     match glance.ui.overlay {
         Overlay::Help => {
-            popup(frame, " keymap ", help(keymap), " any key closes ");
+            let closes = keymap.help.iter().map(|key| key.name()).collect::<Vec<_>>();
+            let closes = format!(" {} closes ", closes.join(" or "));
+            popup(frame, " keymap ", help(keymap), &closes);
         }
         Overlay::Asking => {
             let answers = Line::from(vec![

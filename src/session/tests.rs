@@ -145,24 +145,23 @@ fn a_drawn_frame_is_counted() {
 }
 
 #[test]
-fn a_key_closes_help_and_still_does_what_it_does() {
+fn only_a_help_key_closes_help_and_the_rest_do_nothing() {
     let mut model = model();
-    send(&mut model, key('?', false));
-    assert_eq!(model.ui.overlay, Overlay::Help);
-    assert_eq!(send(&mut model, key('a', false)).len(), 1);
-    assert_ne!(model.ui.overlay, Overlay::Help);
-    send(&mut model, key('?', false));
-    send(&mut model, key('=', false));
-    assert_ne!(model.ui.overlay, Overlay::Help);
-    assert_eq!(model.keyboard.octave(), (1, false));
-}
-
-#[test]
-fn the_help_key_keeps_help_up() {
-    let mut model = model();
-    send(&mut model, key('?', false));
-    send(&mut model, key('?', false));
-    assert_eq!(model.ui.overlay, Overlay::Help);
+    let mut keymap = model.keyboard.keymap().clone();
+    keymap.help = vec![Key::Char('?'), Key::Char('/')];
+    model.keyboard = Keyboard::new(keymap, Gating::Held);
+    for close in ['?', '/'] {
+        send(&mut model, key('?', false));
+        assert_eq!(model.ui.overlay, Overlay::Help);
+        // a note, the octave and the quit prompt keys do nothing under it
+        for other in ['a', '=', 'q'] {
+            assert_eq!(send(&mut model, key(other, false)), vec![], "{other}");
+            assert_eq!(model.ui.overlay, Overlay::Help, "{other}");
+        }
+        assert_eq!(model.keyboard.octave(), (0, true));
+        assert!(send(&mut model, key(close, false)).is_empty());
+        assert_eq!(model.ui.overlay, Overlay::None, "{close}");
+    }
 }
 
 #[test]

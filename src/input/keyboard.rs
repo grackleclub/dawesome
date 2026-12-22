@@ -261,6 +261,11 @@ impl Keyboard {
         Outcome::Continue
     }
 
+    /// Whether `stroke` is a press of a help key.
+    pub(crate) fn help(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.help)
+    }
+
     /// The scroll `stroke` is bound to, if it is a press of one.
     pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
         if stroke.kind != Kind::Press {
