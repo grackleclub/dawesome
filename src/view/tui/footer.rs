@@ -175,7 +175,9 @@ impl Widget for Footer<'_> {
         // a dash either side of the tab
         let fixed = |tab: &Span, right: &Line| tab.width() + 2 + right.width();
         // cut in turn: the message, the tab's voice, the diagnostics key
-        let (mut tab, mut counts) = (self.tab(true), right(true));
+        let full = self.tab(true);
+        let full_width = full.width();
+        let (mut tab, mut counts) = (full, right(true));
         if fixed(&tab, &counts) > width {
             tab = self.tab(false);
         }
@@ -183,10 +185,9 @@ impl Widget for Footer<'_> {
             counts = right(false);
         }
         let mut room = width.saturating_sub(fixed(&tab, &counts));
-        let full = self.tab(true);
         let said = self
             .said()
-            .filter(|_| tab.width() == full.width())
+            .filter(|_| tab.width() == full_width)
             .and_then(|(text, style)| {
                 // its pads, and at least a cell of it beside the cut mark
                 let room = room.checked_sub(2).filter(|&room| room >= 2)?;
@@ -204,15 +205,12 @@ impl Widget for Footer<'_> {
         spans.push(Span::raw(line.repeat(room)));
         spans.extend(counts.spans);
         // the border under it may be coloured; only its dashes take that
-        for span in &mut spans {
-            if !span
+        own_ink(spans.iter_mut().filter(|span| {
+            !span
                 .content
                 .chars()
                 .all(|ch| ch.encode_utf8(&mut [0; 4]) == line)
-            {
-                span.style.fg = span.style.fg.or(Some(Color::Reset));
-            }
-        }
+        }));
         Line::from(spans).render(area, buf);
     }
 }

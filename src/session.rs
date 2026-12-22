@@ -563,8 +563,9 @@ impl Model {
         if let Some(outcome) = self.keyboard.control(stroke, events) {
             return Some(outcome);
         }
+        let navigate = self.keyboard.navigate(stroke);
         // zoom unzooms in every mode, over a note on its key
-        if self.ui.zoomed && self.keyboard.navigate(stroke) == Some(Action::Zoom) {
+        if self.ui.zoomed && navigate == Some(Action::Zoom) {
             self.ui.zoomed = false;
             return None;
         }
@@ -572,7 +573,6 @@ impl Model {
             self.ui.scroll.by(by, self.page);
             return None;
         }
-        let navigate = self.keyboard.navigate(stroke);
         match (self.ui.mode, navigate) {
             // the keys of a move that are not characters, the arrows,
             // move focus even while the characters play

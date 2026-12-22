@@ -31,7 +31,7 @@ use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
 use super::fft::{Plan, Transform};
-use super::look::Look;
+use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};
 use super::node::{Node, Row, Words};
@@ -49,7 +49,7 @@ mod title;
 
 use self::draw::{draw, first, pane, View};
 use self::footer::{Footer, Latest};
-use self::keys::{label, stroke};
+use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
 use self::meters::{bar, health, level_label, peak};

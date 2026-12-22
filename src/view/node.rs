@@ -10,12 +10,13 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Widget};
 
 use crate::spec::Key;
 use crate::tree::Monitor;
+use crate::view::look::own_ink;
 use crate::view::monitor::Tiny;
 
 mod row;
@@ -314,9 +315,7 @@ impl Node<'_> {
 /// take that.
 fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) {
     let mut word = word.clone();
-    for span in &mut word.spans {
-        span.style.fg = span.style.fg.or(Some(Color::Reset));
-    }
+    own_ink(&mut word.spans);
     let wide = u16::try_from(word.width()).unwrap_or(u16::MAX);
     buf.set_line(x, y, &word, wide);
 }

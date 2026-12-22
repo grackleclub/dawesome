@@ -35,11 +35,6 @@ pub(super) fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding as settings.lua names it, the same on every platform.
-pub(super) fn label(key: Key) -> String {
-    key.name()
-}
-
 /// The terminal's code for `key`, modifiers aside.
 #[cfg(test)]
 pub(super) fn code(key: Key) -> KeyCode {

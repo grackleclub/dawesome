@@ -287,7 +287,7 @@ pub(super) fn words(
     let short = |key: Key, style: Style| {
         Line::from(vec![
             Span::raw(" "),
-            Span::styled(label(key), style),
+            Span::styled(key.name(), style),
             Span::raw(" "),
         ])
     };
@@ -310,7 +310,7 @@ pub(super) fn words(
         }
         Mode::Instrument => keymap.stop.first().map(|&key| {
             let stop = Line::from(Span::styled(
-                format!(" {} ", label(key)),
+                format!(" {} ", key.name()),
                 Style::new().fg(look.navigate),
             ));
             [stop.clone(), stop]
@@ -509,9 +509,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     );
     // its top border is the main pane's bottom one, which may be coloured;
     // the words keep the plain ink
-    for span in &mut title.spans {
-        span.style.fg = span.style.fg.or(Some(Color::Reset));
-    }
+    own_ink(&mut title.spans);
     // centred: the spectrum's axis labels sit on this border's row at either end
     let mut stats_block = pane().title(title.centered());
     // playing, every border on screen says so, this pane's too
@@ -698,7 +696,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         [] => "—".to_string(),
         keys => keys
             .iter()
-            .map(|&key| label(key))
+            .map(|&key| key.name())
             .collect::<Vec<_>>()
             .join(" or "),
     };
@@ -719,7 +717,7 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .navigate
         .rows
         .iter()
-        .map(|key| key.map_or_else(|| "—".to_string(), label))
+        .map(|key| key.map_or_else(|| "—".to_string(), Key::name))
         .collect::<Vec<_>>()
         .join(" ");
     let navigate: Vec<(&str, String)> = navigate_bindings(keymap)
