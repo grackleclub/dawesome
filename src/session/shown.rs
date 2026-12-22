@@ -6,9 +6,9 @@ use std::sync::Arc;
 /// One bit per monitor, one cell per node, so a toggle stores without a
 /// lock or an allocation.
 #[derive(Clone, Debug)]
-pub(crate) struct Published(Arc<[AtomicU8]>);
+pub(crate) struct Shown(Arc<[AtomicU8]>);
 
-impl Published {
+impl Shown {
     pub(crate) fn new(nodes: usize) -> Self {
         Self((0..nodes).map(|_| AtomicU8::new(0)).collect())
     }

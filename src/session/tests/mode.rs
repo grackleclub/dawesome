@@ -137,7 +137,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
             Role::Output => tui.monitor_show.out,
             _ => [false; 4],
         };
-        assert_eq!(model.published.get(i), expected, "{}", node.label);
+        assert_eq!(model.shown.get(i), expected, "{}", node.label);
     }
 }
 
@@ -233,18 +233,18 @@ fn toggles_only_apply_to_tapped_nodes() {
     press_key(&mut model, Key::Esc);
     press(&mut model, 'h');
     assert_eq!(role(&model), Role::Keyboard);
-    let shown = model.published.get(model.ui.node);
+    let shown = model.shown.get(model.ui.node);
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node), shown);
+    assert_eq!(model.shown.get(model.ui.node), shown);
 }
 
 #[test]
 fn a_toggle_flips_the_focused_nodes_monitor() {
     let mut model = launched(MIDI_ONLY);
     let scope = Monitor::Oscilloscope as usize;
-    let was = model.published.get(model.ui.node)[scope];
+    let was = model.shown.get(model.ui.node)[scope];
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node)[scope], !was);
+    assert_eq!(model.shown.get(model.ui.node)[scope], !was);
 }
 
 #[test]
@@ -656,9 +656,9 @@ fn under_fixed_a_held_one_shot_key_acts_once() {
     held(&mut model, key('z', false));
     assert!(model.ui.zoomed);
     let node = model.ui.node;
-    let before = model.published.get(node);
+    let before = model.shown.get(node);
     held(&mut model, key('o', false));
-    assert_ne!(model.published.get(node), before);
+    assert_ne!(model.shown.get(node), before);
     held(&mut model, key('?', false));
     assert_eq!(model.ui.overlay, Overlay::Help);
     let mut model = launched_fixed(DEFAULT_SCENE);
@@ -700,13 +700,13 @@ fn off_the_graph_the_monitor_keys_and_zoom_do_nothing() {
         press_key(&mut model, Key::Esc);
         model.ui.focus = focus;
         let shown: Vec<_> = (0..model.topology.nodes.len())
-            .map(|n| model.published.get(n))
+            .map(|n| model.shown.get(n))
             .collect();
         for ch in ['o', 's', 'g', 't', 'z'] {
             press(&mut model, ch);
         }
         let after: Vec<_> = (0..model.topology.nodes.len())
-            .map(|n| model.published.get(n))
+            .map(|n| model.shown.get(n))
             .collect();
         assert_eq!((after, model.ui.zoomed), (shown, false), "{focus:?}");
     }

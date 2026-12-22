@@ -725,7 +725,7 @@ fn screen_sized(
     adjust(&mut model);
     let glance = model.glance();
     let mut shown = Vec::new();
-    model.published.read(&mut shown);
+    model.shown.read(&mut shown);
     let mut taps = taps(&model.topology, &config);
     fed(&mut taps);
     let look = Look::new(&config);
@@ -813,9 +813,7 @@ fn zooming_replaces_the_graph_with_the_focused_node() {
 fn a_zoomed_node_draws_its_own_taps_wave() {
     let zoom = |model: &mut crate::session::Model| {
         model.ui.zoomed = true;
-        model
-            .published
-            .set(model.ui.node, [true, false, false, false]);
+        model.shown.set(model.ui.node, [true, false, false, false]);
     };
     let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
     let focus = model.ui.node;
@@ -1225,7 +1223,7 @@ fn a_zoomed_node_titles_its_monitors_by_key_coloured_in_navigate() {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
-            model.published.set(model.ui.node, [true; 4]);
+            model.shown.set(model.ui.node, [true; 4]);
         });
         for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
             let (x, y) = cell_of(&buffer, title);

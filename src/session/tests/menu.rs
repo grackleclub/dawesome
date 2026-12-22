@@ -443,11 +443,11 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
     mode::press(&mut before, 'g');
-    let morph = before.published.get(before.ui.node);
+    let morph = before.shown.get(before.ui.node);
     assert_ne!(morph, tui.monitor_show.voice);
     before.ui.node = labelled(&before, Role::Output, "test device");
     mode::press(&mut before, 't');
-    let out = before.published.get(before.ui.node);
+    let out = before.shown.get(before.ui.node);
     assert_ne!(out, tui.monitor_show.out);
 
     let after = mode::started(
@@ -457,7 +457,7 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
         &tui,
         before.carried(),
     );
-    let at = |role, label| after.published.get(labelled(&after, role, label));
+    let at = |role, label| after.shown.get(labelled(&after, role, label));
     assert_eq!(at(Role::Instrument(0), "morph"), morph);
     assert_eq!(at(Role::Output, "test device"), out);
     // the voice it did not have starts from the settings
@@ -467,7 +467,7 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
         .iter()
         .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
         .unwrap();
-    assert_eq!(after.published.get(other), tui.monitor_show.voice);
+    assert_eq!(after.shown.get(other), tui.monitor_show.voice);
 }
 
 const MORPH_SHOWS_ITS_TUNER: &str = r"
@@ -485,14 +485,14 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
     let morph = labelled(&model, Role::Instrument(0), "morph");
     // oscilloscope, spectrograph, gain, tuner
-    assert_eq!(model.published.get(morph), [false, false, false, true]);
+    assert_eq!(model.shown.get(morph), [false, false, false, true]);
     let other = model
         .topology
         .nodes
         .iter()
         .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
         .unwrap();
-    assert_eq!(model.published.get(other), tui.monitor_show.voice);
+    assert_eq!(model.shown.get(other), tui.monitor_show.voice);
 }
 
 #[test]
@@ -503,7 +503,7 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     before.ui.mode = Mode::Navigate;
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
-    let toggled = before.published.get(before.ui.node);
+    let toggled = before.shown.get(before.ui.node);
     let after = mode::started(
         MORPH_SHOWS_ITS_TUNER,
         false,
@@ -512,7 +512,7 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
         before.carried(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.published.get(morph), toggled);
+    assert_eq!(after.shown.get(morph), toggled);
 }
 
 #[test]
@@ -533,7 +533,7 @@ fn a_scenes_show_beats_monitors_left_as_they_started() {
         before.carried(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.published.get(morph), [false, false, false, true]);
+    assert_eq!(after.shown.get(morph), [false, false, false, true]);
 }
 
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {

@@ -22,8 +22,8 @@ use crate::graph::{Grid, Monitor, Role, Topology};
 use crate::input::keyboard::{Action, Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
-    Sources, Split, Spread, Target, Timing, Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Scroll, Session, Shown, Sources,
+    Split, Spread, Target, Timing, Window,
 };
 use crate::spec::{
     Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
@@ -155,7 +155,7 @@ impl Screen {
             boxes: Boxes::new(&model.topology),
             topology: model.topology.clone(),
             grid: model.grid.clone(),
-            published: model.published.clone(),
+            shown: model.shown.clone(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
         };
@@ -592,7 +592,7 @@ struct Still {
     boxes: Boxes,
     topology: Topology,
     grid: Grid,
-    published: Published,
+    shown: Shown,
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
@@ -678,7 +678,7 @@ fn drive(
             log.drain(queue, |event| latest.saw(event, now));
         }
         let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
-        still.published.read(&mut shown);
+        still.shown.read(&mut shown);
         log.show(glance.ui.verbosity);
         scroll_log(log, &scrolled, &glance.ui.scroll);
         scrolled = glance.ui.scroll;

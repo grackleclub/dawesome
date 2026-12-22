@@ -7,7 +7,7 @@
 //! so a second view can reuse this wiring unchanged.
 
 mod latency;
-mod published;
+mod shown;
 mod source;
 
 use std::ops::ControlFlow;
@@ -26,7 +26,7 @@ use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
-pub(crate) use published::Published;
+pub(crate) use shown::Shown;
 pub(crate) use source::{Sources, Stream};
 
 /// The most events one message makes: a tick can end every pitch at once.
@@ -185,7 +185,7 @@ pub(crate) struct Model {
     pub(crate) page: i64,
     pub(crate) ui: Ui,
     /// read by a view on another thread
-    pub(crate) published: Published,
+    pub(crate) shown: Shown,
     /// what each node shows before any toggle, so only toggles carry
     unset: Vec<[bool; 4]>,
     pub(crate) topology: Topology,
@@ -254,7 +254,7 @@ impl Model {
                 notice: None,
                 menu: Menu::default(),
             },
-            published: Published::new(topology.nodes.len()),
+            shown: Shown::new(topology.nodes.len()),
             unset: vec![[false; 4]; topology.nodes.len()],
             grid: Grid::new(&topology),
             topology,
@@ -283,7 +283,7 @@ impl Model {
                 _ => [false; 4],
             });
             self.unset[i] = unset;
-            self.published.set(i, kept.unwrap_or(unset));
+            self.shown.set(i, kept.unwrap_or(unset));
         }
         if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
             self.ui.mode = Mode::Instrument;
@@ -307,7 +307,7 @@ impl Model {
             verbosity: self.ui.verbosity,
             diagnostics: self.ui.diagnostics,
             shown: (self.topology.nodes.iter().enumerate())
-                .map(|(i, node)| (NodeKey::of(node), self.published.get(i), self.unset[i]))
+                .map(|(i, node)| (NodeKey::of(node), self.shown.get(i), self.unset[i]))
                 .filter(|&(_, shown, unset)| shown != unset)
                 .map(|(key, shown, _)| (key, shown))
                 .collect(),
@@ -466,9 +466,9 @@ impl Model {
             Action::Toggle(monitor) => {
                 let node = self.ui.node;
                 if self.topology.nodes[node].stream.is_some() {
-                    let mut shown = self.published.get(node);
+                    let mut shown = self.shown.get(node);
                     shown[monitor as usize] ^= true;
-                    self.published.set(node, shown);
+                    self.shown.set(node, shown);
                 }
             }
             Action::Diagnostics => {
