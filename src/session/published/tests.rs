@@ -28,6 +28,8 @@ fn muted_and_shown_keep_each_other() {
     published.read_muted(&mut muted);
     assert_eq!(shown[1], [false, true, false, false]);
     assert_eq!(muted, [false, true]);
+    assert!(published.muted(1));
+    assert!(!published.muted(2));
     published.set_muted(1, false);
     published.read(&mut shown);
     published.read_muted(&mut muted);

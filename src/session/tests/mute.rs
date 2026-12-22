@@ -18,6 +18,13 @@ fn on(role: Role) -> Model {
     model
 }
 
+/// Whether each node is muted, as the view reads it.
+fn muted(model: &Model) -> Vec<bool> {
+    let mut muted = Vec::new();
+    model.published.read_muted(&mut muted);
+    muted
+}
+
 fn node(model: &Model, role: Role) -> usize {
     model
         .topology
@@ -30,7 +37,7 @@ fn node(model: &Model, role: Role) -> usize {
 #[test]
 fn the_mic_starts_muted_and_nothing_else_does() {
     let model = on(Role::Sum);
-    for (node, &muted) in model.topology.nodes.iter().zip(&model.muted) {
+    for (node, muted) in model.topology.nodes.iter().zip(muted(&model)) {
         assert_eq!(muted, node.role == Role::Through, "{:?}", node.role);
     }
 }
@@ -40,11 +47,11 @@ fn mute_toggles_a_voice_the_mic_and_out() {
     for role in [Role::Instrument(0), Role::Through, Role::Output] {
         let mut model = on(role);
         let at = model.ui.node;
-        let before = model.muted[at];
+        let before = model.published.muted(at);
         press(&mut model, 'm');
-        assert_eq!(model.muted[at], !before, "{role:?}");
+        assert_eq!(model.published.muted(at), !before, "{role:?}");
         press(&mut model, 'm');
-        assert_eq!(model.muted[at], before, "{role:?}");
+        assert_eq!(model.published.muted(at), before, "{role:?}");
     }
 }
 
@@ -58,9 +65,9 @@ fn mute_does_nothing_on_a_node_without_a_tap_in_and_out() {
         Role::Filter,
     ] {
         let mut model = on(role);
-        let before = model.muted.clone();
+        let before = muted(&model);
         let cmds = press(&mut model, 'm');
-        assert_eq!(model.muted, before, "{role:?}");
+        assert_eq!(muted(&model), before, "{role:?}");
         assert!(cmds.is_empty(), "{role:?}");
     }
 }
@@ -70,7 +77,7 @@ fn mute_is_a_note_in_instrument() {
     let mut model = launched(DEFAULT_SCENE);
     assert_eq!(model.ui.mode, Mode::Instrument);
     let cmds = press(&mut model, 'm');
-    assert!(!model.muted[model.ui.node]);
+    assert!(!model.published.muted(model.ui.node));
     assert!(matches!(cmds[..], [Cmd::Play(Event::NoteOn { .. }, _)]));
 }
 

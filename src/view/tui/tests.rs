@@ -812,6 +812,8 @@ fn screen_tapped(
     let glance = model.glance();
     let mut shown = Vec::new();
     model.published.read(&mut shown);
+    let mut muted = Vec::new();
+    model.published.read_muted(&mut muted);
     let mut taps = taps(&model.topology, &config);
     fed(&mut taps);
     let look = Look::new(&config);
@@ -842,7 +844,7 @@ fn screen_tapped(
         topology: &model.topology,
         grid: &model.grid,
         shown: &shown,
-        muted: &model.muted,
+        muted: &muted,
         taps: &taps,
         message: None,
         counts: Counts::default(),
@@ -2353,7 +2355,7 @@ fn the_zoomed_window_shows_the_mute_key_on_its_right_border() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         navigate(model);
         model.ui.zoomed = true;
-        model.muted[model.ui.node] = true;
+        model.published.set_muted(model.ui.node, true);
     });
     let marks: Vec<_> = zoomed_border(&buffer)
         .into_iter()

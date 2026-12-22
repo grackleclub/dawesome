@@ -37,14 +37,17 @@ impl Published {
         }
     }
 
+    /// Whether `node` is muted; not for a node it does not have.
+    pub(crate) fn muted(&self, node: usize) -> bool {
+        self.0
+            .get(node)
+            .is_some_and(|cell| cell.load(Ordering::Relaxed) & MUTED != 0)
+    }
+
     /// Copy whether each node is muted into `out`, one entry per node.
     pub(crate) fn read_muted(&self, out: &mut Vec<bool>) {
         out.clear();
-        out.extend(
-            self.0
-                .iter()
-                .map(|cell| cell.load(Ordering::Relaxed) & MUTED != 0),
-        );
+        out.extend((0..self.0.len()).map(|node| self.muted(node)));
     }
 
     /// The monitors `node` shows, indexed by `Monitor as usize`; none for a

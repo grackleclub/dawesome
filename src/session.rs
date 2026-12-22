@@ -196,9 +196,8 @@ pub(crate) struct Model {
     /// the monitors each node shows and whether it is muted, read by a
     /// view on another thread
     pub(crate) published: Published,
-    /// per node, whether it is muted; only a `Role::mutable` one can be
-    pub(crate) muted: Vec<bool>,
-    /// `muted`, as the rings and the audio callback read it
+    /// what is muted, as the rings and the audio callback read it; only a
+    /// `Role::mutable` node can be
     pub(crate) mutes: Mutes,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
@@ -251,15 +250,10 @@ impl Model {
         topology: Topology,
         mutes: Mutes,
     ) -> Self {
-        // the audio input is never mixed in yet
-        let silent: Vec<bool> = topology
-            .nodes
-            .iter()
-            .map(|node| node.role == Role::Through)
-            .collect();
         let published = Published::new(topology.nodes.len());
-        for (node, &on) in silent.iter().enumerate() {
-            published.set_muted(node, on);
+        for (at, node) in topology.nodes.iter().enumerate() {
+            // the audio input is never mixed in yet
+            published.set_muted(at, node.role == Role::Through);
         }
         Self {
             keyboard,
@@ -279,7 +273,6 @@ impl Model {
                 menu: Menu::default(),
             },
             published,
-            muted: silent,
             mutes,
             grid: Grid::new(&topology),
             topology,
@@ -452,8 +445,7 @@ impl Model {
         if self.ui.focus != Focus::Node || !role.mutable() {
             return None;
         }
-        let muted = !self.muted[node];
-        self.muted[node] = muted;
+        let muted = !self.published.muted(node);
         self.published.set_muted(node, muted);
         match role {
             Role::Instrument(instrument) => {
