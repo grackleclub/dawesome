@@ -132,16 +132,6 @@ impl BufferOrigin {
     }
 }
 
-impl std::fmt::Display for BufferOrigin {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Flag => "--buffer",
-            Self::Env => crate::env::DAWESOME_BUFFER,
-            Self::Settings => "settings.lua: buffer.size",
-        })
-    }
-}
-
 impl BufferConfig {
     /// The size to try after `frames` fails, if not past `max`.
     pub fn next(&self, frames: u32) -> Option<u32> {
