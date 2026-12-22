@@ -492,6 +492,13 @@ impl Model {
         events: &mut Vec<Event>,
         cmds: &mut Vec<Cmd>,
     ) -> ControlFlow<()> {
+        let msg = match msg {
+            Msg::Key(mut stroke, read) if self.keyboard.echo(stroke, Instant::now()) => {
+                stroke.kind = Kind::Repeat;
+                Msg::Key(stroke, read)
+            }
+            msg => msg,
+        };
         let (flow, origin) = match (self.ui.overlay, msg) {
             (Overlay::Asking, Msg::Key(stroke, read)) if stroke.kind == Kind::Press => {
                 self.ui.overlay = Overlay::None;
@@ -503,6 +510,9 @@ impl Model {
                     _ => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
+            }
+            (Overlay::Asking, Msg::Key(stroke, _)) if stroke.kind == Kind::Repeat => {
+                return ControlFlow::Continue(());
             }
             // quit now still quits; a release still ends its note
             (Overlay::Menu, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {

@@ -641,3 +641,54 @@ fn zoom_acts_only_on_a_node_with_a_tap() {
         assert_eq!(model.ui.zoomed, zooms, "{role:?}");
     }
 }
+
+/// A second press of `msg`'s key at once, as OS autorepeat sends it.
+fn held(model: &mut Model, msg: Msg) {
+    send(model, msg);
+    send(model, msg);
+}
+
+#[test]
+fn under_fixed_a_held_one_shot_key_acts_once() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    assert_eq!(model.ui.mode, Mode::Navigate);
+    held(&mut model, key('z', false));
+    assert!(model.ui.zoomed);
+    let node = model.ui.node;
+    let before = model.published.get(node);
+    held(&mut model, key('o', false));
+    assert_ne!(model.published.get(node), before);
+    held(&mut model, key('?', false));
+    assert_eq!(model.ui.overlay, Overlay::Help);
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    held(&mut model, key('q', true));
+    assert_eq!(model.ui.overlay, Overlay::Asking);
+}
+
+#[test]
+fn under_fixed_a_held_move_still_repeats() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    let start = model.ui.node;
+    send(&mut model, named(Key::Right));
+    let one = model.ui.node;
+    assert_ne!(one, start);
+    send(&mut model, named(Key::Right));
+    assert_ne!(model.ui.node, one);
+}
+
+#[test]
+fn the_quit_prompt_ignores_a_repeat() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    model.ui.overlay = Overlay::Asking;
+    let node = model.ui.node;
+    let repeat = Stroke {
+        key: Key::Left,
+        kind: Kind::Repeat,
+        ctrl: false,
+    };
+    send(&mut model, Msg::Key(repeat, read()));
+    assert_eq!((model.ui.overlay, model.ui.node), (Overlay::Asking, node));
+}

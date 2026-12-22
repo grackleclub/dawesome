@@ -146,6 +146,8 @@ pub(crate) struct Keyboard {
     pressed_at: HashMap<char, Instant>,
     /// when `stop` was last pressed, so a second press can be a double tap
     stopped_at: Option<Instant>,
+    /// the last press of any key, for `echo`
+    last_press: Option<(Key, bool, Instant)>,
     last_key: Option<char>,
 }
 
@@ -163,6 +165,7 @@ impl Keyboard {
             release_at: HashMap::with_capacity(PITCHES),
             pressed_at: HashMap::with_capacity(keys),
             stopped_at: None,
+            last_press: None,
             last_key: None,
         }
     }
@@ -378,6 +381,18 @@ impl Keyboard {
             self.release_at
                 .insert(note, Instant::now() + self.keymap.gate);
         }
+    }
+
+    /// Whether a press is OS autorepeat of the key pressed last: only
+    /// under `Fixed`, where no release tells a held key from a new press.
+    pub(crate) fn echo(&mut self, stroke: Stroke, now: Instant) -> bool {
+        if stroke.kind != Kind::Press || self.gating != Gating::Fixed {
+            return false;
+        }
+        let last = self.last_press.replace((stroke.key, stroke.ctrl, now));
+        last.is_some_and(|(key, ctrl, at)| {
+            (key, ctrl) == (stroke.key, stroke.ctrl) && now - at < self.keymap.autorepeat
+        })
     }
 
     /// Whether a press of `ch` is an autorepeat rather than a new keystroke.
