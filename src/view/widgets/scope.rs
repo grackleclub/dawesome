@@ -67,12 +67,33 @@ pub(crate) struct Oscilloscope<'a> {
     pub(crate) wave: &'a [f32],
 }
 
+/// The samples of one dot column, by index: the first and last, which
+/// join its neighbours, and the lowest and highest, which span it.
+#[derive(Clone, Copy)]
+struct Column {
+    dot: usize,
+    first: usize,
+    low: usize,
+    high: usize,
+    last: usize,
+}
+
 impl Widget for Oscilloscope<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let wave = self.wave;
+        let span = wave.len().saturating_sub(1).max(1) as f64;
+        // the dot column the canvas puts a sample in, as it rounds
+        let dots = f64::from(area.width) * 2.0 - 1.0;
+        let dot = |i: usize| {
+            let at = i as f64 * dots / span;
+            // rounded half away from zero by hand: f64::round is not in core
+            let whole = at as usize;
+            whole + usize::from(at - whole as f64 >= 0.5)
+        };
+        let point = |i: usize| (i as f64, f64::from(wave[i]));
         Canvas::default()
             .marker(Marker::Braille)
-            .x_bounds([0.0, wave.len().saturating_sub(1).max(1) as f64])
+            .x_bounds([0.0, span])
             .y_bounds([-1.0, 1.0])
             .paint(|ctx| {
                 ctx.draw(&Segment::new(
@@ -83,14 +104,42 @@ impl Widget for Oscilloscope<'_> {
                     Color::DarkGray,
                 ));
                 ctx.layer();
-                for (x, pair) in wave.windows(2).enumerate() {
-                    ctx.draw(&Segment::new(
-                        x as f64,
-                        f64::from(pair[0]),
-                        x as f64 + 1.0,
-                        f64::from(pair[1]),
-                        Color::Green,
-                    ));
+                let mut line = |from: usize, to: usize| {
+                    let ((x1, y1), (x2, y2)) = (point(from), point(to));
+                    ctx.draw(&Segment::new(x1, y1, x2, y2, Color::Green));
+                };
+                // within a column the samples join up into one run from
+                // the lowest to the highest; between columns, the last of
+                // one joins the first of the next, as sample by sample
+                let mut column: Option<Column> = None;
+                for i in 0..wave.len() {
+                    match column.as_mut() {
+                        Some(c) if c.dot == dot(i) => {
+                            if wave[i] < wave[c.low] {
+                                c.low = i;
+                            }
+                            if wave[i] > wave[c.high] {
+                                c.high = i;
+                            }
+                            c.last = i;
+                        }
+                        _ => {
+                            if let Some(c) = column {
+                                line(c.low, c.high);
+                                line(c.last, i);
+                            }
+                            column = Some(Column {
+                                dot: dot(i),
+                                first: i,
+                                low: i,
+                                high: i,
+                                last: i,
+                            });
+                        }
+                    }
+                }
+                if let Some(c) = column.filter(|c| c.first < c.last) {
+                    line(c.low, c.high);
                 }
             })
             .render(area, buf);

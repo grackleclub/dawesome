@@ -70,3 +70,63 @@ fn a_lifted_key_keeps_the_last_pitch() {
     scope.tune(None);
     assert_eq!(scope.hz, Some(440.0));
 }
+
+/// `wave` drawn as the scope drew it before reducing: a segment between
+/// every two samples.
+fn every_sample(wave: &[f32], area: Rect) -> Buffer {
+    let mut buffer = Buffer::empty(area);
+    Canvas::default()
+        .marker(Marker::Braille)
+        .x_bounds([0.0, wave.len().saturating_sub(1).max(1) as f64])
+        .y_bounds([-1.0, 1.0])
+        .paint(|ctx| {
+            ctx.draw(&Segment::new(
+                0.0,
+                0.0,
+                wave.len() as f64,
+                0.0,
+                Color::DarkGray,
+            ));
+            ctx.layer();
+            for (x, pair) in wave.windows(2).enumerate() {
+                ctx.draw(&Segment::new(
+                    x as f64,
+                    f64::from(pair[0]),
+                    x as f64 + 1.0,
+                    f64::from(pair[1]),
+                    Color::Green,
+                ));
+            }
+        })
+        .render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn reducing_to_each_dot_column_draws_the_same_picture() {
+    let rate = 48_000.0;
+    // two cycles of each, as the scope windows them
+    let low = sine(55.0, rate, 0.0, (2.0 * rate / 55.0) as usize);
+    let high = sine(2_000.0, rate, 0.0, (2.0 * rate / 2_000.0) as usize);
+    let hot: Vec<f32> = sine(110.0, rate, 0.1, 873)
+        .iter()
+        .map(|s| 1.6 * s)
+        .collect();
+    let silence = vec![0.0; 1745];
+    let waves: [(&str, &[f32]); 6] = [
+        ("low", &low),
+        ("high", &high),
+        ("hot", &hot),
+        ("silence", &silence),
+        ("one", &[0.5]),
+        ("none", &[]),
+    ];
+    for (name, wave) in waves {
+        for (w, h) in [(18, 2), (24, 16), (60, 6), (1, 1), (200, 3)] {
+            let area = Rect::new(2, 1, w, h);
+            let mut buffer = Buffer::empty(area);
+            Oscilloscope { wave }.render(area, &mut buffer);
+            assert_eq!(buffer, every_sample(wave, area), "{name} {w}x{h}");
+        }
+    }
+}
