@@ -381,10 +381,13 @@ impl Model {
     /// A click focuses as a move there would, then acts as `select`.
     fn click(&mut self, target: Target, events: &mut Vec<Event>) -> Option<Outcome> {
         match target {
+            // as `select`, but a node that cannot play only takes focus
             Target::Node(node) if node < self.topology.nodes.len() => {
                 self.move_to(Some(node), events);
                 self.ui.focus = Focus::Node;
-                self.act(Action::Select, events);
+                if matches!(self.topology.nodes[node].role, Role::Instrument(_)) {
+                    self.play_focused();
+                }
             }
             Target::Node(_) => {}
             Target::Tree => self.ui.focus = Focus::Node,
@@ -456,11 +459,7 @@ impl Model {
             Action::Instrument if self.ui.focus == Focus::Scene => {}
             Action::Instrument => self.play_focused(),
             Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
-            Action::Select => {
-                if matches!(self.topology.nodes[self.ui.node].role, Role::Instrument(_)) {
-                    self.play_focused();
-                }
-            }
+            Action::Select => self.play_focused(),
             // off the tree no node shows focus, so none is acted on
             Action::Toggle(_) if self.ui.focus != Focus::Node => {}
             Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,

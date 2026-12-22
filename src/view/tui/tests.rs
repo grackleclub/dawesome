@@ -580,18 +580,18 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     let message = Some(("underrun", Severity::Error, false));
     let buffer = footer_buffer(Mode::Navigate, message, counts, 60);
     let want = format!(
-        "─ NAV ─ underrun {} ⚠ 2  × 1  diagnostics ─",
-        dashes(60 - 41)
+        "─ NAVIGATE ─ underrun {} ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 46)
     );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
-    for x in 1..6 {
+    for x in 1..11 {
         assert_eq!(buffer[(x, 0)].fg, look.navigate, "{x}");
         assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     assert_eq!(buffer[(0, 0)].fg, Color::Reset);
-    assert_eq!(buffer[(8, 0)].fg, look.error);
-    assert_eq!(buffer[(6, 0)].fg, Color::Reset);
+    assert_eq!(buffer[(13, 0)].fg, look.error);
+    assert_eq!(buffer[(11, 0)].fg, Color::Reset);
     assert_eq!(buffer[(47, 0)].symbol(), "d");
     assert_eq!(buffer[(47, 0)].fg, look.shortcut);
     assert_eq!(buffer[(48, 0)].fg, Color::Reset);
@@ -609,9 +609,9 @@ fn the_instrument_tab_names_the_voice_and_signs_any_octave_but_zero() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for (octave, tab) in [
         ((0, true), "─ INSTRUMENT · morph ─"),
-        ((1, false), "─ INSTRUMENT · morph +1 ─"),
-        ((-1, false), "─ INSTRUMENT · morph -1 ─"),
-        ((-2, false), "─ INSTRUMENT · morph -2 ─"),
+        ((1, false), "─ INSTRUMENT · morph oct +1 ─"),
+        ((-1, false), "─ INSTRUMENT · morph oct -1 ─"),
+        ((-2, false), "─ INSTRUMENT · morph oct -2 ─"),
     ] {
         let buffer = drawn_buffer(60, 1, |frame| {
             let footer = Footer {
@@ -868,7 +868,7 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     let message = latest.at(now);
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Navigate, message, counts, 70);
-    assert!(text.starts_with("─ NAV ─ underrun ─"), "{text}");
+    assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
     assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
@@ -893,10 +893,10 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
 #[test]
 fn a_message_shows_over_the_config_notice() {
     let text = with_config(Some(("underrun", Severity::Error, false)));
-    assert!(text.starts_with("─ NAV ─ underrun ─"), "{text}");
+    assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
     let text = with_config(None);
     assert!(
-        text.starts_with("─ NAV ─ settings.lua is outdated ─"),
+        text.starts_with("─ NAVIGATE ─ settings.lua is outdated ─"),
         "{text}"
     );
 }
@@ -923,9 +923,9 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
             frame.render_widget(footer, frame.area());
         })
     };
-    // `─ NAV ─ x ─`: the message at 8
-    assert_eq!(footer(Severity::Warn)[(8, 0)].fg, Color::Magenta);
-    assert_eq!(footer(Severity::Error)[(8, 0)].fg, Color::LightRed);
+    // `─ NAVIGATE ─ x ─`: the message at 13
+    assert_eq!(footer(Severity::Warn)[(13, 0)].fg, Color::Magenta);
+    assert_eq!(footer(Severity::Error)[(13, 0)].fg, Color::LightRed);
     let buffer = footer(Severity::Warn);
     assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
     assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
@@ -1718,7 +1718,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
         let at = format!("diagnostics {diagnostics} zoomed {zoomed}");
         // 120 by 60: the last row is the border
         let bottom = cells(&buffer, 59, 0, 120);
-        assert!(bottom.starts_with("└─ NAV ─"), "{at}: {bottom}");
+        assert!(bottom.starts_with("└─ NAVIGATE ─"), "{at}: {bottom}");
         assert!(
             bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
             "{at}: {bottom}"
@@ -1739,7 +1739,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     let octave = model.glance().octave.0;
     let tab = match octave {
         0 => format!("└─ INSTRUMENT · {label} ─"),
-        octave => format!("└─ INSTRUMENT · {label} {octave:+} ─"),
+        octave => format!("└─ INSTRUMENT · {label} oct {octave:+} ─"),
     };
     let width = tab.chars().count() as u16;
     assert_eq!(cells(&buffer, 59, 0, width), tab);
@@ -2293,7 +2293,7 @@ fn footer_placed(
 
 #[test]
 fn the_footer_says_where_its_tab_message_counts_and_key_went() {
-    // `─ NAV ─ underrun ─…─ ⚠ 2  × 1  diagnostics ─`
+    // `─ NAVIGATE ─ underrun ─…─ ⚠ 2  × 1  diagnostics ─`
     let placed = footer_placed(
         Mode::Navigate,
         Some(("underrun", Severity::Error, false)),
@@ -2303,8 +2303,8 @@ fn the_footer_says_where_its_tab_message_counts_and_key_went() {
     assert_eq!(
         placed,
         super::footer::Placed {
-            tab: row(1, 5),
-            message: Some((row(8, 8), Severity::Error)),
+            tab: row(1, 10),
+            message: Some((row(13, 8), Severity::Error)),
             warn: row(37, 3),
             error: row(42, 3),
             diagnostics: row(46, 13),
@@ -2345,7 +2345,10 @@ fn every_drawn_key_word_lands_on_what_its_key_does() {
         lands(&buffer, &hits, border, "zoom"),
         both(Target::Word(Action::Zoom))
     );
-    assert_eq!(lands(&buffer, &hits, footer, " NAV "), both(Target::Mode));
+    assert_eq!(
+        lands(&buffer, &hits, footer, " NAVIGATE "),
+        both(Target::Mode)
+    );
     assert_eq!(
         lands(&buffer, &hits, footer, "diagnostics"),
         both(Target::Word(Action::Diagnostics))

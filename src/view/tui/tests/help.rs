@@ -219,3 +219,24 @@ fn under_help_a_click_closes_on_its_hints_or_off_its_box() {
     assert_eq!(hits.target(top, 0), Target::Help);
     assert_eq!(hits.target(1, 3), Target::Off);
 }
+
+#[test]
+fn help_says_shift_tab_and_how_to_reach_the_scenes_and_the_mouse() {
+    let navigate = section(&lines(&stock(), &the_look()), "NAVIGATE");
+    let keys: Vec<&str> = navigate
+        .iter()
+        .flat_map(|line| line.split_whitespace())
+        .collect();
+    assert!(keys.contains(&"shift-tab"), "{navigate:?}");
+    assert!(!keys.contains(&"backtab"), "{navigate:?}");
+    let keymap = stock();
+    let up = keymap.navigate.up[0].name();
+    let select = keymap.navigate.select[0].name();
+    let scenes = navigate
+        .iter()
+        .find(|line| line.trim_start().starts_with(&format!("{up} {select} ")));
+    assert!(scenes.is_some(), "{navigate:?}");
+    assert!(navigate
+        .iter()
+        .any(|line| line.trim_start().starts_with("click")));
+}

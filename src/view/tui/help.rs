@@ -21,6 +21,7 @@ fn label(key: Key) -> String {
         Key::Right => "→".to_string(),
         Key::PageUp => "pgup".to_string(),
         Key::PageDown => "pgdn".to_string(),
+        Key::BackTab => "shift-tab".to_string(),
         key => key.name(),
     }
 }
@@ -63,6 +64,15 @@ fn rows(keymap: &Keymap) -> String {
         .join(" ")
 }
 
+/// The first up key, then the first select key.
+fn scenes(keymap: &Keymap) -> String {
+    let first = |action| of(keymap, action).first().map(|&key| label(key));
+    match (first(Action::Move(Dir::Up)), first(Action::Select)) {
+        (Some(up), Some(select)) => format!("{up} {select}"),
+        _ => String::new(),
+    }
+}
+
 fn of(keymap: &Keymap, action: Action) -> &[Key] {
     bindings(&keymap.navigate)
         .into_iter()
@@ -93,6 +103,8 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 (rows(keymap), "row"),
                 (one(Action::Select), "select"),
                 (one(Action::Zoom), "zoom"),
+                (scenes(keymap), "scenes: up from row 1, then select"),
+                ("click".to_string(), "any key hint does what its key does"),
             ],
         ),
         (

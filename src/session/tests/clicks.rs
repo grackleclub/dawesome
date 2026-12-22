@@ -242,3 +242,18 @@ fn help_closes_on_stop_on_its_own_hints_or_off_its_box() {
     let (ui, _, _, _) = after(&mut model, click(Target::Blank));
     assert_eq!(ui.overlay, Overlay::Help);
 }
+
+#[test]
+fn select_off_a_playable_voice_posts_what_instrument_posts() {
+    for role in [Role::Sum, Role::Output] {
+        let (mut by_i, mut by_select) = twins(|model| {
+            navigating(model);
+            on(model, role);
+        });
+        let instrument = first(&by_i.keyboard.keymap().navigate.instrument);
+        let select = first(&by_select.keyboard.keymap().navigate.select);
+        let want = after(&mut by_i, instrument).0.notice;
+        assert!(want.is_some());
+        assert_eq!(after(&mut by_select, select).0.notice, want, "{role:?}");
+    }
+}

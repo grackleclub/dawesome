@@ -100,7 +100,7 @@ const TAIL: usize = 1;
 impl Footer<'_> {
     fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
-            Mode::Navigate => ("NAV", self.look.navigate),
+            Mode::Navigate => ("NAVIGATE", self.look.navigate),
             Mode::Instrument => ("INSTRUMENT", self.look.instrument),
         };
         let text = match (self.mode, self.instrument) {
@@ -108,7 +108,7 @@ impl Footer<'_> {
                 let (octave, _) = self.octave;
                 match octave {
                     0 => format!(" {name} · {instrument} "),
-                    octave => format!(" {name} · {instrument} {octave:+} "),
+                    octave => format!(" {name} · {instrument} oct {octave:+} "),
                 }
             }
             _ => format!(" {name} "),
