@@ -4,12 +4,7 @@ name: release
 # It is a prerelease unless the push bumps Cargo.toml to a stable X.Y.Z.
 # Versions are bumped only by PR (mise run release:bump <part>), where
 # test.yml checks them; the tag follows Cargo.toml. Any other push is an
-# alpha, a prerelease of the next version: v<X.Y.Z+1>-alpha.<N>+<sha7> after
-# a stable, v<X.Y.Z-beta.K>.<N>+<sha7> after a beta, N commits past its tag.
-# An unreleased bump, as on a branch, is v<X.Y.Z>-alpha.<N>+<sha7> of its
-# own core, N commits past the nearest stable or beta tag.
-# A manual run on any other branch (mise run release:deploy) publishes an
-# alpha of it for testers, +<sha7>.<branch>, without bench or winstall.
+# alpha, which sorts between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -17,8 +12,7 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # on main, retries a failed release of the version Cargo.toml has now;
-  # on any other branch, publishes an alpha of it
+  # on main, retries a failed release; elsewhere, publishes an alpha
   workflow_dispatch:
     inputs:
       accept_regression:
@@ -34,7 +28,7 @@ env:
   MISE_JOBS: 1
   MISE_TASK_OUTPUT: interleave
 
-# per ref, so a branch build never replaces a queued release of main
+# per ref, so a branch build never replaces a queued main release
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -57,8 +51,7 @@ jobs:
 
       # a push compares with the latest release; a manual retry has nothing
       # to compare with, and releases the version as it stands.
-      # A branch build compares with itself: it only reads the version,
-      # which may already be tagged.
+      # A branch only reads the version, which may already be tagged.
       - name: Check version
         id: check
         env:
@@ -67,10 +60,7 @@ jobs:
             || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
         run: mise run version
 
-      # An alpha's prerelease orders it after the release it builds on and
-      # before the next; its build metadata names the commit, where
-      # update --alpha <sha> looks, and a branch build's branch after it,
-      # cut to semver's [0-9A-Za-z-].
+      # update --alpha <sha> matches the sha right after the +
       - name: Name the build
         id: name
         env:
@@ -96,8 +86,7 @@ jobs:
                 ;;
               esac
             else
-              # an unreleased bump is an alpha of its own core, counted from
-              # the nearest stable or beta tag; alpha sorts below beta.1
+              # alpha sorts below beta.1, so a beta bump uses its core too
               if ! base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+*' HEAD); then
                 fail "v$VERSION is not tagged and no release tag is reachable from HEAD"
               fi
@@ -124,8 +113,7 @@ jobs:
     needs: version
     uses: ./.github/workflows/test.yml
 
-  # BENCH_TOKEN pushes the results commit past main's ruleset,
-  # so a branch build skips it
+  # BENCH_TOKEN pushes the results commit past main's ruleset; main only
   bench:
     needs: version
     if: github.ref == 'refs/heads/main'
@@ -155,7 +143,7 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
-  # runs on a branch build, where bench is skipped
+  # a skipped bench would skip every job after it
   build:
     needs: [version, test, bench, notices]
     if: ${{ !failure() && !cancelled() }}
@@ -219,7 +207,6 @@ jobs:
           name: dawesome-${{ matrix.target }}
           path: dawesome-${{ matrix.target }}.tar.gz
 
-  # a skipped bench would skip every job after it
   release:
     needs: [version, build]
     if: ${{ !failure() && !cancelled() }}
@@ -282,8 +269,7 @@ jobs:
             exit 1
           fi
 
-  # once a new build is proven installable, old alphas go;
-  # stables, betas, and main's highest alpha stay
+  # only once the new build verifies
   prune:
     needs: verify
     if: ${{ !failure() && !cancelled() }}

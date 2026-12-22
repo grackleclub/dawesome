@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="dawesome check the stock lick scene in a fresh scratch DAWESOME_HOME; nonzero exit on warnings"
+#MISE description="dawesome check --strict the stock lick scene in a scratch home"
 #MISE depends=["system"]
 #
-# The built binary, not cargo run: XDG_STATE_HOME, set so the check is not
-# recorded in the user's log, would also move mise's own state.
+# The binary, not cargo run: XDG_STATE_HOME would also move mise's state.
 
 scratch="$PWD/target/scene"
 

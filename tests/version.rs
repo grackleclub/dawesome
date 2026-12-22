@@ -1,11 +1,10 @@
-//! `mise-tasks/version` against a scratch repository's tags.
-//! Unix only: the task runs on Linux runners, and Windows has no plain bash.
+//! Unix only: Windows runners have no plain bash.
 #![cfg(unix)]
 
 use std::path::Path;
 use std::process::Command;
 
-/// `git {args}` in `dir`, isolated from the user's git config.
+/// Isolated from the user's git config.
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .args(args)
@@ -25,7 +24,6 @@ fn git(dir: &Path, args: &[&str]) {
     );
 }
 
-/// A commit whose Cargo.toml holds `version`.
 fn commit(dir: &Path, version: &str) {
     let toml = format!("[package]\nname = \"x\"\nversion = \"{version}\"\n");
     std::fs::write(dir.join("Cargo.toml"), toml).expect("write Cargo.toml");
@@ -33,7 +31,6 @@ fn commit(dir: &Path, version: &str) {
     git(dir, &["commit", "--quiet", "--message", version]);
 }
 
-/// The task's `key=value` lines.
 fn version(dir: &Path, base: &str) -> Vec<String> {
     let task = concat!(env!("CARGO_MANIFEST_DIR"), "/mise-tasks/version");
     let out = Command::new("bash")
@@ -56,8 +53,7 @@ fn version(dir: &Path, base: &str) -> Vec<String> {
         .collect()
 }
 
-/// Alphas of every shape, some above the bump, are not versions:
-/// the bump compares with the latest stable and releases.
+/// Some alphas sort above the bump, so counting them would fail it.
 #[test]
 fn alpha_tags_are_ignored() {
     let dir = tempfile::tempdir().expect("scratch folder");

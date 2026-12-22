@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="publish an alpha of this branch for testers, built by release.yml from the pushed commit"
+#MISE description="publish an alpha of this pushed branch for testers"
 #
-# release.yml builds the branch as GitHub has it, so this refuses when HEAD
-# is not the pushed commit, rather than pushing for you. On main a manual
-# run retries a release instead, so main is refused too.
+# release.yml builds the pushed commit, so a HEAD that differs is refused.
+# On main a manual run retries a release instead.
 
 fail() {
     echo "release:deploy: $*" >&2
@@ -29,7 +28,7 @@ if [ "$head" != "$pushed" ]; then
     fail "HEAD is not origin/$branch; push or pull first"
 fi
 
-# a second build of one commit would fail at the end, on its existing tag
+# a rebuild would fail late, on the existing tag
 if ! built=$(gh release list --limit 1000 --json tagName --jq ".[].tagName | select(contains(\"+${head::7}\"))"); then
     fail "cannot list releases"
 fi

@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="symlink the dev home's stock files, or a DAWESOME_HOME you set, to lua/stock here, so tweaking them edits the repo"
+#MISE description="link a home's stock files to lua/stock"
 #MISE depends=["system"]
 #MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
 
-# play and tui link the dev home on each run; this links any home on demand.
-# A file that differs from lua/stock is left as it is and named: copy it
-# into lua/stock first, or delete it, then run again.
+# A file that differs is kept: copy it into lua/stock or delete it, then
+# run again.
 
 fail() {
   echo "::error title=stock:symlink::$*"

@@ -67,8 +67,8 @@ if [[ ! $new =~ $semver ]]; then
 fi
 emit "version=$new"
 
-# tags that are not versions, such as an alpha's v0.3.5-alpha.2+beef3d0,
-# are ignored rather than compared; tests/version.rs holds it to that
+# tags that are not versions, such as alphas, are ignored rather than
+# compared
 if ! tags=$(git tag --list 'v*'); then
     fail "cannot list tags"
 fi

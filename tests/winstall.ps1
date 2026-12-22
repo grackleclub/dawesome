@@ -29,8 +29,8 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^dawesome \d') {
     Fail "$exe --version failed"
 }
 
-# until main has an alpha past this release, the highest build from main
-# is a release, so the round trip waits for one
+# with no alpha past this release, --alpha picks a release, so the round
+# trip waits
 $checked = & $exe update --alpha --dry-run --json | Out-String
 $checked
 if ($LASTEXITCODE -ne 0) {
@@ -45,8 +45,7 @@ if ($alpha -notmatch '\+') {
     Write-Output ("test:winstall: update --alpha round trip skipped, " +
         "the highest build from main is the release $alpha")
 } else {
-    # the alpha differs from the stable one installed, so update
-    # replaces the running dawesome.exe
+    # it differs from the installed stable, so update replaces the running exe
     $updated = & $exe update --alpha
     $updated
     if ($LASTEXITCODE -ne 0 -or $updated -notmatch '^dawesome .* -> ') {

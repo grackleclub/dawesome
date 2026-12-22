@@ -65,8 +65,7 @@ fn update_dry_run() {
 
 /// The copy is replaced while it runs, and the new binary's sync of the
 /// home folder runs: it syncs, or a build from before `edit` fails to. An
-/// alpha's version carries `+sha`, so it is never this build's, while the
-/// highest build from main is an alpha.
+/// alpha carries `+sha`, so it is never this build's.
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_replaces_itself() {

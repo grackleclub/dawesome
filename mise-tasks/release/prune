@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="delete alphas whose branch is gone or older than PRUNE_DAYS (30); stables, betas, and main's highest alpha stay"
+#MISE description="delete alphas whose branch is gone or older than PRUNE_DAYS (30)"
 #USAGE flag "--dry-run" help="print what would be deleted, and delete nothing"
-#
-# An alpha is for trying a commit, not for keeping. Its tag carries build
-# metadata: +<sha7> from main, or +<sha7>.<branch> from a branch, with the
-# branch cut to [0-9A-Za-z-] as release.yml names it. An old-style
-# v<version>+<sha7> is an alpha too.
 
 days=${PRUNE_DAYS:-30}
 
@@ -14,8 +9,7 @@ fail() {
     exit 1
 }
 
-# Prints the fields sort -n orders alphas by, as semver precedence does:
-# major minor patch, then alpha.N below beta.K.N below an old-style tag.
+# sort -n keys in semver order; an old-style tag ranks above its betas
 rank() {
     local version core pre rest
     version=${1#v}
@@ -48,7 +42,7 @@ if ! builds=$(gh release list --limit 1000 --json tagName,createdAt \
     fail "cannot list releases"
 fi
 
-# main's highest alpha stays, so bare `update --alpha` always has one
+# so bare `update --alpha` always finds one
 keep=$(while read -r tag _; do
     [ -n "$tag" ] || continue
     [[ ${tag#*+} == *.* ]] && continue

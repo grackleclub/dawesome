@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="delete the dev home, target/home, and write it fresh from this build's stock"
+#MISE description="reset the dev home from this build's stock"
 #MISE depends=["system"]
 #MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
 #
-# Only the dev home: a DAWESOME_HOME set elsewhere may be someone's real one.
+# A DAWESOME_HOME set elsewhere may be someone's real one.
 
 fail() {
     echo "purge: $*" >&2

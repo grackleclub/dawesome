@@ -1,12 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="play live from the keyboard, a scene or the default one; --release builds optimized"
+#MISE description="play live from the keyboard; --release builds optimized"
 #MISE depends=["system"]
 #MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
 #USAGE flag "--release" help="build optimized, as releases are"
 #USAGE arg "[scene]" help="the scene to play; the default scene without one"
-#
-# Opens the TUI with the audio callback in real time,
-# from the dev home unless DAWESOME_HOME is set; see lib/build.
 
 fail() {
     echo "tui: $*" >&2

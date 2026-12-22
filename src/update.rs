@@ -1,13 +1,10 @@
 //! `dawesome update`: install a release channel's build from GitHub releases.
 //!
 //! Every push to `main` publishes a release, and its tag names its kind:
-//! `v0.4.0` is stable, `v0.4.0-beta.1` is beta,
-//! and every other build is an alpha, a prerelease of the next version
-//! with its commit as build metadata: `v0.4.1-alpha.3+beef3d0` is three
-//! commits past `v0.4.0`, and `v0.4.0-beta.1.3+beef3d0` three past beta.1.
-//! A manual release run on another branch adds the branch to the metadata,
-//! `v0.4.1-alpha.3+beef3d0.turk-one-scope`, and only `--alpha` with its sha or
-//! branch installs it. Channels pick by semver precedence, never by date.
+//! `v0.4.0` is stable, `v0.4.0-beta.1` is beta, and a tag with build
+//! metadata is an alpha, such as `v0.4.1-alpha.3+beef3d0`.
+//! A branch build, `+beef3d0.turk-one-scope`, installs only by sha or branch.
+//! Channels pick by semver precedence, never by date.
 //! HTTPS, gzip, and tar are all in the binary,
 //! so `update` needs nothing on the machine and a static build stays static.
 
@@ -49,11 +46,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 /// Release archives are a few MB; this only stops a runaway response.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
-/// Tags are `v` plus semver.
 const TAG_PREFIX: char = 'v';
 /// An alpha's build metadata is `<sha>` or `<sha>.<branch>`.
 const META_SEP: char = '.';
-/// An alpha tag carries this many characters of its commit.
 const SHA_LEN: usize = 7;
 /// `--alpha main` names the highest build from main.
 pub const ALPHA_HIGHEST: &str = "main";
@@ -79,12 +74,10 @@ const TARGET: Option<&str> = if cfg!(all(target_os = "linux", target_arch = "x86
 /// Which builds `update` follows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Channel {
-    /// The highest stable release.
     Stable,
     /// The highest stable or beta release.
     Beta,
-    /// The highest build from main of any kind,
-    /// or the alpha built from a commit or branch.
+    /// The highest build from main, or the alpha of a sha or branch.
     Alpha(Option<String>),
 }
 
@@ -157,23 +150,19 @@ enum Kind {
     Alpha,
 }
 
-/// A tag read as semver.
 #[derive(Debug)]
 struct Tag {
     kind: Kind,
     rank: Rank,
-    /// An alpha's commit, the first field of its build metadata.
     sha: String,
-    /// A branch build's branch, the second field; empty from main.
+    /// Empty from main.
     branch: String,
 }
 
-/// Semver precedence, then whether the tag is current:
-/// an old-style `v0.3.4+beef3d0` ranks just below `v0.3.4`.
+/// An old-style `v0.3.4+beef3d0` ranks just below `v0.3.4`.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Rank(semver::Version, bool);
 
-/// Build metadata marks an alpha; a prerelease without it is a beta.
 fn parse(tag: &str) -> Option<Tag> {
     let mut version = semver::Version::parse(tag.strip_prefix(TAG_PREFIX)?).ok()?;
     let meta = std::mem::replace(&mut version.build, semver::BuildMetadata::EMPTY);
@@ -194,7 +183,6 @@ fn parse(tag: &str) -> Option<Tag> {
     })
 }
 
-/// `alpha.N` after a stable, or `beta.K.N` after a beta.
 fn alpha_pre(pre: &semver::Prerelease) -> bool {
     let numeric = |field: &str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit());
     let fields: Vec<&str> = pre.split('.').collect();
@@ -205,7 +193,7 @@ fn alpha_pre(pre: &semver::Prerelease) -> bool {
     }
 }
 
-/// A branch name as release.yml writes it into a tag.
+/// Must match how release.yml cleans a branch name.
 fn clean(branch: &str) -> String {
     branch
         .chars()
@@ -219,8 +207,7 @@ fn clean(branch: &str) -> String {
         .collect()
 }
 
-/// The highest release `keep` accepts; of equal ones the newest,
-/// since releases come sorted newest first.
+/// Ties go to the newest, since releases come newest first.
 fn highest(releases: &[Release], keep: impl Fn(&Tag) -> bool) -> Option<&Release> {
     releases
         .iter()
@@ -230,7 +217,6 @@ fn highest(releases: &[Release], keep: impl Fn(&Tag) -> bool) -> Option<&Release
         .map(|(_, r)| r)
 }
 
-/// Picks the release a channel installs.
 fn pick<'a>(releases: &'a [Release], channel: &Channel) -> Option<&'a Release> {
     match channel {
         Channel::Stable => highest(releases, |t| t.kind == Kind::Stable),

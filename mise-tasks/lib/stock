@@ -1,14 +1,9 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 #
-# Sourced by stock:symlink and lib/build; not executable, so mise lists no
-# task for it.
-#
-# link_stock links each stock file in the home $1 to lua/stock here, so
-# editing it edits the repo. A file identical to lua/stock becomes a link;
-# one that differs is kept. .luarc.json stays a file: `dawesome edit` writes
-# it, merged with the user's own. Prints `linked <path>` or `kept <path>`
-# for each file it links or keeps; fails only when it cannot link.
+# Sourced, and not executable so mise skips it.
+# link_stock prints `linked <path>` or `kept <path>` for each file.
+# .luarc.json stays a file: `dawesome edit` merges it with the user's own.
 
 link_stock() {
     local home=$1 stock="$PWD/lua/stock" files file rel target link
@@ -42,8 +37,6 @@ link_stock() {
     done
 }
 
-# link_home links the home $1 as link_stock does, and names each file it
-# keeps once on stderr; a kept file never fails it.
 link_home() {
     local out status path
     if ! out=$(link_stock "$1"); then

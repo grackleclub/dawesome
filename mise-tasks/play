@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-#MISE description="play the default sequence aloud, logging to stderr; --release builds optimized"
+#MISE description="play the lick sequence aloud; --release builds optimized"
 #MISE depends=["system"]
 #MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
 #USAGE flag "--release" help="build optimized, as releases are"
-#
-# Plays the stock lick sequence with the audio callback in real time,
-# from the dev home unless DAWESOME_HOME is set; see lib/build.
 
 fail() {
     echo "play: $*" >&2

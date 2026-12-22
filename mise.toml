@@ -22,8 +22,6 @@ CC_x86_64_pc_windows_gnu = "{{ config_root }}/tools/zig-cc"
 AR_x86_64_pc_windows_gnu = "zig ar"
 
 
-# The dev home. doctor, edit, log, play, tui, and purge use it unless
-# DAWESOME_HOME is set.
 [vars]
 dev_home = "{{ config_root }}/target/home"
 home = "{{ get_env(name='DAWESOME_HOME', default=vars.dev_home) }}"
@@ -42,8 +40,6 @@ depends = ["system"]
 description = "dawesome's log interleaved with the OS audio log"
 env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run --quiet -- log"
-
-# edit, play, tui, and purge: mise-tasks/
 
 
 ### TEST ###
@@ -135,10 +131,8 @@ esac
 
 ### RELEASE ###
 
-# The version check takes one bump: from a stable, any part, where beta
-# starts the next patch's betas; from a beta, only beta or patch, which
-# finishes it (0.40.4-beta.2 to 0.40.4).
+# from a beta the version check accepts only beta, or patch to finish it
 [tasks."release:bump"]
-description = "bump the crate version in Cargo.toml and Cargo.lock: mise run release:bump <major|minor|patch|beta>; from a beta, only beta or patch"
+description = "bump the crate version"
 usage = 'arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }'
 run = 'mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$usage_part"'
