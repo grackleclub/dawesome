@@ -253,12 +253,13 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
-    let morph = areas[node(&t, "morph")];
+    let focus = node(&t, "morph");
+    let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
+    let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.shortcut);
     assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
-    let buffer = render(&t, 0, Mode::Instrument, area);
+    let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
 }

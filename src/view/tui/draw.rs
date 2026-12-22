@@ -3,6 +3,7 @@ use ratatui::widgets::{List, ListItem, ListState};
 use super::*;
 use crate::input::keyboard::Action;
 use crate::tree::Dir;
+use crate::view::node::Placed;
 
 /// Everything one frame is drawn from, gathered once per iteration.
 ///
@@ -218,7 +219,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             body: &bodies[glance.ui.node],
             monitors: &crate::view::tree::monitors(node, shows),
             keys: &keys,
-            badge: look.key(glance.ui.mode),
+            badge: match on_tree {
+                true => look.key(glance.ui.mode),
+                false => Style::new(),
+            },
             tinies: &monitors[glance.ui.node],
             spectrum: config.spectrum_height.round() as u16,
             large: true,
@@ -226,25 +230,19 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             overflow: &overflows[glance.ui.node],
         };
         let placed = node.draw(main_inner, frame.buffer_mut());
-        for monitor in [
-            Monitor::Oscilloscope,
-            Monitor::Spectrograph,
-            Monitor::Gain,
-            Monitor::Tuner,
-        ] {
-            hits.key(Slot::title(monitor))
-                .set(placed.titles[monitor as usize]);
-        }
-        hits.key(Slot::Enter).set(placed.left);
-        hits.key(Slot::Zoom).set(placed.right);
+        placed_keys(hits, &placed, on_tree);
     } else {
         let laid = tree.laid(main_inner);
         for (at, &area) in hits.nodes.iter().zip(laid.areas()) {
             at.set(area);
         }
         let placed = tree.draw(&laid, frame.buffer_mut());
-        hits.key(Slot::Enter).set(placed.left);
-        hits.key(Slot::Zoom).set(placed.right);
+        placed_keys(hits, &placed, on_tree);
+        if glance.ui.mode == Mode::Navigate {
+            for (at, area) in hits.rows.iter().zip(tree.numbers(&laid)) {
+                at.set(area);
+            }
+        }
     }
 
     match areas.get(1) {
@@ -309,6 +307,25 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         }
         Overlay::None | Overlay::Menu => {}
     }
+}
+
+/// The focused node's titles and border words take clicks only while
+/// their keys act on it.
+fn placed_keys(hits: &Hits, placed: &Placed, on_tree: bool) {
+    if !on_tree {
+        return;
+    }
+    for monitor in [
+        Monitor::Oscilloscope,
+        Monitor::Spectrograph,
+        Monitor::Gain,
+        Monitor::Tuner,
+    ] {
+        hits.key(Slot::title(monitor))
+            .set(placed.titles[monitor as usize]);
+    }
+    hits.key(Slot::Enter).set(placed.left);
+    hits.key(Slot::Zoom).set(placed.right);
 }
 
 /// The focused node's bottom border words, each in full and as its key.

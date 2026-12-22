@@ -291,6 +291,8 @@ struct Hits {
     /// the scene the open menu lists first, as drawn
     menu_first: AtomicU64,
     keys: [Area; SLOTS],
+    /// each row number, from 1
+    rows: [Area; 9],
 }
 
 /// Each thing on screen that names a key, or answers the quit prompt.
@@ -382,6 +384,7 @@ impl Hits {
             menu: Area::default(),
             menu_first: AtomicU64::new(0),
             keys: Default::default(),
+            rows: Default::default(),
         }
     }
 
@@ -391,7 +394,7 @@ impl Hits {
     }
 
     fn clear_keys(&self) {
-        for key in &self.keys {
+        for key in self.keys.iter().chain(&self.rows) {
             key.set(Rect::default());
         }
     }
@@ -418,6 +421,9 @@ impl Hits {
             .find(|&slot| self.key(slot).contains(column, row))
         {
             return slot.target();
+        }
+        if let Some(i) = self.rows.iter().position(|at| at.contains(column, row)) {
+            return Target::Word(Action::Row(i + 1));
         }
         if self.bar.contains(column, row) {
             return Target::Bar;

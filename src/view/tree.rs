@@ -351,7 +351,6 @@ impl Tree<'_> {
             }
         }
 
-        let badge = self.look.key(self.mode);
         for (i, (part, &at)) in parts.iter().zip(boxes).enumerate() {
             if at.is_empty() {
                 continue;
@@ -374,7 +373,11 @@ impl Tree<'_> {
                 body: part.body,
                 monitors: &part.monitors,
                 keys: self.keys,
-                badge,
+                // a monitor key acts only on the focused node
+                badge: match focused {
+                    true => self.look.key(self.mode),
+                    false => Style::new(),
+                },
                 tinies: &self.monitors[i],
                 spectrum: 0,
                 large: false,
@@ -387,6 +390,21 @@ impl Tree<'_> {
             }
         }
         placed
+    }
+
+    /// Where each row number drew, by number from 1; empty for a row
+    /// without one.
+    pub(crate) fn numbers(&self, laid: &Laid) -> [Rect; 9] {
+        let mut at = [Rect::default(); 9];
+        for (number, slot) in (1..=9).zip(&mut at) {
+            if let Some(voice) = self.grid.row_voice(number) {
+                let y = laid.layout.rows[laid.parts[voice].line];
+                if let Some((x, y)) = cell(laid.area, 0, y) {
+                    *slot = Rect::new(x, y, 2, 1).intersection(laid.area);
+                }
+            }
+        }
+        at
     }
 
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {

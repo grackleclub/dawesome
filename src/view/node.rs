@@ -117,7 +117,9 @@ impl Node<'_> {
         }
     }
 
-    fn draw_small(&self, inner: Rect, buf: &mut Buffer) {
+    /// Where each title went, by `Monitor as usize`.
+    fn draw_small(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
+        let mut titles = [Rect::default(); 4];
         let mut stack = inner;
         if self.has(Monitor::Gain) {
             let [gain, rule, rest] = Layout::horizontal([
@@ -128,7 +130,9 @@ impl Node<'_> {
             .areas(inner);
             let [name, bar] =
                 Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(gain);
-            self.named(Monitor::Gain).render(name, buf);
+            let named = self.named(Monitor::Gain);
+            titles[Monitor::Gain as usize] = title_at(name, &named);
+            named.render(name, buf);
             self.tinies[Monitor::Gain as usize].render(bar, buf);
             for y in rule.top()..rule.bottom() {
                 buf.set_stringn(rule.x, y, "│", 1, Style::new());
@@ -168,9 +172,11 @@ impl Node<'_> {
                 _ => Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas::<2>(part)
                     [1],
             };
+            titles[monitor as usize] = title_at(part, &named);
             named.render(part, buf);
             self.tinies[monitor as usize].render(graph, buf);
         }
+        titles
     }
 
     /// Where each title went, by `Monitor as usize`.
@@ -256,10 +262,10 @@ impl Node<'_> {
         let inner = block.inner(area);
         block.render(area, buf);
         self.draw_title(area, buf);
-        match self.large {
-            true => placed.titles = self.draw_large(inner, buf),
+        placed.titles = match self.large {
+            true => self.draw_large(inner, buf),
             false => self.draw_small(inner, buf),
-        }
+        };
         let overflow = self.draw_overflow(area, buf);
         (placed.left, placed.right) = self.draw_words(area, overflow, buf);
         placed
@@ -338,6 +344,15 @@ impl Node<'_> {
             left_at = put(buf, area.x + 2, y, &left[form]);
         }
         (left_at, right_at)
+    }
+}
+
+/// The cells `named` takes on `area`'s top row.
+fn title_at(area: Rect, named: &Line) -> Rect {
+    let wide = u16::try_from(named.width()).unwrap_or(u16::MAX);
+    match area.is_empty() {
+        true => Rect::default(),
+        false => Rect::new(area.x, area.y, wide.min(area.width), 1),
     }
 }
 

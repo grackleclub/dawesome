@@ -2426,3 +2426,61 @@ fn no_node_draws_focused_while_the_title_or_the_log_has_focus() {
     assert!(label.add_modifier.contains(Modifier::REVERSED));
     assert_eq!(label.fg, Some(look.navigate));
 }
+
+/// Where `word` starts inside `area` of `buffer`.
+fn word_in(buffer: &Buffer, area: Rect, word: &str) -> (u16, u16) {
+    for y in area.top()..area.bottom() {
+        let row = cells(buffer, y, area.x, area.right());
+        if let Some(i) = row.find(word) {
+            let x = row[..i].chars().count();
+            return (area.x + u16::try_from(x).unwrap(), y);
+        }
+    }
+    panic!("{word:?} not in {area:?}");
+}
+
+#[test]
+fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let voice = model.ui.node;
+    let out = role_of(&model, crate::tree::Role::Output);
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, shortcut());
+    assert_eq!(
+        hits.target(x + 4, y),
+        Target::Word(Action::Toggle(crate::tree::Monitor::Oscilloscope))
+    );
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "gain");
+    assert_eq!(
+        hits.target(x, y),
+        Target::Word(Action::Toggle(crate::tree::Monitor::Gain))
+    );
+    let (x, y) = word_in(&buffer, hits.nodes[out].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, Color::Reset);
+    assert_eq!(hits.target(x + 4, y), Target::Node(out));
+}
+
+#[test]
+fn off_the_tree_no_monitor_letter_is_a_key() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.focus = Focus::Scene;
+    });
+    let voice = model.ui.node;
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, Color::Reset);
+    assert_eq!(hits.target(x + 4, y), Target::Node(voice));
+}
+
+#[test]
+fn a_click_on_a_row_number_does_what_its_key_does() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let (x, y) = cell_of(&buffer, " 1 ┌");
+    assert_eq!(buffer[(x + 1, y)].fg, shortcut());
+    assert_eq!(hits.target(x + 1, y), Target::Word(Action::Row(1)));
+    // in INSTRUMENT the number is no key
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let (x, y) = cell_of(&buffer, " 1 ┌");
+    assert_ne!(buffer[(x + 1, y)].fg, shortcut());
+    assert_eq!(hits.target(x + 1, y), Target::Tree);
+}
