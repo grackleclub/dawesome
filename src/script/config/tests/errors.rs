@@ -61,7 +61,12 @@ fn a_bad_value_is_named() {
         (
             "return { tui = { monitor = { tuner_interval = 0 } } }",
             "tui.monitor.tuner_interval",
-            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
+            r#"OutOfRange { value: 0.0, bound: "1 to 60000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_interval = 1e20 } } }",
+            "tui.monitor.tuner_interval",
+            r#"OutOfRange { value: 1e20, bound: "1 to 60000" }"#,
         ),
         (
             "return { tui = { monitor = { tuner_low = 0 } } }",

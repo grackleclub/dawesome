@@ -31,10 +31,18 @@ pub(crate) struct Range {
     pub(crate) high: f32,
 }
 
+/// The longest period read, in samples: at a high rate a low bound past
+/// it reads nothing rather than costing more each frame.
+const LONGEST: usize = 4096;
+
 /// Samples `detect` reads: 4096, or two of `low`'s periods and a little
 /// when longer, so its period fits twice.
 pub(crate) fn window(sample_rate: f32, low: f32) -> usize {
-    WINDOW.max(2 * (sample_rate / low) as usize + 4)
+    WINDOW.max(2 * longest(sample_rate, low) + 4)
+}
+
+fn longest(sample_rate: f32, low: f32) -> usize {
+    ((sample_rate / low) as usize).min(LONGEST)
 }
 
 /// The pitch of `samples` in hz within `range`; `None` for silence, noise
@@ -57,7 +65,7 @@ pub(crate) fn detect(
 
     // one lag past each end, so a period at the limit can be a peak
     let shortest = (approx::ceil(sample_rate / range.high) as usize).saturating_sub(1);
-    let longest = ((sample_rate / range.low) as usize + 1).min(window.len() / 2);
+    let longest = (longest(sample_rate, range.low) + 1).min(window.len() / 2);
     if shortest < 1 || longest < shortest + 2 {
         return None;
     }

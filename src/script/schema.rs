@@ -397,8 +397,13 @@ pub(super) const CONFIG_COLOUR: Schema = Schema {
 pub(super) const CONFIG_MONITOR: Schema = Schema {
     what: "settings.lua tui monitor",
     fields: &[
-        // ms; 0 would detect every frame
-        optional(field::TUNER_INTERVAL, Ty::Number, Bound::Above(0.0)),
+        // ms; 0 would detect every frame, and past a minute a reading
+        // is stale long before the next
+        optional(
+            field::TUNER_INTERVAL,
+            Ty::Number,
+            Bound::Between(1.0, 60_000.0),
+        ),
         // Hz. Below 10 the window grows past what a frame can correlate;
         // above 5000 a period spans too few samples at 44.1 kHz
         optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),

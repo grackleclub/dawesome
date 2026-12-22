@@ -175,3 +175,22 @@ fn the_window_grows_only_when_the_low_bound_needs_it() {
     // two periods of 25 hz at 96 khz do not fit 4096 samples
     assert_eq!(window(96_000.0, 25.0), 2 * 3840 + 4);
 }
+
+#[test]
+fn the_lowest_bound_at_a_high_rate_costs_no_more_than_the_cap() {
+    let range = Range {
+        low: 10.0,
+        high: 5000.0,
+    };
+    let rate = 192_000.0;
+    assert_eq!(window(rate, range.low), 2 * 4096 + 4);
+    // a period of 9600 samples, past the longest lag read
+    let wave = sine(20.0, rate, window(rate, range.low));
+    let mut scores = Vec::new();
+    assert_eq!(detect(&wave, rate, range, &mut scores), None);
+    assert!(scores.len() <= 4096, "{}", scores.len());
+    // within the cap it still reads
+    let wave = sine(50.0, rate, window(rate, range.low));
+    let got = detect(&wave, rate, range, &mut scores).unwrap();
+    assert!((got - 50.0).abs() < 0.5, "{got}");
+}
