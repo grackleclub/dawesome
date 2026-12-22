@@ -422,11 +422,18 @@ impl Tree<'_> {
         for (i, &sides) in wires.sides.iter().enumerate() {
             if sides != 0 {
                 let (x, y) = (i % layout.width, i / layout.width);
-                put(buf, area, x, y, &glyph(sides).to_string(), Style::new());
+                put(
+                    buf,
+                    area,
+                    x,
+                    y,
+                    glyph(sides).encode_utf8(&mut [0; 4]),
+                    Style::new(),
+                );
             }
         }
         for (x, y, mark) in marks {
-            put(buf, area, x, y, &mark.to_string(), Style::new());
+            put(buf, area, x, y, mark.encode_utf8(&mut [0; 4]), Style::new());
         }
     }
 }
