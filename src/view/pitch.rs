@@ -6,9 +6,9 @@
 //! pitch rather than garbage.
 
 use alloc::vec::Vec;
-use core::fmt;
 
 use crate::approx;
+use crate::view::widgets::tuner::Reading;
 
 /// The lowest and highest pitch looked for, in hz.
 const LOW_HZ: f32 = 40.0;
@@ -26,21 +26,6 @@ const SHARE: f32 = 0.81;
 const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
-
-/// A pitch against A440 in twelve-tone equal temperament.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Reading {
-    pub(crate) note: &'static str,
-    pub(crate) octave: i32,
-    /// from the nearest note, -50 to 50
-    pub(crate) cents: i32,
-}
-
-impl fmt::Display for Reading {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}{}{:+}", self.note, self.octave, self.cents)
-    }
-}
 
 /// The pitch of `samples` in hz, from the strongest period between 40 hz
 /// and 2 khz; `None` for silence, noise, or a non-finite sample.
@@ -132,6 +117,7 @@ pub(crate) fn name(hz: f32) -> Reading {
         note: NOTES[midi.rem_euclid(12) as usize],
         octave: midi.div_euclid(12) - 1,
         cents: cents - semitones * 100,
+        hz,
     }
 }
 

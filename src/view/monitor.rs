@@ -13,6 +13,7 @@ use ratatui::widgets::Widget;
 use crate::tree::Monitor;
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
+use crate::view::widgets::tuner::{Reading, Tuner};
 
 /// A sample as drawn: non-finite reads as silence.
 pub(crate) fn finite(sample: f32) -> f32 {
@@ -32,9 +33,8 @@ pub(crate) struct Tiny<'a> {
     pub(crate) amplitudes: &'a [f32],
     pub(crate) level: f32,
     pub(crate) clipped: bool,
-    /// the note, then its Hz, two spaces apart; drawn on one line,
-    /// right-aligned
-    pub(crate) reading: Option<&'a str>,
+    /// what the tuner heard, `None` for nothing
+    pub(crate) reading: Option<Reading>,
     /// the quietest level the spectrum draws, in dB below full scale
     pub(crate) floor_db: f32,
     /// the colour of the thin bar a gain below its floor draws
@@ -59,18 +59,10 @@ impl Widget for Tiny<'_> {
                 quiet: self.quiet,
             }
             .render(area, buf),
-            Monitor::Tuner => {
-                let reading = self.reading.unwrap_or("—");
-                let pad = usize::from(area.width).saturating_sub(reading.chars().count());
-                let x = area.x + u16::try_from(pad).unwrap_or(0);
-                buf.set_stringn(
-                    x,
-                    area.y,
-                    reading,
-                    usize::from(area.right() - x),
-                    Style::new(),
-                );
+            Monitor::Tuner => Tuner {
+                reading: self.reading,
             }
+            .render(area, buf),
         }
     }
 }

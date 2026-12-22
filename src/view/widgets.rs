@@ -4,3 +4,4 @@
 
 pub(crate) mod scope;
 pub(crate) mod spectrum;
+pub(crate) mod tuner;

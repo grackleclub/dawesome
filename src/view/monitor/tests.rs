@@ -118,24 +118,6 @@ fn gain_clipped_is_red() {
 }
 
 #[test]
-fn a_tuner_without_a_reading_shows_a_dash() {
-    assert_eq!(drawn_tiny(Monitor::Tuner, 1, 1), "—");
-}
-
-#[test]
-fn a_tuner_right_aligns_its_reading_on_one_line() {
-    let shown = drawn(
-        Tiny {
-            reading: Some("A4+3  440.0"),
-            ..tiny(Monitor::Tuner)
-        },
-        13,
-        2,
-    );
-    assert_eq!(shown, "  A4+3  440.0\n             ");
-}
-
-#[test]
 fn a_one_cell_area_never_panics() {
     for m in [
         Monitor::Oscilloscope,

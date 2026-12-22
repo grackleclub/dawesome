@@ -35,22 +35,6 @@ fn flat_of_a_note_rounds_to_the_nearest() {
 }
 
 #[test]
-fn a_reading_displays_as_note_octave_and_signed_cents() {
-    let a4 = Reading {
-        note: "A",
-        octave: 4,
-        cents: 0,
-    };
-    let c3 = Reading {
-        note: "C#",
-        octave: 3,
-        cents: -12,
-    };
-    assert_eq!(a4.to_string(), "A4+0");
-    assert_eq!(c3.to_string(), "C#3-12");
-}
-
-#[test]
 fn the_fundamental_wins_over_its_harmonics() {
     let low = sine(110.0, 48_000.0, 4096);
     let high = sine(220.0, 48_000.0, 4096);

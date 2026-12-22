@@ -1190,11 +1190,9 @@ fn a_tap_reads_pitch_only_while_the_tuner_shows() {
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
     tune(&mut tap, true, &tone(440.0), 20);
-    // the note, then its Hz
-    let words: Vec<&str> = tap.reading().unwrap().split_whitespace().collect();
-    assert_eq!(words[0], "A4+0");
-    let hz: f32 = words[1].parse().unwrap();
-    assert!((hz - 440.0).abs() < 1.0, "{hz}");
+    let reading = tap.reading().unwrap();
+    assert_eq!((reading.note, reading.octave, reading.cents), ("A", 4, 0));
+    assert!((reading.hz - 440.0).abs() < 1.0, "{}", reading.hz);
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
 }
@@ -1206,15 +1204,15 @@ fn a_tap_detects_once_per_interval() {
     let a4 = tone(440.0);
     let a3 = tone(220.0);
     tune(&mut tap, true, &a4, 20);
-    let first = tap.reading().map(str::to_owned);
+    let first = tap.reading();
     assert!(first.is_some());
     // a different pitch, but the interval has not passed
     tune(&mut tap, true, &a3, 20);
     tune(&mut tap, true, &a3, 20);
-    assert_eq!(tap.reading().map(str::to_owned), first);
+    assert_eq!(tap.reading(), first);
     // 20 + 20 + 60 reaches the 100 ms default
     tune(&mut tap, true, &a3, 60);
-    assert_ne!(tap.reading().map(str::to_owned), first);
+    assert_ne!(tap.reading(), first);
     assert!(tap.reading().is_some());
 }
 
@@ -1224,11 +1222,11 @@ fn a_reading_holds_across_one_failed_detection() {
     let interval = config.monitor_tuner_interval.as_millis() as u64;
     let mut tap = tuner_tap(&config);
     tune(&mut tap, true, &tone(440.0), 20);
-    let held = tap.reading().map(str::to_owned);
+    let held = tap.reading();
     assert!(held.is_some());
     let silence = vec![0.0; 4800];
     tune(&mut tap, true, &silence, interval);
-    assert_eq!(tap.reading().map(str::to_owned), held);
+    assert_eq!(tap.reading(), held);
     // nothing read for a full interval on top of that
     tune(&mut tap, true, &silence, interval);
     assert_eq!(tap.reading(), None);
