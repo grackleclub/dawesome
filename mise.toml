@@ -37,19 +37,13 @@ description = "report terminal capabilities and gating mode"
 env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run -- doctor"
 
-[tasks.edit]
-depends = ["system"]
-description = "open DAWESOME_HOME, settings.lua, or a scene in your editor; arguments pass through"
-env = { DAWESOME_HOME = "{{ vars.home }}" }
-run = "cargo run -- edit"
-
 [tasks.log]
 depends = ["system"]
 description = "dawesome's log interleaved with the OS audio log"
 env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run --quiet -- log"
 
-# play, tui, and purge: mise-tasks/
+# edit, play, tui, and purge: mise-tasks/
 
 
 ### TEST ###

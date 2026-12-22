@@ -5,7 +5,8 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | task | checks |
 | --- | --- |
 | [`system`](./system) | on Linux, `pkg-config` finds ALSA's headers; every task that builds for the host depends on it, so a missing system package fails with the command that installs it. Hidden from `mise tasks` |
-| [`play`](./play), [`tui`](./tui) | build, sync the dev home (`target/home`) with this build's stock, then play the lick sequence or open the TUI; `--release` builds optimized; the shared step is [`lib/build`](./lib/build), sourced, not a task |
+| [`play`](./play), [`tui`](./tui) | build, sync the dev home (`target/home`) with this build's stock and link its stock files to `lua/stock/`, then play the lick sequence or open the TUI; `--release` builds optimized; the shared step is [`lib/build`](./lib/build), sourced, not a task |
+| [`edit`](./edit) | links the dev home's stock files to `lua/stock/`, then opens it, `settings.lua`, or a scene in your editor, so an edit lands in the repo |
 | [`purge`](./purge) | deletes the dev home and writes it fresh from this build's stock; refuses any other `DAWESOME_HOME` |
 | [`test:example`](./test/example) | `dawesome check --strict` on the stock lick scene in a fresh scratch `DAWESOME_HOME` |
 | [`test:separation`](./test/separation) | `mlua` only in `script`, `cpal` only in `audio/device.rs`, `input/audio.rs`, and `output/audio.rs`, and `spec` names neither |
@@ -14,7 +15,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:lua`](./lint/lua) | lua-language-server on `lua/` and `tests/lua/`, under LuaJIT and Lua 5.4 |
 | [`lint:lsp`](./lint/lsp) | in a DAWESOME_HOME from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |
 | [`lsp:edit`](./lsp/edit) | opens that DAWESOME_HOME, at `target/lsp/`, in `$VISUAL` or `$EDITOR`, to try the annotations by hand |
-| [`stock:symlink`](./stock/symlink) | symlinks DAWESOME_HOME's stock files to `lua/stock/` here, so tweaking them edits the repo; a file that differs is named and kept |
+| [`stock:symlink`](./stock/symlink) | symlinks the dev home's stock files, or those of a `DAWESOME_HOME` you set, to `lua/stock/` here, so tweaking them edits the repo; a file that differs is named and kept, and fails the task. `edit`, `play`, and `tui` run the same step, [`lib/stock`](./lib/stock), on the dev home, where a file that differs only warns |
 | [`lint:config`](./lint/config) | `lua/config/options.lua`, when it differs from `VERSION_BASE` (default `origin/main`), names Cargo.toml's version |
 | [`lint:licenses`](./lint/licenses) | every dependency is GPLv3-compatible and from crates.io |
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |

@@ -24,7 +24,7 @@ mise tui        # live from the keyboard
 mise play       # default sequence sound
 ```
 
-Dev runs use `target/home`; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere.
+Dev runs use `target/home`, whose stock files `mise run edit`, `play`, and `tui` link to `lua/stock/`, so editing one edits the repo; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere and links nothing.
 
 ### test
 Local:

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+#MISE description="open DAWESOME_HOME, settings.lua, or a scene in your editor; arguments pass through"
+#MISE depends=["system"]
+#MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
+#
+# The dev home's stock files are linked to lua/stock first (see lib/stock),
+# so an edit to one lands in the repo, not in a copy. A file that differs is
+# named and kept. A DAWESOME_HOME you set is left alone.
+
+fail() {
+    echo "edit: $*" >&2
+    exit 1
+}
+
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/lib/stock"; then
+    fail "cannot read lib/stock"
+fi
+if [ "$DAWESOME_HOME" = "$DEV_HOME" ]; then
+    if ! link_home "$DAWESOME_HOME"; then
+        fail "cannot link the dev home"
+    fi
+fi
+exec cargo run -- edit "$@"
