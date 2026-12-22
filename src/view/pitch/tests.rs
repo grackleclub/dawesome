@@ -1,5 +1,11 @@
 use super::*;
 
+/// The range these tests were written for, before it was a setting.
+const RANGE: Range = Range {
+    low: 40.0,
+    high: 2000.0,
+};
+
 fn sine(hz: f32, sample_rate: f32, len: usize) -> Vec<f32> {
     (0..len)
         .map(|i| (std::f32::consts::TAU * hz * i as f32 / sample_rate).sin())
@@ -9,7 +15,7 @@ fn sine(hz: f32, sample_rate: f32, len: usize) -> Vec<f32> {
 #[test]
 fn a_sine_at_440_reads_a4() {
     let wave = sine(440.0, 48_000.0, 4096);
-    let hz = detect(&wave, 48_000.0, &mut Vec::new()).unwrap();
+    let hz = detect(&wave, 48_000.0, RANGE, &mut Vec::new()).unwrap();
     assert!((hz - 440.0).abs() < 1.0);
     let reading = name(hz);
     assert_eq!(reading.note, "A");
@@ -39,13 +45,13 @@ fn the_fundamental_wins_over_its_harmonics() {
     let low = sine(110.0, 48_000.0, 4096);
     let high = sine(220.0, 48_000.0, 4096);
     let wave: Vec<f32> = low.iter().zip(&high).map(|(a, b)| a + 0.8 * b).collect();
-    let hz = detect(&wave, 48_000.0, &mut Vec::new()).unwrap();
+    let hz = detect(&wave, 48_000.0, RANGE, &mut Vec::new()).unwrap();
     assert!((hz - 110.0).abs() < 1.0);
 }
 
 #[test]
 fn silence_has_no_pitch() {
-    assert_eq!(detect(&[0.0; 4096], 48_000.0, &mut Vec::new()), None);
+    assert_eq!(detect(&[0.0; 4096], 48_000.0, RANGE, &mut Vec::new()), None);
 }
 
 #[test]
@@ -54,7 +60,7 @@ fn quiet_below_the_floor_has_no_pitch() {
         .iter()
         .map(|s| s * 1e-4)
         .collect();
-    assert_eq!(detect(&wave, 48_000.0, &mut Vec::new()), None);
+    assert_eq!(detect(&wave, 48_000.0, RANGE, &mut Vec::new()), None);
 }
 
 #[test]
@@ -66,7 +72,7 @@ fn noise_has_no_pitch() {
             (state >> 8) as f32 / (1u32 << 23) as f32 - 1.0
         })
         .collect();
-    assert_eq!(detect(&wave, 48_000.0, &mut Vec::new()), None);
+    assert_eq!(detect(&wave, 48_000.0, RANGE, &mut Vec::new()), None);
 }
 
 #[test]
@@ -74,21 +80,21 @@ fn non_finite_samples_have_no_pitch() {
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut wave = sine(440.0, 48_000.0, 4096);
         wave[4000] = bad;
-        assert_eq!(detect(&wave, 48_000.0, &mut Vec::new()), None);
+        assert_eq!(detect(&wave, 48_000.0, RANGE, &mut Vec::new()), None);
     }
 }
 
 #[test]
 fn too_short_a_window_has_no_pitch() {
-    assert_eq!(detect(&[0.5; 10], 48_000.0, &mut Vec::new()), None);
-    assert_eq!(detect(&[], 48_000.0, &mut Vec::new()), None);
+    assert_eq!(detect(&[0.5; 10], 48_000.0, RANGE, &mut Vec::new()), None);
+    assert_eq!(detect(&[], 48_000.0, RANGE, &mut Vec::new()), None);
 }
 
 #[test]
 fn the_edges_of_the_range_read() {
     for hz in [40.0, 2000.0] {
         let wave = sine(hz, 48_000.0, 4096);
-        let got = detect(&wave, 48_000.0, &mut Vec::new()).unwrap();
+        let got = detect(&wave, 48_000.0, RANGE, &mut Vec::new()).unwrap();
         assert!((got - hz).abs() < hz * 0.01, "{hz} read {got}");
     }
 }
@@ -97,10 +103,10 @@ fn the_edges_of_the_range_read() {
 fn the_score_buffer_is_reused() {
     let wave = sine(440.0, 48_000.0, 4096);
     let mut scores = Vec::new();
-    detect(&wave, 48_000.0, &mut scores).unwrap();
+    detect(&wave, 48_000.0, RANGE, &mut scores).unwrap();
     assert!(!scores.is_empty());
     let at = scores.as_ptr();
-    detect(&wave, 48_000.0, &mut scores).unwrap();
+    detect(&wave, 48_000.0, RANGE, &mut scores).unwrap();
     assert_eq!(scores.as_ptr(), at);
 }
 
@@ -129,9 +135,9 @@ fn every_score_matches_the_direct_sum() {
     // a window of odd length, so the lanes leave a remainder
     for wave in [sine(440.0, rate, 4096), mixed, sine(97.0, rate, 3001)] {
         let mut scores = Vec::new();
-        detect(&wave, rate, &mut scores).unwrap();
-        let shortest = (rate / HIGH_HZ).ceil() as usize - 1;
-        assert_eq!(scores.len(), (rate / LOW_HZ) as usize + 2 - shortest);
+        detect(&wave, rate, RANGE, &mut scores).unwrap();
+        let shortest = (rate / RANGE.high).ceil() as usize - 1;
+        assert_eq!(scores.len(), (rate / RANGE.low) as usize + 2 - shortest);
         for (at, &got) in scores.iter().enumerate() {
             let want = brute(&wave, shortest + at);
             assert!(
@@ -141,4 +147,33 @@ fn every_score_matches_the_direct_sum() {
             );
         }
     }
+}
+
+#[test]
+fn a_five_string_basss_low_b_reads_with_the_range_down_to_25_hz() {
+    let b0 = 30.87;
+    let wide = Range {
+        low: 25.0,
+        high: 2000.0,
+    };
+    for rate in [44_100.0, 48_000.0, 96_000.0] {
+        let wave = sine(b0, rate, window(rate, wide.low));
+        let got = detect(&wave, rate, wide, &mut Vec::new()).unwrap();
+        assert!((got - b0).abs() < b0 * 0.01, "{rate}: read {got}");
+        assert_eq!(name(got).octave, 0, "{rate}");
+        // the old floor of 40 hz misses it
+        let missed = detect(&wave, rate, RANGE, &mut Vec::new());
+        assert!(
+            missed.is_none_or(|hz| (hz - b0).abs() > 1.0),
+            "{rate}: {missed:?}"
+        );
+    }
+}
+
+#[test]
+fn the_window_grows_only_when_the_low_bound_needs_it() {
+    assert_eq!(window(48_000.0, 40.0), 4096);
+    assert_eq!(window(48_000.0, 25.0), 4096);
+    // two periods of 25 hz at 96 khz do not fit 4096 samples
+    assert_eq!(window(96_000.0, 25.0), 2 * 3840 + 4);
 }

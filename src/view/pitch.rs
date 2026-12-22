@@ -10,10 +10,8 @@ use alloc::vec::Vec;
 use crate::approx;
 use crate::view::widgets::tuner::Reading;
 
-/// The lowest and highest pitch looked for, in hz.
-const LOW_HZ: f32 = 40.0;
-const HIGH_HZ: f32 = 2000.0;
-/// The newest samples read; more would cost frame time for no accuracy.
+/// The fewest newest samples read; more would cost frame time for no
+/// accuracy, unless the lowest pitch looked for needs them.
 const WINDOW: usize = 4096;
 /// The squared correlation a period needs to count, so 0.5 correlation.
 const MIN_SCORE: f32 = 0.25;
@@ -27,14 +25,34 @@ const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// The pitch of `samples` in hz, from the strongest period between 40 hz
-/// and 2 khz; `None` for silence, noise, or a non-finite sample.
+/// The lowest and highest pitch looked for, in hz.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Range {
+    pub(crate) low: f32,
+    pub(crate) high: f32,
+}
+
+/// The newest samples `detect` reads at `sample_rate` for a range down to
+/// `low` hz: 4096, or two of `low`'s periods and a little when that is
+/// longer, so its period fits twice.
+pub(crate) fn window(sample_rate: f32, low: f32) -> usize {
+    WINDOW.max(2 * (sample_rate / low) as usize + 4)
+}
+
+/// The pitch of `samples` in hz, from the strongest period within
+/// `range`; `None` for silence, noise, or a non-finite sample.
 ///
-/// Normalised autocorrelation over the newest 4096 samples, refined by a
-/// parabola through the peak. `scores` is scratch, kept by the caller so
-/// repeated calls allocate nothing.
-pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -> Option<f32> {
-    let window = &samples[samples.len().saturating_sub(WINDOW)..];
+/// Normalised autocorrelation over the newest [`window`] samples, refined
+/// by a parabola through the peak. `scores` is scratch, kept by the caller
+/// so repeated calls allocate nothing.
+pub(crate) fn detect(
+    samples: &[f32],
+    sample_rate: f32,
+    range: Range,
+    scores: &mut Vec<f32>,
+) -> Option<f32> {
+    let newest = window(sample_rate, range.low);
+    let window = &samples[samples.len().saturating_sub(newest)..];
     if window.iter().any(|sample| !sample.is_finite()) {
         return None;
     }
@@ -44,8 +62,8 @@ pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -
     }
 
     // one lag past each end, so a period at the limit can be a peak
-    let shortest = (approx::ceil(sample_rate / HIGH_HZ) as usize).saturating_sub(1);
-    let longest = ((sample_rate / LOW_HZ) as usize + 1).min(window.len() / 2);
+    let shortest = (approx::ceil(sample_rate / range.high) as usize).saturating_sub(1);
+    let longest = ((sample_rate / range.low) as usize + 1).min(window.len() / 2);
     if shortest < 1 || longest < shortest + 2 {
         return None;
     }

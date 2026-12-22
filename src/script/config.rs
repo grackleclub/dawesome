@@ -529,7 +529,7 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
 
 /// `low` and `high` from `table`, once `low` is known to be below `high`.
 /// `what` names the table in the error.
-fn ordered(
+pub(super) fn ordered(
     table: &mlua::Table,
     what: &str,
     low: &'static str,
@@ -692,6 +692,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
+            monitor_tuner_range: monitor::tuner_range(&tui)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,

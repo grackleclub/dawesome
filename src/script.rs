@@ -531,6 +531,8 @@ mod field {
     pub(super) const METER_HOLD: &str = "meter_hold";
     pub(super) const METER_FALL: &str = "meter_fall";
     pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
+    pub(super) const TUNER_LOW: &str = "tuner_low";
+    pub(super) const TUNER_HIGH: &str = "tuner_high";
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
     pub(super) const METER_FPS: &str = "meter_fps";

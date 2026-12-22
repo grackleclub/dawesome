@@ -214,6 +214,8 @@ pub struct TuiConfig {
     /// Time between a tuner's pitch detections; it holds its reading
     /// between them.
     pub monitor_tuner_interval: Duration,
+    /// The lowest and highest pitch a tuner detects, in Hz, lowest first.
+    pub monitor_tuner_range: (f32, f32),
     /// How long a warning or error stays in the footer.
     pub footer_fade: Duration,
     /// How long an alert flashes before it settles.

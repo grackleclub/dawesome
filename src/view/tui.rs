@@ -510,8 +510,13 @@ fn drive(
     let history = rate * config.scope_history.as_secs_f32();
     let mut scope = Scope::new(config.scope_cycles);
     // one window for every tap: long enough to find the scope's trigger
-    // in, and to fill a transform
-    sources.keep((history.ceil() as usize).max(config.spectrum_size));
+    // in, to fill a transform, and for the tuner's lowest pitch
+    let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
+    sources.keep(
+        (history.ceil() as usize)
+            .max(config.spectrum_size)
+            .max(tuner),
+    );
     let mut taps = taps(&still.topology, config);
     let mut shown = Vec::with_capacity(still.topology.nodes.len());
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);

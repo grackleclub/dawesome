@@ -1,5 +1,5 @@
 //! The tree view's monitor settings under `tui.monitor`: each show a list
-//! of `daw.monitor` values, and the tuner's interval.
+//! of `daw.monitor` values, and the tuner's interval and range.
 
 use std::time::Duration;
 
@@ -37,6 +37,17 @@ pub(super) fn tuner_interval(tui: &mlua::Table) -> Result<Duration, Error> {
     let ms: f64 = monitor.get(field::TUNER_INTERVAL)?;
     Ok(Duration::from_secs_f64(ms / 1000.0))
 }
+
+/// The tuner's lowest and highest pitch in Hz, from a complete `tui`, the
+/// lowest below the highest.
+pub(super) fn tuner_range(tui: &mlua::Table) -> Result<(f32, f32), Error> {
+    let monitor: mlua::Table = tui.get(field::MONITOR)?;
+    let (low, high) = super::ordered(&monitor, MONITOR, field::TUNER_LOW, field::TUNER_HIGH)?;
+    Ok((low as f32, high as f32))
+}
+
+/// The table under `tui`, for errors.
+const MONITOR: &str = "settings.lua tui monitor";
 
 fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; 4], Error> {
     let value: mlua::Value = show.get(key)?;

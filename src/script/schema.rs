@@ -399,6 +399,11 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
     fields: &[
         // ms; 0 would detect every frame
         optional(field::TUNER_INTERVAL, Ty::Number, Bound::Above(0.0)),
+        // Hz. Below 10 the window that fits two periods grows past what a
+        // frame can correlate; above 5000 a period spans too few samples
+        // at 44.1 kHz to place well
+        optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
+        optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };

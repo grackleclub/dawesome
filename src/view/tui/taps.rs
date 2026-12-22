@@ -26,6 +26,8 @@ pub(super) struct Tap {
     missed: bool,
     /// the tuner's time between runs
     interval: Duration,
+    /// the pitches the tuner looks for
+    range: pitch::Range,
     /// scratch for `pitch::detect`
     scores: Vec<f32>,
 }
@@ -33,6 +35,8 @@ pub(super) struct Tap {
 /// One entry per node of `topology`, `Some` for each tapped one.
 pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> {
     let interval = config.monitor_tuner_interval;
+    let (low, high) = config.monitor_tuner_range;
+    let range = pitch::Range { low, high };
     let count = topology.nodes.iter().filter(|n| n.stream.is_some()).count();
     let mut tapped = 0u32;
     let plan = Plan::new(config.spectrum_size);
@@ -54,6 +58,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                     start,
                     missed: false,
                     interval,
+                    range,
                     scores: Vec::new(),
                 }
             })
@@ -72,7 +77,7 @@ impl Tap {
             return;
         }
         self.since = Duration::ZERO;
-        match pitch::detect(window, rate, &mut self.scores) {
+        match pitch::detect(window, rate, self.range, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;
                 self.reading = Some(pitch::name(hz));

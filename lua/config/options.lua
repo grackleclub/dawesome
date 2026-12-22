@@ -212,6 +212,8 @@ return {
 				"monitor",
 				{
 					{ "tuner_interval", 100, "number", "ms between a tuner's pitch detections" },
+					{ "tuner_low", 25, "number", "Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high" },
+					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
 					{
 						"show",
 						{
