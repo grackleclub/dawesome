@@ -1,20 +1,36 @@
 use super::*;
 
-/// Releases newest first, as `releases` returns them.
-fn list(tags: &[&str]) -> Vec<Release> {
+/// The asset `pick` looks for in the releases `list` makes.
+const BUILD: &str = "dawesome-test.tar.gz";
+
+/// Releases newest first, as `releases` returns them, each with `BUILD`
+/// unless `missing` names it.
+fn list(tags: &[&str], missing: &[&str]) -> Vec<Release> {
     tags.iter()
         .enumerate()
         .map(|(i, tag)| Release {
             tag_name: (*tag).to_string(),
             created_at: format!("2026-11-{:02}T00:00:00Z", 30 - i),
             draft: false,
-            assets: Vec::new(),
+            assets: match missing.contains(tag) {
+                true => Vec::new(),
+                false => vec![Asset {
+                    name: BUILD.to_string(),
+                    browser_download_url: String::new(),
+                    digest: None,
+                }],
+            },
         })
         .collect()
 }
 
 fn picked(tags: &[&str], channel: Channel) -> Option<String> {
-    pick(&list(tags), &channel).map(|r| r.tag_name.clone())
+    picked_without(tags, &[], channel)
+}
+
+/// [`picked`], where the releases `missing` names lack `BUILD`.
+fn picked_without(tags: &[&str], missing: &[&str], channel: Channel) -> Option<String> {
+    pick(&list(tags, missing), &channel, BUILD).map(|r| r.tag_name.clone())
 }
 
 fn alpha(of: &str) -> Channel {
@@ -231,6 +247,21 @@ fn unpack_reads_the_root_binary() {
 }
 
 #[test]
+fn a_release_without_this_platforms_build_is_passed_over() {
+    let tags = ["v0.4.1", "v0.4.0", "v0.3.9"];
+    assert_eq!(
+        picked_without(&tags, &["v0.4.1"], Channel::Stable).as_deref(),
+        Some("v0.4.0")
+    );
+    let tags = ["v0.4.2-alpha.1+aaaaaaa", "v0.4.1"];
+    assert_eq!(
+        picked_without(&tags, &["v0.4.2-alpha.1+aaaaaaa"], Channel::Alpha(None)).as_deref(),
+        Some("v0.4.1")
+    );
+    assert_eq!(picked_without(&tags, &tags, Channel::Stable), None);
+}
+
+#[test]
 fn nothing_to_pick() {
     assert_eq!(picked(&["v0.3.4"], alpha("aaaaaaa")), None);
     assert_eq!(picked(&["v0.4.1-alpha.1+aaaaaaa"], Channel::Beta), None);
@@ -352,13 +383,13 @@ fn a_build_that_fails_its_digest_replaces_nothing() {
 }
 
 #[test]
-fn a_release_without_this_platforms_build_is_named() {
+fn only_a_release_without_this_platforms_build_is_no_release() {
     if TARGET.is_none() {
         return;
     }
     let (outcome, ..) = updated(alpha("def5678"), false);
     assert!(
-        matches!(&outcome, Err(Error::NoAsset { tag, .. }) if tag == "v97.0.1-alpha.1+def5678"),
+        matches!(&outcome, Err(Error::NoRelease { channel }) if *channel == alpha("def5678")),
         "{outcome:?}"
     );
 }
