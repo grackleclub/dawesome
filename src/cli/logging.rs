@@ -18,7 +18,7 @@ pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;
 
-    let command = &args.command;
+    let command = args.subcommand();
     let verbose = args.verbose;
     let tui = matches!(command, Commands::Tui { .. });
     let shown = shown(verbose, command);

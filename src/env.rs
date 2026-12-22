@@ -2,6 +2,8 @@
 
 /// The home folder: settings.lua and every module.
 pub const DAWESOME_HOME: &str = "DAWESOME_HOME";
+/// Frames per callback for this run, under `--buffer`.
+pub const DAWESOME_BUFFER: &str = "DAWESOME_BUFFER";
 /// Where `install` puts the binary.
 pub const XDG_BIN_HOME: &str = "XDG_BIN_HOME";
 /// Holds fish's config; also the config folder `uninstall --purge` clears.

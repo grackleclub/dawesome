@@ -913,7 +913,7 @@ impl Session {
         config: &Config,
         carried: Carried,
     ) -> Result<Self, Error> {
-        let output = output::audio::open(config.buffer.size)?;
+        let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
         let started = std::time::Instant::now();
         let mut scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom.as_deref(), config)?,

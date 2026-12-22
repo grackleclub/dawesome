@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# Sourced, and not executable so mise skips it.
+# link_stock prints `linked <path>` or `kept <path>` for each file.
+# .luarc.json stays a file: `dawesome edit` merges it with the user's own.
+
+link_stock() {
+    local home=$1 stock="$PWD/lua/stock" files file rel target link
+    if ! files=$(git ls-files lua/stock); then
+        echo "cannot list lua/stock" >&2
+        return 1
+    fi
+    for file in $files; do
+        rel=${file#lua/stock/}
+        if [ "$rel" = .luarc.json ]; then
+            continue
+        fi
+        target="$stock/$rel"
+        link="$home/$rel"
+        if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
+            continue
+        fi
+        if [ -e "$link" ] && ! cmp -s "$link" "$target"; then
+            echo "kept $link"
+            continue
+        fi
+        if ! mkdir -p "$(dirname "$link")"; then
+            echo "cannot make $(dirname "$link")" >&2
+            return 1
+        fi
+        if ! ln -sfn "$target" "$link"; then
+            echo "cannot link $link" >&2
+            return 1
+        fi
+        echo "linked $link"
+    done
+}
+
+link_home() {
+    local out status path
+    if ! out=$(link_stock "$1"); then
+        echo "cannot link $1's stock files to lua/stock" >&2
+        return 1
+    fi
+    while read -r status path; do
+        if [ "$status" = kept ]; then
+            echo "warning: $path differs from lua/stock; kept, not linked" >&2
+        fi
+    done <<<"$out"
+}

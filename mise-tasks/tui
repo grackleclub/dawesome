@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="play live from the keyboard; --release builds optimized"
+#MISE depends=["system"]
+#MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
+#USAGE flag "--release" help="build optimized, as releases are"
+#USAGE arg "[scene]" help="the scene to play; the default scene without one"
+
+fail() {
+    echo "tui: $*" >&2
+    exit 1
+}
+
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/lib/build"; then
+    fail "cannot read lib/build"
+fi
+if ! exe=$(build); then
+    fail "cannot build dawesome"
+fi
+exec "$exe" tui --verbose ${usage_scene:+"$usage_scene"}

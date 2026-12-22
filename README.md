@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/grackleclub/dawesome/main/install.ps1 | ie
 
 Open TUI from the terminal:
 ```sh
-dawesome tui
+dawesome
 ```
 Switch to another `scene/` from the tree's title: move up onto it and press `enter`, or click it.
 
@@ -42,9 +42,18 @@ dawesome edit settings
 > [!TIP]
 > *Optimize for your hardware.*
 > 
-> Input and output buffers are defined by `buffer.size`, defaulting to `0` (automatically grabs the device's default). Try `buffer.size = 128`, or the lowest value that runs error-free and with acceptable responsiveness (<10ms).
-> 
+> Input and output buffers default to automatically use the device's default, usually too large for real-time audio. 
 > Crashed devices re-establish if `buffer.fackback` is true, scaled up by `buffer.fallback_factor` unless `buffer.fixed` is true.
+> 
+> Try smaller buffers to find the lowest value that runs error-free and with acceptable responsiveness (<10ms).
+> ```sh
+> dawesome --buffer 128
+> ```
+>
+> Then, store your preferred `buffer.size` in `settings.lua`:
+> ```sh
+> dawesome edit settings
+> ```
 
 Edit instruments:
 ```sh
@@ -66,7 +75,7 @@ return daw.instrument({
 })
 ```
 
-View logs in realtime from another window:
+View logs live in another window:
 ```sh
 dawesome log --follow
 ```
@@ -76,7 +85,7 @@ View log report folder (attach to bug report):
 dawesome log --show
 ```
 
-Uninstall and purge:
+Uninstall and purge all files:
 ```sh
 dawesome uninstall --purge
 ```
