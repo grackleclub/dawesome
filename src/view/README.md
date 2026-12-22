@@ -4,7 +4,7 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | a `Screen` that keeps the terminal and the log pane while one `Session` after another plays in it, and draws each: the tree, or in its place the focused node drawn large, in a pane titled with the scene picker, whose menu drops over the tree to switch scenes; and the `diagnostics` pane while it shows. The footer lies along the lowest pane's bottom border. [`tui/`](./tui): drawing, the footer (a tab with the mode in its colour, and in `INSTRUMENT` the voice and its octave; the newest notice, warning or error, which fades and flashes when an alert; the warn and error counts near the right corner; and after them `diagnostics` with its key, always, so the pane can be found; a narrow border cuts the message first, then the voice, then `diagnostics`), each tap's monitor data, keys, latency, meters, and the log pane (its border lists the counts at the shown level, which it names centred) |
+| [`tui.rs`](./tui.rs) | a `Screen` that keeps the terminal and the log pane while one `Session` after another plays in it, and draws each: the graph, or in its place the focused node drawn large, in a pane titled with the scene picker, whose menu drops over the graph to switch scenes; and the `diagnostics` pane while it shows. The footer lies along the lowest pane's bottom border. [`tui/`](./tui): drawing, the footer (a tab with the mode in its colour, and in `INSTRUMENT` the voice and its octave; the newest notice, warning or error, which fades and flashes when an alert; the warn and error counts near the right corner; and after them `diagnostics` with its key, always, so the pane can be found; a narrow border cuts the message first, then the voice, then `diagnostics`), each tap's monitor data, keys, latency, meters, and the log pane (its border lists the counts at the shown level, which it names centred) |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
 | [`widgets.rs`](./widgets.rs) | widgets that name nothing of the crate, only `core`, `alloc`, and ratatui, so another program or an embedded display can take them as they are: [`scope`](./widgets/scope.rs), the oscilloscope and its trigger, a source's newest samples held still on a rising zero crossing; [`spectrum`](./widgets/spectrum.rs), amplitude per bin as bars on a log frequency axis; [`tuner`](./widgets/tuner.rs), a pitch reading (note, octave and signed cents, then its Hz) right-aligned on one line, or `—` |
 | [`monitor.rs`](./monitor.rs) | the monitors a node draws across whatever area it gives them: gain (a bar two cells wide; below the meter floor, a thin one in the `NAVIGATE` colour), oscilloscope, spectrograph, tuner (note and Hz on one line); clipped when small |
@@ -22,9 +22,9 @@ Presentation only: draws data it is handed, does no work of its own.
 
 ```mermaid
 flowchart LR
-    Session --> tui --> meter & widgets & fft & pitch & look & tree & node
+    Session --> tui --> meter & widgets & fft & pitch & look & graph & node
     node --> monitor
     monitor --> widgets
-    tree --> node & look
+    graph --> node & look
     Scene --> report --> table & format
 ```

@@ -411,7 +411,7 @@ impl Hits {
     }
 
     /// Topmost first: the open menu, what names a key, the scene box, a
-    /// node, the log, then the tree's pane.
+    /// node, the log, then the graph's pane.
     fn target(&self, column: u16, row: u16) -> Target {
         let at = ratatui::layout::Position::new(column, row);
         let menu = self.menu.rect();

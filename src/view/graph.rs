@@ -1,7 +1,7 @@
-//! The tree: a scene's signal path left to right in five column bands.
+//! The graph: a scene's signal path left to right in five column bands.
 //!
 //! Too narrow, labels truncate down to three cells, then bends tighten. A
-//! tree that still cannot fit keeps its labels whole and is clipped; a box
+//! graph that still cannot fit keeps its labels whole and is clipped; a box
 //! cut by the edge is drawn open there, a cut on the right marked `›`.
 
 use ratatui::buffer::Buffer;
@@ -45,7 +45,7 @@ const DOWN: u8 = 8;
 pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    /// the focused node; `None` while focus is off the tree
+    /// the focused node; `None` while focus is off the graph
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, by `Monitor as usize`
@@ -56,7 +56,7 @@ pub(crate) struct Graph<'a> {
     pub(crate) keys: &'a [Option<Key>; 4],
     pub(crate) bodies: &'a [Vec<Row>],
     pub(crate) overflows: &'a [String],
-    /// `None` while focus is off the tree
+    /// `None` while focus is off the graph
     pub(crate) words: Option<&'a Words<'a>>,
 }
 
@@ -92,7 +92,7 @@ struct Layout {
     height: usize,
 }
 
-/// The tree laid out once a frame, read by both the hit areas and the
+/// The graph laid out once a frame, read by both the hit areas and the
 /// drawing.
 pub(crate) struct Laid<'a> {
     area: Rect,
@@ -331,7 +331,7 @@ impl Widget for Graph<'_> {
 }
 
 impl Graph<'_> {
-    /// Draw the tree as `laid` placed it, and say where the focused node
+    /// Draw the graph as `laid` placed it, and say where the focused node
     /// drew what names a key.
     pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) -> Placed {
         let Laid {

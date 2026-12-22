@@ -289,7 +289,7 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
     }
 }
 
-/// Playing morph on the tree's top line, with scenes to pick from.
+/// Playing morph on the graph's top line, with scenes to pick from.
 fn on_top() -> Model {
     let mut model = mode::launched(mode::DEFAULT_SCENE);
     model.ui.menu = Menu {

@@ -159,7 +159,7 @@ fn the_screen_places_each_node_where_its_label_draws() {
         let (column, row) = cell_of(&buffer, &node.label);
         assert_eq!(hits.target(column, row), Target::Node(i), "{}", node.label);
     }
-    // the row under the scene box is the tree's top border
+    // the row under the scene box is the graph's top border
     assert_eq!(hits.target(0, 2), Target::Graph);
 }
 

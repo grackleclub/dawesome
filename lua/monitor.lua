@@ -1,4 +1,4 @@
--- The ways the TUI's tree shows a tapped node, listed by value:
+-- The ways the TUI's graph shows a tapped node, listed by value:
 -- `{ daw.monitor.gain, daw.monitor.oscilloscope }`.
 ---@class daw.monitor
 ---@field gain daw.monitor.gain a level bar

@@ -51,7 +51,7 @@ pub(crate) enum Msg {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Node(usize),
-    /// the tree's pane, off every node
+    /// the graph's pane, off every node
     Graph,
     Log,
     Bar,
@@ -151,7 +151,7 @@ pub(crate) enum Mode {
 pub(crate) enum Focus {
     Node,
     Log,
-    /// the scene title, reached by moving up off the tree's top line
+    /// the scene title, reached by moving up off the graph's top line
     Scene,
 }
 
@@ -343,7 +343,7 @@ impl Model {
         }
     }
 
-    /// Up off the tree's top line reaches the scene title; down or right
+    /// Up off the graph's top line reaches the scene title; down or right
     /// off it returns to the node it left.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
         if self.ui.focus == Focus::Scene {
@@ -460,7 +460,7 @@ impl Model {
             Action::Instrument => self.play_focused(),
             Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
             Action::Select => self.play_focused(),
-            // off the tree no node shows focus, so none is acted on
+            // off the graph no node shows focus, so none is acted on
             Action::Toggle(_) if self.ui.focus != Focus::Node => {}
             Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,
             Action::Toggle(monitor) => {
@@ -615,7 +615,7 @@ impl Model {
         }
         let navigate = self.keyboard.navigate(stroke);
         match self.keyboard.scroll(stroke) {
-            // off the log, the ends of the tree
+            // off the log, the ends of the graph
             Some(by @ (Move::Top | Move::End)) if self.ui.focus != Focus::Log => {
                 let node = match by {
                     Move::Top => 0,
@@ -1209,7 +1209,7 @@ fn pools(
 }
 
 /// Input at 0, output at 1, then one per instrument. Made together so the
-/// tree's stream indices cannot drift.
+/// graph's stream indices cannot drift.
 fn wire(
     scene: &crate::spec::Scene,
     audio_in: bool,

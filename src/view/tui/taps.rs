@@ -1,4 +1,4 @@
-//! What the tree's monitors read of each tapped node, once a frame.
+//! What the graph's monitors read of each tapped node, once a frame.
 
 use super::*;
 use crate::view::pitch;

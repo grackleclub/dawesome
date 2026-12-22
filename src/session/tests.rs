@@ -461,7 +461,7 @@ fn page_keys_scroll_the_shown_log_from_anywhere_and_home_only_from_it() {
     assert_eq!(model.ui.focus, Focus::Node);
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.ui.scroll.lines, 4);
-    // off the log, home is the tree's
+    // off the log, home is the graph's
     send(&mut model, named(Key::Home));
     assert_eq!((model.ui.scroll.jumps, model.ui.node), (0, 0));
     // with the pane hidden there is no log to page

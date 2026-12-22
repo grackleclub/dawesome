@@ -10,7 +10,7 @@
 | [`audio`](./audio) | the realtime path: render and device |
 | [`input`](./input) | `input.*`: inputs: keyboard, midi, audio |
 | [`output.rs`](./output.rs) | `output.*`: outputs: [`audio.rs`](./output/audio.rs) |
-| [`session.rs`](./session.rs) | model, msg, and cmd for a live view, including the `INSTRUMENT`/`NAVIGATE` mode and the focused node of the tree; wires device, scene, and ring; `source.rs`: the frame sources a view reads, and their newest samples; `shown.rs`: the monitors each node shows, as a view on another thread reads them |
+| [`session.rs`](./session.rs) | model, msg, and cmd for a live view, including the `INSTRUMENT`/`NAVIGATE` mode and the focused node of the graph; wires device, scene, and ring; `source.rs`: the frame sources a view reads, and their newest samples; `shown.rs`: the monitors each node shows, as a view on another thread reads them |
 | [`view`](./view) | tui, reports, prompts |
 | [`approx.rs`](./approx.rs) | `core` stand-ins for std float functions, shared by `audio/fx` and the view's widgets |
 | [`terminal.rs`](./terminal.rs) | raw mode and key release detection |

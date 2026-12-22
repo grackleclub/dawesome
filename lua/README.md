@@ -38,7 +38,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 ## monitors
 
-The TUI's tree shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
+The TUI's graph shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
 
 ```lua
 tui = { monitor = { show = {

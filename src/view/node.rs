@@ -1,4 +1,4 @@
-//! One node of the tree: small in the tree, large when zoomed. Either
+//! One node of the graph: small in the graph, large when zoomed. Either
 //! clips what does not fit.
 
 use ratatui::buffer::Buffer;
@@ -65,7 +65,7 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     lines.max(1).saturating_add(2)
 }
 
-/// A node, drawn small in the tree or large when zoomed.
+/// A node, drawn small in the graph or large when zoomed.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// past it, `title` is cut to one fewer and `…`
