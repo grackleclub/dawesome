@@ -458,8 +458,7 @@ struct Still {
     hits: Hits,
     topology: Topology,
     grid: Grid,
-    /// the monitors each node shows and whether it is muted, read each
-    /// frame
+    /// monitors and mutes, read each frame
     published: Published,
     /// what the scene box calls the playing scene
     scene: String,

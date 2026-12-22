@@ -64,9 +64,8 @@ pub(crate) struct Tree<'a> {
     /// what the focused node's bottom border says; `None` while focus is
     /// off the tree
     pub(crate) words: Option<&'a Words<'a>>,
-    /// per node, whether it is muted
     pub(crate) muted: &'a [bool],
-    /// the mute key's one-cell label; empty when it has none
+    /// one cell; empty when unbound
     pub(crate) mute: &'a str,
 }
 
@@ -383,8 +382,7 @@ impl Widget for Tree<'_> {
     }
 }
 
-/// How a mutable node's exit shows its mute key: red while muted, in
-/// `focused` while it has focus, else not at all.
+/// The mute key's style: red while muted, else `focused`.
 pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
     match muted {
         true => Some(Style::new().fg(look.error)),
@@ -392,7 +390,7 @@ pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Op
     }
 }
 
-/// `sides` as a muted edge draws them: dashed where it runs straight.
+/// A muted edge's glyph, dashed where it runs straight.
 fn dashed(sides: u8) -> char {
     match sides {
         s if s & (UP | DOWN) == 0 => '╌',
@@ -406,8 +404,7 @@ impl Tree<'_> {
         self.muted.get(node).copied().unwrap_or(false)
     }
 
-    /// The mute key at each mutable node's exit, on its right border where
-    /// its edge leaves, or halfway down without one.
+    /// On the right border where the edge leaves, else halfway down.
     fn mark_mutes(
         &self,
         buf: &mut Buffer,
@@ -440,7 +437,7 @@ impl Tree<'_> {
 
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout) {
         let mut wires = Wires::new(layout.width, layout.height);
-        // a muted node's edges, dim and dashed where no live edge runs
+        // dashed only where no live edge runs
         let mut quiet = Wires::new(layout.width, layout.height);
         let mut arrows = Vec::new();
         for edge in &self.topology.edges {

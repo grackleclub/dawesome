@@ -2325,7 +2325,7 @@ fn taps_first_tune_on_staggered_frames() {
     assert_eq!(frame(&mut taps, step), [true, true, true]);
 }
 
-/// The zoomed box's right border, top to bottom, and its cells.
+/// The zoomed box's right border, top to bottom.
 fn zoomed_border(buffer: &Buffer) -> Vec<(String, Color)> {
     let (x, top) = cell_of(buffer, " 1 morph ");
     let right = (x..buffer.area.width)

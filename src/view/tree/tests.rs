@@ -89,13 +89,12 @@ fn drawn_with(
     drawn_muted(t, focus, mode, area, bodies, &launched(t), None)
 }
 
-/// Whether each node is muted at launch: only the audio input.
+/// Only the audio input starts muted.
 fn launched(t: &Topology) -> Vec<bool> {
     t.nodes.iter().map(|n| n.role == Role::Through).collect()
 }
 
-/// [`drawn_with`], `muted` as given, and `words` on the focused node
-/// while focus is on the tree.
+/// [`drawn_with`] with `muted` and `words`.
 fn drawn_muted(
     t: &Topology,
     focus: usize,
@@ -342,14 +341,13 @@ fn audio_in_draws_a_muted_through() {
     let exit = &buffer[(through.right() - 1, y)];
     assert_eq!(exit.symbol(), "m");
     assert_eq!(exit.fg, look().error);
-    // dim and dashed from the gap past its border to where it bends
+    // dashed from past its border to the bend
     let first = &buffer[(through.right() + 1, y)];
     assert_eq!(first.symbol(), "╌");
     assert_eq!(first.fg, look().dim);
 }
 
-/// The default scene with audio in, every node's box, and its voice,
-/// through and output, focused on `focus` with focus on the tree.
+/// The default scene with audio in, focused on `focus`.
 fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(DEFAULT_SCENE, true);
     let mut flags = vec![false; t.nodes.len()];
@@ -416,8 +414,8 @@ fn a_node_without_focus_on_the_tree_shows_no_key_unless_muted() {
 
 #[test]
 fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
-    // the through joins the voice's line on its way up, so it is muted
-    // too, else their shared bend stays solid
+    // the through shares the voice's bend, which stays solid unless both
+    // are muted
     let (t, areas, buffer) = exits(&[("morph", true), ("through", true)], "Σ");
     let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
     let y = voice.y + 1;

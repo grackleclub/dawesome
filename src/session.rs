@@ -135,7 +135,7 @@ pub(crate) enum Cmd {
     Play(Event, Origin),
 }
 
-/// A mute that only changed the drawing: the node is now `muted`, or not.
+/// A mute that only changed the drawing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Unimplemented {
     muted: bool,
@@ -193,11 +193,9 @@ pub(crate) struct Model {
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
     pub(crate) ui: Ui,
-    /// the monitors each node shows and whether it is muted, read by a
-    /// view on another thread
+    /// each node's monitors and mute, for the view thread
     pub(crate) published: Published,
-    /// what is muted, as the rings and the audio callback read it; only a
-    /// `Role::mutable` node can be
+    /// for the rings and the audio callback
     pub(crate) mutes: Mutes,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
@@ -252,7 +250,7 @@ impl Model {
     ) -> Self {
         let published = Published::new(topology.nodes.len());
         for (at, node) in topology.nodes.iter().enumerate() {
-            // the audio input is never mixed in yet
+            // the audio input is not mixed in
             published.set_muted(at, node.role == Role::Through);
         }
         Self {
@@ -435,10 +433,7 @@ impl Model {
         }
     }
 
-    /// Mute or unmute the focused node, when mute acts on it.
-    /// A voice is muted before it is silenced, so no note on slips
-    /// between the two.
-    /// Mute only draws on the audio input, which says so.
+    /// A voice is muted before it is silenced, so no note on slips between.
     fn mute(&mut self, events: &mut Vec<Event>) -> Option<Unimplemented> {
         let node = self.ui.node;
         let role = self.topology.nodes[node].role;

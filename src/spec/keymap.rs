@@ -72,7 +72,7 @@ pub(crate) struct Navigate {
     /// Shows the focused node in place of the tree; while one shows, it
     /// unzooms from any mode.
     pub zoom: Vec<Key>,
-    /// Mutes or unmutes the focused voice, audio input or output.
+    /// Mutes the focused voice, audio input or output.
     pub mute: Vec<Key>,
     /// Acts on what has focus: a voice enters `INSTRUMENT`, the scene title
     /// opens its menu, the open menu picks the scene under its cursor.

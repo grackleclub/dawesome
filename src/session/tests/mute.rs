@@ -2,8 +2,7 @@ use super::mode::{launched, press, started, tui, DEFAULT_SCENE};
 use super::*;
 use crate::tree::Role;
 
-/// The default scene, with the audio input heard through, in `NAVIGATE`
-/// on the first node of `role`.
+/// The default scene with audio in, in `NAVIGATE` on the first `role`.
 fn on(role: Role) -> Model {
     let tui = tui();
     let mut model = started(
@@ -18,7 +17,6 @@ fn on(role: Role) -> Model {
     model
 }
 
-/// Whether each node is muted, as the view reads it.
 fn muted(model: &Model) -> Vec<bool> {
     let mut muted = Vec::new();
     model.published.read_muted(&mut muted);

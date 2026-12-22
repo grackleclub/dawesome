@@ -37,7 +37,6 @@ pub(super) struct View<'a> {
     pub(super) grid: &'a Grid,
     /// per node, indexed by `Monitor as usize`
     pub(super) shown: &'a [[bool; 4]],
-    /// per node, whether it is muted
     pub(super) muted: &'a [bool],
     /// per node; `Some` for each tapped one
     pub(super) taps: &'a [Option<Tap>],
@@ -243,7 +242,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         let style = crate::view::tree::mute_style(muted, focused, look)
             .filter(|_| topology.nodes[glance.ui.node].role.mutable() && !mute.is_empty());
         if let Some(style) = style.filter(|_| !main_inner.is_empty()) {
-            // the right border, halfway down
             let x = main_inner.right() - 1;
             let y = main_inner.y + main_inner.height / 2;
             frame.buffer_mut().set_stringn(x, y, &mute, 1, style);

@@ -396,7 +396,7 @@ pub struct Player {
     /// events applied from each live ring since [`Player::applied`] was
     /// last cleared; sized at construction so the callback never allocates
     applied: Vec<u32>,
-    /// silences the output after its tees, so its monitors still read
+    /// after the tees, so monitors still read
     mute: Option<Mute>,
 }
 
@@ -474,8 +474,7 @@ impl Player {
         self
     }
 
-    /// Silence the output while `flag` is set, fading over `fade`. The
-    /// output tee reads before it.
+    /// Silence the output while `flag` is set, fading over `fade`.
     pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>, fade: Duration) -> Self {
         let frames = (fade.as_secs_f32() * self.sample_rate).round();
         self.mute = Some(Mute::new(flag, frames as usize));

@@ -1,12 +1,12 @@
-//! What is muted, shared with the threads that act on it.
+//! Mute flags shared with the input and audio threads.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use crate::spec::Event;
 
-/// Each instrument's mute, read by every input's ring, and the output's,
-/// read by the audio callback once per buffer. The model sets them.
+/// Voice and output mutes: the model writes them, the rings and the
+/// callback read them.
 #[derive(Clone, Debug)]
 pub(crate) struct Mutes {
     voices: Arc<[AtomicBool]>,
@@ -14,7 +14,7 @@ pub(crate) struct Mutes {
 }
 
 impl Mutes {
-    /// `instruments` voices and the output, none muted.
+    /// None muted.
     pub(crate) fn new(instruments: usize) -> Self {
         Self {
             voices: (0..instruments).map(|_| AtomicBool::new(false)).collect(),
@@ -22,7 +22,6 @@ impl Mutes {
         }
     }
 
-    /// The output's flag, for the callback.
     pub(crate) fn out(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.out)
     }
@@ -37,8 +36,7 @@ impl Mutes {
         self.out.store(muted, Ordering::Relaxed);
     }
 
-    /// Whether `event` reaches the player: a muted instrument's note on
-    /// does not, and everything else does, so no note is left held.
+    /// Drops only a muted voice's note on, so no note is left held.
     pub(crate) fn passes(&self, event: &Event) -> bool {
         match *event {
             Event::NoteOn { instrument, .. } => !self

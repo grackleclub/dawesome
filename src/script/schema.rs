@@ -109,7 +109,7 @@ mod bound {
     // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
     pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
     pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
-    // ms; shorter clicks, longer lags the key that asked for it
+    // ms; shorter clicks, longer lags the key
     pub(super) const MUTE_FADE: Bound = Bound::Between(0.1, 100.0);
     pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
     // past MIDI's whole range every note it plays is silent

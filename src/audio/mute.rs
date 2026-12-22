@@ -1,19 +1,17 @@
-//! The output's mute: silence, faded in and out so it never clicks.
+//! The output's mute, faded so it never clicks.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-/// Read once per buffer; while set, the output fades to silence and stays
-/// there, and once cleared it fades back.
+/// Fades the output to silence while its flag is set, read once per buffer.
 pub(crate) struct Mute {
     flag: Arc<AtomicBool>,
-    /// the level the last frame played at, 0 to 1
+    /// the last frame's level, 0 to 1
     gain: f32,
-    /// the gain a frame moves toward its target
     step: f32,
 }
 
 impl Mute {
-    /// Fading over `frames` frames, at least one.
+    /// Fades over `frames`, at least one.
     pub(crate) fn new(flag: Arc<AtomicBool>, frames: usize) -> Self {
         Self {
             flag,
@@ -22,8 +20,7 @@ impl Mute {
         }
     }
 
-    /// Scale each frame of `out` by the gain, stepped toward the flag's
-    /// target first.
+    /// Scales `out`, one gain step per frame.
     pub(crate) fn apply(&mut self, out: &mut [f32], channels: usize) {
         let target = match self.flag.load(Ordering::Relaxed) {
             true => 0.0,
