@@ -3,6 +3,9 @@ use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
     pub timeline: Timeline,
+    /// each instrument's `voice_count`, kept for the tree when the player
+    /// takes `timeline.instruments`
+    pub voices: Vec<usize>,
     /// hz for every midi note, baked from Lua so temperament stays there
     pub freqs: Freqs,
     /// what views call each midi note, baked from the scene's key
@@ -29,6 +32,8 @@ pub struct Scene {
     pub diagnostics: Vec<Diagnostic>,
     /// the stock files a built-in copy stood in for
     pub fallbacks: Vec<String>,
+    /// by instrument index, then `Monitor as usize`
+    pub(crate) show: Vec<(usize, [bool; 4])>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
 }

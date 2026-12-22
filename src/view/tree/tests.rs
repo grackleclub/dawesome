@@ -1,0 +1,432 @@
+use ratatui::style::{Color, Modifier};
+
+use super::*;
+use crate::script::load_source;
+use crate::tree::{Role, Streams};
+use crate::view::monitor::Tiny;
+
+const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
+
+const TWO_VOICES_ONE_KEYBOARD: &str = r"
+local a, b = daw.instrument({}), daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+keys:connect(b)
+return daw.scene({ input = { keys } })
+";
+
+const NO_FILTER: &str = r"
+local a = daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+return daw.scene({ input = { keys } })
+";
+
+const KEYS: [Option<Key>; 4] = [
+    Some(Key::Char('o')),
+    Some(Key::Char('s')),
+    Some(Key::Char('g')),
+    Some(Key::Char('t')),
+];
+
+fn topology(source: &str, audio_in: bool) -> Topology {
+    let scene = load_source(source, "test", 48000).unwrap();
+    let streams = Streams {
+        output: 0,
+        input: audio_in.then_some(1),
+        pools: (0..scene.reports.len()).map(|i| 2 + i).collect(),
+    };
+    Topology::new(&scene, audio_in, "test device", &streams)
+}
+
+/// Every monitor on each tapped node.
+fn shown(t: &Topology) -> Vec<[bool; 4]> {
+    t.nodes
+        .iter()
+        .map(|n| match n.role {
+            Role::Instrument(_) | Role::Through | Role::Output => [true; 4],
+            _ => [false; 4],
+        })
+        .collect()
+}
+
+fn text(buffer: &Buffer) -> String {
+    let area = buffer.area;
+    (area.top()..area.bottom())
+        .map(|y| {
+            (area.left()..area.right())
+                .map(|x| buffer[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+const TINIES: Tinies<'static> = [
+    Tiny::Scope(&[]),
+    Tiny::Spectrum {
+        amplitudes: &[],
+        floor_db: -60.0,
+    },
+    Tiny::Gain {
+        level: 0.5,
+        clipped: false,
+        quiet: Color::Blue,
+    },
+    Tiny::Tuner(None),
+];
+
+fn drawn_with(
+    t: &Topology,
+    focus: usize,
+    mode: Mode,
+    area: Rect,
+    bodies: &[Vec<Row>],
+) -> (Buffer, Vec<Rect>) {
+    let grid = Grid::new(t);
+    let shown = shown(t);
+    let monitors = vec![TINIES; t.nodes.len()];
+    let look = look();
+    let tree = Tree {
+        topology: t,
+        grid: &grid,
+        focus: Some(focus),
+        mode,
+        shown: &shown,
+        monitors: &monitors,
+        look: &look,
+        keys: &KEYS,
+        bodies,
+        words: None,
+        overflows: &[],
+    };
+    let areas = tree.laid(area).areas().to_vec();
+    let mut buffer = Buffer::empty(area);
+    tree.render(area, &mut buffer);
+    (buffer, areas)
+}
+
+fn render(t: &Topology, focus: usize, mode: Mode, area: Rect) -> Buffer {
+    drawn_with(t, focus, mode, area, &[]).0
+}
+
+fn boxes(source: &str, audio_in: bool, width: u16, height: u16) -> (Topology, Vec<Rect>, Buffer) {
+    let t = topology(source, audio_in);
+    let area = Rect::new(0, 0, width, height);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    (t, areas, buffer)
+}
+
+fn look() -> Look {
+    Look::new(&crate::script::config_defaults().tui)
+}
+
+fn drawn_tree(source: &str, audio_in: bool, width: u16, height: u16) -> String {
+    let t = topology(source, audio_in);
+    text(&render(
+        &t,
+        0,
+        Mode::Navigate,
+        Rect::new(0, 0, width, height),
+    ))
+}
+
+fn node(t: &Topology, label: &str) -> usize {
+    t.nodes.iter().position(|n| n.label == label).unwrap()
+}
+
+fn row(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
+    (from..to).map(|x| buffer[(x, y)].symbol()).collect()
+}
+
+#[test]
+fn every_node_is_a_box_as_tall_as_what_it_shows() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 30);
+    for (node, area) in t.nodes.iter().zip(&areas) {
+        let (x, y, right, bottom) = (area.x, area.y, area.right() - 1, area.bottom() - 1);
+        let first = node.label.chars().next().unwrap().to_string();
+        assert_eq!(buffer[(x, y)].symbol(), "┌", "{}", node.label);
+        assert_eq!(buffer[(x + 2, y)].symbol(), first, "{}", node.label);
+        assert_eq!(buffer[(right, y)].symbol(), "┐", "{}", node.label);
+        assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
+        assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
+    }
+    // every monitor: two rows each for the scope and spectrograph, the
+    // tuner's line, and borders; no monitors, a line
+    let tall = |label| areas[node(&t, label)].height;
+    assert_eq!(tall("morph"), 9);
+    assert_eq!(tall("through"), 9);
+    assert_eq!(tall("test device"), 9);
+    assert_eq!(tall("qwerty"), 3);
+}
+
+#[test]
+fn a_line_is_as_tall_as_its_tallest_node() {
+    let (t, areas, _) = boxes(DEFAULT_SCENE, false, 240, 30);
+    let (out, midi) = (areas[node(&t, "test device")], areas[node(&t, "midi")]);
+    assert_eq!(midi.y, out.bottom());
+}
+
+#[test]
+fn the_default_tree_fits_120_columns_unclipped() {
+    // a 120-column terminal, less the pane's borders
+    for audio_in in [false, true] {
+        let (t, areas, buffer) = boxes(DEFAULT_SCENE, audio_in, 118, 40);
+        for (node, area) in t.nodes.iter().zip(&areas) {
+            let len = node.label.chars().count() as u16;
+            let label = row(&buffer, area.y, area.x + 2, area.x + 2 + len);
+            assert_eq!(label, node.label, "{audio_in}");
+            assert_eq!(
+                buffer[(area.right() - 1, area.y)].symbol(),
+                "┐",
+                "{}",
+                node.label
+            );
+        }
+        let right = areas.iter().map(|area| area.right()).max().unwrap();
+        assert!(right <= 118, "{audio_in} {right}");
+    }
+}
+
+#[test]
+fn a_voice_names_its_monitors_gain_first() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
+    let morph = areas[node(&t, "morph")];
+    let (x, y) = (morph.x, morph.y + 1);
+    assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
+    // half a gain over six rows: the lower three filled
+    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
+    assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
+    assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
+}
+
+#[test]
+fn a_node_lists_its_body() {
+    let t = topology(DEFAULT_SCENE, false);
+    let keyboard = node(&t, "qwerty");
+    let mut bodies = vec![Vec::new(); t.nodes.len()];
+    bodies[keyboard] = vec![Row::pair("oct", "+0"), Row::pair("last", "a")];
+    let area = Rect::new(0, 0, 240, 20);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &bodies);
+    let at = areas[keyboard];
+    assert_eq!(at.width, 12);
+    let (from, to) = (at.x + 2, at.right() - 2);
+    let gap = usize::from(to - from) - 5;
+    assert_eq!(
+        row(&buffer, at.y + 1, from, to),
+        format!("oct{}+0", " ".repeat(gap))
+    );
+    assert_eq!(
+        row(&buffer, at.y + 2, from, to),
+        format!("last{}a", " ".repeat(gap))
+    );
+}
+
+#[test]
+fn an_edge_arrives_on_a_boxs_row_of_names() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(morph.x - 2, morph.y + 1)].symbol(), "▶");
+}
+
+#[test]
+fn a_row_number_sits_beside_its_voices_top_border() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(1, morph.y)].symbol(), "1");
+}
+
+#[test]
+fn row_numbers_take_the_shortcut_colour_only_in_normal() {
+    let t = topology(DEFAULT_SCENE, false);
+    let look = look();
+    let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
+    assert_eq!(buffer[(1, 0)].symbol(), "1");
+    assert_eq!(buffer[(1, 0)].fg, look.shortcut);
+    let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
+    assert_ne!(buffer[(1, 0)].fg, look.shortcut);
+}
+
+#[test]
+fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
+    let t = topology(DEFAULT_SCENE, false);
+    let look = look();
+    let area = Rect::new(0, 0, 240, 20);
+    let focus = node(&t, "morph");
+    let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
+    let morph = areas[focus];
+    let (x, y) = (morph.x + 1, morph.y + 1);
+    assert_eq!(buffer[(x, y)].fg, look.shortcut);
+    assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
+    let buffer = render(&t, focus, Mode::Instrument, area);
+    assert_eq!(buffer[(x, y)].symbol(), "g");
+    assert_eq!(buffer[(x, y)].fg, Color::Reset);
+}
+
+#[test]
+fn the_first_line_of_boxes_starts_at_the_top_row() {
+    for source in [DEFAULT_SCENE, NO_FILTER] {
+        let t = topology(source, false);
+        let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
+        // no header: the row number and the first box's corner on row 0
+        assert_eq!(buffer[(1, 0)].symbol(), "1");
+        assert_eq!(buffer[(3, 0)].symbol(), "┌");
+        let names = ["in", "voice", "sum", "mix", "out"];
+        let top: String = (0..120).map(|x| buffer[(x, 0)].symbol()).collect();
+        assert!(
+            top.split_whitespace().all(|word| !names.contains(&word)),
+            "{top}"
+        );
+    }
+}
+
+#[test]
+fn an_empty_column_takes_no_room() {
+    let (_, with) = {
+        let t = topology(NO_FILTER, false);
+        let (b, a) = drawn_with(&t, 0, Mode::Navigate, Rect::new(0, 0, 240, 20), &[]);
+        (b, a)
+    };
+    let t = topology(NO_FILTER, false);
+    let out = node(&t, "test device");
+    let sum = t.nodes.iter().position(|n| n.label == "Σ").unwrap();
+    // the empty mix band is only the two gaps around it
+    assert_eq!(with[out].x - with[sum].right(), 8);
+}
+
+#[test]
+fn a_source_joining_from_below_bends_up() {
+    let text = drawn_tree(DEFAULT_SCENE, false, 120, 12);
+    let lines: Vec<&str> = text.lines().collect();
+    let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
+    assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
+}
+
+#[test]
+fn a_fork_branches_down_to_the_second_voice() {
+    let text = drawn_tree(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
+    assert!(text.contains("──┬─▶"), "{text}");
+    assert!(text.contains("└─▶"), "{text}");
+}
+
+#[test]
+fn audio_in_draws_a_muted_through() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 20);
+    let through = areas[node(&t, "through")];
+    let wire = row(&buffer, through.y + 1, through.right(), 240);
+    assert!(wire.contains('x'), "{wire:?}");
+}
+
+#[test]
+fn a_label_truncates_only_when_that_makes_the_tree_fit() {
+    let (_, areas, _) = boxes(DEFAULT_SCENE, false, 240, 20);
+    let full = areas.iter().map(|area| area.right()).max().unwrap();
+    // one cell short: the longest labels cut a cell
+    let text = drawn_tree(DEFAULT_SCENE, false, full - 1, 20);
+    assert!(text.contains("┌ lowpa… "), "{text}");
+    assert!(!text.contains('·'), "{text}");
+    // far too narrow to fit: whole labels, clipped
+    let text = drawn_tree(DEFAULT_SCENE, false, 40, 20);
+    assert!(text.contains("┌ qwerty "), "{text}");
+    assert!(!text.contains('…'), "{text}");
+}
+
+#[test]
+fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
+    let t = topology(DEFAULT_SCENE, false);
+    let morph = node(&t, "morph");
+    let look = look();
+    let area = Rect::new(0, 0, 240, 20);
+    for (mode, colour) in [
+        (Mode::Navigate, look.navigate),
+        (Mode::Instrument, look.instrument),
+    ] {
+        let (buffer, areas) = drawn_with(&t, morph, mode, area, &[]);
+        let at = areas[morph];
+        let (right, bottom) = (at.right() - 1, at.bottom() - 1);
+        for cell in [
+            (at.x, at.y),
+            (at.x + 8, at.y),
+            (right - 1, at.y),
+            (right, at.y),
+            (at.x, at.y + 1),
+            (right, at.y + 2),
+            (at.x, bottom),
+            (right - 1, bottom),
+            (right, bottom),
+        ] {
+            assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
+        }
+        for x in at.x + 1..at.x + 8 {
+            let label = &buffer[(x, at.y)];
+            assert_eq!(label.fg, colour, "{mode:?} {x}");
+            assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
+        }
+        assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");
+        let keyboard = areas[node(&t, "qwerty")];
+        assert_eq!(
+            buffer[(keyboard.x, keyboard.y)].fg,
+            Color::Reset,
+            "{mode:?}"
+        );
+        let other = &buffer[(keyboard.x + 2, keyboard.y)];
+        assert_eq!(other.fg, Color::Reset, "{mode:?}");
+        assert!(!other.modifier.contains(Modifier::REVERSED), "{mode:?}");
+    }
+}
+
+#[test]
+fn each_nodes_area_is_its_box_off_the_corner() {
+    let t = topology(DEFAULT_SCENE, true);
+    let area = Rect::new(1, 1, 240, 20);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    for (node, spot) in t.nodes.iter().zip(&areas) {
+        assert_eq!(buffer[(spot.x, spot.y)].symbol(), "┌", "{}", node.label);
+    }
+}
+
+#[test]
+fn any_size_draws_without_panic() {
+    for (w, h) in [(0, 0), (1, 1), (10, 2), (200, 60)] {
+        drawn_tree(TWO_VOICES_ONE_KEYBOARD, true, w, h);
+    }
+}
+
+#[test]
+fn every_small_size_draws_without_panic() {
+    let t = topology(DEFAULT_SCENE, true);
+    for width in 0..64 {
+        for height in 0..14 {
+            // offset, so a widget writing outside its area would panic
+            render(&t, 0, Mode::Instrument, Rect::new(3, 2, width, height));
+        }
+    }
+}
+
+#[test]
+fn a_box_cut_by_the_edge_stays_open_there_and_marks_the_cut() {
+    let t = topology(DEFAULT_SCENE, true);
+    let area = Rect::new(0, 0, 70, 30);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let lowpass = areas[node(&t, "lowpass")];
+    assert_eq!(lowpass.right(), area.right());
+    let edge = lowpass.right() - 1;
+    assert_eq!(buffer[(edge, lowpass.y)].symbol(), "›");
+    for y in lowpass.y + 1..lowpass.bottom() {
+        assert!(
+            !["│", "┐", "┘"].contains(&buffer[(edge, y)].symbol()),
+            "{y}"
+        );
+    }
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(morph.right() - 1, morph.y)].symbol(), "┐");
+    // cut at the bottom: no closing border there
+    let area = Rect::new(0, 0, 200, 2);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let keys = areas[node(&t, "qwerty")];
+    assert_eq!(keys.bottom(), area.bottom());
+    let bottom = keys.bottom() - 1;
+    assert_ne!(buffer[(keys.x, bottom)].symbol(), "└");
+    assert_ne!(buffer[(keys.x + 2, bottom)].symbol(), "─");
+}

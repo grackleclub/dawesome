@@ -137,7 +137,7 @@ pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
         .collect()
 }
 
-fn level_color(level: &str) -> Color {
+pub(crate) fn level_color(level: &str) -> Color {
     match level {
         "ERROR" => Color::Red,
         "WARN" => Color::Yellow,

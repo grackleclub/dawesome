@@ -15,6 +15,7 @@ pub mod home;
 mod keymap;
 pub mod log;
 mod midi;
+mod monitors;
 mod presets;
 mod sandbox;
 pub mod scenes;
@@ -53,6 +54,7 @@ const LUA_MIDI: &str = include_str!("../lua/input/midi.lua");
 const LUA_CONNECT: &str = include_str!("../lua/input/connect.lua");
 const LUA_INPUT_AUDIO: &str = include_str!("../lua/input/audio.lua");
 const LUA_INPUT_LAYOUT: &str = include_str!("../lua/input/layout.lua");
+const LUA_MONITOR: &str = include_str!("../lua/monitor.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
 const LUA_FILTER: &str = include_str!("../lua/filter.lua");
@@ -70,7 +72,7 @@ const LUA_CHORD: &str = include_str!("../lua/chord.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 25] = [
+const MODULES: [(&str, &str); 26] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
@@ -85,6 +87,7 @@ const MODULES: [(&str, &str); 25] = [
     (module::MIDI, LUA_MIDI),
     (module::INPUT_AUDIO, LUA_INPUT_AUDIO),
     (module::INPUT_LAYOUT, LUA_INPUT_LAYOUT),
+    (module::MONITOR, LUA_MONITOR),
     (module::OUTPUT, LUA_OUTPUT),
     (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
     (module::FILTER, LUA_FILTER),
@@ -399,6 +402,7 @@ mod module {
     pub(super) const INPUT_AUDIO: &str = "daw.input.audio";
     /// a layout's presses to notes, shared by every input; not re-exported.
     pub(super) const INPUT_LAYOUT: &str = "daw.input.layout";
+    pub(super) const MONITOR: &str = "daw.monitor";
     pub(super) const OUTPUT: &str = "daw.output";
     pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
     pub(super) const FILTER: &str = "daw.filter";
@@ -528,12 +532,14 @@ mod field {
     pub(super) const POLL: &str = "poll";
     pub(super) const METER_HOLD: &str = "meter_hold";
     pub(super) const METER_FALL: &str = "meter_fall";
+    pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
+    pub(super) const TUNER_LOW: &str = "tuner_low";
+    pub(super) const TUNER_HIGH: &str = "tuner_high";
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
     pub(super) const METER_FPS: &str = "meter_fps";
     pub(super) const FAULTS: &str = "faults";
     pub(super) const SOURCE: &str = "source";
-    pub(super) const STREAM: &str = "stream";
     pub(super) const CHANNEL: &str = "channel";
     pub(super) const TEE: &str = "tee";
     pub(super) const SCOPE: &str = "scope";
@@ -543,6 +549,23 @@ mod field {
     pub(super) const SIZE: &str = "size";
     pub(super) const HEIGHT: &str = "height";
     pub(super) const ROWS: &str = "rows";
+    pub(super) const NOTES: &str = "notes";
+    pub(super) const MONITOR: &str = "monitor";
+    pub(super) const SHOW: &str = "show";
+    pub(super) const VOICE: &str = "voice";
+    pub(super) const THROUGH: &str = "through";
+    pub(super) const OUT: &str = "out";
+    pub(super) const FOOTER: &str = "footer";
+    pub(super) const FADE: &str = "fade";
+    pub(super) const FLASH: &str = "flash";
+    pub(super) const BLINK: &str = "blink";
+    pub(super) const DIAGNOSTICS: &str = "diagnostics";
+    pub(super) const VISIBLE: &str = "visible";
+    pub(super) const COLOUR: &str = "colour";
+    pub(super) const SHORTCUT: &str = "shortcut";
+    pub(super) const NAVIGATE: &str = "navigate";
+    pub(super) const ERROR: &str = "error";
+    pub(super) const DIM: &str = "dim";
     pub(super) const WINDOW: &str = "window";
     pub(super) const RECORDS: &str = "records";
     pub(super) const FLOOR: &str = "floor";
@@ -875,6 +898,44 @@ fn scene(
     baked(lua, returned, name, sample_rate, custom, config)
 }
 
+/// Each instrument the scene's `show` names, by index, with its monitors.
+fn show(
+    lua: &mlua::Lua,
+    scene: &mlua::Table,
+    played: &Played,
+) -> Result<Vec<(usize, [bool; 4])>, Error> {
+    let Some(show) = scene.get::<Option<mlua::Table>>(field::SHOW)? else {
+        return Ok(Vec::new());
+    };
+    let within =
+        |kind: ErrorKind| Error::from(kind).within(PathSegment::Field(field::SHOW.to_string()));
+    let mut out = Vec::new();
+    for pair in show.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let index = match &key {
+            mlua::Value::Table(instrument) if matches!(structure::kind(instrument), Ok(Some(kind)) if kind == "instrument") => {
+                played.played(instrument)
+            }
+            _ => None,
+        };
+        let Some(index) = index else {
+            let got = match &key {
+                mlua::Value::Table(table) => match structure::kind(table)? {
+                    Some(kind) => format!("a daw.{kind}"),
+                    None => monitors::named(&key)?,
+                },
+                other => monitors::named(other)?,
+            };
+            return Err(within(ErrorKind::ShowKey { got }));
+        };
+        let shown =
+            monitors::shown(lua, &value)?.map_err(|got| within(ErrorKind::ShowMonitor { got }))?;
+        out.push((index, shown));
+    }
+    out.sort_by_key(|&(index, _)| index);
+    Ok(out)
+}
+
 /// The scene `returned` by the file `name`, checked and baked.
 fn baked(
     lua: &mlua::Lua,
@@ -983,6 +1044,7 @@ fn baked(
     for (input, table) in midi.iter_mut().zip(&midis) {
         input.instruments = connect(table, DiagnosticKind::MidiUnconnected)?;
     }
+    let show = show(lua, &table, &played)?;
     let total_samples = played.total_samples(sample_rate);
     let reports = played.reports();
     diagnostics.extend(played.diagnostics(config.instruments_warn));
@@ -991,7 +1053,13 @@ fn baked(
         .map(|spec| spec.bake(sample_rate, &config.bake))
         .transpose()?
         .unzip();
+    let voices = played
+        .instruments
+        .iter()
+        .map(crate::spec::Instrument::voice_count)
+        .collect();
     let mut scene = Scene {
+        voices,
         timeline: crate::spec::Timeline {
             instruments: played.instruments,
             events: played.events,
@@ -1011,6 +1079,7 @@ fn baked(
         diagnostics,
         fallbacks: Vec::new(),
         structure,
+        show,
     };
     if let Some(report) = &mut scene.filter_report {
         let at = scene

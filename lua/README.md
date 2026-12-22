@@ -17,7 +17,8 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`key.lua`](./key.lua) | keys: a scale on a tonic |
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
-| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter |
+| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and monitors |
+| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's gain, oscilloscope, spectrograph, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
@@ -34,6 +35,30 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `dawesome edit settings` builds its LuaLS defs and file from them |
 | [`config/literal.lua`](./config/literal.lua) | a setting's value as Lua source, for `dawesome edit settings` |
 | [`stock/`](./stock) | starters and guides written to `DAWESOME_HOME` when dawesome creates it |
+
+## monitors
+
+The TUI's tree shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
+
+```lua
+tui = { monitor = { show = {
+	voice = { daw.monitor.gain, daw.monitor.oscilloscope },
+	through = { daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.tuner },
+	out = { daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.spectrograph },
+} } }
+```
+
+A scene names its own for an instrument, keyed by the instrument itself:
+
+```lua
+local lead = daw.instrument.morph
+return daw.scene({
+	input = { keys },
+	show = { [lead] = { daw.monitor.gain, daw.monitor.tuner } },
+})
+```
+
+At launch a node takes its scene's `show`, else the setting for its kind. On a scene switch, a node the next scene shares, by its role and label, keeps the monitors it was toggled to; one left as it started takes the next scene's own. A key that is not an instrument the scene plays, or a value that is not a list of monitors, fails the load.
 
 ## terms
 

@@ -11,23 +11,36 @@ local override -- defined below
 -- itself replaces the layout's
 local controls = {
 	"stop",
-	"scope",
-	"scroll_up",
-	"scroll_down",
 	"page_up",
 	"page_down",
 	"scroll_top",
 	"scroll_end",
-	"scene",
-	"menu_up",
-	"menu_down",
-	"menu_pick",
-	"menu_close",
 	"quit",
 	"quit_now",
 	"octave_up",
 	"octave_down",
 	"help",
+}
+
+-- A layout or keyboard names only the ones it changes. They never clash
+-- with note keys, since a note key only plays in INSTRUMENT.
+local navigate_defaults = {
+	left = { "h", "left" },
+	down = { "j", "down" },
+	up = { "k", "up" },
+	right = { "l", "right" },
+	instrument = { "i" },
+	select = { "enter" },
+	oscilloscope = { "o" },
+	spectrograph = { "s" },
+	gain = { "g" },
+	tuner = { "t" },
+	diagnostics = { "d" },
+	verbosity = { "v" },
+	zoom = { "z" },
+	next = { "tab" },
+	previous = { "backtab" },
+	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
 -- `file:line` of whoever called the constructor, read by Rust
@@ -58,6 +71,14 @@ local keyboard = setmetatable({}, {
 			for _, key in ipairs(controls) do
 				set[key] = true
 			end
+			for key in pairs(navigate_defaults) do
+				set["navigate." .. key] = true
+			end
+		end
+		if type(opts) == "table" and type(opts.navigate) == "table" then
+			for key in pairs(opts.navigate) do
+				set["navigate." .. tostring(key)] = true
+			end
 		end
 		getmetatable(made).set = set
 		made = override(made)
@@ -80,55 +101,56 @@ local keyboard = setmetatable({}, {
 ---@field rows string[]
 ---@field shifted string[]
 ---@field stop string[]
----@field scope string[]
----@field scroll_up string[]
----@field scroll_down string[]
 ---@field page_up string[]
 ---@field page_down string[]
 ---@field scroll_top string[]
 ---@field scroll_end string[]
----@field scene string[]
----@field menu_up string[]
----@field menu_down string[]
----@field menu_pick string[]
----@field menu_close string[]
 ---@field quit string[]
 ---@field quit_now string[]
 ---@field octave_down string[]
 ---@field octave_up string[]
 ---@field help string[]
 
--- What Rust reads as a keyboard's `layout`: `notes` maps each character to
--- a MIDI note, and every control key is bound here. A layout with
--- `degrees` instead has its notes filled in by the keyboard's key; one
--- with `notes` plays them as written, whatever the key. A key in a
--- control and a note is an error, except in a `menu_` control: the open
--- menu takes every press, so its keys may do something else outside it. A
--- binding is a character or a key name;
--- "ctrl-c" names a key pressed with ctrl.
+-- The keys of NAVIGATE mode; a missing field takes its default.
+---@class daw.Navigate
+---@field left? string[]
+---@field down? string[]
+---@field up? string[]
+---@field right? string[]
+---@field instrument? string[] enter INSTRUMENT on a focused voice
+---@field select? string[] act on what has focus
+---@field oscilloscope? string[]
+---@field spectrograph? string[]
+---@field gain? string[]
+---@field tuner? string[]
+---@field diagnostics? string[] show or hide the diagnostics pane
+---@field verbosity? string[] cycle the log's shown level
+---@field zoom? string[] show the focused node alone; unzooms in any mode
+---@field next? string[] focus the next node with a tap, wrapping
+---@field previous? string[] focus the previous node with a tap, wrapping
+---@field rows? string[] `rows[n]` focuses row n
+
+-- What Rust reads as a keyboard's `layout`. A layout with `degrees` has
+-- its notes filled in by the keyboard's key; one with `notes` plays them
+-- as written. A key in a control and a note is an error. "ctrl-c" names a
+-- key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
 ---@field notes? table<string, integer> each character's note, whatever the key
 ---@field degrees? fun(scale: daw.Scale): table<string, integer> each character's degree of the key
 ---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
----@field scope string[] move the scope to the next channel, mix, or stream; may be empty
----@field scroll_up string[] scroll the window under the pointer, for now the log, up a line; may be empty
----@field scroll_down string[] scroll it down a line; may be empty
----@field page_up string[] scroll it up a page; may be empty
----@field page_down string[] scroll it down a page; may be empty
----@field scroll_top string[] scroll it to its oldest line; may be empty
----@field scroll_end string[] scroll it to its newest line, following again; may be empty
----@field scene string[] open or close the scene menu, to switch scenes; may be empty
----@field menu_up string[] with the scene menu open: move up; may be empty
----@field menu_down string[] with it open: move down; may be empty
----@field menu_pick string[] with it open: switch to the scene under the cursor; may be empty
----@field menu_close string[] with it open: close it without switching; may be empty
+---@field page_up string[] may be empty
+---@field page_down string[] may be empty
+---@field scroll_top string[] may be empty
+---@field scroll_end string[] may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
+---@field navigate? daw.Navigate unnamed keys take their defaults
+---@field note_rows? string[] physical rows, bottom to top, that help draws
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
@@ -240,10 +262,16 @@ function keyboard.grid(opts)
 		return out
 	end
 
-	local layout = { name = template.name, degrees = degrees, note = note }
-	for _, key in ipairs(controls) do
-		layout[key] = template[key]
+	-- the other fields pass through, so Rust names a stray one
+	local layout = {}
+	for key, value in pairs(template) do
+		if key ~= "anchor" and key ~= "rows" and key ~= "shifted" then
+			layout[key] = value
+		end
 	end
+	layout.degrees = degrees
+	layout.note = note
+	layout.note_rows = template.rows
 	return layout
 end
 
@@ -253,18 +281,10 @@ end
 ---@class daw.KeyboardOpts
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
----@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
----@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
----@field scroll_down? string[] scroll it down a line; may be empty
----@field page_up? string[] scroll it up a page; may be empty
----@field page_down? string[] scroll it down a page; may be empty
----@field scroll_top? string[] scroll it to its oldest line; may be empty
----@field scroll_end? string[] scroll it to its newest line, following again; may be empty
----@field scene? string[] open or close the scene menu, to switch scenes; may be empty
----@field menu_up? string[] with the scene menu open: move up; may be empty
----@field menu_down? string[] with it open: move down; may be empty
----@field menu_pick? string[] with it open: switch to the scene under the cursor; may be empty
----@field menu_close? string[] with it open: close it without switching; may be empty
+---@field page_up? string[] may be empty
+---@field page_down? string[] may be empty
+---@field scroll_top? string[] may be empty
+---@field scroll_end? string[] may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
@@ -277,6 +297,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
+---@field navigate? daw.Navigate keys to replace one by one
 ---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
@@ -300,7 +321,24 @@ override = function(out)
 			out[key] = nil
 		end
 	end
-	out.layout = layout or out.layout
+	-- the defaults under, so Rust always reads every key
+	if type(out.layout) == "table" then
+		local navigate = {}
+		for _, source in ipairs({ navigate_defaults, out.layout.navigate or {}, out.navigate or {} }) do
+			for key, keys in pairs(source) do
+				navigate[key] = keys
+			end
+		end
+		if layout == nil then
+			layout = {}
+			for k, v in pairs(out.layout) do
+				layout[k] = v
+			end
+		end
+		layout.navigate = navigate
+		out.layout = layout
+	end
+	out.navigate = nil
 	return out
 end
 

@@ -11,7 +11,7 @@ use super::{Error, ErrorKind, PathSegment};
 use super::field;
 use crate::spec::{
     BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
-    InputConfig, KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
+    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -413,6 +413,19 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
         }
+        if let Some(keyboard) = tui.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_TUI_KEYBOARD.check(&keyboard, None)?;
+        }
+        monitor::check(&tui)?;
+        if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
+            super::schema::CONFIG_FOOTER.check(&footer, None)?;
+        }
+        if let Some(diagnostics) = tui.get::<Option<mlua::Table>>(field::DIAGNOSTICS)? {
+            super::schema::CONFIG_DIAGNOSTICS.check(&diagnostics, None)?;
+        }
+        if let Some(colour) = tui.get::<Option<mlua::Table>>(field::COLOUR)? {
+            super::schema::CONFIG_COLOUR.check(&colour, None)?;
+        }
     }
     Ok(())
 }
@@ -497,12 +510,15 @@ fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> 
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
-/// field by field rather than replacing it.
+/// field by field; a list of values, such as `{ width, height }`, is
+/// replaced whole.
 fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
         match (base.get::<mlua::Value>(key.clone())?, value) {
-            (mlua::Value::Table(inner), mlua::Value::Table(value)) if write::nested(&inner) => {
+            (mlua::Value::Table(inner), mlua::Value::Table(value))
+                if write::nested(&inner) && write::holds_options(&inner)? =>
+            {
                 overlay(&inner, &value)?;
             }
             (_, value) => base.set(key, value)?,
@@ -513,7 +529,7 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
 
 /// `low` and `high` from `table`, once `low` is known to be below `high`.
 /// `what` names the table in the error.
-fn ordered(
+pub(super) fn ordered(
     table: &mlua::Table,
     what: &str,
     low: &'static str,
@@ -555,27 +571,6 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
         warn: warn as f32,
         danger: danger as f32,
     })
-}
-
-/// The stream whose constant on `daw` is `value`, the very table.
-fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
-    let constant = |stream: StreamName| format!("daw.{}", stream.name());
-    for stream in StreamName::ALL {
-        let named: mlua::Value =
-            super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
-                .and_then(mlua::chunk::Chunk::eval)?;
-        if named == *value {
-            return Ok(stream);
-        }
-    }
-    Err(ErrorKind::UnknownStream {
-        stream: match value {
-            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
-            other => super::schema::shown(other),
-        },
-        expected: StreamName::ALL.map(constant).join(", "),
-    }
-    .into())
 }
 
 /// The severity whose `daw.log.level` constant is `value`.
@@ -630,6 +625,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
     let pane: mlua::Table = tui.get(field::LOG)?;
+    let footer: mlua::Table = tui.get(field::FOOTER)?;
+    let diagnostics: mlua::Table = tui.get(field::DIAGNOSTICS)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
         return Err(ErrorKind::SpectrumSize { size }.into());
@@ -689,8 +686,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
                 danger: fps_danger as f32,
             },
             faults: tui.get(field::FAULTS)?,
-            source_stream: stream(lua, &source.get(field::STREAM)?)?,
-            source_channel: source.get(field::CHANNEL)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
             scope_cycles: scope.get(field::CYCLES)?,
@@ -698,8 +693,22 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
+            keyboard_notes: tui.get::<mlua::Table>(field::KEYBOARD)?.get(field::NOTES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
+            monitor_show: monitor::shown(lua, &tui)?,
+            monitor_tuner_interval: monitor::tuner_interval(&tui)?,
+            monitor_tuner_range: monitor::tuner_range(&tui)?,
+            footer_fade: within(&footer, field::FADE)?,
+            footer_flash: within(&footer, field::FLASH)?,
+            footer_blink: within(&footer, field::BLINK)?,
+            diagnostics_visible: diagnostics.get(field::VISIBLE)?,
+            colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
+            colour_navigate: colour::named(&tui, field::NAVIGATE)?,
+            colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
+            colour_warn: colour::named(&tui, field::WARN)?,
+            colour_error: colour::named(&tui, field::ERROR)?,
+            colour_dim: colour::named(&tui, field::DIM)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
@@ -713,8 +722,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod buffer;
+mod colour;
 mod lacking;
 mod luarc;
+mod monitor;
 mod rewrite;
 #[cfg(test)]
 mod tests;

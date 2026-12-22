@@ -54,6 +54,36 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
+            "return { tui = { tuner_interval = 100 } }",
+            "tui",
+            r#"UnknownField { field: "tuner_interval", .. }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_interval = -1 } } }",
+            "tui.monitor.tuner_interval",
+            r#"OutOfRange { value: -1.0, bound: "0 to 2000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_interval = 2001 } } }",
+            "tui.monitor.tuner_interval",
+            r#"OutOfRange { value: 2001.0, bound: "0 to 2000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_low = 0 } } }",
+            "tui.monitor.tuner_low",
+            r#"OutOfRange { value: 0.0, bound: "10 to 5000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_high = 6000 } } }",
+            "tui.monitor.tuner_high",
+            r#"OutOfRange { value: 6000.0, bound: "10 to 5000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_low = 2000 } } }",
+            "tui.monitor",
+            r#"ConfigOrder { low: "tuner_low", low_value: 2000.0, high: "tuner_high", high_value: 2000.0 }"#,
+        ),
+        (
             "return { tui = { meter_floor = 0 } }",
             "tui.meter_floor",
             r#"OutOfRange { value: 0.0, bound: "below 0" }"#,
@@ -94,14 +124,19 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "1 to 64" }"#,
         ),
         (
+            "return { tui = { keyboard = { notes = 0 } } }",
+            "tui.keyboard.notes",
+            r#"OutOfRange { value: 0.0, bound: "1 to 16" }"#,
+        ),
+        (
+            "return { tui = { keyboard = { notes = 17 } } }",
+            "tui.keyboard.notes",
+            r#"OutOfRange { value: 17.0, bound: "1 to 16" }"#,
+        ),
+        (
             "return { tui = { log = { history = 0 } } }",
             "tui.log.history",
             r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
-        ),
-        (
-            "return { tui = { source = { stream = 'mic' } } }",
-            "",
-            r#"UnknownStream { stream: "\"mic\"", expected: "daw.input.audio, daw.output.audio" }"#,
         ),
         (
             "return { input = { audio = { channel = 65 } } }",
@@ -112,11 +147,6 @@ fn a_bad_value_is_named() {
             "return { input = { audio = 1 } }",
             "input.audio",
             r#"WrongType { expected: "a table", got: "1" }"#,
-        ),
-        (
-            "return { tui = { source = { channel = -1 } } }",
-            "tui.source.channel",
-            r#"OutOfRange { value: -1.0, bound: "0 to 64" }"#,
         ),
         (
             "return { tui = { source = { tee = 0 } } }",
@@ -307,12 +337,7 @@ fn a_config_that_does_not_run_is_matched_by_variant() {
 }
 
 #[test]
-fn input_audio_is_a_source_and_its_meter_takes_a_channel() {
-    let config =
-        user(
-        "return { input = { audio = { channel = 2 } }, tui = { source = { stream = daw.input.audio } } }",
-    )
-            .unwrap();
+fn input_audios_meter_takes_a_channel() {
+    let config = user("return { input = { audio = { channel = 2 } } }").unwrap();
     assert_eq!(config.input.audio.channel, 2);
-    assert_eq!(config.tui.source_stream, StreamName::InputAudio);
 }

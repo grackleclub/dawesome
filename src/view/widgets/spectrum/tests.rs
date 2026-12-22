@@ -3,7 +3,6 @@ use super::*;
 const SIZE: usize = 4096;
 const FLOOR_DB: f32 = -60.0;
 
-/// Bins of a `SIZE` transform, silent but for `loud`.
 fn bins(loud: &[usize]) -> Vec<f32> {
     let mut amplitudes = alloc::vec![0.0; SIZE / 2 + 1];
     for &bin in loud {
@@ -33,8 +32,7 @@ fn silence_reads_empty() {
 
 #[test]
 fn the_axis_is_logarithmic() {
-    // one bin is 2^0 and nyquist is 2^11, so with 11 columns each
-    // column is one octave: bin 2^k lands in column k
+    // one bin is 2^0 and nyquist 2^11, so each of 11 columns is an octave
     let width = 11;
     for octave in 0..width {
         let bin = (2f32.powi(octave as i32) * 1.4).round() as usize;
@@ -61,28 +59,30 @@ fn every_column_draws_when_columns_outnumber_low_bins() {
 }
 
 #[test]
-fn the_axis_is_labelled_with_one_bin_and_nyquist() {
-    let spectrum = Spectrum {
-        amplitudes: &[],
-        size: SIZE,
-        sample_rate: 48_000.0,
-        floor_db: FLOOR_DB,
-    };
-    assert_eq!(spectrum.axis(), ("11.7 Hz".into(), "24.0 kHz".into()));
-}
-
-#[test]
 fn a_loud_bin_draws_a_full_bar() {
     let area = Rect::new(0, 0, 20, 4);
     let mut buffer = Buffer::empty(area);
     let amplitudes = bins(&[SIZE / 2]);
     Spectrum {
         amplitudes: &amplitudes,
-        size: SIZE,
-        sample_rate: 48_000.0,
         floor_db: FLOOR_DB,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(19, 0)].symbol(), "█");
     assert_eq!(buffer[(0, 0)].symbol(), " ");
+}
+
+#[test]
+fn its_float_functions_track_std() {
+    for i in -2000..=2000 {
+        let x = i as f32 / 100.0;
+        assert!((exp2(x) - x.exp2()).abs() <= 1e-4 * x.exp2(), "exp2({x})");
+        assert_eq!(ceil(x / 7.0), (x / 7.0).ceil(), "ceil({x})");
+    }
+    for i in 1..=4000 {
+        let x = i as f32 / 100.0;
+        for x in [x, x * 1e-4, x * 1e4] {
+            assert!((log2(x) - x.log2()).abs() <= 1e-5, "log2({x})");
+        }
+    }
 }

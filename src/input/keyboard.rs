@@ -1,7 +1,8 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::spec::{Event, Key, Keymap};
+use crate::spec::{Event, Key, Keymap, Navigate};
+use crate::tree::{Dir, Monitor};
 
 /// One key event, translated by the view from whatever its library reports,
 /// so this module names no terminal library.
@@ -43,6 +44,18 @@ pub enum Gating {
     Fixed,
 }
 
+pub(crate) const HELD: usize = 16;
+
+/// Held keys and their notes, newest first, copied for the view without
+/// allocating.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Held {
+    pub(crate) notes: [(char, u8); HELD],
+    pub(crate) len: usize,
+    /// how many are held, `len` and past it
+    pub(crate) total: usize,
+}
+
 /// What the session should do about a key the keyboard has seen. Dispatch stays
 /// here rather than in the view sniffing key codes, so the keymap remains the
 /// one place a binding is decided.
@@ -53,26 +66,68 @@ pub(crate) enum Outcome {
     Ask,
     Quit,
     Help,
-    /// move the scope to its next source
-    Scope,
-    /// open or close the scene menu
-    Scene,
+    Stop,
 }
 
-/// What a key does with the scene menu open.
+/// What a key does in `NAVIGATE`, where no key plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    Move(Dir),
+    Instrument,
+    Toggle(Monitor),
+    Diagnostics,
+    Verbosity,
+    Zoom,
+    /// a voice plays; the scene title opens its menu
+    Select,
+    /// `false` for the one before
+    Next(bool),
+    /// from 1
+    Row(usize),
+}
+
+/// Every `NAVIGATE` action but the rows, with its keys: the one table
+/// that [`Keyboard::navigate`] and help read.
+pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
+    [
+        (Action::Move(Dir::Left), &navigate.left),
+        (Action::Move(Dir::Down), &navigate.down),
+        (Action::Move(Dir::Up), &navigate.up),
+        (Action::Move(Dir::Right), &navigate.right),
+        (Action::Instrument, &navigate.instrument),
+        (
+            Action::Toggle(Monitor::Oscilloscope),
+            &navigate.oscilloscope,
+        ),
+        (
+            Action::Toggle(Monitor::Spectrograph),
+            &navigate.spectrograph,
+        ),
+        (Action::Toggle(Monitor::Gain), &navigate.gain),
+        (Action::Toggle(Monitor::Tuner), &navigate.tuner),
+        (Action::Diagnostics, &navigate.diagnostics),
+        (Action::Verbosity, &navigate.verbosity),
+        (Action::Zoom, &navigate.zoom),
+        (Action::Select, &navigate.select),
+        (Action::Next(true), &navigate.next),
+        (Action::Next(false), &navigate.previous),
+    ]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MenuKey {
     Up,
     Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
     Pick,
     Close,
 }
 
-/// A scroll key, for the window under the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
-    Up,
-    Down,
     PageUp,
     PageDown,
     Top,
@@ -83,10 +138,9 @@ pub(crate) struct Keyboard {
     keymap: Keymap,
     gating: Gating,
     octave: i32,
-    /// The note each held key started. Recomputing it on release would use
-    /// whatever octave is current by then, which orphans the note if the
-    /// octave moved while the key was down.
-    held: HashMap<char, u8>,
+    /// The note each held key started, oldest first. Recomputing it on
+    /// release would orphan the note if the octave moved meanwhile.
+    held: Vec<(char, u8)>,
     /// the latest note, for the view to report
     sounding: Option<u8>,
     /// when each `Fixed` note ends; one per note, so a chord releases whole
@@ -96,6 +150,8 @@ pub(crate) struct Keyboard {
     pressed_at: HashMap<char, Instant>,
     /// when `stop` was last pressed, so a second press can be a double tap
     stopped_at: Option<Instant>,
+    /// the last press of any key, for `echo`
+    last_press: Option<(Key, bool, Instant)>,
     last_key: Option<char>,
 }
 
@@ -108,21 +164,18 @@ impl Keyboard {
             octave: keymap.octave,
             keymap,
             gating,
-            held: HashMap::with_capacity(keys),
+            held: Vec::with_capacity(keys),
             sounding: None,
             release_at: HashMap::with_capacity(PITCHES),
             pressed_at: HashMap::with_capacity(keys),
             stopped_at: None,
+            last_press: None,
             last_key: None,
         }
     }
 
-    pub(crate) fn gating(&self) -> Gating {
-        self.gating
-    }
-
     /// The lowest and highest shift the octave keys can reach.
-    pub(crate) fn reach(&self) -> (i32, i32) {
+    fn reach(&self) -> (i32, i32) {
         let start = self.keymap.octave;
         (
             start - self.keymap.octave_low,
@@ -144,28 +197,53 @@ impl Keyboard {
         self.last_key
     }
 
+    pub(crate) fn gating(&self) -> Gating {
+        self.gating
+    }
+
+    pub(crate) fn held(&self) -> Held {
+        let mut held = Held {
+            total: self.held.len(),
+            ..Held::default()
+        };
+        for (at, &key) in held.notes.iter_mut().zip(self.held.iter().rev()) {
+            *at = key;
+            held.len += 1;
+        }
+        held
+    }
+
+    /// With the scene menu open, every press is navigation.
+    pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
+        let keymap = &self.keymap;
+        let moves = [
+            (&keymap.navigate.up, MenuKey::Up),
+            (&keymap.navigate.down, MenuKey::Down),
+            (&keymap.page_up, MenuKey::PageUp),
+            (&keymap.page_down, MenuKey::PageDown),
+        ];
+        let presses = [
+            (&keymap.navigate.select, MenuKey::Pick),
+            (&keymap.stop, MenuKey::Close),
+            (&keymap.scroll_top, MenuKey::First),
+            (&keymap.scroll_end, MenuKey::Last),
+        ];
+        let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
+            pairs
+                .iter()
+                .find_map(|&(keys, does)| stroke.bound(keys).then_some(does))
+        };
+        match stroke.kind {
+            Kind::Press => found(&moves).or_else(|| found(&presses)),
+            Kind::Repeat => found(&moves),
+            Kind::Release => None,
+        }
+    }
+
     /// The resolved layout, so a view can show what the bindings are rather
     /// than restate them in prose that drifts.
     pub(crate) fn keymap(&self) -> &Keymap {
         &self.keymap
-    }
-
-    /// What `stroke` does with the scene menu open, if it is a press of one
-    /// of its keys; the key that opened it closes it too.
-    pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
-        if stroke.kind != Kind::Press {
-            return None;
-        }
-        let keymap = &self.keymap;
-        [
-            (&keymap.menu_up, MenuKey::Up),
-            (&keymap.menu_down, MenuKey::Down),
-            (&keymap.menu_pick, MenuKey::Pick),
-            (&keymap.menu_close, MenuKey::Close),
-            (&keymap.scene, MenuKey::Close),
-        ]
-        .into_iter()
-        .find_map(|(keys, does)| stroke.bound(keys).then_some(does))
     }
 
     /// Dispatch for a press answering the quit prompt: `Quit` for
@@ -177,6 +255,14 @@ impl Keyboard {
         Outcome::Continue
     }
 
+    pub(crate) fn help(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.help)
+    }
+
+    pub(crate) fn stops(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.stop)
+    }
+
     /// The scroll `stroke` is bound to, if it is a press of one.
     pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
         if stroke.kind != Kind::Press {
@@ -184,8 +270,6 @@ impl Keyboard {
         }
         let keymap = &self.keymap;
         [
-            (&keymap.scroll_up, Move::Up),
-            (&keymap.scroll_down, Move::Down),
             (&keymap.page_up, Move::PageUp),
             (&keymap.page_down, Move::PageDown),
             (&keymap.scroll_top, Move::Top),
@@ -195,29 +279,61 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
+    /// A move also takes a held key's repeats, so holding it keeps moving.
+    pub(crate) fn navigate(&self, stroke: Stroke) -> Option<Action> {
+        let navigate = &self.keymap.navigate;
+        let takes = |action: &Action| match stroke.kind {
+            Kind::Press => true,
+            Kind::Repeat => matches!(action, Action::Move(_)),
+            Kind::Release => false,
+        };
+        let bound = bindings(navigate)
+            .into_iter()
+            .find(|(action, keys)| takes(action) && stroke.bound(keys))
+            .map(|(action, _)| action);
+        let row = || {
+            navigate
+                .rows
+                .iter()
+                .position(|&key| key.is_some_and(|key| stroke.bound(&[key])))
+                .map(|i| Action::Row(i + 1))
+        };
+        bound.or_else(|| row().filter(|_| stroke.kind == Kind::Press))
+    }
+
+    /// The keys that act in every mode: quit, help and `stop`.
+    pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
+        if stroke.kind != Kind::Press {
+            return None;
+        }
+        let keymap = &self.keymap;
+        if stroke.bound(&keymap.quit_now) {
+            return Some(Outcome::Quit);
+        }
+        if stroke.bound(&keymap.quit) {
+            return Some(Outcome::Ask);
+        }
+        if stroke.bound(&keymap.help) {
+            return Some(Outcome::Help);
+        }
+        if stroke.bound(&keymap.stop) {
+            return Some(self.silence(out));
+        }
+        None
+    }
+
+    /// Ends every note; a double tap also sends all sound off.
+    pub(crate) fn silence(&mut self, out: &mut Vec<Event>) -> Outcome {
+        self.stop(Instant::now(), out);
+        Outcome::Stop
+    }
+
     /// Read `stroke`, appending any note events it causes to `out`.
+    /// The caller has already offered `stroke` to `control`, so a control
+    /// key in the note grid never sounds.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
         match stroke.kind {
-            Kind::Press => {
-                // tested before press(), so a layout that puts a control
-                // key somewhere in the note grid cannot also sound it
-                if stroke.bound(&self.keymap.quit_now) {
-                    return Outcome::Quit;
-                }
-                if stroke.bound(&self.keymap.quit) {
-                    return Outcome::Ask;
-                }
-                if stroke.bound(&self.keymap.help) {
-                    return Outcome::Help;
-                }
-                if stroke.bound(&self.keymap.scope) {
-                    return Outcome::Scope;
-                }
-                if stroke.bound(&self.keymap.scene) {
-                    return Outcome::Scene;
-                }
-                self.press(stroke, out)
-            }
+            Kind::Press => self.press(stroke, out),
             // release only arrives when gating is Held;
             // in Fixed mode, `tick` ends the note
             Kind::Release => {
@@ -231,12 +347,6 @@ impl Keyboard {
     }
 
     fn press(&mut self, stroke: Stroke, out: &mut Vec<Event>) {
-        // control bindings are matched as keys,
-        // so "backspace" works alongside "="
-        if stroke.bound(&self.keymap.stop) {
-            self.stop(Instant::now(), out);
-            return;
-        }
         if stroke.bound(&self.keymap.octave_up) {
             self.octave = (self.octave + 1).min(self.reach().1);
             return;
@@ -260,7 +370,8 @@ impl Keyboard {
         };
 
         self.last_key = Some(ch);
-        self.held.insert(ch, note);
+        self.held.retain(|&(key, _)| key != ch);
+        self.held.push((ch, note));
         self.sounding = Some(note);
         for &instrument in &self.keymap.instruments {
             out.push(Event::NoteOn {
@@ -278,13 +389,25 @@ impl Keyboard {
         }
     }
 
+    /// Whether a press is OS autorepeat of the key pressed last: only
+    /// under `Fixed`, where no release tells a held key from a new press.
+    pub(crate) fn echo(&mut self, stroke: Stroke, now: Instant) -> bool {
+        if stroke.kind != Kind::Press || self.gating != Gating::Fixed {
+            return false;
+        }
+        let last = self.last_press.replace((stroke.key, stroke.ctrl, now));
+        last.is_some_and(|(key, ctrl, at)| {
+            (key, ctrl) == (stroke.key, stroke.ctrl) && now - at < self.keymap.autorepeat
+        })
+    }
+
     /// Whether a press of `ch` is an autorepeat rather than a new keystroke.
     /// The terminal sends repeats as presses in both modes, so this decides
     /// from what the keyboard already knows.
     fn repeated(&mut self, ch: char, now: Instant) -> bool {
         match self.gating {
             // a key cannot go down twice without a release in between
-            Gating::Held => self.held.contains_key(&ch),
+            Gating::Held => self.held.iter().any(|&(key, _)| key == ch),
             // no release ever arrives, so only timing tells them apart;
             // the keymap's `autorepeat` is how close counts
             Gating::Fixed => self
@@ -295,7 +418,8 @@ impl Keyboard {
     }
 
     fn release(&mut self, ch: char, out: &mut Vec<Event>) {
-        if let Some(note) = self.held.remove(&ch) {
+        if let Some(at) = self.held.iter().position(|&(key, _)| key == ch) {
+            let (_, note) = self.held.remove(at);
             self.end(note, out);
         }
     }
@@ -345,7 +469,7 @@ impl Keyboard {
     fn end(&mut self, note: u8, out: &mut Vec<Event>) {
         // also reached by tick(), which sees no key release, so this is the
         // only place `held` drains one note at a time
-        self.held.retain(|_, held| *held != note);
+        self.held.retain(|&(_, held)| held != note);
         self.release_at.remove(&note);
         if self.sounding == Some(note) {
             self.sounding = None;

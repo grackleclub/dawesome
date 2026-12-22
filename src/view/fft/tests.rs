@@ -1,4 +1,4 @@
-use super::Transform;
+use super::{Plan, Transform};
 
 const SIZE: usize = 4096;
 
@@ -7,7 +7,7 @@ fn sine(bin: f32, amplitude: f32) -> impl Iterator<Item = f32> {
 }
 
 fn transformed(samples: impl IntoIterator<Item = f32>) -> Transform {
-    let mut spectrum = Transform::new(SIZE);
+    let mut spectrum = Transform::new(&Plan::new(SIZE));
     let recent: Vec<f32> = samples.into_iter().collect();
     spectrum.update(&recent).unwrap();
     spectrum
@@ -54,7 +54,7 @@ fn only_the_newest_samples_are_transformed() {
 
 #[test]
 fn a_smaller_size_still_reads_full_scale() {
-    let mut spectrum = Transform::new(256);
+    let mut spectrum = Transform::new(&Plan::new(256));
     let recent: Vec<f32> = (0..256)
         .map(|i| (std::f32::consts::TAU * 10.0 * i as f32 / 256.0).sin())
         .collect();
@@ -74,20 +74,16 @@ fn fewer_samples_than_the_size_are_led_by_silence() {
 #[test]
 fn a_frame_never_allocates_after_setup() {
     use crate::audio::tee;
-    use crate::session::{Pick, Selection, Sources, Stream};
+    use crate::session::{Sources, Stream};
 
     let (mut tx, tee) = tee(64, 2);
-    let selection = Selection {
-        stream: 0,
-        pick: Pick::Mix,
-    };
-    let mut sources = Sources::new(vec![Stream::new("output.audio", 48_000.0, tee)], selection);
+    let mut sources = Sources::new(vec![Stream::new("output.audio", 48_000.0, tee)]);
     sources.keep(256);
-    let mut transform = Transform::new(256);
+    let mut transform = Transform::new(&Plan::new(256));
     let mut frame = |tx: &mut rtrb::Producer<f32>, sources: &mut Sources| {
         while tx.push(0.5).is_ok() {}
         sources.read();
-        transform.update(sources.recent()).unwrap();
+        transform.update(sources.window(0)).unwrap();
     };
     frame(&mut tx, &mut sources);
 
@@ -99,5 +95,24 @@ fn a_frame_never_allocates_after_setup() {
         }
     });
     assert_eq!(info.count_total, 0);
-    assert_eq!(sources.recent().len(), 256);
+    assert_eq!(sources.window(0).len(), 256);
+}
+
+#[test]
+fn a_non_finite_sample_reads_as_silence() {
+    let spectrum = transformed(
+        sine(100.0, 1.0)
+            .enumerate()
+            .map(|(i, s)| if i == 7 { f32::NAN } else { s }),
+    );
+    assert!(spectrum.amplitudes.iter().all(|a| a.is_finite()));
+    near(spectrum.amplitudes[100], 1.0);
+}
+
+#[test]
+fn transforms_of_one_plan_share_its_fft_and_window() {
+    let plan = Plan::new(256);
+    let (a, b) = (Transform::new(&plan), Transform::new(&plan));
+    assert!(std::sync::Arc::ptr_eq(&a.plan.window, &b.plan.window));
+    assert!(std::sync::Arc::ptr_eq(&a.plan.fft, &b.plan.fft));
 }

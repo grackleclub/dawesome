@@ -209,10 +209,6 @@ pub struct TuiConfig {
     /// Faults each producing thread can push before the view drains them;
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
-    /// The stream the scope reads at start.
-    pub source_stream: StreamName,
-    /// The channel the scope reads at start, from 1; 0 is the mix of all.
-    pub source_channel: usize,
     /// How much of each stream its tee holds for the view to drain.
     pub source_tee: Duration,
     /// How much of its source the scope keeps to find a trigger in.
@@ -223,15 +219,53 @@ pub struct TuiConfig {
     pub spectrum_size: usize,
     /// The quietest level the spectrum shows, in dB below full scale.
     pub spectrum_floor_db: f32,
-    /// Percent of the scope pane the spectrum takes.
+    /// Percent of a zoomed node the spectrum takes.
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
+    /// The most held notes the keyboard's box lists.
+    pub keyboard_notes: usize,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
+    /// The monitors each kind of node shows at start.
+    pub monitor_show: Show,
+    /// Time between a tuner's detections; it holds its reading between.
+    pub monitor_tuner_interval: Duration,
+    /// The tuner's lowest and highest pitch, in Hz.
+    pub monitor_tuner_range: (f32, f32),
+    /// How long a warning or error stays in the footer.
+    pub footer_fade: Duration,
+    /// How long an alert flashes before it settles.
+    pub footer_flash: Duration,
+    /// How long an alert stays reversed, then plain, while it flashes.
+    pub footer_blink: Duration,
+    /// Whether the diagnostics pane shows at start.
+    pub diagnostics_visible: bool,
+    /// A shortcut key where it shows, in `NAVIGATE`.
+    pub colour_shortcut: ratatui::style::Color,
+    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode.
+    pub colour_navigate: ratatui::style::Color,
+    /// `INSTRUMENT`'s tab and focus.
+    pub colour_instrument: ratatui::style::Color,
+    /// A warning in the footer, and its count.
+    pub colour_warn: ratatui::style::Color,
+    /// An error in the footer, and its count.
+    pub colour_error: ratatui::style::Color,
+    /// What recedes: a monitor's dots, a node with no tap.
+    pub colour_dim: ratatui::style::Color,
+}
+
+/// Which monitors a kind of node shows at start, by `Monitor as usize`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Show {
+    pub voice: [bool; 4],
+    /// the audio input heard through the mix
+    pub through: [bool; 4],
+    pub out: [bool; 4],
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.
@@ -245,8 +279,6 @@ pub enum StreamName {
 }
 
 impl StreamName {
-    pub const ALL: [Self; 2] = [Self::InputAudio, Self::OutputAudio];
-
     pub fn name(self) -> &'static str {
         match self {
             Self::OutputAudio => "output.audio",

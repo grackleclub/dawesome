@@ -100,6 +100,13 @@
 | deadline | µs | buffer / sample rate; time budget for one callback |
 | xrun | | callback missed its deadline; device had no audio |
 | load | `0.0` - `inf` | fraction of the deadline used by the worst recent callback |
+| graph | | the TUI's drawing of a scene's signal graph, left to right in columns `in voice sum mix out`, unlabelled |
+| node | | one module of the tree: an input, a voice, the sum, the filter, or the output |
+| tap | | a node's copy of signals for monitor |
+| monitor | `daw.monitor.*` | a view of a tap: gain, oscilloscope, spectrograph, tuner, listed by value in `tui.monitor.show` |
+| mode | `INSTRUMENT` `NAVIGATE` | navigation modes analogous to VIM's `INSERT` and `NORMAL`, respectively |
+| alert | | warning or error that may affect sound quality, shown in diagnostics |
+| diagnostics | `d` | errors and warnings a scene's load reports, as `dawesome check` prints them; and the TUI pane that shows full logs, toggled with `tui.diagnostics.visible` |
 
 ## theory
 

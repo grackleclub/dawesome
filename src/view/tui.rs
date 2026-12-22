@@ -1,4 +1,4 @@
-//! Drives a `Session` and draws it.
+//! A `Screen` that drives one `Session` after another and draws each.
 
 use std::io::Stdout;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -13,45 +13,53 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{
-    Block, Cell, Clear, Gauge, Padding, Paragraph, RenderDirection, Row, Sparkline, SparklineBar,
-    Table,
+    Block, Clear, Gauge, Padding, Paragraph, RenderDirection, Sparkline, SparklineBar,
 };
 use ratatui::{Frame, Terminal};
 
-use crate::audio::{Fault, Faults, Snapshot, Stats};
-use crate::input::keyboard::{Gating, Kind, Stroke};
-use crate::log::queue::{Event, Queue};
+use crate::audio::{Faults, Snapshot, Stats};
+use crate::input::keyboard::{Action, Gating, Kind, Stroke};
+use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Menu, Msg, Scroll, Session, Sources, Split, Spread, Timing,
-    Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
+    Sources, Split, Spread, Target, Timing, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
+use crate::spec::{
+    Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
+};
+use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
-use super::fft::Transform;
+use super::fft::{Plan, Transform};
+use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
-use super::scope::{Oscilloscope, Scope};
-use super::spectrum::Spectrum;
+use super::monitor::{finite, Tinies, Tiny};
+use super::node::{Node, Row, Words};
+use super::tree::Tree;
+use super::widgets::scope::Scope;
 
 mod draw;
+mod footer;
+mod help;
 mod keys;
 mod latency;
 mod log_pane;
 mod meters;
+mod taps;
+mod title;
 
-use self::draw::{draw, first, pane, View};
-use self::keys::{label, stroke};
+use self::draw::{draw, pane, Boxes, View};
+use self::footer::{Footer, Latest};
+use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
-use self::log_pane::{log_section, scroll_log, Look};
-use self::meters::{bar, health, level_label};
+use self::log_pane::{log_section, scroll_log};
+use self::meters::{bar, health, level_label, peak};
+use self::taps::{taps, Tap};
+use self::title::keyed;
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;
 
-const VALUE_WIDTH: u16 = 16;
-const LABEL_WIDTH: u16 = 6;
-const INPUT_WIDTH: u16 = LABEL_WIDTH + COLUMN_GAP + VALUE_WIDTH + 2;
-const COLUMN_GAP: u16 = 2;
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 4 + SPARK_ROWS;
 /// the header and five stages
@@ -90,8 +98,7 @@ pub struct Screen {
 
 impl Screen {
     /// Take over the terminal. `notice` is a line about the config, shown
-    /// in the footer. The log pane shows each scene's diagnostics and what
-    /// `queue` carries, from `least` up.
+    /// in the footer until something newer.
     pub fn enter(
         gating: Gating,
         config: &TuiConfig,
@@ -128,7 +135,6 @@ impl Screen {
     /// Draw `session` and feed it keys until the player quits or chooses
     /// another scene.
     pub fn play(&mut self, session: &mut Session, config: &TuiConfig) -> anyhow::Result<Exit> {
-        let gating = session.model().keyboard.gating();
         // the view's own copies of what never changes while playing,
         // so the draw loop shares nothing with the input thread but the ring
         let model = session.model();
@@ -136,7 +142,6 @@ impl Screen {
             keymap: model.keyboard.keymap().clone(),
             freqs: model.freqs.clone(),
             names: model.names.clone(),
-            gating,
             glance: model.glance(),
             notice: self.notice,
             midi: session
@@ -145,12 +150,14 @@ impl Screen {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join("  "),
-            look: Look::now(),
-            log_at: Area::default(),
+            look: Look::new(config),
+            hits: Hits::new(model.topology.nodes.len()),
+            boxes: Boxes::new(&model.topology),
+            topology: model.topology.clone(),
+            grid: model.grid.clone(),
+            published: model.published.clone(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
-            bar_at: Area::default(),
-            menu_at: Area::default(),
         };
         let timestamp = crate::log::queue::timestamp();
         for (severity, text) in &session.diagnostics {
@@ -196,11 +203,7 @@ impl Screen {
                         &done,
                         tx,
                         &view,
-                        Areas {
-                            log: &still.log_at,
-                            bar: &still.bar_at,
-                            menu: &still.menu_at,
-                        },
+                        &still.hits,
                     );
                     view.unpark();
                     read
@@ -224,22 +227,27 @@ impl Screen {
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// the mouse wheel, in lines toward older log events, at a cell
+    /// lines toward older log events
     Wheel {
         lines: i64,
-        column: u16,
-        row: u16,
     },
-    /// the pointer moved to a cell
-    Pointer {
-        column: u16,
-        row: u16,
-    },
-    /// the left button went down on a cell
     Click {
         column: u16,
         row: u16,
     },
+}
+
+/// The cells `spans[range]` take in a line drawn from `area`'s left.
+fn spans_at(area: Rect, spans: &[Span], range: std::ops::Range<usize>) -> Rect {
+    let before: usize = spans[..range.start].iter().map(Span::width).sum();
+    let wide: usize = spans[range].iter().map(Span::width).sum();
+    let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
+    let x = area.x.saturating_add(size(before));
+    let right = x.saturating_add(size(wide)).min(area.right());
+    match x < right && area.height > 0 {
+        true => Rect::new(x, area.y, right - x, 1),
+        false => Rect::default(),
+    }
 }
 
 /// Where the view last drew the log section, divider included, for the
@@ -262,30 +270,198 @@ impl Area {
     }
 
     fn contains(&self, column: u16, row: u16) -> bool {
-        self.rect()
-            .contains(ratatui::layout::Position::new(column, row))
+        let area = self.rect();
+        area.contains(ratatui::layout::Position::new(column, row))
     }
 }
 
-/// Where the view last drew what the pointer reaches.
-#[derive(Clone, Copy)]
-struct Areas<'a> {
-    log: &'a Area,
+/// Where the view last drew what a click or the wheel can land on, read
+/// by the input thread.
+#[derive(Debug, Default)]
+struct Hits {
+    /// divider included
+    log: Area,
+    /// border included
+    tree: Area,
+    nodes: Box<[Area]>,
     /// the scene box, which opens and closes the menu
-    bar: &'a Area,
+    bar: Area,
     /// the scene menu, borders included; empty while it is shut
-    menu: &'a Area,
+    menu: Area,
+    /// the scene the open menu lists first, as drawn
+    menu_first: AtomicU64,
+    /// the help box, borders included; empty while it is shut
+    help: Area,
+    keys: [Area; SLOTS],
+    /// each row number, from 1
+    rows: [Area; 9],
 }
 
-impl Areas<'_> {
-    /// The scene listed at a cell of the open menu, as drawn with its
-    /// cursor on `cursor`.
-    fn scene(self, column: u16, row: u16, cursor: usize) -> Option<usize> {
-        let inner = pane().inner(self.menu.rect());
-        if !inner.contains(ratatui::layout::Position::new(column, row)) {
-            return None;
+/// Each thing on screen that names a key, or answers the quit prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    Enter,
+    Zoom,
+    Tab,
+    Diagnostics,
+    Verbosity,
+    FooterWarn,
+    FooterError,
+    WarnMessage,
+    ErrorMessage,
+    LogWarn,
+    LogError,
+    /// by `Monitor as usize`
+    Oscilloscope,
+    Spectrograph,
+    Gain,
+    Tuner,
+    Yes,
+    No,
+    Help,
+    /// help's own close hint
+    HelpClose,
+}
+
+const SLOTS: usize = 19;
+
+impl Slot {
+    fn title(monitor: Monitor) -> Self {
+        match monitor {
+            Monitor::Oscilloscope => Self::Oscilloscope,
+            Monitor::Spectrograph => Self::Spectrograph,
+            Monitor::Gain => Self::Gain,
+            Monitor::Tuner => Self::Tuner,
         }
-        Some(first(cursor, inner.height) + usize::from(row - inner.y))
+    }
+
+    fn target(self) -> Target {
+        match self {
+            Self::Enter | Self::Tab => Target::Mode,
+            Self::Zoom => Target::Word(Action::Zoom),
+            Self::Diagnostics => Target::Word(Action::Diagnostics),
+            Self::Verbosity => Target::Word(Action::Verbosity),
+            Self::FooterWarn | Self::LogWarn | Self::WarnMessage => Target::Count(Severity::Warn),
+            Self::FooterError | Self::LogError | Self::ErrorMessage => {
+                Target::Count(Severity::Error)
+            }
+            Self::Oscilloscope => Target::Word(Action::Toggle(Monitor::Oscilloscope)),
+            Self::Spectrograph => Target::Word(Action::Toggle(Monitor::Spectrograph)),
+            Self::Gain => Target::Word(Action::Toggle(Monitor::Gain)),
+            Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
+            Self::Yes => Target::Answer(true),
+            Self::No => Target::Answer(false),
+            Self::Help | Self::HelpClose => Target::Help,
+        }
+    }
+}
+
+/// In the order `Hits::keys` holds them.
+const ALL_SLOTS: [Slot; SLOTS] = [
+    Slot::Enter,
+    Slot::Zoom,
+    Slot::Tab,
+    Slot::Diagnostics,
+    Slot::Verbosity,
+    Slot::FooterWarn,
+    Slot::FooterError,
+    Slot::WarnMessage,
+    Slot::ErrorMessage,
+    Slot::LogWarn,
+    Slot::LogError,
+    Slot::Oscilloscope,
+    Slot::Spectrograph,
+    Slot::Gain,
+    Slot::Tuner,
+    Slot::Yes,
+    Slot::No,
+    Slot::Help,
+    Slot::HelpClose,
+];
+
+impl Hits {
+    fn new(nodes: usize) -> Self {
+        Self {
+            log: Area::default(),
+            tree: Area::default(),
+            nodes: (0..nodes).map(|_| Area::default()).collect(),
+            bar: Area::default(),
+            menu: Area::default(),
+            menu_first: AtomicU64::new(0),
+            help: Area::default(),
+            keys: Default::default(),
+            rows: Default::default(),
+        }
+    }
+
+    /// The scenes the open menu shows; 0 while it is shut.
+    fn menu_rows(&self) -> usize {
+        usize::from(pane().inner(self.menu.rect()).height)
+    }
+
+    /// Empty when not drawn this frame.
+    fn key(&self, slot: Slot) -> &Area {
+        &self.keys[slot as usize]
+    }
+
+    fn clear_keys(&self) {
+        for key in self.keys.iter().chain(&self.rows) {
+            key.set(Rect::default());
+        }
+    }
+
+    /// Topmost first: the open menu, what names a key, the scene box, a
+    /// node, the log, then the tree's pane.
+    fn target(&self, column: u16, row: u16) -> Target {
+        let at = ratatui::layout::Position::new(column, row);
+        let menu = self.menu.rect();
+        if menu.contains(at) {
+            let inner = pane().inner(menu);
+            return match inner.contains(at) {
+                true => {
+                    let first = self.menu_first.load(Ordering::Relaxed) as usize;
+                    Target::Scene(first + usize::from(row - inner.y))
+                }
+                false => Target::Menu,
+            };
+        }
+        // open help closes from its hints or off its box, and nothing
+        // under it takes a click
+        let help = self.help.rect();
+        if !help.is_empty() {
+            let hint = [Slot::HelpClose, Slot::Help]
+                .into_iter()
+                .any(|slot| self.key(slot).contains(column, row));
+            return match (hint, help.contains(at)) {
+                (true, _) => Target::Help,
+                (false, true) => Target::Blank,
+                (false, false) => Target::Off,
+            };
+        }
+        // the prompt's answers lie over everything else
+        let slots = [Slot::Yes, Slot::No].into_iter().chain(ALL_SLOTS);
+        if let Some(slot) = slots
+            .into_iter()
+            .find(|&slot| self.key(slot).contains(column, row))
+        {
+            return slot.target();
+        }
+        if let Some(i) = self.rows.iter().position(|at| at.contains(column, row)) {
+            return Target::Word(Action::Row(i + 1));
+        }
+        if self.bar.contains(column, row) {
+            return Target::Bar;
+        }
+        let node = self
+            .nodes
+            .iter()
+            .position(|node| node.contains(column, row));
+        match node {
+            Some(node) => Target::Node(node),
+            None if self.log.contains(column, row) => Target::Log,
+            None if self.tree.contains(column, row) => Target::Tree,
+            None => Target::Blank,
+        }
     }
 }
 
@@ -319,12 +495,9 @@ impl Source for Console {
                             out.push((Read::Click { column, row }, Instant::now()));
                             continue;
                         }
-                        _ => {
-                            out.push((Read::Pointer { column, row }, Instant::now()));
-                            continue;
-                        }
+                        _ => continue,
                     };
-                    Read::Wheel { lines, column, row }
+                    Read::Wheel { lines }
                 }
                 _ => continue,
             };
@@ -343,15 +516,10 @@ fn read(
     done: &AtomicBool,
     mut tx: rtrb::Producer<Glance>,
     view: &Thread,
-    areas: Areas,
+    hits: &Hits,
 ) -> anyhow::Result<()> {
-    let log_at = areas.log;
     let mut shown = input.model().glance();
     let mut keys = Vec::with_capacity(KEYS);
-    let mut pointer = None;
-    // the log, the only scrollable window, has focus until the pointer
-    // goes elsewhere
-    let mut over = true;
     loop {
         // SIGTERM and SIGHUP only set a flag; leaving here restores the
         // terminal through the same path as the quit key
@@ -368,39 +536,19 @@ fn read(
         for &(got, read) in &keys {
             let msg = match got {
                 Read::Key(key) => match stroke(key) {
-                    Some(stroke) => Msg::Key(stroke, read),
+                    Some(stroke) => {
+                        let rows = hits.menu_rows();
+                        if rows != input.model().ui.menu.rows {
+                            // the view drew it, so only the view can say
+                            let _ = input.update(Msg::MenuRows(rows));
+                        }
+                        Msg::Key(stroke, read)
+                    }
                     None => continue,
                 },
-                Read::Wheel { lines, column, row } => {
-                    pointer = Some((column, row));
-                    if !log_at.contains(column, row) {
-                        continue;
-                    }
-                    Msg::Scroll(lines)
-                }
-                Read::Pointer { column, row } => {
-                    pointer = Some((column, row));
-                    continue;
-                }
-                // with the menu open, a click lands on a scene or shuts it
-                Read::Click { column, row } => {
-                    pointer = Some((column, row));
-                    let menu = input.model().menu;
-                    match areas.scene(column, row, menu.cursor) {
-                        Some(index) if menu.open => Msg::Scene(index),
-                        _ if menu.open && areas.menu.contains(column, row) => continue,
-                        _ if menu.open || areas.bar.contains(column, row) => Msg::SceneMenu,
-                        _ => continue,
-                    }
-                }
+                Read::Wheel { lines } => Msg::Scroll(lines),
+                Read::Click { column, row } => Msg::Click(hits.target(column, row), read),
             };
-            // checked at each key, since a redraw can move the log under a
-            // pointer that stayed put
-            let now = pointer.map_or(over, |(column, row)| log_at.contains(column, row));
-            if now != over {
-                over = now;
-                let _ = input.update(Msg::Pointer(over));
-            }
             if input.update(msg).is_break() {
                 return Ok(());
             }
@@ -434,20 +582,20 @@ struct Still {
     keymap: Keymap,
     freqs: Freqs,
     names: Names,
-    gating: Gating,
     /// before the first key
     glance: Glance,
     notice: Option<&'static str>,
     /// which MIDI ports play, or why a device does not; empty without MIDI
     midi: String,
     look: Look,
-    log_at: Area,
-    /// what the scene bar calls the playing scene
+    hits: Hits,
+    boxes: Boxes,
+    topology: Topology,
+    grid: Grid,
+    published: Published,
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
-    bar_at: Area,
-    menu_at: Area,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -485,15 +633,26 @@ fn drive(
     let mut heard = Meter::new(config.meter_hold, config.meter_fall);
     let hearing = sources.is_open(StreamName::InputAudio.name());
     let mut activity = Activity::default();
-    let history = sources.sample_rate() * config.scope_history.as_secs_f32();
+    let rate = (0..sources.len())
+        .map(|i| sources.rate(i))
+        .fold(0.0, f32::max);
+    let history = rate * config.scope_history.as_secs_f32();
     let mut scope = Scope::new(config.scope_cycles);
-    let mut transform = Transform::new(config.spectrum_size);
-    // one window for both views: long enough to find the scope's trigger
-    // in, and to fill a transform
-    sources.keep((history.ceil() as usize).max(config.spectrum_size));
+    // one window for every tap: the scope's trigger, a transform, and the
+    // tuner's lowest pitch all fit
+    let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
+    sources.keep(
+        (history.ceil() as usize)
+            .max(config.spectrum_size)
+            .max(tuner),
+    );
+    let mut taps = taps(&still.topology, config);
+    let mut shown = Vec::with_capacity(still.topology.nodes.len());
+    let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
-    let mut scrolled = glance.scroll;
+    let mut boxes = still.boxes.clone();
+    let mut scrolled = glance.ui.scroll;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -516,37 +675,39 @@ fn drive(
         // before the log, which shows the warnings it raises
         faults.drain();
         if let Some(queue) = queue.as_mut() {
-            log.drain(queue);
+            log.drain(queue, |event| latest.saw(event, now));
         }
-        scroll_log(log, &scrolled, &glance.scroll);
-        scrolled = glance.scroll;
+        let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
+        still.published.read(&mut shown);
+        log.show(glance.ui.verbosity);
+        scroll_log(log, &scrolled, &glance.ui.scroll);
+        scrolled = glance.ui.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 
-        sources.select(glance.scope);
         sources.read();
-        transform
-            .update(sources.recent())
-            .context("transforming the spectrum")?;
         scope.tune(glance.sounding.and_then(|note| still.freqs.hz(note)));
-        let source = sources.to_string();
-        let sample_rate = sources.sample_rate();
-        let recent = sources.recent();
+        for (tap, &shown) in taps.iter_mut().zip(&shown) {
+            let Some(tap) = tap.as_mut().filter(|tap| tap.stream < sources.len()) else {
+                continue;
+            };
+            let rate = sources.rate(tap.stream);
+            let window = sources.window(tap.stream);
+            tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
+        }
+        boxes.key(
+            &still.topology,
+            &glance,
+            &still.names,
+            config.keyboard_notes,
+        );
         let view = View {
-            wave: scope.window(recent, sample_rate),
-            source: &source,
-            transform: &transform,
-            sample_rate,
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-            fault: faults.last(),
             peak: &peak,
             heard: hearing.then_some(&heard),
             activity: &activity,
-            freqs: &still.freqs,
-            names: &still.names,
-            gating: still.gating,
             floor_db: config.meter_floor_db,
             latency: &latency,
             fps,
@@ -559,11 +720,16 @@ fn drive(
             midi: &still.midi,
             log,
             look: &still.look,
-            log_at: &still.log_at,
+            hits: &still.hits,
+            topology: &still.topology,
+            grid: &still.grid,
+            shown: &shown,
+            taps: &taps,
+            boxes: &boxes,
+            message: latest.at(now),
+            counts,
             scene: &still.scene,
             scenes: &still.scenes,
-            bar_at: &still.bar_at,
-            menu_at: &still.menu_at,
         };
         terminal.draw(|frame| draw(frame, &view))?;
         timing.drawn(Instant::now());

@@ -23,6 +23,7 @@ local daw = {
 	key = require("daw.key"),
 	lfo = require("daw.lfo"),
 	log = require("daw.log") --[[@as daw.log]],
+	monitor = require("daw.monitor"),
 	osc = require("daw.osc"),
 	output = require("daw.output"),
 	scale = require("daw.scale"),

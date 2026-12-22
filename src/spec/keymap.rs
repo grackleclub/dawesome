@@ -12,6 +12,8 @@ pub(crate) enum Key {
     Delete,
     Enter,
     Tab,
+    /// shift with tab, as terminals report it
+    BackTab,
     Esc,
     Up,
     Down,
@@ -34,6 +36,7 @@ impl Key {
             Key::Delete => "delete",
             Key::Enter => "enter",
             Key::Tab => "tab",
+            Key::BackTab => "backtab",
             Key::Esc => "esc",
             Key::Up => "up",
             Key::Down => "down",
@@ -48,34 +51,52 @@ impl Key {
     }
 }
 
+/// The keys of `NAVIGATE`. Never checked against note keys, which only play
+/// in `INSTRUMENT`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Navigate {
+    pub left: Vec<Key>,
+    pub down: Vec<Key>,
+    pub up: Vec<Key>,
+    pub right: Vec<Key>,
+    pub instrument: Vec<Key>,
+    pub oscilloscope: Vec<Key>,
+    pub spectrograph: Vec<Key>,
+    pub gain: Vec<Key>,
+    pub tuner: Vec<Key>,
+    pub diagnostics: Vec<Key>,
+    pub verbosity: Vec<Key>,
+    /// Unzooms from any mode while a node is zoomed.
+    pub zoom: Vec<Key>,
+    /// A voice enters `INSTRUMENT`, the scene title opens its menu, the
+    /// open menu picks.
+    pub select: Vec<Key>,
+    /// Focuses the next node with a tap, wrapping.
+    pub next: Vec<Key>,
+    pub previous: Vec<Key>,
+    /// `rows[n]` focuses row `n + 1`. A row another control took is `None`,
+    /// so the rows after it keep their numbers.
+    pub rows: Vec<Option<Key>>,
+}
+
 /// Characters mapped to MIDI notes, built from `lua/input/keyboard.lua`.
 #[derive(Clone)]
 pub(crate) struct Keymap {
     pub notes: HashMap<char, u8>,
     /// The layout's name, if the scene gave one.
     pub name: Option<String>,
+    /// Bottom to top; empty for a layout that writes `notes`.
+    pub note_rows: Vec<String>,
     pub octave_up: Vec<Key>,
     pub octave_down: Vec<Key>,
     pub stop: Vec<Key>,
-    /// Moves the scope to its next source.
-    pub scope: Vec<Key>,
-    /// Scroll the window under the pointer: a line, a page, or to either
-    /// end; for now only the log scrolls.
-    pub scroll_up: Vec<Key>,
-    pub scroll_down: Vec<Key>,
+    /// While the log shows.
     pub page_up: Vec<Key>,
     pub page_down: Vec<Key>,
     pub scroll_top: Vec<Key>,
     pub scroll_end: Vec<Key>,
-    /// Opens and closes the scene menu.
-    pub scene: Vec<Key>,
-    /// Only while the scene menu is open, so each may also be a note or a
-    /// control outside it.
-    pub menu_up: Vec<Key>,
-    pub menu_down: Vec<Key>,
-    pub menu_pick: Vec<Key>,
-    pub menu_close: Vec<Key>,
     pub help: Vec<Key>,
+    pub navigate: Navigate,
     /// Asks before quitting.
     pub quit: Vec<Key>,
     /// Quits without asking.

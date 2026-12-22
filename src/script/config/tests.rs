@@ -2,10 +2,12 @@ use super::*;
 use crate::script::tests::{matches_debug, TempDir};
 
 mod buffer;
+mod colour;
 mod errors;
 mod lacking;
 mod loading;
 mod lsp;
+mod monitor;
 mod paths;
 mod rewrite;
 mod streams;

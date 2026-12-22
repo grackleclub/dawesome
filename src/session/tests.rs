@@ -4,27 +4,30 @@ use std::time::Duration;
 use super::*;
 use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
+use crate::tree::{Column, Edge, Node, Role, Topology};
+
+mod clicks;
+mod menu;
+pub(crate) mod mode;
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {
         notes: HashMap::from([('a', 60)]),
         name: None,
+        note_rows: vec![],
         octave_up: vec![Key::Char('=')],
         octave_down: vec![],
         stop: vec![],
-        scope: vec![Key::Tab],
-        scroll_up: vec![Key::Up],
-        scroll_down: vec![Key::Down],
         page_up: vec![Key::PageUp],
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
-        scene: vec![Key::Ctrl('s')],
-        menu_up: vec![Key::Up, Key::Char('k')],
-        menu_down: vec![Key::Down, Key::Char('j')],
-        menu_pick: vec![Key::Enter],
-        menu_close: vec![Key::Esc],
         help: vec![Key::Char('?')],
+        navigate: crate::spec::Navigate {
+            next: vec![Key::Tab],
+            previous: vec![Key::BackTab],
+            ..Default::default()
+        },
         quit: vec![Key::Char('q')],
         quit_now: vec![Key::Ctrl('c'), Key::Ctrl('d')],
         gate: Duration::ZERO,
@@ -36,25 +39,49 @@ pub(crate) fn model() -> Model {
         octave_high: 1,
         instruments: vec![0],
     };
-    Model {
-        keyboard: Keyboard::new(keymap, Gating::Held),
-        freqs: crate::spec::Freqs::unchecked([0.0; 128]),
-        names: crate::spec::Names::new(Vec::new()),
-        help: false,
-        asking: false,
-        scope: Selection {
-            stream: 0,
-            pick: Pick::Mix,
-        },
-        streams: vec![2],
-        page: 4,
-        scroll: Scroll::default(),
-        over_log: true,
-        menu: Menu {
-            count: 3,
-            current: Some(0),
-            ..Menu::default()
-        },
+    let mut model = Model::new(
+        Keyboard::new(keymap, Gating::Held),
+        crate::spec::Freqs::unchecked([0.0; 128]),
+        crate::spec::Names::new(Vec::new()),
+        4,
+        topology(),
+    );
+    // the diagnostics pane shown, which the log tests here want
+    let tui = mode::tui();
+    model.start(&tui, &Carried::first(&tui, Severity::Info));
+    model.ui.menu = Menu {
+        count: 3,
+        current: Some(0),
+        ..Menu::default()
+    };
+    model
+}
+
+/// A keyboard into one voice, tapped at stream 0, to the output at 1.
+fn topology() -> Topology {
+    let node = |column, role, stream| Node {
+        column,
+        role,
+        label: String::new(),
+        device: None,
+        filter: None,
+        show: None,
+        stream,
+        voices: 0,
+    };
+    let edge = |from, to| Edge {
+        from,
+        to,
+        muted: false,
+    };
+    Topology {
+        nodes: vec![
+            node(Column::In, Role::Keyboard, None),
+            node(Column::Voice, Role::Instrument(0), Some(0)),
+            node(Column::Sum, Role::Sum, None),
+            node(Column::Out, Role::Output, Some(1)),
+        ],
+        edges: vec![edge(0, 1), edge(1, 2), edge(2, 3)],
     }
 }
 
@@ -88,22 +115,6 @@ fn quits(model: &mut Model, msg: Msg) -> bool {
 }
 
 #[test]
-fn the_scope_key_moves_the_scope() {
-    let mut model = model();
-    let tab = Msg::Key(
-        Stroke {
-            key: Key::Tab,
-            kind: Kind::Press,
-            ctrl: false,
-        },
-        read(),
-    );
-    assert!(send(&mut model, tab).is_empty());
-    assert_eq!(model.scope.pick, Pick::Channel(0));
-    assert_eq!(model.glance().scope, model.scope);
-}
-
-#[test]
 fn a_note_key_plays() {
     let mut model = model();
     assert_eq!(
@@ -133,29 +144,22 @@ fn a_drawn_frame_is_counted() {
 }
 
 #[test]
-fn a_key_closes_help_and_still_plays() {
+fn only_a_help_key_closes_help_and_the_rest_do_nothing() {
     let mut model = model();
-    send(&mut model, key('?', false));
-    assert!(model.help);
-    assert_eq!(send(&mut model, key('a', false)).len(), 1);
-    assert!(!model.help);
-}
-
-#[test]
-fn a_key_closes_help_and_still_moves_the_octave() {
-    let mut model = model();
-    send(&mut model, key('?', false));
-    send(&mut model, key('=', false));
-    assert!(!model.help);
-    assert_eq!(model.keyboard.octave(), (1, false));
-}
-
-#[test]
-fn the_help_key_keeps_help_up() {
-    let mut model = model();
-    send(&mut model, key('?', false));
-    send(&mut model, key('?', false));
-    assert!(model.help);
+    let mut keymap = model.keyboard.keymap().clone();
+    keymap.help = vec![Key::Char('?'), Key::Char('/')];
+    model.keyboard = Keyboard::new(keymap, Gating::Held);
+    for close in ['?', '/'] {
+        send(&mut model, key('?', false));
+        assert_eq!(model.ui.overlay, Overlay::Help);
+        for other in ['a', '=', 'q'] {
+            assert_eq!(send(&mut model, key(other, false)), vec![], "{other}");
+            assert_eq!(model.ui.overlay, Overlay::Help, "{other}");
+        }
+        assert_eq!(model.keyboard.octave(), (0, true));
+        assert!(send(&mut model, key(close, false)).is_empty());
+        assert_eq!(model.ui.overlay, Overlay::None, "{close}");
+    }
 }
 
 #[test]
@@ -172,14 +176,14 @@ fn a_release_leaves_help_up() {
         read(),
     );
     assert_eq!(send(&mut model, release).len(), 1, "the note still ends");
-    assert!(model.help);
+    assert_eq!(model.ui.overlay, Overlay::Help);
 }
 
 #[test]
 fn the_quit_key_asks_and_y_quits() {
     let mut model = model();
     assert!(!quits(&mut model, key('q', false)));
-    assert!(model.glance().asking);
+    assert_eq!(model.ui.overlay, Overlay::Asking);
     assert!(quits(&mut model, key('y', false)));
 }
 
@@ -188,7 +192,7 @@ fn any_other_key_cancels_the_quit_prompt_and_does_nothing_else() {
     let mut model = model();
     send(&mut model, key('q', false));
     assert_eq!(send(&mut model, key('a', false)), vec![]);
-    assert!(!model.asking);
+    assert_ne!(model.ui.overlay, Overlay::Asking);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
 }
 
@@ -270,8 +274,6 @@ fn the_glance_shows_what_a_key_changed() {
     assert_eq!(after.sounding, Some(60));
     assert_eq!(after.last_key, Some('a'));
     assert_ne!(before, after);
-    send(&mut model, key('?', false));
-    assert!(model.glance().help);
 }
 
 fn config(channel: usize) -> Config {
@@ -280,53 +282,67 @@ fn config(channel: usize) -> Config {
     config
 }
 
-fn streams() -> Vec<Stream> {
-    let (_, tee) = audio::tee(4, 2);
-    vec![
-        Stream::new("output.audio", 48_000.0, tee),
-        Stream::missing("input.audio", 48_000.0),
-    ]
+const TWO_VOICES_ONE_KEYBOARD: &str = "
+local keys = daw.input.keyboard({})
+keys:connect(daw.instrument({ name = \"lead\" }))
+keys:connect(daw.instrument({ name = \"pluck\" }))
+return daw.scene({ input = { keys } })
+";
+
+fn wired(audio_in: bool) -> (Vec<Stream>, Topology) {
+    let scene = crate::script::load_source(TWO_VOICES_ONE_KEYBOARD, "scene.lua", 48_000).unwrap();
+    let (_, output) = audio::tee(4, 2);
+    let (tees, pools) = pools(&scene, 48_000.0, 4);
+    assert_eq!(tees.len(), 2);
+    let heard = Stream::missing(StreamName::InputAudio.name(), 48_000.0);
+    let output = Stream::new(StreamName::OutputAudio.name(), 48_000.0, output);
+    wire(&scene, audio_in, "device", [heard, output], pools)
+}
+
+fn stream_of(topology: &Topology, label: &str) -> Option<usize> {
+    topology
+        .nodes
+        .iter()
+        .find(|n| n.label == label)
+        .unwrap()
+        .stream
 }
 
 #[test]
-fn a_missing_input_audio_can_still_be_the_source() {
-    let mut config = config(0);
-    config.tui.source_stream = StreamName::InputAudio;
-    config.tui.source_channel = 2;
-    let selection = selection(&config, &streams()).unwrap();
-    assert_eq!(
-        selection,
-        Selection {
-            stream: 1,
-            pick: Pick::Mix
-        }
-    );
+fn a_session_lists_a_stream_per_instrument() {
+    let (streams, topology) = wired(false);
+    let names: Vec<_> = streams.iter().map(|s| s.name.to_string()).collect();
+    assert_eq!(names, ["input.audio", "output.audio", "lead", "pluck"]);
+    assert_eq!(stream_of(&topology, "lead"), Some(2));
+    assert_eq!(stream_of(&topology, "pluck"), Some(3));
+    assert_eq!(stream_of(&topology, "device"), Some(1));
+}
+
+#[test]
+fn an_open_input_taps_the_through_node_at_stream_zero() {
+    let (_, topology) = wired(true);
+    assert_eq!(stream_of(&topology, "through"), Some(0));
+    assert_eq!(stream_of(&topology, "lead"), Some(2));
 }
 
 #[test]
 fn the_input_audio_meter_reads_its_channel_or_the_loudest() {
-    assert_eq!(meter_channel(&config(0), Some(2)).unwrap(), Channel::All);
-    assert_eq!(meter_channel(&config(2), Some(2)).unwrap(), Channel::One(1));
-}
-
-#[test]
-fn a_meter_channel_input_audio_lacks_is_named() {
+    // with no input.audio, any channel plays
+    for (channel, channels, read) in [
+        (0, Some(2), Channel::All),
+        (2, Some(2), Channel::One(1)),
+        (3, None, Channel::All),
+    ] {
+        assert_eq!(meter_channel(&config(channel), channels).unwrap(), read);
+    }
     let error = meter_channel(&config(3), Some(2)).unwrap_err();
-    assert!(
-        matches!(
-            error,
-            Error::MeterChannel {
-                channel: 3,
-                channels: 2
-            }
-        ),
-        "{error}"
-    );
-}
-
-#[test]
-fn with_no_input_audio_any_meter_channel_plays() {
-    assert_eq!(meter_channel(&config(3), None).unwrap(), Channel::All);
+    assert!(matches!(
+        error,
+        Error::MeterChannel {
+            channel: 3,
+            channels: 2
+        }
+    ));
 }
 
 #[test]
@@ -374,51 +390,26 @@ fn named(key: Key) -> Msg {
 }
 
 #[test]
-fn scroll_keys_move_the_log_only_with_the_pointer_over_it() {
+fn the_wheel_moves_the_focused_log_a_line() {
     let mut model = model();
-    send(&mut model, Msg::Pointer(false));
-    send(&mut model, named(Key::Up));
-    send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll, Scroll::default());
-    send(&mut model, Msg::Pointer(true));
-    assert!(send(&mut model, named(Key::Up)).is_empty());
-    send(&mut model, named(Key::PageUp));
-    send(&mut model, named(Key::PageUp));
-    send(&mut model, named(Key::Down));
-    send(&mut model, named(Key::PageDown));
-    assert_eq!(model.glance().scroll.lines, 1 + 4 + 4 - 1 - 4);
-    send(&mut model, Msg::Pointer(false));
-    send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 4);
-}
-
-#[test]
-fn the_wheel_moves_a_line_wherever_the_input_thread_sends_it() {
-    let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, Msg::Scroll(3));
     send(&mut model, Msg::Scroll(-1));
-    assert_eq!(model.glance().scroll.lines, 2);
+    assert_eq!(model.ui.scroll.lines, 2);
 }
 
 #[test]
 fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
-    send(&mut model, Msg::Pointer(true));
-    send(&mut model, named(Key::Up));
-    send(&mut model, named(Key::Home));
-    assert_eq!(model.glance().scroll.jump, Jump::Top);
-    assert_eq!(model.glance().scroll.lines, 0);
-    send(&mut model, named(Key::Down));
-    send(&mut model, named(Key::End));
-    let scroll = model.glance().scroll;
-    assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
-}
-
-#[test]
-fn the_log_has_focus_from_the_start() {
-    let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 4);
+    send(&mut model, named(Key::Home));
+    assert_eq!(model.ui.scroll.jump, Jump::Top);
+    assert_eq!(model.ui.scroll.lines, 0);
+    send(&mut model, named(Key::PageDown));
+    send(&mut model, named(Key::End));
+    let scroll = model.ui.scroll;
+    assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
 }
 
 #[test]
@@ -428,10 +419,19 @@ fn a_new_device_gets_a_file_and_an_existing_one_is_kept() {
         "Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 20:0".to_string(),
         "Midi Through:Midi Through Port-0 14:0".to_string(),
     ];
-    assert_eq!(capture(&dir, &names), ["device/arturia-keystep-32.lua"]);
+    let files = || {
+        let mut files: Vec<_> = std::fs::read_dir(dir.join("device"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        files.sort();
+        files
+    };
+    capture(&dir, &names);
+    assert_eq!(files(), ["arturia-keystep-32.lua"]);
     let file = dir.join("device").join("arturia-keystep-32.lua");
     std::fs::write(&file, "-- mine").unwrap();
-    assert!(capture(&dir, &names).is_empty());
+    capture(&dir, &names);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "-- mine");
 }
 
@@ -454,152 +454,39 @@ fn a_loaded_scene_logs_each_diagnostic() {
     assert_eq!(kinds, [Some("keyboard_unconnected")]);
 }
 
-fn released(ch: char) -> Msg {
-    Msg::Key(
-        Stroke {
-            key: Key::Char(ch),
-            kind: Kind::Release,
-            ctrl: false,
-        },
-        read(),
-    )
-}
-
 #[test]
-fn the_scene_key_opens_the_menu_and_enter_switches() {
+fn page_keys_scroll_the_shown_log_from_anywhere_and_home_only_from_it() {
     let mut model = model();
-    assert!(send(&mut model, key('s', true)).is_empty());
-    assert!(model.glance().menu.open);
-    assert_eq!(model.menu.cursor, 0);
-    send(&mut model, named(Key::Down));
-    send(&mut model, key('j', false));
-    send(&mut model, key('k', false));
-    assert_eq!(model.menu.cursor, 1);
-    // the log did not scroll under it
-    assert_eq!(model.scroll, Scroll::default());
-    assert!(quits(&mut model, named(Key::Enter)));
-    assert_eq!(model.menu.chosen, Some(1));
-    assert!(!model.menu.open);
+    assert!(model.ui.diagnostics);
+    assert_eq!(model.ui.focus, Focus::Node);
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.ui.scroll.lines, 4);
+    // off the log, home is the tree's
+    send(&mut model, named(Key::Home));
+    assert_eq!((model.ui.scroll.jumps, model.ui.node), (0, 0));
+    // with the pane hidden there is no log to page
+    model.ui.diagnostics = false;
+    send(&mut model, named(Key::PageUp));
+    assert_eq!(model.ui.scroll.lines, 4);
 }
 
 #[test]
-fn the_menu_cursor_stops_at_either_end() {
-    let mut model = model();
-    send(&mut model, key('s', true));
-    send(&mut model, named(Key::Up));
-    assert_eq!(model.menu.cursor, 0);
-    for _ in 0..5 {
-        send(&mut model, named(Key::Down));
-    }
-    assert_eq!(model.menu.cursor, 2);
-}
-
-#[test]
-fn the_playing_scene_chosen_again_only_shuts_the_menu() {
-    let mut model = model();
-    send(&mut model, key('s', true));
-    assert!(!quits(&mut model, named(Key::Enter)));
-    assert_eq!(model.menu.chosen, None);
-    assert!(!model.menu.open);
-}
-
-#[test]
-fn the_open_menu_takes_presses_whole_but_quit_now_still_quits() {
-    let mut model = model();
-    send(&mut model, key('s', true));
-    // a note key plays nothing
-    assert!(send(&mut model, key('a', false)).is_empty());
-    assert!(model.menu.open);
-    // esc shuts it, as the scene key does
-    send(&mut model, named(Key::Esc));
-    assert!(!model.menu.open);
-    send(&mut model, key('s', true));
-    send(&mut model, key('s', true));
-    assert!(!model.menu.open);
-    send(&mut model, key('s', true));
-    assert!(quits(&mut model, key('c', true)));
-    assert_eq!(model.menu.chosen, None);
-}
-
-#[test]
-fn a_note_held_when_the_menu_opens_still_ends() {
-    let mut model = model();
-    send(&mut model, key('a', false));
-    send(&mut model, key('s', true));
-    assert_eq!(
-        send(&mut model, released('a')),
-        vec![Cmd::Play(
-            Event::NoteOff {
-                instrument: 0,
-                note: 60,
-            },
-            Origin::Key { read: read() },
-        )]
-    );
-}
-
-#[test]
-fn a_menu_with_no_scenes_never_opens() {
-    let mut model = model();
-    model.menu = Menu::default();
-    send(&mut model, key('s', true));
-    assert!(!model.menu.open);
-}
-
-#[test]
-fn scenes_find_the_playing_one_by_where_it_is() {
-    let home = tempfile::tempdir().unwrap();
-    let dir = home.path().join("scene");
-    std::fs::create_dir(&dir).unwrap();
-    for name in ["default", "lick"] {
-        std::fs::write(dir.join(format!("{name}.lua")), "").unwrap();
-    }
-    let elsewhere = home.path().join("lick.lua");
-    let scenes = |path: Option<&Path>| Scenes::new(Some(home.path()), path).unwrap();
-
-    let default = scenes(None);
-    assert_eq!(default.names, ["default", "lick"]);
-    assert_eq!(
-        (default.current, default.label.as_str()),
-        (Some(0), "default")
-    );
-    let lick = scenes(Some(&dir.join("lick.lua")));
-    assert_eq!((lick.current, lick.label.as_str()), (Some(1), "lick"));
-    // the same name outside scene/ is not the listed one
-    let other = scenes(Some(&elsewhere));
-    assert_eq!((other.current, other.label.as_str()), (None, "lick"));
-
-    let (at, path) = default.at(1).unwrap();
-    assert_eq!((at.current, at.label.as_str()), (Some(1), "lick"));
-    assert_eq!(path, dir.join("lick.lua"));
-    assert!(default.at(2).is_none());
-}
-
-#[test]
-fn without_a_home_there_is_nothing_to_switch_to() {
-    let scenes = Scenes::new(None, None).unwrap();
-    assert!(scenes.names.is_empty());
-    assert_eq!((scenes.current, scenes.label.as_str()), (None, "default"));
-    assert!(scenes.at(0).is_none());
-}
-
-#[test]
-fn the_menu_answers_only_the_layouts_keys() {
+fn the_menu_answers_only_the_layouts_navigate_keys() {
     let mut model = model();
     let mut keymap = model.keyboard.keymap().clone();
-    keymap.menu_down = vec![Key::Char('n')];
-    keymap.menu_pick = vec![Key::Char('p')];
-    keymap.menu_close = Vec::new();
+    keymap.navigate.down = vec![Key::Char('n')];
+    keymap.navigate.select = vec![Key::Char('p')];
+    keymap.stop = Vec::new();
     model.keyboard = Keyboard::new(keymap, Gating::Held);
-    send(&mut model, key('s', true));
+    send(&mut model, Msg::Click(Target::Bar, read()));
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));
-        assert!(model.menu.open);
-        assert_eq!(model.menu.cursor, 0);
+        assert_eq!(model.ui.overlay, Overlay::Menu);
+        assert_eq!(model.ui.menu.cursor, 0);
     }
     send(&mut model, key('n', false));
-    assert_eq!(model.menu.cursor, 1);
+    assert_eq!(model.ui.menu.cursor, 1);
     assert!(quits(&mut model, key('p', false)));
-    assert_eq!(model.menu.chosen, Some(1));
+    assert_eq!(model.ui.menu.chosen, Some(1));
 }

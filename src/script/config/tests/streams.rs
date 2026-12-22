@@ -1,14 +1,16 @@
 use super::*;
 
 #[test]
-fn an_unknown_stream_names_the_streams() {
-    let error = user(&current("tui = { source = { stream = 'output' } }")).unwrap_err();
-    assert!(
-        matches!(error.kind(), ErrorKind::UnknownStream { stream, expected }
-            if stream == "\"output\"" && expected == "daw.input.audio, daw.output.audio"),
-        "{:?}",
-        error.kind()
-    );
+fn the_source_stream_and_channel_settings_are_gone() {
+    for old in ["stream = daw.output.audio", "channel = 1"] {
+        let error = user(&current(&format!("tui = {{ source = {{ {old} }} }}"))).unwrap_err();
+        let field = old.split(' ').next().unwrap();
+        assert!(
+            matches!(error.kind(), ErrorKind::UnknownField { field: got, .. } if got == field),
+            "{old}: {:?}",
+            error.kind()
+        );
+    }
 }
 
 #[test]
@@ -19,26 +21,8 @@ fn an_old_file_that_still_fails_says_it_is_out_of_date() {
     };
     assert_eq!(name, "test");
     assert!(
-        matches!(source.kind(), ErrorKind::UnknownStream { stream, .. } if stream == "\"nope\""),
+        matches!(source.kind(), ErrorKind::UnknownField { field, .. } if field == "stream"),
         "{:?}",
         source.kind()
     );
-    let error = user(&current("tui = { source = { stream = 'nope' } }")).unwrap_err();
-    assert!(
-        matches!(error.kind(), ErrorKind::UnknownStream { .. }),
-        "{:?}",
-        error.kind()
-    );
-}
-
-#[test]
-fn a_constant_is_known_by_identity_not_by_shape() {
-    let error = user(&current("tui = { source = { stream = {} } }")).unwrap_err();
-    assert!(
-        matches!(error.kind(), ErrorKind::UnknownStream { stream, .. } if stream == "a table"),
-        "{:?}",
-        error.kind()
-    );
-    let config = user(&current("tui = { source = { stream = daw.input.audio } }")).unwrap();
-    assert_eq!(config.tui.source_stream, StreamName::InputAudio);
 }

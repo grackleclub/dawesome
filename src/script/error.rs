@@ -110,6 +110,12 @@ pub enum ErrorKind {
     #[error("input lists {count} keyboards; a scene plays from one")]
     Keyboards { count: usize },
 
+    #[error("show is keyed by {got}; each key must be an instrument the scene plays")]
+    ShowKey { got: String },
+
+    #[error("show holds {got}; each value must be a list of daw.monitor values, as {{ daw.monitor.gain }}")]
+    ShowMonitor { got: String },
+
     #[error("device name is empty; it must be the name the device reports")]
     DeviceName,
 
@@ -331,8 +337,11 @@ pub enum ErrorKind {
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
-    UnknownStream { stream: String, expected: String },
+    #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
+    MonitorShow { field: String, got: String },
+
+    #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
+    UnknownColour { field: String, got: String },
 
     #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },

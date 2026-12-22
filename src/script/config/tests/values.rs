@@ -29,12 +29,13 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
     assert_eq!(config.tui.meter_floor_db, -60.0);
+    assert_eq!(config.tui.monitor_tuner_interval, Duration::ZERO);
+    // a five-string bass's low B, 30.87 Hz, is in range
+    assert_eq!(config.tui.monitor_tuner_range, (25.0, 2000.0));
     assert_eq!(config.tui.latency_window, Duration::from_secs(5));
     assert_eq!(config.tui.latency_records, 1024);
     assert_eq!(config.tui.faults, 64);
     assert_eq!(config.input.audio.channel, 0);
-    assert_eq!(config.tui.source_stream, StreamName::OutputAudio);
-    assert_eq!(config.tui.source_channel, 0);
     assert_eq!(config.tui.source_tee, Duration::from_millis(100));
     assert_eq!(config.tui.scope_history, Duration::from_millis(250));
     assert_eq!(config.tui.scope_cycles, 2.0);
@@ -42,6 +43,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.spectrum_floor_db, -60.0);
     assert_eq!(config.tui.spectrum_height, 50.0);
     assert_eq!(config.tui.log_rows, 4);
+    assert_eq!(config.tui.keyboard_notes, 4);
     assert_eq!(config.tui.log_queue, 256);
     assert_eq!(config.tui.log_history, 1000);
     assert_eq!(config.log.level, crate::spec::Severity::Debug);

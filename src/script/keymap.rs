@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use super::{Error, ErrorKind, PathSegment};
-use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap};
+use crate::spec::{Diagnostic, DiagnosticKind, Key, Keymap, Navigate};
 
 /// The raw keyboard layout as written in Lua. Field names live here, in
 /// the same snake_case the Lua side uses.
@@ -35,23 +35,39 @@ struct Layout {
     /// below can name it, rather than serde rejecting it unnamed.
     notes: HashMap<String, f64>,
     stop: Vec<String>,
-    scope: Vec<String>,
-    scroll_up: Vec<String>,
-    scroll_down: Vec<String>,
     page_up: Vec<String>,
     page_down: Vec<String>,
     scroll_top: Vec<String>,
     scroll_end: Vec<String>,
-    scene: Vec<String>,
-    menu_up: Vec<String>,
-    menu_down: Vec<String>,
-    menu_pick: Vec<String>,
-    menu_close: Vec<String>,
     quit: Vec<String>,
     quit_now: Vec<String>,
     octave_up: Vec<String>,
     octave_down: Vec<String>,
     help: Vec<String>,
+    navigate: NavigateLayout,
+    #[serde(default)]
+    note_rows: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NavigateLayout {
+    left: Vec<String>,
+    down: Vec<String>,
+    up: Vec<String>,
+    right: Vec<String>,
+    instrument: Vec<String>,
+    oscilloscope: Vec<String>,
+    spectrograph: Vec<String>,
+    gain: Vec<String>,
+    tuner: Vec<String>,
+    diagnostics: Vec<String>,
+    verbosity: Vec<String>,
+    zoom: Vec<String>,
+    select: Vec<String>,
+    next: Vec<String>,
+    previous: Vec<String>,
+    rows: Vec<String>,
 }
 
 /// The keymap `table` describes. A key bound to two controls stays with
@@ -93,12 +109,6 @@ pub(super) fn keymap(
 
     let mut controls = [
         ("stop", bindings(layout.stop, "layout.stop")?),
-        ("scope", bindings(layout.scope, "layout.scope")?),
-        ("scroll_up", bindings(layout.scroll_up, "layout.scroll_up")?),
-        (
-            "scroll_down",
-            bindings(layout.scroll_down, "layout.scroll_down")?,
-        ),
         ("page_up", bindings(layout.page_up, "layout.page_up")?),
         ("page_down", bindings(layout.page_down, "layout.page_down")?),
         (
@@ -109,7 +119,6 @@ pub(super) fn keymap(
             "scroll_end",
             bindings(layout.scroll_end, "layout.scroll_end")?,
         ),
-        ("scene", bindings(layout.scene, "layout.scene")?),
         ("quit", bindings(layout.quit, "layout.quit")?),
         ("quit_now", bindings(layout.quit_now, "layout.quit_now")?),
         ("octave_up", bindings(layout.octave_up, "layout.octave_up")?),
@@ -120,33 +129,101 @@ pub(super) fn keymap(
         ("help", bindings(layout.help, "layout.help")?),
     ];
     let set = super::structure::set(table)?;
-    let mut taken = once_each(&mut controls, |what| set.contains(what))?;
-    let [(_, stop), (_, scope), (_, scroll_up), (_, scroll_down), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, scene), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
+    let taken = once_each(&mut controls, |what| set.contains(what))?;
+    let [(_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, octave_up), (_, octave_down), (_, help)] =
         controls;
-
-    // the open menu takes every press but quit_now, so its keys are checked
-    // against that and each other, and may be notes or controls outside it.
-    // quit_now never loses a key to the menu: it is the way out
-    let mut menu = [
-        ("menu_up", bindings(layout.menu_up, "layout.menu_up")?),
-        ("menu_down", bindings(layout.menu_down, "layout.menu_down")?),
-        ("menu_pick", bindings(layout.menu_pick, "layout.menu_pick")?),
-        (
-            "menu_close",
-            bindings(layout.menu_close, "layout.menu_close")?,
-        ),
-        ("quit_now", quit_now.clone()),
-    ];
-    taken.extend(once_each(&mut menu, |what| {
-        what == "quit_now" || set.contains(what)
-    })?);
-    let [(_, menu_up), (_, menu_down), (_, menu_pick), (_, menu_close), _] = menu;
 
     for warning in taken {
         let mut warning = Diagnostic::new(warning);
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
+
+    // NAVIGATE keys act in their own mode, so a note key may be one. They
+    // compete only with each other and the every-mode controls; the scene
+    // menu uses them too
+    let navigate = layout.navigate;
+    let numbered = bindings(navigate.rows, "layout.navigate.rows")?;
+    let mut group = [
+        (
+            "navigate.left",
+            bindings(navigate.left, "layout.navigate.left")?,
+        ),
+        (
+            "navigate.down",
+            bindings(navigate.down, "layout.navigate.down")?,
+        ),
+        ("navigate.up", bindings(navigate.up, "layout.navigate.up")?),
+        (
+            "navigate.right",
+            bindings(navigate.right, "layout.navigate.right")?,
+        ),
+        (
+            "navigate.instrument",
+            bindings(navigate.instrument, "layout.navigate.instrument")?,
+        ),
+        (
+            "navigate.oscilloscope",
+            bindings(navigate.oscilloscope, "layout.navigate.oscilloscope")?,
+        ),
+        (
+            "navigate.spectrograph",
+            bindings(navigate.spectrograph, "layout.navigate.spectrograph")?,
+        ),
+        (
+            "navigate.gain",
+            bindings(navigate.gain, "layout.navigate.gain")?,
+        ),
+        (
+            "navigate.tuner",
+            bindings(navigate.tuner, "layout.navigate.tuner")?,
+        ),
+        (
+            "navigate.diagnostics",
+            bindings(navigate.diagnostics, "layout.navigate.diagnostics")?,
+        ),
+        (
+            "navigate.verbosity",
+            bindings(navigate.verbosity, "layout.navigate.verbosity")?,
+        ),
+        (
+            "navigate.zoom",
+            bindings(navigate.zoom, "layout.navigate.zoom")?,
+        ),
+        (
+            "navigate.select",
+            bindings(navigate.select, "layout.navigate.select")?,
+        ),
+        (
+            "navigate.next",
+            bindings(navigate.next, "layout.navigate.next")?,
+        ),
+        (
+            "navigate.previous",
+            bindings(navigate.previous, "layout.navigate.previous")?,
+        ),
+        ("navigate.rows", numbered.clone()),
+        ("stop", stop),
+        ("page_up", page_up),
+        ("page_down", page_down),
+        ("scroll_top", scroll_top),
+        ("scroll_end", scroll_end),
+        ("quit", quit),
+        ("quit_now", quit_now),
+        ("help", help),
+    ];
+    for warning in once_each(&mut group, |what| set.contains(what))? {
+        let mut warning = Diagnostic::new(warning);
+        warning.at = super::structure::made_at(table)?;
+        warnings.push(warning);
+    }
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, zoom), (_, select), (_, next), (_, previous), (_, kept), (_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
+        group;
+    // a row that lost its key keeps its slot, so row n stays row n
+    let rows = numbered
+        .into_iter()
+        .map(|key| kept.contains(&key).then_some(key))
+        .collect();
 
     // a live instrument with no way to silence a stuck note is a trap, and
     // quitting is the only other recovery
@@ -165,14 +242,10 @@ pub(super) fn keymap(
         ("layout.octave_up", &octave_up),
         ("layout.octave_down", &octave_down),
         ("layout.stop", &stop),
-        ("layout.scope", &scope),
-        ("layout.scroll_up", &scroll_up),
-        ("layout.scroll_down", &scroll_down),
         ("layout.page_up", &page_up),
         ("layout.page_down", &page_down),
         ("layout.scroll_top", &scroll_top),
         ("layout.scroll_end", &scroll_end),
-        ("layout.scene", &scene),
         ("layout.help", &help),
         ("layout.quit", &quit),
         ("layout.quit_now", &quit_now),
@@ -196,22 +269,33 @@ pub(super) fn keymap(
     Ok(Keymap {
         notes,
         name: layout.name,
+        note_rows: layout.note_rows,
         octave_up,
         octave_down,
         stop,
-        scope,
-        scroll_up,
-        scroll_down,
         page_up,
         page_down,
         scroll_top,
         scroll_end,
-        scene,
-        menu_up,
-        menu_down,
-        menu_pick,
-        menu_close,
         help,
+        navigate: Navigate {
+            left,
+            down,
+            up,
+            right,
+            instrument,
+            oscilloscope,
+            spectrograph,
+            gain,
+            tuner,
+            diagnostics,
+            verbosity,
+            zoom,
+            select,
+            next,
+            previous,
+            rows,
+        },
         quit,
         quit_now,
         gate: std::time::Duration::from_secs_f64(config.gate_ms / 1000.0),
@@ -309,6 +393,7 @@ pub(super) fn binding(name: &str) -> Option<Key> {
         "delete" => Key::Delete,
         "enter" | "return" => Key::Enter,
         "tab" => Key::Tab,
+        "backtab" => Key::BackTab,
         "space" => Key::Char(' '),
         "esc" | "escape" => Key::Esc,
         "up" => Key::Up,

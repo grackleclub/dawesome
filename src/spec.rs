@@ -16,7 +16,7 @@ mod scene;
 
 pub use config::{
     BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
-    InputConfig, KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
+    InputConfig, KeyboardDefaults, LogConfig, Show, StreamName, TuiConfig, WatchdogConfig,
 };
 pub use diagnostic::{Category, Diagnostic, DiagnosticKind, Severity};
 pub use filter::{
@@ -26,7 +26,7 @@ pub use filter::{
 pub use instrument::{
     Event, Freqs, FreqsError, Instrument, InstrumentError, Lfo, Segment, Timeline, Wavetable,
 };
-pub(crate) use keymap::{Key, Keymap};
+pub(crate) use keymap::{Key, Keymap, Navigate};
 pub(crate) use midi::{Device, MidiInput};
 pub(crate) use scene::Node;
 pub use scene::{Names, Report, Scene, Sequence};

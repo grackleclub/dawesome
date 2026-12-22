@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.39.0", "string", "the release that last changed this file" },
+	{ "version", "0.42.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -170,8 +170,6 @@ return {
 			{
 				"source",
 				{
-					{ "stream", daw.output.audio, "daw.input.audio|daw.output.audio", "scope stream at start" },
-					{ "channel", 0, "integer", "the channel it reads at start, from 1 (0: the mix of all)" },
 					{ "tee", 100, "number", "ms of each stream its tee holds for the view to drain" },
 				},
 			},
@@ -192,7 +190,13 @@ return {
 						"samples per transform, a power of two: finer bins, slower to follow",
 					},
 					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
-					{ "height", 50, "number", "percent of the scope pane the spectrum takes" },
+					{ "height", 50, "number", "percent of a zoomed node the spectrum takes" },
+				},
+			},
+			{
+				"keyboard",
+				{
+					{ "notes", 4, "integer", "held notes the keyboard's box lists, at most 16" },
 				},
 			},
 			{
@@ -202,7 +206,92 @@ return {
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
 				},
-				comment = "the stats pane's log: dawesome's events and the scene's diagnostics",
+				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
+			},
+			{
+				"monitor",
+				{
+					{
+						"tuner_interval",
+						0,
+						"number",
+						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
+					},
+					{
+						"tuner_low",
+						25,
+						"number",
+						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
+					},
+					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
+					{
+						"show",
+						{
+							{
+								"voice",
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
+								"daw.Monitor[]",
+								"monitors each instrument shows at start, unless its scene's show names it",
+							},
+							{
+								"through",
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
+								"daw.Monitor[]",
+								"monitors the input heard through the mix shows at start",
+							},
+							{
+								"out",
+								{
+									daw.monitor.gain,
+									daw.monitor.oscilloscope,
+									daw.monitor.spectrograph,
+									daw.monitor.tuner,
+								},
+								"daw.Monitor[]",
+								"monitors the output shows at start",
+							},
+						},
+					},
+				},
+			},
+			{
+				"footer",
+				{
+					{ "fade", 4000, "number", "ms a warning or error stays in the footer" },
+					{ "flash", 600, "number", "ms an alert flashes before it settles" },
+					{ "blink", 150, "number", "ms an alert stays reversed, then plain, while it flashes" },
+				},
+			},
+			{
+				"diagnostics",
+				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
+			},
+			{
+				"colour",
+				{
+					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NAVIGATE" },
+					{
+						"navigate",
+						"blue",
+						"string",
+						"NAVIGATE: the footer's mode tab and the focused node; the scene title and menu in every mode",
+					},
+					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab and the focused node" },
+					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
+					{ "error", "red", "string", "an error in the footer, and its count" },
+					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
+				},
+				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
 			},
 		},
 	},

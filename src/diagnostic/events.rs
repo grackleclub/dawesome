@@ -73,6 +73,8 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::Convert { what, source } => script::convert(w, what, source),
         ErrorKind::UnknownKey { key } => script::unknown_key(w, key),
         ErrorKind::Keyboards { count } => script::keyboards(w, *count),
+        ErrorKind::ShowKey { got } => script::show_key(w, got),
+        ErrorKind::ShowMonitor { got } => script::show_monitor(w, got),
         ErrorKind::DeviceName => script::device_name(w),
         ErrorKind::NoStopKey => script::no_stop_key(w),
         ErrorKind::NoQuitKey => script::no_quit_key(w),
@@ -144,9 +146,8 @@ fn script(w: &Where, kind: &ErrorKind) {
         ErrorKind::BufferSize { size, max, origin } => script::buffer_size(w, *size, *max, *origin),
         ErrorKind::BufferEnv { value } => script::buffer_env(w, value),
         ErrorKind::SpectrumSize { size } => script::spectrum_size(w, *size),
-        ErrorKind::UnknownStream { stream, expected } => {
-            script::unknown_stream(w, stream, expected)
-        }
+        ErrorKind::MonitorShow { field, got } => script::monitor_show(w, field, got),
+        ErrorKind::UnknownColour { field, got } => script::unknown_colour(w, field, got),
         ErrorKind::UnknownLevel { level, expected } => script::unknown_level(w, level, expected),
         ErrorKind::NotCallable { what } => script::not_callable(w, what),
         ErrorKind::ModuleName { name } => script::module_name(w, name),

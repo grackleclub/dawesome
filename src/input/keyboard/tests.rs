@@ -10,22 +10,16 @@ fn keyboard(gating: Gating, gate: Duration) -> (Keyboard, Vec<Event>) {
     let keymap = Keymap {
         notes: HashMap::from([('a', 60), ('s', 62), ('A', 72)]),
         name: None,
+        note_rows: vec![],
         octave_up: vec![],
         octave_down: vec![],
         stop: vec![Key::Backspace],
-        scope: vec![Key::Tab],
-        scroll_up: vec![Key::Up],
-        scroll_down: vec![Key::Down],
         page_up: vec![Key::PageUp],
         page_down: vec![Key::PageDown],
         scroll_top: vec![Key::Home],
         scroll_end: vec![Key::End],
-        scene: vec![Key::Ctrl('s')],
-        menu_up: vec![Key::Up, Key::Char('k')],
-        menu_down: vec![Key::Down, Key::Char('j')],
-        menu_pick: vec![Key::Enter],
-        menu_close: vec![Key::Esc],
         help: vec![],
+        navigate: Default::default(),
         quit: vec![],
         quit_now: vec![Key::Ctrl('c')],
         gate,
@@ -48,8 +42,16 @@ fn stroke(key: Key, kind: Kind) -> Stroke {
     }
 }
 
+/// As the session reads a key: the controls first, then the notes.
+fn handled(keyboard: &mut Keyboard, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
+    match keyboard.control(stroke, out) {
+        Some(outcome) => outcome,
+        None => keyboard.handle(stroke, out),
+    }
+}
+
 fn press(keyboard: &mut Keyboard, out: &mut Vec<Event>, key: Key) {
-    keyboard.handle(stroke(key, Kind::Press), out);
+    handled(keyboard, stroke(key, Kind::Press), out);
 }
 
 /// A held-gating keyboard starting at `octave`, with `low` and `high`
@@ -63,14 +65,6 @@ fn octaves(octave: i32, low: i32, high: i32) -> (Keyboard, Vec<Event>) {
     keyboard.keymap.octave_up = vec![Key::Char('=')];
     keyboard.octave = octave;
     (keyboard, out)
-}
-
-#[test]
-fn the_scope_key_moves_the_scope_and_plays_nothing() {
-    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::from_millis(200));
-    let outcome = keyboard.handle(stroke(Key::Tab, Kind::Press), &mut out);
-    assert_eq!(outcome, Outcome::Scope);
-    assert!(out.is_empty());
 }
 
 #[test]
@@ -356,7 +350,133 @@ fn a_ctrl_binding_needs_ctrl() {
         kind: Kind::Press,
         ctrl: true,
     };
-    assert_eq!(keyboard.handle(ctrl, &mut out), Outcome::Quit);
+    assert_eq!(handled(&mut keyboard, ctrl, &mut out), Outcome::Quit);
     let plain = stroke(Key::Char('c'), Kind::Press);
-    assert_eq!(keyboard.handle(plain, &mut out), Outcome::Continue);
+    assert_eq!(handled(&mut keyboard, plain, &mut out), Outcome::Continue);
+}
+
+/// `j` moves down, `o` toggles the oscilloscope, and rows 1 and 3 have
+/// keys, row 2's taken.
+fn normal_keyboard() -> Keyboard {
+    let (mut keyboard, _) = keyboard(Gating::Held, Duration::from_millis(200));
+    keyboard.keymap.navigate.down = vec![Key::Char('j')];
+    keyboard.keymap.navigate.oscilloscope = vec![Key::Char('o')];
+    keyboard.keymap.navigate.rows = vec![Some(Key::Char('1')), None, Some(Key::Char('3'))];
+    keyboard
+}
+
+#[test]
+fn a_held_move_key_repeats_and_the_other_normal_keys_do_not() {
+    let keyboard = normal_keyboard();
+    let down = Some(Action::Move(Dir::Down));
+    assert_eq!(keyboard.navigate(stroke(Key::Char('j'), Kind::Press)), down);
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('j'), Kind::Repeat)),
+        down
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('j'), Kind::Release)),
+        None
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('o'), Kind::Repeat)),
+        None
+    );
+    assert_eq!(
+        keyboard.navigate(stroke(Key::Char('1'), Kind::Repeat)),
+        None
+    );
+}
+
+#[test]
+fn a_row_after_a_taken_key_keeps_its_number() {
+    let keyboard = normal_keyboard();
+    let row = |ch| keyboard.navigate(stroke(Key::Char(ch), Kind::Press));
+    assert_eq!(row('1'), Some(Action::Row(1)));
+    assert_eq!(row('3'), Some(Action::Row(3)));
+}
+
+fn listed(held: &Held) -> Vec<(char, u8)> {
+    held.notes[..held.len].to_vec()
+}
+
+#[test]
+fn held_lists_the_newest_key_first() {
+    let (mut keyboard, mut out) = keyboard(Gating::Held, Duration::ZERO);
+    assert_eq!(keyboard.held(), Held::default());
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Char('s'));
+    press(&mut keyboard, &mut out, Key::Char('A'));
+    let held = keyboard.held();
+    assert_eq!(listed(&held), [('A', 72), ('s', 62), ('a', 60)]);
+    assert_eq!(held.total, 3);
+    release(&mut keyboard, &mut out, Key::Char('s'));
+    assert_eq!(listed(&keyboard.held()), [('A', 72), ('a', 60)]);
+    release(&mut keyboard, &mut out, Key::Char('a'));
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    assert_eq!(listed(&keyboard.held()), [('a', 60), ('A', 72)]);
+    keyboard.panic(&mut out);
+    assert_eq!(keyboard.held(), Held::default());
+}
+
+#[test]
+fn fixed_notes_leave_held_when_their_gate_ends() {
+    let (mut keyboard, mut out) = keyboard(Gating::Fixed, Duration::ZERO);
+    press(&mut keyboard, &mut out, Key::Char('a'));
+    assert_eq!(listed(&keyboard.held()), [('a', 60)]);
+    keyboard.tick(&mut out);
+    assert_eq!(keyboard.held().total, 0);
+    assert_eq!(keyboard.gating(), Gating::Fixed);
+}
+
+#[test]
+fn held_carries_at_most_its_array_and_counts_the_rest() {
+    let notes: HashMap<char, u8> = ('a'..='z').zip(40..).collect();
+    let (keyboard, _) = keyboard(Gating::Held, Duration::ZERO);
+    let mut keymap = keyboard.keymap().clone();
+    keymap.notes = notes;
+    let mut keyboard = Keyboard::new(keymap, Gating::Held);
+    let mut out = Vec::new();
+    for ch in 'a'..='z' {
+        press(&mut keyboard, &mut out, Key::Char(ch));
+    }
+    let held = keyboard.held();
+    assert_eq!(held.len, HELD);
+    assert_eq!(held.total, 26);
+    assert_eq!(held.notes[0], ('z', 65));
+}
+
+#[test]
+fn every_navigate_binding_is_what_its_key_does() {
+    let (mut keyboard, _) = keyboard(Gating::Held, Duration::ZERO);
+    let navigate = &mut keyboard.keymap.navigate;
+    let fields = [
+        &mut navigate.left,
+        &mut navigate.down,
+        &mut navigate.up,
+        &mut navigate.right,
+        &mut navigate.instrument,
+        &mut navigate.oscilloscope,
+        &mut navigate.spectrograph,
+        &mut navigate.gain,
+        &mut navigate.tuner,
+        &mut navigate.diagnostics,
+        &mut navigate.verbosity,
+        &mut navigate.zoom,
+        &mut navigate.select,
+        &mut navigate.next,
+        &mut navigate.previous,
+    ];
+    for (field, key) in fields.into_iter().zip('A'..) {
+        *field = vec![Key::Char(key)];
+    }
+    let table = bindings(&keyboard.keymap.navigate);
+    assert_eq!(table.len(), 15);
+    for (action, keys) in table {
+        let press = keyboard.navigate(stroke(keys[0], Kind::Press));
+        assert_eq!(press, Some(action), "{keys:?}");
+        let repeat = keyboard.navigate(stroke(keys[0], Kind::Repeat));
+        let moves = matches!(action, Action::Move(_));
+        assert_eq!(repeat, moves.then_some(action), "{keys:?}");
+    }
 }

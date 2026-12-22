@@ -223,6 +223,34 @@ pub(super) fn keyboards(w: &Where, count: usize) {
     );
 }
 
+pub(super) fn show_key(w: &Where, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "show_key",
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn show_monitor(w: &Where, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "show_monitor",
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn device_name(w: &Where) {
     error!(
         target: TARGET,
@@ -855,12 +883,27 @@ pub(super) fn spectrum_size(w: &Where, size: usize) {
     );
 }
 
-pub(super) fn unknown_stream(w: &Where, stream: &str, expected: &str) {
+pub(super) fn monitor_show(w: &Where, field: &str, got: &str) {
     error!(
         target: TARGET,
-        kind = "unknown_stream",
-        stream = stream,
-        expected = expected,
+        kind = "monitor_show",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn unknown_colour(w: &Where, field: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "unknown_colour",
+        field = field,
+        got = got,
         file = w.file,
         line = w.line,
         col = w.col,

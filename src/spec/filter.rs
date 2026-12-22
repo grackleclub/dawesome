@@ -72,7 +72,7 @@ pub const MAX_CUTOFF_F64: f64 = 0.49;
 const _: () = assert!(MAX_CUTOFF_F64 as f32 == MAX_CUTOFF);
 
 /// What `check` shows about a scene's filter, in the units Lua used.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FilterReport {
     /// the constructor's name, e.g. `low_shelf`
     pub kind: &'static str,

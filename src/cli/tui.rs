@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use dawesome::log::queue::Queue;
-use dawesome::session::{Scenes, Session, Switched};
+use dawesome::session::{Carried, Scenes, Session, Switched};
 use dawesome::spec::Severity;
 use dawesome::view::report;
 use dawesome::view::tui::Exit;
@@ -24,18 +24,19 @@ pub(super) fn run(
     let path = path
         .map(|path| script::scenes::resolve(path, home))
         .transpose()?;
+    let least = match verbose {
+        true => Severity::Debug,
+        false => Severity::Info,
+    };
     let gating = super::gating();
     let scenes = Scenes::new(home, path.as_deref())?;
-    let mut session = Session::open(path.as_deref(), gating, &config)?.with_scenes(scenes);
+    let first = Carried::first(&config.tui, least);
+    let mut session = Session::open(path.as_deref(), gating, &config, first)?.with_scenes(scenes);
     let _watch = config
         .custom
         .clone()
         .map(|home| script::home::Watch::start(home, config.index_poll));
     let notice = script::config_lacking_now()?.map(|_| report::OUTDATED);
-    let least = match verbose {
-        true => Severity::Debug,
-        false => Severity::Info,
-    };
     let mut screen = view::tui::Screen::enter(gating, &config.tui, notice, queue, least)?;
     // a scene that fails to load stays out, its error in the log; a device
     // that fails to reopen ends the TUI with its error

@@ -297,3 +297,101 @@ fn live_rings_drain_in_order_and_count_apart() {
     assert_eq!(player.applied(), [1, 2]);
     assert_eq!(player.render(), 0.0);
 }
+
+#[test]
+fn each_pool_tee_hears_only_its_own_instrument() {
+    let (a_tx, mut a) = tee(256, 1);
+    let (b_tx, mut b) = tee(256, 1);
+    let mut player = two_instrument_player_with_note_on(1).with_pool_tees(vec![a_tx, b_tx]);
+    let mut out = vec![0.0; 128];
+    fill(&mut out, 2, &mut player);
+    assert_eq!(a.samples.slots(), 64);
+    assert_eq!(b.samples.slots(), 64);
+    assert!(drain(&mut a).iter().all(|s| *s == 0.0));
+    assert!(drain(&mut b).iter().any(|s| *s != 0.0));
+}
+
+#[test]
+fn pool_tees_leave_the_output_unchanged() {
+    let mut plain = two_instrument_player_with_note_on(1);
+    let mut tapped =
+        two_instrument_player_with_note_on(1).with_pool_tees(vec![tee(256, 1).0, tee(256, 1).0]);
+    let (mut x, mut y) = (vec![0.0; 128], vec![0.0; 128]);
+    fill(&mut x, 2, &mut plain);
+    fill(&mut y, 2, &mut tapped);
+    assert_eq!(x, y);
+}
+
+#[test]
+fn a_full_pool_tee_counts_its_dropped_frames() {
+    let (tx, _rx) = tee(16, 1);
+    let mut player = two_instrument_player_with_note_on(0).with_pool_tees(vec![tx]);
+    let mut out = vec![0.0; 128];
+    let tally = fill(&mut out, 2, &mut player);
+    assert_eq!(tally.instrument_tee_dropped, 64 - 16);
+    assert_eq!(tally.output_tee_dropped, 0);
+}
+
+#[test]
+fn an_unread_pool_tee_counts_the_frames_it_has_no_room_for() {
+    let (tx, _rx) = tee(16, 1);
+    let mut player = two_instrument_player_with_note_on(0).with_pool_tees(vec![tx]);
+    let mut out = vec![0.0; 128];
+    let first = fill(&mut out, 2, &mut player);
+    let second = fill(&mut out, 2, &mut player);
+    assert_eq!(
+        first.instrument_tee_dropped + second.instrument_tee_dropped,
+        2 * 64 - 16
+    );
+}
+
+#[test]
+fn fill_with_pool_tees_never_allocates() {
+    let mut player =
+        two_instrument_player_with_note_on(0).with_pool_tees(vec![tee(16, 1).0, tee(16, 1).0]);
+    let mut out = vec![0.0; 128];
+    let info = allocation_counter::measure(|| {
+        fill(&mut out, 2, &mut player);
+        fill(&mut out, 2, &mut player);
+    });
+    assert_eq!(info.count_total, 0);
+}
+
+// an empty f32 sum is -0.0, so a player with no pools must keep that sign
+#[test]
+fn a_poolless_player_sums_to_the_same_bits_as_before_pool_tees() {
+    let mut player = Player::new(
+        Feed::Timeline(Timeline {
+            instruments: vec![],
+            events: vec![],
+            total_samples: 1,
+        }),
+        freqs(),
+        4.0,
+    );
+    let want: f32 = player.pools.iter_mut().map(Pool::next).sum();
+    assert_eq!(want.to_bits(), (-0.0f32).to_bits());
+    assert_eq!(player.render().to_bits(), want.to_bits());
+}
+
+#[test]
+fn a_silent_player_sums_to_the_same_bits_as_before_pool_tees() {
+    let mut player = two_instrument_player_with_note_on(0);
+    let want: f32 = player.pools.iter_mut().map(Pool::next).sum();
+    let mut tapped =
+        two_instrument_player_with_note_on(0).with_pool_tees(vec![tee(8, 1).0, tee(8, 1).0]);
+    assert_eq!(tapped.render().to_bits(), want.to_bits());
+}
+
+#[test]
+fn output_and_instrument_tee_drops_are_counted_apart() {
+    let (output_tx, _output) = tee(3, 2);
+    let (pool_tx, _pool) = tee(16, 1);
+    let mut player = two_instrument_player_with_note_on(0)
+        .with_output_tee(output_tx)
+        .with_pool_tees(vec![pool_tx]);
+    let mut out = vec![0.0; 128];
+    let tally = fill(&mut out, 2, &mut player);
+    assert_eq!(tally.output_tee_dropped, 64 - 3);
+    assert_eq!(tally.instrument_tee_dropped, 64 - 16);
+}

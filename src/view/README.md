@@ -4,10 +4,13 @@ Presentation only: draws data it is handed, does no work of its own.
 
 | file | purpose |
 | --- | --- |
-| [`tui.rs`](./tui.rs) | a `Screen` that drives `Session`s and `Scene`s: latency, meters, the log pane |
+| [`tui.rs`](./tui.rs) | the terminal UI: graph, zoom, scene menu, footer, diagnostics |
 | [`meter.rs`](./meter.rs) | level meter ballistics |
-| [`scope.rs`](./scope.rs) | oscilloscope widget and trigger: a source's newest samples, held still on a rising zero crossing |
-| [`spectrum.rs`](./spectrum.rs) | spectrum widget: amplitude per bin as bars on a log frequency axis |
+| [`widgets.rs`](./widgets.rs) | reusable widgets: [`scope`](./widgets/scope.rs), [`spectrum`](./widgets/spectrum.rs), [`tuner`](./widgets/tuner.rs) |
+| [`monitor.rs`](./monitor.rs) | a node's monitors, laid out to fit |
+| [`node.rs`](./node.rs) | an audio node, small and large, with monitors and node settings |
+| [`tree.rs`](./tree.rs) | the signal graph: nodes, edges, focus |
+| [`pitch.rs`](./pitch.rs) | pitch detection for the tuner |
 | [`fft.rs`](./fft.rs) | the spectrum's transform, with `realfft`, run by the TUI |
 | [`format.rs`](./format.rs) | command output: pretty, JSON, or TOML |
 | [`report.rs`](./report.rs) | each command's result and its pretty form; [`report/`](./report): one file per command |
@@ -15,9 +18,13 @@ Presentation only: draws data it is handed, does no work of its own.
 | [`table.rs`](./table.rs) | table formatting for reports |
 | [`prompt.rs`](./prompt.rs) | confirmation prompt questions |
 | [`log.rs`](./log.rs) | a log event as a coloured line; [`stderr`](./log/stderr.rs): log events with `-v` |
+| [`look.rs`](./look.rs) | the TUI's marks and colours for a session, its colours read from `settings.lua` |
 
 ```mermaid
 flowchart LR
-    Session --> tui --> meter & scope & spectrum & fft
+    Session --> tui --> meter & widgets & fft & pitch & look & tree & node
+    node --> monitor
+    monitor --> widgets
+    tree --> node & look
     Scene --> report --> table & format
 ```

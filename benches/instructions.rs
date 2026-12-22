@@ -10,7 +10,7 @@
 use std::hint::black_box;
 
 #[cfg(target_os = "linux")]
-use dawesome::audio::{bench::fill, Player};
+use dawesome::audio::{bench::fill, Player, Tee};
 #[cfg(target_os = "linux")]
 use gungraun::prelude::*;
 
@@ -19,7 +19,7 @@ use gungraun::prelude::*;
 mod sustain;
 
 #[cfg(target_os = "linux")]
-use sustain::{buffer, live, player, CHANNELS};
+use sustain::{buffer, live, player, tapped, Keys, CHANNELS};
 
 #[cfg(target_os = "linux")]
 fn dry(voices: usize) -> (Player, Vec<f32>) {
@@ -40,6 +40,26 @@ fn live_step(voices: usize) -> (Player, Vec<f32>) {
     (player, buffer())
 }
 
+// The tees are kept so their rings stay open for the counted callback.
+#[cfg(target_os = "linux")]
+fn tapped_step(voices: usize) -> (Player, Vec<f32>, Keys, Vec<Tee>) {
+    let (player, mut keys, tees) = tapped(voices);
+    keys.step();
+    (player, buffer(), keys, tees)
+}
+
+#[cfg(target_os = "linux")]
+#[library_benchmark]
+#[bench::tapped_1(args = (1), setup = tapped_step)]
+#[bench::tapped_8(args = (8), setup = tapped_step)]
+#[bench::tapped_32(args = (32), setup = tapped_step)]
+fn tapped_callback(
+    (mut player, mut out, keys, tees): (Player, Vec<f32>, Keys, Vec<Tee>),
+) -> (u32, Keys, Vec<Tee>) {
+    let frames = black_box(fill(black_box(&mut out), CHANNELS, &mut player));
+    (frames, keys, tees)
+}
+
 #[cfg(target_os = "linux")]
 #[library_benchmark]
 #[bench::dry_1(args = (1), setup = dry)]
@@ -56,7 +76,7 @@ fn callback((mut player, mut out): (Player, Vec<f32>)) -> u32 {
 }
 
 #[cfg(target_os = "linux")]
-library_benchmark_group!(name = render, benchmarks = [callback]);
+library_benchmark_group!(name = render, benchmarks = [callback, tapped_callback]);
 
 #[cfg(target_os = "linux")]
 main!(library_benchmark_groups = render);

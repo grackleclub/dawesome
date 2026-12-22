@@ -32,7 +32,6 @@ Open TUI from the terminal:
 ```sh
 dawesome
 ```
-Select a `scene/` with `ctrl-s` to reconfigure with alternate settings.
 
 Edit settings:
 ```sh
