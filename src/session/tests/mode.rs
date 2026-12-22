@@ -692,3 +692,22 @@ fn the_quit_prompt_ignores_a_repeat() {
     send(&mut model, Msg::Key(repeat, read()));
     assert_eq!((model.ui.overlay, model.ui.node), (Overlay::Asking, node));
 }
+
+#[test]
+fn off_the_tree_the_monitor_keys_and_zoom_do_nothing() {
+    for focus in [Focus::Scene, Focus::Log] {
+        let mut model = launched(DEFAULT_SCENE);
+        press_key(&mut model, Key::Esc);
+        model.ui.focus = focus;
+        let shown: Vec<_> = (0..model.topology.nodes.len())
+            .map(|n| model.published.get(n))
+            .collect();
+        for ch in ['o', 's', 'g', 't', 'z'] {
+            press(&mut model, ch);
+        }
+        let after: Vec<_> = (0..model.topology.nodes.len())
+            .map(|n| model.published.get(n))
+            .collect();
+        assert_eq!((after, model.ui.zoomed), (shown, false), "{focus:?}");
+    }
+}

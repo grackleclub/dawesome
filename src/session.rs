@@ -457,6 +457,8 @@ impl Model {
                     self.play_focused();
                 }
             }
+            // off the tree no node shows focus, so none is acted on
+            Action::Toggle(_) | Action::Zoom if self.ui.focus != Focus::Node => {}
             Action::Toggle(monitor) => {
                 let node = self.ui.node;
                 if self.topology.nodes[node].stream.is_some() {
