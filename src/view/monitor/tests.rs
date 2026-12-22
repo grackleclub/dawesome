@@ -126,7 +126,7 @@ fn a_tuner_without_a_reading_shows_a_dash() {
 fn a_tuner_right_aligns_its_reading_on_one_line() {
     let shown = drawn(
         Tiny {
-            reading: Some("A4+3 440.0"),
+            reading: Some("A4+3  440.0"),
             ..tiny(Monitor::Tuner)
         },
         13,

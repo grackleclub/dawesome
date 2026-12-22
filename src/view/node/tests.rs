@@ -34,7 +34,7 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
         amplitudes: &[1.0; 65],
         level: 1.0,
         clipped: false,
-        reading: Some("A4+3 440.0"),
+        reading: Some("A4+3  440.0"),
         floor_db: -60.0,
         quiet: Color::Blue,
     }

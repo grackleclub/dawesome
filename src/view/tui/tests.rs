@@ -1159,6 +1159,31 @@ fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
 }
 
 #[test]
+fn a_tap_reads_non_finite_samples_as_silence() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    let mut window = tone(440.0);
+    let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    for (i, sample) in window.iter_mut().enumerate().skip(4000).step_by(7) {
+        *sample = bad[i % 3];
+    }
+    let mut scope = Scope::new(1.0);
+    scope.tune(Some(440.0));
+    tap.update(
+        [true, true, false, false],
+        &window,
+        48000.0,
+        &scope,
+        Duration::from_millis(20),
+        -60.0,
+    )
+    .unwrap();
+    assert!(!tap.wave.is_empty());
+    assert!(tap.wave.iter().all(|s| s.is_finite()));
+    assert!(tap.transform.amplitudes().iter().all(|a| a.is_finite()));
+}
+
+#[test]
 fn a_tap_reads_pitch_only_while_the_tuner_shows() {
     let config = crate::script::config_defaults().tui;
     let mut tap = tuner_tap(&config);

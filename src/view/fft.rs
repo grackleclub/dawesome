@@ -7,6 +7,8 @@ use std::sync::Arc;
 use realfft::num_complex::Complex;
 use realfft::{FftError, RealFftPlanner, RealToComplex};
 
+use crate::view::monitor::finite;
+
 /// Amplitude per bin of the newest `size` samples handed to [`Transform::update`].
 pub(crate) struct Transform {
     size: usize,
@@ -59,7 +61,7 @@ impl Transform {
         {
             // an instrument's tee is raw: one non-finite sample would
             // poison every bin
-            *input = crate::view::monitor::finite(*sample) * weight;
+            *input = finite(*sample) * weight;
         }
         self.fft
             .process_with_scratch(&mut self.input, &mut self.output, &mut self.scratch)?;
@@ -68,7 +70,7 @@ impl Transform {
         for (bin, (amplitude, value)) in self.amplitudes.iter_mut().zip(&self.output).enumerate() {
             // DC and nyquist have no mirror image to fold back in
             let fold = if bin == 0 || bin == last { 0.5 } else { 1.0 };
-            *amplitude = value.norm() * self.gain * fold;
+            *amplitude = finite(value.norm() * self.gain * fold);
         }
         Ok(())
     }

@@ -16,8 +16,9 @@ pub(super) struct Tap {
     pub(super) meter: Meter,
     /// whether the newest samples reached full scale
     pub(super) clipped: bool,
-    /// the tuner's reading, its note then its Hz, empty when there is no
-    /// pitch or it is hidden; kept to reuse its allocation
+    /// the tuner's reading, its note then its Hz two spaces apart, as it
+    /// draws; empty when there is no pitch or it is hidden; kept to reuse
+    /// its allocation
     reading: String,
     /// time since the tuner last ran; at `interval` it runs again
     since: Duration,
@@ -78,7 +79,7 @@ impl Tap {
                 self.missed = false;
                 self.reading.clear();
                 // writing to a String cannot fail
-                let _ = write!(self.reading, "{} {hz:.1}", pitch::name(hz));
+                let _ = write!(self.reading, "{}  {hz:.1}", pitch::name(hz));
             }
             None if self.missed => self.reading.clear(),
             None => self.missed = true,
@@ -107,7 +108,9 @@ impl Tap {
     ) -> anyhow::Result<()> {
         if shown[Monitor::Oscilloscope as usize] {
             self.wave.clear();
-            self.wave.extend_from_slice(scope.window(window, rate));
+            // an instrument's tee is raw: non-finite reads as silence
+            let wave = scope.window(window, rate).iter().copied().map(finite);
+            self.wave.extend(wave);
         }
         if shown[Monitor::Spectrograph as usize] {
             self.transform
