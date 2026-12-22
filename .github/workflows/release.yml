@@ -165,9 +165,11 @@ jobs:
           name: dawesome-${{ matrix.target }}
           path: dawesome-${{ matrix.target }}.tar.gz
 
+  # a cancelled build leg is no failure, so !failure() would publish
+  # without its archive
   release:
     needs: [version, build]
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -193,7 +195,7 @@ jobs:
   # release page by its channel, downloads, verifies, and unpacks it
   verify:
     needs: [version, release]
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the Linux build
@@ -229,7 +231,7 @@ jobs:
 
   prune:
     needs: verify
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out
