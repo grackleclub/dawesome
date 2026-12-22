@@ -30,7 +30,7 @@ use crate::spec::{
 use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
-use super::fft::Transform;
+use super::fft::{Plan, Transform};
 use super::look::Look;
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};

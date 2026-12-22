@@ -38,6 +38,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
     let interval = config.monitor_tuner_interval;
     let count = topology.nodes.iter().filter(|n| n.stream.is_some()).count();
     let mut tapped = 0u32;
+    let plan = Plan::new(config.spectrum_size);
     topology
         .nodes
         .iter()
@@ -48,7 +49,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                 Tap {
                     stream,
                     wave: Vec::new(),
-                    transform: Transform::new(config.spectrum_size),
+                    transform: Transform::new(&plan),
                     meter: Meter::new(config.meter_hold, config.meter_fall),
                     clipped: false,
                     reading: String::new(),
