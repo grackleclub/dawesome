@@ -425,9 +425,9 @@ pub(super) fn notes(
 
 /// The keyboard's rows: how a note ends, the octave, then `rows` rows of
 /// held notes, newest first, each its key and its note's name. More held
-/// than fit, the last reads `+n more`; two or more listed, the oldest
-/// listed dims. As many rows silent as sounding, so the box keeps its
-/// height.
+/// than fit, the last reads `+n more`. While every row is full, and there
+/// is more than one, the bottom row dims. As many rows silent as sounding,
+/// so the box keeps its height.
 pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
     let gate = match glance.gating {
         Gating::Held => "release",
@@ -450,17 +450,17 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
         let name = names
             .name(note)
             .map_or_else(|| note.to_string(), str::to_string);
-        out.push(Row {
-            key: format!("{label}{key}"),
-            value: name,
-            dim: shown >= 2 && i == shown - 1,
-        });
+        out.push(Row::pair(format!("{label}{key}"), name));
     }
     if shown == 0 {
         out.push(Row::pair("note", "—"));
     }
     if let Some(more) = more {
         out.push(Row::line(format!("     +{more} more")));
+    }
+    let full = shown + usize::from(more.is_some()) == rows;
+    if let Some(bottom) = out.last_mut().filter(|_| full && rows > 1) {
+        bottom.dim = true;
     }
     out.resize(rows + 2, Row::default());
     out

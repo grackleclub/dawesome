@@ -1452,7 +1452,7 @@ fn the_keyboard_lists_held_notes_newest_first() {
             pair("note h", name(77)),
             pair("     g", name(76)),
             pair("     d", name(73)),
-            // the oldest listed dims
+            // every row full: the bottom one dims
             dim("     a", name(69)),
         ]
     );
@@ -1493,14 +1493,14 @@ fn more_held_than_rows_ends_in_a_count() {
         [
             pair("note j", name(79)),
             pair("     h", name(77)),
-            dim("     g", name(76)),
-            Row::line("     +3 more"),
+            pair("     g", name(76)),
+            // the bottom row is full, so it dims, count or not
+            dim("     +3 more", ""),
         ]
     );
-    // two rows: one note, which never dims, then the count
     assert_eq!(
         keyboard_rows(&glance, names, 2)[2..],
-        [pair("note j", name(79)), Row::line("     +5 more")]
+        [pair("note j", name(79)), dim("     +5 more", "")]
     );
 }
 
@@ -1529,7 +1529,7 @@ fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
 }
 
 #[test]
-fn the_keyboard_box_aligns_its_values_and_dims_its_oldest_note() {
+fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         crate::session::tests::mode::press(model, 'a');
         crate::session::tests::mode::press(model, 'g');
@@ -1557,8 +1557,9 @@ fn the_keyboard_box_aligns_its_values_and_dims_its_oldest_note() {
             .modifier
             .contains(Modifier::DIM)
     };
+    // two of four rows listed
     assert!(!dimmed(3));
-    assert!(dimmed(4));
+    assert!(!dimmed(4));
     // the box keeps the height of every row it may list
     assert_eq!(area.height, 2 + 2 + 4);
 }
@@ -2283,14 +2284,18 @@ fn the_zoomed_window_says_esc_while_it_plays() {
 }
 
 /// Each of the keyboard box's note rows: whether any of its cells is dim,
-/// and whether any carries any other style, with `keys` held.
-fn note_rows(keys: &[char]) -> Vec<(bool, bool)> {
+/// and whether any carries any other style, with `keys` pressed and then
+/// `released` let go.
+fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         for &key in keys {
             crate::session::tests::mode::press(model, key);
         }
+        for &key in released {
+            crate::session::tests::mode::release(model, key);
+        }
     });
-    assert_eq!(model.glance().held.len, keys.len());
+    assert_eq!(model.glance().held.len, keys.len() - released.len());
     let keyboard = role_of(&model, crate::tree::Role::Keyboard);
     let area = hits.nodes[keyboard].rect();
     // inside the borders, below gate and oct
@@ -2311,45 +2316,25 @@ fn note_rows(keys: &[char]) -> Vec<(bool, bool)> {
 }
 
 #[test]
-fn only_the_oldest_listed_note_dims() {
-    // three listed: the third dims, the reserved fourth has no style
+fn the_bottom_note_row_dims_only_while_every_row_is_full() {
+    let plain = (false, false);
+    let dim = (true, false);
+    // short of four listed, nothing dims, and the reserved rows are plain
+    assert_eq!(note_rows(&['a'], &[]), [plain; 4]);
+    assert_eq!(note_rows(&['a', 's'], &[]), [plain; 4]);
+    assert_eq!(note_rows(&['a', 's', 'd'], &[]), [plain; 4]);
+    // all four full: the bottom row dims
     assert_eq!(
-        note_rows(&['a', 's', 'd']),
-        [
-            (false, false),
-            (false, false),
-            (true, false),
-            (false, false)
-        ]
+        note_rows(&['a', 's', 'd', 'f'], &[]),
+        [plain, plain, plain, dim]
     );
+    // past full, the bottom row is the count, and it dims
     assert_eq!(
-        note_rows(&['a', 's', 'd', 'f']),
-        [
-            (false, false),
-            (false, false),
-            (false, false),
-            (true, false)
-        ]
+        note_rows(&['a', 's', 'd', 'f', 'g'], &[]),
+        [plain, plain, plain, dim]
     );
-    // two listed, the second dims; one listed, none
-    assert_eq!(
-        note_rows(&['a', 's']),
-        [
-            (false, false),
-            (true, false),
-            (false, false),
-            (false, false)
-        ]
-    );
-    assert_eq!(
-        note_rows(&['a']),
-        [
-            (false, false),
-            (false, false),
-            (false, false),
-            (false, false)
-        ]
-    );
+    // full, then one let go: no longer full, so nothing dims
+    assert_eq!(note_rows(&['a', 's', 'd', 'f'], &['s']), [plain; 4]);
 }
 
 #[test]
