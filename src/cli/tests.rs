@@ -1,4 +1,4 @@
-use super::args::Args;
+use super::args::{Args, Commands};
 use super::edit::{editor, EditorSource};
 use super::log::pretty;
 use clap::Parser;
@@ -113,11 +113,7 @@ fn dawesome_log_draws_lines_only_on_a_terminal() {
 #[test]
 fn log_follows_with_f() {
     for args in [["dawesome", "log", "-f"], ["dawesome", "log", "--follow"]] {
-        let Ok(Args {
-            command: super::Commands::Log(log),
-            ..
-        }) = Args::try_parse_from(args)
-        else {
+        let Ok(Commands::Log(log)) = Args::try_parse_from(args).map(Args::into_subcommand) else {
             panic!("{args:?} does not parse");
         };
         assert!(log.follow, "{args:?}");
@@ -263,4 +259,25 @@ fn help_and_version_are_our_own_lowercase_flags() {
             assert!(!help.starts_with(char::is_uppercase), "{}", arg.get_id());
         }
     }
+}
+
+#[test]
+fn bare_dawesome_opens_the_tui_at_the_default_scene() {
+    let args = Args::try_parse_from(["dawesome"]).unwrap();
+    assert!(matches!(args.subcommand(), Commands::Tui { path: None }));
+    let args = Args::try_parse_from(["dawesome", "--buffer", "64"]).unwrap();
+    assert!(matches!(
+        args.into_subcommand(),
+        Commands::Tui { path: None }
+    ));
+}
+
+#[test]
+fn tui_is_unchanged() {
+    let args = Args::try_parse_from(["dawesome", "tui"]).unwrap();
+    assert!(matches!(args.subcommand(), Commands::Tui { path: None }));
+    let args = Args::try_parse_from(["dawesome", "tui", "scene/lick"]).unwrap();
+    assert!(
+        matches!(args.subcommand(), Commands::Tui { path: Some(path) } if path.as_os_str() == "scene/lick")
+    );
 }

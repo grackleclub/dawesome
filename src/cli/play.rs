@@ -6,8 +6,8 @@ use dawesome::{audio, output, script};
 
 /// `dawesome play`: plays the scene at `path`, or one named in the home
 /// folder's scene/, through the default output.
-pub(super) fn run(path: &Path) -> anyhow::Result<()> {
-    let config = script::config()?;
+pub(super) fn run(path: &Path, buffer: Option<u32>) -> anyhow::Result<()> {
+    let config = super::config(buffer)?;
     super::ready(config.custom.as_deref())?;
     let path = script::scenes::resolve(path, config.custom.as_deref())?;
     play(&path, &config)

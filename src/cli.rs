@@ -34,10 +34,12 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     let format = args.format.format();
     let queue = logging::init(&args);
     // `log` only reads, so it records nothing
-    if !matches!(args.command, Commands::Log(_)) {
-        events::started(matches.subcommand_name().unwrap_or_default());
+    if !matches!(args.subcommand(), Commands::Log(_)) {
+        events::started(matches.subcommand_name().unwrap_or("tui"));
     }
-    match args.command {
+    let verbose = args.verbose;
+    let buffer = args.buffer;
+    match args.into_subcommand() {
         Commands::Doctor => format::print(&doctor::doctor()?, format)?,
         Commands::Check {
             path,
@@ -50,12 +52,12 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
                 report,
                 strict,
                 format,
-                verbose: args.verbose,
+                verbose,
             };
             return check::run(path.as_deref(), &options);
         }
-        Commands::Play { path } => play::run(&path)?,
-        Commands::Tui { path } => tui::run(path.as_deref(), args.verbose, queue)?,
+        Commands::Play { path } => play::run(&path, buffer)?,
+        Commands::Tui { path } => tui::run(path.as_deref(), buffer, verbose, queue)?,
         Commands::Edit {
             restore: Some(name),
             yes,
@@ -107,6 +109,14 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
 }
 
 const NO_HOME: &str = "no DAWESOME_HOME: set it, XDG_DATA_HOME, or HOME, or APPDATA on Windows";
+
+/// settings.lua with `--buffer`, else `DAWESOME_BUFFER`, over its own size.
+fn config(buffer: Option<u32>) -> anyhow::Result<dawesome::spec::Config> {
+    let mut config = script::config()?;
+    let env = std::env::var(dawesome::env::DAWESOME_BUFFER).ok();
+    config.buffer = script::config_buffer(config.buffer, buffer, env.as_deref())?;
+    Ok(config)
+}
 
 /// The terminal reports a capability; the keyboard decides the policy.
 /// Probing switches the terminal to raw mode, which stops the process when

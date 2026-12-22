@@ -5,6 +5,7 @@ use dawesome::view::format::Format;
 /// Every long flag with a short, as `(command, long, short)`;
 /// a command of `""` is the global set.
 const SHORTS: &[(&str, &str, char)] = &[
+    ("", "buffer", 'b'),
     ("", "log-level", 'l'),
     ("", "json", 'j'),
     ("", "toml", 't'),
@@ -19,7 +20,6 @@ const SHORTS: &[(&str, &str, char)] = &[
     ("uninstall", "purge", 'p'),
     ("uninstall", "yes", 'y'),
     ("update", "stable", 's'),
-    ("update", "beta", 'b'),
     ("update", "dev", 'd'),
 ];
 
@@ -34,6 +34,8 @@ const LONG_ONLY: &[(&str, &str)] = &[
     // alpha testers on a desktop, who type it from the docs
     ("log", "show"),
     ("install", "no-modify-path"),
+    // -b is the global --buffer
+    ("update", "beta"),
 ];
 
 #[test]
@@ -104,7 +106,10 @@ fn the_shorts_parse() {
     assert!(parse(&["install", "-m"]).is_err());
     assert!(parse(&["uninstall", "-p", "-y"]).is_ok());
     assert!(parse(&["uninstall", "-y"]).is_err());
-    assert!(parse(&["update", "-b"]).is_ok());
+    assert!(parse(&["update", "--beta"]).is_ok());
     assert!(parse(&["update", "-d", "abc123"]).is_ok());
-    assert!(parse(&["update", "-s", "-b"]).is_err());
+    assert!(parse(&["update", "-s", "--beta"]).is_err());
+    assert!(parse(&["-b", "64", "play", "scene/lick"]).is_ok_and(|args| args.buffer == Some(64)));
+    assert!(parse(&["tui", "-b", "64"]).is_ok_and(|args| args.buffer == Some(64)));
+    assert!(parse(&["-b", "-1", "tui"]).is_err());
 }
