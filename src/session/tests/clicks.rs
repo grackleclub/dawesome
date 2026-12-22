@@ -228,3 +228,14 @@ fn the_menu_decides_what_a_click_does_while_it_is_open() {
     after(&mut model, click(Target::Scene(2)));
     assert_eq!(model.ui.menu.chosen, None);
 }
+
+#[test]
+fn a_click_on_help_does_what_its_key_does() {
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let (mut by_key, mut by_click) = twins(|model| model.ui.mode = mode);
+        let key = first(&by_key.keyboard.keymap().help);
+        let want = after(&mut by_key, key);
+        assert_eq!(want.0.overlay, Overlay::Help);
+        assert_eq!(after(&mut by_click, click(Target::Help)), want, "{mode:?}");
+    }
+}

@@ -90,6 +90,8 @@ pub(crate) struct Keymap {
     pub notes: HashMap<char, u8>,
     /// The layout's name, if the scene gave one.
     pub name: Option<String>,
+    /// Physical rows, bottom to top; empty for a layout that writes `notes`.
+    pub note_rows: Vec<String>,
     pub octave_up: Vec<Key>,
     pub octave_down: Vec<Key>,
     pub stop: Vec<Key>,

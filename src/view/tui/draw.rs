@@ -1,7 +1,7 @@
 use ratatui::widgets::{List, ListItem, ListState};
 
 use super::*;
-use crate::input::keyboard::{bindings, Action};
+use crate::input::keyboard::Action;
 use crate::tree::Dir;
 
 /// Everything one frame is drawn from, gathered once per iteration.
@@ -189,6 +189,24 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     if glance.ui.mode == Mode::Instrument {
         main_block = main_block.border_style(Style::new().fg(look.instrument));
     }
+    if let Some(&key) = keymap.help.first() {
+        let word = Line::from(vec![
+            Span::raw(" "),
+            Span::styled(key.name(), Style::new().fg(look.shortcut)),
+            Span::raw(" help "),
+        ]);
+        let width = u16::try_from(word.width()).unwrap_or(u16::MAX);
+        hits.key(Slot::Help).set(
+            Rect {
+                x: main.right().saturating_sub(1 + width),
+                width,
+                height: 1,
+                ..main
+            }
+            .intersection(main),
+        );
+        main_block = main_block.title(word.right_aligned());
+    }
     let main_inner = main_block.inner(main);
     frame.render_widget(main_block, main);
 
@@ -290,9 +308,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // last, so it lands on top of everything already drawn
     match glance.ui.overlay {
         Overlay::Help => {
-            let closes = keymap.help.iter().map(|key| key.name()).collect::<Vec<_>>();
-            let closes = format!(" {} closes ", closes.join(" or "));
-            popup(frame, " keymap ", help(keymap), &closes);
+            super::help::overlay(frame, main, keymap, look);
         }
         Overlay::Asking => {
             let answers = Line::from(vec![
@@ -777,76 +793,6 @@ pub(super) fn shadow(frame: &mut Frame, area: Rect) {
             }
         }
     }
-}
-
-/// Read the bindings off the resolved keymap, so this screen cannot drift
-/// from what the keys actually do: the keys of every mode on the left,
-/// `NAVIGATE`'s on the right.
-pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
-    let keys = |keys: &[Key]| match keys {
-        [] => "—".to_string(),
-        keys => keys
-            .iter()
-            .map(|&key| key.name())
-            .collect::<Vec<_>>()
-            .join(" or "),
-    };
-    let controls = [
-        ("octave up", keys(&keymap.octave_up)),
-        ("octave down", keys(&keymap.octave_down)),
-        ("silence", keys(&keymap.stop)),
-        ("page up", keys(&keymap.page_up)),
-        ("page down", keys(&keymap.page_down)),
-        ("scroll to top", keys(&keymap.scroll_top)),
-        ("scroll to end", keys(&keymap.scroll_end)),
-        ("help", keys(&keymap.help)),
-        ("quit", keys(&keymap.quit)),
-        ("quit now", keys(&keymap.quit_now)),
-    ];
-    // a row whose key another control took keeps its place
-    let rows = keymap
-        .navigate
-        .rows
-        .iter()
-        .map(|key| key.map_or_else(|| "—".to_string(), Key::name))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let navigate: Vec<(&str, String)> = bindings(&keymap.navigate)
-        .into_iter()
-        .map(|(action, bound)| (action_words(action), keys(bound)))
-        .chain([(action_words(Action::Row(1)), rows)])
-        .chain([("click", "a node or the log".to_string())])
-        .collect();
-    let column = |pairs: &[(&str, String)]| {
-        let width = pairs
-            .iter()
-            .map(|(what, _)| what.chars().count())
-            .max()
-            .unwrap_or(0);
-        pairs
-            .iter()
-            .map(|(what, keys)| format!("{what:<width$}  {keys}"))
-            .collect::<Vec<_>>()
-    };
-    let left = column(&controls);
-    let right = column(&navigate);
-    let width = left
-        .iter()
-        .map(|line| line.chars().count())
-        .max()
-        .unwrap_or(0);
-    let heading = format!("{:<width$}   NAVIGATE", "every mode");
-    let lines = (0..left.len().max(right.len())).map(|i| {
-        let left = left.get(i).map_or("", String::as_str);
-        match right.get(i) {
-            Some(right) => format!("{left:<width$}   {right}"),
-            None => left.to_string(),
-        }
-    });
-    std::iter::once(heading)
-        .chain(lines)
-        .map(Line::from)
-        .collect()
 }
 
 /// What help calls a `NAVIGATE` action.

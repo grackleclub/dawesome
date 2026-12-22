@@ -155,6 +155,7 @@ local keyboard = setmetatable({}, {
 ---@field octave_down string[]
 ---@field help string[] may be empty
 ---@field navigate? daw.Navigate the NAVIGATE mode keys; unnamed ones take their defaults
+---@field note_rows? string[] physical rows, bottom to top, that help draws
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
@@ -275,6 +276,8 @@ function keyboard.grid(opts)
 	end
 	layout.degrees = degrees
 	layout.note = note
+	-- help draws these as the physical keyboard
+	layout.note_rows = template.rows
 	return layout
 end
 

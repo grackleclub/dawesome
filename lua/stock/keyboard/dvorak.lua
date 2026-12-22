@@ -17,7 +17,7 @@ return daw.input.keyboard.grid({
 		quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
 		octave_down = { "[", "{" },
 		octave_up = { "]", "}" },
-		help = { "/", "?" },
+		help = { "?", "/" },
 	},
 	-- offset = 5, -- tones between rows
 	-- note = 69, -- MIDI note of the anchor key when the keyboard has no key

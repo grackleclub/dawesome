@@ -14,6 +14,7 @@ pub(crate) fn model() -> Model {
     let keymap = Keymap {
         notes: HashMap::from([('a', 60)]),
         name: None,
+        note_rows: vec![],
         octave_up: vec![Key::Char('=')],
         octave_down: vec![],
         stop: vec![],

@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, keyboard_rows, overflow, pane, popup, scene_bar,
-    scene_menu, status, words, Boxes,
+    buffer, filter_rows, fps_style, keyboard_rows, overflow, pane, scene_bar, scene_menu, status,
+    words, Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -11,6 +11,8 @@ use super::title::keyed;
 use super::*;
 use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
+
+mod help;
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -271,54 +273,6 @@ fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
         }
     }
     panic!("{needle:?} not drawn in\n{text}");
-}
-
-#[test]
-fn help_lists_the_controls_and_no_notes() {
-    let text = drawn(80, 24, |frame| {
-        popup(frame, " keymap ", help(&keymap()), "");
-    });
-    for row in [
-        "octave up      =",
-        "octave down    —",
-        "page up        pageup",
-        "page down      pagedown",
-        "scroll to top  home",
-        "scroll to end  end",
-        "help           ?",
-        "quit           q",
-        "quit now       ctrl-c or ctrl-d",
-    ] {
-        assert!(text.contains(row), "{row}\n{text}");
-    }
-    assert!(!text.contains("C4"), "{text}");
-}
-
-#[test]
-fn help_lists_every_key_off_every_shipped_layout_and_fits() {
-    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
-        let scene = crate::script::tests::with_keyboard(&format!(
-            "daw.input.keyboard({{ layout = daw.input.keyboard.{layout} }})"
-        ))
-        .unwrap();
-        let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
-        // the left column, whatever NAVIGATE lists beside it
-        let listed = |row: &str| {
-            lines
-                .iter()
-                .any(|line| line == row || line.starts_with(&format!("{row} ")))
-        };
-        assert!(listed("quit           ctrl-q"), "{layout}: {lines:?}");
-        assert!(
-            listed("quit now       ctrl-c or ctrl-d"),
-            "{layout}: {lines:?}"
-        );
-        // in a box, with its padding, it fits an 80 by 24 terminal
-        let lines = help(&scene.keymap);
-        assert!(lines.len() + 2 <= 24, "{layout}: {}", lines.len());
-        let widest = lines.iter().map(Line::width).max().unwrap_or(0);
-        assert!(widest + 4 <= 80, "{layout}: {widest}");
-    }
 }
 
 #[test]

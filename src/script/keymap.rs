@@ -45,6 +45,8 @@ struct Layout {
     octave_down: Vec<String>,
     help: Vec<String>,
     navigate: NavigateLayout,
+    #[serde(default)]
+    note_rows: Vec<String>,
 }
 
 /// The keys of `NAVIGATE` mode, each a list of bindings.
@@ -269,6 +271,7 @@ pub(super) fn keymap(
     Ok(Keymap {
         notes,
         name: layout.name,
+        note_rows: layout.note_rows,
         octave_up,
         octave_down,
         stop,

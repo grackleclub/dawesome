@@ -40,6 +40,7 @@ use super::widgets::scope::Scope;
 
 mod draw;
 mod footer;
+mod help;
 mod keys;
 mod latency;
 mod log_pane;
@@ -326,9 +327,11 @@ enum Slot {
     Tuner,
     Yes,
     No,
+    /// the main pane's `? help`
+    Help,
 }
 
-const SLOTS: usize = 17;
+const SLOTS: usize = 18;
 
 impl Slot {
     /// A zoomed node's title for `monitor`.
@@ -358,6 +361,7 @@ impl Slot {
             Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
+            Self::Help => Target::Help,
         }
     }
 }
@@ -381,6 +385,7 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Tuner,
     Slot::Yes,
     Slot::No,
+    Slot::Help,
 ];
 
 impl Hits {

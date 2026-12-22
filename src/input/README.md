@@ -22,7 +22,7 @@ flowchart LR
 
 ## layouts
 
-[`lua/stock/keyboard/`](../../lua/stock/keyboard) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A keyboard may replace those keys.
+[`lua/stock/keyboard/`](../../lua/stock/keyboard) ships `qwerty`, `qwertz`, `azerty`, `dvorak` and `colemak`. Each lines its rows up on the same physical keys, so one position plays the same note in every layout, and each brings its own octave and help keys so none of them takes a note key. A layout built by `grid` keeps its template's rows as `note_rows`, which help draws as the physical keyboard; while help shows, only a help key closes it. A keyboard may replace those keys.
 
 ## modes
 
@@ -39,7 +39,7 @@ Focus is on a node of the tree, on the scene title, or on the log while the diag
 
 While a node is zoomed, `zoom` unzooms it in either mode, over a note on the same key, and so does `stop` (`esc`), which still counts toward its double tap. A move to another node unzooms first, then moves. The focused node's bottom border says `zoom` at its right end when it can zoom, and the zoomed node's says `unzoom`, its key in the shortcut colour; a node that cannot zoom shows no right word, and a lone left word collapses by itself. On a voice the keyboard plays, its left end says `instrument` in `NAVIGATE`, its key in the instrument colour, and the `stop` key's name (`esc`) in `INSTRUMENT`, in the navigate colour. Both words show in full when they fit, else both as their keys alone (`i`, `z`; `esc` stays whole), else neither. Nothing shows while the log or the scene title has focus.
 
-Anything on screen that names a key is clickable, and a click does what the key does, through the same `update`: the focused node's left word (`instrument` or `esc`) and the footer's mode tab do what `instrument` or `stop` does on the focused voice, and nothing off a voice or on the title; `zoom` and `unzoom`, the footer's `diagnostics`, the log's `verbosity` and a zoomed node's monitor titles do what their keys do. The warn and error counts, in the footer or on the log's border, and the footer's newest warning or error, open the diagnostics pane with the log focused at that level. The quit prompt's `y` and `n` answer it. Under help or the quit prompt nothing else acts; with the scene menu open, a click off its entries shuts it and reaches nothing under it.
+Anything on screen that names a key is clickable, and a click does what the key does, through the same `update`: the focused node's left word (`instrument` or `esc`) and the footer's mode tab do what `instrument` or `stop` does on the focused voice, and nothing off a voice or on the title; `zoom` and `unzoom`, the footer's `diagnostics`, the log's `verbosity` and a zoomed node's monitor titles do what their keys do. The warn and error counts, in the footer or on the log's border, and the footer's newest warning or error, open the diagnostics pane with the log focused at that level. The main pane's `? help` opens help, as the help key does. The quit prompt's `y` and `n` answer it. Under help or the quit prompt nothing else acts; with the scene menu open, a click off its entries shuts it and reaches nothing under it.
 
 The page, top and end keys scroll the shown log from anywhere. The mouse wheel scrolls the log while it has focus, and does nothing otherwise.
 

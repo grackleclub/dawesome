@@ -74,6 +74,8 @@ pub(crate) enum Target {
     Mode,
     /// the quit prompt's y or n
     Answer(bool),
+    /// the main pane's `help`
+    Help,
     /// none of the above
     Blank,
 }
@@ -435,6 +437,10 @@ impl Model {
             Target::Mode => {
                 self.ui.notice = None;
                 return self.mode_click(events);
+            }
+            Target::Help => {
+                self.ui.notice = None;
+                return Some(Outcome::Help);
             }
         }
         None
