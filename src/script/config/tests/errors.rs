@@ -59,14 +59,14 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "tuner_interval", .. }"#,
         ),
         (
-            "return { tui = { monitor = { tuner_interval = 0 } } }",
+            "return { tui = { monitor = { tuner_interval = -1 } } }",
             "tui.monitor.tuner_interval",
-            r#"OutOfRange { value: 0.0, bound: "1 to 60000" }"#,
+            r#"OutOfRange { value: -1.0, bound: "0 to 2000" }"#,
         ),
         (
-            "return { tui = { monitor = { tuner_interval = 1e20 } } }",
+            "return { tui = { monitor = { tuner_interval = 2001 } } }",
             "tui.monitor.tuner_interval",
-            r#"OutOfRange { value: 1e20, bound: "1 to 60000" }"#,
+            r#"OutOfRange { value: 2001.0, bound: "0 to 2000" }"#,
         ),
         (
             "return { tui = { monitor = { tuner_low = 0 } } }",

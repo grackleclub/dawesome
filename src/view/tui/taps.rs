@@ -58,11 +58,13 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
 impl Tap {
     /// A miss keeps the last reading; a second in a row clears it.
     fn tune(&mut self, window: &[f32], rate: f32, dt: Duration) {
-        self.since += dt;
-        if self.since < self.interval {
-            return;
+        if !self.interval.is_zero() {
+            self.since += dt;
+            if self.since < self.interval {
+                return;
+            }
+            self.since = Duration::ZERO;
         }
-        self.since = Duration::ZERO;
         match pitch::detect(window, rate, self.range, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;

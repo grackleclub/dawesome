@@ -211,7 +211,12 @@ return {
 			{
 				"monitor",
 				{
-					{ "tuner_interval", 100, "number", "ms between a tuner's pitch detections; 1 to 60000" },
+					{
+						"tuner_interval",
+						0,
+						"number",
+						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
+					},
 					{
 						"tuner_low",
 						25,

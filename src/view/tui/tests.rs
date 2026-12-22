@@ -1114,7 +1114,8 @@ fn a_tap_reads_pitch_only_while_the_tuner_shows() {
 
 #[test]
 fn a_tap_detects_once_per_interval() {
-    let config = crate::script::config_defaults().tui;
+    let mut config = crate::script::config_defaults().tui;
+    config.monitor_tuner_interval = Duration::from_millis(100);
     let mut tap = tuner_tap(&config);
     let a4 = tone(440.0);
     let a3 = tone(220.0);
@@ -1125,16 +1126,28 @@ fn a_tap_detects_once_per_interval() {
     tune(&mut tap, true, &a3, 20);
     tune(&mut tap, true, &a3, 20);
     assert_eq!(tap.reading(), first);
-    // 20 + 20 + 60 reaches the 100 ms default
+    // 20 + 20 + 60 reaches 100 ms
     tune(&mut tap, true, &a3, 60);
     assert_ne!(tap.reading(), first);
     assert!(tap.reading().is_some());
 }
 
 #[test]
+fn by_default_a_tap_detects_on_every_refresh() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, true, &tone(440.0), 0);
+    let a4 = tap.reading();
+    assert!(a4.is_some());
+    tune(&mut tap, true, &tone(220.0), 0);
+    assert_ne!(tap.reading(), a4);
+    assert!(tap.reading().is_some());
+}
+
+#[test]
 fn a_reading_holds_across_one_failed_detection() {
     let config = crate::script::config_defaults().tui;
-    let interval = config.monitor_tuner_interval.as_millis() as u64;
+    let interval = 20;
     let mut tap = tuner_tap(&config);
     tune(&mut tap, true, &tone(440.0), 20);
     let held = tap.reading();
@@ -2166,8 +2179,9 @@ fn a_node_without_a_tap_says_no_zoom() {
 
 #[test]
 fn taps_first_tune_on_staggered_frames() {
-    let config = crate::script::config_defaults().tui;
-    let interval = config.monitor_tuner_interval;
+    let mut config = crate::script::config_defaults().tui;
+    let interval = Duration::from_millis(100);
+    config.monitor_tuner_interval = interval;
     let mut taps = output_taps(3, &config);
     let a4 = tone(440.0);
     let frame = |taps: &mut Vec<Tap>, dt: Duration| {
