@@ -101,6 +101,7 @@ fn drawn_with(
         captions,
         bodies,
         words: None,
+        overflows: &[],
     };
     let areas = tree.areas(area);
     let mut buffer = Buffer::empty(area);

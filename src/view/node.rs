@@ -104,6 +104,9 @@ pub(crate) struct Node<'a> {
     pub(crate) large: bool,
     /// what the bottom border says at either end
     pub(crate) words: Option<&'a Words<'a>>,
+    /// what the bottom border says dim at its right end, such as how many
+    /// notes do not fit; empty for nothing, and left off when it cannot fit
+    pub(crate) overflow: &'a str,
 }
 
 /// What a bottom border says at either end, one cell in from each corner,
@@ -273,7 +276,8 @@ impl Widget for Node<'_> {
             true => self.draw_large(inner, buf),
             false => self.draw_small(area, inner, buf),
         }
-        self.draw_words(area, buf);
+        let overflow = self.draw_overflow(area, buf);
+        self.draw_words(area, overflow, buf);
     }
 }
 
@@ -281,15 +285,40 @@ impl Node<'_> {
     /// The words at the bottom border's ends: a corner and a cell of border
     /// outside each, a cell between them, and on a small node past its
     /// caption.
-    fn draw_words(&self, area: Rect, buf: &mut Buffer) {
+    /// The overflow at the bottom border's right end, a corner and a cell of
+    /// border on each side of it, clear of a small node's caption. The cells
+    /// it takes, its border cell included; 0 when it is left off.
+    fn draw_overflow(&self, area: Rect, buf: &mut Buffer) -> usize {
+        let wide = match self.overflow.chars().count() {
+            0 => return 0,
+            n => n + 2,
+        };
+        if area.height < 2 || wide + 4 + self.caption_cells() > usize::from(area.width) {
+            return 0;
+        }
+        let word = Line::from(Span::styled(
+            format!(" {} ", self.overflow),
+            Style::new().add_modifier(ratatui::style::Modifier::DIM),
+        ));
+        let x = area.right() - 2 - u16::try_from(wide).unwrap_or(u16::MAX);
+        put(buf, x, area.bottom() - 1, &word);
+        wide + 1
+    }
+
+    /// The cells a small node's caption takes on its bottom border.
+    fn caption_cells(&self) -> usize {
+        match (self.large, self.caption.chars().count()) {
+            (true, _) | (_, 0) => 0,
+            (false, n) => n + 2,
+        }
+    }
+
+    fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) {
         let Some(words) = self.words.filter(|_| area.height > 1) else {
             return;
         };
-        let caption = match (self.large, self.caption.chars().count()) {
-            (true, _) | (_, 0) => 0,
-            (false, n) => n + 2,
-        };
-        let room = usize::from(area.width).saturating_sub(caption);
+        let caption = self.caption_cells();
+        let room = usize::from(area.width).saturating_sub(caption + overflow);
         let fits = |form: usize| {
             let width = |words: &Option<[Line; 2]>| words.as_ref().map(|w| w[form].width());
             match (width(&words.left), width(&words.right)) {
@@ -304,7 +333,8 @@ impl Node<'_> {
         let y = area.bottom() - 1;
         if let Some(right) = &words.right {
             let right = &right[form];
-            let x = area.right() - 2 - u16::try_from(right.width()).unwrap_or(u16::MAX);
+            let at = right.width() + overflow;
+            let x = area.right() - 2 - u16::try_from(at).unwrap_or(u16::MAX);
             put(buf, x, y, right);
         }
         if let Some(left) = &words.left {

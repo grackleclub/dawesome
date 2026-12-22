@@ -61,6 +61,9 @@ pub(crate) struct Tree<'a> {
     pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<Row>],
+    /// per node, what its bottom border says dim at its right end; missing
+    /// or empty for none
+    pub(crate) overflows: &'a [String],
     /// what the focused node's bottom border says; `None` while focus is
     /// off the tree
     pub(crate) words: Option<&'a Words<'a>>,
@@ -367,6 +370,7 @@ impl Widget for Tree<'_> {
                 spectrum: 0,
                 large: false,
                 words: self.words.filter(|_| i == self.focus),
+                overflow: self.overflows.get(i).map_or("", String::as_str),
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
         }

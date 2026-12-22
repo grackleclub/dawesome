@@ -90,6 +90,16 @@ pub(crate) fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
     send(model, key(ch, false))
 }
 
+/// A release of `ch`, as a terminal that reports releases sends it.
+pub(crate) fn release(model: &mut Model, ch: char) -> Vec<Cmd> {
+    let stroke = Stroke {
+        key: Key::Char(ch),
+        kind: Kind::Release,
+        ctrl: false,
+    };
+    send(model, Msg::Key(stroke, read()))
+}
+
 pub(crate) fn press_key(model: &mut Model, key: Key) -> Vec<Cmd> {
     send(model, named(key))
 }
