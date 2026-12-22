@@ -207,29 +207,40 @@ fn clean(branch: &str) -> String {
         .collect()
 }
 
-/// Ties go to the newest, since releases come newest first.
-fn highest(releases: &[Release], keep: impl Fn(&Tag) -> bool) -> Option<&Release> {
+/// Ties go to the newest, since releases come newest first. A release
+/// without `asset` is passed over: a build leg can fail to upload.
+fn highest<'a>(
+    releases: &'a [Release],
+    asset: &str,
+    keep: impl Fn(&Tag) -> bool,
+) -> Option<&'a Release> {
     releases
         .iter()
         .rev()
+        .filter(|r| r.assets.iter().any(|a| a.name == asset))
         .filter_map(|r| parse(&r.tag_name).filter(&keep).map(|t| (t.rank, r)))
         .max_by(|a, b| a.0.cmp(&b.0))
         .map(|(_, r)| r)
 }
 
-fn pick<'a>(releases: &'a [Release], channel: &Channel) -> Option<&'a Release> {
+/// The channel's highest release that carries `asset`.
+fn pick<'a>(releases: &'a [Release], channel: &Channel, asset: &str) -> Option<&'a Release> {
     match channel {
-        Channel::Stable => highest(releases, |t| t.kind == Kind::Stable),
-        Channel::Beta => highest(releases, |t| t.kind != Kind::Alpha),
-        Channel::Alpha(None) => highest(releases, |t| t.branch.is_empty()),
+        Channel::Stable => highest(releases, asset, |t| t.kind == Kind::Stable),
+        Channel::Beta => highest(releases, asset, |t| t.kind != Kind::Alpha),
+        Channel::Alpha(None) => highest(releases, asset, |t| t.branch.is_empty()),
         Channel::Alpha(Some(of)) => {
             // a longer sha is cut to the tag's length to match
             let prefix = of.get(..SHA_LEN).unwrap_or(of);
             let branch = clean(of);
-            highest(releases, |t| {
+            highest(releases, asset, |t| {
                 t.kind == Kind::Alpha && t.sha.starts_with(prefix)
             })
-            .or_else(|| highest(releases, |t| t.kind == Kind::Alpha && t.branch == branch))
+            .or_else(|| {
+                highest(releases, asset, |t| {
+                    t.kind == Kind::Alpha && t.branch == branch
+                })
+            })
         }
     }
 }
@@ -274,7 +285,7 @@ pub(crate) fn update(
     let asset_name = format!("{ASSET_PREFIX}{target}{ASSET_SUFFIX}");
 
     let releases = source.releases()?;
-    let Some(release) = pick(&releases, channel) else {
+    let Some(release) = pick(&releases, channel, &asset_name) else {
         return Err(Error::NoRelease {
             channel: channel.clone(),
         });
