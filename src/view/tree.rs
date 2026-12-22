@@ -32,6 +32,8 @@ const MARGIN: usize = 3;
 const STRAIGHT: usize = 4;
 /// ` ──┬─▶ `
 const BENT: usize = 7;
+/// ` ─┬▶ `: a stub to the bus keeps a muted mark
+const TIGHT: usize = 5;
 const LABEL_MIN: usize = 3;
 
 const LEFT: u8 = 1;
@@ -194,7 +196,11 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     let mut x = MARGIN;
     for c in 0..5 {
         if c > 0 {
-            gaps[c] = if bent[c] && !tight { BENT } else { STRAIGHT };
+            gaps[c] = match (bent[c], tight) {
+                (false, _) => STRAIGHT,
+                (true, false) => BENT,
+                (true, true) => TIGHT,
+            };
             x += gaps[c];
         }
         bands[c] = x;
@@ -423,7 +429,7 @@ impl Tree<'_> {
             let arrow = target.saturating_sub(2);
             let bend = match gap {
                 BENT => target - gap + 3,
-                _ => target.saturating_sub(gap) + 1,
+                _ => target.saturating_sub(gap) + 2,
             };
             let end = if fy == ty {
                 wires.across(start, arrow, fy);

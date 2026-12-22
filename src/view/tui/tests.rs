@@ -689,15 +689,27 @@ fn screen_tapped(
     adjust: impl FnOnce(&mut crate::session::Model),
     fed: impl FnOnce(&mut [Option<Tap>]),
 ) -> (Buffer, Hits, crate::session::Model) {
+    screen_sized(source, diagnostics, false, (120, 60), adjust, fed)
+}
+
+/// `size` wide and tall, with the audio input open when `audio_in`.
+fn screen_sized(
+    source: &str,
+    diagnostics: bool,
+    audio_in: bool,
+    size: (u16, u16),
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
     let config = crate::script::config_defaults().tui;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
     let streams = crate::tree::Streams {
         output: 1,
-        input: None,
+        input: audio_in.then_some(2 + pools),
         pools: (0..pools).map(|i| 2 + i).collect(),
     };
-    let topology = crate::tree::Topology::new(&scene, false, "test device", &streams);
+    let topology = crate::tree::Topology::new(&scene, audio_in, "test device", &streams);
     let mut model = crate::session::Model::new(
         crate::input::keyboard::Keyboard::new(scene.keymap, crate::input::keyboard::Gating::Held),
         scene.freqs,
@@ -757,7 +769,7 @@ fn screen_tapped(
         scene: "default",
         scenes: &scenes,
     };
-    let buffer = drawn_buffer(120, 60, |frame| draw(frame, &view));
+    let buffer = drawn_buffer(size.0, size.1, |frame| draw(frame, &view));
     (buffer, hits, model)
 }
 
@@ -2484,4 +2496,18 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
     let (x, y) = cell_of(&buffer, " 1 ┌");
     assert_ne!(buffer[(x + 1, y)].fg, shortcut());
     assert_eq!(hits.target(x + 1, y), Target::Tree);
+}
+
+#[test]
+fn a_tight_tree_keeps_a_stub_at_each_bus_and_its_muted_marks() {
+    for size in [(120, 40), (80, 24)] {
+        let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
+        let wire = |role| {
+            let at = hits.nodes[role_of(&model, role)].rect();
+            cells(&buffer, at.y + 1, at.right(), at.right() + 4)
+        };
+        assert_eq!(wire(crate::tree::Role::Instrument(0)), " ─┬▶", "{size:?}");
+        // the mic is heard through the mix muted
+        assert_eq!(wire(crate::tree::Role::Through), " x┘ ", "{size:?}");
+    }
 }
