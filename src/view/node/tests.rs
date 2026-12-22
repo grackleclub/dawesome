@@ -47,7 +47,6 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         title: "morph",
         focus: Style::new(),
         label: Style::new(),
-        caption: "A4 440.0",
         body,
         monitors,
         keys: &KEYS,
@@ -62,7 +61,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
     buffer
 }
 
-/// A small `w` wide box with no caption, `word` on its bottom border, or
+/// A small `w` wide box, `word` on its bottom border, or
 /// ` z ` short of room.
 fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let words = Words {
@@ -75,7 +74,6 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
         title: "o",
         focus: Style::new().fg(Color::Green),
         label: Style::new(),
-        caption: "",
         body: &[],
         monitors: &[],
         keys: &KEYS,
@@ -121,48 +119,9 @@ fn a_narrow_box_shortens_the_word_then_drops_it() {
     assert_eq!(row(&buffer, 2, 0, 6), format!("└{}┘", "─".repeat(4)));
 }
 
-/// A small `w` wide box captioned `A4 440`, with `esc` and `zoom`.
-fn captioned(w: u16) -> String {
-    let area = Rect::new(0, 0, w, 3);
-    let mut buffer = Buffer::empty(area);
-    let words = Words {
-        left: Some([Line::from(" esc "), Line::from(" esc ")]),
-        right: Some([Line::from(" zoom "), Line::from(" z ")]),
-    };
-    Node {
-        title: "o",
-        focus: Style::new(),
-        label: Style::new(),
-        caption: "A4 440",
-        body: &[],
-        monitors: &[],
-        keys: &KEYS,
-        badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
-        spectrum: 50,
-        large: false,
-        words: Some(&words),
-        overflow: "",
-    }
-    .render(area, &mut buffer);
-    row(&buffer, 2, 0, w)
-}
-
-#[test]
-fn the_words_keep_clear_of_the_caption() {
-    // a cell of border past the caption, then the left word
-    assert_eq!(captioned(24), "└ A4 440 ─ esc ─ zoom ─┘");
-    assert_eq!(
-        captioned(23),
-        format!("└ A4 440 ─ esc {} z ─┘", "─".repeat(3))
-    );
-    assert_eq!(captioned(21), "└ A4 440 ─ esc ─ z ─┘");
-    assert_eq!(captioned(20), format!("└ A4 440 {}┘", "─".repeat(10)));
-}
-
 /// A small node in exactly the cells it asks for.
 fn small(monitors: &[Monitor], body: &[Row]) -> Buffer {
-    let w = width(5, "A4 440.0", body, monitors);
+    let w = width(5, body, monitors);
     let h = height(body, monitors);
     drawn_at(monitors, body, false, w as u16, h)
 }
@@ -198,7 +157,6 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     }
     // the tuner's reading ends a pad short of the border
     assert_eq!(row(&buffer, 7, 0, 29), "│ ██ │ tuner    A4+3  440.0 │");
-    assert_eq!(row(&buffer, 8, 0, 11), "└ A4 440.0 ");
     assert_eq!(buffer[(28, 8)].symbol(), "┘");
 }
 
@@ -229,13 +187,10 @@ fn small_grows_only_by_the_monitors_shown() {
 fn small_without_monitors_lists_its_body() {
     let body = [Row::pair("oct", "+0"), Row::line("1 in")];
     let buffer = small(&[], &body);
-    assert_eq!(buffer.area.height, 4);
-    // the caption is widest: the value sits at the inner right edge
-    assert_eq!(
-        row(&buffer, 1, 0, 14),
-        format!("│ oct{}+0 │", " ".repeat(5))
-    );
-    assert_eq!(row(&buffer, 2, 0, 14), format!("│ 1 in{} │", " ".repeat(6)));
+    assert_eq!(buffer.area, Rect::new(0, 0, 11, 4));
+    // the title is widest: the value sits at the inner right edge
+    assert_eq!(row(&buffer, 1, 0, 11), "│ oct  +0 │");
+    assert_eq!(row(&buffer, 2, 0, 11), "│ 1 in    │");
     assert_eq!(buffer[(0, 3)].symbol(), "└");
 }
 
@@ -286,10 +241,10 @@ fn a_dim_row_dims_its_key_and_value() {
 #[test]
 fn small_size_fits_its_parts() {
     let body = [Row::line("minilogue")];
-    assert_eq!(width(4, "", &body, &[]), 13);
-    assert_eq!(width(0, "", &[Row::pair("gate", "release")], &[]), 17);
-    assert_eq!(width(4, "", &[], &ALL), 29);
-    assert_eq!(width(4, "", &[], &[Monitor::Oscilloscope]), 24);
+    assert_eq!(width(4, &body, &[]), 13);
+    assert_eq!(width(0, &[Row::pair("gate", "release")], &[]), 17);
+    assert_eq!(width(4, &[], &ALL), 29);
+    assert_eq!(width(4, &[], &[Monitor::Oscilloscope]), 24);
     assert_eq!(height(&body, &[]), 3);
     assert_eq!(height(&[], &[]), 3);
     assert_eq!(height(&[], &ALL), 9);
@@ -302,7 +257,6 @@ fn small_size_fits_its_parts() {
 fn large_boxes_gain_left_and_stacks_the_rest() {
     let buffer = large(&ALL, 64, 17);
     assert_eq!(row(&buffer, 0, 0, 8), "┌ morph ");
-    assert_eq!(row(&buffer, 0, 53, 64), " A4 440.0 ┐");
     // gain: eight wide at the left edge, the full inner height
     assert_eq!(row(&buffer, 1, 1, 9), "┌ gain ┐");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
@@ -353,7 +307,6 @@ fn any_size_draws_without_panic() {
                 title: "a long title",
                 focus: Style::new(),
                 label: Style::new(),
-                caption: "a long caption",
                 body: &body,
                 monitors: &ALL,
                 keys: &KEYS,
@@ -384,7 +337,6 @@ fn left_only(w: u16) -> String {
         title: "o",
         focus: Style::new(),
         label: Style::new(),
-        caption: "",
         body: &[],
         monitors: &[],
         keys: &KEYS,
@@ -416,7 +368,6 @@ fn overflowing(w: u16, overflow: &str) -> Buffer {
         title: "o",
         focus: Style::new(),
         label: Style::new(),
-        caption: "",
         body: &[],
         monitors: &[],
         keys: &KEYS,

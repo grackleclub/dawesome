@@ -138,8 +138,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         }
     };
     let (bodies, overflows) = notes(topology, glance, view.names, config.keyboard_notes);
-    // no node captions its bottom border today
-    let captions = vec![String::new(); topology.nodes.len()];
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
@@ -156,7 +154,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         monitors: &monitors,
         look,
         keys: &keys,
-        captions: &captions,
         bodies: &bodies,
         overflows: &overflows,
         words: (glance.ui.focus == Focus::Node).then_some(&words),
@@ -216,7 +213,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             title: &format!("{row}{}", node.label),
             focus: Style::new(),
             label: Style::new(),
-            caption: &captions[glance.ui.node],
             body: &bodies[glance.ui.node],
             monitors: &crate::view::tree::monitors(node, shows),
             keys: &keys,

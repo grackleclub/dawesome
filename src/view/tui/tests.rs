@@ -2065,7 +2065,6 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         title: "",
         focus: Style::new(),
         label: Style::new(),
-        caption: "",
         body: &[],
         monitors: &[],
         keys: &[None; 4],

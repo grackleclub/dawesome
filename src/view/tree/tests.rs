@@ -75,14 +75,13 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
     }
 }
 
-/// `t` drawn into `area` with `captions` and `bodies` by node, and where
+/// `t` drawn into `area` with `bodies` by node, and where
 /// each node's box went.
 fn drawn_with(
     t: &Topology,
     focus: usize,
     mode: Mode,
     area: Rect,
-    captions: &[String],
     bodies: &[Vec<Row>],
 ) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
@@ -98,7 +97,6 @@ fn drawn_with(
         monitors: &monitors,
         look: &look,
         keys: &KEYS,
-        captions,
         bodies,
         words: None,
         overflows: &[],
@@ -110,13 +108,13 @@ fn drawn_with(
 }
 
 fn render(t: &Topology, focus: usize, mode: Mode, area: Rect) -> Buffer {
-    drawn_with(t, focus, mode, area, &[], &[]).0
+    drawn_with(t, focus, mode, area, &[]).0
 }
 
 fn boxes(source: &str, audio_in: bool, width: u16, height: u16) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(source, audio_in);
     let area = Rect::new(0, 0, width, height);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
     (t, areas, buffer)
 }
 
@@ -205,28 +203,26 @@ fn a_voice_names_its_monitors_gain_first() {
 }
 
 #[test]
-fn a_node_lists_its_body_and_captions_its_bottom_border() {
+fn a_node_lists_its_body() {
     let t = topology(DEFAULT_SCENE, false);
     let keyboard = node(&t, "qwerty");
-    let mut captions = vec![String::new(); t.nodes.len()];
     let mut bodies = vec![Vec::new(); t.nodes.len()];
-    captions[keyboard] = "a caption".to_string();
     bodies[keyboard] = vec![Row::pair("oct", "+0"), Row::pair("last", "a")];
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &captions, &bodies);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &bodies);
     let at = areas[keyboard];
-    assert_eq!(at.width, 15);
+    assert_eq!(at.width, 12);
     // each value at the inner right edge
-    let (from, to) = (at.x + 2, at.x + 13);
+    let (from, to) = (at.x + 2, at.right() - 2);
+    let gap = usize::from(to - from) - 5;
     assert_eq!(
         row(&buffer, at.y + 1, from, to),
-        format!("oct{}+0", " ".repeat(6))
+        format!("oct{}+0", " ".repeat(gap))
     );
     assert_eq!(
         row(&buffer, at.y + 2, from, to),
-        format!("last{}a", " ".repeat(6))
+        format!("last{}a", " ".repeat(gap))
     );
-    assert_eq!(row(&buffer, at.y + 3, at.x, at.x + 12), "└ a caption ");
 }
 
 #[test]
@@ -259,7 +255,7 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.shortcut);
@@ -290,7 +286,7 @@ fn the_first_line_of_boxes_starts_at_the_top_row() {
 fn an_empty_column_takes_no_room() {
     let (_, with) = {
         let t = topology(NO_FILTER, false);
-        let (b, a) = drawn_with(&t, 0, Mode::Navigate, Rect::new(0, 0, 240, 20), &[], &[]);
+        let (b, a) = drawn_with(&t, 0, Mode::Navigate, Rect::new(0, 0, 240, 20), &[]);
         (b, a)
     };
     let t = topology(NO_FILTER, false);
@@ -347,7 +343,7 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
         (Mode::Navigate, look.navigate),
         (Mode::Instrument, look.instrument),
     ] {
-        let (buffer, areas) = drawn_with(&t, morph, mode, area, &[], &[]);
+        let (buffer, areas) = drawn_with(&t, morph, mode, area, &[]);
         let at = areas[morph];
         let (right, bottom) = (at.right() - 1, at.bottom() - 1);
         for cell in [
@@ -387,7 +383,7 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
 fn each_nodes_area_is_its_box_off_the_corner() {
     let t = topology(DEFAULT_SCENE, true);
     let area = Rect::new(1, 1, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[], &[]);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
     for (node, spot) in t.nodes.iter().zip(&areas) {
         assert_eq!(buffer[(spot.x, spot.y)].symbol(), "┌", "{}", node.label);
     }

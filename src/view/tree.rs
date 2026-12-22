@@ -56,9 +56,6 @@ pub(crate) struct Tree<'a> {
     pub(crate) look: &'a Look,
     /// each monitor's key, by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
-    /// per node, what its box's bottom border says; missing or empty for
-    /// none
-    pub(crate) captions: &'a [String],
     /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<Row>],
     /// per node, what its bottom border says dim at its right end; missing
@@ -74,7 +71,6 @@ struct Part<'a> {
     column: usize,
     line: usize,
     label: Vec<char>,
-    caption: &'a str,
     body: &'a [Row],
     monitors: Vec<Monitor>,
 }
@@ -82,12 +78,7 @@ struct Part<'a> {
 impl Part<'_> {
     /// The box's width, borders included, its label cut to `cap`.
     fn wide(&self, cap: usize) -> usize {
-        node::width(
-            cells(&self.label, cap),
-            self.caption,
-            self.body,
-            &self.monitors,
-        )
+        node::width(cells(&self.label, cap), self.body, &self.monitors)
     }
 
     /// The box's height, borders included.
@@ -144,7 +135,6 @@ impl Tree<'_> {
                     column,
                     line: self.grid.line(i),
                     label: node.label.chars().collect(),
-                    caption: self.captions.get(i).map_or("", String::as_str),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
                 }
@@ -373,7 +363,6 @@ impl Widget for Tree<'_> {
                 title: &truncated(&part.label, layout.cap),
                 focus,
                 label,
-                caption: part.caption,
                 body: part.body,
                 monitors: &part.monitors,
                 keys: self.keys,
