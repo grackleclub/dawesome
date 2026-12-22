@@ -4,6 +4,7 @@
 pub mod diagnostics;
 pub(crate) mod fft;
 pub mod format;
+pub(crate) mod graph;
 pub mod log;
 pub(crate) mod look;
 pub(crate) mod meter;
@@ -13,6 +14,5 @@ pub(crate) mod pitch;
 pub mod prompt;
 pub mod report;
 pub(crate) mod table;
-pub(crate) mod graph;
 pub mod tui;
 pub(crate) mod widgets;
