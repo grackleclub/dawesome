@@ -162,7 +162,7 @@ fn the_words_keep_clear_of_the_caption() {
 
 /// A small node in exactly the cells it asks for.
 fn small(monitors: &[Monitor], body: &[Row]) -> Buffer {
-    let w = width("morph", "A4 440.0", body, monitors);
+    let w = width(5, "A4 440.0", body, monitors);
     let h = height(body, monitors);
     drawn_at(monitors, body, false, w as u16, h)
 }
@@ -286,10 +286,10 @@ fn a_dim_row_dims_its_key_and_value() {
 #[test]
 fn small_size_fits_its_parts() {
     let body = [Row::line("minilogue")];
-    assert_eq!(width("midi", "", &body, &[]), 13);
-    assert_eq!(width("", "", &[Row::pair("gate", "release")], &[]), 17);
-    assert_eq!(width("midi", "", &[], &ALL), 29);
-    assert_eq!(width("midi", "", &[], &[Monitor::Oscilloscope]), 24);
+    assert_eq!(width(4, "", &body, &[]), 13);
+    assert_eq!(width(0, "", &[Row::pair("gate", "release")], &[]), 17);
+    assert_eq!(width(4, "", &[], &ALL), 29);
+    assert_eq!(width(4, "", &[], &[Monitor::Oscilloscope]), 24);
     assert_eq!(height(&body, &[]), 3);
     assert_eq!(height(&[], &[]), 3);
     assert_eq!(height(&[], &ALL), 9);

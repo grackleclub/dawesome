@@ -82,8 +82,12 @@ struct Part<'a> {
 impl Part<'_> {
     /// The box's width, borders included, its label cut to `cap`.
     fn wide(&self, cap: usize) -> usize {
-        let title = truncated(&self.label, cap);
-        node::width(&title, self.caption, self.body, &self.monitors)
+        node::width(
+            cells(&self.label, cap),
+            self.caption,
+            self.body,
+            &self.monitors,
+        )
     }
 
     /// The box's height, borders included.
@@ -228,6 +232,14 @@ pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monito
 /// Where a node's box starts, in cells from the area's corner.
 fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
+}
+
+/// The cells `truncated` draws `label` across.
+fn cells(label: &[char], cap: usize) -> usize {
+    match label.len() {
+        len if len <= cap => len,
+        _ => cap.max(1),
+    }
 }
 
 /// `label` cut to `cap` cells, ending in `…` when cut.

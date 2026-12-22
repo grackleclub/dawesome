@@ -45,10 +45,10 @@ fn word(monitor: Monitor) -> (&'static str, u16) {
     }
 }
 
-/// The cells a small node takes across: a border and a pad each side of
-/// its widest part.
-pub(crate) fn width(title: &str, caption: &str, body: &[Row], monitors: &[Monitor]) -> usize {
-    let text = |s: &str| match s.chars().count() {
+/// The cells a small node takes across, its title `title` cells wide: a
+/// border and a pad each side of its widest part.
+pub(crate) fn width(title: usize, caption: &str, body: &[Row], monitors: &[Monitor]) -> usize {
+    let text = |n: usize| match n {
         0 => 0,
         n => n + 2,
     };
@@ -58,7 +58,7 @@ pub(crate) fn width(title: &str, caption: &str, body: &[Row], monitors: &[Monito
     let monitors = usize::from(gain) * GAIN_SMALL + usize::from(stack) * STACK;
     let parts = [
         text(title),
-        text(caption),
+        text(caption.chars().count()),
         body.max().unwrap_or(0),
         monitors,
     ];

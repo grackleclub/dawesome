@@ -410,3 +410,15 @@ fn every_small_size_draws_without_panic() {
         }
     }
 }
+
+#[test]
+fn a_label_takes_the_cells_it_draws_across_at_every_cap() {
+    let label: Vec<char> = "oscillator".chars().collect();
+    for cap in 0..12 {
+        assert_eq!(
+            cells(&label, cap),
+            truncated(&label, cap).chars().count(),
+            "{cap}"
+        );
+    }
+}
