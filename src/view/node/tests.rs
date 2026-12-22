@@ -51,6 +51,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
     let mut buffer = Buffer::empty(area);
     Node {
         title: "morph",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body,
@@ -78,6 +79,7 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let mut buffer = Buffer::empty(area);
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new().fg(Color::Green),
         label: Style::new(),
         body: &[],
@@ -311,6 +313,7 @@ fn any_size_draws_without_panic() {
             let body = [Row::pair("oct", "+0")];
             Node {
                 title: "a long title",
+                cap: usize::MAX,
                 focus: Style::new(),
                 label: Style::new(),
                 body: &body,
@@ -341,6 +344,7 @@ fn left_only(w: u16) -> String {
     };
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body: &[],
@@ -372,6 +376,7 @@ fn overflowing(w: u16, overflow: &str) -> Buffer {
     let mut buffer = Buffer::empty(area);
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body: &[],
@@ -400,4 +405,50 @@ fn the_overflow_ends_the_bottom_border_dim_or_is_left_off() {
     assert_eq!(row(&buffer, 2, 0, 12), format!("└{}┘", "─".repeat(10)));
     let buffer = overflowing(13, "");
     assert_eq!(row(&buffer, 2, 0, 13), format!("└{}┘", "─".repeat(11)));
+}
+
+/// A small `w` wide box titled `lowpass` cut to `cap`, its label green.
+fn titled(cap: usize, w: u16) -> Buffer {
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    Node {
+        title: "lowpass",
+        cap,
+        focus: Style::new(),
+        label: Style::new().fg(Color::Green),
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tiny: &|monitor| tiny(monitor),
+        spectrum: 50,
+        large: false,
+        words: None,
+        overflow: "",
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn a_title_past_its_cap_cuts_to_one_fewer_and_a_mark() {
+    for (cap, w, top) in [
+        (usize::MAX, 12, "┌ lowpass ─┐"),
+        (7, 12, "┌ lowpass ─┐"),
+        (6, 12, "┌ lowpa… ──┐"),
+        (3, 12, "┌ lo… ─────┐"),
+        (1, 12, "┌ … ───────┐"),
+        (0, 12, "┌ … ───────┐"),
+        // a narrow box clips it between its corners
+        (usize::MAX, 6, "┌ low┐"),
+        (usize::MAX, 2, "┌┐"),
+    ] {
+        let buffer = titled(cap, w);
+        assert_eq!(row(&buffer, 0, 0, w), top, "{cap} {w}");
+        // the label's style, its pads too; the border keeps its own
+        if w > 2 {
+            assert_eq!(buffer[(1, 0)].fg, Color::Green, "{cap} {w}");
+        }
+        assert_ne!(buffer[(w - 1, 0)].fg, Color::Green, "{cap} {w}");
+    }
 }

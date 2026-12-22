@@ -80,6 +80,8 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
 /// A node, drawn small in the tree or large when zoomed.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
+    /// the most cells `title` draws: past it, cut to one fewer and `…`
+    pub(crate) cap: usize,
     /// the border's style, which shows focus
     pub(crate) focus: Style,
     /// the label's style, which shows focus too
@@ -245,11 +247,10 @@ impl Widget for Node<'_> {
         if area.is_empty() {
             return;
         }
-        let block = Block::bordered()
-            .border_style(self.focus)
-            .title(Line::styled(format!(" {} ", self.title), self.label));
+        let block = Block::bordered().border_style(self.focus);
         let inner = block.inner(area);
         block.render(area, buf);
+        self.draw_title(area, buf);
         match self.large {
             true => self.draw_large(inner, buf),
             false => self.draw_small(inner, buf),
@@ -260,6 +261,33 @@ impl Widget for Node<'_> {
 }
 
 impl Node<'_> {
+    /// ` title `, cut to `cap`, on the top border between its corners.
+    fn draw_title(&self, area: Rect, buf: &mut Buffer) {
+        let title = self.title;
+        // more than `cap` chars: keep one fewer, then the cut mark
+        let (head, mark) = match title.char_indices().nth(self.cap) {
+            Some(_) => {
+                let keep = self.cap.saturating_sub(1);
+                let at = title
+                    .char_indices()
+                    .nth(keep)
+                    .map_or(title.len(), |(i, _)| i);
+                (&title[..at], "…")
+            }
+            None => (title, ""),
+        };
+        let mut x = area.x + 1;
+        let mut room = usize::from(area.width.saturating_sub(2));
+        for piece in [" ", head, mark, " "] {
+            if room == 0 {
+                break;
+            }
+            let (end, _) = buf.set_stringn(x, area.y, piece, room, self.label);
+            room -= usize::from(end - x);
+            x = end;
+        }
+    }
+
     /// The overflow at the bottom border's right end, a corner and a cell of
     /// border on each side of it. The cells it takes, its border cell
     /// included; 0 when it is left off.

@@ -70,7 +70,9 @@ pub(crate) struct Tree<'a> {
 struct Part<'a> {
     column: usize,
     line: usize,
-    label: Vec<char>,
+    label: &'a str,
+    /// `label`'s length in chars
+    chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
 }
@@ -78,7 +80,7 @@ struct Part<'a> {
 impl Part<'_> {
     /// The box's width, borders included, its label cut to `cap`.
     fn wide(&self, cap: usize) -> usize {
-        node::width(cells(&self.label, cap), self.body, &self.monitors)
+        node::width(cells(self.chars, cap), self.body, &self.monitors)
     }
 
     /// The box's height, borders included.
@@ -101,28 +103,55 @@ struct Layout {
     height: usize,
 }
 
-impl Tree<'_> {
-    /// Each node's box, in cells of `area`, as `render` places it there:
-    /// what a click on the node lands on. A node clipped out of `area` has
+/// The tree laid out in one area, once a frame: what both the hit areas
+/// and the drawing read.
+pub(crate) struct Laid<'a> {
+    area: Rect,
+    parts: Vec<Part<'a>>,
+    layout: Layout,
+    /// each node's box width, borders included, unclipped
+    wides: Vec<usize>,
+    /// each node's box in cells of `area`; empty when clipped out of it
+    boxes: Vec<Rect>,
+}
+
+impl Laid<'_> {
+    /// Each node's box, in cells of the area, as the tree draws it there:
+    /// what a click on the node lands on. A node clipped out of the area has
     /// an empty one.
-    pub(crate) fn areas(&self, area: Rect) -> Vec<Rect> {
+    pub(crate) fn areas(&self) -> &[Rect] {
+        &self.boxes
+    }
+}
+
+impl<'a> Tree<'a> {
+    /// The tree laid out in `area`.
+    pub(crate) fn laid(&self, area: Rect) -> Laid<'a> {
         let parts = self.parts();
         let layout = self.layout(&parts, usize::from(area.width));
-        parts
+        let wides: Vec<usize> = parts.iter().map(|part| part.wide(layout.cap)).collect();
+        let boxes = parts
             .iter()
-            .map(|part| {
+            .zip(&wides)
+            .map(|(part, &wide)| {
                 let (x, y) = spot(part, &layout);
-                let wide = part.wide(layout.cap);
                 let Some((cx, cy)) = cell(area, x, y) else {
                     return Rect::default();
                 };
-                let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
-                Rect::new(cx, cy, size(wide), part.tall()).intersection(area)
+                let size = u16::try_from(wide).unwrap_or(u16::MAX);
+                Rect::new(cx, cy, size, part.tall()).intersection(area)
             })
-            .collect()
+            .collect();
+        Laid {
+            area,
+            parts,
+            layout,
+            wides,
+            boxes,
+        }
     }
 
-    fn parts(&self) -> Vec<Part<'_>> {
+    fn parts(&self) -> Vec<Part<'a>> {
         self.topology
             .nodes
             .iter()
@@ -134,7 +163,8 @@ impl Tree<'_> {
                 Part {
                     column,
                     line: self.grid.line(i),
-                    label: node.label.chars().collect(),
+                    label: &node.label,
+                    chars: node.label.chars().count(),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
                 }
@@ -157,7 +187,7 @@ impl Tree<'_> {
     /// The widest layout that fits `width`, by the order in the module doc.
     fn layout(&self, parts: &[Part], width: usize) -> Layout {
         let bent = self.bent(parts);
-        let longest = parts.iter().map(|p| p.label.len()).max().unwrap_or(0);
+        let longest = parts.iter().map(|p| p.chars).max().unwrap_or(0);
         let caps = || (LABEL_MIN..=longest.max(LABEL_MIN)).rev();
         let chosen = [false, true].into_iter().find_map(|tight| {
             caps().find_map(|cap| {
@@ -224,22 +254,13 @@ fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
 }
 
-/// The cells `truncated` draws `label` across.
-fn cells(label: &[char], cap: usize) -> usize {
-    match label.len() {
-        len if len <= cap => len,
+/// The cells a `chars` long label draws across cut to `cap`, as a node
+/// cuts its title: whole when it fits, else one fewer and `…`.
+fn cells(chars: usize, cap: usize) -> usize {
+    match chars {
+        chars if chars <= cap => chars,
         _ => cap.max(1),
     }
-}
-
-/// `label` cut to `cap` cells, ending in `…` when cut.
-fn truncated(label: &[char], cap: usize) -> String {
-    if label.len() <= cap {
-        return label.iter().collect();
-    }
-    let mut cut: String = label[..cap.saturating_sub(1)].iter().collect();
-    cut.push('…');
-    cut
 }
 
 /// The box-drawing character joining a cell's `sides`.
@@ -319,34 +340,47 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
     }
 }
 
+/// Each voice row's number as the margin draws it.
+const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
+
 impl Widget for Tree<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        let laid = self.laid(area);
+        self.draw(&laid, buf);
+    }
+}
+
+impl Tree<'_> {
+    /// Draw the tree as `laid` placed it.
+    pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) {
+        let Laid {
+            area,
+            ref parts,
+            ref layout,
+            ref wides,
+            ref boxes,
+        } = *laid;
         if area.is_empty() {
             return;
         }
-        let parts = self.parts();
-        let width = usize::from(area.width);
-        let layout = self.layout(&parts, width);
-
-        self.wire(buf, area, &parts, &layout);
+        self.wire(buf, area, parts, layout, wides);
 
         let shortcut = match self.mode {
             Mode::Navigate => Style::new().fg(self.look.shortcut),
             Mode::Instrument => Style::new().fg(self.look.dim),
         };
-        for number in 1..=9 {
+        for (number, text) in (1..=9).zip(NUMBERS) {
             if let Some(voice) = self.grid.row_voice(number) {
                 let y = layout.rows[parts[voice].line];
-                put(buf, area, 0, y, &format!("{number:>2}"), shortcut);
+                put(buf, area, 0, y, text, shortcut);
             }
         }
 
         let badge = self.look.key(self.mode);
-        for (i, part) in parts.iter().enumerate() {
-            let (x, y) = spot(part, &layout);
-            let Some((cx, cy)) = cell(area, x, y) else {
+        for (i, (part, &at)) in parts.iter().zip(boxes).enumerate() {
+            if at.is_empty() {
                 continue;
-            };
+            }
             let focus = match (i == self.focus, self.mode) {
                 (false, _) => Style::new(),
                 (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
@@ -357,10 +391,10 @@ impl Widget for Tree<'_> {
                 true => focus.reversed(),
                 false => Style::new(),
             };
-            let wide = u16::try_from(part.wide(layout.cap)).unwrap_or(u16::MAX);
             let tiny = |monitor| (self.monitors)(i, monitor);
             Node {
-                title: &truncated(&part.label, layout.cap),
+                title: part.label,
+                cap: layout.cap,
                 focus,
                 label,
                 body: part.body,
@@ -373,20 +407,18 @@ impl Widget for Tree<'_> {
                 words: self.words.filter(|_| i == self.focus),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }
-            .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
+            .render(at, buf);
         }
     }
-}
 
-impl Tree<'_> {
-    fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout) {
+    fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {
         let mut wires = Wires::new(layout.width, layout.height);
         let mut marks = Vec::new();
         for edge in &self.topology.edges {
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
             // edges run along each box's row of names
             let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
-            let start = layout.bands[from.column] + from.wide(layout.cap) + 1;
+            let start = layout.bands[from.column] + wides[edge.from] + 1;
             let (target, gap) = (layout.bands[to.column], layout.gaps[to.column]);
             let arrow = target.saturating_sub(2);
             let bend = match gap {

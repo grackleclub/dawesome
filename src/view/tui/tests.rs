@@ -2061,6 +2061,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
     let mut buffer = Buffer::empty(area);
     crate::view::node::Node {
         title: "",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body: &[],

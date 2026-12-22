@@ -101,7 +101,7 @@ fn drawn_with(
         words: None,
         overflows: &[],
     };
-    let areas = tree.areas(area);
+    let areas = tree.laid(area).areas().to_vec();
     let mut buffer = Buffer::empty(area);
     tree.render(area, &mut buffer);
     (buffer, areas)
@@ -404,17 +404,5 @@ fn every_small_size_draws_without_panic() {
             // offset, so a widget writing outside its area would panic
             render(&t, 0, Mode::Instrument, Rect::new(3, 2, width, height));
         }
-    }
-}
-
-#[test]
-fn a_label_takes_the_cells_it_draws_across_at_every_cap() {
-    let label: Vec<char> = "oscillator".chars().collect();
-    for cap in 0..12 {
-        assert_eq!(
-            cells(&label, cap),
-            truncated(&label, cap).chars().count(),
-            "{cap}"
-        );
     }
 }

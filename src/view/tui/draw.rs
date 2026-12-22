@@ -211,6 +211,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         let tiny = |monitor| monitors(glance.ui.node, monitor);
         let node = Node {
             title: &format!("{row}{}", node.label),
+            cap: usize::MAX,
             focus: Style::new(),
             label: Style::new(),
             body: &bodies[glance.ui.node],
@@ -225,10 +226,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         };
         frame.render_widget(node, main_inner);
     } else {
-        for (at, area) in hits.nodes.iter().zip(tree.areas(main_inner)) {
+        let laid = tree.laid(main_inner);
+        for (at, &area) in hits.nodes.iter().zip(laid.areas()) {
             at.set(area);
         }
-        frame.render_widget(tree, main_inner);
+        tree.draw(&laid, frame.buffer_mut());
     }
 
     match areas.get(1) {
