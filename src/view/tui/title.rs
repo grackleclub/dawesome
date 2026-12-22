@@ -31,12 +31,3 @@ fn prefixed(word: &str, key: Key, style: Style) -> Line<'static> {
         Span::raw(format!(" {word} ")),
     ])
 }
-
-/// How a shortcut key draws in `mode`: in its colour in `NAVIGATE`, plain in
-/// `INSTRUMENT`, where it is a note key.
-pub(super) fn shortcut(mode: Mode, look: &Look) -> Style {
-    match mode {
-        Mode::Navigate => Style::new().fg(look.shortcut),
-        Mode::Instrument => Style::new(),
-    }
-}

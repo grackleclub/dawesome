@@ -444,10 +444,19 @@ fn a_new_device_gets_a_file_and_an_existing_one_is_kept() {
         "Arturia KeyStep 32:Arturia KeyStep 32 MIDI 1 20:0".to_string(),
         "Midi Through:Midi Through Port-0 14:0".to_string(),
     ];
-    assert_eq!(capture(&dir, &names), ["device/arturia-keystep-32.lua"]);
+    let files = || {
+        let mut files: Vec<_> = std::fs::read_dir(dir.join("device"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        files.sort();
+        files
+    };
+    capture(&dir, &names);
+    assert_eq!(files(), ["arturia-keystep-32.lua"]);
     let file = dir.join("device").join("arturia-keystep-32.lua");
     std::fs::write(&file, "-- mine").unwrap();
-    assert!(capture(&dir, &names).is_empty());
+    capture(&dir, &names);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "-- mine");
 }
 

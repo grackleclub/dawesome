@@ -1,7 +1,8 @@
 //! How the TUI marks and colours what it draws, fixed for a session.
 
-use ratatui::style::Color;
+use ratatui::style::{Color, Style};
 
+use crate::session::Mode;
 use crate::spec::TuiConfig;
 
 pub(crate) struct Look {
@@ -32,6 +33,15 @@ impl Look {
             warn: config.colour_warn,
             error: config.colour_error,
             dim: config.colour_dim,
+        }
+    }
+
+    /// How a shortcut key draws in `mode`: in its colour in `NAVIGATE`,
+    /// plain in `INSTRUMENT`, where it is a note key.
+    pub(crate) fn key(&self, mode: Mode) -> Style {
+        match mode {
+            Mode::Navigate => Style::new().fg(self.shortcut),
+            Mode::Instrument => Style::new(),
         }
     }
 }

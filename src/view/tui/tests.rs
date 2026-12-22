@@ -1781,11 +1781,12 @@ fn the_sum_counts_what_it_mixes() {
 
 #[test]
 fn a_filter_lists_its_settings_a_row_each_and_leaves_out_what_it_lacks() {
-    let filter = |kind, cutoff, resonance, gain| crate::tree::Filter {
+    let filter = |kind, cutoff, resonance, gain| FilterReport {
         kind,
         cutoff,
         resonance,
         gain,
+        diagnostics: Vec::new(),
     };
     assert_eq!(
         filter_rows(&filter("lowpass", 1234.0, Some(0.7), None)),

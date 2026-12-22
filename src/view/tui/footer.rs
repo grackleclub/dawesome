@@ -166,7 +166,7 @@ impl Widget for Footer<'_> {
             let mut spans = vec![Span::raw(" ")];
             spans.extend(self.counts_line().spans);
             if key {
-                let style = shortcut(self.mode, self.look);
+                let style = self.look.key(self.mode);
                 spans.extend(keyed("diagnostics", self.diagnostics, style).spans);
             }
             spans.push(Span::raw(line.repeat(TAIL)));

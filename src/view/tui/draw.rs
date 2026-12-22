@@ -219,7 +219,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             body: &bodies[glance.ui.node],
             monitors: &crate::view::tree::monitors(node, shows),
             keys: &keys,
-            badge: shortcut(glance.ui.mode, look),
+            badge: look.key(glance.ui.mode),
             tiny: &tiny,
             spectrum: config.spectrum_height.round() as u16,
             large: true,
@@ -234,7 +234,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 
     match areas.get(1) {
-        Some(&area) => debug(frame, area, view),
+        Some(&area) => diagnostics_pane(frame, area, view),
         // nothing to scroll while it is hidden
         None => hits.log.set(Rect::default()),
     }
@@ -299,7 +299,7 @@ pub(super) fn words(
         [full, short]
     };
     let zoom = keymap.navigate.zoom.first().copied();
-    let badge = shortcut(mode, look);
+    let badge = look.key(mode);
     let word = match zoomed {
         true => "unzoom",
         false => "zoom",
@@ -450,7 +450,7 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
 
 /// A filter's settings, a row each: its cutoff, its resonance when it has
 /// one, and its gain when it has one.
-pub(super) fn filter_rows(filter: &Filter) -> Vec<Row> {
+pub(super) fn filter_rows(filter: &FilterReport) -> Vec<Row> {
     let cutoff = match filter.cutoff {
         hz if hz < 1000.0 => format!("{hz:.0} Hz"),
         hz => format!("{:.1} kHz", hz / 1000.0),
@@ -469,9 +469,9 @@ pub(super) fn filter_rows(filter: &Filter) -> Vec<Row> {
     rows
 }
 
-/// Today's stats, titled `debug`: latency, meters, the status line, and
+/// Today's stats, titled `diagnostics`: latency, meters, the status line, and
 /// the log.
-fn debug(frame: &mut Frame, area: Rect, view: &View) {
+fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     let View {
         snap,
         peak,
@@ -494,7 +494,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
 
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
-    let style = shortcut(glance.ui.mode, look);
+    let style = look.key(glance.ui.mode);
     let mut title = keyed(
         "diagnostics",
         keymap.navigate.diagnostics.first().copied(),

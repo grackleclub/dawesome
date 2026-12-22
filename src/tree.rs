@@ -3,7 +3,7 @@
 //! Pure data: no terminal, no session. The widget draws a [`Grid`], and the
 //! session reads each tapped node's `stream` to find its samples.
 
-use crate::spec::{Device, Scene};
+use crate::spec::{Device, FilterReport, Scene};
 
 #[cfg(test)]
 mod tests;
@@ -61,19 +61,6 @@ pub(crate) enum Dir {
     Right,
 }
 
-/// A filter's settings, as the scene wrote them.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Filter {
-    /// the constructor's name, e.g. `lowpass`
-    pub(crate) kind: &'static str,
-    /// Hz
-    pub(crate) cutoff: f64,
-    /// 0 to 1; `None` on kinds without one
-    pub(crate) resonance: Option<f64>,
-    /// dB; `None` on kinds without gain
-    pub(crate) gain: Option<f64>,
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Node {
     pub(crate) column: Column,
@@ -82,7 +69,7 @@ pub(crate) struct Node {
     /// the hardware a source reads, by the name it reports
     pub(crate) device: Option<String>,
     /// a filter's settings, as the scene wrote them
-    pub(crate) filter: Option<Filter>,
+    pub(crate) filter: Option<FilterReport>,
     /// the monitors the scene's `show` names for it, indexed by
     /// `Monitor as usize`; `None` takes the settings' default
     pub(crate) show: Option<[bool; 4]>,
@@ -207,12 +194,7 @@ impl Topology {
             // titled by its kind as words: `low shelf`
             let kind = report.kind.replace('_', " ");
             let mut filter = node(Column::Mix, Role::Filter, &kind, None);
-            filter.filter = Some(Filter {
-                kind: report.kind,
-                cutoff: report.cutoff,
-                resonance: report.resonance,
-                gain: report.gain,
-            });
+            filter.filter = Some(report.clone());
             nodes.push(filter);
             edges.push(Edge {
                 from: last,
@@ -259,8 +241,6 @@ pub(crate) struct Grid {
     places: Vec<(Column, usize)>,
     /// the drawn line of each node
     lines: Vec<usize>,
-    #[cfg(test)]
-    total: usize,
     /// the voice node of each row, in row order
     voices: Vec<usize>,
     edges: Vec<(usize, usize)>,
@@ -316,34 +296,15 @@ impl Grid {
         Grid {
             places,
             lines,
-            #[cfg(test)]
-            total,
             voices,
             edges,
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn place(&self, node: usize) -> (Column, usize) {
-        self.places[node]
     }
 
     /// The line a node is drawn on, unique within its column. Sources that
     /// share a voice row stack on successive lines in node order.
     pub(crate) fn line(&self, node: usize) -> usize {
         self.lines[node]
-    }
-
-    /// How many lines the tree is drawn on.
-    #[cfg(test)]
-    pub(crate) fn lines(&self) -> usize {
-        self.total
-    }
-
-    /// One row per voice, and at least the row the sum sits on.
-    #[cfg(test)]
-    pub(crate) fn rows(&self) -> usize {
-        self.voices.len().max(1)
     }
 
     /// The voice behind a row's number key: 1 to 9.

@@ -13,7 +13,7 @@ use ratatui::widgets::Widget;
 
 use crate::session::Mode;
 use crate::spec::Key;
-use crate::tree::{Column, Grid, Monitor, Topology};
+use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tiny;
 use crate::view::node::{self, Node, Row, Words};
@@ -27,15 +27,6 @@ const ORDER: [Monitor; 4] = [
     Monitor::Oscilloscope,
     Monitor::Spectrograph,
     Monitor::Tuner,
-];
-
-/// The column bands, left to right.
-const COLUMNS: [Column; 5] = [
-    Column::In,
-    Column::Voice,
-    Column::Sum,
-    Column::Mix,
-    Column::Out,
 ];
 
 /// The row number's two cells and a space.
@@ -139,7 +130,7 @@ impl Tree<'_> {
             .iter()
             .enumerate()
             .map(|(i, node)| {
-                let column = COLUMNS.iter().position(|&c| c == node.column).unwrap_or(0);
+                let column = node.column as usize;
                 let shown = self.shown.get(i).copied().unwrap_or_default();
                 let monitors = monitors(node, shown);
                 Part {
@@ -345,10 +336,7 @@ impl Widget for Tree<'_> {
             }
         }
 
-        let badge = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.shortcut),
-            Mode::Instrument => Style::new(),
-        };
+        let badge = self.look.key(self.mode);
         for (i, part) in parts.iter().enumerate() {
             let (x, y) = spot(part, &layout);
             let Some((cx, cy)) = cell(area, x, y) else {

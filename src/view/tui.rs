@@ -24,8 +24,10 @@ use crate::session::{
     Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Published, Scroll, Session, Sources,
     Split, Spread, Target, Timing, Window,
 };
-use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
-use crate::tree::{Filter, Grid, Monitor, Role, Topology};
+use crate::spec::{
+    Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
+};
+use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
 use super::fft::Transform;
@@ -52,7 +54,7 @@ use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
 use self::meters::{bar, health, level_label, peak};
 use self::taps::{taps, Tap};
-use self::title::{keyed, shortcut};
+use self::title::keyed;
 
 const POPUP_FILL: Color = Color::Yellow;
 const POPUP_INK: Color = Color::Black;

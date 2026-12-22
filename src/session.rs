@@ -1112,18 +1112,12 @@ pub(crate) struct Split<'a> {
 /// Writes a device file in `custom` for each device among the port
 /// `names` that has none, naming each in the log. A file that cannot be
 /// written is a warning: the session plays without it.
-fn capture(custom: &Path, names: &[String]) -> Vec<String> {
+fn capture(custom: &Path, names: &[String]) {
     match script::devices::capture(custom, &input::midi::devices(names)) {
-        Ok(wrote) => {
-            for file in &wrote {
-                script::home::events::device_written(file);
-            }
-            wrote
-        }
-        Err(error) => {
-            script::home::events::device_not_written(&format!("{error:#}"));
-            Vec::new()
-        }
+        Ok(wrote) => wrote
+            .iter()
+            .for_each(|file| script::home::events::device_written(file)),
+        Err(error) => script::home::events::device_not_written(&format!("{error:#}")),
     }
 }
 
