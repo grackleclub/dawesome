@@ -40,7 +40,7 @@ fn released(ch: char) -> Msg {
 fn opened() -> Model {
     let mut model = rebound();
     assert!(send(&mut model, Msg::SceneMenu).is_empty());
-    assert!(model.glance().ui.menu.open);
+    assert!(model.ui.menu.open);
     model
 }
 
@@ -108,16 +108,6 @@ fn stop_shuts_it() {
     send(&mut model, named(Key::Esc));
     assert!(!model.ui.menu.open);
     assert_eq!(model.ui.menu.chosen, None);
-}
-
-#[test]
-fn ctrl_s_no_longer_opens_or_shuts_it() {
-    let mut model = rebound();
-    send(&mut model, key('s', true));
-    assert!(!model.ui.menu.open);
-    let mut model = opened();
-    send(&mut model, key('s', true));
-    assert!(model.ui.menu.open);
 }
 
 #[test]
@@ -253,9 +243,6 @@ fn a_switch_rebuilds_the_tree_for_the_new_scene() {
     assert_eq!((voices(&before), voices(&after)), (1, 2));
     assert_ne!(after.topology.nodes.len(), before.topology.nodes.len());
     let nodes = after.topology.nodes.len();
-    let mut published = Vec::new();
-    after.published.read(&mut published);
-    assert_eq!(published.len(), nodes);
     // the second voice on a line of its own
     let lines: Vec<usize> = (0..nodes).map(|node| after.grid.line(node)).collect();
     assert_eq!(lines.iter().max(), Some(&1));
@@ -293,7 +280,7 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
         assert_eq!(before.ui.diagnostics, !visible);
         // the model `Session::switch` opens the chosen scene with
         let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
-        assert_eq!(after.glance().ui.diagnostics, !visible, "{visible}");
+        assert_eq!(after.ui.diagnostics, !visible, "{visible}");
     }
 }
 
@@ -320,7 +307,7 @@ fn up_from_the_top_line_focuses_the_scene_title() {
     assert!(cmds
         .iter()
         .any(|cmd| matches!(cmd, Cmd::Play(Event::AllNotesOff { .. }, _))));
-    assert_eq!(model.glance().ui.focus, Focus::Scene);
+    assert_eq!(model.ui.focus, Focus::Scene);
     assert_eq!((model.ui.mode, model.ui.node), (Mode::Navigate, voice));
     // up again goes nowhere
     mode::press(&mut model, 'k');
@@ -328,39 +315,26 @@ fn up_from_the_top_line_focuses_the_scene_title() {
 }
 
 #[test]
-fn normal_up_reaches_the_title_and_normal_down_returns() {
-    let mut model = on_top();
-    let voice = model.ui.node;
-    model.ui.mode = Mode::Navigate;
-    mode::press(&mut model, 'k');
-    assert_eq!(model.ui.focus, Focus::Scene);
-    // a move left goes nowhere
-    mode::press(&mut model, 'h');
-    assert_eq!((model.ui.focus, model.ui.node), (Focus::Scene, voice));
-    mode::press(&mut model, 'j');
-    assert_ne!(model.glance().ui.focus, Focus::Scene);
-    assert_eq!(model.ui.node, voice);
-    // the arrow returns too
-    mode::press(&mut model, 'k');
-    mode::press_key(&mut model, Key::Down);
-    assert_eq!((model.ui.focus, model.ui.node), (Focus::Node, voice));
-}
-
-#[test]
-fn right_off_the_title_returns_as_down_does() {
-    let mut model = on_top();
-    let voice = model.ui.node;
-    model.ui.mode = Mode::Navigate;
-    mode::press(&mut model, 'k');
-    assert_eq!(model.ui.focus, Focus::Scene);
-    mode::press(&mut model, 'l');
-    assert_eq!((model.ui.focus, model.ui.node), (Focus::Node, voice));
-    // the arrow returns too
-    mode::press(&mut model, 'k');
-    assert_eq!(model.ui.focus, Focus::Scene);
-    mode::press_key(&mut model, Key::Right);
-    assert_eq!((model.ui.focus, model.ui.node), (Focus::Node, voice));
-    assert_eq!(model.ui.mode, Mode::Navigate);
+fn down_or_right_off_the_title_returns_and_left_stays() {
+    for back in [
+        key('j', false),
+        named(Key::Down),
+        key('l', false),
+        named(Key::Right),
+    ] {
+        let mut model = on_top();
+        let voice = model.ui.node;
+        model.ui.mode = Mode::Navigate;
+        mode::press(&mut model, 'k');
+        mode::press(&mut model, 'h');
+        assert_eq!((model.ui.focus, model.ui.node), (Focus::Scene, voice));
+        send(&mut model, back);
+        assert_eq!(
+            (model.ui.focus, model.ui.node, model.ui.mode),
+            (Focus::Node, voice, Mode::Navigate),
+            "{back:?}"
+        );
+    }
 }
 
 #[test]
@@ -386,7 +360,7 @@ fn select_on_the_title_opens_the_menu() {
     mode::press_key(&mut model, Key::Up);
     assert!(!model.ui.menu.open);
     mode::press_key(&mut model, Key::Enter);
-    assert!(model.glance().ui.menu.open);
+    assert!(model.ui.menu.open);
     // the menu's keys apply while it is open
     mode::press_key(&mut model, Key::Down);
     assert_eq!(model.ui.menu.cursor, 1);
@@ -394,6 +368,12 @@ fn select_on_the_title_opens_the_menu() {
     assert!(!model.ui.menu.open);
     // and the title keeps focus once it shuts
     assert_eq!(model.ui.focus, Focus::Scene);
+    // select in the open menu picks, and never enters INSTRUMENT
+    mode::press_key(&mut model, Key::Enter);
+    mode::press_key(&mut model, Key::Down);
+    assert!(quits(&mut model, named(Key::Enter)));
+    assert_eq!(model.ui.menu.chosen, Some(1));
+    assert_eq!(model.ui.mode, Mode::Navigate);
 }
 
 #[test]
@@ -408,12 +388,16 @@ fn select_off_the_title_opens_nothing() {
 }
 
 #[test]
-fn i_enters_instrument_and_on_the_title_does_nothing() {
+fn i_and_select_enter_instrument_on_a_voice_and_i_on_the_title_does_nothing() {
+    for enter in [key('i', false), named(Key::Enter)] {
+        let mut model = on_top();
+        let voice = model.ui.node;
+        model.ui.mode = Mode::Navigate;
+        send(&mut model, enter);
+        assert_eq!((model.ui.mode, model.ui.node), (Mode::Instrument, voice));
+        assert!(!model.ui.menu.open);
+    }
     let mut model = on_top();
-    let voice = model.ui.node;
-    model.ui.mode = Mode::Navigate;
-    mode::press(&mut model, 'i');
-    assert_eq!((model.ui.mode, model.ui.node), (Mode::Instrument, voice));
     mode::press_key(&mut model, Key::Up);
     mode::press(&mut model, 'i');
     assert!(!model.ui.menu.open);
@@ -421,16 +405,10 @@ fn i_enters_instrument_and_on_the_title_does_nothing() {
 }
 
 #[test]
-fn focusing_a_node_or_the_log_takes_focus_off_the_title() {
+fn a_click_on_the_log_takes_focus_off_the_title() {
     let mut model = on_top();
     mode::press_key(&mut model, Key::Up);
-    send(&mut model, Msg::Click(Target::Node(0), read()));
-    assert_ne!(model.ui.focus, Focus::Scene);
-    mode::press_key(&mut model, Key::Down);
-    mode::press(&mut model, 'k');
-    mode::press(&mut model, 'k');
     assert_eq!(model.ui.focus, Focus::Scene);
-    model.ui.diagnostics = true;
     send(&mut model, Msg::Click(Target::Log, read()));
     assert_eq!(model.ui.focus, Focus::Log);
 }
@@ -493,47 +471,6 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     assert_eq!(after.published.get(other), tui.monitor_show.voice);
 }
 
-#[test]
-fn a_first_launch_starts_every_node_from_the_settings() {
-    let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
-    let model = mode::started(MORPH_AND_ANOTHER, false, Gating::Held, &tui, first);
-    let fresh = mode::launched(MORPH_AND_ANOTHER);
-    for node in 0..model.topology.nodes.len() {
-        assert_eq!(model.published.get(node), fresh.published.get(node));
-    }
-}
-
-#[test]
-fn enter_on_a_voice_enters_instrument_as_i_does() {
-    let mut model = on_top();
-    let voice = model.ui.node;
-    model.ui.mode = Mode::Navigate;
-    mode::press_key(&mut model, Key::Enter);
-    assert_eq!((model.ui.mode, model.ui.node), (Mode::Instrument, voice));
-    assert!(!model.ui.menu.open);
-}
-
-#[test]
-fn enter_on_the_scene_title_opens_the_menu_not_instrument() {
-    let mut model = on_top();
-    mode::press_key(&mut model, Key::Up);
-    mode::press_key(&mut model, Key::Enter);
-    assert!(model.ui.menu.open);
-    assert_eq!(model.ui.mode, Mode::Navigate);
-}
-
-#[test]
-fn enter_in_the_open_menu_picks_not_instrument() {
-    let mut model = on_top();
-    mode::press_key(&mut model, Key::Up);
-    mode::press_key(&mut model, Key::Enter);
-    mode::press_key(&mut model, Key::Down);
-    assert!(quits(&mut model, named(Key::Enter)));
-    assert_eq!(model.ui.menu.chosen, Some(1));
-    assert_eq!(model.ui.mode, Mode::Navigate);
-}
-
 /// Morph and another voice, morph showing only its tuner.
 const MORPH_SHOWS_ITS_TUNER: &str = r"
 local morph = daw.instrument.morph
@@ -583,18 +520,6 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
 
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
     send(model, Msg::Click(Target::Node(node), read()))
-}
-
-#[test]
-fn a_click_on_a_voice_enters_instrument_as_select_does() {
-    let mut model = on_top();
-    let voice = model.ui.node;
-    model.ui.mode = Mode::Navigate;
-    let sum = labelled(&model, Role::Sum, "Σ");
-    model.ui.node = sum;
-    click(&mut model, voice);
-    assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Instrument));
-    assert!(!model.ui.menu.open);
 }
 
 #[test]

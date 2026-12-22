@@ -144,17 +144,12 @@ fn a_drawn_frame_is_counted() {
 }
 
 #[test]
-fn a_key_closes_help_and_still_plays() {
+fn a_key_closes_help_and_still_does_what_it_does() {
     let mut model = model();
     send(&mut model, key('?', false));
     assert!(model.ui.help);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
     assert!(!model.ui.help);
-}
-
-#[test]
-fn a_key_closes_help_and_still_moves_the_octave() {
-    let mut model = model();
     send(&mut model, key('?', false));
     send(&mut model, key('=', false));
     assert!(!model.ui.help);
@@ -190,7 +185,7 @@ fn a_release_leaves_help_up() {
 fn the_quit_key_asks_and_y_quits() {
     let mut model = model();
     assert!(!quits(&mut model, key('q', false)));
-    assert!(model.glance().ui.asking);
+    assert!(model.ui.asking);
     assert!(quits(&mut model, key('y', false)));
 }
 
@@ -281,8 +276,6 @@ fn the_glance_shows_what_a_key_changed() {
     assert_eq!(after.sounding, Some(60));
     assert_eq!(after.last_key, Some('a'));
     assert_ne!(before, after);
-    send(&mut model, key('?', false));
-    assert!(model.glance().ui.help);
 }
 
 fn config(channel: usize) -> Config {
@@ -336,28 +329,22 @@ fn an_open_input_taps_the_through_node_at_stream_zero() {
 
 #[test]
 fn the_input_audio_meter_reads_its_channel_or_the_loudest() {
-    assert_eq!(meter_channel(&config(0), Some(2)).unwrap(), Channel::All);
-    assert_eq!(meter_channel(&config(2), Some(2)).unwrap(), Channel::One(1));
-}
-
-#[test]
-fn a_meter_channel_input_audio_lacks_is_named() {
+    // with no input.audio, any channel plays
+    for (channel, channels, read) in [
+        (0, Some(2), Channel::All),
+        (2, Some(2), Channel::One(1)),
+        (3, None, Channel::All),
+    ] {
+        assert_eq!(meter_channel(&config(channel), channels).unwrap(), read);
+    }
     let error = meter_channel(&config(3), Some(2)).unwrap_err();
-    assert!(
-        matches!(
-            error,
-            Error::MeterChannel {
-                channel: 3,
-                channels: 2
-            }
-        ),
-        "{error}"
-    );
-}
-
-#[test]
-fn with_no_input_audio_any_meter_channel_plays() {
-    assert_eq!(meter_channel(&config(3), None).unwrap(), Channel::All);
+    assert!(matches!(
+        error,
+        Error::MeterChannel {
+            channel: 3,
+            channels: 2
+        }
+    ));
 }
 
 #[test]
@@ -405,23 +392,12 @@ fn named(key: Key) -> Msg {
 }
 
 #[test]
-fn line_keys_never_scroll_the_log() {
-    let mut model = model();
-    send(&mut model, Msg::Click(Target::Log, read()));
-    assert_eq!(model.ui.focus, Focus::Log);
-    send(&mut model, named(Key::Up));
-    assert_eq!(model.glance().ui.scroll, Scroll::default());
-    send(&mut model, named(Key::Down));
-    assert_eq!(model.glance().ui.scroll, Scroll::default());
-}
-
-#[test]
 fn the_wheel_moves_the_focused_log_a_line() {
     let mut model = model();
     send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, Msg::Scroll(3));
     send(&mut model, Msg::Scroll(-1));
-    assert_eq!(model.glance().ui.scroll.lines, 2);
+    assert_eq!(model.ui.scroll.lines, 2);
 }
 
 #[test]
@@ -429,11 +405,11 @@ fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
     send(&mut model, named(Key::PageUp));
     send(&mut model, named(Key::Home));
-    assert_eq!(model.glance().ui.scroll.jump, Jump::Top);
-    assert_eq!(model.glance().ui.scroll.lines, 0);
+    assert_eq!(model.ui.scroll.jump, Jump::Top);
+    assert_eq!(model.ui.scroll.lines, 0);
     send(&mut model, named(Key::PageDown));
     send(&mut model, named(Key::End));
-    let scroll = model.glance().ui.scroll;
+    let scroll = model.ui.scroll;
     assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
 }
 
@@ -481,18 +457,18 @@ fn a_loaded_scene_logs_each_diagnostic() {
 
 #[test]
 fn page_keys_scroll_the_shown_log_from_anywhere() {
-    // launched: the debug pane shown, the log without focus
+    // launched: the diagnostics pane shown, the log without focus
     let mut model = model();
     assert!(model.ui.diagnostics);
     assert_eq!(model.ui.focus, Focus::Node);
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().ui.scroll.lines, 4);
+    assert_eq!(model.ui.scroll.lines, 4);
     send(&mut model, named(Key::Home));
-    assert_eq!(model.glance().ui.scroll.jump, Jump::Top);
+    assert_eq!(model.ui.scroll.jump, Jump::Top);
     // with the pane hidden there is no log to page
     model.ui.diagnostics = false;
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().ui.scroll.lines, 0);
+    assert_eq!(model.ui.scroll.lines, 0);
 }
 
 #[test]

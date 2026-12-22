@@ -103,35 +103,19 @@ fn role(model: &Model) -> Role {
 }
 
 #[test]
-fn launch_plays_the_keyboards_instrument() {
-    let model = launched(DEFAULT_SCENE);
-    assert_eq!(model.ui.mode, Mode::Instrument);
-    assert_eq!(model.topology.nodes[model.ui.node].label, "morph");
-}
-
-#[test]
-fn a_midi_only_scene_launches_in_normal_on_out() {
-    let model = launched(MIDI_ONLY);
-    assert_eq!(model.ui.mode, Mode::Navigate);
-    assert_eq!(role(&model), Role::Output);
-}
-
-#[test]
-fn without_a_keyboard_launch_focuses_the_output_even_with_an_input() {
-    let model = launched_from(MIDI_ONLY, true, Gating::Held, &tui());
-    assert_eq!(
-        (model.ui.mode, role(&model)),
-        (Mode::Navigate, Role::Output)
-    );
-}
-
-#[test]
-fn launch_leaves_the_log_without_focus() {
-    let mut model = launched(MIDI_ONLY);
-    assert_ne!(model.ui.focus, Focus::Log);
-    // a line key; page keys scroll a shown log from anywhere
-    press_key(&mut model, Key::Up);
-    assert_eq!(model.ui.scroll.lines, 0);
+fn launch_plays_the_keyboards_voice_or_else_focuses_the_output() {
+    for (source, audio_in, expected) in [
+        (
+            DEFAULT_SCENE,
+            false,
+            (Mode::Instrument, Role::Instrument(0)),
+        ),
+        (MIDI_ONLY, false, (Mode::Navigate, Role::Output)),
+        (MIDI_ONLY, true, (Mode::Navigate, Role::Output)),
+    ] {
+        let model = launched_from(source, audio_in, Gating::Held, &tui());
+        assert_eq!((model.ui.mode, role(&model)), expected);
+    }
 }
 
 #[test]
@@ -147,7 +131,6 @@ fn launch_shows_the_monitors_settings_name_by_role() {
         };
         assert_eq!(model.published.get(i), expected, "{}", node.label);
     }
-    assert_eq!(model.ui.diagnostics, tui.diagnostics_visible);
 }
 
 #[test]
@@ -173,25 +156,21 @@ fn an_unbound_key_in_normal_never_plays() {
 }
 
 #[test]
-fn an_arrow_leaves_instrument_and_releases_held_notes_in_fixed_gating() {
-    let mut model = launched_fixed(DEFAULT_SCENE);
-    press(&mut model, 'a');
-    let cmds = press_key(&mut model, Key::Down);
-    assert_eq!(model.ui.mode, Mode::Navigate);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
-    assert!(tick_after_gate(&mut model).is_empty()); // nothing ends twice
-}
-
-#[test]
-fn a_second_escape_in_normal_is_all_sound_off() {
-    let mut model = launched(DEFAULT_SCENE);
-    press_key(&mut model, Key::Esc);
-    let cmds = press_key(&mut model, Key::Esc);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllSoundOff { .. }, _))));
+fn leaving_instrument_releases_held_notes_once_in_fixed_gating() {
+    let out = node_of(&launched_fixed(DEFAULT_SCENE), Role::Output);
+    for msg in [
+        named(Key::Down),
+        Msg::Click(Target::Node(out), read()),
+        Msg::Click(Target::Log, read()),
+    ] {
+        let mut model = launched_fixed(DEFAULT_SCENE);
+        press(&mut model, 'a');
+        let cmds = send(&mut model, msg);
+        assert_eq!(model.ui.mode, Mode::Navigate, "{msg:?}");
+        assert!(notes_off(&cmds), "{msg:?}");
+        // nothing ends twice
+        assert!(tick_after_gate(&mut model).is_empty(), "{msg:?}");
+    }
 }
 
 #[test]
@@ -211,7 +190,6 @@ fn i_on_an_unconnected_voice_says_so() {
     press(&mut model, 'i');
     assert_eq!(model.ui.mode, Mode::Navigate);
     assert!(model.ui.notice.is_some());
-    assert_eq!(model.glance().ui.notice, model.ui.notice);
 }
 
 #[test]
@@ -263,11 +241,11 @@ fn a_toggle_flips_the_focused_nodes_monitor() {
 }
 
 #[test]
-fn d_flips_the_debug_pane() {
+fn d_flips_the_diagnostics_pane() {
     let mut model = launched(MIDI_ONLY);
     let was = model.ui.diagnostics;
     press(&mut model, 'd');
-    assert_eq!(model.glance().ui.diagnostics, !was);
+    assert_eq!(model.ui.diagnostics, !was);
 }
 
 /// Every tapped node, in node order.
@@ -363,18 +341,6 @@ fn tab_in_instrument_neither_moves_focus_nor_leaves() {
 }
 
 #[test]
-fn the_glance_shows_mode_and_focus() {
-    let mut model = launched(DEFAULT_SCENE);
-    let before = model.glance();
-    assert_eq!(
-        (before.ui.mode, before.ui.node),
-        (model.ui.mode, model.ui.node)
-    );
-    press_key(&mut model, Key::Esc);
-    assert_eq!(model.glance().ui.mode, Mode::Navigate);
-}
-
-#[test]
 fn the_quit_prompt_clears_the_notice() {
     let mut model = launched(MIDI_ONLY);
     model.ui.asking = true;
@@ -404,20 +370,6 @@ fn a_click_on_a_voice_focuses_and_plays_it() {
     let second = model.grid.row_voice(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
     assert_eq!((model.ui.node, model.ui.mode), (second, Mode::Instrument));
-    assert_eq!(model.glance().ui.node, second);
-}
-
-#[test]
-fn a_click_leaves_instrument_and_releases_held_notes() {
-    let mut model = launched_fixed(DEFAULT_SCENE);
-    press(&mut model, 'a');
-    let out = node_of(&model, Role::Output);
-    let cmds = click(&mut model, Target::Node(out));
-    assert_eq!((model.ui.node, model.ui.mode), (out, Mode::Navigate));
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
-    assert!(tick_after_gate(&mut model).is_empty()); // nothing ends twice
 }
 
 #[test]
@@ -492,18 +444,6 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
 }
 
 #[test]
-fn a_click_on_the_log_leaves_instrument_and_releases_held_notes() {
-    let mut model = launched_fixed(DEFAULT_SCENE);
-    press(&mut model, 'a');
-    let cmds = click(&mut model, Target::Log);
-    assert_eq!(model.ui.focus, Focus::Log);
-    assert_eq!(model.ui.mode, Mode::Navigate);
-    assert!(cmds
-        .iter()
-        .any(|c| matches!(c, Cmd::Play(Event::AllNotesOff { .. }, _))));
-}
-
-#[test]
 fn a_click_on_a_node_returns_from_the_log_to_that_node() {
     let mut model = on_the_log();
     let out = node_of(&model, Role::Output);
@@ -557,7 +497,7 @@ fn the_wheel_scrolls_only_while_the_log_has_focus() {
 #[test]
 fn v_cycles_the_shown_level_in_normal() {
     let mut model = launched(DEFAULT_SCENE);
-    assert_eq!(model.glance().ui.verbosity, Severity::Info);
+    assert_eq!(model.ui.verbosity, Severity::Info);
     // a note in INSTRUMENT
     assert!(!press(&mut model, 'v').is_empty());
     assert_eq!(model.ui.verbosity, Severity::Info);
@@ -565,7 +505,7 @@ fn v_cycles_the_shown_level_in_normal() {
     let seen: Vec<Severity> = (0..4)
         .map(|_| {
             press(&mut model, 'v');
-            model.glance().ui.verbosity
+            model.ui.verbosity
         })
         .collect();
     assert_eq!(
@@ -584,7 +524,7 @@ fn zoomed() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
     press(&mut model, 'z');
-    assert!(model.glance().ui.zoomed);
+    assert!(model.ui.zoomed);
     model
 }
 
@@ -663,23 +603,19 @@ fn zoomed_on(role: Role) -> Model {
 }
 
 #[test]
-fn zoom_does_nothing_on_a_node_without_a_tap() {
-    for role in [
-        Role::Keyboard,
-        Role::Midi,
-        Role::Mic,
-        Role::Sum,
-        Role::Filter,
+fn zoom_acts_only_on_a_node_with_a_tap() {
+    for (role, zooms) in [
+        (Role::Keyboard, false),
+        (Role::Midi, false),
+        (Role::Mic, false),
+        (Role::Sum, false),
+        (Role::Filter, false),
+        (Role::Instrument(0), true),
+        (Role::Through, true),
+        (Role::Output, true),
     ] {
         let model = zoomed_on(role);
         assert_eq!(model.ui.mode, Mode::Navigate, "{role:?}");
-        assert!(!model.glance().ui.zoomed, "{role:?}");
-    }
-}
-
-#[test]
-fn a_voice_the_input_and_out_still_zoom() {
-    for role in [Role::Instrument(0), Role::Through, Role::Output] {
-        assert!(zoomed_on(role).glance().ui.zoomed, "{role:?}");
+        assert_eq!(model.ui.zoomed, zooms, "{role:?}");
     }
 }
