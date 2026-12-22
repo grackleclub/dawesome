@@ -4,6 +4,7 @@
 use tracing::error;
 
 use super::{Where, TARGET};
+use crate::script::BufferOrigin;
 
 pub(super) fn unknown_field(w: &Where, field: &str, expected: &[&str]) {
     error!(
@@ -810,12 +811,27 @@ pub(super) fn luarc(w: &Where, name: &str) {
     );
 }
 
-pub(super) fn buffer_size(w: &Where, size: u32, max: u32) {
+pub(super) fn buffer_size(w: &Where, size: u32, max: u32, source: BufferOrigin) {
     error!(
         target: TARGET,
         kind = "buffer_size",
         size,
         max,
+        source = source.name(),
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn buffer_env(w: &Where, value: &str) {
+    error!(
+        target: TARGET,
+        kind = "buffer_env",
+        value,
         file = w.file,
         line = w.line,
         col = w.col,

@@ -13,7 +13,7 @@ use crate::audio::events;
 use crate::audio::render::push;
 use crate::audio::{Error, Fault, Faults, Reporter, Stats};
 use crate::output;
-use crate::spec::StreamName;
+use crate::spec::{BufferOrigin, StreamName};
 
 /// The input side of the output's device.
 pub struct Device {
@@ -39,6 +39,7 @@ pub(crate) fn negotiate(
     device: &cpal::Device,
     name: &str,
     buffer_frames: Option<u32>,
+    source: BufferOrigin,
 ) -> Option<Device> {
     let config = match device.default_input_config() {
         Ok(config) => config,
@@ -62,6 +63,7 @@ pub(crate) fn negotiate(
         channels,
         format.into(),
         frames(buffer),
+        source,
     );
     Some(Device {
         config,

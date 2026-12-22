@@ -23,13 +23,15 @@ mod structure;
 pub mod sync;
 mod tuning;
 
+pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    built_in_config, config, custom_folder, folders, lacking as config_lacking,
-    lacking_now as config_lacking_now, library_line, log_path, luarc, outdated as config_outdated,
-    report_path, settings_path, template as config_template, Lacking, Luarc, SETTINGS,
+    buffer as config_buffer, built_in_config, config, custom_folder, folders,
+    lacking as config_lacking, lacking_now as config_lacking_now, library_line, log_path, luarc,
+    outdated as config_outdated, report_path, settings_path, template as config_template, Lacking,
+    Luarc, SETTINGS,
 };
 pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;

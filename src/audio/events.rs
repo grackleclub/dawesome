@@ -9,7 +9,7 @@ use tracing::{debug, error, info, warn};
 
 use super::fault::{ms, us_ms, Fault};
 use super::sample_type::SampleType;
-use crate::spec::StreamName;
+use crate::spec::{BufferOrigin, StreamName};
 
 /// `$level!` at `$stream`'s target; a callsite's target is fixed, so each
 /// stream has its own.
@@ -23,7 +23,7 @@ macro_rules! at_stream {
 }
 
 /// The stream's settings, before it is built; `buffer` frames asked
-/// for, 0 for the platform's.
+/// for, 0 for the platform's, given by `source`.
 pub(crate) fn negotiated(
     stream: StreamName,
     device: &str,
@@ -31,6 +31,7 @@ pub(crate) fn negotiated(
     channels: usize,
     sample_type: SampleType,
     buffer: u32,
+    source: BufferOrigin,
 ) {
     at_stream!(
         info,
@@ -40,6 +41,7 @@ pub(crate) fn negotiated(
         channels,
         ?sample_type,
         buffer,
+        source = source.name(),
         "negotiated"
     );
 }

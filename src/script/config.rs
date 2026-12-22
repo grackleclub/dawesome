@@ -10,8 +10,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
-    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
+    InputConfig, KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -619,7 +619,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
     if frames > max {
-        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+        return Err(ErrorKind::BufferSize {
+            size: frames,
+            max,
+            origin: BufferOrigin::Settings,
+        }
+        .into());
     }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
@@ -640,6 +645,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             fixed: buffer.get(field::FIXED)?,
             max,
             factor: buffer.get(field::FALLBACK_FACTOR)?,
+            origin: BufferOrigin::Settings,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
         instruments_warn: table
@@ -706,6 +712,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod buffer;
 mod lacking;
 mod luarc;
 mod rewrite;
@@ -713,6 +720,7 @@ mod rewrite;
 mod tests;
 mod write;
 
+pub use buffer::buffer;
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]
