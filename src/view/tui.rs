@@ -35,8 +35,8 @@ use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tiny};
 use super::node::{Node, Row, Words};
-use super::scope::Scope;
 use super::tree::Tree;
+use super::widgets::scope::Scope;
 
 mod draw;
 mod footer;

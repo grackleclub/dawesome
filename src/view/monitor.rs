@@ -11,8 +11,8 @@ use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
 use crate::tree::Monitor;
-use crate::view::scope::Oscilloscope;
-use crate::view::spectrum::Spectrum;
+use crate::view::widgets::scope::Oscilloscope;
+use crate::view::widgets::spectrum::Spectrum;
 
 /// A sample as drawn: non-finite reads as silence.
 pub(crate) fn finite(sample: f32) -> f32 {
