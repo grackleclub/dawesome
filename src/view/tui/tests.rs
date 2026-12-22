@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, overflow, pane, popup,
-    scene_bar, scene_menu, status, words, Boxes,
+    buffer, filter_rows, fps_style, help, keyboard_rows, overflow, pane, popup, scene_bar,
+    scene_menu, status, words, Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -318,27 +318,6 @@ fn help_lists_every_key_off_every_shipped_layout_and_fits() {
             listed("quit now       ctrl-c or ctrl-d"),
             "{layout}: {lines:?}"
         );
-        let navigate = &scene.keymap.navigate;
-        let bindings = navigate_bindings(&scene.keymap);
-        let listed: Vec<&[Key]> = bindings.iter().map(|(_, keys)| *keys).collect();
-        let bound: Vec<&[Key]> = vec![
-            &navigate.left,
-            &navigate.down,
-            &navigate.up,
-            &navigate.right,
-            &navigate.instrument,
-            &navigate.oscilloscope,
-            &navigate.spectrograph,
-            &navigate.gain,
-            &navigate.tuner,
-            &navigate.diagnostics,
-            &navigate.verbosity,
-            &navigate.zoom,
-            &navigate.select,
-            &navigate.next,
-            &navigate.previous,
-        ];
-        assert_eq!(listed, bound, "{layout}");
         // in a box, with its padding, it fits an 80 by 24 terminal
         let lines = help(&scene.keymap);
         assert!(lines.len() + 2 <= 24, "{layout}: {}", lines.len());

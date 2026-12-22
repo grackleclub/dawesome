@@ -1,6 +1,8 @@
 use ratatui::widgets::{List, ListItem, ListState};
 
 use super::*;
+use crate::input::keyboard::{bindings, Action};
+use crate::tree::Dir;
 
 /// Everything one frame is drawn from, gathered once per iteration.
 ///
@@ -751,10 +753,10 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .map(|key| key.map_or_else(|| "—".to_string(), Key::name))
         .collect::<Vec<_>>()
         .join(" ");
-    let navigate: Vec<(&str, String)> = navigate_bindings(keymap)
+    let navigate: Vec<(&str, String)> = bindings(&keymap.navigate)
         .into_iter()
-        .map(|(what, bound)| (what, keys(bound)))
-        .chain([("focus row n", rows)])
+        .map(|(action, bound)| (action_words(action), keys(bound)))
+        .chain([(action_words(Action::Row(1)), rows)])
         .chain([("click", "a node or the log".to_string())])
         .collect();
     let column = |pairs: &[(&str, String)]| {
@@ -789,24 +791,24 @@ pub(super) fn help(keymap: &Keymap) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// The `NAVIGATE` actions in the order help lists them, each with its keys.
-pub(super) fn navigate_bindings(keymap: &Keymap) -> [(&'static str, &[Key]); 15] {
-    let navigate = &keymap.navigate;
-    [
-        ("move left", &navigate.left),
-        ("move down", &navigate.down),
-        ("move up", &navigate.up),
-        ("move right", &navigate.right),
-        ("enter INSTRUMENT", &navigate.instrument),
-        ("oscilloscope", &navigate.oscilloscope),
-        ("spectrograph", &navigate.spectrograph),
-        ("gain", &navigate.gain),
-        ("tuner", &navigate.tuner),
-        ("diagnostics", &navigate.diagnostics),
-        ("log level", &navigate.verbosity),
-        ("zoom", &navigate.zoom),
-        ("select", &navigate.select),
-        ("next tapped node", &navigate.next),
-        ("previous tapped node", &navigate.previous),
-    ]
+/// What help calls a `NAVIGATE` action.
+pub(super) fn action_words(action: Action) -> &'static str {
+    match action {
+        Action::Move(Dir::Left) => "move left",
+        Action::Move(Dir::Down) => "move down",
+        Action::Move(Dir::Up) => "move up",
+        Action::Move(Dir::Right) => "move right",
+        Action::Instrument => "enter INSTRUMENT",
+        Action::Toggle(Monitor::Oscilloscope) => "oscilloscope",
+        Action::Toggle(Monitor::Spectrograph) => "spectrograph",
+        Action::Toggle(Monitor::Gain) => "gain",
+        Action::Toggle(Monitor::Tuner) => "tuner",
+        Action::Diagnostics => "diagnostics",
+        Action::Verbosity => "log level",
+        Action::Zoom => "zoom",
+        Action::Select => "select",
+        Action::Next(true) => "next tapped node",
+        Action::Next(false) => "previous tapped node",
+        Action::Row(_) => "focus row n",
+    }
 }

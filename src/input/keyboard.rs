@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::spec::{Event, Key, Keymap};
+use crate::spec::{Event, Key, Keymap, Navigate};
 use crate::tree::{Dir, Monitor};
 
 /// One key event, translated by the view from whatever its library reports,
@@ -93,6 +93,35 @@ pub(crate) enum Action {
     Next(bool),
     /// focus the voice of the row with this number, from 1
     Row(usize),
+}
+
+/// Every `NAVIGATE` action but the numbered rows, with its keys, in the
+/// order help lists them: the one table of them, which
+/// [`Keyboard::navigate`] searches and help words.
+pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
+    [
+        (Action::Move(Dir::Left), &navigate.left),
+        (Action::Move(Dir::Down), &navigate.down),
+        (Action::Move(Dir::Up), &navigate.up),
+        (Action::Move(Dir::Right), &navigate.right),
+        (Action::Instrument, &navigate.instrument),
+        (
+            Action::Toggle(Monitor::Oscilloscope),
+            &navigate.oscilloscope,
+        ),
+        (
+            Action::Toggle(Monitor::Spectrograph),
+            &navigate.spectrograph,
+        ),
+        (Action::Toggle(Monitor::Gain), &navigate.gain),
+        (Action::Toggle(Monitor::Tuner), &navigate.tuner),
+        (Action::Diagnostics, &navigate.diagnostics),
+        (Action::Verbosity, &navigate.verbosity),
+        (Action::Zoom, &navigate.zoom),
+        (Action::Select, &navigate.select),
+        (Action::Next(true), &navigate.next),
+        (Action::Next(false), &navigate.previous),
+    ]
 }
 
 /// What a key does in the open scene menu.
@@ -252,41 +281,15 @@ impl Keyboard {
     /// A move also takes a held key's repeats, so holding it keeps moving.
     pub(crate) fn navigate(&self, stroke: Stroke) -> Option<Action> {
         let navigate = &self.keymap.navigate;
-        let moves = [
-            (&navigate.left, Action::Move(Dir::Left)),
-            (&navigate.down, Action::Move(Dir::Down)),
-            (&navigate.up, Action::Move(Dir::Up)),
-            (&navigate.right, Action::Move(Dir::Right)),
-        ];
-        let presses = [
-            (&navigate.instrument, Action::Instrument),
-            (
-                &navigate.oscilloscope,
-                Action::Toggle(Monitor::Oscilloscope),
-            ),
-            (
-                &navigate.spectrograph,
-                Action::Toggle(Monitor::Spectrograph),
-            ),
-            (&navigate.gain, Action::Toggle(Monitor::Gain)),
-            (&navigate.tuner, Action::Toggle(Monitor::Tuner)),
-            (&navigate.diagnostics, Action::Diagnostics),
-            (&navigate.verbosity, Action::Verbosity),
-            (&navigate.zoom, Action::Zoom),
-            (&navigate.select, Action::Select),
-            (&navigate.next, Action::Next(true)),
-            (&navigate.previous, Action::Next(false)),
-        ];
-        let bound = |pairs: &[(&Vec<Key>, Action)]| {
-            pairs
-                .iter()
-                .find_map(|&(keys, action)| stroke.bound(keys).then_some(action))
+        let takes = |action: &Action| match stroke.kind {
+            Kind::Press => true,
+            Kind::Repeat => matches!(action, Action::Move(_)),
+            Kind::Release => false,
         };
-        match stroke.kind {
-            Kind::Press => {}
-            Kind::Repeat => return bound(&moves),
-            Kind::Release => return None,
-        }
+        let bound = bindings(navigate)
+            .into_iter()
+            .find(|(action, keys)| takes(action) && stroke.bound(keys))
+            .map(|(action, _)| action);
         let row = || {
             navigate
                 .rows
@@ -294,7 +297,7 @@ impl Keyboard {
                 .position(|&key| key.is_some_and(|key| stroke.bound(&[key])))
                 .map(|i| Action::Row(i + 1))
         };
-        bound(&moves).or_else(|| bound(&presses)).or_else(row)
+        bound.or_else(|| row().filter(|_| stroke.kind == Kind::Press))
     }
 
     /// Dispatch for the keys that act in every mode: quit, help,

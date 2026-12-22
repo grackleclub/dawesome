@@ -438,3 +438,39 @@ fn held_carries_at_most_its_array_and_counts_the_rest() {
     assert_eq!(held.total, 26);
     assert_eq!(held.notes[0], ('z', 65));
 }
+
+#[test]
+fn every_navigate_binding_is_what_its_key_does() {
+    let (mut keyboard, _) = keyboard(Gating::Held, Duration::ZERO);
+    let navigate = &mut keyboard.keymap.navigate;
+    let fields = [
+        &mut navigate.left,
+        &mut navigate.down,
+        &mut navigate.up,
+        &mut navigate.right,
+        &mut navigate.instrument,
+        &mut navigate.oscilloscope,
+        &mut navigate.spectrograph,
+        &mut navigate.gain,
+        &mut navigate.tuner,
+        &mut navigate.diagnostics,
+        &mut navigate.verbosity,
+        &mut navigate.zoom,
+        &mut navigate.select,
+        &mut navigate.next,
+        &mut navigate.previous,
+    ];
+    // a key apiece, none shared
+    for (field, key) in fields.into_iter().zip('A'..) {
+        *field = vec![Key::Char(key)];
+    }
+    let table = bindings(&keyboard.keymap.navigate);
+    assert_eq!(table.len(), 15);
+    for (action, keys) in table {
+        let press = keyboard.navigate(stroke(keys[0], Kind::Press));
+        assert_eq!(press, Some(action), "{keys:?}");
+        let repeat = keyboard.navigate(stroke(keys[0], Kind::Repeat));
+        let moves = matches!(action, Action::Move(_));
+        assert_eq!(repeat, moves.then_some(action), "{keys:?}");
+    }
+}
