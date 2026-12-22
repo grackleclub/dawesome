@@ -10,7 +10,7 @@ permissions:
 
 # Cancel for newer runs on non-main branches.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # mise prefixes parallel task output with the task's label, and Actions only

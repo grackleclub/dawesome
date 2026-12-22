@@ -30,7 +30,7 @@ permissions:
 # A push is grouped by commit, so a merge right after another still gets
 # its own run instead of replacing the one waiting.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: bench-${{ github.event_name == 'push' && github.sha || github.ref }}
 
 env:
   MISE_JOBS: 1
