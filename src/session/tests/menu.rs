@@ -499,6 +499,27 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     assert_eq!(after.published.get(morph), toggled);
 }
 
+#[test]
+fn a_scenes_show_beats_monitors_left_as_they_started() {
+    let tui = mode::tui();
+    let first = Carried::first(&tui, Severity::Info);
+    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+    // toggled and back counts as untouched
+    before.ui.mode = Mode::Navigate;
+    before.ui.node = labelled(&before, Role::Instrument(0), "morph");
+    mode::press(&mut before, 's');
+    mode::press(&mut before, 's');
+    let after = mode::started(
+        MORPH_SHOWS_ITS_TUNER,
+        false,
+        Gating::Held,
+        &tui,
+        before.carried(),
+    );
+    let morph = labelled(&after, Role::Instrument(0), "morph");
+    assert_eq!(after.published.get(morph), [false, false, false, true]);
+}
+
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
     send(model, Msg::Click(Target::Node(node), read()))
 }

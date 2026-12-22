@@ -178,6 +178,8 @@ pub(crate) struct Model {
     pub(crate) ui: Ui,
     /// read by a view on another thread
     pub(crate) published: Published,
+    /// what each node shows before any toggle, so only toggles carry
+    unset: Vec<[bool; 4]>,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
 }
@@ -245,6 +247,7 @@ impl Model {
                 menu: Menu::default(),
             },
             published: Published::new(topology.nodes.len()),
+            unset: vec![[false; 4]; topology.nodes.len()],
             grid: Grid::new(&topology),
             topology,
         }
@@ -265,13 +268,14 @@ impl Model {
                 .find(|(key, _)| *key == NodeKey::of(node))
                 .map(|&(_, shown)| shown);
             // a scene's own `show` beats the settings'
-            let shown = kept.or(node.show).unwrap_or(match node.role {
+            let unset = node.show.unwrap_or(match node.role {
                 Role::Instrument(_) => show.voice,
                 Role::Through => show.through,
                 Role::Output => show.out,
                 _ => [false; 4],
             });
-            self.published.set(i, shown);
+            self.unset[i] = unset;
+            self.published.set(i, kept.unwrap_or(unset));
         }
         if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
             self.ui.mode = Mode::Instrument;
@@ -295,7 +299,9 @@ impl Model {
             verbosity: self.ui.verbosity,
             diagnostics: self.ui.diagnostics,
             shown: (self.topology.nodes.iter().enumerate())
-                .map(|(i, node)| (NodeKey::of(node), self.published.get(i)))
+                .map(|(i, node)| (NodeKey::of(node), self.published.get(i), self.unset[i]))
+                .filter(|&(_, shown, unset)| shown != unset)
+                .map(|(key, shown, _)| (key, shown))
                 .collect(),
         }
     }
@@ -849,7 +855,7 @@ impl Scenes {
 pub struct Carried {
     pub(crate) verbosity: Severity,
     pub(crate) diagnostics: bool,
-    /// indexed by `Monitor as usize`
+    /// only the nodes a toggle changed, indexed by `Monitor as usize`
     pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
 }
 

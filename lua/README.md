@@ -58,7 +58,7 @@ return daw.scene({
 })
 ```
 
-At launch a node takes its scene's `show`, else the setting for its kind. On a scene switch, a node the next scene shares, by its role and label, keeps the monitors it was toggled to. A key that is not an instrument the scene plays, or a value that is not a list of monitors, fails the load.
+At launch a node takes its scene's `show`, else the setting for its kind. On a scene switch, a node the next scene shares, by its role and label, keeps the monitors it was toggled to; one left as it started takes the next scene's own. A key that is not an instrument the scene plays, or a value that is not a list of monitors, fails the load.
 
 ## terms
 
