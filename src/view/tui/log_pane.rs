@@ -1,7 +1,7 @@
 use super::*;
 
-/// The log section: a divider titled with the counts and the level, then
-/// the tail. Returns where the level and the counts went.
+/// The log section: a divider titled with the counts and the level,
+/// centred, then the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
