@@ -16,7 +16,6 @@ pub(super) struct View<'a> {
     /// input.audio's level; `None` when the device has none open
     pub(super) heard: Option<&'a Meter>,
     pub(super) activity: &'a Activity,
-    pub(super) names: &'a Names,
     /// the meter's floor, from `settings.lua`
     pub(super) floor_db: f32,
     pub(super) latency: &'a [Stage],
@@ -39,6 +38,8 @@ pub(super) struct View<'a> {
     pub(super) shown: &'a [[bool; 4]],
     /// per node; `Some` for each tapped one
     pub(super) taps: &'a [Option<Tap>],
+    /// what each node's box lists and its bottom border counts
+    pub(super) boxes: &'a Boxes,
     /// the newest warn or error, from [`Latest::at`]
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
@@ -137,7 +138,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             quiet: look.navigate,
         }
     };
-    let (bodies, overflows) = notes(topology, glance, view.names, config.keyboard_notes);
+    let Boxes {
+        bodies, overflows, ..
+    } = view.boxes;
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
@@ -154,8 +157,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         monitors: &monitors,
         look,
         keys: &keys,
-        bodies: &bodies,
-        overflows: &overflows,
+        bodies,
+        overflows,
         words: (glance.ui.focus == Focus::Node).then_some(&words),
     };
 
@@ -380,39 +383,65 @@ pub(super) fn first(cursor: usize, rows: u16) -> usize {
 /// What each node's box lists: the keyboard its gating, octave, and held
 /// notes, a MIDI input its device, the sum how many it mixes, and a filter
 /// its settings; and what each bottom border counts, the held notes a
-/// keyboard has no row for. A keyboard lists at most `notes` held notes.
-pub(super) fn notes(
-    topology: &Topology,
-    glance: &Glance,
-    names: &Names,
-    notes: usize,
-) -> (Vec<Vec<Row>>, Vec<String>) {
-    let rows = |node: &crate::tree::Node| node.voices.min(notes);
-    let overflows = topology
-        .nodes
-        .iter()
-        .map(|node| match node.role {
-            Role::Keyboard => overflow(glance, rows(node)),
-            _ => String::new(),
-        })
-        .collect();
-    let bodies = topology
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, node)| match node.role {
-            Role::Keyboard => keyboard_rows(glance, names, rows(node)),
-            Role::Sum => {
-                let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
-                vec![Row::line(format!("{mixed} in"))]
+/// keyboard has no row for.
+#[derive(Clone)]
+pub(super) struct Boxes {
+    /// per node
+    pub(super) bodies: Vec<Vec<Row>>,
+    /// per node; empty but for a keyboard with notes past its rows
+    pub(super) overflows: Vec<String>,
+    /// the glance the keyboards' rows show
+    keyed: Option<Glance>,
+}
+
+impl Boxes {
+    /// The rows that hold for the whole session, built once; a keyboard's
+    /// wait for [`Boxes::key`].
+    pub(super) fn new(topology: &Topology) -> Self {
+        let bodies = topology
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, node)| match node.role {
+                Role::Keyboard => Vec::new(),
+                Role::Sum => {
+                    let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
+                    vec![Row::line(format!("{mixed} in"))]
+                }
+                _ => match &node.filter {
+                    Some(filter) => filter_rows(filter),
+                    None => node.device.iter().map(Row::line).collect(),
+                },
+            })
+            .collect();
+        Self {
+            bodies,
+            overflows: vec![String::new(); topology.nodes.len()],
+            keyed: None,
+        }
+    }
+
+    /// Rebuild each keyboard's rows and count from `glance`, listing at
+    /// most `notes` held notes, unless they show it already.
+    pub(super) fn key(
+        &mut self,
+        topology: &Topology,
+        glance: &Glance,
+        names: &Names,
+        notes: usize,
+    ) {
+        if self.keyed == Some(*glance) {
+            return;
+        }
+        self.keyed = Some(*glance);
+        for (i, node) in topology.nodes.iter().enumerate() {
+            if node.role == Role::Keyboard {
+                let rows = node.voices.min(notes);
+                self.bodies[i] = keyboard_rows(glance, names, rows);
+                self.overflows[i] = overflow(glance, rows);
             }
-            _ => match &node.filter {
-                Some(filter) => filter_rows(filter),
-                None => node.device.iter().map(Row::line).collect(),
-            },
-        })
-        .collect();
-    (bodies, overflows)
+        }
+    }
 }
 
 /// The keyboard's rows: how a note ends, the octave, then `rows` rows of

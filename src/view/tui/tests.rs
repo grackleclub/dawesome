@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, notes, overflow, pane,
-    popup, scene_bar, scene_menu, status, words,
+    buffer, filter_rows, fps_style, help, keyboard_rows, navigate_bindings, overflow, pane, popup,
+    scene_bar, scene_menu, status, words, Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -819,6 +819,13 @@ fn screen_tapped(
     let activity = Activity::default();
     let hits = Hits::new(model.topology.nodes.len());
     let scenes = ["default", "lick"].map(String::from);
+    let mut boxes = Boxes::new(&model.topology);
+    boxes.key(
+        &model.topology,
+        &glance,
+        &model.names,
+        config.keyboard_notes,
+    );
     let view = View {
         keymap: model.keyboard.keymap(),
         glance: &glance,
@@ -826,7 +833,6 @@ fn screen_tapped(
         peak: &peak,
         heard: None,
         activity: &activity,
-        names: &model.names,
         floor_db: config.meter_floor_db,
         latency: &[],
         fps: 60,
@@ -841,6 +847,7 @@ fn screen_tapped(
         grid: &model.grid,
         shown: &shown,
         taps: &taps,
+        boxes: &boxes,
         message: None,
         counts: Counts::default(),
         scene: "default",
@@ -1353,7 +1360,7 @@ fn dim(key: &str, value: &str) -> Row {
 fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let glance = model.glance();
-    let bodies = notes(&model.topology, &glance, &model.names, 4).0;
+    let bodies = bodies(&model, &glance, 4);
     let keyboard = role_of(&model, crate::tree::Role::Keyboard);
     let midi = role_of(&model, crate::tree::Role::Midi);
     let sum = role_of(&model, crate::tree::Role::Sum);
@@ -1513,7 +1520,7 @@ fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let (_, _, model) = screen_hits(&voiced(voices), false, |_| {});
         let keyboard = role_of(&model, crate::tree::Role::Keyboard);
         assert_eq!(model.topology.nodes[keyboard].voices, voices);
-        let bodies = notes(&model.topology, &model.glance(), &model.names, cap).0;
+        let bodies = bodies(&model, &model.glance(), cap);
         // its gate and octave, then the notes, silent or not
         assert_eq!(bodies[keyboard].len(), rows + 2, "{voices} {cap}");
     }
@@ -1728,7 +1735,7 @@ fn the_sum_counts_what_it_mixes() {
         crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
-    let bodies = notes(&model.topology, &glance, &model.names, 4).0;
+    let bodies = bodies(&model, &glance, 4);
     let sum = model
         .topology
         .nodes
@@ -1799,7 +1806,7 @@ fn every_filter_kind_titles_its_node_in_words() {
         let (_, _, model) = screen_hits(&source, false, |_| {});
         let filter = role_of(&model, crate::tree::Role::Filter);
         assert_eq!(model.topology.nodes[filter].label, title, "{constructor}");
-        let bodies = notes(&model.topology, &model.glance(), &model.names, 4).0;
+        let bodies = bodies(&model, &model.glance(), 4);
         let gain = bodies[filter].iter().any(|row| row.key == "gain");
         assert_eq!(
             gain,
@@ -2319,4 +2326,40 @@ fn taps_first_tune_on_staggered_frames() {
     );
     assert_eq!(frame(&mut taps, step), [true, true, false]);
     assert_eq!(frame(&mut taps, step), [true, true, true]);
+}
+
+/// Each node's box rows with `glance`, a keyboard listing at most `notes`.
+fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<Vec<Row>> {
+    let mut boxes = Boxes::new(&model.topology);
+    boxes.key(&model.topology, glance, &model.names, notes);
+    boxes.bodies
+}
+
+#[test]
+fn fixed_rows_build_once_and_a_keyboards_only_for_a_new_glance() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let sum = role_of(&model, crate::tree::Role::Sum);
+    let mut boxes = Boxes::new(&model.topology);
+    assert!(boxes.bodies[keyboard].is_empty());
+    assert!(!boxes.bodies[sum].is_empty());
+    let marked = vec![Row::line("marked")];
+    boxes.bodies[sum] = marked.clone();
+    let mut glance = model.glance();
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    let keyed = boxes.bodies[keyboard].clone();
+    assert_eq!(keyed, keyboard_rows(&glance, &model.names, 4));
+    // the same glance again rebuilds nothing
+    boxes.bodies[keyboard] = marked.clone();
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    assert_eq!(boxes.bodies[keyboard], marked);
+    // a new one rebuilds the keyboard's rows alone
+    glance.octave.0 += 1;
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    assert_eq!(
+        boxes.bodies[keyboard],
+        keyboard_rows(&glance, &model.names, 4)
+    );
+    assert_ne!(boxes.bodies[keyboard], keyed);
+    assert_eq!(boxes.bodies[sum], marked);
 }

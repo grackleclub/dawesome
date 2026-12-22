@@ -47,7 +47,7 @@ mod meters;
 mod taps;
 mod title;
 
-use self::draw::{draw, first, pane, View};
+use self::draw::{draw, first, pane, Boxes, View};
 use self::footer::{Footer, Latest};
 use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
@@ -154,6 +154,7 @@ impl Screen {
                 .join("  "),
             look: Look::new(config),
             hits: Hits::new(model.topology.nodes.len()),
+            boxes: Boxes::new(&model.topology),
             topology: model.topology.clone(),
             grid: model.grid.clone(),
             published: model.published.clone(),
@@ -456,6 +457,8 @@ struct Still {
     midi: String,
     look: Look,
     hits: Hits,
+    /// each node's box rows as the session starts, keyboards' empty
+    boxes: Boxes,
     topology: Topology,
     grid: Grid,
     /// the monitors each node shows, read each frame
@@ -514,6 +517,7 @@ fn drive(
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
+    let mut boxes = still.boxes.clone();
     let mut scrolled = glance.ui.scroll;
 
     loop {
@@ -557,6 +561,12 @@ fn drive(
             let window = sources.window(tap.stream);
             tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
         }
+        boxes.key(
+            &still.topology,
+            &glance,
+            &still.names,
+            config.keyboard_notes,
+        );
         let view = View {
             keymap: &still.keymap,
             glance: &glance,
@@ -564,7 +574,6 @@ fn drive(
             peak: &peak,
             heard: hearing.then_some(&heard),
             activity: &activity,
-            names: &still.names,
             floor_db: config.meter_floor_db,
             latency: &latency,
             fps,
@@ -582,6 +591,7 @@ fn drive(
             grid: &still.grid,
             shown: &shown,
             taps: &taps,
+            boxes: &boxes,
             message: latest.at(now),
             counts,
             scene: &still.scene,
