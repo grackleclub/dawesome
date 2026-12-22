@@ -115,9 +115,9 @@ fn a_click_on_a_nodes_area_focuses_it() {
 }
 
 #[test]
-fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
     let hits = Hits::new(4);
-    hits.tree.set(Rect::new(0, 0, 80, 6));
+    hits.graph.set(Rect::new(0, 0, 80, 6));
     hits.nodes[3].set(Rect::new(30, 1, 6, 2));
     hits.log.set(Rect::new(0, 20, 80, 5));
     let click = |column, row| Read::Click { column, row };
@@ -159,8 +159,8 @@ fn the_screen_places_each_node_where_its_label_draws() {
         let (column, row) = cell_of(&buffer, &node.label);
         assert_eq!(hits.target(column, row), Target::Node(i), "{}", node.label);
     }
-    // the row under the scene box is the tree's top border
-    assert_eq!(hits.target(0, 2), Target::Tree);
+    // the row under the scene box is the graph's top border
+    assert_eq!(hits.target(0, 2), Target::Graph);
 }
 
 #[test]
@@ -704,12 +704,12 @@ fn screen_sized(
     let config = crate::script::config_defaults().tui;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
-    let streams = crate::tree::Streams {
+    let streams = crate::graph::Streams {
         output: 1,
         input: audio_in.then_some(2 + pools),
         pools: (0..pools).map(|i| 2 + i).collect(),
     };
-    let topology = crate::tree::Topology::new(&scene, audio_in, "test device", &streams);
+    let topology = crate::graph::Topology::new(&scene, audio_in, "test device", &streams);
     let mut model = crate::session::Model::new(
         crate::input::keyboard::Keyboard::new(scene.keymap, crate::input::keyboard::Gating::Held),
         scene.freqs,
@@ -719,13 +719,13 @@ fn screen_sized(
     );
     model.start(
         &config,
-        &crate::session::Carried::first(&config, Severity::Info),
+        &crate::session::Persisted::first(&config, Severity::Info),
     );
     model.ui.diagnostics = diagnostics;
     adjust(&mut model);
     let glance = model.glance();
     let mut shown = Vec::new();
-    model.published.read(&mut shown);
+    model.shown.read(&mut shown);
     let mut taps = taps(&model.topology, &config);
     fed(&mut taps);
     let look = Look::new(&config);
@@ -794,7 +794,7 @@ fn the_diagnostics_pane_is_titled_diagnostics_and_hides() {
 }
 
 #[test]
-fn zooming_replaces_the_tree_with_the_focused_node() {
+fn zooming_replaces_the_graph_with_the_focused_node() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
@@ -806,16 +806,14 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     assert_eq!(cell_of(&buffer, " gain "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
-    assert_eq!(hits.target(10, 5), Target::Tree);
+    assert_eq!(hits.target(10, 5), Target::Graph);
 }
 
 #[test]
 fn a_zoomed_node_draws_its_own_taps_wave() {
     let zoom = |model: &mut crate::session::Model| {
         model.ui.zoomed = true;
-        model
-            .published
-            .set(model.ui.node, [true, false, false, false]);
+        model.shown.set(model.ui.node, [true, false, false, false]);
     };
     let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
     let focus = model.ui.node;
@@ -1034,9 +1032,9 @@ fn a_tap_updates_only_the_monitors_shown() {
 }
 
 fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
-    let node = |stream| crate::tree::Node {
-        column: crate::tree::Column::Out,
-        role: crate::tree::Role::Output,
+    let node = |stream| crate::graph::Node {
+        column: crate::graph::Column::Out,
+        role: crate::graph::Role::Output,
         label: "out".to_string(),
         device: None,
         filter: None,
@@ -1044,7 +1042,7 @@ fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
         stream: Some(stream),
         voices: 0,
     };
-    let topology = crate::tree::Topology {
+    let topology = crate::graph::Topology {
         nodes: (0..count).map(node).collect(),
         edges: Vec::new(),
     };
@@ -1225,7 +1223,7 @@ fn a_zoomed_node_titles_its_monitors_by_key_coloured_in_navigate() {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
-            model.published.set(model.ui.node, [true; 4]);
+            model.shown.set(model.ui.node, [true; 4]);
         });
         for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
             let (x, y) = cell_of(&buffer, title);
@@ -1246,7 +1244,7 @@ fn voiced(voices: usize) -> String {
     )
 }
 
-fn role_of(model: &crate::session::Model, role: crate::tree::Role) -> usize {
+fn role_of(model: &crate::session::Model, role: crate::graph::Role) -> usize {
     let nodes = &model.topology.nodes;
     nodes.iter().position(|node| node.role == role).unwrap()
 }
@@ -1277,10 +1275,10 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let glance = model.glance();
     let bodies = bodies(&model, &glance, 4);
-    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
-    let midi = role_of(&model, crate::tree::Role::Midi);
-    let sum = role_of(&model, crate::tree::Role::Sum);
-    let filter = role_of(&model, crate::tree::Role::Filter);
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let midi = role_of(&model, crate::graph::Role::Midi);
+    let sum = role_of(&model, crate::graph::Role::Sum);
+    let filter = role_of(&model, crate::graph::Role::Filter);
     let silent = |octave: &str| {
         let mut rows = vec![
             pair("gate", "release"),
@@ -1405,7 +1403,7 @@ fn the_keyboard_box_counts_what_does_not_fit_on_its_bottom_border() {
                 crate::session::tests::mode::press(model, key);
             }
         });
-        let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+        let keyboard = role_of(&model, crate::graph::Role::Keyboard);
         let area = hits.nodes[keyboard].rect();
         // the box never grows
         assert_eq!(area.height, 2 + 2 + 4);
@@ -1430,7 +1428,7 @@ fn the_keyboard_box_counts_what_does_not_fit_on_its_bottom_border() {
 fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
     for (voices, cap, rows) in [(1, 4, 1), (2, 4, 2), (32, 4, 4), (32, 16, 16), (8, 16, 8)] {
         let (_, _, model) = screen_hits(&voiced(voices), false, |_| {});
-        let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+        let keyboard = role_of(&model, crate::graph::Role::Keyboard);
         assert_eq!(model.topology.nodes[keyboard].voices, voices);
         let bodies = bodies(&model, &model.glance(), cap);
         // gate and octave, then the notes
@@ -1444,7 +1442,7 @@ fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
         crate::session::tests::mode::press(model, 'a');
         crate::session::tests::mode::press(model, 'g');
     });
-    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
     let area = hits.nodes[keyboard].rect();
     let names = &model.names;
     let held = model.glance().held;
@@ -1474,7 +1472,7 @@ fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
 }
 
 #[test]
-fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
+fn the_scene_picker_is_the_graph_panes_title_over_a_blank_row() {
     for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
             model.ui.zoomed = zoomed;
@@ -1487,7 +1485,7 @@ fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
         assert_eq!(buffer[(1, 2)].symbol(), inside, "{zoomed}");
         assert_ne!(row(2).trim(), "", "{zoomed}");
         assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{zoomed}");
-        assert_eq!(hits.tree.rect().y, 0, "{zoomed}");
+        assert_eq!(hits.graph.rect().y, 0, "{zoomed}");
     }
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
     assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 2));
@@ -1506,7 +1504,7 @@ fn a_click_on_the_scene_title_opens_the_menu() {
 }
 
 #[test]
-fn the_open_menu_drops_from_the_title_over_the_tree() {
+fn the_open_menu_drops_from_the_title_over_the_graph() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.menu = Menu {
             count: 2,
@@ -1637,7 +1635,7 @@ fn the_sum_counts_what_it_mixes() {
         true,
         crate::input::keyboard::Gating::Held,
         &crate::script::config_defaults().tui,
-        crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
+        crate::session::Persisted::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
     let bodies = bodies(&model, &glance, 4);
@@ -1645,7 +1643,7 @@ fn the_sum_counts_what_it_mixes() {
         .topology
         .nodes
         .iter()
-        .position(|node| node.role == crate::tree::Role::Sum)
+        .position(|node| node.role == crate::graph::Role::Sum)
         .unwrap();
     assert_eq!(bodies[sum], [Row::line("2 in")]);
 }
@@ -1709,7 +1707,7 @@ fn every_filter_kind_titles_its_node_in_words() {
         let source =
             DEFAULT_SCENE.replace("daw.filter.lowpass(", &format!("daw.filter.{constructor}("));
         let (_, _, model) = screen_hits(&source, false, |_| {});
-        let filter = role_of(&model, crate::tree::Role::Filter);
+        let filter = role_of(&model, crate::graph::Role::Filter);
         assert_eq!(model.topology.nodes[filter].label, title, "{constructor}");
         let bodies = bodies(&model, &model.glance(), 4);
         let gain = bodies[filter].iter().any(|row| row.key == "gain");
@@ -1738,7 +1736,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
         );
         match diagnostics {
             true => assert_eq!(hits.log.rect().bottom(), 59, "{at}"),
-            false => assert_eq!(hits.tree.rect().bottom(), 60, "{at}"),
+            false => assert_eq!(hits.graph.rect().bottom(), 60, "{at}"),
         }
     }
 }
@@ -1793,7 +1791,7 @@ fn every_border_is_green_while_playing() {
                     model.ui.zoomed = zoomed;
                 });
                 let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
-                let main = hits.tree.rect();
+                let main = hits.graph.rect();
                 let edge = main.bottom() - 1;
                 let mut cells = vec![
                     (0, 0),
@@ -2116,7 +2114,7 @@ fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
         }
     });
     assert_eq!(model.glance().held.len, keys.len() - released.len());
-    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
     let area = hits.nodes[keyboard].rect();
     // below gate and oct
     (area.y + 3..area.bottom() - 1)
@@ -2158,9 +2156,9 @@ fn the_bottom_note_row_dims_only_while_every_row_is_full() {
 #[test]
 fn a_node_without_a_tap_says_no_zoom() {
     for role in [
-        crate::tree::Role::Keyboard,
-        crate::tree::Role::Sum,
-        crate::tree::Role::Filter,
+        crate::graph::Role::Keyboard,
+        crate::graph::Role::Sum,
+        crate::graph::Role::Filter,
     ] {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
             navigate(model);
@@ -2218,8 +2216,8 @@ fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<V
 #[test]
 fn fixed_rows_build_once_and_a_keyboards_only_for_a_new_glance() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    let keyboard = role_of(&model, crate::tree::Role::Keyboard);
-    let sum = role_of(&model, crate::tree::Role::Sum);
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let sum = role_of(&model, crate::graph::Role::Sum);
     let mut boxes = Boxes::new(&model.topology);
     assert!(boxes.bodies[keyboard].is_empty());
     assert!(!boxes.bodies[sum].is_empty());
@@ -2474,17 +2472,17 @@ fn word_in(buffer: &Buffer, area: Rect, word: &str) -> (u16, u16) {
 fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
     let voice = model.ui.node;
-    let out = role_of(&model, crate::tree::Role::Output);
+    let out = role_of(&model, crate::graph::Role::Output);
     let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "oscilloscope");
     assert_eq!(buffer[(x, y)].fg, shortcut());
     assert_eq!(
         hits.target(x + 4, y),
-        Target::Word(Action::Toggle(crate::tree::Monitor::Oscilloscope))
+        Target::Word(Action::Toggle(crate::graph::Monitor::Oscilloscope))
     );
     let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "gain");
     assert_eq!(
         hits.target(x, y),
-        Target::Word(Action::Toggle(crate::tree::Monitor::Gain))
+        Target::Word(Action::Toggle(crate::graph::Monitor::Gain))
     );
     let (x, y) = word_in(&buffer, hits.nodes[out].rect(), "oscilloscope");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
@@ -2492,7 +2490,7 @@ fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
 }
 
 #[test]
-fn off_the_tree_no_monitor_letter_is_a_key() {
+fn off_the_graph_no_monitor_letter_is_a_key() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         navigate(model);
         model.ui.focus = Focus::Scene;
@@ -2513,20 +2511,20 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let (x, y) = cell_of(&buffer, " 1 ┌");
     assert_ne!(buffer[(x + 1, y)].fg, shortcut());
-    assert_eq!(hits.target(x + 1, y), Target::Tree);
+    assert_eq!(hits.target(x + 1, y), Target::Graph);
 }
 
 #[test]
-fn a_tight_tree_keeps_a_stub_at_each_bus_and_its_muted_marks() {
+fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_marks() {
     for size in [(120, 40), (80, 24)] {
         let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
         let wire = |role| {
             let at = hits.nodes[role_of(&model, role)].rect();
             cells(&buffer, at.y + 1, at.right(), at.right() + 4)
         };
-        assert_eq!(wire(crate::tree::Role::Instrument(0)), " ─┬▶", "{size:?}");
+        assert_eq!(wire(crate::graph::Role::Instrument(0)), " ─┬▶", "{size:?}");
         // the mic is heard through the mix muted
-        assert_eq!(wire(crate::tree::Role::Through), " x┘ ", "{size:?}");
+        assert_eq!(wire(crate::graph::Role::Through), " x┘ ", "{size:?}");
     }
 }
 

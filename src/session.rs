@@ -7,7 +7,7 @@
 //! so a second view can reuse this wiring unchanged.
 
 mod latency;
-mod published;
+mod shown;
 mod source;
 
 use std::ops::ControlFlow;
@@ -16,17 +16,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::graph::{Dir, Grid, Role, Streams, Topology};
 use crate::input::audio::Channel;
 use crate::input::keyboard::{
     Action, Gating, Held, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
 };
 use crate::script;
 use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
-use crate::tree::{Dir, Grid, Role, Streams, Topology};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
-pub(crate) use published::Published;
+pub(crate) use shown::Shown;
 pub(crate) use source::{Sources, Stream};
 
 /// The most events one message makes: a tick can end every pitch at once.
@@ -51,8 +51,8 @@ pub(crate) enum Msg {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Node(usize),
-    /// the tree's pane, off every node
-    Tree,
+    /// the graph's pane, off every node
+    Graph,
     Log,
     Bar,
     Scene(usize),
@@ -151,7 +151,7 @@ pub(crate) enum Mode {
 pub(crate) enum Focus {
     Node,
     Log,
-    /// the scene title, reached by moving up off the tree's top line
+    /// the scene title, reached by moving up off the graph's top line
     Scene,
 }
 
@@ -185,7 +185,7 @@ pub(crate) struct Model {
     pub(crate) page: i64,
     pub(crate) ui: Ui,
     /// read by a view on another thread
-    pub(crate) published: Published,
+    pub(crate) shown: Shown,
     /// what each node shows before any toggle, so only toggles carry
     unset: Vec<[bool; 4]>,
     pub(crate) topology: Topology,
@@ -254,23 +254,23 @@ impl Model {
                 notice: None,
                 menu: Menu::default(),
             },
-            published: Published::new(topology.nodes.len()),
+            shown: Shown::new(topology.nodes.len()),
             unset: vec![[false; 4]; topology.nodes.len()],
             grid: Grid::new(&topology),
             topology,
         }
     }
 
-    /// Takes the log and monitors from `carried`, then plays the keyboard's
+    /// Takes the log and monitors from `persisted`, then plays the keyboard's
     /// first voice, or navigates on the output when there is none.
-    pub(crate) fn start(&mut self, config: &TuiConfig, carried: &Carried) {
+    pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed = false;
-        self.ui.verbosity = carried.verbosity;
-        self.ui.diagnostics = carried.diagnostics;
+        self.ui.verbosity = persisted.verbosity;
+        self.ui.diagnostics = persisted.diagnostics;
         let show = &config.monitor_show;
         for (i, node) in self.topology.nodes.iter().enumerate() {
-            let kept = carried
+            let kept = persisted
                 .shown
                 .iter()
                 .find(|(key, _)| *key == NodeKey::of(node))
@@ -283,7 +283,7 @@ impl Model {
                 _ => [false; 4],
             });
             self.unset[i] = unset;
-            self.published.set(i, kept.unwrap_or(unset));
+            self.shown.set(i, kept.unwrap_or(unset));
         }
         if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
             self.ui.mode = Mode::Instrument;
@@ -302,12 +302,12 @@ impl Model {
     }
 
     /// What the next scene's model starts with.
-    pub(crate) fn carried(&self) -> Carried {
-        Carried {
+    pub(crate) fn persisted(&self) -> Persisted {
+        Persisted {
             verbosity: self.ui.verbosity,
             diagnostics: self.ui.diagnostics,
             shown: (self.topology.nodes.iter().enumerate())
-                .map(|(i, node)| (NodeKey::of(node), self.published.get(i), self.unset[i]))
+                .map(|(i, node)| (NodeKey::of(node), self.shown.get(i), self.unset[i]))
                 .filter(|&(_, shown, unset)| shown != unset)
                 .map(|(key, shown, _)| (key, shown))
                 .collect(),
@@ -343,7 +343,7 @@ impl Model {
         }
     }
 
-    /// Up off the tree's top line reaches the scene title; down or right
+    /// Up off the graph's top line reaches the scene title; down or right
     /// off it returns to the node it left.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
         if self.ui.focus == Focus::Scene {
@@ -390,7 +390,7 @@ impl Model {
                 }
             }
             Target::Node(_) => {}
-            Target::Tree => self.ui.focus = Focus::Node,
+            Target::Graph => self.ui.focus = Focus::Node,
             Target::Log => self.focus_log(events),
             Target::Bar => self.ui.toggle_menu(),
             // only there while the menu or prompt takes them first
@@ -460,15 +460,15 @@ impl Model {
             Action::Instrument => self.play_focused(),
             Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
             Action::Select => self.play_focused(),
-            // off the tree no node shows focus, so none is acted on
+            // off the graph no node shows focus, so none is acted on
             Action::Toggle(_) if self.ui.focus != Focus::Node => {}
             Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,
             Action::Toggle(monitor) => {
                 let node = self.ui.node;
                 if self.topology.nodes[node].stream.is_some() {
-                    let mut shown = self.published.get(node);
+                    let mut shown = self.shown.get(node);
                     shown[monitor as usize] ^= true;
-                    self.published.set(node, shown);
+                    self.shown.set(node, shown);
                 }
             }
             Action::Diagnostics => {
@@ -615,7 +615,7 @@ impl Model {
         }
         let navigate = self.keyboard.navigate(stroke);
         match self.keyboard.scroll(stroke) {
-            // off the log, the ends of the tree
+            // off the log, the ends of the graph
             Some(by @ (Move::Top | Move::End)) if self.ui.focus != Focus::Log => {
                 let node = match by {
                     Move::Top => 0,
@@ -673,7 +673,7 @@ pub(crate) struct Glance {
 }
 
 /// Only a node with a monitor tap has anything to enlarge.
-pub(crate) fn zooms(node: &crate::tree::Node) -> bool {
+pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
     node.stream.is_some()
 }
 
@@ -882,14 +882,14 @@ impl Scenes {
 /// What one session hands the next across a switch. Settings decide
 /// these only at first launch.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Carried {
+pub struct Persisted {
     pub(crate) verbosity: Severity,
     pub(crate) diagnostics: bool,
     /// only the nodes a toggle changed, indexed by `Monitor as usize`
     pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
 }
 
-impl Carried {
+impl Persisted {
     /// At first launch, as the settings say.
     pub fn first(config: &TuiConfig, verbosity: Severity) -> Self {
         Self {
@@ -908,7 +908,7 @@ pub(crate) struct NodeKey {
 }
 
 impl NodeKey {
-    fn of(node: &crate::tree::Node) -> Self {
+    fn of(node: &crate::graph::Node) -> Self {
         Self {
             role: std::mem::discriminant(&node.role),
             label: node.label.clone(),
@@ -948,12 +948,12 @@ pub struct Session {
 
 impl Session {
     /// Open the device, load the scene at `path` or the default, and play
-    /// it with what `carried` brings.
+    /// it with what `persisted` brings.
     pub fn open(
         path: Option<&Path>,
         gating: Gating,
         config: &Config,
-        carried: Carried,
+        persisted: Persisted,
     ) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
         let started = std::time::Instant::now();
@@ -1090,7 +1090,7 @@ impl Session {
             config.tui.log_rows.into(),
             topology,
         );
-        model.start(&config.tui, &carried);
+        model.start(&config.tui, &persisted);
 
         Ok(Self {
             input: Input::new(model, keys),
@@ -1151,9 +1151,9 @@ impl Session {
         {
             return Ok(Switched::Kept(self, error.into()));
         }
-        let carried = self.input.model.carried();
+        let persisted = self.input.model.persisted();
         drop(self);
-        let session = Self::open(Some(&path), gating, config, carried)?;
+        let session = Self::open(Some(&path), gating, config, persisted)?;
         Ok(Switched::Now(session.with_scenes(scenes)))
     }
 
@@ -1209,7 +1209,7 @@ fn pools(
 }
 
 /// Input at 0, output at 1, then one per instrument. Made together so the
-/// tree's stream indices cannot drift.
+/// graph's stream indices cannot drift.
 fn wire(
     scene: &crate::spec::Scene,
     audio_in: bool,

@@ -205,7 +205,7 @@ return daw.scene({ input = { pads } })
 #[test]
 fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
     let mut scene = scene(DEFAULT_SCENE);
-    // as `Session::open` hands them to the player before wiring the tree
+    // as `Session::open` hands them to the player before wiring the graph
     let taken = std::mem::take(&mut scene.timeline.instruments);
     assert_eq!(taken[0].voice_count(), 32);
     let streams = Streams {

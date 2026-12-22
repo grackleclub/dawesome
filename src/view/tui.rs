@@ -18,24 +18,24 @@ use ratatui::widgets::{
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
+use crate::graph::{Grid, Monitor, Role, Topology};
 use crate::input::keyboard::{Action, Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
-    Sources, Split, Spread, Target, Timing, Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Scroll, Session, Shown, Sources,
+    Split, Spread, Target, Timing, Window,
 };
 use crate::spec::{
     Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
 };
-use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
 use super::fft::{Plan, Transform};
+use super::graph::Graph;
 use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
 use super::monitor::{finite, Tinies, Tiny};
 use super::node::{Node, Row, Words};
-use super::tree::Tree;
 use super::widgets::scope::Scope;
 
 mod draw;
@@ -155,7 +155,7 @@ impl Screen {
             boxes: Boxes::new(&model.topology),
             topology: model.topology.clone(),
             grid: model.grid.clone(),
-            published: model.published.clone(),
+            shown: model.shown.clone(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
         };
@@ -282,7 +282,7 @@ struct Hits {
     /// divider included
     log: Area,
     /// border included
-    tree: Area,
+    graph: Area,
     nodes: Box<[Area]>,
     /// the scene box, which opens and closes the menu
     bar: Area,
@@ -383,7 +383,7 @@ impl Hits {
     fn new(nodes: usize) -> Self {
         Self {
             log: Area::default(),
-            tree: Area::default(),
+            graph: Area::default(),
             nodes: (0..nodes).map(|_| Area::default()).collect(),
             bar: Area::default(),
             menu: Area::default(),
@@ -411,7 +411,7 @@ impl Hits {
     }
 
     /// Topmost first: the open menu, what names a key, the scene box, a
-    /// node, the log, then the tree's pane.
+    /// node, the log, then the graph's pane.
     fn target(&self, column: u16, row: u16) -> Target {
         let at = ratatui::layout::Position::new(column, row);
         let menu = self.menu.rect();
@@ -459,7 +459,7 @@ impl Hits {
         match node {
             Some(node) => Target::Node(node),
             None if self.log.contains(column, row) => Target::Log,
-            None if self.tree.contains(column, row) => Target::Tree,
+            None if self.graph.contains(column, row) => Target::Graph,
             None => Target::Blank,
         }
     }
@@ -592,7 +592,7 @@ struct Still {
     boxes: Boxes,
     topology: Topology,
     grid: Grid,
-    published: Published,
+    shown: Shown,
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
@@ -678,7 +678,7 @@ fn drive(
             log.drain(queue, |event| latest.saw(event, now));
         }
         let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
-        still.published.read(&mut shown);
+        still.shown.read(&mut shown);
         log.show(glance.ui.verbosity);
         scroll_log(log, &scrolled, &glance.ui.scroll);
         scrolled = glance.ui.scroll;

@@ -1,6 +1,6 @@
 use super::*;
+use crate::graph::{Monitor, Role, Streams, Topology};
 use crate::spec::TuiConfig;
-use crate::tree::{Monitor, Role, Streams, Topology};
 
 pub(crate) const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
@@ -43,17 +43,17 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
         audio_in,
         gating,
         tui,
-        Carried::first(tui, Severity::Info),
+        Persisted::first(tui, Severity::Info),
     )
 }
 
-/// As a session opens `source`, with what `carried` brings.
+/// As a session opens `source`, with what `persisted` brings.
 pub(crate) fn started(
     source: &str,
     audio_in: bool,
     gating: Gating,
     tui: &TuiConfig,
-    carried: Carried,
+    persisted: Persisted,
 ) -> Model {
     let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
     // a zero gate is due at the next tick
@@ -72,7 +72,7 @@ pub(crate) fn started(
         4,
         topology,
     );
-    model.start(tui, &carried);
+    model.start(tui, &persisted);
     model
 }
 
@@ -137,7 +137,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
             Role::Output => tui.monitor_show.out,
             _ => [false; 4],
         };
-        assert_eq!(model.published.get(i), expected, "{}", node.label);
+        assert_eq!(model.shown.get(i), expected, "{}", node.label);
     }
 }
 
@@ -233,18 +233,18 @@ fn toggles_only_apply_to_tapped_nodes() {
     press_key(&mut model, Key::Esc);
     press(&mut model, 'h');
     assert_eq!(role(&model), Role::Keyboard);
-    let shown = model.published.get(model.ui.node);
+    let shown = model.shown.get(model.ui.node);
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node), shown);
+    assert_eq!(model.shown.get(model.ui.node), shown);
 }
 
 #[test]
 fn a_toggle_flips_the_focused_nodes_monitor() {
     let mut model = launched(MIDI_ONLY);
     let scope = Monitor::Oscilloscope as usize;
-    let was = model.published.get(model.ui.node)[scope];
+    let was = model.shown.get(model.ui.node)[scope];
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node)[scope], !was);
+    assert_eq!(model.shown.get(model.ui.node)[scope], !was);
 }
 
 #[test]
@@ -378,7 +378,7 @@ fn a_click_on_a_voice_focuses_and_plays_it() {
 }
 
 #[test]
-fn a_click_under_an_overlay_leaves_the_tree_alone() {
+fn a_click_under_an_overlay_leaves_the_graph_alone() {
     for overlay in [Overlay::Asking, Overlay::Help, Overlay::Menu] {
         let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
         press_key(&mut model, Key::Esc);
@@ -426,7 +426,7 @@ fn on_the_log() -> Model {
 }
 
 #[test]
-fn j_at_the_trees_bottom_stays_in_the_tree() {
+fn j_at_the_graphs_bottom_stays_in_the_graph() {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
     let voice = model.ui.node;
@@ -438,7 +438,7 @@ fn j_at_the_trees_bottom_stays_in_the_tree() {
 }
 
 #[test]
-fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
+fn the_down_arrow_at_the_graphs_bottom_stays_in_instrument() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     press_key(&mut model, Key::Down);
@@ -447,7 +447,7 @@ fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
 }
 
 #[test]
-fn moves_go_through_the_tree_while_the_log_has_focus() {
+fn moves_go_through_the_graph_while_the_log_has_focus() {
     let mut model = on_the_log();
     press(&mut model, 'k');
     press(&mut model, 'j');
@@ -458,13 +458,13 @@ fn moves_go_through_the_tree_while_the_log_has_focus() {
 }
 
 #[test]
-fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     click(&mut model, Target::Log);
     assert_eq!(model.ui.focus, Focus::Log);
     assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Navigate));
-    click(&mut model, Target::Tree);
+    click(&mut model, Target::Graph);
     assert_ne!(model.ui.focus, Focus::Log);
     assert_eq!(model.ui.node, voice);
 }
@@ -488,7 +488,7 @@ fn a_click_on_a_hidden_log_does_nothing() {
 }
 
 #[test]
-fn d_hides_the_log_and_returns_focus_to_the_tree() {
+fn d_hides_the_log_and_returns_focus_to_the_graph() {
     let mut model = on_the_log();
     let voice = model.ui.node;
     press(&mut model, 'd');
@@ -656,9 +656,9 @@ fn under_fixed_a_held_one_shot_key_acts_once() {
     held(&mut model, key('z', false));
     assert!(model.ui.zoomed);
     let node = model.ui.node;
-    let before = model.published.get(node);
+    let before = model.shown.get(node);
     held(&mut model, key('o', false));
-    assert_ne!(model.published.get(node), before);
+    assert_ne!(model.shown.get(node), before);
     held(&mut model, key('?', false));
     assert_eq!(model.ui.overlay, Overlay::Help);
     let mut model = launched_fixed(DEFAULT_SCENE);
@@ -694,26 +694,26 @@ fn the_quit_prompt_ignores_a_repeat() {
 }
 
 #[test]
-fn off_the_tree_the_monitor_keys_and_zoom_do_nothing() {
+fn off_the_graph_the_monitor_keys_and_zoom_do_nothing() {
     for focus in [Focus::Scene, Focus::Log] {
         let mut model = launched(DEFAULT_SCENE);
         press_key(&mut model, Key::Esc);
         model.ui.focus = focus;
         let shown: Vec<_> = (0..model.topology.nodes.len())
-            .map(|n| model.published.get(n))
+            .map(|n| model.shown.get(n))
             .collect();
         for ch in ['o', 's', 'g', 't', 'z'] {
             press(&mut model, ch);
         }
         let after: Vec<_> = (0..model.topology.nodes.len())
-            .map(|n| model.published.get(n))
+            .map(|n| model.shown.get(n))
             .collect();
         assert_eq!((after, model.ui.zoomed), (shown, false), "{focus:?}");
     }
 }
 
 #[test]
-fn home_and_end_reach_the_first_and_last_node_from_the_tree() {
+fn home_and_end_reach_the_first_and_last_node_from_the_graph() {
     for mode in [Mode::Navigate, Mode::Instrument] {
         let mut model = launched(DEFAULT_SCENE);
         model.ui.mode = mode;

@@ -2,8 +2,8 @@
 
 use super::mode::{launched, press, press_key, DEFAULT_SCENE};
 use super::*;
+use crate::graph::{Monitor, Role};
 use crate::input::keyboard::Action;
-use crate::tree::{Monitor, Role};
 
 /// The view's state, each node's monitors, what it asked to play, and
 /// whether it quit.
@@ -11,7 +11,7 @@ fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; 4]>, Vec<Cmd>, bool) {
     let mut cmds = Vec::new();
     let flow = model.update(msg, &mut Vec::new(), &mut cmds);
     let shown = (0..model.topology.nodes.len())
-        .map(|node| model.published.get(node))
+        .map(|node| model.shown.get(node))
         .collect();
     (model.ui, shown, cmds, flow.is_break())
 }
@@ -174,7 +174,7 @@ fn under_help_or_the_prompt_only_its_answers_act() {
             let before = (
                 model.ui,
                 (0..model.topology.nodes.len())
-                    .map(|n| model.published.get(n))
+                    .map(|n| model.shown.get(n))
                     .collect::<Vec<_>>(),
             );
             let (ui, shown, cmds, quit) = after(&mut model, click(target));

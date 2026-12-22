@@ -1,5 +1,5 @@
 use super::*;
-use crate::tree::Monitor;
+use crate::graph::Monitor;
 
 fn rows(buffer: &Buffer, area: Rect) -> String {
     (0..area.height)

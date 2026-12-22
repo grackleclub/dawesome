@@ -1,4 +1,4 @@
-//! One node of the tree: small in the tree, large when zoomed. Either
+//! One node of the graph: small in the graph, large when zoomed. Either
 //! clips what does not fit.
 
 use ratatui::buffer::Buffer;
@@ -7,8 +7,8 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Widget};
 
+use crate::graph::Monitor;
 use crate::spec::Key;
-use crate::tree::Monitor;
 use crate::view::look::own_ink;
 use crate::view::monitor::Tinies;
 
@@ -65,7 +65,7 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     lines.max(1).saturating_add(2)
 }
 
-/// A node, drawn small in the tree or large when zoomed. Small, the gain's
+/// A node, drawn small in the graph or large when zoomed. Small, the gain's
 /// name sits over a bar down its left, and the other monitors stack to its
 /// right, each named over its graph, the tuner's name beside its reading.
 pub(crate) struct Node<'a> {

@@ -6,7 +6,7 @@ use crate::spec::{Device, FilterReport, Scene};
 #[cfg(test)]
 mod tests;
 
-/// The columns of the tree, left to right.
+/// The columns of the graph, left to right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Column {
     In,

@@ -1,10 +1,10 @@
-//! The tree: a scene's signal path left to right in five column bands.
+//! The graph: a scene's signal path left to right in five column bands.
 //!
 //! An empty band takes only its gaps, and each line is as tall as its
 //! tallest node.
 //!
 //! Too narrow, labels truncate down to three cells, then bends tighten. A
-//! tree that still cannot fit keeps its labels whole and is clipped; a box
+//! graph that still cannot fit keeps its labels whole and is clipped; a box
 //! cut by the edge is drawn open there, a cut on the right marked `›`.
 
 use ratatui::buffer::Buffer;
@@ -12,9 +12,9 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
+use crate::graph::{Grid, Monitor, Topology};
 use crate::session::Mode;
 use crate::spec::Key;
-use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tinies;
 use crate::view::node::{self, Cut, Node, Placed, Row, Words};
@@ -45,11 +45,11 @@ const UP: u8 = 4;
 const DOWN: u8 = 8;
 
 /// Draws `topology` as `grid` places it.
-pub(crate) struct Tree<'a> {
+pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
     /// the focused node, its whole border in the mode's colour and its label
-    /// reversed in it; `None` while focus is off the tree
+    /// reversed in it; `None` while focus is off the graph
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, by `Monitor as usize`
@@ -60,7 +60,7 @@ pub(crate) struct Tree<'a> {
     pub(crate) keys: &'a [Option<Key>; 4],
     pub(crate) bodies: &'a [Vec<Row>],
     pub(crate) overflows: &'a [String],
-    /// `None` while focus is off the tree
+    /// `None` while focus is off the graph
     pub(crate) words: Option<&'a Words<'a>>,
 }
 
@@ -96,7 +96,7 @@ struct Layout {
     height: usize,
 }
 
-/// The tree laid out once a frame, read by both the hit areas and the
+/// The graph laid out once a frame, read by both the hit areas and the
 /// drawing.
 pub(crate) struct Laid<'a> {
     area: Rect,
@@ -115,7 +115,7 @@ impl Laid<'_> {
     }
 }
 
-impl<'a> Tree<'a> {
+impl<'a> Graph<'a> {
     pub(crate) fn laid(&self, area: Rect) -> Laid<'a> {
         let parts = self.parts();
         let layout = self.layout(&parts, usize::from(area.width));
@@ -233,7 +233,7 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
 }
 
 /// The monitors `node` draws, in drawing order: none without a tap.
-pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monitor> {
+pub(crate) fn monitors(node: &crate::graph::Node, shown: [bool; 4]) -> Vec<Monitor> {
     match node.stream {
         Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
         None => Vec::new(),
@@ -327,15 +327,15 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
 
 const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
-impl Widget for Tree<'_> {
+impl Widget for Graph<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let laid = self.laid(area);
         self.draw(&laid, buf);
     }
 }
 
-impl Tree<'_> {
-    /// Draw the tree as `laid` placed it, and say where the focused node
+impl Graph<'_> {
+    /// Draw the graph as `laid` placed it, and say where the focused node
     /// drew what names a key.
     pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) -> Placed {
         let Laid {

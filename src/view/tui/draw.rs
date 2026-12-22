@@ -130,11 +130,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
-    let on_tree = glance.ui.focus == Focus::Node;
-    let tree = Tree {
+    let on_graph = glance.ui.focus == Focus::Node;
+    let graph = Graph {
         topology,
         grid,
-        focus: on_tree.then_some(glance.ui.node),
+        focus: on_graph.then_some(glance.ui.node),
         mode: glance.ui.mode,
         shown,
         monitors: &monitors,
@@ -142,7 +142,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         keys: &keys,
         bodies,
         overflows,
-        words: on_tree.then_some(&words),
+        words: on_graph.then_some(&words),
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -197,7 +197,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     frame.render_widget(main_block, main);
 
     // a click anywhere here hands focus back from the log
-    hits.tree.set(main);
+    hits.graph.set(main);
     if let Some(node) = topology
         .nodes
         .get(glance.ui.node)
@@ -215,9 +215,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             focus: Style::new(),
             label: Style::new(),
             body: &bodies[glance.ui.node],
-            monitors: &crate::view::tree::monitors(node, shows),
+            monitors: &crate::view::graph::monitors(node, shows),
             keys: &keys,
-            badge: match on_tree {
+            badge: match on_graph {
                 true => look.key(glance.ui.mode),
                 false => Style::new(),
             },
@@ -225,20 +225,20 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             spectrum: config.spectrum_height.round() as u16,
             large: true,
             cut: Default::default(),
-            words: on_tree.then_some(&words),
+            words: on_graph.then_some(&words),
             overflow: &overflows[glance.ui.node],
         };
         let placed = node.draw(main_inner, frame.buffer_mut());
-        placed_keys(hits, &placed, on_tree);
+        placed_keys(hits, &placed, on_graph);
     } else {
-        let laid = tree.laid(main_inner);
+        let laid = graph.laid(main_inner);
         for (at, &area) in hits.nodes.iter().zip(laid.areas()) {
             at.set(area);
         }
-        let placed = tree.draw(&laid, frame.buffer_mut());
-        placed_keys(hits, &placed, on_tree);
+        let placed = graph.draw(&laid, frame.buffer_mut());
+        placed_keys(hits, &placed, on_graph);
         if glance.ui.mode == Mode::Navigate {
-            for (at, area) in hits.rows.iter().zip(tree.numbers(&laid)) {
+            for (at, area) in hits.rows.iter().zip(graph.numbers(&laid)) {
                 at.set(area);
             }
         }
@@ -313,8 +313,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
 /// The focused node's titles and border words take clicks only while
 /// their keys act on it.
-fn placed_keys(hits: &Hits, placed: &Placed, on_tree: bool) {
-    if !on_tree {
+fn placed_keys(hits: &Hits, placed: &Placed, on_graph: bool) {
+    if !on_graph {
         return;
     }
     for monitor in Monitor::ALL {

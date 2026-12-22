@@ -3,7 +3,7 @@ use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
     pub timeline: Timeline,
-    /// each instrument's `voice_count`, kept for the tree when the player
+    /// each instrument's `voice_count`, kept for the graph when the player
     /// takes `timeline.instruments`
     pub voices: Vec<usize>,
     /// hz for every midi note, baked from Lua so temperament stays there

@@ -226,21 +226,21 @@ return daw.scene({ input = { keys } })
 ";
 
 #[test]
-fn a_switch_rebuilds_the_tree_for_the_new_scene() {
+fn a_switch_rebuilds_the_graph_for_the_new_scene() {
     let tui = mode::tui();
     let mut before = mode::started(
         mode::DEFAULT_SCENE,
         false,
         Gating::Held,
         &tui,
-        Carried::first(&tui, Severity::Info),
+        Persisted::first(&tui, Severity::Info),
     );
     before.ui.verbosity = Severity::Warn;
     before.ui.zoomed = true;
     before.ui.mode = Mode::Navigate;
     before.ui.node = before.topology.nodes.len() - 1;
     // as `Session::switch` opens the chosen scene
-    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
+    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.persisted());
     let voices = |model: &Model| {
         model
             .topology
@@ -267,7 +267,7 @@ fn the_diagnostics_pane_shows_at_first_launch_as_the_setting_says() {
     for visible in [true, false] {
         let mut tui = mode::tui();
         tui.diagnostics_visible = visible;
-        let first = Carried::first(&tui, Severity::Info);
+        let first = Persisted::first(&tui, Severity::Info);
         let model = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
         assert_eq!(model.ui.diagnostics, visible);
     }
@@ -278,18 +278,18 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
     for visible in [true, false] {
         let mut tui = mode::tui();
         tui.diagnostics_visible = visible;
-        let first = Carried::first(&tui, Severity::Info);
+        let first = Persisted::first(&tui, Severity::Info);
         let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
         before.ui.mode = Mode::Navigate;
         mode::press(&mut before, 'd');
         assert_eq!(before.ui.diagnostics, !visible);
         // as `Session::switch` opens the chosen scene
-        let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
+        let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.persisted());
         assert_eq!(after.ui.diagnostics, !visible, "{visible}");
     }
 }
 
-/// Playing morph on the tree's top line, with scenes to pick from.
+/// Playing morph on the graph's top line, with scenes to pick from.
 fn on_top() -> Model {
     let mut model = mode::launched(mode::DEFAULT_SCENE);
     model.ui.menu = Menu {
@@ -341,7 +341,7 @@ fn down_or_right_off_the_title_returns_and_left_stays() {
 }
 
 #[test]
-fn up_below_the_top_line_moves_through_the_tree() {
+fn up_below_the_top_line_moves_through_the_graph() {
     let mut model = on_top();
     model.ui.mode = Mode::Navigate;
     let midi = model
@@ -437,17 +437,17 @@ fn labelled(model: &Model, role: Role, label: &str) -> usize {
 #[test]
 fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     before.ui.mode = Mode::Navigate;
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
     mode::press(&mut before, 'g');
-    let morph = before.published.get(before.ui.node);
+    let morph = before.shown.get(before.ui.node);
     assert_ne!(morph, tui.monitor_show.voice);
     before.ui.node = labelled(&before, Role::Output, "test device");
     mode::press(&mut before, 't');
-    let out = before.published.get(before.ui.node);
+    let out = before.shown.get(before.ui.node);
     assert_ne!(out, tui.monitor_show.out);
 
     let after = mode::started(
@@ -455,9 +455,9 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
-    let at = |role, label| after.published.get(labelled(&after, role, label));
+    let at = |role, label| after.shown.get(labelled(&after, role, label));
     assert_eq!(at(Role::Instrument(0), "morph"), morph);
     assert_eq!(at(Role::Output, "test device"), out);
     // the voice it did not have starts from the settings
@@ -467,7 +467,7 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
         .iter()
         .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
         .unwrap();
-    assert_eq!(after.published.get(other), tui.monitor_show.voice);
+    assert_eq!(after.shown.get(other), tui.monitor_show.voice);
 }
 
 const MORPH_SHOWS_ITS_TUNER: &str = r"
@@ -481,44 +481,44 @@ return daw.scene({ input = { keys }, show = { [morph] = { daw.monitor.tuner } } 
 #[test]
 fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
     let morph = labelled(&model, Role::Instrument(0), "morph");
     // oscilloscope, spectrograph, gain, tuner
-    assert_eq!(model.published.get(morph), [false, false, false, true]);
+    assert_eq!(model.shown.get(morph), [false, false, false, true]);
     let other = model
         .topology
         .nodes
         .iter()
         .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
         .unwrap();
-    assert_eq!(model.published.get(other), tui.monitor_show.voice);
+    assert_eq!(model.shown.get(other), tui.monitor_show.voice);
 }
 
 #[test]
 fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     before.ui.mode = Mode::Navigate;
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
     mode::press(&mut before, 's');
-    let toggled = before.published.get(before.ui.node);
+    let toggled = before.shown.get(before.ui.node);
     let after = mode::started(
         MORPH_SHOWS_ITS_TUNER,
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.published.get(morph), toggled);
+    assert_eq!(after.shown.get(morph), toggled);
 }
 
 #[test]
 fn a_scenes_show_beats_monitors_left_as_they_started() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     // toggled and back counts as untouched
     before.ui.mode = Mode::Navigate;
@@ -530,10 +530,10 @@ fn a_scenes_show_beats_monitors_left_as_they_started() {
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.published.get(morph), [false, false, false, true]);
+    assert_eq!(after.shown.get(morph), [false, false, false, true]);
 }
 
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
