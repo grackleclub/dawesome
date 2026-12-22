@@ -40,7 +40,7 @@ fn released(ch: char) -> Msg {
 fn opened() -> Model {
     let mut model = rebound();
     assert!(send(&mut model, Msg::SceneMenu).is_empty());
-    assert!(model.ui.menu.open);
+    assert_eq!(model.ui.overlay, Overlay::Menu);
     model
 }
 
@@ -80,7 +80,7 @@ fn select_picks_the_scene_under_the_cursor() {
     send(&mut model, key('n', false));
     assert!(quits(&mut model, named(Key::Enter)));
     assert_eq!(model.ui.menu.chosen, Some(1));
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
 }
 
 #[test]
@@ -99,14 +99,14 @@ fn the_playing_scene_chosen_again_only_shuts_the_menu() {
     let mut model = opened();
     assert!(!quits(&mut model, named(Key::Enter)));
     assert_eq!(model.ui.menu.chosen, None);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
 }
 
 #[test]
 fn stop_shuts_it() {
     let mut model = opened();
     send(&mut model, named(Key::Esc));
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     assert_eq!(model.ui.menu.chosen, None);
 }
 
@@ -127,7 +127,7 @@ fn the_open_menu_takes_presses_whole_in_either_mode() {
         let focus = model.ui.node;
         send(&mut model, key('h', false));
         assert_eq!(model.ui.node, focus, "{mode:?}");
-        assert!(model.ui.menu.open, "{mode:?}");
+        assert_eq!(model.ui.overlay, Overlay::Menu, "{mode:?}");
     }
 }
 
@@ -167,7 +167,7 @@ fn a_menu_with_no_scenes_never_opens() {
     let mut model = rebound();
     model.ui.menu = Menu::default();
     send(&mut model, Msg::SceneMenu);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
 }
 
 #[test]
@@ -358,14 +358,14 @@ fn up_below_the_top_line_moves_through_the_tree() {
 fn select_on_the_title_opens_the_menu() {
     let mut model = on_top();
     mode::press_key(&mut model, Key::Up);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     mode::press_key(&mut model, Key::Enter);
-    assert!(model.ui.menu.open);
+    assert_eq!(model.ui.overlay, Overlay::Menu);
     // the menu's keys apply while it is open
     mode::press_key(&mut model, Key::Down);
     assert_eq!(model.ui.menu.cursor, 1);
     mode::press_key(&mut model, Key::Esc);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     // and the title keeps focus once it shuts
     assert_eq!(model.ui.focus, Focus::Scene);
     // select in the open menu picks, and never enters INSTRUMENT
@@ -383,7 +383,7 @@ fn select_off_the_title_opens_nothing() {
     // on the sum, which neither plays nor opens anything
     model.ui.node = labelled(&model, Role::Sum, "Σ");
     mode::press_key(&mut model, Key::Enter);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     assert_eq!(model.ui.mode, Mode::Navigate);
 }
 
@@ -395,12 +395,12 @@ fn i_and_select_enter_instrument_on_a_voice_and_i_on_the_title_does_nothing() {
         model.ui.mode = Mode::Navigate;
         send(&mut model, enter);
         assert_eq!((model.ui.mode, model.ui.node), (Mode::Instrument, voice));
-        assert!(!model.ui.menu.open);
+        assert_ne!(model.ui.overlay, Overlay::Menu);
     }
     let mut model = on_top();
     mode::press_key(&mut model, Key::Up);
     mode::press(&mut model, 'i');
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     assert_eq!(model.ui.focus, Focus::Scene);
 }
 
@@ -530,7 +530,7 @@ fn a_click_on_the_sum_only_focuses_it() {
     assert_eq!(model.ui.mode, Mode::Instrument);
     click(&mut model, sum);
     assert_eq!((model.ui.node, model.ui.mode), (sum, Mode::Navigate));
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     assert!(model.ui.notice.is_none());
 }
 
@@ -542,6 +542,6 @@ fn a_click_off_the_title_takes_focus_from_it_and_selects_what_it_lands_on() {
     assert_eq!(model.ui.focus, Focus::Scene);
     click(&mut model, voice);
     assert_ne!(model.ui.focus, Focus::Scene);
-    assert!(!model.ui.menu.open);
+    assert_ne!(model.ui.overlay, Overlay::Menu);
     assert_eq!(model.ui.mode, Mode::Instrument);
 }

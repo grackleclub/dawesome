@@ -353,10 +353,10 @@ fn tab_in_instrument_neither_moves_focus_nor_leaves() {
 #[test]
 fn the_quit_prompt_clears_the_notice() {
     let mut model = launched(MIDI_ONLY);
-    model.ui.asking = true;
+    model.ui.overlay = Overlay::Asking;
     model.ui.notice = Some("left from before");
     press(&mut model, 'n');
-    assert!(!model.ui.asking);
+    assert_eq!(model.ui.overlay, Overlay::None);
     assert_eq!(model.ui.notice, None);
 }
 
@@ -380,6 +380,19 @@ fn a_click_on_a_voice_focuses_and_plays_it() {
     let second = model.grid.row_voice(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
     assert_eq!((model.ui.node, model.ui.mode), (second, Mode::Instrument));
+}
+
+#[test]
+fn a_click_under_an_overlay_leaves_the_tree_alone() {
+    for overlay in [Overlay::Asking, Overlay::Help, Overlay::Menu] {
+        let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+        press_key(&mut model, Key::Esc);
+        model.ui.overlay = overlay;
+        let before = model.ui;
+        let second = model.grid.row_voice(2).unwrap();
+        assert!(click(&mut model, Target::Node(second)).is_empty());
+        assert_eq!(model.ui, before, "{overlay:?}");
+    }
 }
 
 #[test]

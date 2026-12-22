@@ -71,36 +71,53 @@ pub(crate) struct Menu {
     pub(crate) count: usize,
     pub(crate) current: Option<usize>,
     pub(crate) cursor: usize,
-    pub(crate) open: bool,
     pub(crate) chosen: Option<usize>,
 }
 
-impl Menu {
-    /// Opens on the scene playing, or closes; with no scenes it stays shut.
-    fn toggle(&mut self) {
-        self.open = !self.open && self.count > 0;
-        self.cursor = self.current.unwrap_or(0);
+/// What lies over the panes and takes input first: at most one at a time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Overlay {
+    None,
+    /// the help overlay
+    Help,
+    /// the quit prompt, waiting for y or n
+    Asking,
+    /// the scene menu
+    Menu,
+}
+
+impl Ui {
+    /// Opens the scene menu on the scene playing, or closes it; with no
+    /// scenes it stays shut.
+    fn toggle_menu(&mut self) {
+        self.overlay = match self.overlay {
+            Overlay::None if self.menu.count > 0 => Overlay::Menu,
+            _ => Overlay::None,
+        };
+        self.menu.cursor = self.menu.current.unwrap_or(0);
     }
 
-    /// Closes, and ends the session for `index` unless it is playing.
+    /// Closes the menu, and ends the session for `index` unless it is
+    /// playing.
     fn choose(&mut self, index: usize) -> ControlFlow<()> {
-        self.open = false;
-        if index >= self.count || Some(index) == self.current {
+        self.overlay = Overlay::None;
+        if index >= self.menu.count || Some(index) == self.menu.current {
             return ControlFlow::Continue(());
         }
-        self.chosen = Some(index);
+        self.menu.chosen = Some(index);
         ControlFlow::Break(())
     }
 
     /// What a key does while the menu is open, which takes each one whole,
     /// whether or not the layout binds it here: see [`Keyboard::menu`].
-    fn key(&mut self, key: Option<MenuKey>) -> ControlFlow<()> {
-        let last = self.count.saturating_sub(1);
+    fn menu_key(&mut self, key: Option<MenuKey>) -> ControlFlow<()> {
+        let menu = &mut self.menu;
+        let last = menu.count.saturating_sub(1);
         match key {
-            Some(MenuKey::Up) => self.cursor = self.cursor.saturating_sub(1),
-            Some(MenuKey::Down) => self.cursor = (self.cursor + 1).min(last),
-            Some(MenuKey::Pick) => return self.choose(self.cursor),
-            Some(MenuKey::Close) => self.open = false,
+            Some(MenuKey::Up) => menu.cursor = menu.cursor.saturating_sub(1),
+            Some(MenuKey::Down) => menu.cursor = (menu.cursor + 1).min(last),
+            Some(MenuKey::Pick) => return self.choose(self.menu.cursor),
+            Some(MenuKey::Close) => self.overlay = Overlay::None,
             None => {}
         }
         ControlFlow::Continue(())
@@ -138,10 +155,7 @@ pub(crate) enum Focus {
 /// The state a view draws, copied whole into each [`Glance`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ui {
-    /// Whether the help overlay is up.
-    pub(crate) help: bool,
-    /// Whether the quit prompt is waiting for y or n.
-    pub(crate) asking: bool,
+    pub(crate) overlay: Overlay,
     pub(crate) scroll: Scroll,
     pub(crate) mode: Mode,
     pub(crate) focus: Focus,
@@ -228,8 +242,7 @@ impl Model {
             names,
             page,
             ui: Ui {
-                help: false,
-                asking: false,
+                overlay: Overlay::None,
                 scroll: Scroll::default(),
                 mode: Mode::Navigate,
                 focus: Focus::Node,
@@ -416,7 +429,7 @@ impl Model {
             Action::Instrument if self.ui.focus == Focus::Scene => {}
             Action::Instrument => self.play_focused(),
             // the title opens its menu, as a click on it does
-            Action::Select if self.ui.focus == Focus::Scene => self.ui.menu.toggle(),
+            Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
             Action::Select => {
                 if matches!(self.topology.nodes[self.ui.node].role, Role::Instrument(_)) {
                     self.play_focused();
@@ -457,9 +470,9 @@ impl Model {
         events: &mut Vec<Event>,
         cmds: &mut Vec<Cmd>,
     ) -> ControlFlow<()> {
-        let (flow, origin) = match msg {
-            Msg::Key(stroke, read) if self.ui.asking && stroke.kind == Kind::Press => {
-                self.ui.asking = false;
+        let (flow, origin) = match (self.ui.overlay, msg) {
+            (Overlay::Asking, Msg::Key(stroke, read)) if stroke.kind == Kind::Press => {
+                self.ui.overlay = Overlay::None;
                 self.ui.notice = None;
                 // the answer is taken whole: a no is never also a note
                 let flow = match (stroke.key, self.keyboard.answer(stroke)) {
@@ -472,27 +485,41 @@ impl Model {
             // the menu takes a press, or a held key's repeat, whole, as the
             // prompt does, but quit now still quits; a release still ends
             // its note
-            Msg::Key(stroke, _) if self.ui.menu.open && stroke.kind != Kind::Release => {
+            (Overlay::Menu, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                return self.ui.menu.key(self.keyboard.menu(stroke));
+                return self.ui.menu_key(self.keyboard.menu(stroke));
             }
-            Msg::Key(stroke, read) => {
+            // a click on the title shuts the menu, as one off it does, and
+            // one on an entry picks it
+            (Overlay::Menu, Msg::SceneMenu) => {
+                self.ui.toggle_menu();
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Menu, Msg::Scene(index)) => return self.ui.choose(index),
+            // the prompt, help and the menu lie over the tree, so a click
+            // there reaches nothing under them
+            (Overlay::Help | Overlay::Asking | Overlay::Menu, Msg::Click(..))
+            | (Overlay::Help | Overlay::Asking, Msg::SceneMenu)
+            | (_, Msg::Scene(_)) => return ControlFlow::Continue(()),
+            (_, Msg::Key(stroke, read)) => {
                 // any press closes the overlay and still does what it does,
                 // so no key is lost to it; the help key keeps it up
                 if stroke.kind == Kind::Press {
-                    self.ui.help = false;
+                    if self.ui.overlay == Overlay::Help {
+                        self.ui.overlay = Overlay::None;
+                    }
                     self.ui.notice = None;
                 }
                 let flow = match self.key(stroke, events) {
                     Some(Outcome::Quit) => ControlFlow::Break(()),
                     Some(Outcome::Ask) => {
-                        self.ui.asking = true;
+                        self.ui.overlay = Overlay::Asking;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Help) => {
-                        self.ui.help = true;
+                        self.ui.overlay = Overlay::Help;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Stop) => {
@@ -504,27 +531,26 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
-            Msg::Tick => {
+            (_, Msg::Tick) => {
                 // a no-op when Held
                 self.keyboard.tick(events);
                 (ControlFlow::Continue(()), Origin::Release)
             }
             // plays nothing, so there is no event to time
-            Msg::Scroll(lines) => {
+            (_, Msg::Scroll(lines)) => {
                 if self.ui.focus == Focus::Log {
                     self.ui.scroll.lines += lines;
                 }
                 return ControlFlow::Continue(());
             }
-            Msg::Click(target, read) => {
+            (Overlay::None, Msg::Click(target, read)) => {
                 self.click(target, events);
                 (ControlFlow::Continue(()), Origin::Key { read })
             }
-            Msg::SceneMenu => {
-                self.ui.menu.toggle();
+            (Overlay::None, Msg::SceneMenu) => {
+                self.ui.toggle_menu();
                 return ControlFlow::Continue(());
             }
-            Msg::Scene(index) => return self.ui.menu.choose(index),
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow

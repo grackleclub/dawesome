@@ -147,12 +147,12 @@ fn a_drawn_frame_is_counted() {
 fn a_key_closes_help_and_still_does_what_it_does() {
     let mut model = model();
     send(&mut model, key('?', false));
-    assert!(model.ui.help);
+    assert_eq!(model.ui.overlay, Overlay::Help);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
-    assert!(!model.ui.help);
+    assert_ne!(model.ui.overlay, Overlay::Help);
     send(&mut model, key('?', false));
     send(&mut model, key('=', false));
-    assert!(!model.ui.help);
+    assert_ne!(model.ui.overlay, Overlay::Help);
     assert_eq!(model.keyboard.octave(), (1, false));
 }
 
@@ -161,7 +161,7 @@ fn the_help_key_keeps_help_up() {
     let mut model = model();
     send(&mut model, key('?', false));
     send(&mut model, key('?', false));
-    assert!(model.ui.help);
+    assert_eq!(model.ui.overlay, Overlay::Help);
 }
 
 #[test]
@@ -178,14 +178,14 @@ fn a_release_leaves_help_up() {
         read(),
     );
     assert_eq!(send(&mut model, release).len(), 1, "the note still ends");
-    assert!(model.ui.help);
+    assert_eq!(model.ui.overlay, Overlay::Help);
 }
 
 #[test]
 fn the_quit_key_asks_and_y_quits() {
     let mut model = model();
     assert!(!quits(&mut model, key('q', false)));
-    assert!(model.ui.asking);
+    assert_eq!(model.ui.overlay, Overlay::Asking);
     assert!(quits(&mut model, key('y', false)));
 }
 
@@ -194,7 +194,7 @@ fn any_other_key_cancels_the_quit_prompt_and_does_nothing_else() {
     let mut model = model();
     send(&mut model, key('q', false));
     assert_eq!(send(&mut model, key('a', false)), vec![]);
-    assert!(!model.ui.asking);
+    assert_ne!(model.ui.overlay, Overlay::Asking);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
 }
 
@@ -483,7 +483,7 @@ fn the_menu_answers_only_the_layouts_navigate_keys() {
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));
-        assert!(model.ui.menu.open);
+        assert_eq!(model.ui.overlay, Overlay::Menu);
         assert_eq!(model.ui.menu.cursor, 0);
     }
     send(&mut model, key('n', false));

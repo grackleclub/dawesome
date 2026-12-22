@@ -21,8 +21,8 @@ use crate::audio::{Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Published, Scroll, Session, Sources,
-    Split, Spread, Target, Timing, Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
+    Sources, Split, Spread, Target, Timing, Ui, Window,
 };
 use crate::spec::{
     Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
@@ -304,11 +304,12 @@ impl Hits {
     /// What a click at a cell asks of `menu`: the scene it lands on, or a
     /// toggle when it lands on the box, or anywhere off the open menu.
     /// `None` to leave the menu be.
-    fn menu_click(&self, column: u16, row: u16, menu: Menu) -> Option<Msg> {
-        match self.scene(column, row, menu.cursor) {
-            Some(index) if menu.open => Some(Msg::Scene(index)),
-            _ if menu.open && self.menu.contains(column, row) => None,
-            _ if menu.open || self.bar.contains(column, row) => Some(Msg::SceneMenu),
+    fn menu_click(&self, column: u16, row: u16, ui: Ui) -> Option<Msg> {
+        let open = ui.overlay == Overlay::Menu;
+        match self.scene(column, row, ui.menu.cursor) {
+            Some(index) if open => Some(Msg::Scene(index)),
+            _ if open && self.menu.contains(column, row) => None,
+            _ if open || self.bar.contains(column, row) => Some(Msg::SceneMenu),
             _ => None,
         }
     }
@@ -407,10 +408,9 @@ fn read(
                 // the scene box and the open menu come first: the menu
                 // lies over the tree, and a click off it only shuts it
                 Read::Click { column, row } => {
-                    let menu = input.model().ui.menu;
-                    match (hits.menu_click(column, row, menu), hits.target(column, row)) {
+                    let ui = input.model().ui;
+                    match (hits.menu_click(column, row, ui), hits.target(column, row)) {
                         (Some(msg), _) => msg,
-                        (None, _) if menu.open => continue,
                         (None, Some(target)) => Msg::Click(target, read),
                         (None, None) => continue,
                     }

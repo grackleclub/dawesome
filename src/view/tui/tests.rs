@@ -1560,11 +1560,11 @@ fn a_click_on_the_scene_title_opens_the_menu() {
     let (_, hits, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
     let click = Read::Click { column: 5, row: 0 };
     let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
-    assert!(glance.ui.menu.open);
+    assert_eq!(glance.ui.overlay, Overlay::Menu);
     // off the title, the same border row does not
     let click = Read::Click { column: 40, row: 0 };
     let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
-    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
 }
 
 #[test]
@@ -1573,9 +1573,9 @@ fn the_open_menu_drops_from_the_title_over_the_tree() {
         model.ui.menu = Menu {
             count: 2,
             current: Some(0),
-            open: true,
             ..Menu::default()
         };
+        model.ui.overlay = Overlay::Menu;
     });
     assert_eq!(hits.menu.rect(), Rect::new(0, 1, 12, 4));
     assert_eq!(cell_of(&buffer, "▸ default"), (1, 2));
@@ -1598,7 +1598,6 @@ fn the_scene_menu_drops_from_the_bar_marking_the_playing_scene_and_cursor() {
         count: 3,
         current: Some(2),
         cursor: 0,
-        open: true,
         chosen: None,
     };
     let names = ["default", "drone", "lick"].map(String::from);
@@ -1646,7 +1645,7 @@ fn a_click_on_the_box_opens_the_menu_and_one_on_a_scene_switches() {
     let (read, glance) = glanced(script, &hits);
     // the loop stopped for the switch, not for the script running out
     assert!(read.is_ok());
-    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
     assert_eq!(glance.ui.menu.chosen, Some(2));
 }
 
@@ -1660,7 +1659,7 @@ fn a_click_off_the_menu_shuts_it_and_one_on_its_border_does_nothing() {
     ]);
     let (read, glance) = glanced(script, &hits);
     assert!(read.is_err(), "the script ran out without a switch");
-    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
     assert_eq!(glance.ui.menu.chosen, None);
 }
 
@@ -1673,7 +1672,7 @@ fn a_click_off_the_open_menu_reaches_nothing_under_it() {
     let click = |column, row| Read::Click { column, row };
     let script = Script(vec![Ok(vec![click(20, 1), click(31, 11)])]);
     let (_, glance) = glanced(script, &hits);
-    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
     assert_ne!(glance.ui.node, 0);
 }
 
@@ -1683,7 +1682,7 @@ fn a_click_elsewhere_with_the_menu_shut_does_nothing() {
     let script = Script(vec![Ok(vec![Read::Click { column: 4, row: 5 }])]);
     let (read, glance) = glanced(script, &hits);
     assert!(read.is_err());
-    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
 }
 
 #[test]

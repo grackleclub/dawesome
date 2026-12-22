@@ -260,19 +260,18 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     );
 
     // over the panes, under the popups
-    match glance.ui.menu.open {
-        true => hits
+    match glance.ui.overlay {
+        Overlay::Menu => hits
             .menu
             .set(scene_menu(frame, title_at, scenes, &glance.ui.menu, look)),
-        false => hits.menu.set(Rect::default()),
+        _ => hits.menu.set(Rect::default()),
     }
 
     // last, so it lands on top of everything already drawn
-    if glance.ui.help {
-        popup(frame, " keymap ", help(keymap), " any key closes ");
-    }
-    if glance.ui.asking {
-        popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
+    match glance.ui.overlay {
+        Overlay::Help => popup(frame, " keymap ", help(keymap), " any key closes "),
+        Overlay::Asking => popup(frame, " quit ", vec![Line::from("quit? (y/n)")], ""),
+        Overlay::None | Overlay::Menu => {}
     }
 }
 
