@@ -2,9 +2,9 @@ name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
 # It is a prerelease unless the push bumps Cargo.toml to a stable X.Y.Z.
-# Versions are bumped only by PR (mise run bump <part>), where test.yml checks
-# them; the tag follows Cargo.toml. Any other push is a dev build, tagged
-# v<version>+<sha7>.
+# Versions are bumped only by PR (mise run release:bump <part>), where
+# test.yml checks them; the tag follows Cargo.toml. Any other push is an
+# alpha, which sorts between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -12,7 +12,7 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # retries a failed release of the version Cargo.toml has now
+  # on main, retries a failed release; elsewhere, publishes an alpha
   workflow_dispatch:
     inputs:
       accept_regression:
@@ -28,8 +28,9 @@ env:
   MISE_JOBS: 1
   MISE_TASK_OUTPUT: interleave
 
+# per ref, so a branch build never replaces a queued main release
 concurrency:
-  group: release
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -49,41 +50,31 @@ jobs:
         uses: jdx/mise-action@v5
 
       # a push compares with the latest release; a manual retry has nothing
-      # to compare with, and releases the version as it stands
+      # to compare with, and releases the version as it stands.
+      # A branch only reads the version, which may already be tagged.
       - name: Check version
         id: check
         env:
-          VERSION_BASE: ${{ github.event_name == 'push' && 'latest' || '' }}
+          VERSION_BASE: >-
+            ${{ github.event_name == 'push' && 'latest'
+            || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
         run: mise run version
 
-      # semver build metadata names the commit without ordering it,
-      # so a dev build shows what it was built from and never outranks a release
       - name: Name the build
         id: name
         env:
           RELEASE: ${{ steps.check.outputs.release }}
           VERSION: ${{ steps.check.outputs.version }}
-        run: |
-          if [ "$RELEASE" = true ]; then
-            tag="v$VERSION"
-          else
-            tag="v$VERSION+${GITHUB_SHA::7}"
-          fi
-          case $tag in
-          *-* | *+*) prerelease=true ;;
-          *) prerelease=false ;;
-          esac
-          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
-          echo "build=${tag#v}" | tee -a "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" | tee -a "$GITHUB_OUTPUT"
+        run: mise run release:name
 
   test:
     needs: version
     uses: ./.github/workflows/test.yml
 
-  # BENCH_TOKEN pushes the results commit past main's ruleset
+  # BENCH_TOKEN pushes the results commit past main's ruleset; main only
   bench:
     needs: version
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/bench.yml
     secrets: inherit
     with:
@@ -110,8 +101,10 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
+  # a skipped bench would skip every job after it
   build:
     needs: [version, test, bench, notices]
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: true
       matrix:
@@ -174,6 +167,7 @@ jobs:
 
   release:
     needs: [version, build]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -199,6 +193,7 @@ jobs:
   # release page by its channel, downloads, verifies, and unpacks it
   verify:
     needs: [version, release]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the Linux build
@@ -212,10 +207,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tar -xzf dawesome-x86_64-unknown-linux-gnu.tar.gz
+          meta=${TAG#*+}
           case $TAG in
-          *+*) channel=(--dev "${TAG##*+}") ;;
+          *+*) channel=(--alpha "${meta%%.*}") ;;
           *-*) channel=(--beta) ;;
-          *) channel=(--stable) ;;
+          *) channel=() ;;
           esac
           if ! out=$(./dawesome update --dry-run --json "${channel[@]}"); then
             echo "::error::update --dry-run ${channel[*]} failed"
@@ -231,10 +227,27 @@ jobs:
             exit 1
           fi
 
+  prune:
+    needs: verify
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install tools
+        uses: jdx/mise-action@v5
+
+      - name: Prune stale alpha builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise run release:prune
+
   # install.ps1 end to end from the release just published, once per release:
-  # it installs the latest stable, so a PR would test nothing new
+  # it installs the latest stable, so a PR or branch build would test nothing new
   winstall:
     needs: [version, release]
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     env:
       # the task is bash, and mise runs file tasks with cmd on Windows;

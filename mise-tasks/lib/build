@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+#
+# Sourced, and not executable so mise skips it.
+# Debug is the slowest render loop, a worst case; a --release rebuild takes
+# about 15 s, not 2 s.
+
+# shellcheck source=/dev/null
+source "${BASH_SOURCE[0]%/*}/stock"
+
+sync_home() {
+    if ! "$1" edit --sync >/dev/null; then
+        echo "cannot sync $DAWESOME_HOME with this build's stock" >&2
+        return 1
+    fi
+    link_home "$DAWESOME_HOME"
+}
+
+build() {
+    local profile=debug exe
+    if [ -n "${usage_release:-}" ]; then
+        profile=release
+    fi
+    if ! cargo build ${usage_release:+--release} >&2; then
+        echo "cargo build failed" >&2
+        return 1
+    fi
+    exe="${CARGO_TARGET_DIR:-target}/$profile/dawesome"
+    if [ "$DAWESOME_HOME" = "$DEV_HOME" ]; then
+        if ! sync_home "$exe"; then
+            return 1
+        fi
+    fi
+    echo "$exe"
+}

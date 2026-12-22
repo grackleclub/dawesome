@@ -20,7 +20,7 @@ const SHORTS: &[(&str, &str, char)] = &[
     ("uninstall", "yes", 'y'),
     ("update", "stable", 's'),
     ("update", "beta", 'b'),
-    ("update", "dev", 'd'),
+    ("update", "alpha", 'a'),
 ];
 
 /// Rarely typed flags that stay long-only, as `(command, long)`.
@@ -105,6 +105,8 @@ fn the_shorts_parse() {
     assert!(parse(&["uninstall", "-p", "-y"]).is_ok());
     assert!(parse(&["uninstall", "-y"]).is_err());
     assert!(parse(&["update", "-b"]).is_ok());
-    assert!(parse(&["update", "-d", "abc123"]).is_ok());
+    assert!(parse(&["update", "-a", "abc123"]).is_ok());
+    assert!(parse(&["update", "-a", "turk/one-scope"]).is_ok());
+    assert!(parse(&["update", "--dev"]).is_err());
     assert!(parse(&["update", "-s", "-b"]).is_err());
 }
