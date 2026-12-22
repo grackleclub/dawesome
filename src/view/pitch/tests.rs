@@ -119,3 +119,42 @@ fn the_score_buffer_is_reused() {
     detect(&wave, 48_000.0, &mut scores).unwrap();
     assert_eq!(scores.as_ptr(), at);
 }
+
+/// The squared correlation at `lag`, summed directly: what `detect`'s
+/// running sums and lanes must agree with.
+fn brute(window: &[f32], lag: usize) -> f32 {
+    let (head, tail) = (&window[..window.len() - lag], &window[lag..]);
+    let (mut cross, mut first, mut second) = (0.0, 0.0, 0.0);
+    for (a, b) in head.iter().zip(tail) {
+        cross += a * b;
+        first += a * a;
+        second += b * b;
+    }
+    if cross <= 0.0 {
+        return 0.0;
+    }
+    cross * cross / (first * second)
+}
+
+#[test]
+fn every_score_matches_the_direct_sum() {
+    let rate = 48_000.0;
+    let low = sine(110.0, rate, 4096);
+    let high = sine(1234.5, rate, 4096);
+    let mixed: Vec<f32> = low.iter().zip(&high).map(|(a, b)| a + 0.3 * b).collect();
+    // a window of odd length, so the lanes leave a remainder
+    for wave in [sine(440.0, rate, 4096), mixed, sine(97.0, rate, 3001)] {
+        let mut scores = Vec::new();
+        detect(&wave, rate, &mut scores).unwrap();
+        let shortest = (rate / HIGH_HZ).ceil() as usize - 1;
+        assert_eq!(scores.len(), (rate / LOW_HZ) as usize + 2 - shortest);
+        for (at, &got) in scores.iter().enumerate() {
+            let want = brute(&wave, shortest + at);
+            assert!(
+                (got - want).abs() < 1e-4,
+                "lag {}: {got} {want}",
+                shortest + at
+            );
+        }
+    }
+}

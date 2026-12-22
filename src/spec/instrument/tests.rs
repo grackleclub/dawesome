@@ -198,3 +198,69 @@ fn every_envelope_point_is_checked() {
         assert_eq!((stage, t), ("attack", 0.5), "for {bad}");
     }
 }
+
+/// The first sample at or above `level`, walked one by one: the old scan
+/// that `reach` replaces.
+fn walk(segment: &Segment, level: f32, len: usize) -> usize {
+    (0..len)
+        .find(|&i| segment.along(i, len) >= level)
+        .unwrap_or(len)
+}
+
+#[test]
+fn reach_finds_the_walked_crossing() {
+    let eased: Vec<f32> = (0..=8191).map(|k| (k as f32 / 8191.0).powi(3)).collect();
+    let curves = [
+        vec![0.0, 1.0],
+        vec![0.0, 0.2, 0.9, 1.0],
+        vec![0.3, 0.3, 1.0],
+        eased,
+    ];
+    let levels = [
+        -1.0,
+        0.0,
+        1e-6,
+        0.1,
+        0.25,
+        0.3,
+        0.5,
+        0.9,
+        0.999,
+        1.0,
+        1.5,
+        f32::NAN,
+    ];
+    for curve in curves {
+        let segment = stage(curve);
+        for len in [0, 1, 2, 7, 480, 10_007] {
+            for level in levels {
+                assert_eq!(
+                    segment.reach(level, len),
+                    walk(&segment, level, len),
+                    "level {level} len {len}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reach_finds_the_walked_crossing_on_a_long_attack() {
+    // 2 s at 48 kHz over a baked curve at its most points
+    let len = 96_000;
+    let segment = stage((0..=8191).map(|k| (k as f32 / 8191.0).sqrt()).collect());
+    for level in [0.01, 0.123, 0.5, 0.77, 0.9999, 1.0] {
+        assert_eq!(
+            segment.reach(level, len),
+            walk(&segment, level, len),
+            "{level}"
+        );
+    }
+}
+
+#[test]
+fn reach_on_a_flat_curve_is_its_start_or_the_end() {
+    let segment = stage(vec![0.4]);
+    assert_eq!(segment.reach(0.4, 100), 0);
+    assert_eq!(segment.reach(0.5, 100), 100);
+}

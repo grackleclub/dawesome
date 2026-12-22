@@ -194,6 +194,9 @@ pub(crate) fn fault(fault: Fault, device: &str) {
         Fault::OutputAudioTeeDropped { frames } => {
             warn!(target: "output.audio", device, frames, "tee dropped");
         }
+        Fault::InstrumentTeeDropped { frames } => {
+            warn!(target: "instrument", frames, "tee dropped");
+        }
         Fault::TimingDropped { records } => {
             warn!(target: "output.audio", device, records, "timing dropped");
         }

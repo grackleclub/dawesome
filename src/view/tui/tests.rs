@@ -1151,6 +1151,16 @@ fn input_audio_tee_drops_warn_as_the_outputs_do() {
 }
 
 #[test]
+fn instrument_tee_drops_warn_on_their_own() {
+    let (events, counts) = logged(&[Fault::InstrumentTeeDropped { frames: 4 }]);
+    assert_eq!(counts, Counts { warn: 1, error: 0 });
+    assert_eq!(events[0].target, "instrument");
+    assert_eq!(events[0].severity, Severity::Warn);
+    assert_eq!(events[0].field("frames"), Some("4"));
+    assert!(!events[0].alert());
+}
+
+#[test]
 fn a_peak_reads_a_non_finite_sample_as_silence() {
     assert_eq!(peak(&[0.5, f32::NAN, -0.7, f32::INFINITY]), 0.7);
     assert_eq!(peak(&[]), 0.0);
@@ -2409,4 +2419,49 @@ fn words_leave_out_zoom_where_it_does_nothing() {
     assert!(voice.left.is_some());
     let other = words(&stock(), Mode::Navigate, false, false, false, &look);
     assert!(other.right.is_none() && other.left.is_none());
+}
+
+#[test]
+fn taps_first_tune_on_staggered_frames() {
+    let config = crate::script::config_defaults().tui;
+    let interval = config.monitor_tuner_interval;
+    let node = |stream| crate::tree::Node {
+        column: crate::tree::Column::Out,
+        role: crate::tree::Role::Output,
+        label: "out".to_string(),
+        device: None,
+        filter: None,
+        show: None,
+        stream: Some(stream),
+        voices: 0,
+    };
+    let topology = crate::tree::Topology {
+        nodes: vec![node(0), node(1), node(2)],
+        edges: Vec::new(),
+    };
+    let mut taps: Vec<Tap> = taps(&topology, &config).into_iter().flatten().collect();
+    let a4 = tone(440.0);
+    let frame = |taps: &mut Vec<Tap>, dt: Duration| {
+        for tap in taps.iter_mut() {
+            tap.update(
+                [false, false, false, true],
+                &a4,
+                48000.0,
+                &Scope::new(1.0),
+                dt,
+                -60.0,
+            )
+            .unwrap();
+        }
+        taps.iter()
+            .map(|tap| tap.reading().is_some())
+            .collect::<Vec<_>>()
+    };
+    let step = interval / 3;
+    assert_eq!(
+        frame(&mut taps, Duration::from_millis(1)),
+        [true, false, false]
+    );
+    assert_eq!(frame(&mut taps, step), [true, true, false]);
+    assert_eq!(frame(&mut taps, step), [true, true, true]);
 }

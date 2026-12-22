@@ -206,9 +206,10 @@ impl Note {
     // click. Both notes share a pool, so they read the same wavetable.
     //
     // The level carried is what was audible, env × velocity, re-expressed at
-    // this note's velocity. Attack resumes at its first entry at or above
-    // that level, which assumes a rising attack; a curve that dips takes its
-    // first crossing.
+    // this note's velocity. Attack resumes at its first sample at or above
+    // that level, found by searching the baked curve, so a long attack
+    // costs the callback no more. That assumes a rising attack; a curve
+    // that dips lands on one of its crossings.
     //
     // The envelope cannot always land on that level: a soft note stealing a
     // loud one needs more than its peak, and an instrument with no attack
@@ -219,9 +220,7 @@ impl Note {
         let level = audible / self.target;
         self.phase = from.phase;
         self.level = level;
-        self.idx = (0..self.lengths.attack)
-            .find(|&i| self.attack_at(i) >= level)
-            .unwrap_or(self.lengths.attack);
+        self.idx = self.instrument.attack().reach(level, self.lengths.attack);
 
         let first = if self.idx < self.lengths.attack {
             self.attack_at(self.idx)
@@ -464,6 +463,7 @@ impl Player {
     /// Push every frame `fill` writes into `output_tee`, all channels
     /// interleaved. A full ring drops the frames that do not fit, so a
     /// stalled reader never holds up the callback.
+    #[must_use]
     pub fn with_output_tee(mut self, output_tee: rtrb::Producer<f32>) -> Self {
         self.output_tee = Some(output_tee);
         self
@@ -471,7 +471,8 @@ impl Player {
 
     /// Give each pool its own mono tee, in pool order. Fewer tees than
     /// pools leaves the rest untapped. A full tee drops the frames that do
-    /// not fit and `fill` counts them in `output_tee_dropped`.
+    /// not fit and `fill` counts them in `instrument_tee_dropped`.
+    #[must_use]
     pub fn with_pool_tees(mut self, tees: Vec<rtrb::Producer<f32>>) -> Self {
         let tees: Vec<_> = tees.into_iter().take(self.pools.len()).collect();
         self.pool_frames = tees
@@ -484,6 +485,7 @@ impl Player {
 
     /// Run the summed output through `filter`. Built here, at load, so
     /// the audio callback never allocates one.
+    #[must_use]
     pub fn with_filter(mut self, filter: Option<Filter>) -> Self {
         let Some(mut filter) = filter else {
             self.filter = None;
@@ -666,6 +668,8 @@ pub(crate) struct Tally {
     pub peak: f32,
     /// frames the output tee had no room for
     pub output_tee_dropped: u64,
+    /// frames the pool tees had no room for, summed over every pool
+    pub instrument_tee_dropped: u64,
 }
 
 /// Full scale. A sample beyond this cannot be represented, so `fill`
@@ -695,7 +699,7 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
     }
     if !player.pool_tees.is_empty() {
-        tally.output_tee_dropped += push_pools(player);
+        tally.instrument_tee_dropped += push_pools(player);
     }
     tally
 }
@@ -733,7 +737,7 @@ fn keep_pools(player: &mut Player, tally: &mut Tally) {
         if frames.len() < frames.capacity() {
             frames.push(pool.last);
         } else {
-            tally.output_tee_dropped += 1;
+            tally.instrument_tee_dropped += 1;
         }
     }
 }

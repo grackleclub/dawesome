@@ -328,7 +328,8 @@ fn a_full_pool_tee_counts_its_dropped_frames() {
     let mut player = two_instrument_player_with_note_on(0).with_pool_tees(vec![tx]);
     let mut out = vec![0.0; 128];
     let tally = fill(&mut out, 2, &mut player);
-    assert_eq!(tally.output_tee_dropped, 64 - 16);
+    assert_eq!(tally.instrument_tee_dropped, 64 - 16);
+    assert_eq!(tally.output_tee_dropped, 0);
 }
 
 #[test]
@@ -339,7 +340,7 @@ fn an_unread_pool_tee_counts_the_frames_it_has_no_room_for() {
     let first = fill(&mut out, 2, &mut player);
     let second = fill(&mut out, 2, &mut player);
     assert_eq!(
-        first.output_tee_dropped + second.output_tee_dropped,
+        first.instrument_tee_dropped + second.instrument_tee_dropped,
         2 * 64 - 16
     );
 }
@@ -381,4 +382,17 @@ fn a_silent_player_sums_to_the_same_bits_as_before_pool_tees() {
     let mut tapped =
         two_instrument_player_with_note_on(0).with_pool_tees(vec![tee(8, 1).0, tee(8, 1).0]);
     assert_eq!(tapped.render().to_bits(), want.to_bits());
+}
+
+#[test]
+fn output_and_instrument_tee_drops_are_counted_apart() {
+    let (output_tx, _output) = tee(3, 2);
+    let (pool_tx, _pool) = tee(16, 1);
+    let mut player = two_instrument_player_with_note_on(0)
+        .with_output_tee(output_tx)
+        .with_pool_tees(vec![pool_tx]);
+    let mut out = vec![0.0; 128];
+    let tally = fill(&mut out, 2, &mut player);
+    assert_eq!(tally.output_tee_dropped, 64 - 3);
+    assert_eq!(tally.instrument_tee_dropped, 64 - 16);
 }

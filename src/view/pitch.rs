@@ -66,7 +66,16 @@ pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -
     }
 
     scores.clear();
-    scores.extend((shortest..=longest).map(|lag| score(window, lag)));
+    // each lag's energies in f64, since they shrink by subtraction
+    let energy = |part: &[f32]| part.iter().map(|&s| f64::from(s * s)).sum::<f64>();
+    let mut first = energy(&window[..window.len() - shortest]);
+    let mut second = energy(&window[shortest..]);
+    for lag in shortest..=longest {
+        scores.push(score(window, lag, first, second));
+        let (gone, went) = (window[window.len() - lag - 1], window[lag]);
+        first -= f64::from(gone * gone);
+        second -= f64::from(went * went);
+    }
     let scores = &scores[..];
     let peaks = || {
         (1..scores.len() - 1)
@@ -89,19 +98,28 @@ pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -
 }
 
 /// The squared correlation of `window` with itself `lag` samples on, or
-/// zero when they run against each other.
-fn score(window: &[f32], lag: usize) -> f32 {
-    let (head, tail) = (&window[..window.len() - lag], &window[lag..]);
-    let (mut cross, mut first, mut second) = (0.0, 0.0, 0.0);
-    for (a, b) in head.iter().zip(tail) {
-        cross += a * b;
-        first += a * a;
-        second += b * b;
-    }
+/// zero when they run against each other. `first` and `second` are the
+/// energies of the leading and trailing `len - lag` samples.
+fn score(window: &[f32], lag: usize, first: f64, second: f64) -> f32 {
+    let cross = cross(&window[..window.len() - lag], &window[lag..]);
     if cross <= 0.0 {
         return 0.0;
     }
-    cross * cross / (first * second)
+    (f64::from(cross * cross) / (first * second)) as f32
+}
+
+/// The dot product of `head` and `tail`, summed in 8 lanes so it
+/// vectorizes without fast-math.
+fn cross(head: &[f32], tail: &[f32]) -> f32 {
+    let ((heads, head_rest), (tails, tail_rest)) = (head.as_chunks::<8>(), tail.as_chunks::<8>());
+    let rest: f32 = head_rest.iter().zip(tail_rest).map(|(a, b)| a * b).sum();
+    let mut lanes = [0.0f32; 8];
+    for (a, b) in heads.iter().zip(tails) {
+        for ((lane, a), b) in lanes.iter_mut().zip(a).zip(b) {
+            *lane += a * b;
+        }
+    }
+    lanes.iter().sum::<f32>() + rest
 }
 
 /// The note nearest `hz`, a positive finite pitch such as `detect` gives.
