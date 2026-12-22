@@ -48,7 +48,7 @@ pub(crate) fn model() -> Model {
     );
     // the diagnostics pane shown, which the log tests here want
     let tui = mode::tui();
-    model.start(&tui, &Carried::first(&tui, Severity::Info));
+    model.start(&tui, &Persisted::first(&tui, Severity::Info));
     model.ui.menu = Menu {
         count: 3,
         current: Some(0),

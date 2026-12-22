@@ -43,17 +43,17 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
         audio_in,
         gating,
         tui,
-        Carried::first(tui, Severity::Info),
+        Persisted::first(tui, Severity::Info),
     )
 }
 
-/// As a session opens `source`, with what `carried` brings.
+/// As a session opens `source`, with what `persisted` brings.
 pub(crate) fn started(
     source: &str,
     audio_in: bool,
     gating: Gating,
     tui: &TuiConfig,
-    carried: Carried,
+    persisted: Persisted,
 ) -> Model {
     let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
     // a zero gate is due at the next tick
@@ -72,7 +72,7 @@ pub(crate) fn started(
         4,
         topology,
     );
-    model.start(tui, &carried);
+    model.start(tui, &persisted);
     model
 }
 

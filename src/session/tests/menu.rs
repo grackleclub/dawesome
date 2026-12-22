@@ -233,14 +233,14 @@ fn a_switch_rebuilds_the_graph_for_the_new_scene() {
         false,
         Gating::Held,
         &tui,
-        Carried::first(&tui, Severity::Info),
+        Persisted::first(&tui, Severity::Info),
     );
     before.ui.verbosity = Severity::Warn;
     before.ui.zoomed = true;
     before.ui.mode = Mode::Navigate;
     before.ui.node = before.topology.nodes.len() - 1;
     // as `Session::switch` opens the chosen scene
-    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
+    let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.persisted());
     let voices = |model: &Model| {
         model
             .topology
@@ -267,7 +267,7 @@ fn the_diagnostics_pane_shows_at_first_launch_as_the_setting_says() {
     for visible in [true, false] {
         let mut tui = mode::tui();
         tui.diagnostics_visible = visible;
-        let first = Carried::first(&tui, Severity::Info);
+        let first = Persisted::first(&tui, Severity::Info);
         let model = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
         assert_eq!(model.ui.diagnostics, visible);
     }
@@ -278,13 +278,13 @@ fn the_diagnostics_pane_stays_as_it_was_across_a_switch() {
     for visible in [true, false] {
         let mut tui = mode::tui();
         tui.diagnostics_visible = visible;
-        let first = Carried::first(&tui, Severity::Info);
+        let first = Persisted::first(&tui, Severity::Info);
         let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
         before.ui.mode = Mode::Navigate;
         mode::press(&mut before, 'd');
         assert_eq!(before.ui.diagnostics, !visible);
         // as `Session::switch` opens the chosen scene
-        let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.carried());
+        let after = mode::started(TWO_VOICES, false, Gating::Held, &tui, before.persisted());
         assert_eq!(after.ui.diagnostics, !visible, "{visible}");
     }
 }
@@ -437,7 +437,7 @@ fn labelled(model: &Model, role: Role, label: &str) -> usize {
 #[test]
 fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     before.ui.mode = Mode::Navigate;
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
@@ -455,7 +455,7 @@ fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
     let at = |role, label| after.shown.get(labelled(&after, role, label));
     assert_eq!(at(Role::Instrument(0), "morph"), morph);
@@ -481,7 +481,7 @@ return daw.scene({ input = { keys }, show = { [morph] = { daw.monitor.tuner } } 
 #[test]
 fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
     let morph = labelled(&model, Role::Instrument(0), "morph");
     // oscilloscope, spectrograph, gain, tuner
@@ -498,7 +498,7 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
 #[test]
 fn toggles_carried_across_a_switch_beat_a_scenes_show() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     before.ui.mode = Mode::Navigate;
     before.ui.node = labelled(&before, Role::Instrument(0), "morph");
@@ -509,7 +509,7 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
     assert_eq!(after.shown.get(morph), toggled);
@@ -518,7 +518,7 @@ fn toggles_carried_across_a_switch_beat_a_scenes_show() {
 #[test]
 fn a_scenes_show_beats_monitors_left_as_they_started() {
     let tui = mode::tui();
-    let first = Carried::first(&tui, Severity::Info);
+    let first = Persisted::first(&tui, Severity::Info);
     let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
     // toggled and back counts as untouched
     before.ui.mode = Mode::Navigate;
@@ -530,7 +530,7 @@ fn a_scenes_show_beats_monitors_left_as_they_started() {
         false,
         Gating::Held,
         &tui,
-        before.carried(),
+        before.persisted(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
     assert_eq!(after.shown.get(morph), [false, false, false, true]);

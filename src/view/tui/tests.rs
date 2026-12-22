@@ -719,7 +719,7 @@ fn screen_sized(
     );
     model.start(
         &config,
-        &crate::session::Carried::first(&config, Severity::Info),
+        &crate::session::Persisted::first(&config, Severity::Info),
     );
     model.ui.diagnostics = diagnostics;
     adjust(&mut model);
@@ -1635,7 +1635,7 @@ fn the_sum_counts_what_it_mixes() {
         true,
         crate::input::keyboard::Gating::Held,
         &crate::script::config_defaults().tui,
-        crate::session::Carried::first(&crate::script::config_defaults().tui, Severity::Info),
+        crate::session::Persisted::first(&crate::script::config_defaults().tui, Severity::Info),
     );
     let glance = model.glance();
     let bodies = bodies(&model, &glance, 4);

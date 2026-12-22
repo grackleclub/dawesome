@@ -261,16 +261,16 @@ impl Model {
         }
     }
 
-    /// Takes the log and monitors from `carried`, then plays the keyboard's
+    /// Takes the log and monitors from `persisted`, then plays the keyboard's
     /// first voice, or navigates on the output when there is none.
-    pub(crate) fn start(&mut self, config: &TuiConfig, carried: &Carried) {
+    pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed = false;
-        self.ui.verbosity = carried.verbosity;
-        self.ui.diagnostics = carried.diagnostics;
+        self.ui.verbosity = persisted.verbosity;
+        self.ui.diagnostics = persisted.diagnostics;
         let show = &config.monitor_show;
         for (i, node) in self.topology.nodes.iter().enumerate() {
-            let kept = carried
+            let kept = persisted
                 .shown
                 .iter()
                 .find(|(key, _)| *key == NodeKey::of(node))
@@ -302,8 +302,8 @@ impl Model {
     }
 
     /// What the next scene's model starts with.
-    pub(crate) fn carried(&self) -> Carried {
-        Carried {
+    pub(crate) fn persisted(&self) -> Persisted {
+        Persisted {
             verbosity: self.ui.verbosity,
             diagnostics: self.ui.diagnostics,
             shown: (self.topology.nodes.iter().enumerate())
@@ -882,14 +882,14 @@ impl Scenes {
 /// What one session hands the next across a switch. Settings decide
 /// these only at first launch.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Carried {
+pub struct Persisted {
     pub(crate) verbosity: Severity,
     pub(crate) diagnostics: bool,
     /// only the nodes a toggle changed, indexed by `Monitor as usize`
     pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
 }
 
-impl Carried {
+impl Persisted {
     /// At first launch, as the settings say.
     pub fn first(config: &TuiConfig, verbosity: Severity) -> Self {
         Self {
@@ -948,12 +948,12 @@ pub struct Session {
 
 impl Session {
     /// Open the device, load the scene at `path` or the default, and play
-    /// it with what `carried` brings.
+    /// it with what `persisted` brings.
     pub fn open(
         path: Option<&Path>,
         gating: Gating,
         config: &Config,
-        carried: Carried,
+        persisted: Persisted,
     ) -> Result<Self, Error> {
         let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
         let started = std::time::Instant::now();
@@ -1090,7 +1090,7 @@ impl Session {
             config.tui.log_rows.into(),
             topology,
         );
-        model.start(&config.tui, &carried);
+        model.start(&config.tui, &persisted);
 
         Ok(Self {
             input: Input::new(model, keys),
@@ -1151,9 +1151,9 @@ impl Session {
         {
             return Ok(Switched::Kept(self, error.into()));
         }
-        let carried = self.input.model.carried();
+        let persisted = self.input.model.persisted();
         drop(self);
-        let session = Self::open(Some(&path), gating, config, carried)?;
+        let session = Self::open(Some(&path), gating, config, persisted)?;
         Ok(Switched::Now(session.with_scenes(scenes)))
     }
 
