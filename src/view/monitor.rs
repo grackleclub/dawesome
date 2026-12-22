@@ -10,7 +10,6 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
-use crate::tree::Monitor;
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
 use crate::view::widgets::tuner::{Reading, Tuner};
@@ -24,45 +23,56 @@ pub(crate) fn finite(sample: f32) -> f32 {
     }
 }
 
-/// One monitor, with every input it might need; it reads only its own.
-pub(crate) struct Tiny<'a> {
-    pub(crate) monitor: Monitor,
-    /// oldest first, already triggered, every sample finite
-    pub(crate) wave: &'a [f32],
-    /// per bin, DC to nyquist, every one finite
-    pub(crate) amplitudes: &'a [f32],
-    pub(crate) level: f32,
-    pub(crate) clipped: bool,
+/// One monitor and what it draws.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Tiny<'a> {
+    /// the wave, oldest first, already triggered, every sample finite
+    Scope(&'a [f32]),
+    Spectrum {
+        /// per bin, DC to nyquist, every one finite
+        amplitudes: &'a [f32],
+        /// the quietest level drawn, in dB below full scale
+        floor_db: f32,
+    },
+    Gain {
+        level: f32,
+        clipped: bool,
+        /// the colour of the thin bar a level below its floor draws
+        quiet: Color,
+    },
     /// what the tuner heard, `None` for nothing
-    pub(crate) reading: Option<Reading>,
-    /// the quietest level the spectrum draws, in dB below full scale
-    pub(crate) floor_db: f32,
-    /// the colour of the thin bar a gain below its floor draws
-    pub(crate) quiet: Color,
+    Tuner(Option<Reading>),
 }
+
+/// A node's monitors, indexed by `Monitor as usize`.
+pub(crate) type Tinies<'a> = [Tiny<'a>; 4];
 
 impl Widget for Tiny<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if area.is_empty() {
             return;
         }
-        match self.monitor {
-            Monitor::Oscilloscope => Oscilloscope { wave: self.wave }.render(area, buf),
-            Monitor::Spectrograph => Spectrum {
-                amplitudes: self.amplitudes,
-                floor_db: self.floor_db,
+        match self {
+            Tiny::Scope(wave) => Oscilloscope { wave }.render(area, buf),
+            Tiny::Spectrum {
+                amplitudes,
+                floor_db,
+            } => Spectrum {
+                amplitudes,
+                floor_db,
             }
             .render(area, buf),
-            Monitor::Gain => Gain {
-                level: self.level,
-                clipped: self.clipped,
-                quiet: self.quiet,
+            Tiny::Gain {
+                level,
+                clipped,
+                quiet,
+            } => Gain {
+                level,
+                clipped,
+                quiet,
             }
             .render(area, buf),
-            Monitor::Tuner => Tuner {
-                reading: self.reading,
-            }
-            .render(area, buf),
+            Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
         }
     }
 }

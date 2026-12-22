@@ -127,19 +127,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         height: panes.height.min(1),
     };
 
-    let monitors = |node: usize, monitor: Monitor| {
-        let tap = taps.get(node).and_then(Option::as_ref);
-        Tiny {
-            monitor,
-            wave: tap.map_or(&[], |tap| &tap.wave),
-            amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
-            level: tap.map_or(0.0, |tap| tap.meter.level()),
-            clipped: tap.is_some_and(|tap| tap.clipped),
-            reading: tap.and_then(Tap::reading),
-            floor_db: config.spectrum_floor_db,
-            quiet: look.navigate,
-        }
-    };
+    let monitors: Vec<Tinies> = (0..topology.nodes.len())
+        .map(|i| tinies(taps.get(i).and_then(Option::as_ref), config, look))
+        .collect();
     let Boxes {
         bodies, overflows, ..
     } = view.boxes;
@@ -213,7 +203,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.ui.node));
         let row = row.map_or(String::new(), |n| format!("{n} "));
         let shows = shown.get(glance.ui.node).copied().unwrap_or_default();
-        let tiny = |monitor| monitors(glance.ui.node, monitor);
         let node = Node {
             title: &format!("{row}{}", node.label),
             cap: usize::MAX,
@@ -223,7 +212,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             monitors: &crate::view::tree::monitors(node, shows),
             keys: &keys,
             badge: look.key(glance.ui.mode),
-            tiny: &tiny,
+            tinies: &monitors[glance.ui.node],
             spectrum: config.spectrum_height.round() as u16,
             large: true,
             words: Some(&words),
@@ -375,6 +364,24 @@ pub(super) fn scene_menu(
     frame.render_widget(Clear, area);
     frame.render_stateful_widget(list, area, &mut state);
     area
+}
+
+/// What each of a node's monitors draws from its `tap`; without one, they
+/// draw silence.
+pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) -> Tinies<'a> {
+    let mut tinies = [Tiny::Tuner(None); 4];
+    tinies[Monitor::Oscilloscope as usize] = Tiny::Scope(tap.map_or(&[], |tap| &tap.wave));
+    tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
+        amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
+        floor_db: config.spectrum_floor_db,
+    };
+    tinies[Monitor::Gain as usize] = Tiny::Gain {
+        level: tap.map_or(0.0, |tap| tap.meter.level()),
+        clipped: tap.is_some_and(|tap| tap.clipped),
+        quiet: look.navigate,
+    };
+    tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
+    tinies
 }
 
 /// The first scene a menu `rows` tall shows, so `cursor` is always in view.

@@ -33,7 +33,7 @@ use self::log::Log;
 use super::fft::{Plan, Transform};
 use super::look::{own_ink, Look};
 use super::meter::{self, Activity, Meter};
-use super::monitor::{finite, Tiny};
+use super::monitor::{finite, Tinies, Tiny};
 use super::node::{Node, Row, Words};
 use super::tree::Tree;
 use super::widgets::scope::Scope;

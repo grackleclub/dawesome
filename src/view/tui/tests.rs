@@ -2054,16 +2054,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         monitors: &[],
         keys: &[None; 4],
         badge: Style::new(),
-        tiny: &|monitor| Tiny {
-            monitor,
-            wave: &[],
-            amplitudes: &[],
-            level: 0.0,
-            clipped: false,
-            reading: None,
-            floor_db: -60.0,
-            quiet: Color::Reset,
-        },
+        tinies: &[Tiny::Tuner(None); 4],
         spectrum: 0,
         large: false,
         words: Some(words),
@@ -2341,4 +2332,44 @@ fn fixed_rows_build_once_and_a_keyboards_only_for_a_new_glance() {
     );
     assert_ne!(boxes.bodies[keyboard], keyed);
     assert_eq!(boxes.bodies[sum], marked);
+}
+
+#[test]
+fn each_monitor_draws_from_its_own_slot() {
+    let config = crate::script::config_defaults().tui;
+    let look = Look::new(&config);
+    let mut tap = output_taps(1, &config).remove(0);
+    tap.wave = vec![0.25; 8];
+    let tinies = super::draw::tinies(Some(&tap), &config, &look);
+    assert_eq!(
+        tinies[Monitor::Oscilloscope as usize],
+        Tiny::Scope(&tap.wave)
+    );
+    assert_eq!(
+        tinies[Monitor::Spectrograph as usize],
+        Tiny::Spectrum {
+            amplitudes: tap.transform.amplitudes(),
+            floor_db: config.spectrum_floor_db,
+        }
+    );
+    assert_eq!(
+        tinies[Monitor::Gain as usize],
+        Tiny::Gain {
+            level: tap.meter.level(),
+            clipped: tap.clipped,
+            quiet: look.navigate,
+        }
+    );
+    assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
+    // no tap: silence, in the same slots
+    let idle = super::draw::tinies(None, &config, &look);
+    assert_eq!(idle[Monitor::Oscilloscope as usize], Tiny::Scope(&[]));
+    assert!(matches!(
+        idle[Monitor::Gain as usize],
+        Tiny::Gain {
+            level: 0.0,
+            clipped: false,
+            ..
+        }
+    ));
 }

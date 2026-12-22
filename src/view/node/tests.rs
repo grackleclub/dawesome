@@ -1,6 +1,7 @@
 use ratatui::style::{Color, Modifier};
 
 use super::*;
+use crate::view::monitor::{Tinies, Tiny};
 use crate::view::widgets::tuner::Reading;
 
 const BADGE: Style = Style::new().fg(Color::Blue);
@@ -28,23 +29,25 @@ const SQUARE: [f32; 32] = {
     wave
 };
 
-fn tiny(monitor: Monitor) -> Tiny<'static> {
-    Tiny {
-        monitor,
-        wave: &SQUARE,
+/// Every monitor busy, by `Monitor as usize`.
+const TINIES: Tinies<'static> = [
+    Tiny::Scope(&SQUARE),
+    Tiny::Spectrum {
         amplitudes: &[1.0; 65],
+        floor_db: -60.0,
+    },
+    Tiny::Gain {
         level: 1.0,
         clipped: false,
-        reading: Some(Reading {
-            note: "A",
-            octave: 4,
-            cents: 3,
-            hz: 440.0,
-        }),
-        floor_db: -60.0,
         quiet: Color::Blue,
-    }
-}
+    },
+    Tiny::Tuner(Some(Reading {
+        note: "A",
+        octave: 4,
+        cents: 3,
+        hz: 440.0,
+    })),
+];
 
 fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> Buffer {
     let area = Rect::new(0, 0, w, h);
@@ -58,7 +61,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         monitors,
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large,
         words: None,
@@ -86,7 +89,7 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
         words: Some(&words),
@@ -320,7 +323,7 @@ fn any_size_draws_without_panic() {
                 monitors: &ALL,
                 keys: &KEYS,
                 badge: BADGE,
-                tiny: &|monitor| tiny(monitor),
+                tinies: &TINIES,
                 spectrum: 50,
                 large: height > 6,
                 words: Some(&Words {
@@ -351,7 +354,7 @@ fn left_only(w: u16) -> String {
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
         words: Some(&words),
@@ -383,7 +386,7 @@ fn overflowing(w: u16, overflow: &str) -> Buffer {
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
         words: None,
@@ -420,7 +423,7 @@ fn titled(cap: usize, w: u16) -> Buffer {
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
         words: None,

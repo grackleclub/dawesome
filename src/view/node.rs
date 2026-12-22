@@ -17,7 +17,7 @@ use ratatui::widgets::{Block, Widget};
 use crate::spec::Key;
 use crate::tree::Monitor;
 use crate::view::look::own_ink;
-use crate::view::monitor::Tiny;
+use crate::view::monitor::Tinies;
 
 mod row;
 #[cfg(test)]
@@ -94,7 +94,8 @@ pub(crate) struct Node<'a> {
     pub(crate) keys: &'a [Option<Key>; 4],
     /// how a key draws in its monitor's name
     pub(crate) badge: Style,
-    pub(crate) tiny: &'a dyn Fn(Monitor) -> Tiny<'a>,
+    /// what each monitor draws, by `Monitor as usize`
+    pub(crate) tinies: &'a Tinies<'a>,
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
     pub(crate) large: bool,
@@ -147,7 +148,7 @@ impl Node<'_> {
             let [name, bar] =
                 Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(gain);
             self.named(Monitor::Gain).render(name, buf);
-            (self.tiny)(Monitor::Gain).render(bar, buf);
+            self.tinies[Monitor::Gain as usize].render(bar, buf);
             for y in rule.top()..rule.bottom() {
                 buf.set_stringn(rule.x, y, "│", 1, Style::new());
             }
@@ -188,7 +189,7 @@ impl Node<'_> {
                     [1],
             };
             named.render(part, buf);
-            (self.tiny)(monitor).render(graph, buf);
+            self.tinies[monitor as usize].render(graph, buf);
         }
     }
 
@@ -200,7 +201,7 @@ impl Node<'_> {
             let block = Block::bordered().title(title);
             let inside = block.inner(area);
             block.render(area, buf);
-            (self.tiny)(monitor).render(inside, buf);
+            self.tinies[monitor as usize].render(inside, buf);
         };
         let gain = if self.has(Monitor::Gain) { GAIN } else { 0 };
         let [left, rest] =

@@ -3,6 +3,7 @@ use ratatui::style::{Color, Modifier};
 use super::*;
 use crate::script::load_source;
 use crate::tree::{Role, Streams};
+use crate::view::monitor::Tiny;
 
 const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
@@ -62,18 +63,20 @@ fn text(buffer: &Buffer) -> String {
         .join("\n")
 }
 
-fn tiny(monitor: Monitor) -> Tiny<'static> {
-    Tiny {
-        monitor,
-        wave: &[],
+/// Every monitor quiet, by `Monitor as usize`.
+const TINIES: Tinies<'static> = [
+    Tiny::Scope(&[]),
+    Tiny::Spectrum {
         amplitudes: &[],
+        floor_db: -60.0,
+    },
+    Tiny::Gain {
         level: 0.5,
         clipped: false,
-        reading: None,
-        floor_db: -60.0,
         quiet: Color::Blue,
-    }
-}
+    },
+    Tiny::Tuner(None),
+];
 
 /// `t` drawn into `area` with `bodies` by node, and where
 /// each node's box went.
@@ -86,7 +89,7 @@ fn drawn_with(
 ) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
-    let monitors = |_node: usize, monitor: Monitor| tiny(monitor);
+    let monitors = vec![TINIES; t.nodes.len()];
     let look = look();
     let tree = Tree {
         topology: t,

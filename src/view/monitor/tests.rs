@@ -1,4 +1,5 @@
 use super::*;
+use crate::tree::Monitor;
 
 fn rows(buffer: &Buffer, area: Rect) -> String {
     (0..area.height)
@@ -18,16 +19,25 @@ fn drawn(tiny: Tiny, width: u16, height: u16) -> String {
     rows(&buffer, area)
 }
 
+/// `monitor` drawing silence.
 fn tiny(monitor: Monitor) -> Tiny<'static> {
-    Tiny {
-        monitor,
-        wave: &[],
-        amplitudes: &[],
-        level: 0.0,
-        clipped: false,
-        reading: None,
-        floor_db: -60.0,
-        quiet: Color::Blue,
+    with(monitor, &[], 0.0)
+}
+
+/// `monitor` drawing `samples` as its wave or its bins, and `level`.
+fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
+    match monitor {
+        Monitor::Oscilloscope => Tiny::Scope(samples),
+        Monitor::Spectrograph => Tiny::Spectrum {
+            amplitudes: samples,
+            floor_db: -60.0,
+        },
+        Monitor::Gain => Tiny::Gain {
+            level,
+            clipped: false,
+            quiet: Color::Blue,
+        },
+        Monitor::Tuner => Tiny::Tuner(None),
     }
 }
 
@@ -52,14 +62,7 @@ fn a_scope_draws_the_wave() {
     let wave: Vec<f32> = (0..32)
         .map(|i| if i % 2 == 0 { 0.9 } else { -0.9 })
         .collect();
-    let shown = drawn(
-        Tiny {
-            wave: &wave,
-            ..tiny(Monitor::Oscilloscope)
-        },
-        16,
-        2,
-    );
+    let shown = drawn(with(Monitor::Oscilloscope, &wave, 0.0), 16, 2);
     assert!(shown
         .chars()
         .any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
@@ -68,14 +71,7 @@ fn a_scope_draws_the_wave() {
 #[test]
 fn a_spectrum_draws_bars() {
     let amplitudes = vec![1.0; 65];
-    let shown = drawn(
-        Tiny {
-            amplitudes: &amplitudes,
-            ..tiny(Monitor::Spectrograph)
-        },
-        16,
-        2,
-    );
+    let shown = drawn(with(Monitor::Spectrograph, &amplitudes, 0.0), 16, 2);
     assert!(shown.contains('█'), "{shown:?}");
 }
 
@@ -140,24 +136,8 @@ fn non_finite_samples_never_panic() {
         Monitor::Tuner,
     ] {
         for (w, h) in [(1, 1), (16, 2), (40, 4)] {
-            drawn(
-                Tiny {
-                    wave: &bad,
-                    amplitudes: &bad,
-                    level: f32::NAN,
-                    ..tiny(m)
-                },
-                w,
-                h,
-            );
-            drawn(
-                Tiny {
-                    level: f32::INFINITY,
-                    ..tiny(m)
-                },
-                w,
-                h,
-            );
+            drawn(with(m, &bad, f32::NAN), w, h);
+            drawn(with(m, &[], f32::INFINITY), w, h);
         }
     }
     // read as silence: the floor bar

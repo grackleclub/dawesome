@@ -15,7 +15,7 @@ use crate::session::Mode;
 use crate::spec::Key;
 use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
-use crate::view::monitor::Tiny;
+use crate::view::monitor::Tinies;
 use crate::view::node::{self, Node, Row, Words};
 
 #[cfg(test)]
@@ -52,7 +52,8 @@ pub(crate) struct Tree<'a> {
     pub(crate) mode: Mode,
     /// per node, indexed by `Monitor as usize`
     pub(crate) shown: &'a [[bool; 4]],
-    pub(crate) monitors: &'a dyn Fn(usize, Monitor) -> Tiny<'a>,
+    /// per node, one each, what each of its monitors draws
+    pub(crate) monitors: &'a [Tinies<'a>],
     pub(crate) look: &'a Look,
     /// each monitor's key, by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
@@ -391,7 +392,6 @@ impl Tree<'_> {
                 true => focus.reversed(),
                 false => Style::new(),
             };
-            let tiny = |monitor| (self.monitors)(i, monitor);
             Node {
                 title: part.label,
                 cap: layout.cap,
@@ -401,7 +401,7 @@ impl Tree<'_> {
                 monitors: &part.monitors,
                 keys: self.keys,
                 badge,
-                tiny: &tiny,
+                tinies: &self.monitors[i],
                 spectrum: 0,
                 large: false,
                 words: self.words.filter(|_| i == self.focus),
