@@ -158,15 +158,10 @@ fn the_screen_places_each_node_where_its_label_draws() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     for (i, node) in model.topology.nodes.iter().enumerate() {
         let (column, row) = cell_of(&buffer, &node.label);
-        assert_eq!(
-            hits.target(column, row),
-            Some(Target::Node(i)),
-            "{}",
-            node.label
-        );
+        assert_eq!(hits.target(column, row), Target::Node(i), "{}", node.label);
     }
     // the row under the scene box is the tree's top border
-    assert_eq!(hits.target(0, 2), Some(Target::Tree));
+    assert_eq!(hits.target(0, 2), Target::Tree);
 }
 
 #[test]
@@ -873,7 +868,7 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     assert_eq!(cell_of(&buffer, " gain "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
-    assert_eq!(hits.target(10, 5), Some(Target::Tree));
+    assert_eq!(hits.target(10, 5), Target::Tree);
 }
 
 #[test]
@@ -1699,8 +1694,10 @@ fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
     let hits = Hits::default();
     // one row between the borders, so the cursor's scene is the one shown
     hits.menu.set(Rect::new(0, 2, 11, 3));
-    assert_eq!(hits.scene(4, 3, 2), Some(2));
-    assert_eq!(hits.scene(0, 3, 2), None);
+    hits.menu_first.store(2, Ordering::Relaxed);
+    assert_eq!(hits.target(4, 3), Target::Scene(2));
+    // its border is the menu, off its entries
+    assert_eq!(hits.target(0, 3), Target::Menu);
 }
 
 #[test]
@@ -2372,4 +2369,150 @@ fn each_monitor_draws_from_its_own_slot() {
             ..
         }
     ));
+}
+
+/// Where a 60-cell footer in `mode` with `message` and a notice or not put
+/// its parts.
+fn footer_placed(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    notice: Option<&str>,
+) -> super::footer::Placed {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let area = Rect::new(0, 0, 60, 1);
+    let mut buffer = Buffer::empty(area);
+    Footer {
+        mode,
+        instrument: (mode == Mode::Instrument).then_some("morph"),
+        octave: (0, true),
+        message,
+        counts: Counts { warn: 2, error: 1 },
+        notice,
+        config: None,
+        diagnostics: Some(Key::Char('d')),
+        look: &look,
+    }
+    .draw(area, &mut buffer)
+}
+
+#[test]
+fn the_footer_says_where_its_tab_message_counts_and_key_went() {
+    // `─ NAV ─ underrun ─…─ ⚠ 2  × 1  diagnostics ─`
+    let placed = footer_placed(
+        Mode::Navigate,
+        Some(("underrun", Severity::Error, false)),
+        None,
+    );
+    let row = |x, width| Rect::new(x, 0, width, 1);
+    assert_eq!(
+        placed,
+        super::footer::Placed {
+            tab: row(1, 5),
+            message: Some((row(8, 8), Severity::Error)),
+            warn: row(37, 3),
+            error: row(42, 3),
+            diagnostics: row(46, 13),
+        }
+    );
+    // a notice in its place is not a message to open the log at
+    let placed = footer_placed(
+        Mode::Navigate,
+        Some(("underrun", Severity::Warn, false)),
+        Some("no"),
+    );
+    assert_eq!(placed.message, None);
+}
+
+/// Where `hits` says a click on the first cell of `needle` on row `y`
+/// lands, and on its last.
+fn lands(buffer: &Buffer, hits: &Hits, y: u16, needle: &str) -> [Target; 2] {
+    let row = cells(buffer, y, 0, buffer.area.width);
+    let i = row
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} not on row {y}: {row}"));
+    let x = u16::try_from(row[..i].chars().count()).unwrap();
+    let last = x + u16::try_from(needle.chars().count()).unwrap() - 1;
+    [hits.target(x, y), hits.target(last, y)]
+}
+
+#[test]
+fn every_drawn_key_word_lands_on_what_its_key_does() {
+    let both = |target| [target, target];
+    let footer = 59;
+    // NAVIGATE on the voice: its border's words, the footer, the log
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, navigate);
+    let voice = hits.nodes[model.ui.node].rect();
+    let border = voice.bottom() - 1;
+    assert_eq!(
+        lands(&buffer, &hits, border, "instrument"),
+        both(Target::Mode)
+    );
+    assert_eq!(
+        lands(&buffer, &hits, border, "zoom"),
+        both(Target::Word(Action::Zoom))
+    );
+    assert_eq!(lands(&buffer, &hits, footer, " NAV "), both(Target::Mode));
+    assert_eq!(
+        lands(&buffer, &hits, footer, "diagnostics"),
+        both(Target::Word(Action::Diagnostics))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "⚠ 0"),
+        both(Target::Count(Severity::Warn))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "× 0"),
+        both(Target::Count(Severity::Error))
+    );
+    let (_, log) = cell_of(&buffer, "verbosity");
+    assert_eq!(
+        lands(&buffer, &hits, log, "verbosity"),
+        both(Target::Word(Action::Verbosity))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, log, "× 0"),
+        both(Target::Count(Severity::Error))
+    );
+    // INSTRUMENT: the voice's word is esc, and so is the tab
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let voice = hits.nodes[model.ui.node].rect();
+    assert_eq!(
+        lands(&buffer, &hits, voice.bottom() - 1, "esc"),
+        both(Target::Mode)
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "INSTRUMENT"),
+        both(Target::Mode)
+    );
+    // the log hidden, nothing of it lands
+    assert_eq!(hits.key(Slot::Verbosity).rect(), Rect::default());
+}
+
+#[test]
+fn a_zoomed_nodes_monitor_titles_toggle_their_monitors() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+    });
+    for (name, monitor) in [
+        ("oscilloscope", Monitor::Oscilloscope),
+        ("spectrograph", Monitor::Spectrograph),
+        ("gain", Monitor::Gain),
+        ("tuner", Monitor::Tuner),
+    ] {
+        let (_, y) = cell_of(&buffer, name);
+        let want = Target::Word(Action::Toggle(monitor));
+        assert_eq!(lands(&buffer, &hits, y, name), [want, want], "{name}");
+    }
+}
+
+#[test]
+fn the_quit_prompts_y_and_n_answer_it_and_only_they_lie_over_the_rest() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.overlay = Overlay::Asking;
+    });
+    let (x, y) = cell_of(&buffer, "quit? (y/n)");
+    assert_eq!(hits.target(x + 7, y), Target::Answer(true));
+    assert_eq!(hits.target(x + 9, y), Target::Answer(false));
+    assert_ne!(hits.target(x + 8, y), Target::Answer(true));
 }

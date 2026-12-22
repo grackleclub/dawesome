@@ -46,13 +46,10 @@ pub(crate) enum Msg {
     Scroll(i64),
     /// A click on what the view drew there, and when it was read.
     Click(Target, Instant),
-    /// A click on the scene box: opens the scene menu, or closes it.
-    SceneMenu,
-    /// A click on the scene menu's entry for this scene.
-    Scene(usize),
 }
 
-/// What a click landed on, as the view drew it.
+/// What a click landed on, as the view drew it. `update` decides what it
+/// does; a target that names a key does what that key does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     /// a node of the tree, by its index in `topology`
@@ -61,6 +58,24 @@ pub(crate) enum Target {
     Tree,
     /// the log section of the diagnostics pane
     Log,
+    /// the scene box, which opens and shuts the scene menu
+    Bar,
+    /// the open scene menu's entry for this scene
+    Scene(usize),
+    /// the open scene menu, off its entries
+    Menu,
+    /// a word naming a `NAVIGATE` key: a border's `zoom`, the footer's
+    /// `diagnostics`, the log's `verbosity`, a zoomed node's monitor title
+    Word(Action),
+    /// the count of warnings or of errors, or the newest of them
+    Count(Severity),
+    /// the mode tab, or the word on a voice that enters or leaves
+    /// `INSTRUMENT`: what `navigate.instrument` or `stop` does there
+    Mode,
+    /// the quit prompt's y or n
+    Answer(bool),
+    /// none of the above
+    Blank,
 }
 
 /// The scene menu: how many scenes it lists, the one playing (`None` for a
@@ -385,7 +400,7 @@ impl Model {
 
     /// Focus what a click landed on, as a key moving there would, then
     /// select it as `navigate.select` would.
-    fn click(&mut self, target: Target, events: &mut Vec<Event>) {
+    fn click(&mut self, target: Target, events: &mut Vec<Event>) -> Option<Outcome> {
         match target {
             // focus, then select: a voice plays, as a move there and the
             // select key would have it
@@ -398,6 +413,46 @@ impl Model {
             Target::Node(_) => {}
             Target::Tree => self.ui.focus = Focus::Node,
             Target::Log => self.focus_log(events),
+            Target::Bar => self.ui.toggle_menu(),
+            // only there while the menu is open, which takes them first;
+            // the answers only while the prompt is up
+            Target::Scene(_) | Target::Menu | Target::Answer(_) | Target::Blank => {}
+            // the rest name keys: a press of one first clears the notice
+            Target::Word(action) => {
+                self.ui.notice = None;
+                match action {
+                    // zoom unzooms in every mode, as its key does
+                    Action::Zoom if self.ui.zoomed => self.ui.zoomed = false,
+                    action => self.act(action, events),
+                }
+            }
+            Target::Count(severity) => {
+                self.ui.notice = None;
+                self.ui.diagnostics = true;
+                self.ui.verbosity = severity;
+                self.focus_log(events);
+            }
+            Target::Mode => {
+                self.ui.notice = None;
+                return self.mode_click(events);
+            }
+        }
+        None
+    }
+
+    /// A click on the mode: in `INSTRUMENT` what `stop` does; in
+    /// `NAVIGATE`, on a voice the keyboard plays, what
+    /// `navigate.instrument` does; anywhere else nothing.
+    fn mode_click(&mut self, events: &mut Vec<Event>) -> Option<Outcome> {
+        match self.ui.mode {
+            Mode::Instrument => Some(self.keyboard.silence(events)),
+            Mode::Navigate => {
+                let role = self.topology.nodes[self.ui.node].role;
+                if self.ui.focus != Focus::Scene && plays(self.keyboard.keymap(), role) {
+                    self.act(Action::Instrument, events);
+                }
+                None
+            }
         }
     }
 
@@ -491,18 +546,27 @@ impl Model {
                 }
                 return self.ui.menu_key(self.keyboard.menu(stroke));
             }
-            // a click on the title shuts the menu, as one off it does, and
-            // one on an entry picks it
-            (Overlay::Menu, Msg::SceneMenu) => {
+            (Overlay::Asking, Msg::Click(Target::Answer(yes), read)) => {
+                self.ui.overlay = Overlay::None;
+                self.ui.notice = None;
+                let flow = match yes {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
+                };
+                (flow, Origin::Key { read })
+            }
+            // an entry picks its scene; the menu off its entries keeps it
+            // open; anywhere else, the scene box among them, shuts it and
+            // reaches nothing under it
+            (Overlay::Menu, Msg::Click(Target::Scene(index), _)) => return self.ui.choose(index),
+            (Overlay::Menu, Msg::Click(Target::Menu, _)) => return ControlFlow::Continue(()),
+            (Overlay::Menu, Msg::Click(..)) => {
                 self.ui.toggle_menu();
                 return ControlFlow::Continue(());
             }
-            (Overlay::Menu, Msg::Scene(index)) => return self.ui.choose(index),
-            // the prompt, help and the menu lie over the tree, so a click
-            // there reaches nothing under them
-            (Overlay::Help | Overlay::Asking | Overlay::Menu, Msg::Click(..))
-            | (Overlay::Help | Overlay::Asking, Msg::SceneMenu)
-            | (_, Msg::Scene(_)) => return ControlFlow::Continue(()),
+            // help and the prompt lie over everything, so a click reaches
+            // nothing under them
+            (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),
             (_, Msg::Key(stroke, read)) => {
                 // any press closes the overlay and still does what it does,
                 // so no key is lost to it; the help key keeps it up
@@ -512,24 +576,8 @@ impl Model {
                     }
                     self.ui.notice = None;
                 }
-                let flow = match self.key(stroke, events) {
-                    Some(Outcome::Quit) => ControlFlow::Break(()),
-                    Some(Outcome::Ask) => {
-                        self.ui.overlay = Overlay::Asking;
-                        ControlFlow::Continue(())
-                    }
-                    Some(Outcome::Help) => {
-                        self.ui.overlay = Overlay::Help;
-                        ControlFlow::Continue(())
-                    }
-                    Some(Outcome::Stop) => {
-                        self.ui.mode = Mode::Navigate;
-                        self.ui.zoomed = false;
-                        ControlFlow::Continue(())
-                    }
-                    Some(Outcome::Continue) | None => ControlFlow::Continue(()),
-                };
-                (flow, Origin::Key { read })
+                let outcome = self.key(stroke, events);
+                (self.outcome(outcome), Origin::Key { read })
             }
             (_, Msg::Tick) => {
                 // a no-op when Held
@@ -544,16 +592,27 @@ impl Model {
                 return ControlFlow::Continue(());
             }
             (Overlay::None, Msg::Click(target, read)) => {
-                self.click(target, events);
-                (ControlFlow::Continue(()), Origin::Key { read })
-            }
-            (Overlay::None, Msg::SceneMenu) => {
-                self.ui.toggle_menu();
-                return ControlFlow::Continue(());
+                let outcome = self.click(target, events);
+                (self.outcome(outcome), Origin::Key { read })
             }
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
+    }
+
+    /// What a key's or a click's `outcome` does beyond the key itself.
+    fn outcome(&mut self, outcome: Option<Outcome>) -> ControlFlow<()> {
+        match outcome {
+            Some(Outcome::Quit) => return ControlFlow::Break(()),
+            Some(Outcome::Ask) => self.ui.overlay = Overlay::Asking,
+            Some(Outcome::Help) => self.ui.overlay = Overlay::Help,
+            Some(Outcome::Stop) => {
+                self.ui.mode = Mode::Navigate;
+                self.ui.zoomed = false;
+            }
+            Some(Outcome::Continue) | None => {}
+        }
+        ControlFlow::Continue(())
     }
 
     /// Route `stroke` by mode: the controls of every mode first, then the

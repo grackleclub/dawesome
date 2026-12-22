@@ -117,6 +117,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         ..
     } = *view;
 
+    // what names a key is set again as this frame draws it
+    hits.clear_keys();
     let panes = frame.area();
     // the lowest pane's bottom border, between its corners, whichever
     // pane that is
@@ -218,13 +220,26 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             words: Some(&words),
             overflow: &overflows[glance.ui.node],
         };
-        frame.render_widget(node, main_inner);
+        let placed = node.draw(main_inner, frame.buffer_mut());
+        for monitor in [
+            Monitor::Oscilloscope,
+            Monitor::Spectrograph,
+            Monitor::Gain,
+            Monitor::Tuner,
+        ] {
+            hits.key(Slot::title(monitor))
+                .set(placed.titles[monitor as usize]);
+        }
+        hits.key(Slot::Enter).set(placed.left);
+        hits.key(Slot::Zoom).set(placed.right);
     } else {
         let laid = tree.laid(main_inner);
         for (at, &area) in hits.nodes.iter().zip(laid.areas()) {
             at.set(area);
         }
-        tree.draw(&laid, frame.buffer_mut());
+        let placed = tree.draw(&laid, frame.buffer_mut());
+        hits.key(Slot::Enter).set(placed.left);
+        hits.key(Slot::Zoom).set(placed.right);
     }
 
     match areas.get(1) {
@@ -234,35 +249,62 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     }
 
     let focused = topology.nodes.get(glance.ui.node);
-    frame.render_widget(
-        Footer {
-            mode: glance.ui.mode,
-            instrument: focused
-                .filter(|_| glance.ui.mode == Mode::Instrument)
-                .map(|node| node.label.as_str()),
-            octave: glance.octave,
-            message: view.message,
-            counts: view.counts,
-            notice: glance.ui.notice,
-            config: view.notice,
-            diagnostics: keymap.navigate.diagnostics.first().copied(),
-            look,
-        },
-        footer_area,
-    );
+    let placed = Footer {
+        mode: glance.ui.mode,
+        instrument: focused
+            .filter(|_| glance.ui.mode == Mode::Instrument)
+            .map(|node| node.label.as_str()),
+        octave: glance.octave,
+        message: view.message,
+        counts: view.counts,
+        notice: glance.ui.notice,
+        config: view.notice,
+        diagnostics: keymap.navigate.diagnostics.first().copied(),
+        look,
+    }
+    .draw(footer_area, frame.buffer_mut());
+    hits.key(Slot::Tab).set(placed.tab);
+    hits.key(Slot::FooterWarn).set(placed.warn);
+    hits.key(Slot::FooterError).set(placed.error);
+    hits.key(Slot::Diagnostics).set(placed.diagnostics);
+    let message = |severity| {
+        placed
+            .message
+            .filter(|&(_, said)| said == severity)
+            .map_or(Rect::default(), |(at, _)| at)
+    };
+    hits.key(Slot::WarnMessage).set(message(Severity::Warn));
+    hits.key(Slot::ErrorMessage).set(message(Severity::Error));
 
     // over the panes, under the popups
     match glance.ui.overlay {
-        Overlay::Menu => hits
-            .menu
-            .set(scene_menu(frame, title_at, scenes, &glance.ui.menu, look)),
+        Overlay::Menu => {
+            let menu = scene_menu(frame, title_at, scenes, &glance.ui.menu, look);
+            let shown = first(glance.ui.menu.cursor, pane().inner(menu).height);
+            hits.menu_first.store(shown as u64, Ordering::Relaxed);
+            hits.menu.set(menu);
+        }
         _ => hits.menu.set(Rect::default()),
     }
 
     // last, so it lands on top of everything already drawn
     match glance.ui.overlay {
-        Overlay::Help => popup(frame, " keymap ", help(keymap), " any key closes "),
-        Overlay::Asking => popup(frame, " quit ", vec![Line::from("quit? (y/n)")], ""),
+        Overlay::Help => {
+            popup(frame, " keymap ", help(keymap), " any key closes ");
+        }
+        Overlay::Asking => {
+            let answers = Line::from(vec![
+                Span::raw("quit? ("),
+                Span::raw("y"),
+                Span::raw("/"),
+                Span::raw("n"),
+                Span::raw(")"),
+            ]);
+            let text = popup(frame, " quit ", vec![answers.clone()], "");
+            hits.key(Slot::Yes)
+                .set(spans_at(text, &answers.spans, 1..2));
+            hits.key(Slot::No).set(spans_at(text, &answers.spans, 3..4));
+        }
         Overlay::None | Overlay::Menu => {}
     }
 }
@@ -580,7 +622,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         ceil_ms: config.latency_ceil_ms,
     };
     latency_rows(frame, latency_area, latency, scale);
-    log_section(
+    let placed = log_section(
         frame,
         area,
         log_area,
@@ -591,6 +633,9 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         style,
         border,
     );
+    hits.key(Slot::Verbosity).set(placed.verbosity);
+    hits.key(Slot::LogWarn).set(placed.warn);
+    hits.key(Slot::LogError).set(placed.error);
     hits.log.set(Rect {
         x: area.x,
         width: area.width,
@@ -681,7 +726,9 @@ pub(super) fn pane() -> Block<'static> {
 
 /// `lines` in a box over the top of whatever is behind it, sized to them
 /// and no larger than the frame.
-pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &str) {
+///
+/// Returns where its text starts: the first line's row, from its left.
+pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &str) -> Rect {
     let widest = lines.iter().map(Line::width).max().unwrap_or(0);
     // two borders and two cells of padding
     let width = widest.max(title.len()).max(bottom.len()) as u16 + 4;
@@ -707,7 +754,9 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
         .padding(Padding::horizontal(1))
         .title(Line::from(title).style(Style::new().add_modifier(Modifier::BOLD)))
         .title_bottom(bottom);
+    let text = block.inner(area);
     frame.render_widget(Paragraph::new(lines).block(block), area);
+    text
 }
 
 /// Darken the band one cell down and right of `area`, keeping the symbols

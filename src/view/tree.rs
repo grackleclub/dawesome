@@ -16,7 +16,7 @@ use crate::spec::Key;
 use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tinies;
-use crate::view::node::{self, Node, Row, Words};
+use crate::view::node::{self, Node, Placed, Row, Words};
 
 #[cfg(test)]
 mod tests;
@@ -352,8 +352,9 @@ impl Widget for Tree<'_> {
 }
 
 impl Tree<'_> {
-    /// Draw the tree as `laid` placed it.
-    pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) {
+    /// Draw the tree as `laid` placed it, and say where the focused node
+    /// drew what names a key.
+    pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) -> Placed {
         let Laid {
             area,
             ref parts,
@@ -361,8 +362,9 @@ impl Tree<'_> {
             ref wides,
             ref boxes,
         } = *laid;
+        let mut placed = Placed::default();
         if area.is_empty() {
-            return;
+            return placed;
         }
         self.wire(buf, area, parts, layout, wides);
 
@@ -392,7 +394,7 @@ impl Tree<'_> {
                 true => focus.reversed(),
                 false => Style::new(),
             };
-            Node {
+            let drawn = Node {
                 title: part.label,
                 cap: layout.cap,
                 focus,
@@ -407,8 +409,12 @@ impl Tree<'_> {
                 words: self.words.filter(|_| i == self.focus),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }
-            .render(at, buf);
+            .draw(at, buf);
+            if i == self.focus {
+                placed = drawn;
+            }
         }
+        placed
     }
 
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {

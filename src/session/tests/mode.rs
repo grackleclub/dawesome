@@ -391,7 +391,16 @@ fn a_click_under_an_overlay_leaves_the_tree_alone() {
         let before = model.ui;
         let second = model.grid.row_voice(2).unwrap();
         assert!(click(&mut model, Target::Node(second)).is_empty());
-        assert_eq!(model.ui, before, "{overlay:?}");
+        // the menu shuts, as a click anywhere off it does; the others stay
+        let overlay_after = match overlay {
+            Overlay::Menu => Overlay::None,
+            other => other,
+        };
+        let want = Ui {
+            overlay: overlay_after,
+            ..before
+        };
+        assert_eq!(model.ui, want, "{overlay:?}");
     }
 }
 

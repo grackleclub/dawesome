@@ -6,6 +6,7 @@ use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
 use crate::tree::{Column, Edge, Node, Role, Topology};
 
+mod clicks;
 mod menu;
 pub(crate) mod mode;
 
@@ -479,7 +480,7 @@ fn the_menu_answers_only_the_layouts_navigate_keys() {
     keymap.navigate.select = vec![Key::Char('p')];
     keymap.stop = Vec::new();
     model.keyboard = Keyboard::new(keymap, Gating::Held);
-    send(&mut model, Msg::SceneMenu);
+    send(&mut model, Msg::Click(Target::Bar, read()));
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));

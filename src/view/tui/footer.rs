@@ -138,10 +138,11 @@ impl Footer<'_> {
 
     /// What follows the tab, and how it draws: the notice, else the
     /// message, flashing as [`Latest::at`] says, else the config notice.
-    fn said(&self) -> Option<(&str, Style)> {
+    /// With it, the message's severity when it is the message.
+    fn said(&self) -> Option<(&str, Style, Option<Severity>)> {
         let notice = Style::new().fg(self.look.warn);
         match (self.notice, self.message) {
-            (Some(text), _) => Some((text, notice)),
+            (Some(text), _) => Some((text, notice, None)),
             (None, Some((message, severity, reversed))) => {
                 let colour = match severity {
                     Severity::Error => self.look.error,
@@ -151,15 +152,34 @@ impl Footer<'_> {
                     true => Style::new().fg(colour).reversed(),
                     false => Style::new().fg(colour),
                 };
-                Some((message, style))
+                Some((message, style, Some(severity)))
             }
-            (None, None) => self.config.map(|text| (text, notice)),
+            (None, None) => self.config.map(|text| (text, notice, None)),
         }
     }
 }
 
+/// Where the footer drew what a click can land on, each empty when not
+/// drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Placed {
+    pub(super) tab: Rect,
+    /// the newest warn or error, and its severity
+    pub(super) message: Option<(Rect, Severity)>,
+    pub(super) warn: Rect,
+    pub(super) error: Rect,
+    pub(super) diagnostics: Rect,
+}
+
 impl Widget for Footer<'_> {
     fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
+        self.draw(area, buf);
+    }
+}
+
+impl Footer<'_> {
+    /// Draw the footer in `area`, and say where its parts went.
+    pub(super) fn draw(self, area: Rect, buf: &mut ratatui::buffer::Buffer) -> Placed {
         let line = ratatui::symbols::line::NORMAL.horizontal;
         let width = usize::from(area.width);
         let right = |key: bool| {
@@ -185,24 +205,29 @@ impl Widget for Footer<'_> {
             counts = right(false);
         }
         let mut room = width.saturating_sub(fixed(&tab, &counts));
-        let said = self
-            .said()
-            .filter(|_| tab.width() == full_width)
-            .and_then(|(text, style)| {
+        let said = self.said().filter(|_| tab.width() == full_width).and_then(
+            |(text, style, severity)| {
                 // its pads, and at least a cell of it beside the cut mark
                 let room = room.checked_sub(2).filter(|&room| room >= 2)?;
                 let text = match text.chars().count() {
                     n if n <= room => text.to_string(),
                     _ => text.chars().take(room - 1).chain(['…']).collect(),
                 };
-                Some(Span::styled(text, style))
-            });
+                Some((Span::styled(text, style), severity))
+            },
+        );
         let mut spans = vec![Span::raw(line), tab, Span::raw(line)];
-        if let Some(said) = said {
+        let mut message = None;
+        if let Some((said, severity)) = said {
             room -= said.width() + 2;
             spans.extend([Span::raw(" "), said, Span::raw(" ")]);
+            message = severity.map(|severity| (spans.len() - 2, severity));
         }
         spans.push(Span::raw(line.repeat(room)));
+        // ` `, the warn count, its gap, the error count, ` `, then the
+        // diagnostics key when it fits, then the tail
+        let counted = spans.len();
+        let keyed = counts.spans.len() > 6;
         spans.extend(counts.spans);
         // the border under it may be coloured; only its dashes take that
         own_ink(spans.iter_mut().filter(|span| {
@@ -211,6 +236,18 @@ impl Widget for Footer<'_> {
                 .chars()
                 .all(|ch| ch.encode_utf8(&mut [0; 4]) == line)
         }));
+        let at = |range| spans_at(area, &spans, range);
+        let placed = Placed {
+            tab: at(1..2),
+            message: message.map(|(i, severity)| (at(i..i + 1), severity)),
+            warn: at(counted + 1..counted + 2),
+            error: at(counted + 3..counted + 4),
+            diagnostics: match keyed {
+                true => at(counted + 5..spans.len() - 1),
+                false => Rect::default(),
+            },
+        };
         Line::from(spans).render(area, buf);
+        placed
     }
 }

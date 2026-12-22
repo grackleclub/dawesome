@@ -39,7 +39,7 @@ fn released(ch: char) -> Msg {
 
 fn opened() -> Model {
     let mut model = rebound();
-    assert!(send(&mut model, Msg::SceneMenu).is_empty());
+    assert!(send(&mut model, Msg::Click(Target::Bar, read())).is_empty());
     assert_eq!(model.ui.overlay, Overlay::Menu);
     model
 }
@@ -149,7 +149,7 @@ fn note_keys_play_again_once_it_shuts() {
 fn a_note_held_when_the_menu_opens_still_ends() {
     let mut model = rebound();
     send(&mut model, key('a', false));
-    send(&mut model, Msg::SceneMenu);
+    send(&mut model, Msg::Click(Target::Bar, read()));
     assert_eq!(
         send(&mut model, released('a')),
         vec![Cmd::Play(
@@ -166,7 +166,7 @@ fn a_note_held_when_the_menu_opens_still_ends() {
 fn a_menu_with_no_scenes_never_opens() {
     let mut model = rebound();
     model.ui.menu = Menu::default();
-    send(&mut model, Msg::SceneMenu);
+    send(&mut model, Msg::Click(Target::Bar, read()));
     assert_ne!(model.ui.overlay, Overlay::Menu);
 }
 

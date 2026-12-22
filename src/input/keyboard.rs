@@ -73,7 +73,7 @@ pub(crate) enum Outcome {
 }
 
 /// What a key does in `NAVIGATE` mode, where no key plays.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Move(Dir),
     /// play the focused voice, in `INSTRUMENT`
@@ -319,10 +319,16 @@ impl Keyboard {
         // control bindings are matched as keys,
         // so "backspace" works alongside "="
         if stroke.bound(&keymap.stop) {
-            self.stop(Instant::now(), out);
-            return Some(Outcome::Stop);
+            return Some(self.silence(out));
         }
         None
+    }
+
+    /// What `stop` does: end every note at once, and on a double tap send
+    /// all sound off.
+    pub(crate) fn silence(&mut self, out: &mut Vec<Event>) -> Outcome {
+        self.stop(Instant::now(), out);
+        Outcome::Stop
     }
 
     /// Read `stroke`, appending any note events it causes to `out`.

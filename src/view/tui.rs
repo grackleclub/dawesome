@@ -18,11 +18,11 @@ use ratatui::widgets::{
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
-use crate::input::keyboard::{Gating, Kind, Stroke};
+use crate::input::keyboard::{Action, Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
     Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Overlay, Published, Scroll, Session,
-    Sources, Split, Spread, Target, Timing, Ui, Window,
+    Sources, Split, Spread, Target, Timing, Window,
 };
 use crate::spec::{
     Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
@@ -47,7 +47,7 @@ mod meters;
 mod taps;
 mod title;
 
-use self::draw::{draw, first, pane, Boxes, View};
+use self::draw::{draw, pane, Boxes, View};
 use self::footer::{Footer, Latest};
 use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
@@ -240,6 +240,20 @@ enum Read {
     },
 }
 
+/// The cells `spans[range]` take, drawn as one line from `area`'s left,
+/// clipped to it; empty when none show.
+fn spans_at(area: Rect, spans: &[Span], range: std::ops::Range<usize>) -> Rect {
+    let before: usize = spans[..range.start].iter().map(Span::width).sum();
+    let wide: usize = spans[range].iter().map(Span::width).sum();
+    let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
+    let x = area.x.saturating_add(size(before));
+    let right = x.saturating_add(size(wide)).min(area.right());
+    match x < right && area.height > 0 {
+        true => Rect::new(x, area.y, right - x, 1),
+        false => Rect::default(),
+    }
+}
+
 /// Where the view last drew the log section, divider included, for the
 /// input thread to tell whether the wheel turned over it.
 #[derive(Debug, Default)]
@@ -279,7 +293,95 @@ struct Hits {
     bar: Area,
     /// the scene menu, borders included; empty while it is shut
     menu: Area,
+    /// the scene the open menu lists first, as drawn
+    menu_first: AtomicU64,
+    /// what names a key, by [`Slot`], where this frame drew it
+    keys: [Area; SLOTS],
 }
+
+/// Each thing on screen that names a key, or answers the quit prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Slot {
+    /// the focused voice's word that enters or leaves `INSTRUMENT`
+    Enter,
+    /// the focused node's `zoom` or `unzoom`
+    Zoom,
+    /// the footer's mode tab
+    Tab,
+    /// the footer's `diagnostics`
+    Diagnostics,
+    /// the log's `verbosity` and its level
+    Verbosity,
+    FooterWarn,
+    FooterError,
+    /// the footer's newest warning or error
+    WarnMessage,
+    ErrorMessage,
+    LogWarn,
+    LogError,
+    /// a zoomed node's monitor titles, by `Monitor as usize`
+    Oscilloscope,
+    Spectrograph,
+    Gain,
+    Tuner,
+    Yes,
+    No,
+}
+
+const SLOTS: usize = 17;
+
+impl Slot {
+    /// A zoomed node's title for `monitor`.
+    fn title(monitor: Monitor) -> Self {
+        match monitor {
+            Monitor::Oscilloscope => Self::Oscilloscope,
+            Monitor::Spectrograph => Self::Spectrograph,
+            Monitor::Gain => Self::Gain,
+            Monitor::Tuner => Self::Tuner,
+        }
+    }
+
+    /// What a click on it asks of the session.
+    fn target(self) -> Target {
+        match self {
+            Self::Enter | Self::Tab => Target::Mode,
+            Self::Zoom => Target::Word(Action::Zoom),
+            Self::Diagnostics => Target::Word(Action::Diagnostics),
+            Self::Verbosity => Target::Word(Action::Verbosity),
+            Self::FooterWarn | Self::LogWarn | Self::WarnMessage => Target::Count(Severity::Warn),
+            Self::FooterError | Self::LogError | Self::ErrorMessage => {
+                Target::Count(Severity::Error)
+            }
+            Self::Oscilloscope => Target::Word(Action::Toggle(Monitor::Oscilloscope)),
+            Self::Spectrograph => Target::Word(Action::Toggle(Monitor::Spectrograph)),
+            Self::Gain => Target::Word(Action::Toggle(Monitor::Gain)),
+            Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
+            Self::Yes => Target::Answer(true),
+            Self::No => Target::Answer(false),
+        }
+    }
+}
+
+/// Every slot, in the order `Hits::keys` holds them.
+const ALL_SLOTS: [Slot; SLOTS] = [
+    Slot::Enter,
+    Slot::Zoom,
+    Slot::Tab,
+    Slot::Diagnostics,
+    Slot::Verbosity,
+    Slot::FooterWarn,
+    Slot::FooterError,
+    Slot::WarnMessage,
+    Slot::ErrorMessage,
+    Slot::LogWarn,
+    Slot::LogError,
+    Slot::Oscilloscope,
+    Slot::Spectrograph,
+    Slot::Gain,
+    Slot::Tuner,
+    Slot::Yes,
+    Slot::No,
+];
 
 impl Hits {
     fn new(nodes: usize) -> Self {
@@ -289,43 +391,59 @@ impl Hits {
             nodes: (0..nodes).map(|_| Area::default()).collect(),
             bar: Area::default(),
             menu: Area::default(),
+            menu_first: AtomicU64::new(0),
+            keys: Default::default(),
         }
     }
 
-    /// The scene listed at a cell of the open menu, as drawn with its
-    /// cursor on `cursor`.
-    fn scene(&self, column: u16, row: u16, cursor: usize) -> Option<usize> {
-        let inner = pane().inner(self.menu.rect());
-        if !inner.contains(ratatui::layout::Position::new(column, row)) {
-            return None;
-        }
-        Some(first(cursor, inner.height) + usize::from(row - inner.y))
+    /// Where `slot` was drawn this frame; empty for not at all.
+    fn key(&self, slot: Slot) -> &Area {
+        &self.keys[slot as usize]
     }
 
-    /// What a click at a cell asks of `menu`: the scene it lands on, or a
-    /// toggle when it lands on the box, or anywhere off the open menu.
-    /// `None` to leave the menu be.
-    fn menu_click(&self, column: u16, row: u16, ui: Ui) -> Option<Msg> {
-        let open = ui.overlay == Overlay::Menu;
-        match self.scene(column, row, ui.menu.cursor) {
-            Some(index) if open => Some(Msg::Scene(index)),
-            _ if open && self.menu.contains(column, row) => None,
-            _ if open || self.bar.contains(column, row) => Some(Msg::SceneMenu),
-            _ => None,
+    /// Forget every slot, before a frame draws the ones it shows.
+    fn clear_keys(&self) {
+        for key in &self.keys {
+            key.set(Rect::default());
         }
     }
 
-    /// What a click at a cell lands on, if anything.
-    fn target(&self, column: u16, row: u16) -> Option<Target> {
+    /// What a click at a cell lands on, topmost first: the open menu, then
+    /// what names a key, then the scene box, a node, the log and the
+    /// tree's pane. [`Target::Blank`] off all of them.
+    fn target(&self, column: u16, row: u16) -> Target {
+        let at = ratatui::layout::Position::new(column, row);
+        let menu = self.menu.rect();
+        if menu.contains(at) {
+            let inner = pane().inner(menu);
+            return match inner.contains(at) {
+                true => {
+                    let first = self.menu_first.load(Ordering::Relaxed) as usize;
+                    Target::Scene(first + usize::from(row - inner.y))
+                }
+                false => Target::Menu,
+            };
+        }
+        // the prompt's answers lie over everything else
+        let slots = [Slot::Yes, Slot::No].into_iter().chain(ALL_SLOTS);
+        if let Some(slot) = slots
+            .into_iter()
+            .find(|&slot| self.key(slot).contains(column, row))
+        {
+            return slot.target();
+        }
+        if self.bar.contains(column, row) {
+            return Target::Bar;
+        }
         let node = self
             .nodes
             .iter()
             .position(|node| node.contains(column, row));
         match node {
-            Some(node) => Some(Target::Node(node)),
-            None if self.log.contains(column, row) => Some(Target::Log),
-            None if self.tree.contains(column, row) => Some(Target::Tree),
-            None => None,
+            Some(node) => Target::Node(node),
+            None if self.log.contains(column, row) => Target::Log,
+            None if self.tree.contains(column, row) => Target::Tree,
+            None => Target::Blank,
         }
     }
 }
@@ -406,16 +524,8 @@ fn read(
                     None => continue,
                 },
                 Read::Wheel { lines } => Msg::Scroll(lines),
-                // the scene box and the open menu come first: the menu
-                // lies over the tree, and a click off it only shuts it
-                Read::Click { column, row } => {
-                    let ui = input.model().ui;
-                    match (hits.menu_click(column, row, ui), hits.target(column, row)) {
-                        (Some(msg), _) => msg,
-                        (None, Some(target)) => Msg::Click(target, read),
-                        (None, None) => continue,
-                    }
-                }
+                // what it lands on; the session decides what that does
+                Read::Click { column, row } => Msg::Click(hits.target(column, row), read),
             };
             if input.update(msg).is_break() {
                 return Ok(());

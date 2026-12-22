@@ -4,7 +4,8 @@ use super::*;
 /// `block`'s borders titled `log` and the counts at the shown level, the
 /// level centred on it, then the tail. Its name is highlighted while
 /// `focused`; the key that cycles the level draws in `badge`, and the
-/// divider's line in `border`, as the pane's own.
+/// divider's line in `border`, as the pane's own. Returns where the level
+/// and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
@@ -16,7 +17,7 @@ pub(super) fn log_section(
     key: Option<Key>,
     badge: Style,
     border: Style,
-) {
+) -> LogPlaced {
     let [divider, tail] = Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(area);
     let divider = Rect {
         x: block.x,
@@ -35,6 +36,9 @@ pub(super) fn log_section(
         divider,
     );
     let mut title = log_title(log, look);
+    // ` log`, ` · `, then the warn count and its gap while warnings show,
+    // then the error count
+    let warned = log.level() <= Severity::Warn;
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
         name.style = Style::new().reversed().fg(look.navigate);
     }
@@ -66,10 +70,30 @@ pub(super) fn log_section(
     };
     // the words keep their own ink over a coloured line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
+    let error = if warned { 4 } else { 2 };
+    let placed = LogPlaced {
+        verbosity: spans_at(at, &level.spans, 0..level.spans.len()),
+        warn: match warned {
+            true => spans_at(after, &title.spans, 2..3),
+            false => Rect::default(),
+        },
+        error: spans_at(after, &title.spans, error..error + 1),
+    };
     frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
     frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
+    placed
+}
+
+/// Where the log's border drew what a click can land on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct LogPlaced {
+    /// `verbosity` and the level it shows
+    pub(super) verbosity: Rect,
+    /// empty while warnings are not shown
+    pub(super) warn: Rect,
+    pub(super) error: Rect,
 }
 
 /// ` log · ⚠ 1  × 0 `: the session's counts of the levels shown, then how

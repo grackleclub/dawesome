@@ -193,11 +193,20 @@ impl Node<'_> {
         }
     }
 
-    fn draw_large(&self, inner: Rect, buf: &mut Buffer) {
-        let boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
+    /// Each monitor in its own titled box; where each title went, by
+    /// `Monitor as usize`, empty for one not shown.
+    fn draw_large(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
+        let mut titles = [Rect::default(); 4];
+        let mut boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
             let mut title = self.named(monitor);
             title.spans.insert(0, Span::raw(" "));
             title.spans.push(Span::raw(" "));
+            // between the box's corners, as the block draws it
+            let wide = u16::try_from(title.width()).unwrap_or(u16::MAX);
+            let room = area.width.saturating_sub(2);
+            if area.height > 0 && room > 0 {
+                titles[monitor as usize] = Rect::new(area.x + 1, area.y, wide.min(room), 1);
+            }
             let block = Block::bordered().title(title);
             let inside = block.inner(area);
             block.render(area, buf);
@@ -239,29 +248,47 @@ impl Node<'_> {
         if tuner {
             boxed(Monitor::Tuner, bottom, buf);
         }
+        titles
     }
+}
+
+/// Where a node drew what names a key, each empty when not drawn: its
+/// bottom border's words, and a large node's monitor titles by
+/// `Monitor as usize`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Placed {
+    pub(crate) left: Rect,
+    pub(crate) right: Rect,
+    pub(crate) titles: [Rect; 4],
 }
 
 impl Widget for Node<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        self.draw(area, buf);
+    }
+}
+
+impl Node<'_> {
+    /// Draw the node in `area`, and say where what names a key went.
+    pub(crate) fn draw(&self, area: Rect, buf: &mut Buffer) -> Placed {
+        let mut placed = Placed::default();
         let area = area.intersection(buf.area);
         if area.is_empty() {
-            return;
+            return placed;
         }
         let block = Block::bordered().border_style(self.focus);
         let inner = block.inner(area);
         block.render(area, buf);
         self.draw_title(area, buf);
         match self.large {
-            true => self.draw_large(inner, buf),
+            true => placed.titles = self.draw_large(inner, buf),
             false => self.draw_small(inner, buf),
         }
         let overflow = self.draw_overflow(area, buf);
-        self.draw_words(area, overflow, buf);
+        (placed.left, placed.right) = self.draw_words(area, overflow, buf);
+        placed
     }
-}
 
-impl Node<'_> {
     /// ` title `, cut to `cap`, on the top border between its corners.
     fn draw_title(&self, area: Rect, buf: &mut Buffer) {
         let title = self.title;
@@ -311,9 +338,12 @@ impl Node<'_> {
 
     /// The words at the bottom border's ends: a corner and a cell of border
     /// outside each, and a cell between them.
-    fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) {
+    /// Where the left word and the right one went, each empty when left
+    /// off.
+    fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) -> (Rect, Rect) {
+        let none = (Rect::default(), Rect::default());
         let Some(words) = self.words.filter(|_| area.height > 1) else {
-            return;
+            return none;
         };
         let room = usize::from(area.width).saturating_sub(overflow);
         let fits = |form: usize| {
@@ -325,26 +355,30 @@ impl Node<'_> {
             }
         };
         let Some(form) = (0..2).find(|&form| fits(form)) else {
-            return;
+            return none;
         };
         let y = area.bottom() - 1;
+        let (mut left_at, mut right_at) = none;
         if let Some(right) = &words.right {
             let right = &right[form];
             let at = right.width() + overflow;
             let x = area.right() - 2 - u16::try_from(at).unwrap_or(u16::MAX);
-            put(buf, x, y, right);
+            right_at = put(buf, x, y, right);
         }
         if let Some(left) = &words.left {
-            put(buf, area.x + 2, y, &left[form]);
+            left_at = put(buf, area.x + 2, y, &left[form]);
         }
+        (left_at, right_at)
     }
 }
 
 /// `word` at `x`, `y`. The border under it may be coloured; only its dashes
 /// take that.
-fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) {
+/// The cells it took.
+fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) -> Rect {
     let mut word = word.clone();
     own_ink(&mut word.spans);
     let wide = u16::try_from(word.width()).unwrap_or(u16::MAX);
-    buf.set_line(x, y, &word, wide);
+    let (end, _) = buf.set_line(x, y, &word, wide);
+    Rect::new(x, y, end.saturating_sub(x), 1)
 }
