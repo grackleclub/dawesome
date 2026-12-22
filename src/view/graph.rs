@@ -1,27 +1,24 @@
-//! The tree: a scene's signal path drawn left to right in five column
-//! bands, each node a small [`Node`] as tall as the monitors it shows, and
-//! each line as tall as its tallest node.
+//! The graph: a scene's signal path left to right in five column bands.
 //!
-//! When the area is too narrow, labels truncate, down to three cells, then
-//! the edges' bends tighten, as far as that makes the tree fit. A tree that
-//! cannot fit keeps its labels whole and is clipped.
+//! Too narrow, labels truncate down to three cells, then bends tighten. A
+//! graph that still cannot fit keeps its labels whole and is clipped; a box
+//! cut by the edge is drawn open there, a cut on the right marked `›`.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
+use crate::graph::{Grid, Monitor, Topology};
 use crate::session::Mode;
 use crate::spec::Key;
-use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
-use crate::view::monitor::Tiny;
-use crate::view::node::{self, Node, Row, Words};
+use crate::view::monitor::Tinies;
+use crate::view::node::{self, Cut, Node, Placed, Row, Words};
 
 #[cfg(test)]
 mod tests;
 
-/// The order a node's monitors draw in: the gain, then the stack.
 const ORDER: [Monitor; 4] = [
     Monitor::Gain,
     Monitor::Oscilloscope,
@@ -31,101 +28,119 @@ const ORDER: [Monitor; 4] = [
 
 /// The row number's two cells and a space.
 const MARGIN: usize = 3;
-/// ` ─▶ `: an edge that stays on its line.
+/// ` ─▶ `
 const STRAIGHT: usize = 4;
-/// ` ──┬─▶ `: a gap where edges bend between lines.
+/// ` ──┬─▶ `
 const BENT: usize = 7;
-/// Labels never truncate below this many cells.
+/// ` ─┬▶ `: a stub to the bus still shows a muted edge
+const TIGHT: usize = 5;
 const LABEL_MIN: usize = 3;
 
-/// A node's edge out of each side of a cell.
 const LEFT: u8 = 1;
 const RIGHT: u8 = 2;
 const UP: u8 = 4;
 const DOWN: u8 = 8;
 
-/// The tree widget: draws `topology` as `grid` places it.
-pub(crate) struct Tree<'a> {
+/// Draws `topology` as `grid` places it.
+pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    pub(crate) focus: usize,
+    /// the focused node; `None` while focus is off the graph
+    pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
-    /// per node, indexed by `Monitor as usize`
+    /// per node, by `Monitor as usize`
     pub(crate) shown: &'a [[bool; 4]],
-    pub(crate) monitors: &'a dyn Fn(usize, Monitor) -> Tiny<'a>,
+    pub(crate) monitors: &'a [Tinies<'a>],
     pub(crate) look: &'a Look,
-    /// each monitor's key, by `Monitor as usize`
+    /// by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; 4],
-    /// per node, the lines its box lists; missing or empty for none
     pub(crate) bodies: &'a [Vec<Row>],
-    /// per node, what its bottom border says dim at its right end; missing
-    /// or empty for none
     pub(crate) overflows: &'a [String],
-    /// what the focused node's bottom border says; `None` while focus is
-    /// off the tree
+    /// `None` while focus is off the graph
     pub(crate) words: Option<&'a Words<'a>>,
     pub(crate) muted: &'a [bool],
     /// one cell; empty when unbound
     pub(crate) mute: &'a str,
 }
 
-/// What one node needs from the layout.
 struct Part<'a> {
     column: usize,
     line: usize,
-    label: Vec<char>,
+    label: &'a str,
+    /// in chars
+    chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
 }
 
 impl Part<'_> {
-    /// The box's width, borders included, its label cut to `cap`.
+    /// Borders included.
     fn wide(&self, cap: usize) -> usize {
-        node::width(cells(&self.label, cap), self.body, &self.monitors)
+        node::width(cells(self.chars, cap), self.body, &self.monitors)
     }
 
-    /// The box's height, borders included.
+    /// Borders included.
     fn tall(&self) -> u16 {
         node::height(self.body, &self.monitors)
     }
 }
 
-/// Where everything sits, in cells from the area's corner.
+/// In cells from the area's corner.
 struct Layout {
-    /// each column band's left edge
     bands: [usize; 5],
-    /// the gap before each column
     gaps: [usize; 5],
-    /// the longest a label draws
     cap: usize,
-    /// the top row of each drawn line
     rows: Vec<usize>,
     width: usize,
     height: usize,
 }
 
-impl Tree<'_> {
-    /// Each node's box, in cells of `area`, as `render` places it there:
-    /// what a click on the node lands on. A node clipped out of `area` has
-    /// an empty one.
-    pub(crate) fn areas(&self, area: Rect) -> Vec<Rect> {
+/// The graph laid out once a frame, read by both the hit areas and the
+/// drawing.
+pub(crate) struct Laid<'a> {
+    area: Rect,
+    parts: Vec<Part<'a>>,
+    layout: Layout,
+    /// borders included, unclipped
+    wides: Vec<usize>,
+    /// empty when clipped out
+    boxes: Vec<Rect>,
+}
+
+impl Laid<'_> {
+    /// Each node's box as drawn; empty when clipped out.
+    pub(crate) fn areas(&self) -> &[Rect] {
+        &self.boxes
+    }
+}
+
+impl<'a> Graph<'a> {
+    pub(crate) fn laid(&self, area: Rect) -> Laid<'a> {
         let parts = self.parts();
         let layout = self.layout(&parts, usize::from(area.width));
-        parts
+        let wides: Vec<usize> = parts.iter().map(|part| part.wide(layout.cap)).collect();
+        let boxes = parts
             .iter()
-            .map(|part| {
+            .zip(&wides)
+            .map(|(part, &wide)| {
                 let (x, y) = spot(part, &layout);
-                let wide = part.wide(layout.cap);
                 let Some((cx, cy)) = cell(area, x, y) else {
                     return Rect::default();
                 };
-                let size = |n: usize| u16::try_from(n).unwrap_or(u16::MAX);
-                Rect::new(cx, cy, size(wide), part.tall()).intersection(area)
+                let size = u16::try_from(wide).unwrap_or(u16::MAX);
+                Rect::new(cx, cy, size, part.tall()).intersection(area)
             })
-            .collect()
+            .collect();
+        Laid {
+            area,
+            parts,
+            layout,
+            wides,
+            boxes,
+        }
     }
 
-    fn parts(&self) -> Vec<Part<'_>> {
+    fn parts(&self) -> Vec<Part<'a>> {
         self.topology
             .nodes
             .iter()
@@ -137,7 +152,8 @@ impl Tree<'_> {
                 Part {
                     column,
                     line: self.grid.line(i),
-                    label: node.label.chars().collect(),
+                    label: &node.label,
+                    chars: node.label.chars().count(),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
                 }
@@ -145,7 +161,6 @@ impl Tree<'_> {
             .collect()
     }
 
-    /// Whether any edge into each column bends between lines.
     fn bent(&self, parts: &[Part]) -> [bool; 5] {
         let mut bent = [false; 5];
         for edge in &self.topology.edges {
@@ -160,7 +175,7 @@ impl Tree<'_> {
     /// The widest layout that fits `width`, by the order in the module doc.
     fn layout(&self, parts: &[Part], width: usize) -> Layout {
         let bent = self.bent(parts);
-        let longest = parts.iter().map(|p| p.label.len()).max().unwrap_or(0);
+        let longest = parts.iter().map(|p| p.chars).max().unwrap_or(0);
         let caps = || (LABEL_MIN..=longest.max(LABEL_MIN)).rev();
         let chosen = [false, true].into_iter().find_map(|tight| {
             caps().find_map(|cap| {
@@ -173,7 +188,6 @@ impl Tree<'_> {
     }
 }
 
-/// Lay the bands and lines out for one choice of gap and cap.
 fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     // an empty band takes only the gaps either side of it
     let mut widths = [0; 5];
@@ -185,7 +199,11 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     let mut x = MARGIN;
     for c in 0..5 {
         if c > 0 {
-            gaps[c] = if bent[c] && !tight { BENT } else { STRAIGHT };
+            gaps[c] = match (bent[c], tight) {
+                (false, _) => STRAIGHT,
+                (true, false) => BENT,
+                (true, true) => TIGHT,
+            };
             x += gaps[c];
         }
         bands[c] = x;
@@ -213,39 +231,26 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     }
 }
 
-/// The monitors `node` draws of those `shown`, in drawing order: none
-/// without a tap.
-pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monitor> {
+/// The monitors `node` draws, in drawing order: none without a tap.
+pub(crate) fn monitors(node: &crate::graph::Node, shown: [bool; 4]) -> Vec<Monitor> {
     match node.stream {
         Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
         None => Vec::new(),
     }
 }
 
-/// Where a node's box starts, in cells from the area's corner.
 fn spot(part: &Part, layout: &Layout) -> (usize, usize) {
     (layout.bands[part.column], layout.rows[part.line])
 }
 
-/// The cells `truncated` draws `label` across.
-fn cells(label: &[char], cap: usize) -> usize {
-    match label.len() {
-        len if len <= cap => len,
+/// Cells a `chars` long label takes cut to `cap`.
+fn cells(chars: usize, cap: usize) -> usize {
+    match chars {
+        chars if chars <= cap => chars,
         _ => cap.max(1),
     }
 }
 
-/// `label` cut to `cap` cells, ending in `…` when cut.
-fn truncated(label: &[char], cap: usize) -> String {
-    if label.len() <= cap {
-        return label.iter().collect();
-    }
-    let mut cut: String = label[..cap.saturating_sub(1)].iter().collect();
-    cut.push('…');
-    cut
-}
-
-/// The box-drawing character joining a cell's `sides`.
 fn glyph(sides: u8) -> char {
     match sides {
         0 => ' ',
@@ -263,7 +268,6 @@ fn glyph(sides: u8) -> char {
     }
 }
 
-/// The edges, as the sides each cell joins, over the whole laid-out tree.
 struct Wires {
     width: usize,
     sides: Vec<u8>,
@@ -307,14 +311,12 @@ impl Wires {
     }
 }
 
-/// The cell `x` across and `y` down from `area`'s corner, if inside it.
 fn cell(area: Rect, x: usize, y: usize) -> Option<(u16, u16)> {
     let x = u16::try_from(x).ok().filter(|&x| x < area.width)?;
     let y = u16::try_from(y).ok().filter(|&y| y < area.height)?;
     Some((area.x + x, area.y + y))
 }
 
-/// Draw `text` at a cell from `area`'s corner, clipped to `area`.
 fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Style) {
     if let Some((cx, cy)) = cell(area, x, y) {
         let room = usize::from(area.right() - cx);
@@ -322,65 +324,7 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
     }
 }
 
-impl Widget for Tree<'_> {
-    fn render(self, area: Rect, buf: &mut Buffer) {
-        if area.is_empty() {
-            return;
-        }
-        let parts = self.parts();
-        let width = usize::from(area.width);
-        let layout = self.layout(&parts, width);
-
-        self.wire(buf, area, &parts, &layout);
-
-        let shortcut = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.shortcut),
-            Mode::Instrument => Style::new().fg(self.look.dim),
-        };
-        for number in 1..=9 {
-            if let Some(voice) = self.grid.row_voice(number) {
-                let y = layout.rows[parts[voice].line];
-                put(buf, area, 0, y, &format!("{number:>2}"), shortcut);
-            }
-        }
-
-        let badge = self.look.key(self.mode);
-        for (i, part) in parts.iter().enumerate() {
-            let (x, y) = spot(part, &layout);
-            let Some((cx, cy)) = cell(area, x, y) else {
-                continue;
-            };
-            let focus = match (i == self.focus, self.mode) {
-                (false, _) => Style::new(),
-                (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
-                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
-            };
-            // focused, the label reverses in the border's colour
-            let label = match i == self.focus {
-                true => focus.reversed(),
-                false => Style::new(),
-            };
-            let wide = u16::try_from(part.wide(layout.cap)).unwrap_or(u16::MAX);
-            let tiny = |monitor| (self.monitors)(i, monitor);
-            Node {
-                title: &truncated(&part.label, layout.cap),
-                focus,
-                label,
-                body: part.body,
-                monitors: &part.monitors,
-                keys: self.keys,
-                badge,
-                tiny: &tiny,
-                spectrum: 0,
-                large: false,
-                words: self.words.filter(|_| i == self.focus),
-                overflow: self.overflows.get(i).map_or("", String::as_str),
-            }
-            .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);
-        }
-        self.mark_mutes(buf, area, &parts, &layout, badge);
-    }
-}
+const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
 /// The mute key's style: red while muted, else `focused`.
 pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
@@ -399,43 +343,147 @@ fn dashed(sides: u8) -> char {
     }
 }
 
-impl Tree<'_> {
+impl Widget for Graph<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        let laid = self.laid(area);
+        self.draw(&laid, buf);
+    }
+}
+
+impl Graph<'_> {
+    /// Draw the graph as `laid` placed it, and say where the focused node
+    /// drew what names a key.
+    pub(crate) fn draw(&self, laid: &Laid, buf: &mut Buffer) -> Placed {
+        let Laid {
+            area,
+            ref parts,
+            ref layout,
+            ref wides,
+            ref boxes,
+        } = *laid;
+        let mut placed = Placed::default();
+        if area.is_empty() {
+            return placed;
+        }
+        self.wire(buf, area, parts, layout, wides);
+
+        let shortcut = match self.mode {
+            Mode::Navigate => Style::new().fg(self.look.shortcut),
+            Mode::Instrument => Style::new().fg(self.look.dim),
+        };
+        for (number, text) in (1..=9).zip(NUMBERS) {
+            if let Some(voice) = self.grid.row_voice(number) {
+                let y = layout.rows[parts[voice].line];
+                put(buf, area, 0, y, text, shortcut);
+            }
+        }
+
+        for (i, (part, &at)) in parts.iter().zip(boxes).enumerate() {
+            if at.is_empty() {
+                continue;
+            }
+            let focused = self.focus == Some(i);
+            let focus = match (focused, self.mode) {
+                (false, _) => Style::new(),
+                (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
+                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
+            };
+            let label = match focused {
+                true => focus.reversed(),
+                false => Style::new(),
+            };
+            let drawn = Node {
+                title: part.label,
+                cap: layout.cap,
+                focus,
+                label,
+                body: part.body,
+                monitors: &part.monitors,
+                keys: self.keys,
+                // a monitor key acts only on the focused node
+                badge: match focused {
+                    true => self.look.key(self.mode),
+                    false => Style::new(),
+                },
+                tinies: &self.monitors[i],
+                spectrum: 0,
+                large: false,
+                cut: Cut {
+                    right: usize::from(at.width) < wides[i],
+                    bottom: at.height < part.tall(),
+                },
+                words: self.words.filter(|_| focused),
+                overflow: self.overflows.get(i).map_or("", String::as_str),
+            }
+            .draw(at, buf);
+            if focused {
+                placed = drawn;
+            }
+        }
+        placed.mute = self.mark_mutes(buf, area, parts, layout, wides);
+        placed
+    }
+
     fn muted(&self, node: usize) -> bool {
         self.muted.get(node).copied().unwrap_or(false)
     }
 
-    /// On the right border where the edge leaves, else halfway down.
+    /// On the right border where the edge leaves, else halfway down. Says
+    /// where the focused node's went.
     fn mark_mutes(
         &self,
         buf: &mut Buffer,
         area: Rect,
         parts: &[Part],
         layout: &Layout,
-        badge: Style,
-    ) {
+        wides: &[usize],
+    ) -> Rect {
+        let mut at = Rect::default();
         if self.mute.is_empty() {
-            return;
+            return at;
         }
         for (i, part) in parts.iter().enumerate() {
             if !self.topology.nodes[i].role.mutable() {
                 continue;
             }
-            let focused = (i == self.focus && self.words.is_some()).then_some(badge);
-            let Some(style) = mute_style(self.muted(i), focused, self.look) else {
+            let focused = self.focus == Some(i) && self.words.is_some();
+            let badge = focused.then(|| self.look.key(self.mode));
+            let Some(style) = mute_style(self.muted(i), badge, self.look) else {
                 continue;
             };
             let (x, y) = spot(part, layout);
-            let x = x + part.wide(layout.cap) - 1;
+            let x = x + wides[i] - 1;
             let leaves = self.topology.edges.iter().any(|edge| edge.from == i);
             let y = match leaves {
                 true => y + 1,
                 false => y + usize::from(part.tall()) / 2,
             };
             put(buf, area, x, y, self.mute, style);
+            if focused {
+                if let Some((x, y)) = cell(area, x, y) {
+                    at = Rect::new(x, y, 1, 1).intersection(area);
+                }
+            }
         }
+        at
     }
 
-    fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout) {
+    /// Where each row number drew, by number from 1; empty for a row
+    /// without one.
+    pub(crate) fn numbers(&self, laid: &Laid) -> [Rect; 9] {
+        let mut at = [Rect::default(); 9];
+        for (number, slot) in (1..=9).zip(&mut at) {
+            if let Some(voice) = self.grid.row_voice(number) {
+                let y = laid.layout.rows[laid.parts[voice].line];
+                if let Some((x, y)) = cell(laid.area, 0, y) {
+                    *slot = Rect::new(x, y, 2, 1).intersection(laid.area);
+                }
+            }
+        }
+        at
+    }
+
+    fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {
         let mut wires = Wires::new(layout.width, layout.height);
         // dashed only where no live edge runs
         let mut quiet = Wires::new(layout.width, layout.height);
@@ -447,14 +495,13 @@ impl Tree<'_> {
                 false => &mut wires,
             };
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
-            // edges run along each box's row of names
             let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
-            let start = layout.bands[from.column] + from.wide(layout.cap) + 1;
+            let start = layout.bands[from.column] + wides[edge.from] + 1;
             let (target, gap) = (layout.bands[to.column], layout.gaps[to.column]);
             let arrow = target.saturating_sub(2);
             let bend = match gap {
                 BENT => target - gap + 3,
-                _ => target.saturating_sub(gap) + 1,
+                _ => target.saturating_sub(gap) + 2,
             };
             if fy == ty {
                 wires.across(start, arrow, fy);
@@ -468,18 +515,12 @@ impl Tree<'_> {
         let dim = Style::new().fg(self.look.dim);
         for (i, (&live, &muted)) in wires.sides.iter().zip(&quiet.sides).enumerate() {
             let (x, y) = (i % layout.width, i / layout.width);
-            match (live, muted) {
-                (0, 0) => {}
-                (0, muted) => put(buf, area, x, y, dashed(muted).encode_utf8(&mut [0; 4]), dim),
-                (live, muted) => put(
-                    buf,
-                    area,
-                    x,
-                    y,
-                    glyph(live | muted).encode_utf8(&mut [0; 4]),
-                    Style::new(),
-                ),
-            }
+            let (glyph, style) = match (live, muted) {
+                (0, 0) => continue,
+                (0, muted) => (dashed(muted), dim),
+                (live, muted) => (glyph(live | muted), Style::new()),
+            };
+            put(buf, area, x, y, glyph.encode_utf8(&mut [0; 4]), style);
         }
         // muted first, so a live edge's arrow on the same cell wins
         arrows.sort_by_key(|&(muted, ..)| !muted);

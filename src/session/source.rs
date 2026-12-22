@@ -1,6 +1,5 @@
-//! Frame sources: the streams a view can read samples from. A view reads
-//! `Sources`, never a tee, so another stream joins as one more entry
-//! without the view changing.
+//! Frame sources: the streams a view reads. A view reads `Sources`, never
+//! a tee, so another stream joins without the view changing.
 
 use std::collections::VecDeque;
 
@@ -32,7 +31,6 @@ impl Stream {
         }
     }
 
-    /// Drain every whole frame, handing `out` each one's mix.
     fn drain(&mut self, out: &mut impl FnMut(f32)) {
         let Some(tee) = &mut self.tee else {
             return;
@@ -52,10 +50,9 @@ impl Stream {
     }
 }
 
-/// Every stream a view can read, and the newest samples of each.
 pub(crate) struct Sources {
     streams: Vec<Stream>,
-    /// each stream's mix, oldest first, at most `keep` long
+    /// oldest first, at most `keep` long
     windows: Vec<VecDeque<f32>>,
     keep: usize,
 }
@@ -69,8 +66,7 @@ impl Sources {
         }
     }
 
-    /// Hold the newest `samples` of each stream's mix from the next `read`
-    /// on, allocated here, once.
+    /// Allocates here, once.
     pub(crate) fn keep(&mut self, samples: usize) {
         self.keep = samples;
         self.windows = self
@@ -87,7 +83,7 @@ impl Sources {
             .any(|stream| stream.name == name && stream.tee.is_some())
     }
 
-    /// How many streams are listed, open or not.
+    /// Open or not.
     pub(crate) fn len(&self) -> usize {
         self.streams.len()
     }
@@ -101,9 +97,8 @@ impl Sources {
         self.streams[stream].sample_rate
     }
 
-    /// Drain every stream, keeping the mix of each frame in its window.
-    /// All of it, every time: a full tee drops its newest frames and
-    /// counts them as a fault.
+    /// Drains all of every stream each time: a full tee drops its newest
+    /// frames and counts them as a fault.
     pub(crate) fn read(&mut self) {
         let keep = self.keep;
         for (i, stream) in self.streams.iter_mut().enumerate() {
@@ -116,13 +111,12 @@ impl Sources {
         }
     }
 
-    /// The newest mix samples read from `stream`, oldest first.
+    /// Oldest first.
     pub(crate) fn window(&mut self, stream: usize) -> &[f32] {
         self.windows[stream].make_contiguous()
     }
 }
 
-/// Append `sample`, dropping the oldest once `keep` are held.
 fn push(window: &mut VecDeque<f32>, keep: usize, sample: f32) {
     if window.len() == keep {
         window.pop_front();

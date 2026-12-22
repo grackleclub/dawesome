@@ -18,7 +18,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and the monitors each instrument shows |
-| [`monitor.lua`](./monitor.lua) | `daw.monitor`: gain, oscilloscope, spectrograph, tuner: the ways the TUI's tree shows a node, listed by value |
+| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's gain, oscilloscope, spectrograph, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
@@ -38,7 +38,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 ## monitors
 
-The TUI's tree shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
+The TUI's graph shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
 
 ```lua
 tui = { monitor = { show = {
@@ -58,7 +58,7 @@ return daw.scene({
 })
 ```
 
-At launch a node takes its scene's `show`, else the setting for its kind. On a scene switch, a node the next scene shares, by its role and label, keeps the monitors it was toggled to. A key that is not an instrument the scene plays, or a value that is not a list of monitors, fails the load.
+At launch a node takes its scene's `show`, else the setting for its kind. On a scene switch, a node the next scene shares, by its role and label, keeps the monitors it was toggled to; one left as it started takes the next scene's own. A key that is not an instrument the scene plays, or a value that is not a list of monitors, fails the load.
 
 ## terms
 

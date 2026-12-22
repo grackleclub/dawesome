@@ -387,7 +387,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
 pub(super) const CONFIG_COLOUR: Schema = Schema {
     what: "settings.lua tui colour",
     fields: &[
-        // each a ratatui colour name, checked once read
+        // ratatui colour names, checked once read
         optional(field::SHORTCUT, Ty::Text, Bound::Any),
         optional(field::NAVIGATE, Ty::Text, Bound::Any),
         optional(field::INSTRUMENT, Ty::Text, Bound::Any),
@@ -400,8 +400,16 @@ pub(super) const CONFIG_COLOUR: Schema = Schema {
 pub(super) const CONFIG_MONITOR: Schema = Schema {
     what: "settings.lua tui monitor",
     fields: &[
-        // ms; 0 would detect every frame
-        optional(field::TUNER_INTERVAL, Ty::Number, Bound::Above(0.0)),
+        // ms; past two seconds a reading is stale long before the next
+        optional(
+            field::TUNER_INTERVAL,
+            Ty::Number,
+            Bound::Between(0.0, 2000.0),
+        ),
+        // Hz. Below 10 the window grows past what a frame can correlate;
+        // above 5000 a period spans too few samples at 44.1 kHz
+        optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
+        optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };
@@ -409,7 +417,7 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
 pub(super) const CONFIG_MONITOR_SHOW: Schema = Schema {
     what: "settings.lua tui monitor show",
     fields: &[
-        // each a list of daw.monitor values, checked once read
+        // daw.monitor lists, checked once read
         optional(field::VOICE, Ty::Table, Bound::Any),
         optional(field::THROUGH, Ty::Table, Bound::Any),
         optional(field::OUT, Ty::Table, Bound::Any),
@@ -435,8 +443,7 @@ pub(super) const CONFIG_DIAGNOSTICS: Schema = Schema {
 pub(super) const CONFIG_TUI_KEYBOARD: Schema = Schema {
     what: "settings.lua tui keyboard",
     fields: &[
-        // a row each in the keyboard's box; the view carries at most
-        // `input::keyboard::HELD`
+        // the view carries at most `input::keyboard::HELD`
         optional(field::NOTES, Ty::Integer, Bound::Between(1.0, 16.0)),
     ],
 };
@@ -444,7 +451,6 @@ pub(super) const CONFIG_TUI_KEYBOARD: Schema = Schema {
 pub(super) const CONFIG_TUI_LOG: Schema = Schema {
     what: "settings.lua tui log",
     fields: &[
-        // the diagnostics pane grows by this many rows, plus its header
         optional(field::ROWS, Ty::Integer, Bound::Between(1.0, 64.0)),
         // allocated when the TUI starts and drained every redraw; a full
         // queue loses the event, never the count
@@ -584,8 +590,7 @@ pub(super) const SCENE: Schema = Schema {
         field(field::TUNING, Ty::Table, Bound::Any),
         optional(field::FILTER, Ty::Table, Bound::Any),
         optional(field::KEY, Ty::Table, Bound::Any),
-        // keyed by instrument, each a list of daw.monitor values, checked
-        // once the instruments are baked
+        // checked once the instruments are baked
         optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };

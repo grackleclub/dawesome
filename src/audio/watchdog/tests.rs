@@ -6,7 +6,7 @@ use super::{
     spawn, spawn_with, step, Acted, Action, Counters, Reopen, Reopened, Seen, State, Step, Watchdog,
 };
 use crate::audio::{Error, Stats};
-use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, BufferOrigin, StreamName, WatchdogConfig};
 
 mod decide;
 mod fallback;
@@ -172,6 +172,7 @@ fn doubling(size: Option<u32>, max: u32) -> BufferConfig {
         fixed: false,
         max,
         factor: 2,
+        origin: BufferOrigin::Settings,
     }
 }
 

@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use super::*;
+use crate::graph::{Column, Edge, Node, Role, Topology};
 use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
-use crate::tree::{Column, Edge, Node, Role, Topology};
 
+mod clicks;
 mod menu;
 pub(crate) mod mode;
 mod mute;
@@ -14,6 +15,7 @@ pub(crate) fn model() -> Model {
     let keymap = Keymap {
         notes: HashMap::from([('a', 60)]),
         name: None,
+        note_rows: vec![],
         octave_up: vec![Key::Char('=')],
         octave_down: vec![],
         stop: vec![],
@@ -46,8 +48,7 @@ pub(crate) fn model() -> Model {
         topology(),
         Mutes::new(1),
     );
-    // playing the voice, as `start` leaves it, and the diagnostics pane
-    // shown, which the log tests here want
+    // the diagnostics pane shown, which the log tests here want
     let tui = mode::tui();
     model.start(&tui, &Carried::first(&tui, Severity::Info));
     model.ui.menu = Menu {
@@ -58,8 +59,7 @@ pub(crate) fn model() -> Model {
     model
 }
 
-/// A keyboard into one voice, tapped at stream 0, through the sum to the
-/// output at stream 1.
+/// A keyboard into one voice, tapped at stream 0, to the output at 1.
 fn topology() -> Topology {
     let node = |column, role, stream| Node {
         column,
@@ -142,24 +142,22 @@ fn a_drawn_frame_is_counted() {
 }
 
 #[test]
-fn a_key_closes_help_and_still_does_what_it_does() {
+fn only_a_help_key_closes_help_and_the_rest_do_nothing() {
     let mut model = model();
-    send(&mut model, key('?', false));
-    assert_eq!(model.ui.overlay, Overlay::Help);
-    assert_eq!(send(&mut model, key('a', false)).len(), 1);
-    assert_ne!(model.ui.overlay, Overlay::Help);
-    send(&mut model, key('?', false));
-    send(&mut model, key('=', false));
-    assert_ne!(model.ui.overlay, Overlay::Help);
-    assert_eq!(model.keyboard.octave(), (1, false));
-}
-
-#[test]
-fn the_help_key_keeps_help_up() {
-    let mut model = model();
-    send(&mut model, key('?', false));
-    send(&mut model, key('?', false));
-    assert_eq!(model.ui.overlay, Overlay::Help);
+    let mut keymap = model.keyboard.keymap().clone();
+    keymap.help = vec![Key::Char('?'), Key::Char('/')];
+    model.keyboard = Keyboard::new(keymap, Gating::Held);
+    for close in ['?', '/'] {
+        send(&mut model, key('?', false));
+        assert_eq!(model.ui.overlay, Overlay::Help);
+        for other in ['a', '=', 'q'] {
+            assert_eq!(send(&mut model, key(other, false)), vec![], "{other}");
+            assert_eq!(model.ui.overlay, Overlay::Help, "{other}");
+        }
+        assert_eq!(model.keyboard.octave(), (0, true));
+        assert!(send(&mut model, key(close, false)).is_empty());
+        assert_eq!(model.ui.overlay, Overlay::None, "{close}");
+    }
 }
 
 #[test]
@@ -404,6 +402,7 @@ fn the_wheel_moves_the_focused_log_a_line() {
 #[test]
 fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
+    send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, named(Key::PageUp));
     send(&mut model, named(Key::Home));
     assert_eq!(model.ui.scroll.jump, Jump::Top);
@@ -457,19 +456,19 @@ fn a_loaded_scene_logs_each_diagnostic() {
 }
 
 #[test]
-fn page_keys_scroll_the_shown_log_from_anywhere() {
-    // launched: the diagnostics pane shown, the log without focus
+fn page_keys_scroll_the_shown_log_from_anywhere_and_home_only_from_it() {
     let mut model = model();
     assert!(model.ui.diagnostics);
     assert_eq!(model.ui.focus, Focus::Node);
     send(&mut model, named(Key::PageUp));
     assert_eq!(model.ui.scroll.lines, 4);
+    // off the log, home is the graph's
     send(&mut model, named(Key::Home));
-    assert_eq!(model.ui.scroll.jump, Jump::Top);
+    assert_eq!((model.ui.scroll.jumps, model.ui.node), (0, 0));
     // with the pane hidden there is no log to page
     model.ui.diagnostics = false;
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.ui.scroll.lines, 0);
+    assert_eq!(model.ui.scroll.lines, 4);
 }
 
 #[test]
@@ -480,7 +479,7 @@ fn the_menu_answers_only_the_layouts_navigate_keys() {
     keymap.navigate.select = vec![Key::Char('p')];
     keymap.stop = Vec::new();
     model.keyboard = Keyboard::new(keymap, Gating::Held);
-    send(&mut model, Msg::SceneMenu);
+    send(&mut model, Msg::Click(Target::Bar, read()));
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));

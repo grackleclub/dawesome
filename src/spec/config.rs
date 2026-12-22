@@ -111,6 +111,27 @@ pub struct BufferConfig {
     pub max: u32,
     /// What a failing size is multiplied by for the next: `fallback_factor`.
     pub factor: u32,
+    pub origin: BufferOrigin,
+}
+
+/// Where a buffer size was given; `Settings` also when none was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BufferOrigin {
+    Flag,
+    Env,
+    Settings,
+}
+
+impl BufferOrigin {
+    /// The log field's value.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Env => "env",
+            Self::Settings => "settings.lua",
+        }
+    }
 }
 
 impl BufferConfig {
@@ -213,9 +234,10 @@ pub struct TuiConfig {
     pub log_history: usize,
     /// The monitors each kind of node shows at start.
     pub monitor_show: Show,
-    /// Time between a tuner's pitch detections; it holds its reading
-    /// between them.
+    /// Time between a tuner's detections; it holds its reading between.
     pub monitor_tuner_interval: Duration,
+    /// The tuner's lowest and highest pitch, in Hz.
+    pub monitor_tuner_range: (f32, f32),
     /// How long a warning or error stays in the footer.
     pub footer_fade: Duration,
     /// How long an alert flashes before it settles.
@@ -226,10 +248,9 @@ pub struct TuiConfig {
     pub diagnostics_visible: bool,
     /// A shortcut key where it shows, in `NAVIGATE`.
     pub colour_shortcut: ratatui::style::Color,
-    /// `NAVIGATE`: the footer's mode tab and the focused node; the scene title
-    /// and menu in every mode.
+    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode.
     pub colour_navigate: ratatui::style::Color,
-    /// `INSTRUMENT`: the footer's mode tab and the focused node.
+    /// `INSTRUMENT`'s tab and focus.
     pub colour_instrument: ratatui::style::Color,
     /// A warning in the footer, and its count.
     pub colour_warn: ratatui::style::Color,
@@ -239,16 +260,13 @@ pub struct TuiConfig {
     pub colour_dim: ratatui::style::Color,
 }
 
-/// Which monitors a kind of node shows at start, each indexed scope,
-/// spectrograph, gain, tuner.
+/// Which monitors a kind of node shows at start, by `Monitor as usize`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Show {
-    /// an instrument's
     pub voice: [bool; 4],
     /// the audio input heard through the mix
     pub through: [bool; 4],
-    /// the output's
     pub out: [bool; 4],
 }
 

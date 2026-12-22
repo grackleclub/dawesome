@@ -3,8 +3,9 @@ use ratatui::style::{Color, Modifier};
 use ratatui::text::Line;
 
 use super::*;
+use crate::graph::{Role, Streams};
 use crate::script::load_source;
-use crate::tree::{Role, Streams};
+use crate::view::monitor::Tiny;
 
 const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
@@ -30,7 +31,6 @@ const KEYS: [Option<Key>; 4] = [
     Some(Key::Char('t')),
 ];
 
-/// Scene, then what the session would hold for it at launch.
 fn topology(source: &str, audio_in: bool) -> Topology {
     let scene = load_source(source, "test", 48000).unwrap();
     let streams = Streams {
@@ -41,7 +41,7 @@ fn topology(source: &str, audio_in: bool) -> Topology {
     Topology::new(&scene, audio_in, "test device", &streams)
 }
 
-/// Today's launch defaults: every monitor on each tapped node.
+/// Every monitor on each tapped node.
 fn shown(t: &Topology) -> Vec<[bool; 4]> {
     t.nodes
         .iter()
@@ -64,21 +64,20 @@ fn text(buffer: &Buffer) -> String {
         .join("\n")
 }
 
-fn tiny(monitor: Monitor) -> Tiny<'static> {
-    Tiny {
-        monitor,
-        wave: &[],
+const TINIES: Tinies<'static> = [
+    Tiny::Scope(&[]),
+    Tiny::Spectrum {
         amplitudes: &[],
+        floor_db: -60.0,
+    },
+    Tiny::Gain {
         level: 0.5,
         clipped: false,
-        reading: None,
-        floor_db: -60.0,
         quiet: Color::Blue,
-    }
-}
+    },
+    Tiny::Tuner(None),
+];
 
-/// `t` drawn into `area` with `bodies` by node, and where
-/// each node's box went.
 fn drawn_with(
     t: &Topology,
     focus: usize,
@@ -106,12 +105,12 @@ fn drawn_muted(
 ) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
-    let monitors = |_node: usize, monitor: Monitor| tiny(monitor);
+    let monitors = vec![TINIES; t.nodes.len()];
     let look = look();
-    let tree = Tree {
+    let graph = Graph {
         topology: t,
         grid: &grid,
-        focus,
+        focus: Some(focus),
         mode,
         shown: &shown,
         monitors: &monitors,
@@ -123,9 +122,9 @@ fn drawn_muted(
         muted,
         mute: "m",
     };
-    let areas = tree.areas(area);
+    let areas = graph.laid(area).areas().to_vec();
     let mut buffer = Buffer::empty(area);
-    tree.render(area, &mut buffer);
+    graph.render(area, &mut buffer);
     (buffer, areas)
 }
 
@@ -144,7 +143,7 @@ fn look() -> Look {
     Look::new(&crate::script::config_defaults().tui)
 }
 
-fn drawn_tree(source: &str, audio_in: bool, width: u16, height: u16) -> String {
+fn drawn_graph(source: &str, audio_in: bool, width: u16, height: u16) -> String {
     let t = topology(source, audio_in);
     text(&render(
         &t,
@@ -174,8 +173,8 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // every monitor: the oscilloscope's and spectrograph's names over two
-    // rows each, the tuner's line, and borders; no monitors, a line
+    // every monitor: two rows each for the scope and spectrograph, the
+    // tuner's line, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
     assert_eq!(tall("morph"), 9);
     assert_eq!(tall("through"), 9);
@@ -191,8 +190,8 @@ fn a_line_is_as_tall_as_its_tallest_node() {
 }
 
 #[test]
-fn the_default_tree_fits_120_columns_unclipped() {
-    // a 120-column terminal, less the tree pane's borders
+fn the_default_graph_fits_120_columns_unclipped() {
+    // a 120-column terminal, less the pane's borders
     for audio_in in [false, true] {
         let (t, areas, buffer) = boxes(DEFAULT_SCENE, audio_in, 118, 40);
         for (node, area) in t.nodes.iter().zip(&areas) {
@@ -217,7 +216,7 @@ fn a_voice_names_its_monitors_gain_first() {
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain over its six rows: the lower three filled, the upper empty
+    // half a gain over six rows: the lower three filled
     assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
     assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
     assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
@@ -234,7 +233,6 @@ fn a_node_lists_its_body() {
     let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &bodies);
     let at = areas[keyboard];
     assert_eq!(at.width, 12);
-    // each value at the inner right edge
     let (from, to) = (at.x + 2, at.right() - 2);
     let gap = usize::from(to - from) - 5;
     assert_eq!(
@@ -277,12 +275,13 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
-    let morph = areas[node(&t, "morph")];
+    let focus = node(&t, "morph");
+    let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
+    let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.shortcut);
     assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
-    let buffer = render(&t, 0, Mode::Instrument, area);
+    let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
 }
@@ -314,13 +313,13 @@ fn an_empty_column_takes_no_room() {
     let t = topology(NO_FILTER, false);
     let out = node(&t, "test device");
     let sum = t.nodes.iter().position(|n| n.label == "Σ").unwrap();
-    // the empty mix band between them is only the two gaps around it
+    // the empty mix band is only the two gaps around it
     assert_eq!(with[out].x - with[sum].right(), 8);
 }
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_tree(DEFAULT_SCENE, false, 120, 12);
+    let text = drawn_graph(DEFAULT_SCENE, false, 120, 12);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
     assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
@@ -328,7 +327,7 @@ fn a_source_joining_from_below_bends_up() {
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_tree(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
+    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
 }
@@ -460,15 +459,15 @@ fn the_sum_and_inputs_never_show_the_mute_key() {
 }
 
 #[test]
-fn a_label_truncates_only_when_that_makes_the_tree_fit() {
+fn a_label_truncates_only_when_that_makes_the_graph_fit() {
     let (_, areas, _) = boxes(DEFAULT_SCENE, false, 240, 20);
     let full = areas.iter().map(|area| area.right()).max().unwrap();
     // one cell short: the longest labels cut a cell
-    let text = drawn_tree(DEFAULT_SCENE, false, full - 1, 20);
+    let text = drawn_graph(DEFAULT_SCENE, false, full - 1, 20);
     assert!(text.contains("┌ lowpa… "), "{text}");
     assert!(!text.contains('·'), "{text}");
     // far too narrow to fit: whole labels, clipped
-    let text = drawn_tree(DEFAULT_SCENE, false, 40, 20);
+    let text = drawn_graph(DEFAULT_SCENE, false, 40, 20);
     assert!(text.contains("┌ qwerty "), "{text}");
     assert!(!text.contains('…'), "{text}");
 }
@@ -499,14 +498,12 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
         ] {
             assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
         }
-        // the label reversed in the same colour, as before the border
         for x in at.x + 1..at.x + 8 {
             let label = &buffer[(x, at.y)];
             assert_eq!(label.fg, colour, "{mode:?} {x}");
             assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
         assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");
-        // another node's border and label stay plain
         let keyboard = areas[node(&t, "qwerty")];
         assert_eq!(
             buffer[(keyboard.x, keyboard.y)].fg,
@@ -532,7 +529,7 @@ fn each_nodes_area_is_its_box_off_the_corner() {
 #[test]
 fn any_size_draws_without_panic() {
     for (w, h) in [(0, 0), (1, 1), (10, 2), (200, 60)] {
-        drawn_tree(TWO_VOICES_ONE_KEYBOARD, true, w, h);
+        drawn_graph(TWO_VOICES_ONE_KEYBOARD, true, w, h);
     }
 }
 
@@ -548,13 +545,28 @@ fn every_small_size_draws_without_panic() {
 }
 
 #[test]
-fn a_label_takes_the_cells_it_draws_across_at_every_cap() {
-    let label: Vec<char> = "oscillator".chars().collect();
-    for cap in 0..12 {
-        assert_eq!(
-            cells(&label, cap),
-            truncated(&label, cap).chars().count(),
-            "{cap}"
+fn a_box_cut_by_the_edge_stays_open_there_and_marks_the_cut() {
+    let t = topology(DEFAULT_SCENE, true);
+    let area = Rect::new(0, 0, 70, 30);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let lowpass = areas[node(&t, "lowpass")];
+    assert_eq!(lowpass.right(), area.right());
+    let edge = lowpass.right() - 1;
+    assert_eq!(buffer[(edge, lowpass.y)].symbol(), "›");
+    for y in lowpass.y + 1..lowpass.bottom() {
+        assert!(
+            !["│", "┐", "┘"].contains(&buffer[(edge, y)].symbol()),
+            "{y}"
         );
     }
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(morph.right() - 1, morph.y)].symbol(), "┐");
+    // cut at the bottom: no closing border there
+    let area = Rect::new(0, 0, 200, 2);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let keys = areas[node(&t, "qwerty")];
+    assert_eq!(keys.bottom(), area.bottom());
+    let bottom = keys.bottom() - 1;
+    assert_ne!(buffer[(keys.x, bottom)].symbol(), "└");
+    assert_ne!(buffer[(keys.x + 2, bottom)].symbol(), "─");
 }

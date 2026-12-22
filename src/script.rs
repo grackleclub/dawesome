@@ -24,13 +24,15 @@ mod structure;
 pub mod sync;
 mod tuning;
 
+pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
 pub use config::{
-    built_in_config, config, custom_folder, folders, lacking as config_lacking,
-    lacking_now as config_lacking_now, library_line, log_path, luarc, outdated as config_outdated,
-    report_path, settings_path, template as config_template, Lacking, Luarc, SETTINGS,
+    buffer as config_buffer, built_in_config, config, custom_folder, folders,
+    lacking as config_lacking, lacking_now as config_lacking_now, library_line, log_path, luarc,
+    outdated as config_outdated, report_path, settings_path, template as config_template, Lacking,
+    Luarc, SETTINGS,
 };
 pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;
@@ -532,6 +534,8 @@ mod field {
     pub(super) const METER_HOLD: &str = "meter_hold";
     pub(super) const METER_FALL: &str = "meter_fall";
     pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
+    pub(super) const TUNER_LOW: &str = "tuner_low";
+    pub(super) const TUNER_HIGH: &str = "tuner_high";
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
     pub(super) const METER_FPS: &str = "meter_fps";
@@ -895,8 +899,7 @@ fn scene(
     baked(lua, returned, name, sample_rate, custom, config)
 }
 
-/// What the scene's `show` names: each instrument it plays by index, with
-/// the monitors its node shows at start.
+/// Each instrument the scene's `show` names, by index, with its monitors.
 fn show(
     lua: &mlua::Lua,
     scene: &mlua::Table,

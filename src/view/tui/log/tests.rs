@@ -59,7 +59,6 @@ fn a_held_view_counts_only_the_newer_events_it_shows() {
     assert_eq!((texts(&log), log.newer()), (vec!["error"], 1));
     every_level(&mut log);
     assert_eq!((texts(&log), log.newer()), (vec!["error"], 3));
-    // a new level starts over at the newest
     log.show(Severity::Info);
     assert_eq!((texts(&log), log.newer()), (vec!["info"], 0));
 }

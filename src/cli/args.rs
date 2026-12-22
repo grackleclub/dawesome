@@ -14,7 +14,11 @@ use dawesome::{release, update};
 )]
 pub(super) struct Args {
     #[command(subcommand)]
-    pub(super) command: Commands,
+    command: Option<Commands>,
+    /// frames per callback for this run, 0 for the system's (also:
+    /// DAWESOME_BUFFER, settings.lua)
+    #[arg(short, long, global = true, value_name = "FRAMES")]
+    pub(super) buffer: Option<u32>,
     /// show log events, debug included
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
@@ -30,6 +34,19 @@ pub(super) struct Args {
     #[arg(short, long, global = true, action = clap::ArgAction::Help)]
     help: Option<bool>,
 }
+
+impl Args {
+    /// The command given, or `tui` for none.
+    pub(super) fn subcommand(&self) -> &Commands {
+        self.command.as_ref().unwrap_or(&BARE)
+    }
+
+    pub(super) fn into_subcommand(self) -> Commands {
+        self.command.unwrap_or(Commands::Tui { path: None })
+    }
+}
+
+static BARE: Commands = Commands::Tui { path: None };
 
 fn severity(text: &str) -> Result<Severity, String> {
     let all = [
@@ -77,7 +94,8 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
-    /// Run and live play a scene in Terminal User Interface
+    /// Run and live play a scene in Terminal User Interface (also: bare
+    /// dawesome)
     Tui {
         /// a scene, or a path in $DAWESOME_HOME like scene/lick (default:
         /// scene/default)
@@ -218,29 +236,29 @@ fn time(text: &str) -> Result<i64, String> {
 #[derive(clap::Args)]
 #[group(multiple = false)]
 pub(super) struct ChannelArgs {
-    /// latest release (default)
+    /// highest stable release (default)
     #[arg(short, long)]
     stable: bool,
-    /// latest beta if newer than stable, else dev
-    #[arg(short, long)]
+    /// highest stable or beta release
+    #[arg(long)]
     beta: bool,
-    /// newest dev build, or the build of SHA
+    /// highest build from main, or the alpha of a commit SHA or BRANCH
     #[arg(
         short,
         long,
-        value_name = "SHA",
+        value_name = "SHA|BRANCH",
         num_args = 0..=1,
-        default_missing_value = update::DEV_NEWEST
+        default_missing_value = update::ALPHA_HIGHEST
     )]
-    dev: Option<String>,
+    alpha: Option<String>,
 }
 
 impl ChannelArgs {
     pub(super) fn channel(self) -> update::Channel {
-        match (self.beta, self.dev) {
+        match (self.beta, self.alpha) {
             (true, _) => update::Channel::Beta,
-            (_, Some(sha)) if sha == update::DEV_NEWEST => update::Channel::Dev(None),
-            (_, Some(sha)) => update::Channel::Dev(Some(sha)),
+            (_, Some(of)) if of == update::ALPHA_HIGHEST => update::Channel::Alpha(None),
+            (_, Some(of)) => update::Channel::Alpha(Some(of)),
             _ => update::Channel::Stable,
         }
     }

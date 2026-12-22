@@ -58,7 +58,7 @@ impl Log {
         }
     }
 
-    /// Take every event waiting in `queue`, each shown to `seen` first.
+    /// Each event is shown to `seen` first.
     pub(super) fn drain(&mut self, queue: &mut Queue, mut seen: impl FnMut(&Event)) {
         for event in queue.drain() {
             seen(&event);
@@ -79,7 +79,7 @@ impl Log {
         };
     }
 
-    /// Show events from `level` up; a new level follows the newest.
+    /// A new level follows the newest.
     pub(super) fn show(&mut self, level: Severity) {
         if level != self.level {
             self.level = level;
@@ -104,14 +104,12 @@ impl Log {
         shown
     }
 
-    /// The events at the shown level and above, oldest first.
     fn kept(&self) -> impl DoubleEndedIterator<Item = &Event> + '_ {
         self.events
             .iter()
             .filter(|event| event.severity >= self.level)
     }
 
-    /// The least severe level shown.
     pub(super) fn level(&self) -> Severity {
         self.level
     }

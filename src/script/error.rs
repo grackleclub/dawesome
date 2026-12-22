@@ -321,8 +321,18 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
-    BufferSize { size: u32, max: u32 },
+    #[error("{} is {size}; must be at most buffer.max, {max}", given(*origin))]
+    BufferSize {
+        size: u32,
+        max: u32,
+        origin: super::BufferOrigin,
+    },
+
+    #[error(
+        "{} is {value:?}; must be frames, a whole number",
+        crate::env::DAWESOME_BUFFER
+    )]
+    BufferEnv { value: String },
 
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
@@ -993,6 +1003,15 @@ fn internal(frame: &str) -> bool {
 }
 
 /// `an envelope`, `a keyboard`.
+/// Where a buffer size was given, as the user wrote it.
+fn given(origin: super::BufferOrigin) -> &'static str {
+    match origin {
+        super::BufferOrigin::Flag => "--buffer",
+        super::BufferOrigin::Env => crate::env::DAWESOME_BUFFER,
+        super::BufferOrigin::Settings => "settings.lua: buffer.size",
+    }
+}
+
 fn article(kind: &str) -> String {
     match kind.chars().next() {
         Some('a' | 'e' | 'i' | 'o' | 'u') => format!("an {kind}"),

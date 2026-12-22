@@ -1,40 +1,60 @@
-//! Pitch: the strongest period in a window of samples, and the note it
-//! sounds nearest.
+//! Pitch: the strongest period in a window of samples, and its nearest
+//! note.
 //!
-//! Only `core` and `alloc`, so it can run on an embedded display. Samples
-//! come straight from an instrument's tee, so a non-finite one reads as no
-//! pitch rather than garbage.
+//! Only `core` and `alloc`, so it can run on an embedded display. A
+//! non-finite sample reads as no pitch rather than garbage.
 
 use alloc::vec::Vec;
 
 use crate::approx;
 use crate::view::widgets::tuner::Reading;
 
-/// The lowest and highest pitch looked for, in hz.
-const LOW_HZ: f32 = 40.0;
-const HIGH_HZ: f32 = 2000.0;
-/// The newest samples read; more would cost frame time for no accuracy.
+/// The fewest samples read; more costs frame time for no accuracy, unless
+/// the lowest pitch needs them.
 const WINDOW: usize = 4096;
-/// The squared correlation a period needs to count, so 0.5 correlation.
+/// Squared, so 0.5 correlation.
 const MIN_SCORE: f32 = 0.25;
-/// The squared RMS below which a window is silence, -60 dBFS.
+/// Squared RMS of silence, -60 dBFS.
 const MIN_POWER: f32 = 1e-6;
 /// A shorter period within this share of the best wins, so a fundamental
-/// is not mistaken for its own multiple; squared, so 0.9 of the best.
+/// is not taken for its multiple. Squared, so 0.9.
 const SHARE: f32 = 0.81;
 
 const NOTES: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
 
-/// The pitch of `samples` in hz, from the strongest period between 40 hz
-/// and 2 khz; `None` for silence, noise, or a non-finite sample.
-///
-/// Normalised autocorrelation over the newest 4096 samples, refined by a
-/// parabola through the peak. `scores` is scratch, kept by the caller so
-/// repeated calls allocate nothing.
-pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -> Option<f32> {
-    let window = &samples[samples.len().saturating_sub(WINDOW)..];
+/// In hz.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Range {
+    pub(crate) low: f32,
+    pub(crate) high: f32,
+}
+
+/// The longest period read, in samples: at a high rate a low bound past
+/// it reads nothing rather than costing more each frame.
+const LONGEST: usize = 4096;
+
+/// Samples `detect` reads: 4096, or two of `low`'s periods and a little
+/// when longer, so its period fits twice.
+pub(crate) fn window(sample_rate: f32, low: f32) -> usize {
+    WINDOW.max(2 * longest(sample_rate, low) + 4)
+}
+
+fn longest(sample_rate: f32, low: f32) -> usize {
+    ((sample_rate / low) as usize).min(LONGEST)
+}
+
+/// The pitch of `samples` in hz within `range`; `None` for silence, noise
+/// or a non-finite sample. `scores` is scratch, so calls do not allocate.
+pub(crate) fn detect(
+    samples: &[f32],
+    sample_rate: f32,
+    range: Range,
+    scores: &mut Vec<f32>,
+) -> Option<f32> {
+    let newest = window(sample_rate, range.low);
+    let window = &samples[samples.len().saturating_sub(newest)..];
     if window.iter().any(|sample| !sample.is_finite()) {
         return None;
     }
@@ -44,14 +64,14 @@ pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -
     }
 
     // one lag past each end, so a period at the limit can be a peak
-    let shortest = (approx::ceil(sample_rate / HIGH_HZ) as usize).saturating_sub(1);
-    let longest = ((sample_rate / LOW_HZ) as usize + 1).min(window.len() / 2);
+    let shortest = (approx::ceil(sample_rate / range.high) as usize).saturating_sub(1);
+    let longest = (longest(sample_rate, range.low) + 1).min(window.len() / 2);
     if shortest < 1 || longest < shortest + 2 {
         return None;
     }
 
     scores.clear();
-    // each lag's energies in f64, since they shrink by subtraction
+    // f64, since they shrink by subtraction
     let energy = |part: &[f32]| part.iter().map(|&s| f64::from(s * s)).sum::<f64>();
     let mut first = energy(&window[..window.len() - shortest]);
     let mut second = energy(&window[shortest..]);
@@ -82,9 +102,8 @@ pub(crate) fn detect(samples: &[f32], sample_rate: f32, scores: &mut Vec<f32>) -
     Some(sample_rate / ((shortest + at) as f32 + shift))
 }
 
-/// The squared correlation of `window` with itself `lag` samples on, or
-/// zero when they run against each other. `first` and `second` are the
-/// energies of the leading and trailing `len - lag` samples.
+/// Zero when the halves run against each other. `first` and `second` are
+/// the energies of the leading and trailing `len - lag` samples.
 fn score(window: &[f32], lag: usize, first: f64, second: f64) -> f32 {
     let cross = cross(&window[..window.len() - lag], &window[lag..]);
     if cross <= 0.0 {
@@ -93,8 +112,7 @@ fn score(window: &[f32], lag: usize, first: f64, second: f64) -> f32 {
     (f64::from(cross * cross) / (first * second)) as f32
 }
 
-/// The dot product of `head` and `tail`, summed in 8 lanes so it
-/// vectorizes without fast-math.
+/// Summed in 8 lanes so it vectorizes without fast-math.
 fn cross(head: &[f32], tail: &[f32]) -> f32 {
     let ((heads, head_rest), (tails, tail_rest)) = (head.as_chunks::<8>(), tail.as_chunks::<8>());
     let rest: f32 = head_rest.iter().zip(tail_rest).map(|(a, b)| a * b).sum();
@@ -107,10 +125,10 @@ fn cross(head: &[f32], tail: &[f32]) -> f32 {
     lanes.iter().sum::<f32>() + rest
 }
 
-/// The note nearest `hz`, a positive finite pitch such as `detect` gives.
+/// The note nearest `hz`, a positive finite pitch.
 pub(crate) fn name(hz: f32) -> Reading {
     let cents = round(1200.0 * approx::log2(hz / 440.0));
-    // nearest semitone, counted from the A4 at 69 on the midi scale
+    // counted from A4, MIDI 69
     let semitones = (cents + 50).div_euclid(100);
     let midi = 69 + semitones;
     Reading {
@@ -121,7 +139,7 @@ pub(crate) fn name(hz: f32) -> Reading {
     }
 }
 
-/// `x` rounded to the nearest whole, halves up.
+/// Halves round up.
 fn round(x: f32) -> i32 {
     -(approx::ceil(-x - 0.5) as i32)
 }

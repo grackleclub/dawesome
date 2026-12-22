@@ -13,7 +13,7 @@ use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
 use crate::input::audio::Input;
-use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, BufferOrigin, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -38,8 +38,7 @@ impl Device {
     }
 }
 
-/// `count` channels as a frame's width, if the callback can render them:
-/// none would leave it no frames to fill.
+/// None would leave the callback no frames to fill.
 fn channels(count: u16) -> Result<usize, Error> {
     let width = usize::from(count);
     if width == 0 || width > SCRATCH {
@@ -54,7 +53,7 @@ fn channels(count: u16) -> Result<usize, Error> {
 /// Open the default output device, asking for `buffer_frames` per callback
 /// if given. Separated from playback so every view and command negotiates
 /// the device the same way.
-pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
+pub fn open(buffer_frames: Option<u32>, source: BufferOrigin) -> Result<Device, Error> {
     let device = default_device()?;
     let config = device
         .default_output_config()
@@ -79,8 +78,9 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         channels,
         format.into(),
         frames(buffer),
+        source,
     );
-    let input = input::audio::negotiate(&device, &name, buffer_frames);
+    let input = input::audio::negotiate(&device, &name, buffer_frames, source);
 
     Ok(Device {
         device,

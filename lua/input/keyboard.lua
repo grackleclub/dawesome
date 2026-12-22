@@ -22,9 +22,8 @@ local controls = {
 	"help",
 }
 
--- The keys of NAVIGATE mode, as a layout's `navigate` holds them. A layout or
--- keyboard names only the ones it changes. They never clash with note keys,
--- since a note key only plays in INSTRUMENT.
+-- A layout or keyboard names only the ones it changes. They never clash
+-- with note keys, since a note key only plays in INSTRUMENT.
 local navigate_defaults = {
 	left = { "h", "left" },
 	down = { "j", "down" },
@@ -77,7 +76,6 @@ local keyboard = setmetatable({}, {
 				set["navigate." .. key] = true
 			end
 		end
-		-- a `navigate` the keyboard writes sets each key it names
 		if type(opts) == "table" and type(opts.navigate) == "table" then
 			for key in pairs(opts.navigate) do
 				set["navigate." .. tostring(key)] = true
@@ -114,49 +112,47 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field help string[]
 
--- The keys of NAVIGATE mode, which moves focus and toggles monitors. Each is a
--- list of bindings, as a control key is; a missing field takes its default.
+-- The keys of NAVIGATE mode; a missing field takes its default.
 ---@class daw.Navigate
----@field left? string[] move focus left
----@field down? string[] move focus down
----@field up? string[] move focus up
----@field right? string[] move focus right
----@field instrument? string[] enter INSTRUMENT mode on a focused voice
----@field select? string[] act on what has focus: a voice enters INSTRUMENT, the scene title opens its menu, the open menu picks the scene under its cursor
----@field oscilloscope? string[] toggle the oscilloscope monitor
----@field spectrograph? string[] toggle the spectrograph monitor
----@field gain? string[] toggle the gain monitor
----@field tuner? string[] toggle the tuner monitor
+---@field left? string[]
+---@field down? string[]
+---@field up? string[]
+---@field right? string[]
+---@field instrument? string[] enter INSTRUMENT on a focused voice
+---@field select? string[] act on what has focus
+---@field oscilloscope? string[]
+---@field spectrograph? string[]
+---@field gain? string[]
+---@field tuner? string[]
 ---@field diagnostics? string[] show or hide the diagnostics pane
----@field verbosity? string[] cycle the log's shown level: error, warn, info, debug
----@field zoom? string[] show the focused node in place of the tree; unzooms from any mode
----@field mute? string[] mute or unmute the focused voice, audio input or output
+---@field verbosity? string[] cycle the log's shown level
+---@field zoom? string[] show the focused node alone; unzooms in any mode
+---@field mute? string[] mute the focused voice, audio input or output
 ---@field next? string[] focus the next node with a tap, wrapping
----@field previous? string[] focus the node with a tap before it, wrapping
+---@field previous? string[] focus the previous node with a tap, wrapping
 ---@field rows? string[] `rows[n]` focuses row n
 
--- What Rust reads as a keyboard's `layout`: `notes` maps each character to
--- a MIDI note, and every control key is bound here. A layout with
--- `degrees` instead has its notes filled in by the keyboard's key; one
--- with `notes` plays them as written, whatever the key. A key in a
--- control and a note is an error. A binding is a character or a key name;
--- "ctrl-c" names a key pressed with ctrl.
+-- What Rust reads as a keyboard's `layout`. A layout with `degrees` has
+-- its notes filled in by the keyboard's key; one with `notes` plays them
+-- as written. A key in a control and a note is an error. "ctrl-c" names a
+-- key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
 ---@field notes? table<string, integer> each character's note, whatever the key
 ---@field degrees? fun(scale: daw.Scale): table<string, integer> each character's degree of the key
 ---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
----@field page_up string[] scroll the shown log up a page; may be empty
----@field page_down string[] scroll it down a page; may be empty
----@field scroll_top string[] scroll it to its oldest line; may be empty
----@field scroll_end string[] scroll it to its newest line, following again; may be empty
+---@field page_up string[] may be empty
+---@field page_down string[] may be empty
+---@field scroll_top string[] may be empty
+---@field scroll_end string[] may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
----@field navigate? daw.Navigate the NAVIGATE mode keys; unnamed ones take their defaults
+---@field navigate? daw.Navigate unnamed keys take their defaults
+---@field note_rows? string[] physical rows, bottom to top, that help draws
 
 -- A fretboard like layout, where each row is a string and each key the
 -- next degree of the keyboard's key. The anchor key plays degree 1, the
@@ -268,7 +264,7 @@ function keyboard.grid(opts)
 		return out
 	end
 
-	-- the template's other fields pass through, so Rust names a stray one
+	-- the other fields pass through, so Rust names a stray one
 	local layout = {}
 	for key, value in pairs(template) do
 		if key ~= "anchor" and key ~= "rows" and key ~= "shifted" then
@@ -277,6 +273,7 @@ function keyboard.grid(opts)
 	end
 	layout.degrees = degrees
 	layout.note = note
+	layout.note_rows = template.rows
 	return layout
 end
 
@@ -286,10 +283,10 @@ end
 ---@class daw.KeyboardOpts
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
----@field page_up? string[] scroll the shown log up a page; may be empty
----@field page_down? string[] scroll it down a page; may be empty
----@field scroll_top? string[] scroll it to its oldest line; may be empty
----@field scroll_end? string[] scroll it to its newest line, following again; may be empty
+---@field page_up? string[] may be empty
+---@field page_down? string[] may be empty
+---@field scroll_top? string[] may be empty
+---@field scroll_end? string[] may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
@@ -302,7 +299,7 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
----@field navigate? daw.Navigate NAVIGATE mode keys to replace one by one; a key spent on another action is taken from it, with a warning
+---@field navigate? daw.Navigate keys to replace one by one
 ---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
@@ -326,8 +323,7 @@ override = function(out)
 			out[key] = nil
 		end
 	end
-	-- a layout's `navigate`, with the keyboard's over it and the defaults
-	-- under, so Rust always reads every key
+	-- the defaults under, so Rust always reads every key
 	if type(out.layout) == "table" then
 		local navigate = {}
 		for _, source in ipairs({ navigate_defaults, out.layout.navigate or {}, out.navigate or {} }) do

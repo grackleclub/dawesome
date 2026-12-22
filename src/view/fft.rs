@@ -9,8 +9,7 @@ use realfft::{FftError, RealFftPlanner, RealToComplex};
 
 use crate::view::monitor::finite;
 
-/// What every transform of one size shares: its planned FFT and its Hann
-/// window, made once and handed to each [`Transform`].
+/// One size's planned FFT and Hann window, made once and shared.
 #[derive(Clone)]
 pub(crate) struct Plan {
     size: usize,
@@ -43,18 +42,17 @@ impl Plan {
     }
 }
 
-/// Amplitude per bin of the newest `size` samples handed to [`Transform::update`].
+/// Amplitude per bin of the newest `size` samples.
 pub(crate) struct Transform {
     plan: Plan,
     input: Vec<f32>,
     output: Vec<Complex<f32>>,
     scratch: Vec<Complex<f32>>,
-    /// amplitude per bin, DC to nyquist
+    /// DC to nyquist
     amplitudes: Vec<f32>,
 }
 
 impl Transform {
-    /// A transform as `plan` sets out, with its own buffers.
     pub(crate) fn new(plan: &Plan) -> Self {
         let fft = &plan.fft;
         Self {
@@ -77,8 +75,7 @@ impl Transform {
             .zip(newest)
             .zip(&plan.window[silence..])
         {
-            // an instrument's tee is raw: one non-finite sample would
-            // poison every bin
+            // a tee is raw: one non-finite sample would poison every bin
             *input = finite(*sample) * weight;
         }
         plan.fft

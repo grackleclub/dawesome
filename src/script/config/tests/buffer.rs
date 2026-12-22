@@ -69,9 +69,86 @@ fn a_size_past_max_fails_the_load() {
             error.kind(),
             ErrorKind::BufferSize {
                 size: 2048,
-                max: 1024
+                max: 1024,
+                origin: BufferOrigin::Settings,
             }
         ),
         "{error:?}"
     );
+}
+
+#[test]
+fn the_flag_wins_over_the_env_over_settings_over_the_default() {
+    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let size = |flag, env| buffer(set.clone(), flag, env).unwrap().size;
+    assert_eq!(size(Some(64), Some("256")), Some(64));
+    assert_eq!(size(None, Some("256")), Some(256));
+    assert_eq!(size(None, None), Some(128));
+    let stock = resolve(None).unwrap().buffer;
+    assert_eq!(buffer(stock, None, None).unwrap().size, None);
+}
+
+#[test]
+fn zero_from_the_flag_leaves_the_buffer_to_the_platform() {
+    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    assert_eq!(buffer(set, Some(0), None).unwrap().size, None);
+}
+
+#[test]
+fn an_empty_env_is_unset() {
+    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    assert_eq!(buffer(set, None, Some("")).unwrap().size, Some(128));
+}
+
+#[test]
+fn each_source_is_bounded_by_max() {
+    let set = user("return { buffer = { max = 512 } }").unwrap().buffer;
+    let past = [
+        (buffer(set.clone(), Some(1024), None), BufferOrigin::Flag),
+        (buffer(set.clone(), None, Some("1024")), BufferOrigin::Env),
+    ];
+    for (result, origin) in past {
+        let error = result.unwrap_err();
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::BufferSize { size: 1024, max: 512, origin: o } if *o == origin
+            ),
+            "{error:?}"
+        );
+    }
+    assert_eq!(buffer(set, Some(512), None).unwrap().size, Some(512));
+}
+
+#[test]
+fn an_env_that_is_not_frames_fails() {
+    let set = resolve(None).unwrap().buffer;
+    for value in ["-1", "fast", "2.5"] {
+        let error = buffer(set.clone(), None, Some(value)).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::BufferEnv { value: v } if v == value),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn the_source_is_where_the_size_came_from() {
+    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let source = |flag, env| buffer(set.clone(), flag, env).unwrap().origin;
+    assert_eq!(source(Some(64), Some("256")), BufferOrigin::Flag);
+    assert_eq!(source(None, Some("256")), BufferOrigin::Env);
+    assert_eq!(source(None, None), BufferOrigin::Settings);
+    let stock = resolve(None).unwrap().buffer;
+    assert_eq!(
+        buffer(stock, None, None).unwrap().origin,
+        BufferOrigin::Settings
+    );
+}
+
+#[test]
+fn the_source_field_values() {
+    assert_eq!(BufferOrigin::Flag.name(), "flag");
+    assert_eq!(BufferOrigin::Env.name(), "env");
+    assert_eq!(BufferOrigin::Settings.name(), "settings.lua");
 }

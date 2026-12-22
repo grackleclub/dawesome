@@ -1,14 +1,12 @@
-//! The signal graph of a scene and where each node sits on a grid.
-//!
-//! Pure data: no terminal, no session. The widget draws a [`Grid`], and the
-//! session reads each tapped node's `stream` to find its samples.
+//! A scene's signal graph and where each node sits on a grid. Pure data:
+//! no terminal, no session.
 
 use crate::spec::{Device, FilterReport, Scene};
 
 #[cfg(test)]
 mod tests;
 
-/// The columns of the tree, left to right.
+/// The columns of the graph, left to right.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Column {
     In,
@@ -28,7 +26,6 @@ impl Column {
     ];
 }
 
-/// What a node is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
     Keyboard,
@@ -59,7 +56,16 @@ pub(crate) enum Monitor {
     Tuner,
 }
 
-/// A direction of travel on the grid.
+impl Monitor {
+    /// In the order the shown flags index them.
+    pub(crate) const ALL: [Monitor; 4] = [
+        Monitor::Oscilloscope,
+        Monitor::Spectrograph,
+        Monitor::Gain,
+        Monitor::Tuner,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dir {
     Left,
@@ -75,15 +81,12 @@ pub(crate) struct Node {
     pub(crate) label: String,
     /// the hardware a source reads, by the name it reports
     pub(crate) device: Option<String>,
-    /// a filter's settings, as the scene wrote them
     pub(crate) filter: Option<FilterReport>,
-    /// the monitors the scene's `show` names for it, indexed by
-    /// `Monitor as usize`; `None` takes the settings' default
+    /// by `Monitor as usize`; `None` takes the settings' default
     pub(crate) show: Option<[bool; 4]>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
-    /// the most notes any instrument a keyboard plays sounds at once; 0 on
-    /// every other node
+    /// most notes a keyboard's instruments sound at once; 0 elsewhere
     pub(crate) voices: usize,
 }
 
@@ -102,7 +105,7 @@ pub(crate) struct Topology {
 /// Each tapped node's index into `Sources`.
 pub(crate) struct Streams {
     pub(crate) output: usize,
-    /// the audio input, tapped at `Through`
+    /// tapped at `Through`
     pub(crate) input: Option<usize>,
     /// one per instrument, in order
     pub(crate) pools: Vec<usize>,
@@ -193,7 +196,6 @@ impl Topology {
         }
         let mut last = sum;
         if let Some(report) = &scene.filter_report {
-            // titled by its kind as words: `low shelf`
             let kind = report.kind.replace('_', " ");
             let mut filter = node(Column::Mix, Role::Filter, &kind, None);
             filter.filter = Some(report.clone());
@@ -232,16 +234,13 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
     }
 }
 
-/// Where each node sits: its column, and a row from 0.
-///
-/// Row 0 holds the sum, filter, and output; each voice has a row of its own,
-/// and a source sits on the row of the first voice it feeds.
+/// Where each node sits. Row 0 holds the sum, filter and output; each
+/// voice has a row, and a source sits on the first voice it feeds.
 #[derive(Clone)]
 pub(crate) struct Grid {
     places: Vec<(Column, usize)>,
-    /// the drawn line of each node
     lines: Vec<usize>,
-    /// the voice node of each row, in row order
+    /// in row order
     voices: Vec<usize>,
     edges: Vec<(usize, usize)>,
 }
@@ -269,8 +268,7 @@ impl Grid {
                 (n.column, row.unwrap_or(0))
             })
             .collect();
-        // a row is as tall as the sources stacked on it, and starts on the
-        // line after the previous row's last
+        // a row is as tall as the sources stacked on it
         let mut height = vec![1; voices.len().max(1)];
         let mut stacked = vec![0; voices.len().max(1)];
         let mut offset = vec![0; places.len()];
@@ -301,8 +299,8 @@ impl Grid {
         }
     }
 
-    /// The line a node is drawn on, unique within its column. Sources that
-    /// share a voice row stack on successive lines in node order.
+    /// Unique within its column: sources on one voice row stack in node
+    /// order.
     pub(crate) fn line(&self, node: usize) -> usize {
         self.lines[node]
     }
@@ -315,8 +313,7 @@ impl Grid {
         self.voices.get(number - 1).copied()
     }
 
-    /// Left and right follow an edge into the neighbouring column, up and
-    /// down walk the column's drawn lines.
+    /// Left and right follow an edge; up and down walk the column's lines.
     pub(crate) fn step(&self, from: usize, dir: Dir) -> Option<usize> {
         let (column, row) = self.places[from];
         match dir {
@@ -353,7 +350,6 @@ impl Grid {
         }
     }
 
-    /// The first voice the keyboard plays, if there is a keyboard.
     pub(crate) fn first_voice_of_keyboard(&self, t: &Topology) -> Option<usize> {
         let keys = t.nodes.iter().position(|n| n.role == Role::Keyboard)?;
         self.edges

@@ -59,9 +59,29 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "tuner_interval", .. }"#,
         ),
         (
-            "return { tui = { monitor = { tuner_interval = 0 } } }",
+            "return { tui = { monitor = { tuner_interval = -1 } } }",
             "tui.monitor.tuner_interval",
-            r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
+            r#"OutOfRange { value: -1.0, bound: "0 to 2000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_interval = 2001 } } }",
+            "tui.monitor.tuner_interval",
+            r#"OutOfRange { value: 2001.0, bound: "0 to 2000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_low = 0 } } }",
+            "tui.monitor.tuner_low",
+            r#"OutOfRange { value: 0.0, bound: "10 to 5000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_high = 6000 } } }",
+            "tui.monitor.tuner_high",
+            r#"OutOfRange { value: 6000.0, bound: "10 to 5000" }"#,
+        ),
+        (
+            "return { tui = { monitor = { tuner_low = 2000 } } }",
+            "tui.monitor",
+            r#"ConfigOrder { low: "tuner_low", low_value: 2000.0, high: "tuner_high", high_value: 2000.0 }"#,
         ),
         (
             "return { tui = { meter_floor = 0 } }",

@@ -10,8 +10,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
-    KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
+    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -510,8 +510,8 @@ fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> 
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
-/// field by field rather than replacing it; a list of values, such as a
-/// `{ width, height }` pair, is replaced whole.
+/// field by field; a list of values, such as `{ width, height }`, is
+/// replaced whole.
 fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
@@ -529,7 +529,7 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
 
 /// `low` and `high` from `table`, once `low` is known to be below `high`.
 /// `what` names the table in the error.
-fn ordered(
+pub(super) fn ordered(
     table: &mlua::Table,
     what: &str,
     low: &'static str,
@@ -614,7 +614,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
     if frames > max {
-        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+        return Err(ErrorKind::BufferSize {
+            size: frames,
+            max,
+            origin: BufferOrigin::Settings,
+        }
+        .into());
     }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
@@ -637,6 +642,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             fixed: buffer.get(field::FIXED)?,
             max,
             factor: buffer.get(field::FALLBACK_FACTOR)?,
+            origin: BufferOrigin::Settings,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
         mute_fade: within(&buffer, field::MUTE_FADE)?,
@@ -693,6 +699,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
+            monitor_tuner_range: monitor::tuner_range(&tui)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
@@ -715,6 +722,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     })
 }
 
+mod buffer;
 mod colour;
 mod lacking;
 mod luarc;
@@ -724,6 +732,7 @@ mod rewrite;
 mod tests;
 mod write;
 
+pub use buffer::buffer;
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]

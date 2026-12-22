@@ -1,18 +1,14 @@
-//! `daw.monitor`: the values that name the ways a tree node shows its tap,
-//! read back by identity from a list a setting or a scene writes.
+//! `daw.monitor`, read back by identity from a setting's or scene's list.
 
 use mlua::{Lua, Table, Value};
 
-/// Each monitor's name on `daw.monitor`, in the order the shown flags index
-/// them: oscilloscope, spectrograph, gain, tuner.
+/// In the order the shown flags index them.
 pub(super) const NAMES: [&str; 4] = ["oscilloscope", "spectrograph", "gain", "tuner"];
 
-/// What a constant's metatable names it by.
 const CONSTANT: &str = "constant";
 
-/// The flags `value`, a list of `daw.monitor` values, sets: one per
-/// monitor, in `NAMES` order. `Err` names the value that is not one, or
-/// `value` itself when it is no list.
+/// The flags a list of `daw.monitor` values sets. `Err` names the value
+/// that is not one, or `value` itself when it is no list.
 pub(super) fn shown(lua: &Lua, value: &Value) -> mlua::Result<Result<[bool; 4], String>> {
     let Value::Table(list) = value else {
         return Ok(Err(named(value)?));
@@ -49,7 +45,6 @@ pub(super) fn shown(lua: &Lua, value: &Value) -> mlua::Result<Result<[bool; 4], 
     Ok(Ok(shown))
 }
 
-/// `daw.monitor`, as `require` loaded it.
 fn monitors(lua: &Lua) -> mlua::Result<Table> {
     lua.globals()
         .get::<Table>(super::field::PACKAGE)?
@@ -57,8 +52,7 @@ fn monitors(lua: &Lua) -> mlua::Result<Table> {
         .get(super::module::MONITOR)
 }
 
-/// `value` as an error names it: a constant by its path, a string quoted,
-/// anything else by its type.
+/// A constant by its path, a string quoted, anything else by its type.
 pub(super) fn named(value: &Value) -> mlua::Result<String> {
     Ok(match value {
         Value::Table(table) => match table.metatable() {

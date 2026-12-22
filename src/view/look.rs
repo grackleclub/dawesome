@@ -7,18 +7,13 @@ use crate::session::Mode;
 use crate::spec::TuiConfig;
 
 pub(crate) struct Look {
-    /// the error snippets' marks
     pub(crate) marks: miette::ThemeCharacters,
     /// a shortcut key where it shows, in `NAVIGATE`
     pub(crate) shortcut: Color,
-    /// `NAVIGATE`: the footer's mode tab and the focused node; the scene title
-    /// and menu in every mode
+    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode
     pub(crate) navigate: Color,
-    /// `INSTRUMENT`: the footer's mode tab and the focused node
     pub(crate) instrument: Color,
-    /// a warning in the footer, and its count
     pub(crate) warn: Color,
-    /// an error in the footer, and its count
     pub(crate) error: Color,
     /// what recedes: a monitor's dots, a node with no tap
     pub(crate) dim: Color,
@@ -37,8 +32,7 @@ impl Look {
         }
     }
 
-    /// How a shortcut key draws in `mode`: in its colour in `NAVIGATE`,
-    /// plain in `INSTRUMENT`, where it is a note key.
+    /// Plain in `INSTRUMENT`, where a shortcut key is a note key.
     pub(crate) fn key(&self, mode: Mode) -> Style {
         match mode {
             Mode::Navigate => Style::new().fg(self.shortcut),
@@ -47,8 +41,8 @@ impl Look {
     }
 }
 
-/// Words keep their own ink over a coloured border: each of `spans`
-/// without a colour of its own draws in the terminal's, not the border's.
+/// Spans without a colour of their own draw in the terminal's ink, not a
+/// coloured border's.
 pub(crate) fn own_ink<'s, 'a: 's>(spans: impl IntoIterator<Item = &'s mut Span<'a>>) {
     for span in spans {
         span.style.fg = span.style.fg.or(Some(Color::Reset));

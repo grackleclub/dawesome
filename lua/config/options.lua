@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.41.0", "string", "the release that last changed this file" },
+	{ "version", "0.42.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -217,7 +217,19 @@ return {
 			{
 				"monitor",
 				{
-					{ "tuner_interval", 100, "number", "ms between a tuner's pitch detections" },
+					{
+						"tuner_interval",
+						0,
+						"number",
+						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
+					},
+					{
+						"tuner_low",
+						25,
+						"number",
+						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
+					},
+					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
 					{
 						"show",
 						{

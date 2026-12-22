@@ -199,8 +199,7 @@ fn every_envelope_point_is_checked() {
     }
 }
 
-/// The first sample at or above `level`, walked one by one: the old scan
-/// that `reach` replaces.
+/// Walked one by one: the scan `reach` must agree with.
 fn walk(segment: &Segment, level: f32, len: usize) -> usize {
     (0..len)
         .find(|&i| segment.along(i, len) >= level)

@@ -1,21 +1,18 @@
-//! Monitors: the views of a tap that a node draws, each across whatever
-//! area it is given, clipped when that is small.
+//! Monitors: the views of a tap a node draws, clipped to their area.
 //!
-//! Only `core`, `alloc`, and ratatui's no_std widgets, so it can draw on an
-//! embedded display. Samples come straight from an instrument's tee, so
-//! whoever reads them maps them through `finite` before they get here.
+//! Only `core`, `alloc` and ratatui's no_std widgets, so it can draw on an
+//! embedded display. Callers map raw tee samples through `finite` first.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
-use crate::tree::Monitor;
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
 use crate::view::widgets::tuner::{Reading, Tuner};
 
-/// A sample as drawn: non-finite reads as silence.
+/// Non-finite reads as silence.
 pub(crate) fn finite(sample: f32) -> f32 {
     if sample.is_finite() {
         sample
@@ -24,66 +21,72 @@ pub(crate) fn finite(sample: f32) -> f32 {
     }
 }
 
-/// One monitor, with every input it might need; it reads only its own.
-pub(crate) struct Tiny<'a> {
-    pub(crate) monitor: Monitor,
-    /// oldest first, already triggered, every sample finite
-    pub(crate) wave: &'a [f32],
-    /// per bin, DC to nyquist, every one finite
-    pub(crate) amplitudes: &'a [f32],
-    pub(crate) level: f32,
-    pub(crate) clipped: bool,
-    /// what the tuner heard, `None` for nothing
-    pub(crate) reading: Option<Reading>,
-    /// the quietest level the spectrum draws, in dB below full scale
-    pub(crate) floor_db: f32,
-    /// the colour of the thin bar a gain below its floor draws
-    pub(crate) quiet: Color,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Tiny<'a> {
+    /// oldest first, triggered, every sample finite
+    Scope(&'a [f32]),
+    Spectrum {
+        /// DC to nyquist, every one finite
+        amplitudes: &'a [f32],
+        /// dB below full scale
+        floor_db: f32,
+    },
+    Gain {
+        level: f32,
+        clipped: bool,
+        /// the thin bar a level below its floor draws
+        quiet: Color,
+    },
+    Tuner(Option<Reading>),
 }
+
+/// By `Monitor as usize`.
+pub(crate) type Tinies<'a> = [Tiny<'a>; 4];
 
 impl Widget for Tiny<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         if area.is_empty() {
             return;
         }
-        match self.monitor {
-            Monitor::Oscilloscope => Oscilloscope { wave: self.wave }.render(area, buf),
-            Monitor::Spectrograph => Spectrum {
-                amplitudes: self.amplitudes,
-                floor_db: self.floor_db,
+        match self {
+            Tiny::Scope(wave) => Oscilloscope { wave }.render(area, buf),
+            Tiny::Spectrum {
+                amplitudes,
+                floor_db,
+            } => Spectrum {
+                amplitudes,
+                floor_db,
             }
             .render(area, buf),
-            Monitor::Gain => Gain {
-                level: self.level,
-                clipped: self.clipped,
-                quiet: self.quiet,
+            Tiny::Gain {
+                level,
+                clipped,
+                quiet,
+            } => Gain {
+                level,
+                clipped,
+                quiet,
             }
             .render(area, buf),
-            Monitor::Tuner => Tuner {
-                reading: self.reading,
-            }
-            .render(area, buf),
+            Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
         }
     }
 }
 
-/// A gain bar's colour: red when it clipped.
 pub(crate) fn gain_style(clipped: bool) -> Style {
     let color = if clipped { Color::Red } else { Color::Green };
     Style::new().fg(color)
 }
 
-/// A level as a bar two cells wide up the middle, in eighths of a row, red
-/// when it clipped. Below its floor it is a thin bar along the bottom in
-/// `quiet`, so a live but silent tap still shows.
+/// A level as a bar in eighths of a row. Below its floor a thin bar in
+/// `quiet` shows that a silent tap is live.
 pub(crate) struct Gain {
-    /// 0.0..1.0; anything else is clamped, and NaN reads as 0.0
+    /// 0.0..1.0; clamped, and NaN reads as 0.0
     pub(crate) level: f32,
     pub(crate) clipped: bool,
     pub(crate) quiet: Color,
 }
 
-/// The bar's width.
 const BAR: u16 = 2;
 
 impl Widget for Gain {
@@ -97,7 +100,7 @@ impl Widget for Gain {
         } else {
             self.level.clamp(0.0, 1.0)
         };
-        // rounded by hand: f32::round is not in core
+        // by hand: f32::round is not in core
         let mut eighths = (level * f32::from(area.height) * 8.0 + 0.5) as usize;
         let x = area.x + area.width.saturating_sub(BAR) / 2;
         let wide = usize::from(BAR.min(area.right() - x));

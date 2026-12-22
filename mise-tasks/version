@@ -67,8 +67,8 @@ if [[ ! $new =~ $semver ]]; then
 fi
 emit "version=$new"
 
-# tags that are not versions, such as a dev build's v0.3.4+beef3d0,
-# are ignored rather than compared
+# tags that are not versions, such as alphas, are ignored rather than
+# compared
 if ! tags=$(git tag --list 'v*'); then
     fail "cannot list tags"
 fi

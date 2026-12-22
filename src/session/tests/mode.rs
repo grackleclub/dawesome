@@ -1,6 +1,6 @@
 use super::*;
+use crate::graph::{Monitor, Role, Streams, Topology};
 use crate::spec::TuiConfig;
-use crate::tree::{Monitor, Role, Streams, Topology};
 
 pub(crate) const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
@@ -28,16 +28,15 @@ pads:connect(a)
 return daw.scene({ input = { pads } })
 ";
 
-/// The settings' defaults, but with the diagnostics pane shown at start,
-/// as most of these tests want its log there.
+/// The diagnostics pane shown at start, as most of these tests want.
 pub(crate) fn tui() -> TuiConfig {
     let mut tui = crate::script::config_defaults().tui;
     tui.diagnostics_visible = true;
     tui
 }
 
-/// `source` launched as a session would: the output is stream 0 with two
-/// channels, the audio input stream 1, and each instrument's pool after.
+/// Output on stream 0 with two channels, audio input on 1, each
+/// instrument's pool after.
 fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) -> Model {
     started(
         source,
@@ -48,8 +47,7 @@ fn launched_from(source: &str, audio_in: bool, gating: Gating, tui: &TuiConfig) 
     )
 }
 
-/// `source` as a session opens it: its tree, keys and monitors built
-/// afresh, with what `carried` brings from the session before.
+/// As a session opens `source`, with what `carried` brings.
 pub(crate) fn started(
     source: &str,
     audio_in: bool,
@@ -91,7 +89,7 @@ pub(crate) fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
     send(model, key(ch, false))
 }
 
-/// A release of `ch`, as a terminal that reports releases sends it.
+/// As a terminal that reports releases sends it.
 pub(crate) fn release(model: &mut Model, ch: char) -> Vec<Cmd> {
     let stroke = Stroke {
         key: Key::Char(ch),
@@ -140,7 +138,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
             Role::Output => tui.monitor_show.out,
             _ => [false; 4],
         };
-        assert_eq!(model.published.get(i), expected, "{}", node.label);
+        assert_eq!(model.shown.get(i), expected, "{}", node.label);
     }
 }
 
@@ -179,7 +177,6 @@ fn leaving_instrument_releases_held_notes_once_in_fixed_gating() {
         let cmds = send(&mut model, msg);
         assert_eq!(model.ui.mode, Mode::Navigate, "{msg:?}");
         assert!(notes_off(&cmds), "{msg:?}");
-        // nothing ends twice
         assert!(tick_after_gate(&mut model).is_empty(), "{msg:?}");
     }
 }
@@ -237,18 +234,18 @@ fn toggles_only_apply_to_tapped_nodes() {
     press_key(&mut model, Key::Esc);
     press(&mut model, 'h');
     assert_eq!(role(&model), Role::Keyboard);
-    let shown = model.published.get(model.ui.node);
+    let shown = model.shown.get(model.ui.node);
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node), shown);
+    assert_eq!(model.shown.get(model.ui.node), shown);
 }
 
 #[test]
 fn a_toggle_flips_the_focused_nodes_monitor() {
     let mut model = launched(MIDI_ONLY);
     let scope = Monitor::Oscilloscope as usize;
-    let was = model.published.get(model.ui.node)[scope];
+    let was = model.shown.get(model.ui.node)[scope];
     press(&mut model, 'o');
-    assert_eq!(model.published.get(model.ui.node)[scope], !was);
+    assert_eq!(model.shown.get(model.ui.node)[scope], !was);
 }
 
 #[test]
@@ -259,7 +256,6 @@ fn d_flips_the_diagnostics_pane() {
     assert_eq!(model.ui.diagnostics, !was);
 }
 
-/// Every tapped node, in node order.
 fn tapped(model: &Model) -> Vec<usize> {
     let nodes = &model.topology.nodes;
     (0..nodes.len())
@@ -267,7 +263,6 @@ fn tapped(model: &Model) -> Vec<usize> {
         .collect()
 }
 
-/// Where focus lands after each of `count` presses of `key`.
 fn landings(model: &mut Model, key: Key, count: usize) -> Vec<usize> {
     (0..count)
         .map(|_| {
@@ -384,7 +379,7 @@ fn a_click_on_a_voice_focuses_and_plays_it() {
 }
 
 #[test]
-fn a_click_under_an_overlay_leaves_the_tree_alone() {
+fn a_click_under_an_overlay_leaves_the_graph_alone() {
     for overlay in [Overlay::Asking, Overlay::Help, Overlay::Menu] {
         let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
         press_key(&mut model, Key::Esc);
@@ -392,7 +387,16 @@ fn a_click_under_an_overlay_leaves_the_tree_alone() {
         let before = model.ui;
         let second = model.grid.row_voice(2).unwrap();
         assert!(click(&mut model, Target::Node(second)).is_empty());
-        assert_eq!(model.ui, before, "{overlay:?}");
+        // a click off the menu shuts it; the others stay
+        let overlay_after = match overlay {
+            Overlay::Menu => Overlay::None,
+            other => other,
+        };
+        let want = Ui {
+            overlay: overlay_after,
+            ..before
+        };
+        assert_eq!(model.ui, want, "{overlay:?}");
     }
 }
 
@@ -413,7 +417,6 @@ fn a_click_past_the_last_node_does_nothing() {
     assert_eq!((model.ui.node, model.ui.mode), before);
 }
 
-/// `DEFAULT_SCENE` in `NAVIGATE` with the log focused by a click.
 fn on_the_log() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     assert!(model.ui.diagnostics);
@@ -424,7 +427,7 @@ fn on_the_log() -> Model {
 }
 
 #[test]
-fn j_at_the_trees_bottom_stays_in_the_tree() {
+fn j_at_the_graphs_bottom_stays_in_the_graph() {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
     let voice = model.ui.node;
@@ -436,7 +439,7 @@ fn j_at_the_trees_bottom_stays_in_the_tree() {
 }
 
 #[test]
-fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
+fn the_down_arrow_at_the_graphs_bottom_stays_in_instrument() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     press_key(&mut model, Key::Down);
@@ -445,7 +448,7 @@ fn the_down_arrow_at_the_trees_bottom_stays_in_instrument() {
 }
 
 #[test]
-fn moves_go_through_the_tree_while_the_log_has_focus() {
+fn moves_go_through_the_graph_while_the_log_has_focus() {
     let mut model = on_the_log();
     press(&mut model, 'k');
     press(&mut model, 'j');
@@ -456,13 +459,13 @@ fn moves_go_through_the_tree_while_the_log_has_focus() {
 }
 
 #[test]
-fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
     let mut model = launched(DEFAULT_SCENE);
     let voice = model.ui.node;
     click(&mut model, Target::Log);
     assert_eq!(model.ui.focus, Focus::Log);
     assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Navigate));
-    click(&mut model, Target::Tree);
+    click(&mut model, Target::Graph);
     assert_ne!(model.ui.focus, Focus::Log);
     assert_eq!(model.ui.node, voice);
 }
@@ -486,7 +489,7 @@ fn a_click_on_a_hidden_log_does_nothing() {
 }
 
 #[test]
-fn d_hides_the_log_and_returns_focus_to_the_tree() {
+fn d_hides_the_log_and_returns_focus_to_the_graph() {
     let mut model = on_the_log();
     let voice = model.ui.node;
     press(&mut model, 'd');
@@ -522,7 +525,6 @@ fn the_wheel_scrolls_only_while_the_log_has_focus() {
 fn v_cycles_the_shown_level_in_normal() {
     let mut model = launched(DEFAULT_SCENE);
     assert_eq!(model.ui.verbosity, Severity::Info);
-    // a note in INSTRUMENT
     assert!(!press(&mut model, 'v').is_empty());
     assert_eq!(model.ui.verbosity, Severity::Info);
     press_key(&mut model, Key::Esc);
@@ -543,7 +545,6 @@ fn v_cycles_the_shown_level_in_normal() {
     );
 }
 
-/// `DEFAULT_SCENE` in `NAVIGATE` with its voice zoomed.
 fn zoomed() -> Model {
     let mut model = launched(DEFAULT_SCENE);
     press_key(&mut model, Key::Esc);
@@ -560,13 +561,13 @@ fn z_in_instrument_plays_and_zooms_nothing() {
 }
 
 #[test]
-fn z_unzooms_from_any_mode_and_focus() {
+fn z_plays_in_instrument_while_zoomed_and_unzooms_in_navigate_from_any_focus() {
     let mut model = zoomed();
     let voice = model.ui.node;
     press(&mut model, 'i');
     assert_eq!(model.ui.mode, Mode::Instrument);
-    assert!(press(&mut model, 'z').is_empty());
-    assert!(!model.ui.zoomed);
+    assert!(!press(&mut model, 'z').is_empty());
+    assert!(model.ui.zoomed);
     let mut model = zoomed();
     click(&mut model, Target::Log);
     press(&mut model, 'z');
@@ -611,8 +612,6 @@ fn the_first_escape_leaves_instrument_and_releases_the_second_is_sound_off() {
     assert!(sound_off(&press_key(&mut model, Key::Esc)));
 }
 
-/// `DEFAULT_SCENE` with audio in, in `NAVIGATE` on the node of `role`, after
-/// a press of zoom.
 fn zoomed_on(role: Role) -> Model {
     let mut model = launched_from(DEFAULT_SCENE, true, Gating::Held, &tui());
     press_key(&mut model, Key::Esc);
@@ -642,4 +641,94 @@ fn zoom_acts_only_on_a_node_with_a_tap() {
         assert_eq!(model.ui.mode, Mode::Navigate, "{role:?}");
         assert_eq!(model.ui.zoomed, zooms, "{role:?}");
     }
+}
+
+/// A second press of `msg`'s key at once, as OS autorepeat sends it.
+fn held(model: &mut Model, msg: Msg) {
+    send(model, msg);
+    send(model, msg);
+}
+
+#[test]
+fn under_fixed_a_held_one_shot_key_acts_once() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    assert_eq!(model.ui.mode, Mode::Navigate);
+    held(&mut model, key('z', false));
+    assert!(model.ui.zoomed);
+    let node = model.ui.node;
+    let before = model.shown.get(node);
+    held(&mut model, key('o', false));
+    assert_ne!(model.shown.get(node), before);
+    held(&mut model, key('?', false));
+    assert_eq!(model.ui.overlay, Overlay::Help);
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    held(&mut model, key('q', true));
+    assert_eq!(model.ui.overlay, Overlay::Asking);
+}
+
+#[test]
+fn under_fixed_a_held_move_still_repeats() {
+    let mut model = launched_fixed(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    let start = model.ui.node;
+    send(&mut model, named(Key::Right));
+    let one = model.ui.node;
+    assert_ne!(one, start);
+    send(&mut model, named(Key::Right));
+    assert_ne!(model.ui.node, one);
+}
+
+#[test]
+fn the_quit_prompt_ignores_a_repeat() {
+    let mut model = launched(DEFAULT_SCENE);
+    press_key(&mut model, Key::Esc);
+    model.ui.overlay = Overlay::Asking;
+    let node = model.ui.node;
+    let repeat = Stroke {
+        key: Key::Left,
+        kind: Kind::Repeat,
+        ctrl: false,
+    };
+    send(&mut model, Msg::Key(repeat, read()));
+    assert_eq!((model.ui.overlay, model.ui.node), (Overlay::Asking, node));
+}
+
+#[test]
+fn off_the_graph_the_monitor_keys_and_zoom_do_nothing() {
+    for focus in [Focus::Scene, Focus::Log] {
+        let mut model = launched(DEFAULT_SCENE);
+        press_key(&mut model, Key::Esc);
+        model.ui.focus = focus;
+        let shown: Vec<_> = (0..model.topology.nodes.len())
+            .map(|n| model.shown.get(n))
+            .collect();
+        for ch in ['o', 's', 'g', 't', 'z'] {
+            press(&mut model, ch);
+        }
+        let after: Vec<_> = (0..model.topology.nodes.len())
+            .map(|n| model.shown.get(n))
+            .collect();
+        assert_eq!((after, model.ui.zoomed), (shown, false), "{focus:?}");
+    }
+}
+
+#[test]
+fn home_and_end_reach_the_first_and_last_node_from_the_graph() {
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let mut model = launched(DEFAULT_SCENE);
+        model.ui.mode = mode;
+        let last = model.topology.nodes.len() - 1;
+        press_key(&mut model, Key::End);
+        assert_eq!((model.ui.node, model.ui.mode), (last, Mode::Navigate));
+        press_key(&mut model, Key::Home);
+        assert_eq!(model.ui.node, 0);
+        assert_eq!(model.ui.scroll, Scroll::default());
+    }
+    // the focused log still jumps
+    let mut model = launched(DEFAULT_SCENE);
+    click(&mut model, Target::Log);
+    let node = model.ui.node;
+    press_key(&mut model, Key::Home);
+    assert_eq!((model.ui.node, model.ui.scroll.jump), (node, Jump::Top));
 }

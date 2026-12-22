@@ -1,8 +1,7 @@
-//! Tuner: a pitch reading on one line, right-aligned, or a dash when there
-//! is none.
+//! Tuner: a pitch reading on one line, right-aligned, or a dash.
 //!
 //! Only `core` and ratatui's no_std widgets, so it can draw on an embedded
-//! display. Detecting the pitch stays with the runtime.
+//! display.
 
 use core::fmt::{self, Write};
 
@@ -14,17 +13,15 @@ use ratatui::widgets::Widget;
 /// A pitch against A440 in twelve-tone equal temperament.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Reading {
-    /// the nearest note's letter and any sharp, `C#`
+    /// letter and any sharp: `C#`
     pub(crate) note: &'static str,
     pub(crate) octave: i32,
-    /// from the nearest note, -50 to 50
+    /// -50 to 50
     pub(crate) cents: i32,
     pub(crate) hz: f32,
 }
 
-/// `reading` as `A4+3  440.0`: the note, its octave and signed cents, then
-/// two spaces and its Hz; `—` for none. Drawn on the area's top row, its
-/// right end at the area's, cut at the right when the row is narrower.
+/// `A4+3  440.0`, cut at the right when the row is narrower.
 pub(crate) struct Tuner {
     pub(crate) reading: Option<Reading>,
 }
@@ -50,7 +47,6 @@ impl Widget for Tuner {
     }
 }
 
-/// A reading's text, on the stack.
 struct Text {
     bytes: [u8; ROOM],
     len: usize,

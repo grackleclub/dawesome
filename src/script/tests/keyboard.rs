@@ -450,7 +450,6 @@ fn load_layout(layout: &str) -> Keymap {
     load_layout_with_warnings(layout).0
 }
 
-/// A default keyboard with `options` written inside its constructor.
 fn load_keyboard_with_warnings(options: &str) -> (Keymap, Vec<Diagnostic>) {
     let scene = with_keyboard(&format!("daw.input.keyboard({{ {options} }})")).unwrap();
     (scene.keymap, scene.diagnostics)
@@ -626,7 +625,6 @@ fn a_layout_has_no_scene_key() {
         "{:?}",
         error.kind()
     );
-    // ctrl-s is free for a NAVIGATE key, with nothing to warn about
     let (keymap, warnings) =
         load_keyboard_with_warnings(r#"navigate = { diagnostics = { "ctrl-s" } }"#);
     assert_eq!(keymap.navigate.diagnostics, [Key::Ctrl('s')]);

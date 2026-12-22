@@ -10,7 +10,7 @@ permissions:
 
 # Cancel for newer runs on non-main branches.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # mise prefixes parallel task output with the task's label, and Actions only
@@ -44,8 +44,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # a PR that changes the version is checked here, before merge, so a bad
-      # bump never reaches main. Only on PRs: after merge, release.yml runs
+      # a PR that changes the version (mise run release:bump) is checked here,
+      # before merge, so a bad bump never reaches main. Only on PRs: after merge, release.yml runs
       # the same check and may already have created the tag.
       - name: Check version
         if: github.event_name == 'pull_request'

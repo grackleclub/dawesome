@@ -1,5 +1,4 @@
-//! The footer: one line under every pane, always shown. The mode, the
-//! newest warning or error, and the session's counts of both.
+//! The footer: one line under every pane, always shown.
 
 use ratatui::widgets::Widget;
 
@@ -7,16 +6,14 @@ use super::*;
 use crate::log::queue::Counts;
 use crate::session::Mode;
 
-/// The newest warn or error event, from when it arrived until it fades.
+/// The newest warn or error event, until it fades.
 pub(super) struct Latest {
     fade: Duration,
     flash: Duration,
-    /// how long an alert stays reversed, then plain, while it flashes
     blink: Duration,
     message: String,
     severity: Severity,
     alert: bool,
-    /// `None` before the first
     at: Option<Instant>,
 }
 
@@ -35,7 +32,6 @@ impl Latest {
         }
     }
 
-    /// Keep `event` as the newest when it is a warn or an error.
     pub(super) fn saw(&mut self, event: &Event, at: Instant) {
         if event.severity < Severity::Warn {
             return;
@@ -46,9 +42,8 @@ impl Latest {
         self.at = Some(at);
     }
 
-    /// The message as of `now`, its severity, and whether it is drawn
-    /// reversed: an alert's flash toggles every `blink`. `None` once it
-    /// has faded.
+    /// The message, its severity, and whether it draws reversed. `None`
+    /// once faded.
     pub(super) fn at(&self, now: Instant) -> Option<(&str, Severity, bool)> {
         let age = now.saturating_duration_since(self.at?);
         if age >= self.fade {
@@ -61,41 +56,35 @@ impl Latest {
     }
 }
 
-/// The footer, along the lowest pane's bottom border between its corners:
-/// a tab with the mode in its colour, and in `INSTRUMENT` what plays and
-/// its octave; then the first of the model's notice, the newest message,
-/// the config notice; then the counts near the right end, and the key that
-/// shows the diagnostics pane. Too narrow, the message is cut first, then
-/// the tab's voice and octave, then the diagnostics key.
+/// The footer along the lowest pane's bottom border. Too narrow, the
+/// message is cut first, then the tab's voice and octave, then the
+/// diagnostics key.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
-    /// the focused voice's label, while the keyboard plays it
+    /// while the keyboard plays it
     pub(super) instrument: Option<&'a str>,
-    /// the shift, and whether it is the one the keyboard started at
+    /// the shift, and whether it is the starting one
     pub(super) octave: (i32, bool),
-    /// from [`Latest::at`]
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
-    /// what a key could not do; shown over `message`
+    /// shown over `message`
     pub(super) notice: Option<&'a str>,
-    /// about the config; shown only while there is no `message`
+    /// shown only while there is no `message`
     pub(super) config: Option<&'a str>,
-    /// the key that shows and hides the diagnostics pane, named after the
-    /// counts so it can be found
     pub(super) diagnostics: Option<Key>,
     pub(super) look: &'a Look,
 }
 
-/// `⚠ 1  × 0 `, each in its colour once it moves; the warnings only when
-/// `warnings`.
-pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
-    let count = |mark: &str, count: u64, colour: Color| {
-        let style = match count {
-            0 => Style::new(),
-            _ => Style::new().fg(colour),
-        };
-        Span::styled(format!("{mark} {count}"), style)
+/// `⚠ 1  × 0 `, each coloured once it moves.
+fn count(mark: &str, count: u64, colour: Color) -> Span<'static> {
+    let style = match count {
+        0 => Style::new(),
+        _ => Style::new().fg(colour),
     };
+    Span::styled(format!("{mark} {count}"), style)
+}
+
+pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     if warnings {
         spans.push(count(&look.marks.warning, counts.warn, look.warn));
@@ -106,21 +95,12 @@ pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'s
     spans
 }
 
-/// Border after the counts and the diagnostics key, before the corner.
 const TAIL: usize = 1;
 
 impl Footer<'_> {
-    /// `⚠ 1  × 0`, each in its colour once it moves.
-    pub(super) fn counts_line(&self) -> Line<'static> {
-        Line::from(counts(self.look, self.counts, true))
-    }
-
-    /// ` NAV `, or ` INSTRUMENT · morph ` while a voice plays and `full`,
-    /// its octave beside it when not 0: ` INSTRUMENT · morph +1 `. In the
-    /// mode's colour.
     fn tab(&self, full: bool) -> Span<'static> {
         let (name, colour) = match self.mode {
-            Mode::Navigate => ("NAV", self.look.navigate),
+            Mode::Navigate => ("NAVIGATE", self.look.navigate),
             Mode::Instrument => ("INSTRUMENT", self.look.instrument),
         };
         let text = match (self.mode, self.instrument) {
@@ -128,7 +108,7 @@ impl Footer<'_> {
                 let (octave, _) = self.octave;
                 match octave {
                     0 => format!(" {name} · {instrument} "),
-                    octave => format!(" {name} · {instrument} {octave:+} "),
+                    octave => format!(" {name} · {instrument} oct {octave:+} "),
                 }
             }
             _ => format!(" {name} "),
@@ -136,12 +116,12 @@ impl Footer<'_> {
         Span::styled(text, Style::new().fg(colour).reversed())
     }
 
-    /// What follows the tab, and how it draws: the notice, else the
-    /// message, flashing as [`Latest::at`] says, else the config notice.
-    fn said(&self) -> Option<(&str, Style)> {
+    /// The notice, else the message, else the config notice, with the
+    /// message's severity when it is the message.
+    fn said(&self) -> Option<(&str, Style, Option<Severity>)> {
         let notice = Style::new().fg(self.look.warn);
         match (self.notice, self.message) {
-            (Some(text), _) => Some((text, notice)),
+            (Some(text), _) => Some((text, notice, None)),
             (None, Some((message, severity, reversed))) => {
                 let colour = match severity {
                     Severity::Error => self.look.error,
@@ -151,58 +131,91 @@ impl Footer<'_> {
                     true => Style::new().fg(colour).reversed(),
                     false => Style::new().fg(colour),
                 };
-                Some((message, style))
+                Some((message, style, Some(severity)))
             }
-            (None, None) => self.config.map(|text| (text, notice)),
+            (None, None) => self.config.map(|text| (text, notice, None)),
         }
     }
 }
 
+/// Where the footer drew what a click can land on; empty when not drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Placed {
+    pub(super) tab: Rect,
+    pub(super) message: Option<(Rect, Severity)>,
+    pub(super) warn: Rect,
+    pub(super) error: Rect,
+    pub(super) diagnostics: Rect,
+}
+
 impl Widget for Footer<'_> {
     fn render(self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
+        self.draw(area, buf);
+    }
+}
+
+impl Footer<'_> {
+    pub(super) fn draw(self, area: Rect, buf: &mut ratatui::buffer::Buffer) -> Placed {
         let line = ratatui::symbols::line::NORMAL.horizontal;
         let width = usize::from(area.width);
+        // with where its warn and error counts and diagnostics key went
         let right = |key: bool| {
             let mut spans = vec![Span::raw(" ")];
-            spans.extend(self.counts_line().spans);
-            if key {
+            let warn = spans.len();
+            spans.push(count(
+                &self.look.marks.warning,
+                self.counts.warn,
+                self.look.warn,
+            ));
+            spans.push(Span::raw("  "));
+            let error = spans.len();
+            spans.push(count(
+                &self.look.marks.error,
+                self.counts.error,
+                self.look.error,
+            ));
+            spans.push(Span::raw(" "));
+            let diagnostics = key.then(|| {
+                let start = spans.len();
                 let style = self.look.key(self.mode);
                 spans.extend(keyed("diagnostics", self.diagnostics, style).spans);
-            }
+                start..spans.len()
+            });
             spans.push(Span::raw(line.repeat(TAIL)));
-            Line::from(spans)
+            (Line::from(spans), warn, error, diagnostics)
         };
-        // a dash either side of the tab
         let fixed = |tab: &Span, right: &Line| tab.width() + 2 + right.width();
-        // cut in turn: the message, the tab's voice, the diagnostics key
         let full = self.tab(true);
         let full_width = full.width();
         let (mut tab, mut counts) = (full, right(true));
-        if fixed(&tab, &counts) > width {
+        if fixed(&tab, &counts.0) > width {
             tab = self.tab(false);
         }
-        if fixed(&tab, &counts) > width {
+        if fixed(&tab, &counts.0) > width {
             counts = right(false);
         }
+        let (counts, warn, error, diagnostics) = counts;
         let mut room = width.saturating_sub(fixed(&tab, &counts));
-        let said = self
-            .said()
-            .filter(|_| tab.width() == full_width)
-            .and_then(|(text, style)| {
+        let said = self.said().filter(|_| tab.width() == full_width).and_then(
+            |(text, style, severity)| {
                 // its pads, and at least a cell of it beside the cut mark
                 let room = room.checked_sub(2).filter(|&room| room >= 2)?;
                 let text = match text.chars().count() {
                     n if n <= room => text.to_string(),
                     _ => text.chars().take(room - 1).chain(['…']).collect(),
                 };
-                Some(Span::styled(text, style))
-            });
+                Some((Span::styled(text, style), severity))
+            },
+        );
         let mut spans = vec![Span::raw(line), tab, Span::raw(line)];
-        if let Some(said) = said {
+        let mut message = None;
+        if let Some((said, severity)) = said {
             room -= said.width() + 2;
             spans.extend([Span::raw(" "), said, Span::raw(" ")]);
+            message = severity.map(|severity| (spans.len() - 2, severity));
         }
         spans.push(Span::raw(line.repeat(room)));
+        let counted = spans.len();
         spans.extend(counts.spans);
         // the border under it may be coloured; only its dashes take that
         own_ink(spans.iter_mut().filter(|span| {
@@ -211,6 +224,17 @@ impl Widget for Footer<'_> {
                 .chars()
                 .all(|ch| ch.encode_utf8(&mut [0; 4]) == line)
         }));
+        let at = |range| spans_at(area, &spans, range);
+        let placed = Placed {
+            tab: at(1..2),
+            message: message.map(|(i, severity)| (at(i..i + 1), severity)),
+            warn: at(counted + warn..counted + warn + 1),
+            error: at(counted + error..counted + error + 1),
+            diagnostics: diagnostics.map_or(Rect::default(), |keyed| {
+                at(counted + keyed.start..counted + keyed.end)
+            }),
+        };
         Line::from(spans).render(area, buf);
+        placed
     }
 }

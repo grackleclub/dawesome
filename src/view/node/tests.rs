@@ -1,6 +1,7 @@
 use ratatui::style::{Color, Modifier};
 
 use super::*;
+use crate::view::monitor::{Tinies, Tiny};
 use crate::view::widgets::tuner::Reading;
 
 const BADGE: Style = Style::new().fg(Color::Blue);
@@ -28,38 +29,41 @@ const SQUARE: [f32; 32] = {
     wave
 };
 
-fn tiny(monitor: Monitor) -> Tiny<'static> {
-    Tiny {
-        monitor,
-        wave: &SQUARE,
+const TINIES: Tinies<'static> = [
+    Tiny::Scope(&SQUARE),
+    Tiny::Spectrum {
         amplitudes: &[1.0; 65],
+        floor_db: -60.0,
+    },
+    Tiny::Gain {
         level: 1.0,
         clipped: false,
-        reading: Some(Reading {
-            note: "A",
-            octave: 4,
-            cents: 3,
-            hz: 440.0,
-        }),
-        floor_db: -60.0,
         quiet: Color::Blue,
-    }
-}
+    },
+    Tiny::Tuner(Some(Reading {
+        note: "A",
+        octave: 4,
+        cents: 3,
+        hz: 440.0,
+    })),
+];
 
 fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> Buffer {
     let area = Rect::new(0, 0, w, h);
     let mut buffer = Buffer::empty(area);
     Node {
         title: "morph",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body,
         monitors,
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large,
+        cut: Default::default(),
         words: None,
         overflow: "",
     }
@@ -67,8 +71,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
     buffer
 }
 
-/// A small `w` wide box, `word` on its bottom border, or
-/// ` z ` short of room.
+/// A small `w` wide box, `word` on its bottom border.
 fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let words = Words {
         left: None,
@@ -78,15 +81,17 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
     let mut buffer = Buffer::empty(area);
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new().fg(Color::Green),
         label: Style::new(),
         body: &[],
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: Some(&words),
         overflow: "",
     }
@@ -125,7 +130,6 @@ fn a_narrow_box_shortens_the_word_then_drops_it() {
     assert_eq!(row(&buffer, 2, 0, 6), format!("└{}┘", "─".repeat(4)));
 }
 
-/// A small node in exactly the cells it asks for.
 fn small(monitors: &[Monitor], body: &[Row]) -> Buffer {
     let w = width(5, body, monitors);
     let h = height(body, monitors);
@@ -200,7 +204,6 @@ fn small_without_monitors_lists_its_body() {
     assert_eq!(buffer[(0, 3)].symbol(), "└");
 }
 
-/// `rows` drawn `width` cells wide, a line each.
 fn rows_at(rows: &[Row], width: u16) -> Buffer {
     let mut buffer = Buffer::empty(Rect::new(0, 0, width, rows.len() as u16));
     for (y, at) in rows.iter().enumerate() {
@@ -224,10 +227,8 @@ fn a_row_puts_its_key_left_and_its_value_right() {
 #[test]
 fn a_row_too_narrow_cuts_its_value_from_the_left() {
     let rows = [Row::pair("gate", "release")];
-    // the key, a cell, and the value's right end
     assert_eq!(row(&rows_at(&rows, 9), 0, 0, 9), "gate ease");
     assert_eq!(row(&rows_at(&rows, 5), 0, 0, 5), "gate ");
-    // never the key
     assert_eq!(row(&rows_at(&rows, 3), 0, 0, 3), "gat");
 }
 
@@ -263,11 +264,9 @@ fn small_size_fits_its_parts() {
 fn large_boxes_gain_left_and_stacks_the_rest() {
     let buffer = large(&ALL, 64, 17);
     assert_eq!(row(&buffer, 0, 0, 8), "┌ morph ");
-    // gain: eight wide at the left edge, the full inner height
     assert_eq!(row(&buffer, 1, 1, 9), "┌ gain ┐");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
     assert_eq!(row(&buffer, 14, 2, 8), "  ██  ");
-    // the oscilloscope and spectrograph share the height over the tuner
     assert_eq!(row(&buffer, 1, 9, 25), "┌ oscilloscope ─");
     assert_eq!(buffer[(62, 1)].symbol(), "┐");
     assert!(braille(&buffer, 10, 2));
@@ -311,15 +310,17 @@ fn any_size_draws_without_panic() {
             let body = [Row::pair("oct", "+0")];
             Node {
                 title: "a long title",
+                cap: usize::MAX,
                 focus: Style::new(),
                 label: Style::new(),
                 body: &body,
                 monitors: &ALL,
                 keys: &KEYS,
                 badge: BADGE,
-                tiny: &|monitor| tiny(monitor),
+                tinies: &TINIES,
                 spectrum: 50,
                 large: height > 6,
+                cut: Default::default(),
                 words: Some(&Words {
                     left: Some([Line::from(" esc "), Line::from(" e ")]),
                     right: Some([Line::from(" zoom "), Line::from(" z ")]),
@@ -331,7 +332,6 @@ fn any_size_draws_without_panic() {
     }
 }
 
-/// A small `w` wide box with `instrument` alone on its bottom border.
 fn left_only(w: u16) -> String {
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
@@ -341,15 +341,17 @@ fn left_only(w: u16) -> String {
     };
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body: &[],
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: Some(&words),
         overflow: "",
     }
@@ -366,21 +368,22 @@ fn a_left_word_alone_collapses_by_itself() {
     assert_eq!(left_only(6), format!("└{}┘", "─".repeat(4)));
 }
 
-/// A small `w` wide box with `overflow` on its bottom border.
 fn overflowing(w: u16, overflow: &str) -> Buffer {
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
     Node {
         title: "o",
+        cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body: &[],
         monitors: &[],
         keys: &KEYS,
         badge: BADGE,
-        tiny: &|monitor| tiny(monitor),
+        tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: None,
         overflow,
     }
@@ -400,4 +403,51 @@ fn the_overflow_ends_the_bottom_border_dim_or_is_left_off() {
     assert_eq!(row(&buffer, 2, 0, 12), format!("└{}┘", "─".repeat(10)));
     let buffer = overflowing(13, "");
     assert_eq!(row(&buffer, 2, 0, 13), format!("└{}┘", "─".repeat(11)));
+}
+
+/// A small `w` wide box titled `lowpass` cut to `cap`, its label green.
+fn titled(cap: usize, w: u16) -> Buffer {
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    Node {
+        title: "lowpass",
+        cap,
+        focus: Style::new(),
+        label: Style::new().fg(Color::Green),
+        body: &[],
+        monitors: &[],
+        keys: &KEYS,
+        badge: BADGE,
+        tinies: &TINIES,
+        spectrum: 50,
+        large: false,
+        cut: Default::default(),
+        words: None,
+        overflow: "",
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+#[test]
+fn a_title_past_its_cap_cuts_to_one_fewer_and_a_mark() {
+    for (cap, w, top) in [
+        (usize::MAX, 12, "┌ lowpass ─┐"),
+        (7, 12, "┌ lowpass ─┐"),
+        (6, 12, "┌ lowpa… ──┐"),
+        (3, 12, "┌ lo… ─────┐"),
+        (1, 12, "┌ … ───────┐"),
+        (0, 12, "┌ … ───────┐"),
+        // a narrow box clips it between its corners
+        (usize::MAX, 6, "┌ low┐"),
+        (usize::MAX, 2, "┌┐"),
+    ] {
+        let buffer = titled(cap, w);
+        assert_eq!(row(&buffer, 0, 0, w), top, "{cap} {w}");
+        // the label's style, its pads too; the border keeps its own
+        if w > 2 {
+            assert_eq!(buffer[(1, 0)].fg, Color::Green, "{cap} {w}");
+        }
+        assert_ne!(buffer[(w - 1, 0)].fg, Color::Green, "{cap} {w}");
+    }
 }

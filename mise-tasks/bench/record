@@ -17,7 +17,7 @@
 # count always runs every case.
 
 results=benches/results
-# cargo writes where CARGO_TARGET_DIR points, as purge reads it
+# where purge reads it
 build=${CARGO_TARGET_DIR:-target}
 criterion=$build/criterion/callback
 gungraun=$build/gungraun/dawesome/instructions/render

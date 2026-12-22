@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="lua stays in script.rs and script/, cpal stays in audio/device.rs, input/audio.rs, and output/audio.rs, crossterm stays in view/ and terminal.rs, midir stays in input/midi.rs, miette stays in view/, stderr writers stay in view/diagnostics, view/prompt, and cli/logging.rs, spec/ depends on none of them, view widgets (src/view/widgets/) name nothing of the crate and use only core, alloc, and ratatui"
+#MISE description="keep lua, cpal, crossterm, midir, miette and stderr writers in their modules; spec/ and view widgets name none of them"
 
 fail() {
     echo "::error title=test:separation::$*"
@@ -56,9 +56,7 @@ case $? in
 *) fail "cannot search src/spec.rs and src/spec/" ;;
 esac
 
-# view widgets draw on an embedded display or in another program too: no
-# file of theirs names the crate, and outside their tests they use only
-# core, alloc, and ratatui
+# widgets also draw on an embedded display or in another program
 offenders=$(grep -rl "crate::" src/view/widgets.rs src/view/widgets/)
 case $? in
 0)

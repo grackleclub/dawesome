@@ -8,12 +8,17 @@ use dawesome::view::tui::Exit;
 use dawesome::{script, view};
 
 /// `dawesome tui`: plays live from the keyboard until the user quits.
-pub(super) fn run(path: Option<&Path>, verbose: bool, queue: Option<Queue>) -> anyhow::Result<()> {
+pub(super) fn run(
+    path: Option<&Path>,
+    buffer: Option<u32>,
+    verbose: bool,
+    queue: Option<Queue>,
+) -> anyhow::Result<()> {
     dawesome::terminal::require()?;
     // the TUI owns the screen; the session and watch report under it, and
     // drop first
     let _hold = view::diagnostics::hold();
-    let config = script::config()?;
+    let config = super::config(buffer)?;
     super::ready(config.custom.as_deref())?;
     let home = config.custom.as_deref();
     let path = path

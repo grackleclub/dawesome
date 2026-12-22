@@ -51,38 +51,32 @@ impl Key {
     }
 }
 
-/// The keys that act in `NAVIGATE` mode, moving focus and toggling monitors.
-/// They are never checked against note keys: a note key only plays in
-/// `INSTRUMENT`.
+/// The keys of `NAVIGATE`. Never checked against note keys, which only play
+/// in `INSTRUMENT`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Navigate {
     pub left: Vec<Key>,
     pub down: Vec<Key>,
     pub up: Vec<Key>,
     pub right: Vec<Key>,
-    /// Enters `INSTRUMENT`.
     pub instrument: Vec<Key>,
     pub oscilloscope: Vec<Key>,
     pub spectrograph: Vec<Key>,
     pub gain: Vec<Key>,
     pub tuner: Vec<Key>,
     pub diagnostics: Vec<Key>,
-    /// Cycles the log's shown level.
     pub verbosity: Vec<Key>,
-    /// Shows the focused node in place of the tree; while one shows, it
-    /// unzooms from any mode.
+    /// Unzooms from any mode while a node is zoomed.
     pub zoom: Vec<Key>,
-    /// Mutes the focused voice, audio input or output.
     pub mute: Vec<Key>,
-    /// Acts on what has focus: a voice enters `INSTRUMENT`, the scene title
-    /// opens its menu, the open menu picks the scene under its cursor.
+    /// A voice enters `INSTRUMENT`, the scene title opens its menu, the
+    /// open menu picks.
     pub select: Vec<Key>,
-    /// Focuses the next node with a tap, in node order, wrapping.
+    /// Focuses the next node with a tap, wrapping.
     pub next: Vec<Key>,
-    /// Focuses the one before.
     pub previous: Vec<Key>,
-    /// `rows[n]` focuses row `n + 1`. A row whose key another control took
-    /// is `None`, so the rows after it keep their numbers.
+    /// `rows[n]` focuses row `n + 1`. A row another control took is `None`,
+    /// so the rows after it keep their numbers.
     pub rows: Vec<Option<Key>>,
 }
 
@@ -92,11 +86,12 @@ pub(crate) struct Keymap {
     pub notes: HashMap<char, u8>,
     /// The layout's name, if the scene gave one.
     pub name: Option<String>,
+    /// Bottom to top; empty for a layout that writes `notes`.
+    pub note_rows: Vec<String>,
     pub octave_up: Vec<Key>,
     pub octave_down: Vec<Key>,
     pub stop: Vec<Key>,
-    /// Scroll the log a page or to either end while the diagnostics pane shows
-    /// it.
+    /// While the log shows.
     pub page_up: Vec<Key>,
     pub page_down: Vec<Key>,
     pub scroll_top: Vec<Key>,

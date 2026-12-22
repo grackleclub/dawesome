@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
-use crate::spec::{Event, Key, Keymap};
-use crate::tree::{Dir, Monitor};
+use crate::graph::{Dir, Monitor};
+use crate::spec::{Event, Key, Keymap, Navigate};
 
 /// One key event, translated by the view from whatever its library reports,
 /// so this module names no terminal library.
@@ -44,15 +44,13 @@ pub enum Gating {
     Fixed,
 }
 
-/// The most held notes a [`Held`] carries.
 pub(crate) const HELD: usize = 16;
 
-/// The keyboard's held keys and their notes, newest first, copied for the
-/// view without allocating.
+/// Held keys and their notes, newest first, copied for the view without
+/// allocating.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Held {
     pub(crate) notes: [(char, u8); HELD],
-    /// how many of `notes` are filled
     pub(crate) len: usize,
     /// how many are held, `len` and past it
     pub(crate) total: usize,
@@ -68,45 +66,68 @@ pub(crate) enum Outcome {
     Ask,
     Quit,
     Help,
-    /// `stop` silenced the keyboard's instruments
     Stop,
 }
 
-/// What a key does in `NAVIGATE` mode, where no key plays.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What a key does in `NAVIGATE`, where no key plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Move(Dir),
-    /// play the focused voice, in `INSTRUMENT`
     Instrument,
-    /// show or hide one monitor on the focused node
     Toggle(Monitor),
-    /// show or hide the diagnostics pane
     Diagnostics,
-    /// cycle the log's shown level
     Verbosity,
-    /// show the focused node in place of the tree
     Zoom,
-    /// mute or unmute the focused node
     Mute,
-    /// act on what has focus: play a voice, open the scene menu from its
-    /// title
+    /// a voice plays; the scene title opens its menu
     Select,
-    /// focus the next node with a tap, or with `false` the one before
+    /// `false` for the one before
     Next(bool),
-    /// focus the voice of the row with this number, from 1
+    /// from 1
     Row(usize),
 }
 
-/// What a key does in the open scene menu.
+/// Every `NAVIGATE` action but the rows, with its keys: the one table
+/// that [`Keyboard::navigate`] and help read.
+pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 16] {
+    [
+        (Action::Move(Dir::Left), &navigate.left),
+        (Action::Move(Dir::Down), &navigate.down),
+        (Action::Move(Dir::Up), &navigate.up),
+        (Action::Move(Dir::Right), &navigate.right),
+        (Action::Instrument, &navigate.instrument),
+        (
+            Action::Toggle(Monitor::Oscilloscope),
+            &navigate.oscilloscope,
+        ),
+        (
+            Action::Toggle(Monitor::Spectrograph),
+            &navigate.spectrograph,
+        ),
+        (Action::Toggle(Monitor::Gain), &navigate.gain),
+        (Action::Toggle(Monitor::Tuner), &navigate.tuner),
+        (Action::Diagnostics, &navigate.diagnostics),
+        (Action::Verbosity, &navigate.verbosity),
+        (Action::Zoom, &navigate.zoom),
+        (Action::Mute, &navigate.mute),
+        (Action::Select, &navigate.select),
+        (Action::Next(true), &navigate.next),
+        (Action::Next(false), &navigate.previous),
+    ]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum MenuKey {
     Up,
     Down,
+    PageUp,
+    PageDown,
+    First,
+    Last,
     Pick,
     Close,
 }
 
-/// A scroll key, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Move {
     PageUp,
@@ -120,8 +141,7 @@ pub(crate) struct Keyboard {
     gating: Gating,
     octave: i32,
     /// The note each held key started, oldest first. Recomputing it on
-    /// release would use whatever octave is current by then, which orphans
-    /// the note if the octave moved while the key was down.
+    /// release would orphan the note if the octave moved meanwhile.
     held: Vec<(char, u8)>,
     /// the latest note, for the view to report
     sounding: Option<u8>,
@@ -132,6 +152,8 @@ pub(crate) struct Keyboard {
     pressed_at: HashMap<char, Instant>,
     /// when `stop` was last pressed, so a second press can be a double tap
     stopped_at: Option<Instant>,
+    /// the last press of any key, for `echo`
+    last_press: Option<(Key, bool, Instant)>,
     last_key: Option<char>,
 }
 
@@ -149,6 +171,7 @@ impl Keyboard {
             release_at: HashMap::with_capacity(PITCHES),
             pressed_at: HashMap::with_capacity(keys),
             stopped_at: None,
+            last_press: None,
             last_key: None,
         }
     }
@@ -180,8 +203,6 @@ impl Keyboard {
         self.gating
     }
 
-    /// The held keys and their notes, newest first, as many as [`Held`]
-    /// carries.
     pub(crate) fn held(&self) -> Held {
         let mut held = Held {
             total: self.held.len(),
@@ -194,18 +215,20 @@ impl Keyboard {
         held
     }
 
-    /// What `stroke` does with the scene menu open, which is navigation:
-    /// `navigate.up` and `navigate.down` move, held or pressed;
-    /// `navigate.select` picks; `stop` closes it.
+    /// With the scene menu open, every press is navigation.
     pub(crate) fn menu(&self, stroke: Stroke) -> Option<MenuKey> {
         let keymap = &self.keymap;
         let moves = [
             (&keymap.navigate.up, MenuKey::Up),
             (&keymap.navigate.down, MenuKey::Down),
+            (&keymap.page_up, MenuKey::PageUp),
+            (&keymap.page_down, MenuKey::PageDown),
         ];
         let presses = [
             (&keymap.navigate.select, MenuKey::Pick),
             (&keymap.stop, MenuKey::Close),
+            (&keymap.scroll_top, MenuKey::First),
+            (&keymap.scroll_end, MenuKey::Last),
         ];
         let found = |pairs: &[(&Vec<Key>, MenuKey)]| {
             pairs
@@ -234,6 +257,14 @@ impl Keyboard {
         Outcome::Continue
     }
 
+    pub(crate) fn help(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.help)
+    }
+
+    pub(crate) fn stops(&self, stroke: Stroke) -> bool {
+        stroke.kind == Kind::Press && stroke.bound(&self.keymap.stop)
+    }
+
     /// The scroll `stroke` is bound to, if it is a press of one.
     pub(crate) fn scroll(&self, stroke: Stroke) -> Option<Move> {
         if stroke.kind != Kind::Press {
@@ -250,46 +281,18 @@ impl Keyboard {
         .find_map(|(keys, by)| stroke.bound(keys).then_some(by))
     }
 
-    /// The `NAVIGATE` action `stroke` is bound to, if it is a press of one.
     /// A move also takes a held key's repeats, so holding it keeps moving.
     pub(crate) fn navigate(&self, stroke: Stroke) -> Option<Action> {
         let navigate = &self.keymap.navigate;
-        let moves = [
-            (&navigate.left, Action::Move(Dir::Left)),
-            (&navigate.down, Action::Move(Dir::Down)),
-            (&navigate.up, Action::Move(Dir::Up)),
-            (&navigate.right, Action::Move(Dir::Right)),
-        ];
-        let presses = [
-            (&navigate.instrument, Action::Instrument),
-            (
-                &navigate.oscilloscope,
-                Action::Toggle(Monitor::Oscilloscope),
-            ),
-            (
-                &navigate.spectrograph,
-                Action::Toggle(Monitor::Spectrograph),
-            ),
-            (&navigate.gain, Action::Toggle(Monitor::Gain)),
-            (&navigate.tuner, Action::Toggle(Monitor::Tuner)),
-            (&navigate.diagnostics, Action::Diagnostics),
-            (&navigate.verbosity, Action::Verbosity),
-            (&navigate.zoom, Action::Zoom),
-            (&navigate.mute, Action::Mute),
-            (&navigate.select, Action::Select),
-            (&navigate.next, Action::Next(true)),
-            (&navigate.previous, Action::Next(false)),
-        ];
-        let bound = |pairs: &[(&Vec<Key>, Action)]| {
-            pairs
-                .iter()
-                .find_map(|&(keys, action)| stroke.bound(keys).then_some(action))
+        let takes = |action: &Action| match stroke.kind {
+            Kind::Press => true,
+            Kind::Repeat => matches!(action, Action::Move(_)),
+            Kind::Release => false,
         };
-        match stroke.kind {
-            Kind::Press => {}
-            Kind::Repeat => return bound(&moves),
-            Kind::Release => return None,
-        }
+        let bound = bindings(navigate)
+            .into_iter()
+            .find(|(action, keys)| takes(action) && stroke.bound(keys))
+            .map(|(action, _)| action);
         let row = || {
             navigate
                 .rows
@@ -297,11 +300,10 @@ impl Keyboard {
                 .position(|&key| key.is_some_and(|key| stroke.bound(&[key])))
                 .map(|i| Action::Row(i + 1))
         };
-        bound(&moves).or_else(|| bound(&presses)).or_else(row)
+        bound.or_else(|| row().filter(|_| stroke.kind == Kind::Press))
     }
 
-    /// Dispatch for the keys that act in every mode: quit, help,
-    /// and `stop`, which silences at once. `None` for any other stroke.
+    /// The keys that act in every mode: quit, help and `stop`.
     pub(crate) fn control(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Option<Outcome> {
         if stroke.kind != Kind::Press {
             return None;
@@ -316,22 +318,22 @@ impl Keyboard {
         if stroke.bound(&keymap.help) {
             return Some(Outcome::Help);
         }
-        // control bindings are matched as keys,
-        // so "backspace" works alongside "="
         if stroke.bound(&keymap.stop) {
-            self.stop(Instant::now(), out);
-            return Some(Outcome::Stop);
+            return Some(self.silence(out));
         }
         None
     }
 
+    /// Ends every note; a double tap also sends all sound off.
+    pub(crate) fn silence(&mut self, out: &mut Vec<Event>) -> Outcome {
+        self.stop(Instant::now(), out);
+        Outcome::Stop
+    }
+
     /// Read `stroke`, appending any note events it causes to `out`.
+    /// The caller has already offered `stroke` to `control`, so a control
+    /// key in the note grid never sounds.
     pub(crate) fn handle(&mut self, stroke: Stroke, out: &mut Vec<Event>) -> Outcome {
-        // tested before press(), so a layout that puts a control key
-        // somewhere in the note grid cannot also sound it
-        if let Some(outcome) = self.control(stroke, out) {
-            return outcome;
-        }
         match stroke.kind {
             Kind::Press => self.press(stroke, out),
             // release only arrives when gating is Held;
@@ -387,6 +389,18 @@ impl Keyboard {
             self.release_at
                 .insert(note, Instant::now() + self.keymap.gate);
         }
+    }
+
+    /// Whether a press is OS autorepeat of the key pressed last: only
+    /// under `Fixed`, where no release tells a held key from a new press.
+    pub(crate) fn echo(&mut self, stroke: Stroke, now: Instant) -> bool {
+        if stroke.kind != Kind::Press || self.gating != Gating::Fixed {
+            return false;
+        }
+        let last = self.last_press.replace((stroke.key, stroke.ctrl, now));
+        last.is_some_and(|(key, ctrl, at)| {
+            (key, ctrl) == (stroke.key, stroke.ctrl) && now - at < self.keymap.autorepeat
+        })
     }
 
     /// Whether a press of `ch` is an autorepeat rather than a new keystroke.

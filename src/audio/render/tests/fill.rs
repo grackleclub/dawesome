@@ -357,8 +357,7 @@ fn fill_with_pool_tees_never_allocates() {
     assert_eq!(info.count_total, 0);
 }
 
-// an empty f32 sum is -0.0, so a player with no pools must keep that
-// sign bit; a non-empty one sums +0.0 pools to +0.0 either way
+// an empty f32 sum is -0.0, so a player with no pools must keep that sign
 #[test]
 fn a_poolless_player_sums_to_the_same_bits_as_before_pool_tees() {
     let mut player = Player::new(
