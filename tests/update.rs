@@ -64,15 +64,24 @@ fn update_dry_run() {
 }
 
 /// The copy is replaced while it runs, and the new binary's sync of the
-/// home folder runs: it syncs, or a build from before `edit` fails to. An
-/// alpha carries `+sha`, so it is never this build's.
+/// home folder runs: it syncs, or a build from before `edit` fails to.
+/// Right after a release the highest build is this one, so the test skips.
 #[test]
 #[ignore = "network: GitHub releases"]
+#[allow(clippy::print_stderr)]
 fn update_replaces_itself() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     dawesome(&exe, dir.path(), &["edit", "--sync"]);
     let updated = update(&exe, dir.path(), &["--alpha"]);
+    if matches!(&updated.outcome, Outcome::Current { version } if version == dawesome::release::VERSION)
+    {
+        eprintln!(
+            "update round trip skipped, the highest build is this one, {}",
+            dawesome::release::VERSION
+        );
+        return;
+    }
     assert!(
         matches!(updated.sync, Some(Sync::Synced | Sync::Failed { .. })),
         "{updated:?}"
