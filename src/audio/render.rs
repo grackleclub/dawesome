@@ -730,8 +730,6 @@ fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
 
 /// Appends each tapped pool's last sample to its scratch, or counts it
 /// dropped once the scratch is full.
-#[cold]
-#[inline(never)]
 fn keep_pools(player: &mut Player, tally: &mut Tally) {
     for (frames, pool) in player.pool_frames.iter_mut().zip(&player.pools) {
         if frames.len() < frames.capacity() {

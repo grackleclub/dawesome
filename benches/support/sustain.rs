@@ -3,6 +3,8 @@
 //!   attack and decay so each callback after costs the same
 //! - `live`: the chord's instrument fed from a ring, as the TUI's is, with
 //!   one note released and one started before every callback
+//! - `tapped`: `live` with the TUI's tees, the output's and one per pool,
+//!   drained after every callback as the TUI's view drains them
 //!
 //! A file under a folder, not `benches/*.rs`, so Cargo does not build it as
 //! a bench of its own.
@@ -10,7 +12,7 @@
 use std::path::Path;
 
 use dawesome::audio::bench::{fill, live as live_player};
-use dawesome::audio::{Feed, Player};
+use dawesome::audio::{tee, Feed, Player, Tee};
 use dawesome::script;
 use dawesome::spec::{Event, Scene};
 
@@ -69,6 +71,49 @@ pub(crate) fn live(voices: usize) -> (Player, Keys) {
     }
     (player, keys)
 }
+
+/// `live` with an output tee and a tee per pool, as the TUI plays: the
+/// player, its keys, and the tees, drained so the next callback has room.
+pub(crate) fn tapped(voices: usize) -> (Player, Keys, Vec<Tee>) {
+    let scene = fixture(voices);
+    let pools = scene.timeline.instruments.len();
+    let (feed, events) = rtrb::RingBuffer::new(QUEUE);
+    let (output, output_tee) = tee(TEE_FRAMES, CHANNELS);
+    let (pool_txs, mut tees): (Vec<_>, Vec<_>) = (0..pools).map(|_| tee(TEE_FRAMES, 1)).unzip();
+    tees.push(output_tee);
+    let mut player = live_player(scene.timeline.instruments, scene.freqs, events, RATE_HZ)
+        .with_output_tee(output)
+        .with_pool_tees(pool_txs);
+    let mut keys = Keys {
+        feed,
+        voices,
+        next: 0,
+    };
+    for i in 0..voices {
+        keys.press(note(i));
+    }
+
+    let mut out = buffer();
+    for _ in 0..WARM_UP {
+        keys.step();
+        fill(&mut out, CHANNELS, &mut player);
+        drain(&mut tees);
+    }
+    (player, keys, tees)
+}
+
+/// Empty every tee, as the view reads them.
+pub(crate) fn drain(tees: &mut [Tee]) {
+    for tee in tees {
+        let slots = tee.samples.slots();
+        if let Ok(chunk) = tee.samples.read_chunk(slots) {
+            chunk.commit_all();
+        }
+    }
+}
+
+// a tee holds a few callbacks, so one callback never fills it
+const TEE_FRAMES: usize = 4 * FRAMES;
 
 // the default `queue` in settings.lua; the next callback reads every step's
 // events, so few are ever waiting
