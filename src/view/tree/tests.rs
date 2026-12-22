@@ -1,8 +1,8 @@
 use ratatui::style::{Color, Modifier};
 
 use super::*;
+use crate::graph::{Role, Streams};
 use crate::script::load_source;
-use crate::tree::{Role, Streams};
 use crate::view::monitor::Tiny;
 
 const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");

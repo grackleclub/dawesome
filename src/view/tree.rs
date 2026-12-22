@@ -9,9 +9,9 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
+use crate::graph::{Grid, Monitor, Topology};
 use crate::session::Mode;
 use crate::spec::Key;
-use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tinies;
 use crate::view::node::{self, Cut, Node, Placed, Row, Words};
@@ -229,7 +229,7 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
 }
 
 /// The monitors `node` draws, in drawing order: none without a tap.
-pub(crate) fn monitors(node: &crate::tree::Node, shown: [bool; 4]) -> Vec<Monitor> {
+pub(crate) fn monitors(node: &crate::graph::Node, shown: [bool; 4]) -> Vec<Monitor> {
     match node.stream {
         Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
         None => Vec::new(),

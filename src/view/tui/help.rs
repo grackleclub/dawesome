@@ -8,9 +8,9 @@ use ratatui::Frame;
 
 use super::draw::pane;
 use super::{POPUP_FILL, POPUP_INK};
+use crate::graph::{Dir, Monitor};
 use crate::input::keyboard::{bindings, Action};
 use crate::spec::{Key, Keymap};
-use crate::tree::{Dir, Monitor};
 use crate::view::look::Look;
 
 fn label(key: Key) -> String {

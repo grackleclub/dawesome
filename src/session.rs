@@ -16,13 +16,13 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::graph::{Dir, Grid, Role, Streams, Topology};
 use crate::input::audio::Channel;
 use crate::input::keyboard::{
     Action, Gating, Held, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
 };
 use crate::script;
 use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
-use crate::tree::{Dir, Grid, Role, Streams, Topology};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
@@ -673,7 +673,7 @@ pub(crate) struct Glance {
 }
 
 /// Only a node with a monitor tap has anything to enlarge.
-pub(crate) fn zooms(node: &crate::tree::Node) -> bool {
+pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
     node.stream.is_some()
 }
 
@@ -908,7 +908,7 @@ pub(crate) struct NodeKey {
 }
 
 impl NodeKey {
-    fn of(node: &crate::tree::Node) -> Self {
+    fn of(node: &crate::graph::Node) -> Self {
         Self {
             role: std::mem::discriminant(&node.role),
             label: node.label.clone(),

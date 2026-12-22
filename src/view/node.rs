@@ -7,8 +7,8 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Widget};
 
+use crate::graph::Monitor;
 use crate::spec::Key;
-use crate::tree::Monitor;
 use crate::view::look::own_ink;
 use crate::view::monitor::Tinies;
 

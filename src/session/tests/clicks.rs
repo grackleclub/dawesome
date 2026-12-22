@@ -2,8 +2,8 @@
 
 use super::mode::{launched, press, press_key, DEFAULT_SCENE};
 use super::*;
+use crate::graph::{Monitor, Role};
 use crate::input::keyboard::Action;
-use crate::tree::{Monitor, Role};
 
 /// The view's state, each node's monitors, what it asked to play, and
 /// whether it quit.

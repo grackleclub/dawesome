@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use super::*;
+use crate::graph::{Column, Edge, Node, Role, Topology};
 use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
-use crate::tree::{Column, Edge, Node, Role, Topology};
 
 mod clicks;
 mod menu;

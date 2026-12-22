@@ -1,6 +1,6 @@
 use super::*;
+use crate::graph::{Monitor, Role, Streams, Topology};
 use crate::spec::TuiConfig;
-use crate::tree::{Monitor, Role, Streams, Topology};
 
 pub(crate) const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 

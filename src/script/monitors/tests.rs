@@ -65,7 +65,7 @@ fn anything_but_a_list_of_monitors_is_named() {
 
 #[test]
 fn each_name_indexes_its_monitors_flag() {
-    for (i, monitor) in crate::tree::Monitor::ALL.into_iter().enumerate() {
+    for (i, monitor) in crate::graph::Monitor::ALL.into_iter().enumerate() {
         assert_eq!(monitor as usize, i);
         assert_eq!(NAMES[i], crate::view::node::word(monitor).0);
     }

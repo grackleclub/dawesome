@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
+use crate::graph::{Dir, Monitor};
 use crate::spec::{Event, Key, Keymap, Navigate};
-use crate::tree::{Dir, Monitor};
 
 /// One key event, translated by the view from whatever its library reports,
 /// so this module names no terminal library.

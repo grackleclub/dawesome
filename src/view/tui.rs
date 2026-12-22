@@ -18,6 +18,7 @@ use ratatui::widgets::{
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
+use crate::graph::{Grid, Monitor, Role, Topology};
 use crate::input::keyboard::{Action, Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
@@ -27,7 +28,6 @@ use crate::session::{
 use crate::spec::{
     Budget, FilterReport, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig,
 };
-use crate::tree::{Grid, Monitor, Role, Topology};
 
 use self::log::Log;
 use super::fft::{Plan, Transform};
