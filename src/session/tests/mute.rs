@@ -10,7 +10,7 @@ fn on(role: Role) -> Model {
         true,
         Gating::Held,
         &tui,
-        Carried::first(&tui, Severity::Info),
+        Persisted::first(&tui, Severity::Info),
     );
     model.ui.mode = Mode::Navigate;
     model.ui.node = node(&model, role);
