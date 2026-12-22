@@ -21,8 +21,8 @@ use crate::audio::{Faults, Snapshot, Stats};
 use crate::input::keyboard::{Gating, Kind, Stroke};
 use crate::log::queue::{Counts, Event, Queue};
 use crate::session::{
-    Glance, Input, Jump, Latency, Menu, Mode, Msg, Published, Scroll, Session, Sources, Split,
-    Spread, Target, Timing, Window,
+    Focus, Glance, Input, Jump, Latency, Menu, Mode, Msg, Published, Scroll, Session, Sources,
+    Split, Spread, Target, Timing, Window,
 };
 use crate::spec::{Budget, Freqs, Key, Keymap, Names, Severity, StreamName, TuiConfig};
 use crate::tree::{Filter, Grid, Monitor, Role, Topology};
@@ -405,7 +405,7 @@ fn read(
                 // the scene box and the open menu come first: the menu
                 // lies over the tree, and a click off it only shuts it
                 Read::Click { column, row } => {
-                    let menu = input.model().menu;
+                    let menu = input.model().ui.menu;
                     match (hits.menu_click(column, row, menu), hits.target(column, row)) {
                         (Some(msg), _) => msg,
                         (None, _) if menu.open => continue,
@@ -456,7 +456,7 @@ struct Still {
     hits: Hits,
     topology: Topology,
     grid: Grid,
-    /// the monitors each node shows, copied when `Glance::shown_epoch` moves
+    /// the monitors each node shows, read each frame
     published: Published,
     /// what the scene box calls the playing scene
     scene: String,
@@ -509,12 +509,10 @@ fn drive(
     sources.keep((history.ceil() as usize).max(config.spectrum_size));
     let mut taps = taps(&still.topology, config);
     let mut shown = Vec::with_capacity(still.topology.nodes.len());
-    still.published.read(&mut shown);
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
-    let mut scrolled = glance.scroll;
-    let mut epoch = glance.shown_epoch;
+    let mut scrolled = glance.ui.scroll;
 
     loop {
         // one snapshot() per frame gauges reset,
@@ -540,13 +538,10 @@ fn drive(
             log.drain(queue, |event| latest.saw(event, now));
         }
         let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
-        if glance.shown_epoch != epoch {
-            epoch = glance.shown_epoch;
-            still.published.read(&mut shown);
-        }
-        log.show(glance.verbosity);
-        scroll_log(log, &scrolled, &glance.scroll);
-        scrolled = glance.scroll;
+        still.published.read(&mut shown);
+        log.show(glance.ui.verbosity);
+        scroll_log(log, &scrolled, &glance.ui.scroll);
+        scrolled = glance.ui.scroll;
         let latency = stages(&timing.latency, config);
         let fps = timing.latency.view.per_second();
 

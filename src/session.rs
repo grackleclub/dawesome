@@ -123,6 +123,42 @@ pub(crate) enum Mode {
     Instrument,
 }
 
+/// What has focus. The tree's node, `Ui::node`, is kept while the log or
+/// the scene title has it, so a move returns there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Focus {
+    Node,
+    /// the log, while the diagnostics pane shows it
+    Log,
+    /// the scene title on the main pane's top border, reached by moving up
+    /// off the tree's top line
+    Scene,
+}
+
+/// The state a view draws, copied whole into each [`Glance`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ui {
+    /// Whether the help overlay is up.
+    pub(crate) help: bool,
+    /// Whether the quit prompt is waiting for y or n.
+    pub(crate) asking: bool,
+    pub(crate) scroll: Scroll,
+    pub(crate) mode: Mode,
+    pub(crate) focus: Focus,
+    /// the focused node, or the one focus returns to, by its index in
+    /// `topology`
+    pub(crate) node: usize,
+    /// whether the diagnostics pane shows
+    pub(crate) diagnostics: bool,
+    /// the least severe event the log shows
+    pub(crate) verbosity: Severity,
+    /// whether the focused node shows in place of the tree
+    pub(crate) zoomed: bool,
+    /// what the last key could not do, for the footer
+    pub(crate) notice: Option<&'static str>,
+    pub(crate) menu: Menu,
+}
+
 /// Everything a view reads. A view gets only `&Model`, so `update` is the
 /// one way it changes.
 pub(crate) struct Model {
@@ -131,40 +167,13 @@ pub(crate) struct Model {
     pub(crate) freqs: crate::spec::Freqs,
     /// What the view calls each note, as the scene's key spells it.
     pub(crate) names: crate::spec::Names,
-    /// Whether the help overlay is up.
-    pub(crate) help: bool,
-    /// Whether the quit prompt is waiting for y or n.
-    pub(crate) asking: bool,
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
-    pub(crate) scroll: Scroll,
-    /// whether the log has focus rather than the tree, which keeps `focus`
-    /// to return to
-    pub(crate) on_log: bool,
-    /// whether the scene title on the main pane's top border has focus,
-    /// reached by moving up off the tree's top line; `focus` keeps the node
-    /// a move down returns to
-    pub(crate) on_scene: bool,
-    pub(crate) mode: Mode,
-    /// the focused node, by its index in `topology`
-    pub(crate) focus: usize,
-    /// the monitors each node shows, indexed by `Monitor as usize`
-    pub(crate) shown: Vec<[bool; 4]>,
-    /// bumped on every change to `shown`
-    pub(crate) shown_epoch: u32,
-    /// `shown`, as a view on another thread reads it
+    pub(crate) ui: Ui,
+    /// the monitors each node shows, read by a view on another thread
     pub(crate) published: Published,
-    /// whether the diagnostics pane shows
-    pub(crate) diagnostics: bool,
-    /// the least severe event the log shows
-    pub(crate) verbosity: Severity,
-    /// whether the focused node shows in place of the tree
-    pub(crate) zoomed: bool,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
-    /// what the last key could not do, for the footer
-    pub(crate) notice: Option<&'static str>,
-    pub(crate) menu: Menu,
 }
 
 /// How the log pane has been asked to move, so the view, which keeps the
@@ -205,7 +214,7 @@ impl Scroll {
 
 impl Model {
     /// A model in `NAVIGATE` on the first node, showing no monitors, until
-    /// `launch`.
+    /// `start`.
     pub(crate) fn new(
         keyboard: Keyboard,
         freqs: crate::spec::Freqs,
@@ -217,94 +226,57 @@ impl Model {
             keyboard,
             freqs,
             names,
-            help: false,
-            asking: false,
             page,
-            scroll: Scroll::default(),
-            on_log: false,
-            on_scene: false,
-            mode: Mode::Navigate,
-            focus: 0,
-            shown: vec![[false; 4]; topology.nodes.len()],
-            shown_epoch: 0,
+            ui: Ui {
+                help: false,
+                asking: false,
+                scroll: Scroll::default(),
+                mode: Mode::Navigate,
+                focus: Focus::Node,
+                node: 0,
+                diagnostics: false,
+                verbosity: Severity::Info,
+                zoomed: false,
+                notice: None,
+                menu: Menu::default(),
+            },
             published: Published::new(topology.nodes.len()),
-            diagnostics: false,
-            verbosity: Severity::Info,
-            zoomed: false,
             grid: Grid::new(&topology),
             topology,
-            notice: None,
-            menu: Menu::default(),
         }
     }
 
-    /// Ready a session's new model: launched, its log shown from
-    /// `verbosity`, which a switch carries over from the scene before.
+    /// Ready a session's new model: its log and pane as `carried` has
+    /// them, each node's monitors as the scene before had them, else as
+    /// the scene and then the settings say, and playing the keyboard's
+    /// first voice if it has one, otherwise in `NAVIGATE` on the output.
     pub(crate) fn start(&mut self, config: &TuiConfig, carried: &Carried) {
-        self.launch(config);
-        self.verbosity = carried.verbosity;
-        self.diagnostics = carried.diagnostics;
-        // a node the scene before also had keeps its monitors
-        for (node, at) in self.topology.nodes.iter().enumerate() {
-            let shown = carried
+        self.ui.focus = Focus::Node;
+        self.ui.zoomed = false;
+        self.ui.verbosity = carried.verbosity;
+        self.ui.diagnostics = carried.diagnostics;
+        let show = &config.monitor_show;
+        for (i, node) in self.topology.nodes.iter().enumerate() {
+            let kept = carried
                 .shown
                 .iter()
-                .find(|(key, _)| *key == NodeKey::of(at))
+                .find(|(key, _)| *key == NodeKey::of(node))
                 .map(|&(_, shown)| shown);
-            if let Some(shown) = shown {
-                self.shown[node] = shown;
-                self.published.set(node, shown);
-            }
-        }
-    }
-
-    /// What the next scene's model starts with, so a switch leaves the log,
-    /// its pane, and each node's monitors as the player had them.
-    pub(crate) fn carried(&self) -> Carried {
-        Carried {
-            verbosity: self.verbosity,
-            diagnostics: self.diagnostics,
-            shown: self
-                .topology
-                .nodes
-                .iter()
-                .zip(&self.shown)
-                .map(|(node, &shown)| (NodeKey::of(node), shown))
-                .collect(),
-        }
-    }
-
-    /// Set the starting mode, focus, and monitors: playing the keyboard's
-    /// first voice if it has one, otherwise in `NAVIGATE` on the output.
-    pub(crate) fn launch(&mut self, config: &TuiConfig) {
-        self.on_log = false;
-        self.on_scene = false;
-        self.zoomed = false;
-        self.diagnostics = config.diagnostics_visible;
-        let show = &config.monitor_show;
-        self.shown = self
-            .topology
-            .nodes
-            .iter()
             // a scene's own `show` first, then the settings' for its kind
-            .map(|node| {
-                node.show.unwrap_or(match node.role {
-                    Role::Instrument(_) => show.voice,
-                    Role::Through => show.through,
-                    Role::Output => show.out,
-                    _ => [false; 4],
-                })
-            })
-            .collect();
-        for (node, &shown) in self.shown.iter().enumerate() {
-            self.published.set(node, shown);
+            let shown = kept.or(node.show).unwrap_or(match node.role {
+                Role::Instrument(_) => show.voice,
+                Role::Through => show.through,
+                Role::Output => show.out,
+                _ => [false; 4],
+            });
+            self.published.set(i, shown);
         }
         if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
-            self.mode = Mode::Instrument;
+            self.ui.mode = Mode::Instrument;
             self.focus_on(voice);
             return;
         }
-        self.mode = Mode::Navigate;
+        self.ui.mode = Mode::Navigate;
         let out = self
             .topology
             .nodes
@@ -315,19 +287,30 @@ impl Model {
         }
     }
 
+    /// What the next scene's model starts with, so a switch leaves the log,
+    /// its pane, and each node's monitors as the player had them.
+    pub(crate) fn carried(&self) -> Carried {
+        Carried {
+            verbosity: self.ui.verbosity,
+            diagnostics: self.ui.diagnostics,
+            shown: (self.topology.nodes.iter().enumerate())
+                .map(|(i, node)| (NodeKey::of(node), self.published.get(i)))
+                .collect(),
+        }
+    }
+
     /// Focus `node`.
     fn focus_on(&mut self, node: usize) {
-        self.on_log = false;
-        self.on_scene = false;
+        self.ui.focus = Focus::Node;
         // a move off a zoomed node unzooms it first
-        self.zoomed &= node == self.focus;
-        self.focus = node;
+        self.ui.zoomed &= node == self.ui.node;
+        self.ui.node = node;
     }
 
     /// Focus `node`, leaving `INSTRUMENT` and releasing its notes when it
     /// is another node.
     fn move_to(&mut self, node: Option<usize>, events: &mut Vec<Event>) {
-        let Some(node) = node.filter(|&node| node != self.focus) else {
+        let Some(node) = node.filter(|&node| node != self.ui.node) else {
             return;
         };
         self.leave_instrument(events);
@@ -337,33 +320,33 @@ impl Model {
     /// Leave `INSTRUMENT`, releasing its notes, as any move off the voice
     /// does.
     fn leave_instrument(&mut self, events: &mut Vec<Event>) {
-        if self.mode == Mode::Instrument {
-            self.mode = Mode::Navigate;
+        if self.ui.mode == Mode::Instrument {
+            self.ui.mode = Mode::Navigate;
             self.keyboard.panic(events);
         }
     }
 
     /// Focus the log, when it shows.
     fn focus_log(&mut self, events: &mut Vec<Event>) {
-        if self.diagnostics {
+        if self.ui.diagnostics {
             self.leave_instrument(events);
-            self.on_log = true;
-            self.on_scene = false;
+            self.ui.focus = Focus::Log;
         }
     }
 
     /// Move focus `dir` through the tree: up off its top line to the scene
     /// title, and down or right off the title back to the node it left.
     fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
-        if self.on_scene {
-            self.on_scene = !matches!(dir, Dir::Down | Dir::Right);
+        if self.ui.focus == Focus::Scene {
+            if matches!(dir, Dir::Down | Dir::Right) {
+                self.ui.focus = Focus::Node;
+            }
             return;
         }
-        match self.grid.step(self.focus, dir) {
-            None if dir == Dir::Up && self.grid.line(self.focus) == 0 => {
+        match self.grid.step(self.ui.node, dir) {
+            None if dir == Dir::Up && self.grid.line(self.ui.node) == 0 => {
                 self.leave_instrument(events);
-                self.on_log = false;
-                self.on_scene = true;
+                self.ui.focus = Focus::Scene;
             }
             next => self.move_to(next, events),
         }
@@ -376,13 +359,13 @@ impl Model {
         let count = nodes.len();
         let next = (1..=count)
             .map(|i| match forward {
-                true => (self.focus + i) % count,
-                false => (self.focus + count - i) % count,
+                true => (self.ui.node + i) % count,
+                false => (self.ui.node + count - i) % count,
             })
             .find(|&i| nodes[i].stream.is_some());
         match next {
             // the only tapped node, taking focus back from the log or title
-            Some(node) if node == self.focus => self.focus_on(node),
+            Some(node) if node == self.ui.node => self.focus_on(node),
             next => self.move_to(next, events),
         }
     }
@@ -396,30 +379,26 @@ impl Model {
             Target::Node(node) if node < self.topology.nodes.len() => {
                 self.move_to(Some(node), events);
                 // a click on the node the title left acts on that node
-                self.on_scene = false;
+                self.ui.focus = Focus::Node;
                 self.act(Action::Select, events);
             }
             Target::Node(_) => {}
-            Target::Tree => {
-                self.on_log = false;
-                self.on_scene = false;
-            }
+            Target::Tree => self.ui.focus = Focus::Node,
             Target::Log => self.focus_log(events),
         }
     }
 
     /// Play the focused voice from the keyboard, or say why it cannot.
     fn play_focused(&mut self) {
-        match self.topology.nodes[self.focus].role {
+        match self.topology.nodes[self.ui.node].role {
             role if plays(self.keyboard.keymap(), role) => {
-                self.on_log = false;
-                self.on_scene = false;
-                self.mode = Mode::Instrument;
+                self.ui.focus = Focus::Node;
+                self.ui.mode = Mode::Instrument;
             }
             Role::Instrument(_) => {
-                self.notice = Some("the keyboard is not connected to this instrument");
+                self.ui.notice = Some("the keyboard is not connected to this instrument");
             }
-            _ => self.notice = Some("only an instrument plays from the keyboard"),
+            _ => self.ui.notice = Some("only an instrument plays from the keyboard"),
         }
     }
 
@@ -434,31 +413,33 @@ impl Model {
                 }
             }
             // the scene title has no voice to play
-            Action::Instrument if self.on_scene => {}
+            Action::Instrument if self.ui.focus == Focus::Scene => {}
             Action::Instrument => self.play_focused(),
             // the title opens its menu, as a click on it does
-            Action::Select if self.on_scene => self.menu.toggle(),
+            Action::Select if self.ui.focus == Focus::Scene => self.ui.menu.toggle(),
             Action::Select => {
-                if matches!(self.topology.nodes[self.focus].role, Role::Instrument(_)) {
+                if matches!(self.topology.nodes[self.ui.node].role, Role::Instrument(_)) {
                     self.play_focused();
                 }
             }
             Action::Toggle(monitor) => {
-                if self.topology.nodes[self.focus].stream.is_some() {
-                    let shown = &mut self.shown[self.focus][monitor as usize];
-                    *shown = !*shown;
-                    self.published.set(self.focus, self.shown[self.focus]);
-                    self.shown_epoch = self.shown_epoch.wrapping_add(1);
+                let node = self.ui.node;
+                if self.topology.nodes[node].stream.is_some() {
+                    let mut shown = self.published.get(node);
+                    shown[monitor as usize] ^= true;
+                    self.published.set(node, shown);
                 }
             }
             Action::Diagnostics => {
-                self.diagnostics = !self.diagnostics;
+                self.ui.diagnostics = !self.ui.diagnostics;
                 // a hidden log cannot keep focus
-                self.on_log &= self.diagnostics;
+                if !self.ui.diagnostics && self.ui.focus == Focus::Log {
+                    self.ui.focus = Focus::Node;
+                }
             }
-            Action::Zoom => self.zoomed = zooms(&self.topology.nodes[self.focus]),
+            Action::Zoom => self.ui.zoomed = zooms(&self.topology.nodes[self.ui.node]),
             Action::Verbosity => {
-                self.verbosity = match self.verbosity {
+                self.ui.verbosity = match self.ui.verbosity {
                     Severity::Error => Severity::Warn,
                     Severity::Warn => Severity::Info,
                     Severity::Info => Severity::Debug,
@@ -477,9 +458,9 @@ impl Model {
         cmds: &mut Vec<Cmd>,
     ) -> ControlFlow<()> {
         let (flow, origin) = match msg {
-            Msg::Key(stroke, read) if self.asking && stroke.kind == Kind::Press => {
-                self.asking = false;
-                self.notice = None;
+            Msg::Key(stroke, read) if self.ui.asking && stroke.kind == Kind::Press => {
+                self.ui.asking = false;
+                self.ui.notice = None;
                 // the answer is taken whole: a no is never also a note
                 let flow = match (stroke.key, self.keyboard.answer(stroke)) {
                     (_, Outcome::Quit) => ControlFlow::Break(()),
@@ -491,32 +472,32 @@ impl Model {
             // the menu takes a press, or a held key's repeat, whole, as the
             // prompt does, but quit now still quits; a release still ends
             // its note
-            Msg::Key(stroke, _) if self.menu.open && stroke.kind != Kind::Release => {
+            Msg::Key(stroke, _) if self.ui.menu.open && stroke.kind != Kind::Release => {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                return self.menu.key(self.keyboard.menu(stroke));
+                return self.ui.menu.key(self.keyboard.menu(stroke));
             }
             Msg::Key(stroke, read) => {
                 // any press closes the overlay and still does what it does,
                 // so no key is lost to it; the help key keeps it up
                 if stroke.kind == Kind::Press {
-                    self.help = false;
-                    self.notice = None;
+                    self.ui.help = false;
+                    self.ui.notice = None;
                 }
                 let flow = match self.key(stroke, events) {
                     Some(Outcome::Quit) => ControlFlow::Break(()),
                     Some(Outcome::Ask) => {
-                        self.asking = true;
+                        self.ui.asking = true;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Help) => {
-                        self.help = true;
+                        self.ui.help = true;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Stop) => {
-                        self.mode = Mode::Navigate;
-                        self.zoomed = false;
+                        self.ui.mode = Mode::Navigate;
+                        self.ui.zoomed = false;
                         ControlFlow::Continue(())
                     }
                     Some(Outcome::Continue) | None => ControlFlow::Continue(()),
@@ -530,8 +511,8 @@ impl Model {
             }
             // plays nothing, so there is no event to time
             Msg::Scroll(lines) => {
-                if self.on_log {
-                    self.scroll.lines += lines;
+                if self.ui.focus == Focus::Log {
+                    self.ui.scroll.lines += lines;
                 }
                 return ControlFlow::Continue(());
             }
@@ -540,10 +521,10 @@ impl Model {
                 (ControlFlow::Continue(()), Origin::Key { read })
             }
             Msg::SceneMenu => {
-                self.menu.toggle();
+                self.ui.menu.toggle();
                 return ControlFlow::Continue(());
             }
-            Msg::Scene(index) => return self.menu.choose(index),
+            Msg::Scene(index) => return self.ui.menu.choose(index),
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
@@ -557,16 +538,16 @@ impl Model {
             return Some(outcome);
         }
         // zoom unzooms in every mode, over a note on its key
-        if self.zoomed && self.keyboard.navigate(stroke) == Some(Action::Zoom) {
-            self.zoomed = false;
+        if self.ui.zoomed && self.keyboard.navigate(stroke) == Some(Action::Zoom) {
+            self.ui.zoomed = false;
             return None;
         }
-        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.diagnostics) {
-            self.scroll.by(by, self.page);
+        if let Some(by) = self.keyboard.scroll(stroke).filter(|_| self.ui.diagnostics) {
+            self.ui.scroll.by(by, self.page);
             return None;
         }
         let navigate = self.keyboard.navigate(stroke);
-        match (self.mode, navigate) {
+        match (self.ui.mode, navigate) {
             // the keys of a move that are not characters, the arrows,
             // move focus even while the characters play
             (Mode::Instrument, Some(Action::Move(dir))) if !matches!(stroke.key, Key::Char(_)) => {
@@ -584,25 +565,12 @@ impl Model {
 
     pub(crate) fn glance(&self) -> Glance {
         Glance {
+            ui: self.ui,
             sounding: self.keyboard.sounding(),
             last_key: self.keyboard.last_key(),
             held: self.keyboard.held(),
             gating: self.keyboard.gating(),
             octave: self.keyboard.octave(),
-            reach: self.keyboard.reach(),
-            help: self.help,
-            asking: self.asking,
-            scroll: self.scroll,
-            mode: self.mode,
-            focus: self.focus,
-            on_log: self.on_log,
-            on_scene: self.on_scene,
-            diagnostics: self.diagnostics,
-            verbosity: self.verbosity,
-            zoomed: self.zoomed,
-            notice: self.notice,
-            shown_epoch: self.shown_epoch,
-            menu: self.menu,
         }
     }
 }
@@ -611,6 +579,7 @@ impl Model {
 /// another thread can draw it without sharing the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Glance {
+    pub(crate) ui: Ui,
     pub(crate) sounding: Option<u8>,
     pub(crate) last_key: Option<char>,
     /// The keyboard's held keys, newest first.
@@ -619,22 +588,6 @@ pub(crate) struct Glance {
     pub(crate) gating: Gating,
     /// The current shift, and whether it is the one the keyboard started at.
     pub(crate) octave: (i32, bool),
-    /// The lowest and highest shift the octave keys can reach.
-    pub(crate) reach: (i32, i32),
-    pub(crate) help: bool,
-    pub(crate) asking: bool,
-    pub(crate) scroll: Scroll,
-    pub(crate) mode: Mode,
-    pub(crate) focus: usize,
-    pub(crate) on_log: bool,
-    pub(crate) on_scene: bool,
-    pub(crate) diagnostics: bool,
-    pub(crate) verbosity: Severity,
-    pub(crate) zoomed: bool,
-    pub(crate) notice: Option<&'static str>,
-    /// `Model::shown_epoch`, so a view copies `shown` only when it changed
-    pub(crate) shown_epoch: u32,
-    pub(crate) menu: Menu,
 }
 
 /// Whether `node` zooms: only a node with a monitor tap has anything to
@@ -1091,7 +1044,7 @@ impl Session {
     /// The scene menu lists `scenes`.
     #[must_use]
     pub fn with_scenes(mut self, scenes: Scenes) -> Self {
-        self.input.model.menu = Menu {
+        self.input.model.ui.menu = Menu {
             count: scenes.names.len(),
             current: scenes.current,
             ..Menu::default()
@@ -1103,7 +1056,7 @@ impl Session {
     /// The scene the player chose from the menu, if they did rather than
     /// quit.
     pub fn chosen(&self) -> Option<usize> {
-        self.input.model.menu.chosen
+        self.input.model.ui.menu.chosen
     }
 
     /// Play the listed scene at `index` instead. It loads first, so a scene
@@ -1117,7 +1070,7 @@ impl Session {
         config: &Config,
     ) -> Result<Switched, Error> {
         // kept, it plays on until the player chooses again
-        self.input.model.menu.chosen = None;
+        self.input.model.ui.menu.chosen = None;
         let Some((scenes, path)) = self.scenes.at(index) else {
             return Ok(Switched::Kept(self, Error::NoScene { index }));
         };

@@ -143,26 +143,26 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
-    let focused = topology.nodes.get(glance.focus);
+    let focused = topology.nodes.get(glance.ui.node);
     let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
     let zooms = focused.is_some_and(crate::session::zooms);
-    let words = words(keymap, glance.mode, glance.zoomed, voice, zooms, look);
+    let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
     let tree = Tree {
         topology,
         grid,
-        focus: glance.focus,
-        mode: glance.mode,
+        focus: glance.ui.node,
+        mode: glance.ui.mode,
         shown,
         monitors: &monitors,
         look,
         keys: &keys,
         captions: &captions,
         bodies: &bodies,
-        words: (!glance.on_log && !glance.on_scene).then_some(&words),
+        words: (glance.ui.focus == Focus::Node).then_some(&words),
     };
 
     let mut rows = vec![Constraint::Min(0)];
-    if glance.diagnostics {
+    if glance.ui.diagnostics {
         rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
     }
     let areas = Layout::vertical(rows)
@@ -174,7 +174,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
     // focused, it draws as the selection does
-    if glance.on_scene {
+    if glance.ui.focus == Focus::Scene {
         let selected = Style::new().fg(look.navigate).reversed();
         for span in &mut title.spans {
             span.style = span.style.patch(selected);
@@ -191,7 +191,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // a blank row under the title, so the picker stands apart
     let mut main_block = pane().title(title).padding(Padding::top(1));
     // playing, the pane that holds what plays says so all round
-    if glance.mode == Mode::Instrument {
+    if glance.ui.mode == Mode::Instrument {
         main_block = main_block.border_style(Style::new().fg(look.instrument));
     }
     let main_inner = main_block.inner(main);
@@ -199,23 +199,27 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     // a click anywhere here hands focus back from the log
     hits.tree.set(main);
-    if let Some(node) = topology.nodes.get(glance.focus).filter(|_| glance.zoomed) {
+    if let Some(node) = topology
+        .nodes
+        .get(glance.ui.node)
+        .filter(|_| glance.ui.zoomed)
+    {
         for at in &hits.nodes {
             at.set(Rect::default());
         }
-        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.focus));
+        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.ui.node));
         let row = row.map_or(String::new(), |n| format!("{n} "));
-        let shows = shown.get(glance.focus).copied().unwrap_or_default();
-        let tiny = |monitor| monitors(glance.focus, monitor);
+        let shows = shown.get(glance.ui.node).copied().unwrap_or_default();
+        let tiny = |monitor| monitors(glance.ui.node, monitor);
         let node = Node {
             title: &format!("{row}{}", node.label),
             focus: Style::new(),
             label: Style::new(),
-            caption: &captions[glance.focus],
-            body: &bodies[glance.focus],
+            caption: &captions[glance.ui.node],
+            body: &bodies[glance.ui.node],
             monitors: &crate::view::tree::monitors(node, shows),
             keys: &keys,
-            badge: shortcut(glance.mode, look),
+            badge: shortcut(glance.ui.mode, look),
             tiny: &tiny,
             spectrum: config.spectrum_height.round() as u16,
             large: true,
@@ -235,17 +239,17 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         None => hits.log.set(Rect::default()),
     }
 
-    let focused = topology.nodes.get(glance.focus);
+    let focused = topology.nodes.get(glance.ui.node);
     frame.render_widget(
         Footer {
-            mode: glance.mode,
+            mode: glance.ui.mode,
             instrument: focused
-                .filter(|_| glance.mode == Mode::Instrument)
+                .filter(|_| glance.ui.mode == Mode::Instrument)
                 .map(|node| node.label.as_str()),
             octave: glance.octave,
             message: view.message,
             counts: view.counts,
-            notice: glance.notice,
+            notice: glance.ui.notice,
             config: view.notice,
             diagnostics: keymap.navigate.diagnostics.first().copied(),
             look,
@@ -254,18 +258,18 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     );
 
     // over the panes, under the popups
-    match glance.menu.open {
+    match glance.ui.menu.open {
         true => hits
             .menu
-            .set(scene_menu(frame, title_at, scenes, &glance.menu, look)),
+            .set(scene_menu(frame, title_at, scenes, &glance.ui.menu, look)),
         false => hits.menu.set(Rect::default()),
     }
 
     // last, so it lands on top of everything already drawn
-    if glance.help {
+    if glance.ui.help {
         popup(frame, " keymap ", help(keymap), " any key closes ");
     }
-    if glance.asking {
+    if glance.ui.asking {
         popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
     }
 }
@@ -490,7 +494,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
 
     // bound so its inner area can be split: the gauges and the sparkline sit
     // inside one border rather than carrying one each
-    let style = shortcut(glance.mode, look);
+    let style = shortcut(glance.ui.mode, look);
     let mut title = keyed(
         "diagnostics",
         keymap.navigate.diagnostics.first().copied(),
@@ -504,7 +508,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
     // centred: the spectrum's axis labels sit on this border's row at either end
     let mut stats_block = pane().title(title.centered());
     // playing, every border on screen says so, this pane's too
-    let border = match glance.mode {
+    let border = match glance.ui.mode {
         Mode::Instrument => Style::new().fg(look.instrument),
         Mode::Navigate => Style::new(),
     };
@@ -537,7 +541,7 @@ fn debug(frame: &mut Frame, area: Rect, view: &View) {
         log_area,
         log,
         look,
-        glance.on_log,
+        glance.ui.focus == Focus::Log,
         keymap.navigate.verbosity.first().copied(),
         style,
         border,

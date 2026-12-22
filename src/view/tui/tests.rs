@@ -117,9 +117,9 @@ fn a_click_on_a_nodes_area_focuses_it() {
     hits.nodes[3].set(Rect::new(30, 1, 6, 2));
     let click = |column, row| Read::Click { column, row };
     let (_, glance) = glanced(Script(vec![Ok(vec![click(29, 2)])]), &hits);
-    assert_eq!((glance.focus, glance.mode), (1, Mode::Instrument));
+    assert_eq!((glance.ui.node, glance.ui.mode), (1, Mode::Instrument));
     let (_, glance) = glanced(Script(vec![Ok(vec![click(35, 2)])]), &hits);
-    assert_eq!((glance.focus, glance.mode), (3, Mode::Navigate));
+    assert_eq!((glance.ui.node, glance.ui.mode), (3, Mode::Navigate));
 }
 
 #[test]
@@ -130,23 +130,27 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_tree_returns() {
     hits.log.set(Rect::new(0, 20, 80, 5));
     let click = |column, row| Read::Click { column, row };
     let (_, glance) = glanced(Script(vec![Ok(vec![click(10, 22)])]), &hits);
-    assert!(glance.on_log);
-    assert_eq!((glance.focus, glance.mode), (1, Mode::Navigate));
+    assert_eq!(glance.ui.focus, Focus::Log);
+    assert_eq!((glance.ui.node, glance.ui.mode), (1, Mode::Navigate));
     let script = Script(vec![Ok(vec![click(10, 22), click(10, 4)])]);
     let (_, glance) = glanced(script, &hits);
-    assert!(!glance.on_log);
-    assert_eq!(glance.focus, 1);
+    assert_ne!(glance.ui.focus, Focus::Log);
+    assert_eq!(glance.ui.node, 1);
     // off every pane: nothing
     let script = Script(vec![Ok(vec![click(10, 22), click(10, 12)])]);
     let (_, glance) = glanced(script, &hits);
-    assert!(glance.on_log);
+    assert_eq!(glance.ui.focus, Focus::Log);
 }
 
 #[test]
 fn the_log_title_takes_the_normal_colour_while_the_log_has_focus() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let focused = |on_log| {
-        let buffer = screen(DEFAULT_SCENE, true, |model| model.on_log = on_log);
+        let buffer = screen(DEFAULT_SCENE, true, |model| {
+            if on_log {
+                model.ui.focus = Focus::Log;
+            }
+        });
         let (column, row) = cell_of(&buffer, " log ");
         buffer[(column + 1, row)].style()
     };
@@ -216,13 +220,13 @@ fn the_wheel_scrolls_only_the_focused_log() {
         row: 22,
     };
     let (_, glance) = glanced(Script(vec![Ok(vec![wheel])]), &hits);
-    assert_eq!(glance.scroll.lines, 0);
+    assert_eq!(glance.ui.scroll.lines, 0);
     let script = Script(vec![Ok(vec![click, wheel, wheel])]);
     let (_, glance) = glanced(script, &hits);
-    assert_eq!(glance.scroll.lines, 2);
+    assert_eq!(glance.ui.scroll.lines, 2);
     assert_eq!(
-        (glance.focus, glance.mode, glance.on_log),
-        (1, Mode::Navigate, true)
+        (glance.ui.node, glance.ui.mode, glance.ui.focus),
+        (1, Mode::Navigate, Focus::Log)
     );
 }
 
@@ -610,7 +614,7 @@ fn a_jump_is_taken_before_the_lines_after_it() {
 fn page_keys_page_the_shown_log_from_anywhere() {
     let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
     let (_, glance) = glanced(Script(vec![Ok(vec![page, page])]), &Hits::default());
-    assert_eq!(glance.scroll.lines, 8);
+    assert_eq!(glance.ui.scroll.lines, 8);
 }
 
 #[test]
@@ -840,10 +844,15 @@ fn screen_tapped(
         config.log_rows.into(),
         topology,
     );
-    model.launch(&config);
-    model.diagnostics = debug;
+    model.start(
+        &config,
+        &crate::session::Carried::first(&config, Severity::Info),
+    );
+    model.ui.diagnostics = debug;
     adjust(&mut model);
     let glance = model.glance();
+    let mut shown = Vec::new();
+    model.published.read(&mut shown);
     let mut taps = taps(&model.topology, &config);
     fed(&mut taps);
     let look = Look::new(&config);
@@ -873,7 +882,7 @@ fn screen_tapped(
         hits: &hits,
         topology: &model.topology,
         grid: &model.grid,
-        shown: &model.shown,
+        shown: &shown,
         taps: &taps,
         message: None,
         counts: Counts::default(),
@@ -936,7 +945,7 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-        model.zoomed = true;
+        model.ui.zoomed = true;
     });
     // the node's row number and label, then its monitors boxed inside
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
@@ -950,11 +959,13 @@ fn zooming_replaces_the_tree_with_the_focused_node() {
 #[test]
 fn a_zoomed_node_draws_its_own_taps_wave() {
     let zoom = |model: &mut crate::session::Model| {
-        model.zoomed = true;
-        model.shown[model.focus] = [true, false, false, false];
+        model.ui.zoomed = true;
+        model
+            .published
+            .set(model.ui.node, [true, false, false, false]);
     };
     let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
-    let focus = model.focus;
+    let focus = model.ui.node;
     let (fed, _, _) = screen_tapped(DEFAULT_SCENE, false, zoom, |taps| {
         let tap = taps[focus].as_mut().unwrap();
         tap.wave = tone(440.0);
@@ -1293,7 +1304,7 @@ fn shortcut() -> Color {
 }
 
 fn navigate(model: &mut crate::session::Model) {
-    model.mode = Mode::Navigate;
+    model.ui.mode = Mode::Navigate;
 }
 
 #[test]
@@ -1309,7 +1320,7 @@ fn the_diagnostics_title_takes_its_key_in_the_shortcut_colour_in_normal() {
 fn the_diagnostics_title_is_only_diagnostics() {
     let buffer = screen(DEFAULT_SCENE, true, |model| {
         navigate(model);
-        model.verbosity = Severity::Warn;
+        model.ui.verbosity = Severity::Warn;
     });
     let (x, y) = cell_of(&buffer, " diagnostics ─");
     assert_eq!(buffer[(x + 13, y)].symbol(), "─");
@@ -1367,8 +1378,8 @@ fn an_unbound_key_leaves_the_word_plain() {
 fn a_zoomed_node_titles_its_monitors_by_key_in_normal() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         navigate(model);
-        model.zoomed = true;
-        model.shown[model.focus] = [true; 4];
+        model.ui.zoomed = true;
+        model.published.set(model.ui.node, [true; 4]);
     });
     for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
         let (x, y) = cell_of(&buffer, title);
@@ -1380,8 +1391,8 @@ fn a_zoomed_node_titles_its_monitors_by_key_in_normal() {
 #[test]
 fn a_zoomed_nodes_titles_keep_their_keys_plain_in_instrument() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
-        model.zoomed = true;
-        model.shown[model.focus] = [true; 4];
+        model.ui.zoomed = true;
+        model.published.set(model.ui.node, [true; 4]);
     });
     for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
         let (x, y) = cell_of(&buffer, title);
@@ -1466,7 +1477,7 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
     });
     let note = model.glance().sounding.unwrap();
     let name = model.names.name(note).unwrap();
-    let area = hits.nodes[model.focus].rect();
+    let area = hits.nodes[model.ui.node].rect();
     let bottom = cells(&buffer, area.bottom() - 1, area.x, area.right());
     assert!(bottom.starts_with("└─ esc ─"), "{bottom}");
     assert!(!bottom.contains(name), "{bottom}");
@@ -1604,7 +1615,7 @@ fn the_keyboard_box_aligns_its_values_and_dims_its_oldest_note() {
 fn the_scene_picker_is_the_tree_panes_title_over_a_blank_row() {
     for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
-            model.zoomed = zoomed;
+            model.ui.zoomed = zoomed;
         });
         // no box of its own: the pane under it starts on the top row
         assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{zoomed}");
@@ -1628,17 +1639,17 @@ fn a_click_on_the_scene_title_opens_the_menu() {
     let (_, hits, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
     let click = Read::Click { column: 5, row: 0 };
     let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
-    assert!(glance.menu.open);
+    assert!(glance.ui.menu.open);
     // off the title, the same border row does not
     let click = Read::Click { column: 40, row: 0 };
     let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
-    assert!(!glance.menu.open);
+    assert!(!glance.ui.menu.open);
 }
 
 #[test]
 fn the_open_menu_drops_from_the_title_over_the_tree() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-        model.menu = Menu {
+        model.ui.menu = Menu {
             count: 2,
             current: Some(0),
             open: true,
@@ -1698,8 +1709,8 @@ fn a_click_on_the_box_opens_the_menu_and_one_on_a_scene_switches() {
     let (read, glance) = glanced(script, &hits);
     // the loop stopped for the switch, not for the script running out
     assert!(read.is_ok());
-    assert!(!glance.menu.open);
-    assert_eq!(glance.menu.chosen, Some(2));
+    assert!(!glance.ui.menu.open);
+    assert_eq!(glance.ui.menu.chosen, Some(2));
 }
 
 #[test]
@@ -1712,8 +1723,8 @@ fn a_click_off_the_menu_shuts_it_and_one_on_its_border_does_nothing() {
     ]);
     let (read, glance) = glanced(script, &hits);
     assert!(read.is_err(), "the script ran out without a switch");
-    assert!(!glance.menu.open);
-    assert_eq!(glance.menu.chosen, None);
+    assert!(!glance.ui.menu.open);
+    assert_eq!(glance.ui.menu.chosen, None);
 }
 
 #[test]
@@ -1725,8 +1736,8 @@ fn a_click_off_the_open_menu_reaches_nothing_under_it() {
     let click = |column, row| Read::Click { column, row };
     let script = Script(vec![Ok(vec![click(20, 1), click(31, 11)])]);
     let (_, glance) = glanced(script, &hits);
-    assert!(!glance.menu.open);
-    assert_ne!(glance.focus, 0);
+    assert!(!glance.ui.menu.open);
+    assert_ne!(glance.ui.node, 0);
 }
 
 #[test]
@@ -1735,7 +1746,7 @@ fn a_click_elsewhere_with_the_menu_shut_does_nothing() {
     let script = Script(vec![Ok(vec![Read::Click { column: 4, row: 5 }])]);
     let (read, glance) = glanced(script, &hits);
     assert!(read.is_err());
-    assert!(!glance.menu.open);
+    assert!(!glance.ui.menu.open);
 }
 
 #[test]
@@ -1855,7 +1866,7 @@ fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
     for zoomed in [false, true] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
             navigate(model);
-            model.zoomed = zoomed;
+            model.ui.zoomed = zoomed;
         });
         let bottom = cells(&buffer, 59, 0, 120);
         assert!(bottom.starts_with("└─ NAV ─"), "{zoomed}: {bottom}");
@@ -1870,9 +1881,9 @@ fn the_footer_is_the_tree_panes_bottom_border_while_debug_hides() {
 #[test]
 fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     let (buffer, _, model) = screen_hits(DEFAULT_SCENE, false, |model| {
-        model.mode = Mode::Instrument;
+        model.ui.mode = Mode::Instrument;
     });
-    let label = &model.topology.nodes[model.focus].label;
+    let label = &model.topology.nodes[model.ui.node].label;
     let octave = model.glance().octave.0;
     let tab = match octave {
         0 => format!("└─ INSTRUMENT · {label} ─"),
@@ -1889,8 +1900,8 @@ fn the_focused_scene_title_draws_in_the_selection_colour() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for mode in [Mode::Navigate, Mode::Instrument] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-            model.mode = mode;
-            model.on_scene = true;
+            model.ui.mode = mode;
+            model.ui.focus = Focus::Scene;
         });
         let title = hits.bar.rect();
         for x in title.left()..title.right() {
@@ -1945,8 +1956,8 @@ fn every_border_is_green_while_playing() {
                 (Mode::Navigate, Color::Reset),
             ] {
                 let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
-                    model.mode = mode;
-                    model.zoomed = zoomed;
+                    model.ui.mode = mode;
+                    model.ui.zoomed = zoomed;
                 });
                 let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
                 let main = hits.tree.rect();
@@ -2010,7 +2021,7 @@ fn cells_row(buffer: &Buffer, y: u16) -> String {
 fn the_footers_words_stay_plain_on_a_green_border() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let (buffer, _, _) = screen_hits(DEFAULT_SCENE, false, |model| {
-        model.mode = Mode::Instrument;
+        model.ui.mode = Mode::Instrument;
     });
     let bottom = cells(&buffer, 59, 0, 120);
     // `⚠ 0  × 0  diagnostics ─┘`: a zero count and the word plain, the
@@ -2035,7 +2046,7 @@ fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
 #[test]
 fn the_selected_node_says_zoom_on_its_bottom_border() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
-    let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+    let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
     assert!(row.ends_with(" zoom ─┘"), "{row}");
     let look = Look::new(&crate::script::config_defaults().tui);
     // its key in the shortcut colour, the border still in the mode's
@@ -2049,8 +2060,8 @@ fn the_selected_node_says_zoom_on_its_bottom_border() {
 #[test]
 fn the_selected_voice_says_zoom_in_the_instrument_colour() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
-    assert_eq!(model.mode, Mode::Instrument);
-    let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
     assert!(row.ends_with(" zoom ─┘"), "{row}");
     let look = Look::new(&crate::script::config_defaults().tui);
     assert_eq!(buffer[(right - 7, y)].fg, Color::Reset);
@@ -2061,7 +2072,7 @@ fn the_selected_voice_says_zoom_in_the_instrument_colour() {
 fn an_unselected_node_keeps_a_plain_bottom_border() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
     let others: Vec<_> = (0..hits.nodes.len())
-        .filter(|&i| i != model.focus)
+        .filter(|&i| i != model.ui.node)
         .collect();
     assert!(!others.is_empty());
     for i in others {
@@ -2075,11 +2086,11 @@ fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
     for adjust in [
         |model: &mut crate::session::Model| {
             navigate(model);
-            model.on_log = true;
+            model.ui.focus = Focus::Log;
         },
         |model: &mut crate::session::Model| {
             navigate(model);
-            model.on_scene = true;
+            model.ui.focus = Focus::Scene;
         },
     ] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, adjust);
@@ -2094,7 +2105,7 @@ fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
 fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
     let buffer = screen(DEFAULT_SCENE, false, |model| {
         navigate(model);
-        model.zoomed = true;
+        model.ui.zoomed = true;
     });
     // inside the main pane, whose bottom border is the screen's last row
     let (right, y) = (118, 58);
@@ -2113,7 +2124,7 @@ fn the_word_follows_the_zoom_binding() {
             &format!("keyboard({{ navigate = {{ zoom = {{ \"{key}\" }} }},"),
         );
         let (buffer, hits, model) = screen_hits(&source, false, navigate);
-        let (row, right, y) = bottom_of(&buffer, &hits, model.focus);
+        let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
         assert!(row.ends_with(" zoom ─┘"), "{row}");
         assert_eq!(buffer[(right - at, y)].symbol(), key);
         assert_eq!(buffer[(right - at, y)].fg, shortcut());
@@ -2295,25 +2306,25 @@ fn the_left_word_follows_instrument_and_stop() {
 #[test]
 fn only_the_focused_voice_says_instrument_on_screen() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
-    let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+    let (row, _, _) = bottom_of(&buffer, &hits, model.ui.node);
     assert!(row.starts_with("└─ instrument ─"), "{row}");
     assert!(row.ends_with(" zoom ─┘"), "{row}");
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         navigate(model);
-        model.focus = model
+        model.ui.node = model
             .topology
             .nodes
             .iter()
             .position(|node| node.role == crate::tree::Role::Sum)
             .unwrap();
     });
-    let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+    let (row, _, _) = bottom_of(&buffer, &hits, model.ui.node);
     assert!(!row.contains('i') && !row.contains('z'), "{row}");
 }
 
 #[test]
 fn the_zoomed_window_says_esc_while_it_plays() {
-    let buffer = screen(DEFAULT_SCENE, false, |model| model.zoomed = true);
+    let buffer = screen(DEFAULT_SCENE, false, |model| model.ui.zoomed = true);
     let row = cells(&buffer, 58, 1, 119);
     assert!(row.starts_with("└─ esc ─"), "{row}");
     assert!(row.ends_with(" unzoom ─┘"), "{row}");
@@ -2398,14 +2409,14 @@ fn a_node_without_a_tap_says_no_zoom() {
     ] {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
             navigate(model);
-            model.focus = model
+            model.ui.node = model
                 .topology
                 .nodes
                 .iter()
                 .position(|node| node.role == role)
                 .unwrap();
         });
-        let (row, _, _) = bottom_of(&buffer, &hits, model.focus);
+        let (row, _, _) = bottom_of(&buffer, &hits, model.ui.node);
         let plain = format!("└{}┘", dashes(row.chars().count() - 2));
         assert_eq!(row, plain, "{role:?}");
     }

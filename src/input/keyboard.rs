@@ -152,7 +152,7 @@ impl Keyboard {
     }
 
     /// The lowest and highest shift the octave keys can reach.
-    pub(crate) fn reach(&self) -> (i32, i32) {
+    fn reach(&self) -> (i32, i32) {
         let start = self.keymap.octave;
         (
             start - self.keymap.octave_low,

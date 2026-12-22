@@ -44,10 +44,11 @@ pub(crate) fn model() -> Model {
         4,
         topology(),
     );
-    // playing the voice, as `launch` leaves it
-    // the diagnostics pane shown, which the log tests here want
-    model.launch(&mode::tui());
-    model.menu = Menu {
+    // playing the voice, as `start` leaves it, and the diagnostics pane
+    // shown, which the log tests here want
+    let tui = mode::tui();
+    model.start(&tui, &Carried::first(&tui, Severity::Info));
+    model.ui.menu = Menu {
         count: 3,
         current: Some(0),
         ..Menu::default()
@@ -146,9 +147,9 @@ fn a_drawn_frame_is_counted() {
 fn a_key_closes_help_and_still_plays() {
     let mut model = model();
     send(&mut model, key('?', false));
-    assert!(model.help);
+    assert!(model.ui.help);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
-    assert!(!model.help);
+    assert!(!model.ui.help);
 }
 
 #[test]
@@ -156,7 +157,7 @@ fn a_key_closes_help_and_still_moves_the_octave() {
     let mut model = model();
     send(&mut model, key('?', false));
     send(&mut model, key('=', false));
-    assert!(!model.help);
+    assert!(!model.ui.help);
     assert_eq!(model.keyboard.octave(), (1, false));
 }
 
@@ -165,7 +166,7 @@ fn the_help_key_keeps_help_up() {
     let mut model = model();
     send(&mut model, key('?', false));
     send(&mut model, key('?', false));
-    assert!(model.help);
+    assert!(model.ui.help);
 }
 
 #[test]
@@ -182,14 +183,14 @@ fn a_release_leaves_help_up() {
         read(),
     );
     assert_eq!(send(&mut model, release).len(), 1, "the note still ends");
-    assert!(model.help);
+    assert!(model.ui.help);
 }
 
 #[test]
 fn the_quit_key_asks_and_y_quits() {
     let mut model = model();
     assert!(!quits(&mut model, key('q', false)));
-    assert!(model.glance().asking);
+    assert!(model.glance().ui.asking);
     assert!(quits(&mut model, key('y', false)));
 }
 
@@ -198,7 +199,7 @@ fn any_other_key_cancels_the_quit_prompt_and_does_nothing_else() {
     let mut model = model();
     send(&mut model, key('q', false));
     assert_eq!(send(&mut model, key('a', false)), vec![]);
-    assert!(!model.asking);
+    assert!(!model.ui.asking);
     assert_eq!(send(&mut model, key('a', false)).len(), 1);
 }
 
@@ -281,7 +282,7 @@ fn the_glance_shows_what_a_key_changed() {
     assert_eq!(after.last_key, Some('a'));
     assert_ne!(before, after);
     send(&mut model, key('?', false));
-    assert!(model.glance().help);
+    assert!(model.glance().ui.help);
 }
 
 fn config(channel: usize) -> Config {
@@ -407,11 +408,11 @@ fn named(key: Key) -> Msg {
 fn line_keys_never_scroll_the_log() {
     let mut model = model();
     send(&mut model, Msg::Click(Target::Log, read()));
-    assert!(model.on_log);
+    assert_eq!(model.ui.focus, Focus::Log);
     send(&mut model, named(Key::Up));
-    assert_eq!(model.glance().scroll, Scroll::default());
+    assert_eq!(model.glance().ui.scroll, Scroll::default());
     send(&mut model, named(Key::Down));
-    assert_eq!(model.glance().scroll, Scroll::default());
+    assert_eq!(model.glance().ui.scroll, Scroll::default());
 }
 
 #[test]
@@ -420,7 +421,7 @@ fn the_wheel_moves_the_focused_log_a_line() {
     send(&mut model, Msg::Click(Target::Log, read()));
     send(&mut model, Msg::Scroll(3));
     send(&mut model, Msg::Scroll(-1));
-    assert_eq!(model.glance().scroll.lines, 2);
+    assert_eq!(model.glance().ui.scroll.lines, 2);
 }
 
 #[test]
@@ -428,11 +429,11 @@ fn a_jump_to_an_end_restarts_the_lines_after_it() {
     let mut model = model();
     send(&mut model, named(Key::PageUp));
     send(&mut model, named(Key::Home));
-    assert_eq!(model.glance().scroll.jump, Jump::Top);
-    assert_eq!(model.glance().scroll.lines, 0);
+    assert_eq!(model.glance().ui.scroll.jump, Jump::Top);
+    assert_eq!(model.glance().ui.scroll.lines, 0);
     send(&mut model, named(Key::PageDown));
     send(&mut model, named(Key::End));
-    let scroll = model.glance().scroll;
+    let scroll = model.glance().ui.scroll;
     assert_eq!((scroll.jumps, scroll.jump, scroll.lines), (2, Jump::End, 0));
 }
 
@@ -473,15 +474,16 @@ fn a_loaded_scene_logs_each_diagnostic() {
 fn page_keys_scroll_the_shown_log_from_anywhere() {
     // launched: the debug pane shown, the log without focus
     let mut model = model();
-    assert!(model.diagnostics && !model.on_log);
+    assert!(model.ui.diagnostics);
+    assert_eq!(model.ui.focus, Focus::Node);
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 4);
+    assert_eq!(model.glance().ui.scroll.lines, 4);
     send(&mut model, named(Key::Home));
-    assert_eq!(model.glance().scroll.jump, Jump::Top);
+    assert_eq!(model.glance().ui.scroll.jump, Jump::Top);
     // with the pane hidden there is no log to page
-    model.diagnostics = false;
+    model.ui.diagnostics = false;
     send(&mut model, named(Key::PageUp));
-    assert_eq!(model.glance().scroll.lines, 0);
+    assert_eq!(model.glance().ui.scroll.lines, 0);
 }
 
 #[test]
@@ -496,11 +498,11 @@ fn the_menu_answers_only_the_layouts_navigate_keys() {
     // none of the usual keys is built in
     for usual in [Key::Down, Key::Char('j'), Key::Enter, Key::Esc] {
         assert!(!quits(&mut model, named(usual)));
-        assert!(model.menu.open);
-        assert_eq!(model.menu.cursor, 0);
+        assert!(model.ui.menu.open);
+        assert_eq!(model.ui.menu.cursor, 0);
     }
     send(&mut model, key('n', false));
-    assert_eq!(model.menu.cursor, 1);
+    assert_eq!(model.ui.menu.cursor, 1);
     assert!(quits(&mut model, key('p', false)));
-    assert_eq!(model.menu.chosen, Some(1));
+    assert_eq!(model.ui.menu.chosen, Some(1));
 }
