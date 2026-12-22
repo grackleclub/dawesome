@@ -403,3 +403,30 @@ fn every_small_size_draws_without_panic() {
         }
     }
 }
+
+#[test]
+fn a_box_cut_by_the_edge_stays_open_there_and_marks_the_cut() {
+    let t = topology(DEFAULT_SCENE, true);
+    let area = Rect::new(0, 0, 70, 30);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let lowpass = areas[node(&t, "lowpass")];
+    assert_eq!(lowpass.right(), area.right());
+    let edge = lowpass.right() - 1;
+    assert_eq!(buffer[(edge, lowpass.y)].symbol(), "›");
+    for y in lowpass.y + 1..lowpass.bottom() {
+        assert!(
+            !["│", "┐", "┘"].contains(&buffer[(edge, y)].symbol()),
+            "{y}"
+        );
+    }
+    let morph = areas[node(&t, "morph")];
+    assert_eq!(buffer[(morph.right() - 1, morph.y)].symbol(), "┐");
+    // cut at the bottom: no closing border there
+    let area = Rect::new(0, 0, 200, 2);
+    let (buffer, areas) = drawn_with(&t, 0, Mode::Navigate, area, &[]);
+    let keys = areas[node(&t, "qwerty")];
+    assert_eq!(keys.bottom(), area.bottom());
+    let bottom = keys.bottom() - 1;
+    assert_ne!(buffer[(keys.x, bottom)].symbol(), "└");
+    assert_ne!(buffer[(keys.x + 2, bottom)].symbol(), "─");
+}

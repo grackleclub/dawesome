@@ -226,6 +226,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             tinies: &monitors[glance.ui.node],
             spectrum: config.spectrum_height.round() as u16,
             large: true,
+            cut: Default::default(),
             words: on_tree.then_some(&words),
             overflow: &overflows[glance.ui.node],
         };

@@ -1,7 +1,8 @@
 //! The tree: a scene's signal path left to right in five column bands.
 //!
 //! Too narrow, labels truncate down to three cells, then bends tighten. A
-//! tree that still cannot fit keeps its labels whole and is clipped.
+//! tree that still cannot fit keeps its labels whole and is clipped; a box
+//! cut by the edge is drawn open there, a cut on the right marked `›`.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -13,7 +14,7 @@ use crate::spec::Key;
 use crate::tree::{Grid, Monitor, Topology};
 use crate::view::look::Look;
 use crate::view::monitor::Tinies;
-use crate::view::node::{self, Node, Placed, Row, Words};
+use crate::view::node::{self, Cut, Node, Placed, Row, Words};
 
 #[cfg(test)]
 mod tests;
@@ -381,6 +382,10 @@ impl Tree<'_> {
                 tinies: &self.monitors[i],
                 spectrum: 0,
                 large: false,
+                cut: Cut {
+                    right: usize::from(at.width) < wides[i],
+                    bottom: at.height < part.tall(),
+                },
                 words: self.words.filter(|_| focused),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }

@@ -5,7 +5,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Widget};
+use ratatui::widgets::{Block, Borders, Widget};
 
 use crate::spec::Key;
 use crate::tree::Monitor;
@@ -84,9 +84,18 @@ pub(crate) struct Node<'a> {
     /// percent of a large node's graphs the spectrograph takes
     pub(crate) spectrum: u16,
     pub(crate) large: bool,
+    /// the sides an edge cut off, drawn open
+    pub(crate) cut: Cut,
     pub(crate) words: Option<&'a Words<'a>>,
     /// dim at the bottom border's right end; left off when it cannot fit
     pub(crate) overflow: &'a str,
+}
+
+/// Which sides of a node's box lie past what it is drawn in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Cut {
+    pub(crate) right: bool,
+    pub(crate) bottom: bool,
 }
 
 /// A bottom border's words, each in full and as its key. Both full when
@@ -258,16 +267,29 @@ impl Node<'_> {
         if area.is_empty() {
             return placed;
         }
-        let block = Block::bordered().border_style(self.focus);
+        let mut borders = Borders::ALL;
+        if self.cut.right {
+            borders -= Borders::RIGHT;
+        }
+        if self.cut.bottom {
+            borders -= Borders::BOTTOM;
+        }
+        let block = Block::new().borders(borders).border_style(self.focus);
         let inner = block.inner(area);
         block.render(area, buf);
         self.draw_title(area, buf);
+        if self.cut.right && area.width > 1 {
+            buf.set_stringn(area.right() - 1, area.y, "›", 1, self.focus);
+        }
         placed.titles = match self.large {
             true => self.draw_large(inner, buf),
             false => self.draw_small(inner, buf),
         };
-        let overflow = self.draw_overflow(area, buf);
-        (placed.left, placed.right) = self.draw_words(area, overflow, buf);
+        // the bottom border holds these, so a box cut there has none
+        if !self.cut.bottom {
+            let overflow = self.draw_overflow(area, buf);
+            (placed.left, placed.right) = self.draw_words(area, overflow, buf);
+        }
         placed
     }
 

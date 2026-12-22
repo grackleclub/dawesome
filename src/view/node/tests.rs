@@ -63,6 +63,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         tinies: &TINIES,
         spectrum: 50,
         large,
+        cut: Default::default(),
         words: None,
         overflow: "",
     }
@@ -90,6 +91,7 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
         tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: Some(&words),
         overflow: "",
     }
@@ -318,6 +320,7 @@ fn any_size_draws_without_panic() {
                 tinies: &TINIES,
                 spectrum: 50,
                 large: height > 6,
+                cut: Default::default(),
                 words: Some(&Words {
                     left: Some([Line::from(" esc "), Line::from(" e ")]),
                     right: Some([Line::from(" zoom "), Line::from(" z ")]),
@@ -348,6 +351,7 @@ fn left_only(w: u16) -> String {
         tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: Some(&words),
         overflow: "",
     }
@@ -379,6 +383,7 @@ fn overflowing(w: u16, overflow: &str) -> Buffer {
         tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: None,
         overflow,
     }
@@ -416,6 +421,7 @@ fn titled(cap: usize, w: u16) -> Buffer {
         tinies: &TINIES,
         spectrum: 50,
         large: false,
+        cut: Default::default(),
         words: None,
         overflow: "",
     }

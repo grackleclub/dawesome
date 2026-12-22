@@ -1946,6 +1946,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         tinies: &[Tiny::Tuner(None); 4],
         spectrum: 0,
         large: false,
+        cut: Default::default(),
         words: Some(words),
         overflow: "",
     }
