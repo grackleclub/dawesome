@@ -57,7 +57,8 @@ const DOWN: u8 = 8;
 pub(crate) struct Tree<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    pub(crate) focus: usize,
+    /// the focused node; `None` while focus is off the tree
+    pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, indexed by `Monitor as usize`
     pub(crate) shown: &'a [[bool; 4]],
@@ -357,13 +358,14 @@ impl Widget for Tree<'_> {
             let Some((cx, cy)) = cell(area, x, y) else {
                 continue;
             };
-            let focus = match (i == self.focus, self.mode) {
+            let focused = self.focus == Some(i);
+            let focus = match (focused, self.mode) {
                 (false, _) => Style::new(),
                 (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
                 (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
             };
             // focused, the label reverses in the border's colour
-            let label = match i == self.focus {
+            let label = match focused {
                 true => focus.reversed(),
                 false => Style::new(),
             };
@@ -381,7 +383,7 @@ impl Widget for Tree<'_> {
                 tiny: &tiny,
                 spectrum: 0,
                 large: false,
-                words: self.words.filter(|_| i == self.focus),
+                words: self.words.filter(|_| focused),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }
             .render(Rect::new(cx, cy, wide, part.tall()).intersection(area), buf);

@@ -2404,3 +2404,35 @@ fn words_leave_out_zoom_where_it_does_nothing() {
     let other = words(&stock(), Mode::Navigate, false, false, false, &look);
     assert!(other.right.is_none() && other.left.is_none());
 }
+
+#[test]
+fn no_node_draws_focused_while_the_title_or_the_log_has_focus() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    // the remembered node's top-left corner and its label's first cell
+    let styles = |on_scene, on_log| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, |model| {
+            navigate(model);
+            model.on_scene = on_scene;
+            model.on_log = on_log;
+        });
+        let area = hits.nodes[model.focus].rect();
+        let top = cells(&buffer, area.y, area.x, area.right());
+        let label = &model.topology.nodes[model.focus].label;
+        let at = top[..top.find(label.as_str()).unwrap()].chars().count();
+        let at = area.x + u16::try_from(at).unwrap();
+        (
+            buffer[(area.x, area.y)].style(),
+            buffer[(at, area.y)].style(),
+        )
+    };
+    for (on_scene, on_log) in [(true, false), (false, true)] {
+        let (corner, label) = styles(on_scene, on_log);
+        assert_ne!(corner.fg, Some(look.navigate), "{on_scene} {on_log}");
+        assert!(!label.add_modifier.contains(Modifier::REVERSED));
+    }
+    // back on the node, it draws focused again
+    let (corner, label) = styles(false, false);
+    assert_eq!(corner.fg, Some(look.navigate));
+    assert!(label.add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(label.fg, Some(look.navigate));
+}

@@ -160,10 +160,11 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.mode, glance.zoomed, voice, zooms, look);
+    let on_tree = !glance.on_log && !glance.on_scene;
     let tree = Tree {
         topology,
         grid,
-        focus: glance.focus,
+        focus: on_tree.then_some(glance.focus),
         mode: glance.mode,
         shown,
         monitors: &monitors,
@@ -172,7 +173,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         captions: &captions,
         bodies: &bodies,
         overflows: &overflows,
-        words: (!glance.on_log && !glance.on_scene).then_some(&words),
+        words: on_tree.then_some(&words),
     };
 
     let mut rows = vec![Constraint::Min(0)];
