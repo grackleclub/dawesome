@@ -6,8 +6,8 @@ use ratatui::style::Color;
 
 use super::{field, Error, ErrorKind};
 
-/// Only names: ratatui also reads indices and hex, which this setting does
-/// not take.
+/// Only names: ratatui also reads indices and hex,
+/// which this setting does not take.
 pub(super) fn named(tui: &mlua::Table, key: &str) -> Result<Color, Error> {
     let colour: mlua::Table = tui.get(field::COLOUR)?;
     let text: mlua::LuaString = colour.get(key)?;

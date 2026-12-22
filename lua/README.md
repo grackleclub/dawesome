@@ -17,7 +17,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`key.lua`](./key.lua) | keys: a scale on a tonic |
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
-| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and the monitors each instrument shows |
+| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and monitors |
 | [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's gain, oscilloscope, spectrograph, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
