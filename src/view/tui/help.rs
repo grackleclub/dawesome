@@ -126,7 +126,8 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
     ]
 }
 
-/// A key the layout does not play leaves a gap.
+/// The note keys by row, top row first, each starting at the same column;
+/// a key the layout does not play leaves a gap.
 pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
     // a scene with no keyboard keeps a layout's rows but plays none of them
     if keymap.notes.is_empty() {
@@ -140,14 +141,13 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
             return Vec::new();
         }
         let keys: Vec<String> = played.iter().map(|(_, ch)| ch.to_string()).collect();
-        return vec![format!("  {}", keys.join(" "))];
+        return vec![keys.join(" ")];
     }
     keymap
         .note_rows
         .iter()
         .rev()
-        .enumerate()
-        .map(|(i, row)| {
+        .map(|row| {
             let keys: Vec<String> = row
                 .chars()
                 .map(|ch| match keymap.notes.contains_key(&ch) {
@@ -155,9 +155,7 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
                     false => " ".to_string(),
                 })
                 .collect();
-            format!("{}{}", " ".repeat(2 + i), keys.join(" "))
-                .trim_end()
-                .to_string()
+            keys.join(" ").trim_end().to_string()
         })
         .collect()
 }
@@ -174,9 +172,11 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
     };
     let key = key_style(look);
     let sections = sections(keymap);
+    let notes = notes(keymap);
     let width = sections
         .iter()
         .flat_map(|(_, rows)| rows.iter().map(|(keys, _)| keys.chars().count()))
+        .chain(notes.iter().map(|row| row.chars().count()))
         .max()
         .unwrap_or(0);
     let mut blocks = Vec::new();
@@ -193,13 +193,14 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
             .collect();
         blocks.push((heading(head), rows));
     }
-    let notes = notes(keymap);
     if let Some((_, instrument)) = blocks.last_mut().filter(|_| !notes.is_empty()) {
         let word = Style::new().fg(look.color.popup_text);
         for (i, row) in notes.iter().enumerate() {
             let mut spans = keyed(&format!("  {row}"), key);
             if i == 0 {
-                spans.push(Span::styled("   notes", word));
+                let pad = width - row.chars().count();
+                spans.push(Span::raw(format!("{}   ", " ".repeat(pad))));
+                spans.push(Span::styled("notes", word));
             }
             instrument.push(Line::from(spans));
         }

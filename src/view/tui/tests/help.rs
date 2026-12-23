@@ -49,12 +49,53 @@ fn instrument_lists_play_stop_each_octave_then_the_notes() {
     assert_eq!(keys(&rows[1]), ranked(&keymap.stop));
     assert_eq!(keys(&rows[2]), ranked(&keymap.octave_down));
     assert_eq!(keys(&rows[3]), ranked(&keymap.octave_up));
-    let indented: Vec<String> = notes(&keymap)
-        .into_iter()
-        .map(|row| format!("  {row}"))
-        .collect();
-    assert_eq!(rows[4], format!("{}   notes", indented[0]));
-    assert_eq!(rows[5..], indented[1..]);
+    let notes = notes(&keymap);
+    assert_eq!(keys(&rows[4]), notes[0]);
+    assert_eq!(
+        rows[5..].iter().map(|row| row.trim()).collect::<Vec<_>>(),
+        notes[1..]
+    );
+}
+
+/// Each help body row that holds a key: its first key cell's column, the
+/// column its description starts at if it has one, and its row.
+fn columns(buffer: &Buffer, placed: Rect) -> Vec<(u16, Option<u16>, u16)> {
+    let key = the_look().color.popup_key;
+    (placed.y + 1..placed.bottom() - 1)
+        .filter_map(|y| {
+            let drawn: Vec<(u16, &ratatui::buffer::Cell)> = (placed.x + 1..placed.right() - 1)
+                .map(|x| (x, &buffer[(x, y)]))
+                .filter(|(_, cell)| cell.symbol() != " ")
+                .collect();
+            let first = drawn.iter().find(|(_, cell)| cell.fg == key)?.0;
+            let what = drawn
+                .iter()
+                .find(|(x, cell)| *x > first && cell.fg != key)
+                .map(|(x, _)| *x);
+            Some((first, what, y))
+        })
+        .collect()
+}
+
+#[test]
+fn the_note_rows_start_at_the_key_column_and_notes_at_the_description_column() {
+    let (buffer, placed) = over(50);
+    let rows = columns(&buffer, placed);
+    let count = notes(&stock()).len();
+    assert!(count > 1);
+    let (keyed, noted) = rows.split_at(rows.len() - count);
+    let column = keyed[0].0;
+    let what = keyed[0].1.unwrap();
+    assert!(rows.iter().all(|&(first, ..)| first == column), "{rows:?}");
+    assert!(keyed.iter().all(|&(_, at, _)| at == Some(what)), "{rows:?}");
+    assert_eq!(noted[0].1, Some(what));
+    let word = &buffer[(what, noted[0].2)];
+    assert_eq!(word.fg, the_look().color.popup_text);
+    assert!(!word.modifier.contains(Modifier::BOLD));
+    assert!(
+        noted[1..].iter().all(|&(_, at, _)| at.is_none()),
+        "{rows:?}"
+    );
 }
 
 /// The INSTRUMENT section's note rows, as drawn.
@@ -82,7 +123,7 @@ fn the_note_keys_are_bold_in_the_key_color_with_their_word_beside_the_first_row(
         let mut spans: Vec<&Span> = row
             .spans
             .iter()
-            .filter(|span| span.content != " ")
+            .filter(|span| !span.content.trim().is_empty())
             .collect();
         if i == 0 {
             let word = spans.pop().unwrap();
@@ -92,7 +133,10 @@ fn the_note_keys_are_bold_in_the_key_color_with_their_word_beside_the_first_row(
         assert!(!spans.is_empty());
         assert!(spans.iter().all(|span| span.style == key), "{i}");
     }
-    let gaps = rows[0].spans.iter().filter(|span| span.content == " ");
+    let gaps = rows[0]
+        .spans
+        .iter()
+        .filter(|span| span.content.trim().is_empty());
     assert!(gaps.into_iter().all(|span| span.style == Style::default()));
 }
 
@@ -147,23 +191,23 @@ fn help_lists_each_moves_keys_by_rank() {
 }
 
 #[test]
-fn the_notes_block_draws_the_layouts_rows_staggered() {
+fn the_notes_block_draws_the_layouts_rows_from_one_column() {
     assert_eq!(
         notes(&layout("qwerty")),
         [
-            "  1 2 3 4 5 6 7 8 9 0",
-            "   q w e r t y u i o p",
-            "    a s d f g h j k l ;",
-            "     z x c v b n m , .",
+            "1 2 3 4 5 6 7 8 9 0",
+            "q w e r t y u i o p",
+            "a s d f g h j k l ;",
+            "z x c v b n m , .",
         ]
     );
     assert_eq!(
         notes(&layout("dvorak")),
         [
-            "  1 2 3 4 5 6 7 8 9 0",
-            "   ' , . p y f g c r l",
-            "    a o e u i d h t n s",
-            "     ; q j k x b m w v",
+            "1 2 3 4 5 6 7 8 9 0",
+            "' , . p y f g c r l",
+            "a o e u i d h t n s",
+            "; q j k x b m w v",
         ]
     );
 }
@@ -173,15 +217,15 @@ fn the_notes_block_leaves_a_gap_for_a_key_that_does_not_play() {
     let mut keymap = layout("qwerty");
     keymap.notes.remove(&'w');
     keymap.notes.remove(&'.');
-    assert_eq!(notes(&keymap)[1], "   q   e r t y u i o p");
-    assert_eq!(notes(&keymap)[3], "     z x c v b n m ,");
+    assert_eq!(notes(&keymap)[1], "q   e r t y u i o p");
+    assert_eq!(notes(&keymap)[3], "z x c v b n m ,");
 }
 
 #[test]
 fn written_notes_list_in_pitch_order() {
     let mut keymap = keymap();
     keymap.notes = [('b', 62), ('a', 60)].into();
-    assert_eq!(notes(&keymap), ["  a b"]);
+    assert_eq!(notes(&keymap), ["a b"]);
 }
 
 fn over(height: u16) -> (Buffer, Rect) {
