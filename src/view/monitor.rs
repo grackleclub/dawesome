@@ -35,6 +35,8 @@ pub(crate) enum Tiny<'a> {
         /// dB below full scale
         floor_db: f32,
         bars: Color,
+        /// the mark of a column below `floor_db`
+        floor: Color,
     },
     Gain {
         level: f32,
@@ -66,10 +68,12 @@ impl Widget for Tiny<'_> {
                 amplitudes,
                 floor_db,
                 bars,
+                floor,
             } => Spectrum {
                 amplitudes,
                 floor_db,
                 bars,
+                floor,
             }
             .render(area, buf),
             Tiny::Gain {

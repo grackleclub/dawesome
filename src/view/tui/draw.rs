@@ -466,8 +466,8 @@ pub(super) fn tinies<'a>(
         wave: tap.map_or(&[], |tap| &tap.wave),
         trace: match (muted, tap) {
             (true, _) => look.color.scope_muted,
-            (false, Some(tap)) if tap.meter.level() <= 0.0 => look.color.scope_floor,
-            (false, _) => look.color.scope_active,
+            (false, Some(tap)) if tap.meter.level() > 0.0 => look.color.scope_active,
+            (false, _) => look.color.scope_floor,
         },
         grid: look.color.scope_grid,
     };
@@ -477,6 +477,10 @@ pub(super) fn tinies<'a>(
         bars: match muted {
             true => look.color.spectrum_muted,
             false => look.color.spectrum_active,
+        },
+        floor: match muted {
+            true => look.color.spectrum_muted,
+            false => look.color.spectrum_floor,
         },
     };
     // muted is one color, whatever the level

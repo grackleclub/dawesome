@@ -297,6 +297,8 @@ pub struct Colors {
     pub scope_floor: ratatui::style::Color,
     pub spectrum_active: ratatui::style::Color,
     pub spectrum_muted: ratatui::style::Color,
+    /// the mark of a column below the spectrum floor
+    pub spectrum_floor: ratatui::style::Color,
     /// a node with no tap, a row number with no key
     pub graph_inactive: ratatui::style::Color,
     pub meter_ok: ratatui::style::Color,

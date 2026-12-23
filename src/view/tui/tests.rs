@@ -2358,6 +2358,7 @@ fn each_monitor_draws_from_its_own_slot() {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
             bars: look.color.spectrum_active,
+            floor: look.color.spectrum_floor,
         }
     );
     assert_eq!(
@@ -2383,7 +2384,8 @@ fn each_monitor_draws_from_its_own_slot() {
     ));
     assert!(matches!(
         muted[Monitor::Spectrograph as usize],
-        Tiny::Spectrum { bars, .. } if bars == look.color.spectrum_muted
+        Tiny::Spectrum { bars, floor, .. }
+            if bars == look.color.spectrum_muted && floor == look.color.spectrum_muted
     ));
     assert!(matches!(
         muted[Monitor::Gain as usize],
@@ -2394,7 +2396,7 @@ fn each_monitor_draws_from_its_own_slot() {
         idle[Monitor::Oscilloscope as usize],
         Tiny::Scope {
             wave: &[],
-            trace: look.color.scope_active,
+            trace: look.color.scope_floor,
             grid: look.color.scope_grid,
         }
     );

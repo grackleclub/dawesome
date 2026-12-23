@@ -40,6 +40,7 @@ return {
 		spectrum = {
 			active = palette.accent, -- the bars
 			muted = palette.neutral_light, -- the bars of a muted node
+			floor = palette.primary, -- the mark of a column below the spectrum floor
 		},
 	},
 	graph = {

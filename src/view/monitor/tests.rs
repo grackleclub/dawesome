@@ -34,6 +34,7 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             amplitudes: samples,
             floor_db: -60.0,
             bars: Color::Cyan,
+            floor: Color::Cyan,
         },
         Monitor::Gain => Tiny::Gain {
             level,

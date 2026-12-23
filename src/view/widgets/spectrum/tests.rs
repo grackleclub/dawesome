@@ -58,19 +58,67 @@ fn every_column_draws_when_columns_outnumber_low_bins() {
     assert!(columns.iter().all(|&column| column == 1.0), "{columns:?}");
 }
 
-#[test]
-fn a_loud_bin_draws_a_full_bar() {
-    let area = Rect::new(0, 0, 20, 4);
+const BARS: Color = Color::Indexed(33);
+const FLOOR: Color = Color::Indexed(44);
+
+fn drawn(amplitudes: &[f32]) -> Buffer {
+    let area = Rect::new(3, 2, 20, 4);
     let mut buffer = Buffer::empty(area);
-    let amplitudes = bins(&[SIZE / 2]);
     Spectrum {
-        amplitudes: &amplitudes,
+        amplitudes,
         floor_db: FLOOR_DB,
-        bars: Color::Cyan,
+        bars: BARS,
+        floor: FLOOR,
     }
     .render(area, &mut buffer);
-    assert_eq!(buffer[(19, 0)].symbol(), "█");
-    assert_eq!(buffer[(0, 0)].symbol(), " ");
+    buffer
+}
+
+/// Each cell of `row` as (symbol, color).
+fn row(buffer: &Buffer, y: u16) -> Vec<(String, Color)> {
+    let area = buffer.area;
+    (area.x..area.right())
+        .map(|x| (buffer[(x, y)].symbol().to_string(), buffer[(x, y)].fg))
+        .collect()
+}
+
+#[test]
+fn a_loud_bin_draws_a_full_bar_and_floor_marks_elsewhere() {
+    let buffer = drawn(&bins(&[SIZE / 2]));
+    let area = buffer.area;
+    let last = area.right() - 1;
+    for y in area.y..area.bottom() {
+        assert_eq!(buffer[(last, y)].symbol(), "█", "{y}");
+        assert_eq!(buffer[(last, y)].fg, BARS, "{y}");
+    }
+    let bottom = row(&buffer, area.bottom() - 1);
+    let width = usize::from(area.width);
+    assert_eq!(
+        bottom[..width - 1],
+        vec![("▁".to_string(), FLOOR); width - 1][..]
+    );
+    for y in area.y..area.bottom() - 1 {
+        assert!(
+            row(&buffer, y)[..width - 1].iter().all(|(s, _)| s == " "),
+            "{y}"
+        );
+    }
+}
+
+#[test]
+fn silence_draws_the_floor_mark_across_the_bottom_row() {
+    for amplitudes in [bins(&[]), Vec::new()] {
+        let buffer = drawn(&amplitudes);
+        let area = buffer.area;
+        let width = usize::from(area.width);
+        assert_eq!(
+            row(&buffer, area.bottom() - 1),
+            vec![("▁".to_string(), FLOOR); width]
+        );
+        for y in area.y..area.bottom() - 1 {
+            assert!(row(&buffer, y).iter().all(|(s, _)| s == " "), "{y}");
+        }
+    }
 }
 
 #[test]

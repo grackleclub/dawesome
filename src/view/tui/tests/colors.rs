@@ -127,11 +127,18 @@ fn a_live_tap_below_the_floor_traces_in_scope_floor_and_muted_wins() {
 }
 
 #[test]
-fn spectrum_colors_its_bars() {
-    let (config, look) = look(|colors| colors.spectrum_active = Color::Magenta);
-    let tinies = super::super::draw::tinies(None, &config, &look, false);
-    let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
-    assert_eq!(drawn[(0, 1)].fg, Color::Magenta);
+fn a_silent_spectrum_marks_its_floor_and_muted_wins() {
+    let (config, look) = look(|colors| {
+        colors.spectrum_active = Color::Indexed(1);
+        colors.spectrum_floor = Color::Indexed(2);
+        colors.spectrum_muted = Color::Indexed(3);
+    });
+    for (muted, color) in [(false, Color::Indexed(2)), (true, Color::Indexed(3))] {
+        let tinies = super::super::draw::tinies(None, &config, &look, muted);
+        let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
+        assert!((0..8).all(|x| drawn[(x, 1)].fg == color), "{muted}");
+        assert!((0..8).all(|x| drawn[(x, 0)].symbol() == " "), "{muted}");
+    }
 }
 
 #[test]

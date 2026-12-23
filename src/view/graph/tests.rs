@@ -74,6 +74,7 @@ const TINIES: Tinies<'static> = [
         amplitudes: &[],
         floor_db: -60.0,
         bars: Color::Cyan,
+        floor: Color::Cyan,
     },
     Tiny::Gain {
         level: 0.5,
