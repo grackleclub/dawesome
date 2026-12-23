@@ -56,7 +56,7 @@ jobs:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test-platform.yml
     with:
-      os: macos-latest
+      os: macos-15-intel
 
   windows:
     if: github.event_name != 'pull_request'
