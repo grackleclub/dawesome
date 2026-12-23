@@ -1,6 +1,7 @@
 use super::*;
 use crate::spec::{Kind, Lfo, Segment, Wavetable};
 
+mod effect;
 mod envelope;
 mod fill;
 mod filters;

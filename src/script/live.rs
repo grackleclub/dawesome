@@ -15,7 +15,7 @@
 //!   that would not have returned
 //!
 //! A refusal still allocates once, for the error itself. After any
-//! [`Fault`] the effect is spent: its state may be half written.
+//! [`Stopped`] the effect is spent: its state may be half written.
 //!
 //! An error and an allocation cannot be told apart: reporting an error
 //! allocates, so under the limit both arrive as Lua's out-of-memory error.
@@ -25,6 +25,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
+
+use crate::audio::{Effect, Stopped};
 
 /// Instructions between two looks at the clock.
 const HOOK_EVERY: u32 = 1000;
@@ -44,46 +46,33 @@ const GLOBALS: [&str; 9] = [
 ];
 const LIBRARIES: [&str; 2] = ["math", "bit"];
 
-/// Why an effect stopped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Fault {
-    /// it raised an error or allocated
-    Raised,
-    /// it returned something that is not a number
-    NotANumber,
-    /// it was still running when the budget ran out
-    OverBudget,
-    /// it returned a NaN or an infinity
-    NonFinite,
-}
-
 /// Why a file is not an effect.
 #[derive(Debug, thiserror::Error)]
-pub(crate) enum BuildError {
+pub enum BuildError {
     /// the file, or its `make`, failed or returned the wrong thing
     #[error(transparent)]
     Lua(#[from] mlua::Error),
-    /// setup was still running after [`SETUP`]
+    /// the file and its `make` were still running after a second
     #[error("setup did not finish")]
     Slow,
     #[error("the JIT would not turn off")]
     JitOn,
 }
 
-pub(crate) struct Live {
+struct Live {
     next: Function,
     /// ns after `epoch` when the hook starts raising
     deadline: Arc<AtomicU64>,
     over: Arc<AtomicBool>,
     epoch: Instant,
-    spent: Option<Fault>,
+    spent: Option<Stopped>,
     // dropped last, after the function it owns
     _lua: Lua,
 }
 
 impl Live {
     /// Runs `source` and its `make`, then sets the guards.
-    pub(crate) fn build(source: &str, name: &str, rate: f32) -> Result<Self, BuildError> {
+    fn build(source: &str, name: &str, rate: f32) -> Result<Self, BuildError> {
         Self::build_within(source, name, rate, SETUP)
     }
 
@@ -142,28 +131,34 @@ impl Live {
             _lua: lua,
         })
     }
+}
 
-    /// Starts a callback: calls made from now have `budget` between them.
-    pub(crate) fn arm(&self, budget: Duration) {
+impl Effect for Live {
+    fn arm(&mut self, budget: Duration) {
         let end = since(self.epoch).saturating_add(nanos(budget));
         self.deadline.store(end, Relaxed);
     }
 
-    /// One sample through the effect.
-    pub(crate) fn next(&mut self, x: f32) -> Result<f32, Fault> {
-        if let Some(fault) = self.spent {
-            return Err(fault);
+    fn next(&mut self, x: f32) -> Result<f32, Stopped> {
+        if let Some(stopped) = self.spent {
+            return Err(stopped);
         }
-        let fault = match self.next.call::<f32>(x) {
+        let stopped = match self.next.call::<f32>(x) {
             Ok(y) if y.is_finite() => return Ok(y),
-            Ok(_) => Fault::NonFinite,
-            Err(_) if self.over.load(Relaxed) => Fault::OverBudget,
-            Err(mlua::Error::FromLuaConversionError { .. }) => Fault::NotANumber,
-            Err(_) => Fault::Raised,
+            Ok(_) => Stopped::NonFinite,
+            Err(_) if self.over.load(Relaxed) => Stopped::OverBudget,
+            Err(mlua::Error::FromLuaConversionError { .. }) => Stopped::NotANumber,
+            Err(_) => Stopped::Raised,
         };
-        self.spent = Some(fault);
-        Err(fault)
+        self.spent = Some(stopped);
+        Err(stopped)
     }
+}
+
+/// The effect the file `source` returns, ready for the audio callback.
+/// `name` is what Lua calls the file in its errors.
+pub fn effect(source: &str, name: &str, rate: f32) -> Result<Box<dyn Effect>, BuildError> {
+    Ok(Box::new(Live::build(source, name, rate)?))
 }
 
 /// The per-sample function of the effect `source` returns, with fresh

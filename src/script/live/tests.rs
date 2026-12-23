@@ -22,7 +22,7 @@ fn source(name: &str) -> String {
 }
 
 fn live(name: &str) -> Live {
-    let live = Live::build(&source(name), name, RATE).unwrap();
+    let mut live = Live::build(&source(name), name, RATE).unwrap();
     live.arm(ROOMY);
     live
 }
@@ -102,7 +102,7 @@ fn a_call_that_never_returns_is_cut_at_its_budget() {
     assert_eq!(spin.next(0.5), Ok(0.5));
     spin.arm(Duration::from_millis(2));
     let start = Instant::now();
-    assert_eq!(spin.next(LOUD), Err(Fault::OverBudget));
+    assert_eq!(spin.next(LOUD), Err(Stopped::OverBudget));
     assert!(start.elapsed() < Duration::from_secs(1));
 }
 
@@ -110,35 +110,35 @@ fn a_call_that_never_returns_is_cut_at_its_budget() {
 fn an_allocation_is_refused() {
     let mut leak = live("leak");
     assert_eq!(leak.next(0.5), Ok(0.5));
-    assert_eq!(leak.next(LOUD), Err(Fault::Raised));
+    assert_eq!(leak.next(LOUD), Err(Stopped::Raised));
 }
 
 #[test]
 fn an_error_is_a_fault() {
     let mut raise = live("raise");
     assert_eq!(raise.next(0.5), Ok(0.5));
-    assert_eq!(raise.next(LOUD), Err(Fault::Raised));
+    assert_eq!(raise.next(LOUD), Err(Stopped::Raised));
 }
 
 #[test]
 fn a_missing_sample_is_a_fault() {
     let mut silent = live("silent");
     assert_eq!(silent.next(0.5), Ok(0.5));
-    assert_eq!(silent.next(LOUD), Err(Fault::NotANumber));
+    assert_eq!(silent.next(LOUD), Err(Stopped::NotANumber));
 }
 
 #[test]
 fn a_nan_is_a_fault() {
     let mut nan = live("nan");
     assert_eq!(nan.next(0.5), Ok(0.5));
-    assert_eq!(nan.next(LOUD), Err(Fault::NonFinite));
+    assert_eq!(nan.next(LOUD), Err(Stopped::NonFinite));
 }
 
 #[test]
 fn a_faulted_effect_is_never_called_again() {
     let mut raise = live("raise");
-    assert_eq!(raise.next(LOUD), Err(Fault::Raised));
-    assert_eq!(raise.next(0.5), Err(Fault::Raised));
+    assert_eq!(raise.next(LOUD), Err(Stopped::Raised));
+    assert_eq!(raise.next(0.5), Err(Stopped::Raised));
 }
 
 #[test]

@@ -2,6 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
+use super::effect::{Effect, Slot, Stopped};
 use super::fx::{Lfo, Svf};
 use super::mute::Mute;
 use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
@@ -383,6 +384,8 @@ pub struct Player {
     total_samples: u64,
     /// runs on the sum of every voice
     post: Post,
+    /// after `post`, on each buffer `fill` has rendered
+    effect: Option<Slot>,
     /// moves the filter's cutoff each sample
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
@@ -490,6 +493,7 @@ impl Player {
             clock: 0,
             total_samples,
             post: Post::Dry,
+            effect: None,
             sweep: None,
             output_tee: None,
             pool_tees: Vec::new(),
@@ -563,6 +567,19 @@ impl Player {
         });
         self.post = Post::Filter(Svf::new(filter, self.sample_rate));
         self
+    }
+
+    /// Run the summed output through `effect`, after the filter. Each
+    /// callback gives it `budget`; once it stops, the output plays dry.
+    #[must_use]
+    pub fn with_effect(mut self, effect: Box<dyn Effect>, budget: Duration) -> Self {
+        self.effect = Some(Slot::new(effect, budget, self.sample_rate));
+        self
+    }
+
+    /// Why the effect stopped, once it has.
+    pub fn effect_stopped(&self) -> Option<Stopped> {
+        self.effect.as_ref().and_then(Slot::stopped)
     }
 
     pub fn total_samples(&self) -> u64 {
@@ -758,7 +775,7 @@ pub(crate) struct Tally {
 ///
 /// A baked wavetable stays within it, but an envelope above 1.0,
 /// summed voices, or a resonant filter can each push a sample past it.
-const CLIP: f32 = 1.0;
+pub(crate) const CLIP: f32 = 1.0;
 
 /// Lay one sample per frame across every channel. Split out of the callback
 /// so the interleaving can be tested without an audio device.
@@ -779,6 +796,9 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
     }
     player.post.set_muting(muting);
     let mut tally = render(out, channels, player);
+    if let Some(effect) = &mut player.effect {
+        effect.apply(out, channels, &mut tally);
+    }
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
     }

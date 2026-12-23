@@ -19,7 +19,7 @@ use gungraun::prelude::*;
 mod sustain;
 
 #[cfg(target_os = "linux")]
-use sustain::{buffer, live, player, tapped, Keys, CHANNELS};
+use sustain::{buffer, effected, live, player, tapped, Keys, CHANNELS};
 
 #[cfg(target_os = "linux")]
 fn dry(voices: usize) -> (Player, Vec<f32>) {
@@ -29,6 +29,16 @@ fn dry(voices: usize) -> (Player, Vec<f32>) {
 #[cfg(target_os = "linux")]
 fn filtered(voices: usize) -> (Player, Vec<f32>) {
     (player(voices, true), buffer())
+}
+
+#[cfg(target_os = "linux")]
+fn lua_svf(voices: usize) -> (Player, Vec<f32>) {
+    (effected(voices, "svf"), buffer())
+}
+
+#[cfg(target_os = "linux")]
+fn lua_reverb(voices: usize) -> (Player, Vec<f32>) {
+    (effected(voices, "reverb"), buffer())
 }
 
 // The step's events wait in the ring for the counted callback. Dropping the
@@ -71,6 +81,8 @@ fn tapped_callback(
 #[bench::live_1(args = (1), setup = live_step)]
 #[bench::live_8(args = (8), setup = live_step)]
 #[bench::live_32(args = (32), setup = live_step)]
+#[bench::lua_svf_1(args = (1), setup = lua_svf)]
+#[bench::lua_reverb_1(args = (1), setup = lua_reverb)]
 fn callback((mut player, mut out): (Player, Vec<f32>)) -> u32 {
     black_box(fill(black_box(&mut out), CHANNELS, &mut player))
 }

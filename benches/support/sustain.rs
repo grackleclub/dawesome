@@ -4,6 +4,7 @@
 //! - `live`: the chord's instrument fed from a ring, as the TUI's is, with
 //!   one note released and one started before every callback
 //! - `tapped`: `live` with the TUI's tees, drained after every callback
+//! - `effected`: `player`, unfiltered, through a Lua effect
 //!
 //! A file under a folder, not `benches/*.rs`, so Cargo does not build it as
 //! a bench of its own.
@@ -46,6 +47,26 @@ pub(crate) fn player(voices: usize, filtered: bool) -> Player {
     }
     player
 }
+
+/// `player`, unfiltered, through the Lua effect `tests/lua/live/{name}.lua`.
+pub(crate) fn effected(voices: usize, name: &str) -> Player {
+    let scene = fixture(voices);
+    let path = format!("tests/lua/live/{name}.lua");
+    let source = std::fs::read_to_string(&path).expect("bench effect reads");
+    let effect = script::effect(&source, name, RATE_HZ).expect("bench effect builds");
+    let mut player = Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ)
+        .with_effect(effect, UNBOUNDED);
+
+    let mut out = buffer();
+    for _ in 0..WARM_UP {
+        fill(&mut out, CHANNELS, &mut player);
+    }
+    player
+}
+
+// Valgrind runs a callback many times slower, and a bench measures the
+// effect's cost, not where a budget would cut it
+const UNBOUNDED: std::time::Duration = std::time::Duration::from_secs(3600);
 
 /// A live player holding `voices` notes, and the keys that feed it. Warmed
 /// up with a step before every callback, so every voice is busy and each

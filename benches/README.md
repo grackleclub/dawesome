@@ -15,6 +15,7 @@ Both play [`support/sustain.rs`](./support/sustain.rs), 512 stereo frames per ca
 | `filtered` | the same, through the scene's filter | the same, plus the filter |
 | `live` | the chord's instrument fed from a ring, as the TUI's is; before every callback one note is released and one started, and each note started steals a voice | the ring check on every sample, note-on, note-off, and voice stealing |
 | `tapped` | `live`, through the TUI's tees: the output's and one per pool, drained after every callback | the same, plus keeping each pool's samples and pushing every tee |
+| `lua_svf`, `lua_reverb` | `dry` at one voice, through a Lua effect on the sum: [`svf.lua`](../tests/lua/live/svf.lua) or [`reverb.lua`](../tests/lua/live/reverb.lua) | one Lua call per frame, with the JIT off and the instruction hook installed |
 
 ## running
 

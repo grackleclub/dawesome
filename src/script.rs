@@ -13,7 +13,6 @@ mod filter;
 mod folders;
 pub mod home;
 mod keymap;
-#[cfg(test)]
 mod live;
 pub mod log;
 mod midi;
@@ -40,6 +39,7 @@ pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, Sp
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
+pub use live::{effect, BuildError};
 
 #[cfg(test)]
 pub(crate) mod tests;

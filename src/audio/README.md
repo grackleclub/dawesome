@@ -8,6 +8,7 @@
 | [`watchdog.rs`](./watchdog.rs) | reopens output.audio or input.audio when its callback stops without an error; two failures at a size step both up |
 | [`events.rs`](./events.rs) | what `output.audio` and `input.audio` log |
 | [`fx`](./fx) | per-sample processors, `core` only |
+| [`effect.rs`](./effect.rs) | `Effect`: a per-sample processor built outside `audio`, such as a Lua one from [`script`](../script); runs on the summed output after the filter, and once it stops the output plays dry, with what it last added faded out |
 
 ```mermaid
 sequenceDiagram

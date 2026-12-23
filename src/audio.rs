@@ -7,6 +7,7 @@
 //! [`crate::input::audio`].
 
 pub(crate) mod device;
+mod effect;
 pub mod events;
 pub(crate) mod fault;
 pub(crate) mod fx;
@@ -17,6 +18,7 @@ pub(crate) mod timing;
 pub(crate) mod watchdog;
 
 pub use device::{Error, Snapshot, Stats, Stream};
+pub use effect::{Effect, Stopped};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
 pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};
