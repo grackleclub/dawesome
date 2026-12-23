@@ -463,9 +463,10 @@ pub(super) fn tinies<'a>(
     let mut tinies = [Tiny::Tuner(None); 4];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
         wave: tap.map_or(&[], |tap| &tap.wave),
-        trace: match muted {
-            true => look.color.scope_muted,
-            false => look.color.scope_active,
+        trace: match (muted, tap) {
+            (true, _) => look.color.scope_muted,
+            (false, Some(tap)) if tap.meter.level() <= 0.0 => look.color.scope_floor,
+            (false, _) => look.color.scope_active,
         },
         grid: look.color.scope_grid,
     };

@@ -2327,6 +2327,7 @@ fn each_monitor_draws_from_its_own_slot() {
     let look = Look::new(&config);
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = vec![0.25; 8];
+    tap.meter.update(0.5, Duration::ZERO);
     let tinies = super::draw::tinies(Some(&tap), &config, &look, false);
     assert_eq!(
         tinies[Monitor::Oscilloscope as usize],

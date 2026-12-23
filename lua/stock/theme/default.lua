@@ -35,6 +35,7 @@ return {
 			active = palette.accent, -- the trace
 			muted = palette.neutral_light, -- the trace of a muted node
 			grid = palette.neutral_dark, -- the zero line
+			floor = palette.primary, -- the trace of a live tap below the meter floor
 		},
 		spectrum = {
 			active = palette.accent, -- the bars
@@ -56,7 +57,7 @@ return {
 		warn = palette.warn, -- a warning, its count, and events lost
 		info = palette.accent, -- an info event
 		debug = palette.primary, -- a debug event
-		trace = "magenta", -- a trace event
+		trace = palette.neutral_light, -- a trace event
 		inactive = palette.neutral_dark, -- a row's time and keys
 	},
 	popup = {
@@ -64,7 +65,7 @@ return {
 		background = palette.surface.secondary, -- their fill
 		key = palette.primary, -- every key name in them
 		text = palette.text, -- what the keys do, headings, and the words
-		shadow = "black", -- their shadow
+		shadow = palette.neutral_dark, -- their shadow
 		under = palette.neutral_dark, -- what they cover, dimmed
 	},
 	background = palette.surface.primary, -- the whole frame's fill; unset keeps the terminal's

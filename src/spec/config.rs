@@ -293,6 +293,8 @@ pub struct Colors {
     pub scope_muted: ratatui::style::Color,
     /// the scope's zero line
     pub scope_grid: ratatui::style::Color,
+    /// the trace of a live tap below the meter floor
+    pub scope_floor: ratatui::style::Color,
     pub spectrum_active: ratatui::style::Color,
     pub spectrum_muted: ratatui::style::Color,
     /// a node with no tap, a row number with no key

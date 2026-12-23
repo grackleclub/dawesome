@@ -89,10 +89,41 @@ fn scope_draws_its_trace_and_grid() {
     });
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
+    tap.meter.update(0.5, Duration::ZERO);
     let tinies = super::super::draw::tinies(Some(&tap), &config, &look, false);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     assert!(drawn.contains(&Color::Magenta));
     assert!(drawn.contains(&Color::Cyan));
+}
+
+/// The scope's trace color, each scope role its own test color, for a
+/// tap at `level` of the meter, muted or not.
+fn trace(level: f32, muted: bool) -> Color {
+    let (config, look) = look(|colors| {
+        colors.scope_active = Color::Indexed(1);
+        colors.scope_floor = Color::Indexed(2);
+        colors.scope_muted = Color::Indexed(3);
+    });
+    let mut tap = output_taps(1, &config).remove(0);
+    tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
+    tap.meter.update(level, Duration::ZERO);
+    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, muted);
+    let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
+    let traced: Vec<Color> = [1, 2, 3]
+        .map(Color::Indexed)
+        .into_iter()
+        .filter(|color| drawn.contains(color))
+        .collect();
+    assert_eq!(traced.len(), 1, "{traced:?}");
+    traced[0]
+}
+
+#[test]
+fn a_live_tap_below_the_floor_traces_in_scope_floor_and_muted_wins() {
+    assert_eq!(trace(0.5, false), Color::Indexed(1));
+    assert_eq!(trace(0.0, false), Color::Indexed(2));
+    assert_eq!(trace(0.0, true), Color::Indexed(3));
+    assert_eq!(trace(0.5, true), Color::Indexed(3));
 }
 
 #[test]
