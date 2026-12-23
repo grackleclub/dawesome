@@ -122,11 +122,18 @@ pub(super) fn absent(
                 absent(&inner, &value, &format!("{path}."), out)?;
             }
             (Some(inner), mlua::Value::Nil) => every(&inner, &format!("{path}."), out)?,
+            (_, mlua::Value::Nil) if unset(&option)? => {}
             (_, mlua::Value::Nil) => out.push(path),
             _ => {}
         }
     }
     Ok(())
+}
+
+/// Whether an option's default is no value, as a palette without a
+/// `background` leaves it: a file cannot lack what it cannot set.
+fn unset(option: &mlua::Table) -> mlua::Result<bool> {
+    Ok(option.get::<mlua::Value>(2)?.is_nil())
 }
 
 /// Appends the path of every option in `options`.
@@ -136,6 +143,7 @@ fn every(options: &mlua::Table, prefix: &str, out: &mut Vec<String>) -> mlua::Re
         let path = format!("{prefix}{}", option.get::<String>(1)?);
         match inner(&option)? {
             Some(inner) => every(&inner, &format!("{path}."), out)?,
+            None if unset(&option)? => {}
             None => out.push(path),
         }
     }
@@ -190,6 +198,9 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     })?;
     Ok(text.to_str()?.to_string())
 }
+
+/// An option's Lua source, for a default that may be no value.
+const SOURCE: &str = "source";
 
 /// The theme a file names when it names none.
 pub(super) const THEME: &str = "default";
@@ -334,8 +345,16 @@ fn block(
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
             None => {
                 let default: mlua::Value = option.get(2)?;
-                let live = if palette(&default)? { "" } else { "-- " };
-                format!("{live}{key} = {},", written(literal, default, &key)?)
+                // a default that may be no value, as `palette.background`,
+                // is written as its source, live, so a theme that sets it
+                // fills it
+                match option.get::<Option<String>>(SOURCE)? {
+                    Some(source) => format!("{key} = {source},"),
+                    None => {
+                        let live = if palette(&default)? { "" } else { "-- " };
+                        format!("{live}{key} = {},", written(literal, default, &key)?)
+                    }
+                }
             }
         };
         let comment: String = option.get(4)?;

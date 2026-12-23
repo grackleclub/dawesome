@@ -712,6 +712,20 @@ fn screen_sized(
     fed: impl FnOnce(&mut [Option<Tap>]),
 ) -> (Buffer, Hits, crate::session::Model) {
     let config = crate::script::config_defaults().tui;
+    screen_in(&config, source, diagnostics, audio_in, size, adjust, fed)
+}
+
+/// [`screen_sized`] drawn with `config`.
+fn screen_in(
+    config: &crate::spec::TuiConfig,
+    source: &str,
+    diagnostics: bool,
+    audio_in: bool,
+    size: (u16, u16),
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
+    let config = *config;
     let scene = crate::script::load_source(source, "test", 48000).unwrap();
     let pools = scene.reports.len();
     let streams = crate::graph::Streams {

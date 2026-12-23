@@ -9,6 +9,7 @@ fn each_color_defaults_to_its_palette_entry() {
     assert_eq!(
         colors,
         Colors {
+            background: None,
             navigate: Color::Blue,
             instrument: Color::Green,
             shortcut: Color::Blue,
@@ -159,4 +160,50 @@ fn a_rewrite_keeps_the_theme_it_was_given() {
         .tui
         .colors;
     assert_eq!(colors.instrument, Color::Magenta);
+}
+
+#[test]
+fn each_stock_theme_loads_and_every_color_reads() {
+    let lua = lua(None).unwrap();
+    for theme in ["default", "dracula", "tokyonight"] {
+        let source = crate::script::home::stock(&format!("theme/{theme}.lua")).unwrap();
+        let palette: mlua::Table = lua.load(source).eval().unwrap();
+        let mut count = 0;
+        for pair in palette.pairs::<String, String>() {
+            let (key, value) = pair.unwrap();
+            assert!(
+                super::super::color::parsed(&value).is_some(),
+                "{theme}.{key} = {value}"
+            );
+            count += 1;
+        }
+        let background = usize::from(theme != "default");
+        assert_eq!(count, 7 + background, "{theme}");
+    }
+}
+
+fn themed(theme: &str) -> Colors {
+    let source = template()
+        .unwrap()
+        .replace("daw.theme.default", &format!("daw.theme.{theme}"));
+    user(&source).unwrap().tui.colors
+}
+
+#[test]
+fn naming_dracula_moves_the_colors_and_paints_its_background() {
+    let colors = themed("dracula");
+    assert_eq!(colors.navigate, Color::Rgb(0xbd, 0x93, 0xf9));
+    assert_eq!(colors.instrument, Color::Rgb(0x50, 0xfa, 0x7b));
+    assert_eq!(colors.popup_background, Color::Rgb(0x62, 0x72, 0xa4));
+    assert_eq!(colors.popup_text, Color::Rgb(0xf8, 0xf8, 0xf2));
+    assert_eq!(colors.background, Some(Color::Rgb(0x28, 0x2a, 0x36)));
+    let night = themed("tokyonight");
+    assert_eq!(night.navigate, Color::Rgb(0x7a, 0xa2, 0xf7));
+    assert_eq!(night.background, Some(Color::Rgb(0x1a, 0x1b, 0x26)));
+    assert_eq!(themed("default").background, None);
+}
+
+#[test]
+fn a_file_without_a_background_is_not_out_of_date() {
+    assert_eq!(lacking(&template().unwrap(), "test", None).unwrap(), None);
 }

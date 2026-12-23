@@ -76,6 +76,9 @@ fn at(tui: &mlua::Table, path: &[&str]) -> mlua::Result<Option<mlua::Table>> {
 
 /// `tui` is the user's table, not yet complete.
 pub(super) fn check(tui: &mlua::Table) -> Result<(), Error> {
+    if let Some(color) = tui.get::<Option<mlua::Table>>(field::COLOR)? {
+        schema::CONFIG_TUI_COLOR.check(&color, None)?;
+    }
     if let Some(shortcut) = tui.get::<Option<mlua::Table>>(field::SHORTCUT)? {
         schema::CONFIG_SHORTCUT.check(&shortcut, None)?;
     }
@@ -109,7 +112,13 @@ pub(super) fn colors(tui: &mlua::Table) -> Result<Colors, Error> {
     let (log, log_at) = group(&[field::LOG])?;
     let (popup, popup_at) = group(&[field::POPUP])?;
     let shortcut: mlua::Table = tui.get(field::SHORTCUT)?;
+    let whole: mlua::Table = tui.get(field::COLOR)?;
+    let background = match whole.get::<mlua::Value>(field::BACKGROUND)? {
+        mlua::Value::Nil => None,
+        _ => Some(read(&whole, field::BACKGROUND, "tui.color")?),
+    };
     Ok(Colors {
+        background,
         navigate: read(&mode, field::NAVIGATE, &mode_at)?,
         instrument: read(&mode, field::INSTRUMENT, &mode_at)?,
         shortcut: read(&shortcut, field::COLOR, "tui.shortcut")?,

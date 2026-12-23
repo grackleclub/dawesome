@@ -253,6 +253,8 @@ pub struct TuiConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Colors {
+    /// the whole frame's fill; `None` keeps the terminal's
+    pub background: Option<ratatui::style::Color>,
     /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode
     pub navigate: ratatui::style::Color,
     /// `INSTRUMENT`'s tab and focus

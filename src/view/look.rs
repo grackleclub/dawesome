@@ -60,19 +60,27 @@ impl Look {
 
     /// How many colors are `#rrggbb`.
     pub(crate) fn hex(&mut self) -> usize {
+        let background = usize::from(matches!(self.color.background, Some(Color::Rgb(..))));
         self.colors()
             .into_iter()
             .filter(|color| matches!(color, Color::Rgb(..)))
             .count()
+            + background
     }
 
     /// For a terminal without 24-bit color: each `#rrggbb` as its nearest
     /// xterm-256 color. Names and indices are the terminal's own already.
     pub(crate) fn approximated(mut self) -> Self {
-        for color in self.colors() {
+        let near = |color: &mut Color| {
             if let Color::Rgb(r, g, b) = *color {
                 *color = Color::Indexed(nearest(r, g, b));
             }
+        };
+        for color in self.colors() {
+            near(color);
+        }
+        if let Some(background) = self.color.background.as_mut() {
+            near(background);
         }
         self
     }

@@ -111,6 +111,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // a frame sets only what it draws
     hits.clear_keys();
     let panes = frame.area();
+    fill(frame, panes, look);
     let footer_area = Rect {
         x: panes.x.saturating_add(1),
         y: panes.bottom().saturating_sub(1),
@@ -416,6 +417,7 @@ pub(super) fn scene_menu(
         .with_selected(Some(menu.cursor))
         .with_offset(first(menu.cursor, rows));
     frame.render_widget(Clear, area);
+    fill(frame, area, look);
     frame.render_stateful_widget(list, area, &mut state);
     area
 }
@@ -733,6 +735,16 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
 /// their outer edges are the frame. Paired so no pane forgets the strategy.
 pub(super) fn pane() -> Block<'static> {
     Block::bordered().merge_borders(MergeStrategy::Exact)
+}
+
+/// Paints `area` in the theme's background, when it has one; a role with
+/// its own background draws over it.
+pub(super) fn fill(frame: &mut Frame, area: Rect, look: &Look) {
+    if let Some(background) = look.color.background {
+        frame
+            .buffer_mut()
+            .set_style(area, Style::new().bg(background));
+    }
 }
 
 /// `lines` in a box over whatever is behind it. Returns where its text

@@ -233,3 +233,27 @@ fn help_draws_keys_text_and_border() {
         .any(|cell| (cell.fg, cell.bg) == (Color::Blue, Color::Cyan)));
     assert_eq!(buffer[(placed.x, placed.y)].fg, Color::Magenta);
 }
+
+#[test]
+fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.background = Some(Color::Rgb(0x28, 0x2a, 0x36));
+    config.colors.meter_inactive = Color::Blue;
+    let (buffer, _, _) = screen_in(
+        &config,
+        DEFAULT_SCENE,
+        true,
+        false,
+        (120, 60),
+        |_| {},
+        |_| {},
+    );
+    // the graph's empty middle, and a pane border
+    for cell in [(60, 3), (0, 1)] {
+        assert_eq!(buffer[cell].bg, Color::Rgb(0x28, 0x2a, 0x36), "{cell:?}");
+    }
+    // a meter's track keeps its own
+    assert!(buffer.content.iter().any(|cell| cell.bg == Color::Blue));
+    let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
+    assert!(plain.content.iter().all(|cell| cell.bg == Color::Reset));
+}

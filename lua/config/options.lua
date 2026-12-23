@@ -459,6 +459,18 @@ return {
 				},
 			},
 			{
+				"color",
+				{
+					{
+						"background",
+						palette.background,
+						"string|integer|table",
+						"the whole frame's fill; unset, as the default theme leaves it, keeps the terminal's",
+						source = "palette.background",
+					},
+				},
+			},
+			{
 				"popup",
 				{
 					{

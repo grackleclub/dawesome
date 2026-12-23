@@ -388,7 +388,13 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::GRAPH, Ty::Table, Bound::Any),
         optional(field::METER, Ty::Table, Bound::Any),
         optional(field::POPUP, Ty::Table, Bound::Any),
+        optional(field::COLOR, Ty::Table, Bound::Any),
     ],
+};
+
+pub(super) const CONFIG_TUI_COLOR: Schema = Schema {
+    what: "settings.lua tui color",
+    fields: &[optional(field::BACKGROUND, Ty::Color, bound::COLOR)],
 };
 
 pub(super) const CONFIG_MODE: Schema = Schema {
