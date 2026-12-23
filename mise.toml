@@ -85,7 +85,6 @@ depends = [
     "lint:doc",
     "lint:lua",
     "lint:lsp",
-    "lint:config",
     "lint:stylua",
     "lint:licenses",
     "lint:ps1",
@@ -128,11 +127,3 @@ case $code in
   *) echo '::error title=lint:stylua::stylua could not run; see its error above (stylua.toml or Lua syntax)'; exit 1 ;;
 esac
 '''
-
-
-### RELEASE ###
-
-[tasks."release:bump"]
-description = "bump the crate version"
-usage = 'arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }'
-run = 'mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$usage_part"'

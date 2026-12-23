@@ -305,21 +305,14 @@ fn built_in(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     Ok(base)
 }
 
-/// The `version` a checked table names, if any:
-/// MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-beta.N, the forms Cargo.toml's
-/// version takes; semver sorts a release after its betas.
+/// The `version` a checked table names, if any: MAJOR.MINOR.PATCH, a
+/// release's version.
 fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
     let Some(text) = table.get::<Option<String>>(field::VERSION)? else {
         return Ok(None);
     };
-    let beta = |pre: &semver::Prerelease| {
-        pre.is_empty()
-            || pre
-                .strip_prefix("beta.")
-                .is_some_and(|n| n.parse::<u64>().is_ok())
-    };
     match semver::Version::parse(&text) {
-        Ok(version) if version.build.is_empty() && beta(&version.pre) => Ok(Some(version)),
+        Ok(version) if version.build.is_empty() && version.pre.is_empty() => Ok(Some(version)),
         _ => Err(ErrorKind::ConfigVersion {
             name: name.to_string(),
             version: text,

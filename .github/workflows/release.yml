@@ -1,10 +1,9 @@
 name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
-# It is a prerelease unless the push bumps Cargo.toml to a stable X.Y.Z.
-# Versions are bumped only by PR (mise run release:bump <part>), where
-# test.yml checks them; the tag follows Cargo.toml. Any other push is an
-# alpha, which sorts between releases.
+# PRs never set the version, so open PRs never conflict on it: a release
+# commits its own, and a dev build's is never committed. Dev builds sort
+# between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -12,9 +11,14 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # on main, retries a failed release; elsewhere, publishes an alpha
+  # on main, also the retry for a failed release
   workflow_dispatch:
     inputs:
+      part:
+        description: on main, the part of main's tip to release; a branch builds a dev build
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       accept_regression:
         description: release despite a bench regression
         type: boolean
@@ -36,36 +40,60 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-latest
+    # to read the merged PRs' labels
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      tag: ${{ steps.name.outputs.tag }}
-      build: ${{ steps.name.outputs.build }}
-      prerelease: ${{ steps.name.outputs.prerelease }}
+      sha: ${{ steps.commit.outputs.sha || steps.next.outputs.sha }}
+      tag: v${{ steps.next.outputs.version }}
+      build: ${{ steps.next.outputs.version }}
+      prerelease: ${{ steps.next.outputs.prerelease }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the parent commit and every tag
+          fetch-depth: 0 # every tag, and the commits since the latest
+          ssh-key: ${{ secrets.RELEASE_KEY }}
 
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      # a push compares with the latest release; a manual retry has nothing
-      # to compare with, and releases the version as it stands.
-      # A branch only reads the version, which may already be tagged.
-      - name: Check version
-        id: check
-        env:
-          VERSION_BASE: >-
-            ${{ github.event_name == 'push' && 'latest'
-            || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
-        run: mise run version
-
       - name: Name the build
-        id: name
+        id: next
         env:
-          RELEASE: ${{ steps.check.outputs.release }}
-          VERSION: ${{ steps.check.outputs.version }}
-        run: mise run release:name
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ inputs.part }}
+        run: mise run release:next
+
+      # the deploy key pushes past main's ruleset, and a push by it runs
+      # workflows, hence [skip ci]; a main that moved since is no release,
+      # and a manual run retries it
+      - name: Commit release v${{ steps.next.outputs.version }}
+        id: commit
+        if: steps.next.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git commit --quiet -m "release v$VERSION" -m "[skip ci]" -- Cargo.toml Cargo.lock lua/config/options.lua; then
+            echo "::error title=release::cannot commit release v$VERSION"
+            exit 1
+          fi
+          if ! git push origin HEAD:refs/heads/main; then
+            echo "::error title=release::main moved since this run began; run release.yml on main to retry"
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+
+      - name: Upload the versioned manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: version
+          path: |
+            Cargo.toml
+            Cargo.lock
 
   test:
     needs: version
@@ -88,6 +116,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Install tools
         uses: jdx/mise-action@v5
@@ -120,6 +150,13 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Download the versioned manifest
+        uses: actions/download-artifact@v8
+        with:
+          name: version
 
       # cpal links the system audio API.
       # macOS and Windows ship their audio APIs;
@@ -184,9 +221,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
           gh release create "$TAG" dist/* \
-            --target "$GITHUB_SHA" \
+            --target "$SHA" \
             --generate-notes \
             --prerelease="$PRERELEASE" \
             --repo "$GITHUB_REPOSITORY"
@@ -211,8 +249,7 @@ jobs:
           tar -xzf dawesome-x86_64-unknown-linux-gnu.tar.gz
           meta=${TAG#*+}
           case $TAG in
-          *+*) channel=(--alpha "${meta%%.*}") ;;
-          *-*) channel=(--beta) ;;
+          *+*) channel=(--dev "${meta%%.*}") ;;
           *) channel=() ;;
           esac
           if ! out=$(./dawesome update --dry-run --json "${channel[@]}"); then
@@ -240,7 +277,7 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      - name: Prune stale alpha builds
+      - name: Prune stale dev builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise run release:prune
