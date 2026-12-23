@@ -336,7 +336,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
                 Span::styled("n", key),
                 Span::raw(")"),
             ]);
-            super::help::dim(frame, look);
+            super::help::dim(frame);
             let text = popup(frame, " quit ", vec![answers.clone()], "", look);
             hits.key(Slot::Yes)
                 .set(spans_at(text, &answers.spans, 1..2));
@@ -831,7 +831,6 @@ pub(super) fn popup(
         .flex(Flex::Center)
         .areas(area);
 
-    shadow(frame, area, look);
     // without Clear the cells the text does not write would still show what
     // is underneath, since ratatui only diffs what a widget touches
     frame.render_widget(Clear, area);
@@ -852,24 +851,4 @@ pub(super) fn popup(
     let text = block.inner(area);
     frame.render_widget(Paragraph::new(lines).block(block), area);
     text
-}
-
-/// Darken the band one cell down and right of `area`, keeping the symbols
-/// already there so it reads as a shadow rather than a black rectangle.
-pub(super) fn shadow(frame: &mut Frame, area: Rect, look: &Look) {
-    let dim = Style::new()
-        .fg(look.color.popup_under)
-        .bg(look.color.popup_shadow);
-    let buffer = frame.buffer_mut();
-    for y in area.top() + 1..area.bottom() + 1 {
-        for x in area.left() + 1..area.right() + 1 {
-            // the rest of the offset box is about to be covered anyway
-            if x < area.right() && y < area.bottom() {
-                continue;
-            }
-            if let Some(cell) = buffer.cell_mut((x, y)) {
-                cell.set_style(dim);
-            }
-        }
-    }
 }

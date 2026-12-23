@@ -252,7 +252,6 @@ fn help_dims_everything_under_it() {
     let look = the_look();
     let (buffer, placed) = over(50);
     let corner = &buffer[(0, 0)];
-    assert_eq!(corner.fg, look.color.popup_under);
     assert!(corner.modifier.contains(Modifier::DIM));
     let inside = &buffer[(placed.x + 1, placed.y + 1)];
     assert!(!inside.modifier.contains(Modifier::DIM));
@@ -472,7 +471,6 @@ fn the_quit_prompt_dims_everything_under_it_as_help_does() {
         (asked.area.width - 1, asked.area.height - 1),
     ] {
         let cell = &asked[at];
-        assert_eq!(cell.fg, look.color.popup_under, "{at:?}");
         assert!(cell.modifier.contains(Modifier::DIM), "{at:?}");
         assert_eq!(cell.style(), helped[at].style(), "{at:?}");
     }

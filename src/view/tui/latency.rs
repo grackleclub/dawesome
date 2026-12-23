@@ -132,7 +132,7 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
 
 /// p50 as the fill, colored by the stage's budget; then decade ticks on the
 /// empty track, a heavy p99 tick, and a light max marker, written over it
-/// the way `shadow` writes, with max winning where they share a cell.
+/// cell by cell, with max winning where they share a cell.
 pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
     let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
     let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));

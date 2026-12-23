@@ -249,14 +249,13 @@ fn popped(set: impl FnOnce(&mut crate::spec::Colors)) -> Look {
         colors.popup_background = Color::Cyan;
         colors.popup_key = Color::LightRed;
         colors.popup_text = Color::Blue;
-        colors.popup_shadow = Color::LightGreen;
         set(colors);
     })
     .1
 }
 
 #[test]
-fn the_quit_prompt_draws_keys_text_border_and_shadow() {
+fn the_quit_prompt_draws_keys_text_and_border() {
     let look = popped(|_| {});
     let answers = Line::from(vec![
         Span::raw("quit? ("),
@@ -274,8 +273,52 @@ fn the_quit_prompt_draws_keys_text_border_and_shadow() {
     assert_eq!((key.fg, key.bg), (Color::LightRed, Color::Cyan));
     let border = &buffer[(placed.x - 2, placed.y - 1)];
     assert_eq!(border.fg, Color::Magenta);
-    let shadow = &buffer[(placed.right() + 2, placed.bottom() + 1)];
-    assert_eq!(shadow.bg, Color::LightGreen);
+}
+
+/// A frame filled in one test style, then dimmed and popped over by
+/// `pop`, which returns the box, border included.
+fn popped_over(pop: impl FnOnce(&mut ratatui::Frame) -> Rect) -> (Buffer, Rect) {
+    let mut placed = Rect::default();
+    let buffer = drawn_buffer(80, 50, |frame| {
+        let whole = frame.area();
+        frame.buffer_mut().set_style(whole, UNDER);
+        super::super::help::dim(frame);
+        placed = pop(frame);
+    });
+    (buffer, placed)
+}
+
+const UNDER: Style = Style::new().fg(Color::Indexed(7)).bg(Color::Indexed(8));
+
+#[test]
+fn outside_a_popups_border_only_the_dim_restyles_a_cell() {
+    let look = popped(|_| {});
+    let quit = |frame: &mut ratatui::Frame| {
+        let text = super::super::draw::popup(frame, " quit ", vec![Line::from("quit?")], "", &look);
+        // the text sits inside a border and a cell of padding
+        Rect::new(text.x - 2, text.y - 1, text.width + 4, text.height + 2)
+    };
+    let help = |frame: &mut ratatui::Frame| {
+        let area = frame.area();
+        super::super::help::overlay(frame, area, &stock(), &look, 0).area
+    };
+    for (buffer, placed) in [popped_over(quit), popped_over(help)] {
+        assert!(!placed.is_empty());
+        let area = buffer.area;
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                if placed.contains(ratatui::layout::Position::new(x, y)) {
+                    continue;
+                }
+                let cell = &buffer[(x, y)];
+                assert_eq!(
+                    (Some(cell.fg), Some(cell.bg), cell.modifier),
+                    (UNDER.fg, UNDER.bg, Modifier::DIM),
+                    "{x} {y} {placed:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
