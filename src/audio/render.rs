@@ -1,7 +1,9 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
 use super::fx::{Lfo, Svf};
+use super::mute::Mute;
 use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
 
 enum Stage {
@@ -205,10 +207,10 @@ impl Note {
     // waveform and envelope mid-flight rather than jumping to zero: no
     // click. Both notes share a pool, so they read the same wavetable.
     //
-    // The level carried is what was audible, env × velocity, re-expressed at
-    // this note's velocity. Attack resumes at its first entry at or above
-    // that level, which assumes a rising attack; a curve that dips takes its
-    // first crossing.
+    // The level carried is what was audible, env × velocity, at this note's
+    // velocity. Attack resumes at its first baked sample at or above it, so
+    // a long attack costs the callback no more. A curve that dips lands on
+    // one of its crossings.
     //
     // The envelope cannot always land on that level: a soft note stealing a
     // loud one needs more than its peak, and an instrument with no attack
@@ -219,9 +221,7 @@ impl Note {
         let level = audible / self.target;
         self.phase = from.phase;
         self.level = level;
-        self.idx = (0..self.lengths.attack)
-            .find(|&i| self.attack_at(i) >= level)
-            .unwrap_or(self.lengths.attack);
+        self.idx = self.instrument.attack().reach(level, self.lengths.attack);
 
         let first = if self.idx < self.lengths.attack {
             self.attack_at(self.idx)
@@ -262,6 +262,8 @@ struct Pool {
     /// about sqrt(N) times one. Fixed at load: a gain that followed the live
     /// note count would step every other note's level on each note-on.
     gain: f32,
+    /// for the pool tees
+    last: f32,
 }
 
 impl Pool {
@@ -272,6 +274,7 @@ impl Pool {
             instrument,
             voices,
             gain,
+            last: 0.0,
         }
     }
 
@@ -330,7 +333,8 @@ impl Pool {
                 }
             }
         }
-        sum * self.gain
+        self.last = sum * self.gain;
+        self.last
     }
 }
 
@@ -378,14 +382,62 @@ pub struct Player {
     clock: u64,
     total_samples: u64,
     /// runs on the sum of every voice
-    filter: Option<Svf>,
-    /// moves `filter`'s cutoff each sample
+    post: Post,
+    /// moves the filter's cutoff each sample
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
     output_tee: Option<rtrb::Producer<f32>>,
+    /// in pool order; a pool past the end is untapped
+    pool_tees: Vec<rtrb::Producer<f32>>,
+    /// sized in `with_pool_tees` so the callback never allocates
+    pool_frames: Vec<Vec<f32>>,
     /// events applied from each live ring since [`Player::applied`] was
     /// last cleared; sized at construction so the callback never allocates
     applied: Vec<u32>,
+    /// after the tees, so monitors still read
+    mute: Option<Mute>,
+    /// one per pool, or none; on each voice's send into the sum, after its
+    /// tee, so its monitors still read
+    voice_mutes: Vec<Mute>,
+}
+
+/// What the sum of every voice goes through. Muting is a state of this
+/// rather than a flag of its own, so the one match each frame already makes
+/// on the filter tells the plain sum from the muted one.
+enum Post {
+    Dry,
+    Filter(Svf),
+    /// any voice mute is shut or fading this buffer; holds the filter
+    Muting(Option<Svf>),
+}
+
+impl Post {
+    #[cfg(test)]
+    fn filter(&self) -> Option<&Svf> {
+        match self {
+            Self::Dry | Self::Muting(None) => None,
+            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
+        }
+    }
+
+    fn filter_mut(&mut self) -> Option<&mut Svf> {
+        match self {
+            Self::Dry | Self::Muting(None) => None,
+            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
+        }
+    }
+
+    /// Once per buffer; moves the filter only when muting starts or ends.
+    fn set_muting(&mut self, muting: bool) {
+        if matches!(self, Self::Muting(_)) == muting {
+            return;
+        }
+        *self = match std::mem::replace(self, Self::Dry) {
+            Self::Muting(filter) => filter.map_or(Self::Dry, Self::Filter),
+            Self::Dry => Self::Muting(None),
+            Self::Filter(filter) => Self::Muting(Some(filter)),
+        };
+    }
 }
 
 /// One LFO moving the shared filter's cutoff from `base`. Never restarted,
@@ -437,10 +489,14 @@ impl Player {
             sample_rate,
             clock: 0,
             total_samples,
-            filter: None,
+            post: Post::Dry,
             sweep: None,
             output_tee: None,
+            pool_tees: Vec::new(),
+            pool_frames: Vec::new(),
             applied: vec![0; rings],
+            mute: None,
+            voice_mutes: Vec::new(),
         }
     }
 
@@ -453,16 +509,50 @@ impl Player {
     /// Push every frame `fill` writes into `output_tee`, all channels
     /// interleaved. A full ring drops the frames that do not fit, so a
     /// stalled reader never holds up the callback.
+    #[must_use]
     pub fn with_output_tee(mut self, output_tee: rtrb::Producer<f32>) -> Self {
         self.output_tee = Some(output_tee);
         self
     }
 
+    /// Silence the output while `flag` is set, fading over `fade`.
+    pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>, fade: Duration) -> Self {
+        self.mute = Some(Mute::over(flag, fade, self.sample_rate));
+        self
+    }
+
+    /// Silence each voice's send into the sum while its flag is set, in
+    /// pool order, fading over `fade`. Its tee reads before it.
+    pub(crate) fn with_voice_mutes(mut self, flags: Vec<Arc<AtomicBool>>, fade: Duration) -> Self {
+        // the sum zips pools with these, so one short would drop a voice
+        self.voice_mutes = flags
+            .into_iter()
+            .chain(std::iter::repeat_with(Arc::default))
+            .take(self.pools.len())
+            .map(|flag| Mute::over(flag, fade, self.sample_rate))
+            .collect();
+        self
+    }
+
+    /// One mono tee per pool, in pool order. A full tee drops what does not
+    /// fit, counted in `instrument_tee_dropped`.
+    #[must_use]
+    pub fn with_pool_tees(mut self, tees: Vec<rtrb::Producer<f32>>) -> Self {
+        let tees: Vec<_> = tees.into_iter().take(self.pools.len()).collect();
+        self.pool_frames = tees
+            .iter()
+            .map(|tee| Vec::with_capacity(tee.slots()))
+            .collect();
+        self.pool_tees = tees;
+        self
+    }
+
     /// Run the summed output through `filter`. Built here, at load, so
     /// the audio callback never allocates one.
+    #[must_use]
     pub fn with_filter(mut self, filter: Option<Filter>) -> Self {
         let Some(mut filter) = filter else {
-            self.filter = None;
+            self.post = Post::Dry;
             self.sweep = None;
             return self;
         };
@@ -471,7 +561,7 @@ impl Player {
             spec,
             base: filter.cutoff,
         });
-        self.filter = Some(Svf::new(filter, self.sample_rate));
+        self.post = Post::Filter(Svf::new(filter, self.sample_rate));
         self
     }
 
@@ -509,6 +599,7 @@ impl Player {
                 instrument,
                 note,
                 velocity,
+                root,
             } => {
                 // a MIDI note-on with velocity 0 means note-off
                 if velocity == 0 {
@@ -518,7 +609,13 @@ impl Player {
                 let Some(pool) = self.pools.get_mut(instrument) else {
                     return;
                 };
-                let Some(freq) = self.freqs.hz(note) else {
+                // a transposing instrument moves its root with its sound
+                let transpose = i32::from(pool.instrument.transpose());
+                let Ok(sounding) = u8::try_from(i32::from(note) + transpose) else {
+                    return;
+                };
+                let root = i32::from(root.unwrap_or(self.freqs.root())) + transpose;
+                let Some(freq) = self.freqs.hz_at(sounding, root) else {
                     return;
                 };
                 let Some(slot) = pool.slot(note) else {
@@ -598,25 +695,42 @@ impl Player {
     /// One sample, without reading the feed.
     fn render(&mut self) -> f32 {
         self.clock += 1;
-        let sum: f32 = self.pools.iter_mut().map(Pool::next).sum();
-        match &mut self.filter {
-            Some(filter) => {
-                if let Some(sweep) = &mut self.sweep {
-                    sweep.drive(filter);
+        let mut sum: f32 = self.pools.iter_mut().map(Pool::next).sum();
+        let filter = match &mut self.post {
+            Post::Dry => return sum,
+            Post::Filter(filter) => filter,
+            Post::Muting(filter) => {
+                sum = muted_sum(&self.pools, &mut self.voice_mutes);
+                match filter {
+                    Some(filter) => filter,
+                    None => return sum,
                 }
-                filter.next(sum)
             }
-            None => sum,
+        };
+        if let Some(sweep) = &mut self.sweep {
+            sweep.drive(filter);
         }
+        filter.next(sum)
     }
 
     // the filter is the only state that feeds a sample back into the next,
     // so it is the only place a NaN can persist
     fn reset_filter(&mut self) {
-        if let Some(filter) = &mut self.filter {
+        if let Some(filter) = self.post.filter_mut() {
             filter.reset();
         }
     }
+}
+
+// From each pool's `last`, so the plain sum stays the only caller of
+// `Pool::next`: a second one stops LLVM inlining the voice loop into `fill`.
+#[inline(never)]
+fn muted_sum(pools: &[Pool], mutes: &mut [Mute]) -> f32 {
+    pools
+        .iter()
+        .zip(mutes)
+        .map(|(pool, mute)| pool.last * mute.next())
+        .sum()
 }
 
 /// What one callback produced. Accumulated in locals so the atomics are
@@ -635,6 +749,8 @@ pub(crate) struct Tally {
     pub peak: f32,
     /// frames the output tee had no room for
     pub output_tee_dropped: u64,
+    /// frames the pool tees had no room for, over every pool
+    pub instrument_tee_dropped: u64,
 }
 
 /// Full scale. A sample beyond this cannot be represented, so `fill`
@@ -655,31 +771,70 @@ const CLIP: f32 = 1.0;
 /// The feed is read where an event can land: once at the start, which
 /// takes everything a live ring holds, then at each timeline event's
 /// sample. The spans between render without looking at it.
-///
-/// Once the buffer is written, the player's output tee gets a copy of it.
 pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
+    let mut muting = false;
+    for mute in &mut player.voice_mutes {
+        mute.read();
+        muting |= !mute.settled_open();
+    }
+    player.post.set_muting(muting);
     let mut tally = render(out, channels, player);
     if let Some(output_tee) = &mut player.output_tee {
-        tally.output_tee_dropped = push(output_tee, out.iter().copied(), channels);
+        tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
+    }
+    if !player.pool_tees.is_empty() {
+        tally.instrument_tee_dropped += push_pools(player);
+    }
+    if let Some(mute) = &mut player.mute {
+        mute.apply(out, channels);
     }
     tally
 }
 
+// One loop for both cases: a second caller of `write` or `Player::render`
+// stops LLVM inlining the voice loop here, which costs more per frame than
+// the `tapped` branch.
 fn render(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
     let mut tally = Tally::default();
     let mut frames = out.chunks_mut(channels);
+    let tapped = !player.pool_tees.is_empty();
     loop {
         player.apply_due();
         let span = usize::try_from(player.until_event()).unwrap_or(usize::MAX);
         let mut written = 0;
         for frame in frames.by_ref().take(span) {
             write(frame, player, &mut tally);
+            if tapped {
+                keep_pools(player, &mut tally);
+            }
             written += 1;
         }
         if written < span {
             return tally;
         }
     }
+}
+
+/// Counts a sample dropped once the scratch is full.
+fn keep_pools(player: &mut Player, tally: &mut Tally) {
+    for (frames, pool) in player.pool_frames.iter_mut().zip(&player.pools) {
+        if frames.len() < frames.capacity() {
+            frames.push(pool.last);
+        } else {
+            tally.instrument_tee_dropped += 1;
+        }
+    }
+}
+
+/// Returns how many frames the tees had no room for.
+#[cold]
+#[inline(never)]
+fn push_pools(player: &mut Player) -> u64 {
+    let mut dropped = 0;
+    for (tee, frames) in player.pool_tees.iter_mut().zip(&mut player.pool_frames) {
+        dropped += push(tee, frames.drain(..), 1);
+    }
+    dropped
 }
 
 /// Copies whole frames of `samples` into `tee`, as many as it has room

@@ -23,6 +23,7 @@ fn player() -> Player {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     };
     // the second ring, as a MIDI device's, so its count is told apart
     let (_, keys) = rtrb::RingBuffer::new(1);
@@ -146,4 +147,56 @@ fn a_clean_callback_ends_an_underrun_streak() {
             ..
         })
     ));
+}
+
+#[test]
+fn an_output_needs_one_to_scratch_channels() {
+    for bad in [0, SCRATCH as u16 + 1] {
+        let Err(Error::Channels { channels, max }) = channels(bad) else {
+            panic!("{bad} channels opened");
+        };
+        assert_eq!((channels, max), (bad, SCRATCH));
+    }
+    assert_eq!(channels(1).ok(), Some(1));
+    assert_eq!(channels(SCRATCH as u16).ok(), Some(SCRATCH));
+}
+
+#[test]
+fn instrument_and_output_tee_drops_are_counted_apart() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let instrument = Tally {
+        frames: 48,
+        instrument_tee_dropped: 3,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &instrument, 10, 48_000);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::InstrumentTeeDropped { frames: 3 })
+    );
+    let snap = stats.snapshot();
+    assert_eq!(
+        (snap.instrument_tee_dropped, snap.output_tee_dropped),
+        (3, 0)
+    );
+
+    let output = Tally {
+        frames: 48,
+        output_tee_dropped: 2,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &output, 10, 48_000);
+    faults.drain();
+    assert_eq!(
+        faults.last(),
+        Some(Fault::OutputAudioTeeDropped { frames: 2 })
+    );
+    let snap = stats.snapshot();
+    assert_eq!(
+        (snap.instrument_tee_dropped, snap.output_tee_dropped),
+        (3, 2)
+    );
 }

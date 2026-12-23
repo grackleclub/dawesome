@@ -175,7 +175,7 @@ fn run_in(home: &Path, custom: Option<&Path>, args: &[&str]) -> Output {
 }
 
 /// Named `dawesome-cli-{name}-*` so leftovers from a killed run stay
-/// recognisable.
+/// recognizable.
 fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("dawesome-cli-{name}-"))
@@ -230,7 +230,7 @@ fn every_command_prints_each_format() {
     }
 
     let (_, out, _) = dawesome_in(home, moved, &["check", "lick"]);
-    assert!(!out.contains('\x1b'), "colour off a terminal: {out}");
+    assert!(!out.contains('\x1b'), "color off a terminal: {out}");
     let (_, out, _) = dawesome_in(home, moved, &["check", "lick", "--json"]);
     let check: Check = serde_json::from_str(&out).expect(&out);
     assert!(check.ok);

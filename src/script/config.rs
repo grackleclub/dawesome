@@ -10,8 +10,8 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    BakeConfig, Budget, BufferConfig, Config, DefaultsConfig, InputAudioConfig, InputConfig,
-    KeyboardDefaults, LogConfig, StreamName, TuiConfig, WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
+    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -128,7 +128,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 /// What `dawesome edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?, &std::collections::BTreeMap::new())
+    write::write(&lua(None)?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -146,6 +146,7 @@ fn config_in(dirs: &Dirs) -> Result<Config, Error> {
     let mut config = resolve(
         user.as_ref()
             .map(|(source, name)| (source.as_str(), name.as_str())),
+        custom.as_deref(),
     )?;
     config.custom = custom;
     Ok(config)
@@ -158,13 +159,17 @@ pub fn outdated() -> Result<bool, Error> {
         return Ok(false);
     };
     match read(&path)? {
-        Some(source) => outdated_in(&source, &path.display().to_string()),
+        Some(source) => outdated_in(
+            &source,
+            &path.display().to_string(),
+            custom_folder()?.as_deref(),
+        ),
         None => Ok(false),
     }
 }
 
-fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
-    let lua = lua()?;
+fn outdated_in(source: &str, name: &str, home: Option<&Path>) -> Result<bool, Error> {
+    let lua = lua(home)?;
     let since = since(&run(&lua, source, name)?, name)?;
     older(&lua, since.as_ref())
 }
@@ -232,7 +237,7 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
 
 /// The LuaLS types of every setting, for the home folder's `.meta.lua`.
 pub(super) fn meta() -> Result<String, Error> {
-    write::meta(&lua()?)
+    write::meta(&lua(None)?)
 }
 
 /// The file's source, or `None` when there is no file.
@@ -249,32 +254,31 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 /// The built-in file's settings alone, for tests elsewhere in the crate.
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
-    resolve(None).expect("the built-in settings.lua loads")
+    resolve(None, None).expect("the built-in settings.lua loads")
 }
 
 /// `source`, named `name`, over the defaults, for tests elsewhere in
 /// the crate.
 #[cfg(test)]
 pub(crate) fn resolved(source: &str, name: &str) -> Result<Config, Error> {
-    resolve(Some((source, name)))
+    resolve(Some((source, name)), None)
 }
 
 /// The built-in file's settings alone, ignoring any user's file.
 pub fn built_in_config() -> Result<Config, Error> {
-    resolve(None)
+    resolve(None, None)
 }
 
-/// A Lua state to run config files in.
-fn lua() -> Result<mlua::Lua, Error> {
+/// A Lua state to run config files in. With `home`, settings.lua sees its
+/// files as every file does, so `daw.theme.<name>` is the home's theme.
+fn lua(home: Option<&Path>) -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    // settings.lua sees `daw` as every file does, from the built-ins
-    // alone, so a custom file cannot change the settings it is read by
-    super::lua_register(&lua, None, None)?;
+    super::lua_register(&lua, None, home.map(Path::to_path_buf))?;
     Ok(lua)
 }
 
-fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
-    let lua = lua()?;
+fn resolve(user: Option<(&str, &str)>, home: Option<&Path>) -> Result<Config, Error> {
+    let lua = lua(home)?;
     let Some((source, name)) = user else {
         return settings(&lua, &built_in(&lua)?);
     };
@@ -305,21 +309,14 @@ fn built_in(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     Ok(base)
 }
 
-/// The `version` a checked table names, if any:
-/// MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-beta.N, the forms Cargo.toml's
-/// version takes; semver sorts a release after its betas.
+/// The `version` a checked table names, if any: MAJOR.MINOR.PATCH, a
+/// release's version.
 fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
     let Some(text) = table.get::<Option<String>>(field::VERSION)? else {
         return Ok(None);
     };
-    let beta = |pre: &semver::Prerelease| {
-        pre.is_empty()
-            || pre
-                .strip_prefix("beta.")
-                .is_some_and(|n| n.parse::<u64>().is_ok())
-    };
     match semver::Version::parse(&text) {
-        Ok(version) if version.build.is_empty() && beta(&version.pre) => Ok(Some(version)),
+        Ok(version) if version.build.is_empty() && version.pre.is_empty() => Ok(Some(version)),
         _ => Err(ErrorKind::ConfigVersion {
             name: name.to_string(),
             version: text,
@@ -354,9 +351,14 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| ErrorKind::Run {
-            name: name.to_string(),
-            source: super::error::trimmed(source),
+        // an error a Rust callback raised, as a theme's bad color, is its own
+        .map_err(|source| match super::error::external(&source) {
+            Some(inner) => inner.clone(),
+            None => ErrorKind::Run {
+                name: name.to_string(),
+                source: super::error::trimmed(source),
+            }
+            .into(),
         })?;
     let mlua::Value::Table(table) = returned else {
         return Err(Error::from(ErrorKind::ReturnNotATable {
@@ -413,6 +415,17 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
         }
+        if let Some(keyboard) = tui.get::<Option<mlua::Table>>(field::KEYBOARD)? {
+            super::schema::CONFIG_TUI_KEYBOARD.check(&keyboard, None)?;
+        }
+        monitor::check(&tui)?;
+        if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
+            super::schema::CONFIG_FOOTER.check(&footer, None)?;
+        }
+        if let Some(diagnostics) = tui.get::<Option<mlua::Table>>(field::DIAGNOSTICS)? {
+            super::schema::CONFIG_DIAGNOSTICS.check(&diagnostics, None)?;
+        }
+        color::check(&tui)?;
     }
     Ok(())
 }
@@ -497,12 +510,15 @@ fn keyboard_defaults(keyboard: &mlua::Table) -> Result<KeyboardDefaults, Error> 
 }
 
 /// Copies each of `over`'s fields onto `base`, merging a nested table
-/// field by field rather than replacing it.
+/// field by field; a list of values, such as `{ width, height }`, is
+/// replaced whole.
 fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
     for pair in over.pairs::<mlua::Value, mlua::Value>() {
         let (key, value) = pair?;
         match (base.get::<mlua::Value>(key.clone())?, value) {
-            (mlua::Value::Table(inner), mlua::Value::Table(value)) if write::nested(&inner) => {
+            (mlua::Value::Table(inner), mlua::Value::Table(value))
+                if write::nested(&inner) && write::holds_options(&inner)? =>
+            {
                 overlay(&inner, &value)?;
             }
             (_, value) => base.set(key, value)?,
@@ -513,7 +529,7 @@ fn overlay(base: &mlua::Table, over: &mlua::Table) -> mlua::Result<()> {
 
 /// `low` and `high` from `table`, once `low` is known to be below `high`.
 /// `what` names the table in the error.
-fn ordered(
+pub(super) fn ordered(
     table: &mlua::Table,
     what: &str,
     low: &'static str,
@@ -557,27 +573,6 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     })
 }
 
-/// The stream whose constant on `daw` is `value`, the very table.
-fn stream(lua: &mlua::Lua, value: &mlua::Value) -> Result<StreamName, Error> {
-    let constant = |stream: StreamName| format!("daw.{}", stream.name());
-    for stream in StreamName::ALL {
-        let named: mlua::Value =
-            super::sandbox::chunk(lua, format!("return {}", constant(stream)), "constant")
-                .and_then(mlua::chunk::Chunk::eval)?;
-        if named == *value {
-            return Ok(stream);
-        }
-    }
-    Err(ErrorKind::UnknownStream {
-        stream: match value {
-            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
-            other => super::schema::shown(other),
-        },
-        expected: StreamName::ALL.map(constant).join(", "),
-    }
-    .into())
-}
-
 /// The severity whose `daw.log.level` constant is `value`.
 fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, Error> {
     if let Some(severity) = super::log::level(lua, value)? {
@@ -602,6 +597,14 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
+/// `config` without the `version` its file names, which says only when the
+/// file was written: a rewrite moves it on and loads the same.
+fn unversioned(config: &Config) -> Config {
+    let mut config = config.clone();
+    config.settings.retain(|(path, _)| path != field::VERSION);
+    config
+}
+
 /// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
@@ -619,12 +622,19 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
     if frames > max {
-        return Err(ErrorKind::BufferSize { size: frames, max }.into());
+        return Err(ErrorKind::BufferSize {
+            size: frames,
+            max,
+            origin: BufferOrigin::Settings,
+        }
+        .into());
     }
     let source: mlua::Table = tui.get(field::SOURCE)?;
     let scope: mlua::Table = tui.get(field::SCOPE)?;
     let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
     let pane: mlua::Table = tui.get(field::LOG)?;
+    let footer: mlua::Table = tui.get(field::FOOTER)?;
+    let diagnostics: mlua::Table = tui.get(field::DIAGNOSTICS)?;
     let size: usize = spectrum.get(field::SIZE)?;
     if !size.is_power_of_two() {
         return Err(ErrorKind::SpectrumSize { size }.into());
@@ -640,8 +650,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             fixed: buffer.get(field::FIXED)?,
             max,
             factor: buffer.get(field::FALLBACK_FACTOR)?,
+            origin: BufferOrigin::Settings,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        mute_fade: within(&buffer, field::MUTE_FADE)?,
         instruments_warn: table
             .get::<mlua::Table>(field::INSTRUMENT)?
             .get(field::COUNT_WARN)?,
@@ -683,8 +695,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
                 danger: fps_danger as f32,
             },
             faults: tui.get(field::FAULTS)?,
-            source_stream: stream(lua, &source.get(field::STREAM)?)?,
-            source_channel: source.get(field::CHANNEL)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
             scope_cycles: scope.get(field::CYCLES)?,
@@ -692,8 +702,20 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
+            keyboard_notes: tui.get::<mlua::Table>(field::KEYBOARD)?.get(field::NOTES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
+            monitor_show: monitor::shown(lua, &tui)?,
+            monitor_tuner_interval: monitor::tuner_interval(&tui)?,
+            monitor_tuner_range: monitor::tuner_range(&tui)?,
+            monitor_gain_warn_db: monitor::gain_warn(&tui)?,
+            footer_fade: within(&footer, field::FADE)?,
+            footer_flash: within(&footer, field::FLASH)?,
+            footer_blink: within(&footer, field::BLINK)?,
+            diagnostics_visible: diagnostics.get(field::VISIBLE)?,
+            unmute_auto: tui.get(field::UNMUTE_AUTO)?,
+            unmute_warn: tui.get(field::UNMUTE_WARN)?,
+            colors: color::colors(lua, &tui)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
@@ -703,15 +725,26 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         },
         defaults: constructor_defaults(table)?,
         bake: bake(table)?,
+        settings: {
+            let mut settings = Vec::new();
+            let literal = write::literal(lua)?;
+            write::effective(&literal, &write::options(lua)?, table, "", &mut settings)?;
+            settings
+        },
     })
 }
 
+mod buffer;
+mod color;
 mod lacking;
 mod luarc;
+mod monitor;
 mod rewrite;
 #[cfg(test)]
 mod tests;
 mod write;
+
+pub use buffer::buffer;
 
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};

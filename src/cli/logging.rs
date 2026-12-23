@@ -12,13 +12,19 @@ use dawesome::spec::Severity;
 // the sink instead. `log` reads the file, so it never opens it for
 // writing; the TUI draws over stderr, so it shows them on its log pane,
 // through the queue returned.
-pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
+/// Also returns `settings.lua`'s config, when it loads.
+pub(super) fn init(
+    args: &Args,
+) -> (
+    Option<dawesome::log::queue::Queue>,
+    Option<dawesome::spec::Config>,
+) {
     use tracing_subscriber::filter::{filter_fn, FilterExt};
     use tracing_subscriber::layer::SubscriberExt;
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::Layer;
 
-    let command = &args.command;
+    let command = args.subcommand();
     let verbose = args.verbose;
     let tui = matches!(command, Commands::Tui { .. });
     let shown = shown(verbose, command);
@@ -36,11 +42,11 @@ pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
     if matches!(command, Commands::Log(_)) {
         let stderr = on_screen.then(|| stderr(verbose, &shown));
         tracing_subscriber::registry().with(stderr).init();
-        return None;
+        return (None, None);
     }
-    let config = script::config().ok();
-    let queue = config.as_ref().map(|config| config.tui.log_queue);
-    let config = config.map(|config| config.log);
+    let settings = script::config().ok();
+    let queue = settings.as_ref().map(|config| config.tui.log_queue);
+    let config = settings.as_ref().map(|config| config.log);
     let env = std::env::var(dawesome::env::RUST_LOG)
         .ok()
         .filter(|env| tracing_subscriber::EnvFilter::try_new(env).is_ok());
@@ -76,7 +82,7 @@ pub(super) fn init(args: &Args) -> Option<dawesome::log::queue::Queue> {
     if let Some(e) = unlogged {
         dawesome::log::unlogged(&format!("{e:#}"));
     }
-    queue
+    (queue, settings)
 }
 
 /// Whether stderr shows an event: only with -v, and never one the sink

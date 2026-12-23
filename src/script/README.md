@@ -21,6 +21,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`presets.rs`](./presets.rs) | one preset checked on its own: its kind, then baked |
 | [`sync.rs`](./sync.rs) | `edit --sync`: missing stock files, and an outdated `settings.lua` rewritten, the old one kept as `settings.lua.bak` |
 | [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
+| [`monitors.rs`](./monitors.rs) | `daw.monitor` values, revealed with `tui.monitor.show` |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
 
 ```mermaid
@@ -42,7 +43,7 @@ An instrument reaches [`audio`](../audio) as one cycle of waveform and an amplit
 
 ### waveform
 
-Rust calls the Lua waveform once per point across `wave.table_size` in `settings.lua`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighbouring entries.
+Rust calls the Lua waveform once per point across `wave.table_size` in `settings.lua`, with phase from 0 to 1, and clamps each value to -1..1. Playback steps through the table at a rate set by pitch: twice the step is an octave up. Phase is usually fractional, so playback interpolates between neighboring entries.
 
 The stock 2048 is large enough that every note above `sample_rate / 2048` advances at least one entry per sample, so no playable pitch stretches the shape, and small enough to stay in L1.
 

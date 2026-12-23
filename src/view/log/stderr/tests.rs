@@ -1,11 +1,10 @@
 // The logging feature testing itself: the one place a test emits events.
 use std::sync::{Arc, Mutex};
 
-use crossterm::style::Color;
 use tracing_subscriber::layer::{Context, SubscriberExt};
 
 use super::*;
-use crate::view::log::padded;
+use crate::view::log::{padded, Ink};
 
 /// Each event's pieces, as the formatter draws them.
 #[derive(Clone, Default)]
@@ -24,18 +23,18 @@ fn drawn(emit: impl FnOnce()) -> Vec<Vec<Piece>> {
     pieces
 }
 
-fn piece(text: &str, ink: Option<Color>) -> Piece {
+fn piece(text: &str, ink: Option<Ink>) -> Piece {
     (text.to_string(), ink)
 }
 
 #[test]
 fn a_notice_is_level_message_then_dimmed_keys() {
     let drawn = drawn(|| tracing::info!(editor = "nvim", reason = "EDITOR", "opening"));
-    let dim = Some(Color::DarkGrey);
+    let dim = Some(Ink::Dim);
     assert_eq!(
         drawn,
         [vec![
-            piece(" INFO", Some(Color::Green)),
+            piece(" INFO", Some(Ink::Info)),
             piece(&format!(" {}", padded("opening")), None),
             piece(" ", None),
             piece("editor=", dim),
@@ -48,7 +47,7 @@ fn a_notice_is_level_message_then_dimmed_keys() {
 }
 
 #[test]
-fn without_ansi_a_notice_is_its_pieces_uncoloured() {
+fn without_ansi_a_notice_is_its_pieces_uncolored() {
     let drawn = drawn(|| tracing::warn!(frames = 512, "underrun"));
     let pieces = drawn[0].clone();
     let text: String = pieces.iter().map(|(text, _)| text.as_str()).collect();

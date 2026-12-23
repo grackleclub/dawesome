@@ -16,6 +16,7 @@ pub mod audio;
 pub mod diagnostic;
 pub mod edit;
 pub mod env;
+mod graph;
 pub mod input;
 pub mod install;
 pub mod log;

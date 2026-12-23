@@ -17,8 +17,10 @@
 # count always runs every case.
 
 results=benches/results
-criterion=target/criterion/callback
-gungraun=target/gungraun/dawesome/instructions/render
+# where purge reads it
+build=${CARGO_TARGET_DIR:-target}
+criterion=$build/criterion/callback
+gungraun=$build/gungraun/dawesome/instructions/render
 
 # stderr, since stdout carries only the saved file's path
 fail() {

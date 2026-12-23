@@ -42,11 +42,38 @@ pub(super) fn shadowed(daw: &Table, home: Option<&std::path::Path>) -> mlua::Res
     Ok(())
 }
 
+/// The folder of themes.
+const THEME: &str = "theme";
+
+/// A theme, its metatable naming it, so that settings.lua is written back
+/// as `daw.theme.<name>` and a role that does not read names its theme.
+fn named(lua: &Lua, theme: &str, value: Value) -> mlua::Result<Value> {
+    if let Value::Table(table) = &value {
+        let meta = lua.create_table()?;
+        meta.set(field::CONSTANT, format!("daw.{THEME}.{theme}"))?;
+        meta.set(field::THEME, theme)?;
+        table.set_metatable(Some(meta))?;
+    }
+    Ok(value)
+}
+
 fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {
     let files = lua.create_table()?;
     let index = lua.create_function(move |lua, (files, name): (Table, Value)| {
         let name = name.to_string()?;
         let have = home::names(home.as_deref(), folder);
+        // the built-in settings name a stock theme, so a home from before
+        // theme/ existed still loads; the home's own copy wins
+        let stock = home::stock(&format!("{folder}/{name}.lua")).filter(|_| folder == THEME);
+        if let (false, Some(source)) = (have.contains(&name), stock) {
+            let value: Value = lua
+                .load(source)
+                .set_name(format!("{folder}/{name}.lua"))
+                .eval()?;
+            let value = named(lua, &name, value)?;
+            files.raw_set(name, &value)?;
+            return Ok(value);
+        }
         if !have.contains(&name) {
             let stock = home::stock_path(&format!("{folder}/{name}")).map(str::to_string);
             let error = Error::from(ErrorKind::NoFile {
@@ -60,7 +87,10 @@ fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result
             ));
         }
         let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
-        let value: Value = require.call(format!("{folder}.{name}"))?;
+        let mut value: Value = require.call(format!("{folder}.{name}"))?;
+        if folder == THEME {
+            value = named(lua, &name, value)?;
+        }
         files.raw_set(name, &value)?;
         Ok(value)
     })?;

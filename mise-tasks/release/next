@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+#MISE description="name release.yml's build, a release or a dev build, and set its version in the tree"
+#USAGE flag "--dry-run" help="print what it would build, and set nothing"
+#
+# Counts from the tags, not Cargo.toml, so release.yml and a person get the
+# same answer. A push reads every merge since the latest release, not only
+# its own, so a labelled merge whose run was replaced in the queue, or
+# failed, is still released by the next one.
+
+dry_run=${usage_dry_run:-false}
+options=lua/config/options.lua
+
+fail() {
+    echo "::error title=release:next::$*"
+    exit 1
+}
+emit() {
+    echo "$1"
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+        if ! echo "$1" >>"$GITHUB_OUTPUT"; then
+            fail "cannot write $GITHUB_OUTPUT"
+        fi
+    fi
+}
+
+if ! tags=$(git tag --list 'v*'); then
+    fail "cannot list tags"
+fi
+latest=$({ grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<<"$tags" || true; } | sort -V | tail -1)
+latest=${latest#v}
+if [ -z "$latest" ]; then
+    fail "no release tag vX.Y.Z to count from; fetch the tags"
+fi
+if ! sha=$(git rev-parse HEAD); then
+    fail "cannot read HEAD"
+fi
+
+part=""
+if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+    if [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
+        case ${PART:-} in
+        patch | minor | major) part=$PART ;;
+        *) fail "part '${PART:-}' is not patch, minor or major" ;;
+        esac
+    else
+        if ! commits=$(git rev-list "v$latest..HEAD"); then
+            fail "cannot list the commits since v$latest"
+        fi
+        rank=0
+        for commit in $commits; do
+            # a commit can sit in several PRs, as a stack's do; only the one
+            # that merged it counts
+            if ! labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
+                --jq ".[] | select(.merge_commit_sha == \"$commit\") | .labels[].name"); then
+                fail "cannot read the PR that merged $commit"
+            fi
+            at=0
+            if grep -qxF v.major <<<"$labels"; then
+                at=3
+            elif grep -qxF v.minor <<<"$labels"; then
+                at=2
+            elif grep -qxF v.patch <<<"$labels"; then
+                at=1
+            fi
+            if [ "$at" -gt "$rank" ]; then rank=$at; fi
+        done
+        parts=("" patch minor major)
+        part=${parts[$rank]}
+    fi
+fi
+
+IFS=. read -r major minor patch <<<"$latest"
+case $part in
+major) version="$((major + 1)).0.0" ;;
+minor) version="$major.$((minor + 1)).0" ;;
+patch) version="$major.$minor.$((patch + 1))" ;;
+*)
+    if ! n=$(git rev-list --count "v$latest..HEAD"); then
+        fail "cannot count the commits since v$latest"
+    fi
+    version="$major.$minor.$((patch + 1))-dev.$n+${sha::7}"
+    if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
+        branch=${GITHUB_REF_NAME:-$(git branch --show-current)}
+        version="$version.${branch//[^0-9A-Za-z-]/-}"
+    fi
+    ;;
+esac
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+    fail "tag v$version already exists"
+fi
+
+release=$([ -n "$part" ] && echo true || echo false)
+emit "release=$release"
+emit "version=$version"
+emit "sha=$sha"
+emit "prerelease=$([ "$release" = true ] && echo false || echo true)"
+
+if [ "$dry_run" = true ]; then
+    exit 0
+fi
+if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
+    fail "cannot set the version to $version"
+fi
+# a user's settings.lua older than the built-in one is out of date, so the
+# file names the release that last changed it
+if [ "$release" = true ] && ! git diff --quiet "v$latest" HEAD -- "$options"; then
+    stamped="$options.stamped"
+    if ! sed -E "s/^([[:space:]]*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options" >"$stamped"; then
+        fail "cannot stamp $options"
+    fi
+    if ! mv "$stamped" "$options"; then
+        fail "cannot replace $options with $stamped"
+    fi
+    if ! grep -qE "^[[:space:]]*\{ \"version\", \"$version\"" "$options"; then
+        fail "$options has no version line to stamp"
+    fi
+fi

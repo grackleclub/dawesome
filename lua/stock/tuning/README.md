@@ -1,10 +1,12 @@
 # tuning
 
-Note to Hz: any function from MIDI note to Hz. `tuning/a440_12tet.lua` is `daw.tuning.a440_12tet`, and a scene with no `tuning` uses it.
+A temperament pinned to a frequency. `tuning/equal_a440.lua` is `daw.tuning.equal_a440`, and a scene with no `tuning` uses it.
 
 ```lua
-daw.scene({ tuning = daw.tuning.a440_12tet })
-daw.tuning.equal({ tones = 19 }) -- the builder
+daw.scene({ tuning = daw.tuning.just_a440 })
+daw.tuning({
+	temperament = daw.temperament.equal_12,
+	reference = { note = 69, hz = 432 }, -- this note sounds at exactly this
+	root = 60, -- ratio 1 on C; none: each note's key tonic
+})
 ```
-
-`equal` is the builder's, so no file here can be named `equal.lua`.

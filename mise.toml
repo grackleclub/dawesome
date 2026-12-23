@@ -22,49 +22,25 @@ CC_x86_64_pc_windows_gnu = "{{ config_root }}/tools/zig-cc"
 AR_x86_64_pc_windows_gnu = "zig ar"
 
 
+# HOME for doctor, edit, log, play, tui, and purge, unless DAWESOME_HOME is set.
+[vars]
+dev_home = "{{ config_root }}/target/home"
+home = "{{ get_env(name='DAWESOME_HOME', default=vars.dev_home) }}"
+
+
 ### RUN ###
 
 [tasks.doctor]
 depends = ["system"]
 description = "report terminal capabilities and gating mode"
-env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run -- doctor"
-
-[tasks.edit]
-depends = ["system"]
-description = "open DAWESOME_HOME, settings.lua, or a scene in your editor; arguments pass through"
-env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
-run = "cargo run -- edit"
 
 [tasks.log]
 depends = ["system"]
 description = "dawesome's log interleaved with the OS audio log"
-env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
+env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run --quiet -- log"
-
-# doctor, edit, log, play, and tui use target/home, written by the build that first
-# runs there, unless DAWESOME_HOME is set.
-#
-# play and tui run the audio callback in real time. Debug by default: the
-# slowest render loop, a worst case to compare against. --release builds
-# optimized, as releases do, but a rebuild takes about 15 s, not 2 s.
-
-[tasks.play]
-depends = ["system"]
-description = "play the default sequence aloud, logging to stderr; --release builds optimized"
-usage = 'flag "--release" help="build optimized, as releases are"'
-env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
-run = 'profile=debug; if [ -n "${usage_release:-}" ]; then profile=release; fi; cargo build ${usage_release:+--release} && "target/$profile/dawesome" -v play lick'
-
-[tasks.tui]
-depends = ["system"]
-description = "play live from the keyboard, a scene or the default one; --release builds optimized"
-usage = '''
-flag "--release" help="build optimized, as releases are"
-arg "[scene]" help="the scene to play; the default scene without one"
-'''
-env = { DAWESOME_HOME = "{{ get_env(name='DAWESOME_HOME', default=config_root ~ '/target/home') }}" }
-run = 'cargo run ${usage_release:+--release} -- tui --verbose ${usage_scene:+"$usage_scene"}'
 
 
 ### TEST ###
@@ -97,13 +73,6 @@ description = "update against GitHub releases"
 wait_for = ["test:rust", "test:example"]
 run = "cargo test --test update -- --ignored || { echo '::error title=test:update::update tests failed'; exit 1; }"
 
-[tasks."test:example"]
-depends = ["system"]
-description = "dawesome check the stock lick scene in a fresh scratch DAWESOME_HOME; nonzero exit on warnings"
-# the built binary, not cargo run: XDG_STATE_HOME, set so the check is not
-# recorded in the user's log, would also move mise's own state
-run = "cargo build && rm -rf \"$PWD/target/scene/home\" && DAWESOME_HOME=\"$PWD/target/scene/home\" XDG_STATE_HOME=\"$PWD/target/scene/state\" target/debug/dawesome check --strict lick || { echo '::error file=lua/stock/scene/lick.lua,title=test:example::dawesome check found warnings'; exit 1; }"
-
 
 ### LINT ###
 
@@ -116,7 +85,6 @@ depends = [
     "lint:doc",
     "lint:lua",
     "lint:lsp",
-    "lint:config",
     "lint:stylua",
     "lint:licenses",
     "lint:ps1",
@@ -159,10 +127,3 @@ case $code in
   *) echo '::error title=lint:stylua::stylua could not run; see its error above (stylua.toml or Lua syntax)'; exit 1 ;;
 esac
 '''
-
-
-### RELEASE ###
-
-[tasks.bump]
-description = "bump the crate version in Cargo.toml and Cargo.lock: mise run bump <patch|minor|major>"
-run = "mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump"

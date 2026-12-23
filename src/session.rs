@@ -6,23 +6,31 @@
 //! A view reads the model and sends messages, but never builds a session,
 //! so a second view can reuse this wiring unchanged.
 
+mod events;
 mod latency;
+mod mute;
+mod shown;
 mod source;
 
 use std::ops::ControlFlow;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
 use crate::audio::{self, Fault, Faults, Feed, Origin, Player, Record, Reporter, Stamp, Stats};
+use crate::graph::{Dir, Grid, Role, Streams, Topology};
 use crate::input::audio::Channel;
-use crate::input::keyboard::{Gating, Keyboard, Kind, Move, Outcome, Stroke, PITCHES};
+use crate::input::keyboard::{
+    Action, Gating, Held, Keyboard, Kind, MenuKey, Move, Outcome, Stroke, PITCHES,
+};
 use crate::script;
-use crate::spec::{Config, Event, Key, Severity, StreamName};
+use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
-pub(crate) use source::{Pick, Selection, Sources, Stream};
+pub(crate) use mute::{Mutes, OnMuted};
+pub(crate) use shown::Shown;
+pub(crate) use source::{Sources, Stream};
 
 /// The most events one message makes: a tick can end every pitch at once.
 const EVENTS: usize = PITCHES;
@@ -35,12 +43,138 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
-    /// The mouse wheel moved the log pane this many lines toward older
-    /// events, or newer when negative.
-    Scroll(i64),
-    /// Whether the pointer is now over the log, which the scroll keys then
-    /// act on.
-    Pointer(bool),
+    /// Wheel lines over what the pointer is on: toward older log events,
+    /// or up help; negative the other way.
+    Scroll(Target, i64),
+    Click(Target, Instant),
+    /// how many scenes the open menu shows, for its page keys
+    MenuRows(usize),
+    /// how many lines the open help box shows, and how many it has
+    HelpRows {
+        rows: usize,
+        lines: usize,
+    },
+}
+
+/// What a click landed on. `update` decides what it does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Node(usize),
+    /// the graph's pane, off every node
+    Graph,
+    Log,
+    Bar,
+    Scene(usize),
+    /// the open scene menu, off its entries
+    Menu,
+    Word(Action),
+    /// the count of warnings or errors, or the newest of them
+    Count(Severity),
+    /// the mode tab, or a voice's word that enters or leaves `INSTRUMENT`
+    Mode,
+    Answer(bool),
+    Help,
+    /// help's quit hint, which asks
+    Quit,
+    /// off an open help box
+    Off,
+    Blank,
+}
+
+/// The scene menu: how many scenes it lists, the one playing (`None` for a
+/// scene from outside the list), its cursor, and the scene chosen, which
+/// ends the session so the next can open.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Menu {
+    pub(crate) count: usize,
+    pub(crate) current: Option<usize>,
+    pub(crate) cursor: usize,
+    pub(crate) chosen: Option<usize>,
+    /// how many scenes it shows as last drawn, which a page key moves by
+    pub(crate) rows: usize,
+}
+
+/// What the help box shows of its body, as last drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HelpView {
+    /// the first line shown
+    pub(crate) top: usize,
+    /// how many lines it shows
+    pub(crate) rows: usize,
+    /// how many lines there are
+    pub(crate) lines: usize,
+}
+
+impl HelpView {
+    fn last(&self) -> usize {
+        self.lines.saturating_sub(self.rows)
+    }
+
+    fn by(&mut self, lines: i64) {
+        let top = i64::try_from(self.top)
+            .unwrap_or(i64::MAX)
+            .saturating_add(lines);
+        self.top = usize::try_from(top.max(0)).unwrap_or(0).min(self.last());
+    }
+
+    fn key(&mut self, key: MenuKey) {
+        let page = i64::try_from(self.rows.max(1)).unwrap_or(1);
+        match key {
+            MenuKey::Up => self.by(-1),
+            MenuKey::Down => self.by(1),
+            MenuKey::PageUp => self.by(-page),
+            MenuKey::PageDown => self.by(page),
+            MenuKey::First => self.top = 0,
+            MenuKey::Last => self.top = self.last(),
+            MenuKey::Pick | MenuKey::Close => {}
+        }
+    }
+}
+
+/// What lies over the panes and takes input first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Overlay {
+    None,
+    Help,
+    Asking,
+    Menu,
+}
+
+impl Ui {
+    fn toggle_menu(&mut self) {
+        self.overlay = match self.overlay {
+            Overlay::None if self.menu.count > 0 => Overlay::Menu,
+            _ => Overlay::None,
+        };
+        self.menu.cursor = self.menu.current.unwrap_or(0);
+    }
+
+    /// Ends the session for `index` unless it is playing.
+    fn choose(&mut self, index: usize) -> ControlFlow<()> {
+        self.overlay = Overlay::None;
+        if index >= self.menu.count || Some(index) == self.menu.current {
+            return ControlFlow::Continue(());
+        }
+        self.menu.chosen = Some(index);
+        ControlFlow::Break(())
+    }
+
+    fn menu_key(&mut self, key: Option<MenuKey>) -> ControlFlow<()> {
+        let menu = &mut self.menu;
+        let last = menu.count.saturating_sub(1);
+        match key {
+            Some(MenuKey::Up) => menu.cursor = menu.cursor.saturating_sub(1),
+            Some(MenuKey::Down) => menu.cursor = (menu.cursor + 1).min(last),
+            Some(MenuKey::PageUp) => menu.cursor = menu.cursor.saturating_sub(menu.rows.max(1)),
+            Some(MenuKey::PageDown) => menu.cursor = (menu.cursor + menu.rows.max(1)).min(last),
+            Some(MenuKey::First) => menu.cursor = 0,
+            Some(MenuKey::Last) => menu.cursor = last,
+            Some(MenuKey::Pick) => return self.choose(self.menu.cursor),
+            Some(MenuKey::Close) => self.overlay = Overlay::None,
+            None => {}
+        }
+        ControlFlow::Continue(())
+    }
 }
 
 /// What `update` asks the session to carry out, so `update` itself touches
@@ -51,26 +185,63 @@ pub(crate) enum Cmd {
     Play(Event, Origin),
 }
 
+/// In `INSTRUMENT` the keyboard plays the focused voice; in `NAVIGATE` it
+/// never plays.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Navigate,
+    Instrument,
+}
+
+/// What has focus. `Ui::node` is kept while the log or title has it, so a
+/// move returns there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Focus {
+    Node,
+    Log,
+    /// the scene title, reached by moving up off the graph's top line
+    Scene,
+}
+
+/// The state a view draws, copied whole into each [`Glance`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Ui {
+    pub(crate) overlay: Overlay,
+    pub(crate) scroll: Scroll,
+    pub(crate) mode: Mode,
+    pub(crate) focus: Focus,
+    /// the focused node, or the one focus returns to
+    pub(crate) node: usize,
+    pub(crate) diagnostics: bool,
+    /// the least severe event the log shows
+    pub(crate) verbosity: Severity,
+    pub(crate) zoomed: bool,
+    /// what the last key could not do, for the footer
+    pub(crate) notice: Option<&'static str>,
+    pub(crate) menu: Menu,
+    pub(crate) help: HelpView,
+}
+
 /// Everything a view reads. A view gets only `&Model`, so `update` is the
 /// one way it changes.
 pub(crate) struct Model {
     pub(crate) keyboard: Keyboard,
     /// The same baked table the player reads, copied for the view.
     pub(crate) freqs: crate::spec::Freqs,
-    /// Whether the help overlay is up.
-    pub(crate) help: bool,
-    /// Whether the quit prompt is waiting for y or n.
-    pub(crate) asking: bool,
-    /// What the scope reads.
-    pub(crate) scope: Selection,
-    /// Each frame source's channel count, for moving `scope` through them.
-    pub(crate) streams: Vec<usize>,
+    /// What the view calls each note, as the scene's key spells it.
+    pub(crate) names: crate::spec::Names,
     /// Lines a page key moves the log pane: the rows it shows.
     pub(crate) page: i64,
-    pub(crate) scroll: Scroll,
-    /// whether the log has focus: from the start, then while the pointer
-    /// is over it
-    pub(crate) over_log: bool,
+    pub(crate) ui: Ui,
+    /// read by a view on another thread
+    pub(crate) shown: Shown,
+    /// what each node shows before any toggle, so only toggles carry
+    unset: Vec<[bool; 4]>,
+    /// for the rings and the audio callback
+    pub(crate) mutes: Mutes,
+    pub(crate) on_muted: OnMuted,
+    pub(crate) topology: Topology,
+    pub(crate) grid: Grid,
 }
 
 /// How the log pane has been asked to move, so the view, which keeps the
@@ -95,8 +266,6 @@ pub(crate) enum Jump {
 impl Scroll {
     fn by(&mut self, by: Move, page: i64) {
         match by {
-            Move::Up => self.lines += 1,
-            Move::Down => self.lines -= 1,
             Move::PageUp => self.lines += page,
             Move::PageDown => self.lines -= page,
             Move::Top => self.jump_to(Jump::Top),
@@ -112,6 +281,322 @@ impl Scroll {
 }
 
 impl Model {
+    /// In `NAVIGATE` on the first node, showing nothing, until `start`.
+    pub(crate) fn new(
+        keyboard: Keyboard,
+        freqs: crate::spec::Freqs,
+        names: crate::spec::Names,
+        page: i64,
+        topology: Topology,
+        mutes: Mutes,
+    ) -> Self {
+        let shown = Shown::new(topology.nodes.len());
+        for (at, node) in topology.nodes.iter().enumerate() {
+            // the audio input is not mixed in
+            shown.set_muted(at, node.role == Role::Through);
+        }
+        Self {
+            keyboard,
+            freqs,
+            names,
+            page,
+            ui: Ui {
+                overlay: Overlay::None,
+                scroll: Scroll::default(),
+                mode: Mode::Navigate,
+                focus: Focus::Node,
+                node: 0,
+                diagnostics: false,
+                verbosity: Severity::Info,
+                zoomed: false,
+                notice: None,
+                menu: Menu::default(),
+                help: HelpView::default(),
+            },
+            shown,
+            unset: vec![[false; 4]; topology.nodes.len()],
+            mutes,
+            on_muted: OnMuted::Warn,
+            grid: Grid::new(&topology),
+            topology,
+        }
+    }
+
+    /// Takes the log and monitors from `persisted`, then plays the keyboard's
+    /// first voice, or navigates on the output when there is none.
+    pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
+        self.ui.focus = Focus::Node;
+        self.ui.zoomed = false;
+        self.on_muted = OnMuted::new(config.unmute_auto, config.unmute_warn);
+        self.ui.verbosity = persisted.verbosity;
+        self.ui.diagnostics = persisted.diagnostics;
+        let show = &config.monitor_show;
+        for (i, node) in self.topology.nodes.iter().enumerate() {
+            let kept = persisted
+                .shown
+                .iter()
+                .find(|(key, _)| *key == NodeKey::of(node))
+                .map(|&(_, shown)| shown);
+            // a scene's own `show` beats the settings'
+            let unset = node.show.unwrap_or(match node.role {
+                Role::Instrument(_) => show.voice,
+                Role::Through => show.through,
+                Role::Output => show.out,
+                _ => [false; 4],
+            });
+            self.unset[i] = unset;
+            self.shown.set(i, kept.unwrap_or(unset));
+        }
+        if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
+            self.ui.mode = Mode::Instrument;
+            self.focus_on(voice);
+            return;
+        }
+        self.ui.mode = Mode::Navigate;
+        let out = self
+            .topology
+            .nodes
+            .iter()
+            .position(|n| n.role == Role::Output);
+        if let Some(out) = out {
+            self.focus_on(out);
+        }
+    }
+
+    /// What the next scene's model starts with.
+    pub(crate) fn persisted(&self) -> Persisted {
+        Persisted {
+            verbosity: self.ui.verbosity,
+            diagnostics: self.ui.diagnostics,
+            shown: (self.topology.nodes.iter().enumerate())
+                .map(|(i, node)| (NodeKey::of(node), self.shown.get(i), self.unset[i]))
+                .filter(|&(_, shown, unset)| shown != unset)
+                .map(|(key, shown, _)| (key, shown))
+                .collect(),
+        }
+    }
+
+    fn focus_on(&mut self, node: usize) {
+        self.ui.focus = Focus::Node;
+        self.ui.zoomed &= node == self.ui.node;
+        self.ui.node = node;
+    }
+
+    /// Leaves `INSTRUMENT` when `node` is another node.
+    fn move_to(&mut self, node: Option<usize>, events: &mut Vec<Event>) {
+        let Some(node) = node.filter(|&node| node != self.ui.node) else {
+            return;
+        };
+        self.leave_instrument(events);
+        self.focus_on(node);
+    }
+
+    fn leave_instrument(&mut self, events: &mut Vec<Event>) {
+        if self.ui.mode == Mode::Instrument {
+            self.ui.mode = Mode::Navigate;
+            self.keyboard.panic(events);
+        }
+    }
+
+    fn focus_log(&mut self, events: &mut Vec<Event>) {
+        if self.ui.diagnostics {
+            self.leave_instrument(events);
+            self.ui.focus = Focus::Log;
+        }
+    }
+
+    /// Up off the graph's top line reaches the scene title; down or right
+    /// off it returns to the node it left.
+    fn step(&mut self, dir: Dir, events: &mut Vec<Event>) {
+        if self.ui.focus == Focus::Scene {
+            if matches!(dir, Dir::Down | Dir::Right) {
+                self.ui.focus = Focus::Node;
+            }
+            return;
+        }
+        match self.grid.step(self.ui.node, dir) {
+            None if dir == Dir::Up && self.grid.line(self.ui.node) == 0 => {
+                self.leave_instrument(events);
+                self.ui.focus = Focus::Scene;
+            }
+            next => self.move_to(next, events),
+        }
+    }
+
+    /// Focus the next tapped node, wrapping, or the one before.
+    fn next(&mut self, forward: bool, events: &mut Vec<Event>) {
+        let nodes = &self.topology.nodes;
+        let count = nodes.len();
+        let next = (1..=count)
+            .map(|i| match forward {
+                true => (self.ui.node + i) % count,
+                false => (self.ui.node + count - i) % count,
+            })
+            .find(|&i| nodes[i].stream.is_some());
+        match next {
+            // takes focus back from the log or title
+            Some(node) if node == self.ui.node => self.focus_on(node),
+            next => self.move_to(next, events),
+        }
+    }
+
+    /// A click focuses as a move there would, then acts as `select`.
+    fn click(&mut self, target: Target, events: &mut Vec<Event>) -> Option<Outcome> {
+        match target {
+            // as `select`, but a node that cannot play only takes focus
+            Target::Node(node) if node < self.topology.nodes.len() => {
+                self.move_to(Some(node), events);
+                self.ui.focus = Focus::Node;
+                if matches!(self.topology.nodes[node].role, Role::Instrument(_)) {
+                    self.play_focused();
+                }
+            }
+            Target::Node(_) => {}
+            Target::Graph => self.ui.focus = Focus::Node,
+            Target::Log => self.focus_log(events),
+            Target::Bar => self.ui.toggle_menu(),
+            // only there while the menu or prompt takes them first
+            Target::Scene(_) | Target::Menu | Target::Answer(_) | Target::Off | Target::Blank => {}
+            // a press of a key clears the notice, so a click does too
+            Target::Word(action) => {
+                self.ui.notice = None;
+                self.act(action, events);
+            }
+            Target::Count(severity) => {
+                self.ui.notice = None;
+                self.ui.diagnostics = true;
+                self.ui.verbosity = severity;
+                self.focus_log(events);
+            }
+            Target::Mode => {
+                self.ui.notice = None;
+                return self.mode_click(events);
+            }
+            Target::Help => {
+                self.ui.notice = None;
+                return Some(Outcome::Help);
+            }
+            Target::Quit => return Some(Outcome::Ask),
+        }
+        None
+    }
+
+    /// In `INSTRUMENT` what `stop` does; in `NAVIGATE` on a played voice
+    /// what `navigate.instrument` does; elsewhere nothing.
+    fn mode_click(&mut self, events: &mut Vec<Event>) -> Option<Outcome> {
+        match self.ui.mode {
+            Mode::Instrument => Some(self.keyboard.silence(events)),
+            Mode::Navigate => {
+                let role = self.topology.nodes[self.ui.node].role;
+                let input = instrument_of(&self.topology, self.ui.node).is_some();
+                if self.ui.focus != Focus::Scene && (input || plays(self.keyboard.keymap(), role)) {
+                    self.act(Action::Instrument, events);
+                }
+                None
+            }
+        }
+    }
+
+    /// On an input, plays the first instrument it is connected to.
+    fn play_focused(&mut self) {
+        if let Some(voice) = instrument_of(&self.topology, self.ui.node) {
+            self.focus_on(voice);
+        }
+        match self.topology.nodes[self.ui.node].role {
+            role if plays(self.keyboard.keymap(), role) => {
+                self.ui.focus = Focus::Node;
+                if self.ui.mode != Mode::Instrument {
+                    self.ui.mode = Mode::Instrument;
+                    self.entered_muted();
+                }
+            }
+            Role::Instrument(_) => {
+                self.ui.notice = Some("the keyboard is not connected to this instrument");
+            }
+            _ => self.ui.notice = Some("only an instrument plays from the keyboard"),
+        }
+    }
+
+    /// Once per entry into `INSTRUMENT`, never per note.
+    fn entered_muted(&mut self) {
+        let node = self.ui.node;
+        if !self.shown.muted(node) {
+            return;
+        }
+        let voice = &self.topology.nodes[node].label;
+        match self.on_muted {
+            OnMuted::Unmute => {
+                events::unmuted(voice);
+                self.mute();
+            }
+            OnMuted::Warn => events::playing_muted(voice),
+            OnMuted::Nothing => {}
+        }
+    }
+
+    fn mute(&mut self) {
+        let node = self.ui.node;
+        let toggled = || {
+            let muted = !self.shown.muted(node);
+            self.shown.set_muted(node, muted);
+            muted
+        };
+        match self.topology.nodes[node].role {
+            Role::Instrument(instrument) => self.mutes.set_voice(instrument, toggled()),
+            Role::Output => self.mutes.set_out(toggled()),
+            // nothing routes the mic into the mix, so it stays muted
+            Role::Through => events::mic_stays_muted(),
+            _ => {}
+        }
+    }
+
+    /// A press in `NAVIGATE`, which never plays.
+    fn act(&mut self, action: Action, events: &mut Vec<Event>) {
+        match action {
+            Action::Move(dir) => self.step(dir, events),
+            Action::Next(forward) => self.next(forward, events),
+            Action::Row(number) => {
+                if let Some(node) = self.grid.row_voice(number) {
+                    self.focus_on(node);
+                }
+            }
+            Action::Instrument if self.ui.focus == Focus::Scene => {}
+            Action::Instrument => self.play_focused(),
+            Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
+            Action::Select => self.play_focused(),
+            // off the graph no node shows focus, so none is acted on
+            Action::Toggle(_) | Action::Mute if self.ui.focus != Focus::Node => {}
+            Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,
+            Action::Toggle(monitor) => {
+                let node = self.ui.node;
+                if self.topology.nodes[node].stream.is_some() {
+                    let mut shown = self.shown.get(node);
+                    shown[monitor as usize] ^= true;
+                    self.shown.set(node, shown);
+                }
+            }
+            Action::Diagnostics => {
+                self.ui.diagnostics = !self.ui.diagnostics;
+                // a hidden log cannot keep focus
+                if !self.ui.diagnostics && self.ui.focus == Focus::Log {
+                    self.ui.focus = Focus::Node;
+                }
+            }
+            Action::Zoom => {
+                self.ui.zoomed = !self.ui.zoomed && zooms(&self.topology.nodes[self.ui.node]);
+            }
+            Action::Mute => self.mute(),
+            Action::Verbosity => {
+                self.ui.verbosity = match self.ui.verbosity {
+                    Severity::Error => Severity::Warn,
+                    Severity::Warn => Severity::Info,
+                    Severity::Info => Severity::Debug,
+                    Severity::Debug => Severity::Error,
+                };
+            }
+        }
+    }
+
     /// Apply `msg`, appending what it asks for to `cmds`. `events` is
     /// scratch, empty on entry and on return.
     fn update(
@@ -120,9 +605,17 @@ impl Model {
         events: &mut Vec<Event>,
         cmds: &mut Vec<Cmd>,
     ) -> ControlFlow<()> {
-        let (flow, origin) = match msg {
-            Msg::Key(stroke, read) if self.asking && stroke.kind == Kind::Press => {
-                self.asking = false;
+        let msg = match msg {
+            Msg::Key(mut stroke, read) if self.keyboard.echo(stroke, Instant::now()) => {
+                stroke.kind = Kind::Repeat;
+                Msg::Key(stroke, read)
+            }
+            msg => msg,
+        };
+        let (flow, origin) = match (self.ui.overlay, msg) {
+            (Overlay::Asking, Msg::Key(stroke, read)) if stroke.kind == Kind::Press => {
+                self.ui.overlay = Overlay::None;
+                self.ui.notice = None;
                 // the answer is taken whole: a no is never also a note
                 let flow = match (stroke.key, self.keyboard.answer(stroke)) {
                     (_, Outcome::Quit) => ControlFlow::Break(()),
@@ -131,65 +624,162 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
-            Msg::Key(stroke, read) => {
-                // any press closes the overlay and still does what it does,
-                // so no key is lost to it; the help key keeps it up
-                if stroke.kind == Kind::Press {
-                    self.help = false;
+            (Overlay::Asking, Msg::Key(stroke, _)) if stroke.kind == Kind::Repeat => {
+                return ControlFlow::Continue(());
+            }
+            // quit now still quits; a release still ends its note
+            (Overlay::Menu, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
+                if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
+                    return ControlFlow::Break(());
                 }
-                // a scroll key acts only on the log, and only while it has focus
-                let scroll = self.keyboard.scroll(stroke).filter(|_| self.over_log);
-                if let Some(by) = scroll {
-                    self.scroll.by(by, self.page);
-                    return ControlFlow::Continue(());
-                }
-                let flow = match self.keyboard.handle(stroke, events) {
-                    Outcome::Quit => ControlFlow::Break(()),
-                    Outcome::Ask => {
-                        self.asking = true;
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::Help => {
-                        self.help = true;
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::Scope => {
-                        self.scope = self.scope.next(&self.streams);
-                        ControlFlow::Continue(())
-                    }
-                    Outcome::Continue => ControlFlow::Continue(()),
+                return self.ui.menu_key(self.keyboard.menu(stroke));
+            }
+            (Overlay::Asking, Msg::Click(Target::Answer(yes), read)) => {
+                self.ui.overlay = Overlay::None;
+                self.ui.notice = None;
+                let flow = match yes {
+                    true => ControlFlow::Break(()),
+                    false => ControlFlow::Continue(()),
                 };
                 (flow, Origin::Key { read })
             }
-            Msg::Tick => {
+            // only a help key or stop closes; quit now still quits; q or quit
+            // asks; a release still ends its note
+            (Overlay::Help, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
+                if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
+                    return ControlFlow::Break(());
+                }
+                if self.keyboard.asks(stroke) {
+                    self.ui.overlay = Overlay::Asking;
+                } else if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
+                    self.ui.overlay = Overlay::None;
+                } else if let Some(key) = self.keyboard.menu(stroke) {
+                    self.ui.help.key(key);
+                }
+                return ControlFlow::Continue(());
+            }
+            // the wheel scrolls toward older log lines, which are above
+            (Overlay::Help, Msg::Scroll(Target::Help, lines)) => {
+                self.ui.help.by(-lines);
+                return ControlFlow::Continue(());
+            }
+            // a click off the menu shuts it and reaches nothing under it
+            (Overlay::Menu, Msg::Click(Target::Scene(index), _)) => return self.ui.choose(index),
+            (Overlay::Menu, Msg::Click(Target::Menu, _)) => return ControlFlow::Continue(()),
+            (Overlay::Menu, Msg::Click(..)) => {
+                self.ui.toggle_menu();
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help, Msg::Click(Target::Help | Target::Off, _)) => {
+                self.ui.overlay = Overlay::None;
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help, Msg::Click(Target::Quit, _)) => {
+                self.ui.overlay = Overlay::Asking;
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),
+            (_, Msg::Key(stroke, read)) => {
+                if stroke.kind == Kind::Press {
+                    self.ui.notice = None;
+                }
+                let outcome = self.key(stroke, events);
+                (self.outcome(outcome), Origin::Key { read })
+            }
+            (_, Msg::Tick) => {
                 // a no-op when Held
                 self.keyboard.tick(events);
                 (ControlFlow::Continue(()), Origin::Release)
             }
-            // plays nothing, so there is no event to time
-            Msg::Scroll(lines) => {
-                self.scroll.lines += lines;
+            (_, Msg::MenuRows(rows)) => {
+                self.ui.menu.rows = rows;
                 return ControlFlow::Continue(());
             }
-            Msg::Pointer(over) => {
-                self.over_log = over;
+            (_, Msg::HelpRows { rows, lines }) => {
+                let help = &mut self.ui.help;
+                (help.rows, help.lines) = (rows, lines);
+                help.top = help.top.min(help.last());
                 return ControlFlow::Continue(());
+            }
+            // plays nothing, so there is no event to time
+            (_, Msg::Scroll(Target::Log, lines)) => {
+                self.ui.scroll.lines += lines;
+                return ControlFlow::Continue(());
+            }
+            (_, Msg::Scroll(..)) => return ControlFlow::Continue(()),
+            (Overlay::None, Msg::Click(target, read)) => {
+                let outcome = self.click(target, events);
+                (self.outcome(outcome), Origin::Key { read })
             }
         };
         cmds.extend(events.drain(..).map(|event| Cmd::Play(event, origin)));
         flow
     }
 
+    fn outcome(&mut self, outcome: Option<Outcome>) -> ControlFlow<()> {
+        match outcome {
+            Some(Outcome::Quit) => return ControlFlow::Break(()),
+            Some(Outcome::Ask) => self.ui.overlay = Overlay::Asking,
+            Some(Outcome::Help) => {
+                self.ui.overlay = Overlay::Help;
+                self.ui.help.top = 0;
+            }
+            Some(Outcome::Stop) => {
+                self.ui.mode = Mode::Navigate;
+                self.ui.zoomed = false;
+            }
+            Some(Outcome::Continue) | None => {}
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// Controls of every mode first, then the page keys, then the mode's
+    /// own. `None` once the key is spent.
+    fn key(&mut self, stroke: Stroke, events: &mut Vec<Event>) -> Option<Outcome> {
+        if let Some(outcome) = self.keyboard.control(stroke, events) {
+            return Some(outcome);
+        }
+        let navigate = self.keyboard.navigate(stroke);
+        match self.keyboard.scroll(stroke) {
+            // off the log, the ends of the graph
+            Some(by @ (Move::Top | Move::End)) if self.ui.focus != Focus::Log => {
+                let node = match by {
+                    Move::Top => 0,
+                    _ => self.topology.nodes.len().saturating_sub(1),
+                };
+                self.leave_instrument(events);
+                self.focus_on(node);
+                return None;
+            }
+            Some(by) if self.ui.diagnostics => {
+                self.ui.scroll.by(by, self.page);
+                return None;
+            }
+            _ => {}
+        }
+        match (self.ui.mode, navigate) {
+            // arrows move even while the characters play
+            (Mode::Instrument, Some(Action::Move(dir))) if !matches!(stroke.key, Key::Char(_)) => {
+                self.step(dir, events);
+                None
+            }
+            (Mode::Instrument, _) => Some(self.keyboard.handle(stroke, events)),
+            (Mode::Navigate, Some(action)) => {
+                self.act(action, events);
+                None
+            }
+            (Mode::Navigate, None) => None,
+        }
+    }
+
     pub(crate) fn glance(&self) -> Glance {
         Glance {
+            ui: self.ui,
             sounding: self.keyboard.sounding(),
             last_key: self.keyboard.last_key(),
+            held: self.keyboard.held(),
+            gating: self.keyboard.gating(),
             octave: self.keyboard.octave(),
-            reach: self.keyboard.reach(),
-            help: self.help,
-            asking: self.asking,
-            scope: self.scope,
-            scroll: self.scroll,
         }
     }
 }
@@ -198,16 +788,35 @@ impl Model {
 /// another thread can draw it without sharing the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Glance {
+    pub(crate) ui: Ui,
     pub(crate) sounding: Option<u8>,
     pub(crate) last_key: Option<char>,
+    /// newest first
+    pub(crate) held: Held,
+    pub(crate) gating: Gating,
     /// The current shift, and whether it is the one the keyboard started at.
     pub(crate) octave: (i32, bool),
-    /// The lowest and highest shift the octave keys can reach.
-    pub(crate) reach: (i32, i32),
-    pub(crate) help: bool,
-    pub(crate) asking: bool,
-    pub(crate) scope: Selection,
-    pub(crate) scroll: Scroll,
+}
+
+/// Only a node with a monitor tap has anything to enlarge.
+pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
+    node.stream.is_some()
+}
+
+/// Whether the keyboard plays a node of `role`.
+pub(crate) fn plays(keymap: &Keymap, role: Role) -> bool {
+    matches!(role, Role::Instrument(i) if keymap.instruments.contains(&i))
+}
+
+/// The first instrument the input at `node` is connected to.
+pub(crate) fn instrument_of(topology: &Topology, node: usize) -> Option<usize> {
+    let input = matches!(topology.nodes.get(node)?.role, Role::Keyboard | Role::Midi);
+    topology
+        .edges
+        .iter()
+        .filter(|edge| input && edge.from == node)
+        .map(|edge| edge.to)
+        .find(|&to| matches!(topology.nodes[to].role, Role::Instrument(_)))
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -348,6 +957,110 @@ impl Timing {
     }
 }
 
+/// The scenes a session can switch between: those in the home folder's
+/// `scene/`, by name, and the one playing.
+#[derive(Clone, Debug, Default)]
+pub struct Scenes {
+    /// the home folder's `scene/`; `None` without a home
+    dir: Option<PathBuf>,
+    pub(crate) names: Vec<String>,
+    /// the playing scene's place in `names`; `None` for a file outside it
+    pub(crate) current: Option<usize>,
+    /// what the scene bar calls the playing scene
+    pub(crate) label: String,
+}
+
+impl Scenes {
+    /// The scenes in `home`, with `path` playing, or the default without
+    /// one.
+    pub fn new(home: Option<&Path>, path: Option<&Path>) -> Result<Self, script::Error> {
+        let dir = home.map(|home| home.join(script::scenes::DIR));
+        let names = match &dir {
+            Some(dir) => script::scenes::names(dir)?,
+            None => Vec::new(),
+        };
+        let shown = path.unwrap_or(Path::new(script::scenes::DEFAULT));
+        let label = shown.file_stem().map_or_else(
+            || shown.display().to_string(),
+            |stem| stem.to_string_lossy().into_owned(),
+        );
+        // a file elsewhere, though it shares a name, is not the listed one
+        let listed = match (path, &dir) {
+            (None, _) => true,
+            (Some(path), Some(dir)) => path.parent() == Some(dir.as_path()),
+            (Some(_), None) => false,
+        };
+        let current = listed
+            .then(|| names.iter().position(|name| *name == label))
+            .flatten();
+        Ok(Self {
+            dir,
+            names,
+            current,
+            label,
+        })
+    }
+
+    /// The listed scene at `index`, playing, and its file.
+    fn at(&self, index: usize) -> Option<(Self, PathBuf)> {
+        let path = self
+            .dir
+            .as_ref()?
+            .join(format!("{}.lua", self.names.get(index)?));
+        let scenes = Self {
+            current: Some(index),
+            label: self.names[index].clone(),
+            ..self.clone()
+        };
+        Some((scenes, path))
+    }
+}
+
+/// What one session hands the next across a switch. Settings decide
+/// these only at first launch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Persisted {
+    pub(crate) verbosity: Severity,
+    pub(crate) diagnostics: bool,
+    /// only the nodes a toggle changed, indexed by `Monitor as usize`
+    pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
+}
+
+impl Persisted {
+    /// At first launch, as the settings say.
+    pub fn first(config: &TuiConfig, verbosity: Severity) -> Self {
+        Self {
+            verbosity,
+            diagnostics: config.diagnostics_visible,
+            shown: Vec::new(),
+        }
+    }
+}
+
+/// A node as the next scene finds it: by role and label, not index.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NodeKey {
+    role: std::mem::Discriminant<Role>,
+    label: String,
+}
+
+impl NodeKey {
+    fn of(node: &crate::graph::Node) -> Self {
+        Self {
+            role: std::mem::discriminant(&node.role),
+            label: node.label.clone(),
+        }
+    }
+}
+
+/// How [`Session::switch`] went, short of the device failing to reopen.
+pub enum Switched {
+    /// the new scene is playing
+    Now(Session),
+    /// the new scene did not load, so the old one plays on
+    Kept(Session, Error),
+}
+
 /// A scene playing live on the default output device.
 pub struct Session {
     input: Input,
@@ -358,8 +1071,14 @@ pub struct Session {
     sources: Sources,
     /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
+    /// Each MIDI input's opened devices, in the scene's order.
+    pub(crate) listening: Vec<Vec<String>>,
     /// The scene's load diagnostics, in its report's order.
     pub(crate) diagnostics: Vec<(Severity, String)>,
+    /// What the scene menu lists, and the scene playing.
+    pub(crate) scenes: Scenes,
+    /// The rate the scene was baked at, which the next is checked at.
+    sample_rate: u32,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
     /// Kept only so the stream plays until the session drops.
@@ -367,12 +1086,17 @@ pub struct Session {
 }
 
 impl Session {
-    /// Open the device, load the scene at `path` (or the default without
-    /// one), and start it playing from the keyboard.
-    pub fn open(path: Option<&Path>, gating: Gating, config: &Config) -> Result<Self, Error> {
-        let output = output::audio::open(config.buffer.size)?;
+    /// Open the device, load the scene at `path` or the default, and play
+    /// it with what `persisted` brings.
+    pub fn open(
+        path: Option<&Path>,
+        gating: Gating,
+        config: &Config,
+        persisted: Persisted,
+    ) -> Result<Self, Error> {
+        let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
         let started = std::time::Instant::now();
-        let scene = match path {
+        let mut scene = match path {
             Some(path) => script::load(path, output.sample_rate, config.custom.as_deref(), config)?,
             None => script::load_default(output.sample_rate, config.custom.as_deref(), config)?,
         };
@@ -396,9 +1120,7 @@ impl Session {
             })
             .collect();
 
-        // the view reads the same baked table the player does,
-        // and the player takes ownership of it.
-        // 128 f32 copied once at startup.
+        // the player takes this copy; 128 f32 copied once at startup
         let freqs = scene.freqs.clone();
 
         // a scene with no MIDI input never touches the MIDI system
@@ -420,17 +1142,22 @@ impl Session {
         let tee_frames =
             |rate: f32| ((rate * config.tui.source_tee.as_secs_f32()).ceil() as usize).max(1);
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
+        let (pool_tees, pool_streams) = pools(&scene, sample_rate, tee_frames(sample_rate));
         let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
+        let mutes = Mutes::new(scene.reports.len());
         let player = Player::new(
             Feed::Live {
-                instruments: scene.timeline.instruments,
+                instruments: std::mem::take(&mut scene.timeline.instruments),
                 events: rxs,
             },
-            scene.freqs,
+            freqs,
             sample_rate,
         )
-        .with_filter(scene.filter)
-        .with_output_tee(tee_tx);
+        .with_filter(scene.filter.take())
+        .with_output_tee(tee_tx)
+        .with_pool_tees(pool_tees)
+        .with_mute(mutes.out(), config.mute_fade)
+        .with_voice_mutes(mutes.voices(), config.mute_fade);
 
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
@@ -455,16 +1182,19 @@ impl Session {
             config.watchdog,
             config.buffer.clone(),
         )?;
+        let audio_in = input_tee.is_some() && stream.input;
         let heard = match input_tee.filter(|_| stream.input) {
             Some((rate, tee)) => Stream::new(StreamName::InputAudio.name(), rate, tee),
             None => Stream::missing(StreamName::InputAudio.name(), sample_rate),
         };
-        let streams = vec![
-            heard,
-            Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee),
-        ];
-        let channels: Vec<usize> = streams.iter().map(Stream::channels).collect();
-        let selection = selection(config, &streams)?;
+        let output_stream = Stream::new(StreamName::OutputAudio.name(), sample_rate, output_tee);
+        let (streams, topology) = wire(
+            &scene,
+            audio_in,
+            &output.name,
+            [heard, output_stream],
+            pool_streams,
+        );
 
         let froms = std::iter::once(input::Source::Keyboard)
             .chain(plan.ports.iter().map(input::midi::Port::source));
@@ -493,23 +1223,21 @@ impl Session {
             }));
         }
         let midi = plan.statuses(&opened);
+        let listening = plan.listening(&scene.midi, &opened);
         midi.iter().for_each(input::events::status);
 
+        let mut model = Model::new(
+            Keyboard::new(scene.keymap, gating),
+            scene.freqs,
+            scene.names,
+            config.tui.log_rows.into(),
+            topology,
+            mutes,
+        );
+        model.start(&config.tui, &persisted);
+
         Ok(Self {
-            input: Input::new(
-                Model {
-                    keyboard: Keyboard::new(scene.keymap, gating),
-                    freqs,
-                    help: false,
-                    asking: false,
-                    scope: selection,
-                    streams: channels,
-                    page: config.tui.log_rows.into(),
-                    scroll: Scroll::default(),
-                    over_log: true,
-                },
-                keys,
-            ),
+            input: Input::new(model, keys),
             timing: Timing {
                 latency: Latency::new(config.tui.latency_window),
                 requested: output.requested(),
@@ -517,9 +1245,12 @@ impl Session {
             },
             stats,
             faults,
-            sources: Sources::new(streams, selection),
+            sources: Sources::new(streams),
             midi,
+            listening,
             diagnostics,
+            scenes: Scenes::default(),
+            sample_rate: output.sample_rate,
             _midi: connections,
             _stream: stream,
         })
@@ -527,6 +1258,48 @@ impl Session {
 
     pub(crate) fn model(&self) -> &Model {
         self.input.model()
+    }
+
+    /// The scene menu lists `scenes`.
+    #[must_use]
+    pub fn with_scenes(mut self, scenes: Scenes) -> Self {
+        self.input.model.ui.menu = Menu {
+            count: scenes.names.len(),
+            current: scenes.current,
+            ..Menu::default()
+        };
+        self.scenes = scenes;
+        self
+    }
+
+    /// The scene the player chose from the menu, if they did rather than
+    /// quit.
+    pub fn chosen(&self) -> Option<usize> {
+        self.input.model.ui.menu.chosen
+    }
+
+    /// Play the listed scene at `index` instead. It loads first, so a scene
+    /// that fails leaves this one playing. Errors only when the device does
+    /// not reopen.
+    pub fn switch(
+        mut self,
+        index: usize,
+        gating: Gating,
+        config: &Config,
+    ) -> Result<Switched, Error> {
+        // kept, it plays on until the player chooses again
+        self.input.model.ui.menu.chosen = None;
+        let Some((scenes, path)) = self.scenes.at(index) else {
+            return Ok(Switched::Kept(self, Error::NoScene { index }));
+        };
+        if let Err(error) = script::load(&path, self.sample_rate, config.custom.as_deref(), config)
+        {
+            return Ok(Switched::Kept(self, error.into()));
+        }
+        let persisted = self.input.model.persisted();
+        drop(self);
+        let session = Self::open(Some(&path), gating, config, persisted)?;
+        Ok(Switched::Now(session.with_scenes(scenes)))
     }
 
     /// The input side, lent to the thread that reads keys, beside the timing,
@@ -552,48 +1325,55 @@ pub(crate) struct Split<'a> {
     pub(crate) sources: &'a mut Sources,
 }
 
-/// The source `settings.lua` starts the scope on, which must be one of
-/// `streams`. Any channel of a stream that did not open reads as its mix,
-/// since there are no channels to check it against, and the view says the
-/// stream is missing.
 /// Writes a device file in `custom` for each device among the port
 /// `names` that has none, naming each in the log. A file that cannot be
 /// written is a warning: the session plays without it.
-fn capture(custom: &Path, names: &[String]) -> Vec<String> {
+fn capture(custom: &Path, names: &[String]) {
     match script::devices::capture(custom, &input::midi::devices(names)) {
-        Ok(wrote) => {
-            for file in &wrote {
-                script::home::events::device_written(file);
-            }
-            wrote
-        }
-        Err(error) => {
-            script::home::events::device_not_written(&format!("{error:#}"));
-            Vec::new()
-        }
+        Ok(wrote) => wrote
+            .iter()
+            .for_each(|file| script::home::events::device_written(file)),
+        Err(error) => script::home::events::device_not_written(&format!("{error:#}")),
     }
 }
 
-fn selection(config: &Config, streams: &[Stream]) -> Result<Selection, Error> {
-    let name = config.tui.source_stream.name();
-    let stream = streams
+/// One mono tee per instrument, in instrument order.
+fn pools(
+    scene: &crate::spec::Scene,
+    rate: f32,
+    frames: usize,
+) -> (Vec<rtrb::Producer<f32>>, Vec<Stream>) {
+    scene
+        .reports
         .iter()
-        .position(|stream| stream.name == name)
-        .ok_or(Error::SourceStream { stream: name })?;
-    let channels = streams[stream].channels();
-    let pick = match config.tui.source_channel {
-        0 => Pick::Mix,
-        _ if channels == 0 => Pick::Mix,
-        n if n <= channels => Pick::Channel(n - 1),
-        channel => {
-            return Err(Error::SourceChannel {
-                stream: name,
-                channel,
-                channels,
-            })
-        }
-    };
-    Ok(Selection { stream, pick })
+        .map(|(label, _)| {
+            let (tx, tee) = audio::tee(frames, 1);
+            (tx, Stream::new(label.clone(), rate, tee))
+        })
+        .unzip()
+}
+
+/// Input at 0, output at 1, then one per instrument. Made together so the
+/// graph's stream indices cannot drift.
+fn wire(
+    scene: &crate::spec::Scene,
+    audio_in: bool,
+    out_device: &str,
+    devices: [Stream; 2],
+    pools: Vec<Stream>,
+) -> (Vec<Stream>, Topology) {
+    let streams: Vec<Stream> = devices.into_iter().chain(pools).collect();
+    let topology = Topology::new(
+        scene,
+        audio_in,
+        out_device,
+        &Streams {
+            output: 1,
+            input: audio_in.then_some(0),
+            pools: (2..streams.len()).collect(),
+        },
+    );
+    (streams, topology)
 }
 
 /// The channel `settings.lua` gives the input.audio meter, which must be one
@@ -617,18 +1397,11 @@ pub enum Error {
     #[error(transparent)]
     Scene(#[from] script::Error),
 
-    #[error("settings.lua tui source: stream {stream:?} is not open")]
-    SourceStream { stream: &'static str },
-
-    #[error("settings.lua tui source: channel {channel}, but {stream} has {channels}")]
-    SourceChannel {
-        stream: &'static str,
-        channel: usize,
-        channels: usize,
-    },
-
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },
+
+    #[error("no scene {index} to switch to")]
+    NoScene { index: usize },
 }
 
 /// Logs `scene`'s diagnostics as the sink would; the TUI draws them in its

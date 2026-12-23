@@ -13,7 +13,7 @@ use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
 use crate::input::audio::Input;
-use crate::spec::{BufferConfig, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, BufferOrigin, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -38,10 +38,22 @@ impl Device {
     }
 }
 
+/// None would leave the callback no frames to fill.
+fn channels(count: u16) -> Result<usize, Error> {
+    let width = usize::from(count);
+    if width == 0 || width > SCRATCH {
+        return Err(Error::Channels {
+            channels: count,
+            max: SCRATCH,
+        });
+    }
+    Ok(width)
+}
+
 /// Open the default output device, asking for `buffer_frames` per callback
 /// if given. Separated from playback so every view and command negotiates
 /// the device the same way.
-pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
+pub fn open(buffer_frames: Option<u32>, source: BufferOrigin) -> Result<Device, Error> {
     let device = default_device()?;
     let config = device
         .default_output_config()
@@ -50,17 +62,11 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
     if !readable(format) {
         return Err(Error::Format { format });
     }
-    if usize::from(config.channels()) > SCRATCH {
-        return Err(Error::Channels {
-            channels: config.channels(),
-            max: SCRATCH,
-        });
-    }
+    let channels = channels(config.channels())?;
 
     let buffer = buffer_size(buffer_frames, config.buffer_size())?;
 
     let sample_rate = config.sample_rate();
-    let channels = config.channels() as usize;
     let name = device
         .description()
         .map(|description| description.name().to_string())
@@ -72,8 +78,9 @@ pub fn open(buffer_frames: Option<u32>) -> Result<Device, Error> {
         channels,
         format.into(),
         frames(buffer),
+        source,
     );
-    let input = input::audio::negotiate(&device, &name, buffer_frames);
+    let input = input::audio::negotiate(&device, &name, buffer_frames, source);
 
     Ok(Device {
         device,
@@ -318,6 +325,7 @@ where
         tally.non_finite += part.non_finite;
         tally.peak = tally.peak.max(part.peak);
         tally.output_tee_dropped += part.output_tee_dropped;
+        tally.instrument_tee_dropped += part.instrument_tee_dropped;
     }
     tally
 }
@@ -341,6 +349,14 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
     if tally.output_tee_dropped > 0 {
         faults.push(Fault::OutputAudioTeeDropped {
             frames: tally.output_tee_dropped,
+        });
+    }
+    stats
+        .instrument_tee_dropped
+        .fetch_add(tally.instrument_tee_dropped, Ordering::Relaxed);
+    if tally.instrument_tee_dropped > 0 {
+        faults.push(Fault::InstrumentTeeDropped {
+            frames: tally.instrument_tee_dropped,
         });
     }
 

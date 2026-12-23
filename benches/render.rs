@@ -12,7 +12,7 @@ use dawesome::audio::bench::fill;
 #[path = "support/sustain.rs"]
 mod sustain;
 
-use sustain::{buffer, live, player, CHANNELS, FRAMES};
+use sustain::{buffer, drain, live, player, tapped, CHANNELS, FRAMES};
 
 fn callback(c: &mut Criterion) {
     let mut group = c.benchmark_group("callback");
@@ -37,6 +37,19 @@ fn callback(c: &mut Criterion) {
             b.iter(|| {
                 keys.step();
                 fill(black_box(&mut out), CHANNELS, &mut player)
+            });
+        });
+    }
+    // the TUI's path, drained each callback
+    for voices in [1, 8, 32] {
+        let (mut player, mut keys, mut tees) = tapped(voices);
+        let mut out = buffer();
+        group.bench_function(BenchmarkId::new("tapped", voices), |b| {
+            b.iter(|| {
+                keys.step();
+                let frames = fill(black_box(&mut out), CHANNELS, &mut player);
+                drain(&mut tees);
+                frames
             });
         });
     }

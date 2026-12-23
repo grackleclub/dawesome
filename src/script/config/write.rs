@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::{field, Error, ErrorKind};
+use crate::spec::Setting;
 
 /// Every option, in the order the file presents them.
 const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
@@ -45,10 +46,21 @@ pub(super) fn nested(table: &mlua::Table) -> bool {
     table.metatable().is_none()
 }
 
+/// Whether `table` holds options, not a list of values such as a
+/// `{ width, height }` default or a list of constants.
+pub(super) fn holds_options(table: &mlua::Table) -> mlua::Result<bool> {
+    Ok(match table.raw_get::<mlua::Value>(1)? {
+        mlua::Value::Integer(_) | mlua::Value::Number(_) => false,
+        // an option is a table with no metatable; a constant has one
+        mlua::Value::Table(first) => nested(&first),
+        _ => true,
+    })
+}
+
 /// The table of options an option holds, if it holds them.
 pub(super) fn inner(option: &mlua::Table) -> mlua::Result<Option<mlua::Table>> {
     Ok(match option.get::<mlua::Value>(2)? {
-        mlua::Value::Table(inner) if nested(&inner) => Some(inner),
+        mlua::Value::Table(inner) if nested(&inner) && holds_options(&inner)? => Some(inner),
         _ => None,
     })
 }
@@ -111,11 +123,18 @@ pub(super) fn absent(
                 absent(&inner, &value, &format!("{path}."), out)?;
             }
             (Some(inner), mlua::Value::Nil) => every(&inner, &format!("{path}."), out)?,
+            (_, mlua::Value::Nil) if unset(&option)? => {}
             (_, mlua::Value::Nil) => out.push(path),
             _ => {}
         }
     }
     Ok(())
+}
+
+/// Whether an option's default is no value, as `tui.color`'s: a file
+/// cannot lack what has no default.
+fn unset(option: &mlua::Table) -> mlua::Result<bool> {
+    Ok(option.get::<mlua::Value>(2)?.is_nil())
 }
 
 /// Appends the path of every option in `options`.
@@ -125,6 +144,7 @@ fn every(options: &mlua::Table, prefix: &str, out: &mut Vec<String>) -> mlua::Re
         let path = format!("{prefix}{}", option.get::<String>(1)?);
         match inner(&option)? {
             Some(inner) => every(&inner, &format!("{path}."), out)?,
+            None if unset(&option)? => {}
             None => out.push(path),
         }
     }
@@ -145,6 +165,44 @@ fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Resul
             }
         }
         _ => out.push(path.to_string()),
+    }
+    Ok(())
+}
+
+/// Appends each option's path and its value in `table`, a complete
+/// settings table, typed by the option's own type.
+pub(super) fn effective(
+    literal: &mlua::Function,
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    out: &mut Vec<(String, Setting)>,
+) -> Result<(), Error> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let key: String = option.get(1)?;
+        let path = format!("{prefix}{key}");
+        if let Some(inner) = inner(&option)? {
+            let table: mlua::Table = table.get(key.as_str())?;
+            effective(literal, &inner, &table, &format!("{path}."), out)?;
+            continue;
+        }
+        let ty: String = option.get(3)?;
+        let key = key.as_str();
+        // an option with no default, as `tui.color`, is no setting until set
+        if table.get::<mlua::Value>(key)?.is_nil() && unset(&option)? {
+            continue;
+        }
+        let setting = match ty.as_str() {
+            "integer" => Setting::Integer(table.get(key)?),
+            "number" => Setting::Number(table.get(key)?),
+            "boolean" => Setting::Boolean(table.get(key)?),
+            _ => match table.get::<mlua::Value>(key)? {
+                mlua::Value::String(text) => Setting::Text(text.to_str()?.to_string()),
+                value => Setting::Text(written(literal, value, key)?),
+            },
+        };
+        out.push((path, setting));
     }
     Ok(())
 }
@@ -180,15 +238,19 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     Ok(text.to_str()?.to_string())
 }
 
+/// An example, as Lua source, for an option with no default.
+const EXAMPLE: &str = "example";
+
 /// `settings.lua` with each option in `set`, by path, live as its Lua
-/// source; every other one commented out at its default; and `version`
-/// live, at the built-in release.
+/// source; every other one commented out at its default, or at its example
+/// when it has none; and `version` live, at the built-in release.
 pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
         out.push('\n');
     }
+    out.push('\n');
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
@@ -283,7 +345,10 @@ fn block(
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
-            None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            None => match option.get::<Option<String>>(EXAMPLE)? {
+                Some(example) => format!("-- {key} = {example},"),
+                None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            },
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));

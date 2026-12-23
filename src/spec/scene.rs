@@ -3,8 +3,13 @@ use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
     pub timeline: Timeline,
+    /// each instrument's `voice_count`, kept for the graph when the player
+    /// takes `timeline.instruments`
+    pub voices: Vec<usize>,
     /// hz for every midi note, baked from Lua so temperament stays there
     pub freqs: Freqs,
+    /// what views call each midi note, baked from the scene's key
+    pub names: Names,
     pub(crate) keymap: Keymap,
     /// the scene's `daw.input.midi` inputs, in `input` order
     pub(crate) midi: Vec<MidiInput>,
@@ -27,8 +32,26 @@ pub struct Scene {
     pub diagnostics: Vec<Diagnostic>,
     /// the stock files a built-in copy stood in for
     pub fallbacks: Vec<String>,
+    /// by instrument index, then `Monitor as usize`
+    pub(crate) show: Vec<(usize, [bool; 4])>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
+}
+
+/// A name per MIDI note, as the scene's key spells it: `F♯4`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Names(Vec<String>);
+
+impl Names {
+    /// One per note from 0.
+    pub fn new(names: Vec<String>) -> Self {
+        Self(names)
+    }
+
+    /// `None` past the last note named.
+    pub fn name(&self, note: u8) -> Option<&str> {
+        self.0.get(usize::from(note)).map(String::as_str)
+    }
 }
 
 /// One sequence of a scene's `play`, as `check` shows it.

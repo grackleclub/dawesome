@@ -1,5 +1,6 @@
 use super::*;
 use crate::script::keymap::binding;
+use crate::spec::{Diagnostic, Keymap};
 
 #[test]
 fn the_anchor_key_lands_on_its_note() {
@@ -130,8 +131,8 @@ fn structure_records_an_instrument_only_the_keys_reach() {
 fn a_scene_can_write_its_own_notes() {
     let scene = with_keyboard(
         r#"daw.input.keyboard({ layout = {
-            notes = { a = 60, ["é"] = 62 }, stop = { "escape" }, scope = {},
-            scroll_up = {}, scroll_down = {}, page_up = {}, page_down = {},
+            notes = { a = 60, ["é"] = 62 }, stop = { "escape" },
+            page_up = {}, page_down = {},
             scroll_top = {}, scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
             octave_up = {}, octave_down = {}, help = {},
         } })"#,
@@ -286,8 +287,8 @@ fn a_note_outside_midi_is_named() {
     for (note, value) in [("128", 128.0), ("-1", -1.0), ("60.5", 60.5)] {
         let error = with_keyboard(&format!(
             "daw.input.keyboard({{ layout = {{
-                notes = {{ a = {note} }}, stop = {{ 'escape' }}, scope = {{}},
-                scroll_up = {{}}, scroll_down = {{}}, page_up = {{}}, page_down = {{}},
+                notes = {{ a = {note} }}, stop = {{ 'escape' }},
+                page_up = {{}}, page_down = {{}},
                 scroll_top = {{}}, scroll_end = {{}}, quit = {{ 'ctrl-q' }}, quit_now = {{}},
                 octave_up = {{}}, octave_down = {{}}, help = {{}},
             }} }})"
@@ -335,10 +336,10 @@ fn a_binding_the_scene_writes_replaces_a_default_with_a_warning() {
 
 #[test]
 fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
-    let scene = with_keyboard(r#"daw.input.keyboard({ scope = { "ctrl-d" } })"#).unwrap();
+    let scene = with_keyboard(r#"daw.input.keyboard({ help = { "ctrl-d" } })"#).unwrap();
     assert_eq!(
         bound_twice(&scene),
-        [&taken("ctrl-d", "scope", "quit_now", &["ctrl-c"])]
+        [&taken("ctrl-d", "help", "quit_now", &["ctrl-c"])]
     );
     assert_eq!(scene.keymap.quit_now, [Key::Ctrl('c')]);
 }
@@ -346,12 +347,12 @@ fn a_default_that_loses_one_of_its_keys_keeps_the_rest() {
 #[test]
 fn two_bindings_the_scene_writes_on_one_key_fail_to_load() {
     let Err(error) = with_keyboard(
-        r#"daw.input.keyboard({ stop = { "escape", "enter" }, scope = { "tab", "enter" } })"#,
+        r#"daw.input.keyboard({ stop = { "escape", "enter" }, help = { "?", "enter" } })"#,
     ) else {
         panic!("loaded");
     };
     assert!(
-        matches!(error.kind(), ErrorKind::KeyBoundTwice { key, first: "stop", second: "scope" }
+        matches!(error.kind(), ErrorKind::KeyBoundTwice { key, first: "stop", second: "help" }
             if key == "enter"),
         "{:?}",
         error.kind()
@@ -378,9 +379,8 @@ fn every_built_in_layout_binds_the_control_keys() {
             names.iter().map(|name| binding(name).unwrap()).collect()
         };
         assert_eq!(keymap.stop, keys(&["escape"]), "{layout}");
-        assert_eq!(keymap.scope, keys(&["tab"]), "{layout}");
-        assert_eq!(keymap.scroll_up, keys(&["up"]), "{layout}");
-        assert_eq!(keymap.scroll_down, keys(&["down"]), "{layout}");
+        assert_eq!(keymap.navigate.next, keys(&["tab"]), "{layout}");
+        assert_eq!(keymap.navigate.previous, keys(&["backtab"]), "{layout}");
         assert_eq!(keymap.page_up, keys(&["pageup"]), "{layout}");
         assert_eq!(keymap.page_down, keys(&["pagedown"]), "{layout}");
         assert_eq!(keymap.scroll_top, keys(&["home"]), "{layout}");
@@ -399,28 +399,359 @@ fn every_built_in_layout_binds_the_control_keys() {
 fn a_keyboard_rebinds_one_control_and_keeps_the_layouts_others() {
     let scene = with_keyboard(r#"daw.input.keyboard({ stop = { "`" } })"#).unwrap();
     assert_eq!(scene.keymap.stop, vec![Key::Char('`')]);
-    assert_eq!(scene.keymap.scope, vec![binding("tab").unwrap()]);
+    assert_eq!(scene.keymap.quit, vec![binding("ctrl-q").unwrap()]);
 }
 
 #[test]
 fn a_layout_missing_a_control_key_fails_to_load() {
-    let error = with_keyboard(
-        r#"daw.input.keyboard({ layout = {
-            notes = { a = 60 }, stop = { "escape" }, scroll_up = {}, scroll_down = {},
-            page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
-            quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {}, help = {},
-        } })"#,
-    )
-    .err()
-    .expect("scope is missing");
+    let controls = [
+        ("page_up", "{}"),
+        ("page_down", "{}"),
+        ("scroll_top", "{}"),
+        ("scroll_end", "{}"),
+        ("stop", r#"{ "escape" }"#),
+        ("quit", r#"{ "ctrl-q" }"#),
+        ("quit_now", "{}"),
+        ("octave_up", "{}"),
+        ("octave_down", "{}"),
+        ("help", "{}"),
+    ];
+    let without = |missing: &str| {
+        let bound: String = controls
+            .iter()
+            .filter(|(name, _)| *name != missing)
+            .map(|(name, keys)| format!("{name} = {keys}, "))
+            .collect();
+        with_keyboard(&format!(
+            "daw.input.keyboard({{ layout = {{ notes = {{ a = 60 }}, {bound} }} }})"
+        ))
+    };
+    assert!(without("").is_ok());
+    for (name, _) in controls {
+        let error = without(name).err().expect(name);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { what: "keyboard layout", source }
+                if source.to_string().contains(&format!("missing field `{name}`"))),
+            "{:?}",
+            error.kind()
+        );
+    }
+}
+
+fn load_layout_with_warnings(layout: &str) -> (Keymap, Vec<Diagnostic>) {
+    let scene = with_keyboard(&format!(
+        "daw.input.keyboard({{ layout = daw.keyboard.{layout} }})"
+    ))
+    .unwrap();
+    (scene.keymap, scene.diagnostics)
+}
+
+fn load_layout(layout: &str) -> Keymap {
+    load_layout_with_warnings(layout).0
+}
+
+fn load_keyboard_with_warnings(options: &str) -> (Keymap, Vec<Diagnostic>) {
+    let scene = with_keyboard(&format!("daw.input.keyboard({{ {options} }})")).unwrap();
+    (scene.keymap, scene.diagnostics)
+}
+
+#[test]
+fn qwerty_has_normal_defaults() {
+    let keymap = load_layout("qwerty");
+    assert_eq!(keymap.navigate.left, [Key::Char('h'), Key::Left]);
+    assert_eq!(keymap.navigate.verbosity, [Key::Char('v')]);
+    assert_eq!(keymap.navigate.zoom, [Key::Char('z')]);
+    assert_eq!(keymap.navigate.mute, [Key::Char('m')]);
+    assert_eq!(keymap.navigate.diagnostics, [Key::Char('d')]);
+    assert_eq!(keymap.navigate.oscilloscope, [Key::Char('o')]);
+    assert_eq!(keymap.navigate.spectrograph, [Key::Char('s')]);
+    assert_eq!(keymap.navigate.instrument, [Key::Char('i')]);
+    assert_eq!(keymap.navigate.select, [Key::Enter]);
+    assert_eq!(keymap.navigate.next, [Key::Tab]);
+    assert_eq!(keymap.navigate.previous, [Key::BackTab]);
+    assert_eq!(keymap.navigate.rows.len(), 9);
+    assert!(keymap.navigate.rows.iter().all(Option::is_some));
+}
+
+#[test]
+fn a_normal_key_may_also_be_a_note_key() {
+    // h, j, k and l are notes on qwerty
+    let (_, warnings) = load_layout_with_warnings("qwerty");
+    assert!(!warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
+}
+
+#[test]
+fn two_normal_controls_on_one_key_warn() {
+    let (keymap, warnings) =
+        load_keyboard_with_warnings(r#"navigate = { oscilloscope = { "g" } }"#);
+    assert!(warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
     assert!(
-        matches!(
-            error.kind(),
-            ErrorKind::Convert {
-                what: "keyboard layout",
-                ..
-            }
-        ),
+        keymap.navigate.oscilloscope.contains(&Key::Char('g'))
+            ^ keymap.navigate.gain.contains(&Key::Char('g'))
+    );
+}
+
+#[test]
+fn a_navigate_key_on_next_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { left = { "tab" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.left",
+            default: "navigate.next",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.left, [Key::Tab]);
+    assert!(keymap.navigate.next.is_empty());
+
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { previous = { "left" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.previous",
+            default: "navigate.left",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.previous, [Key::Left]);
+    assert_eq!(keymap.navigate.left, [Key::Char('h')]);
+}
+
+#[test]
+fn next_on_a_control_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { next = { "pageup" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.next",
+            default: "page_up",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.next, [Key::PageUp]);
+    assert!(keymap.page_up.is_empty());
+}
+
+#[test]
+fn the_scope_control_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ scope = { "tab" } })"#)
+        .err()
+        .expect("scope is no option");
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "scope"),
+        "{:?}",
+        error.kind()
+    );
+    for layout in [
+        r#"{ notes = { a = 60 }, stop = { "escape" }, scope = { "tab" },
+            page_up = {}, page_down = {}, scroll_top = {}, scroll_end = {},
+            quit = { "ctrl-q" }, quit_now = {}, octave_up = {}, octave_down = {},
+            help = {} }"#,
+        r#"daw.input.keyboard.grid({ template = { name = "t", anchor = "a",
+            rows = { "a" }, shifted = { "A" }, stop = { "escape" },
+            scope = { "tab" }, page_up = {}, page_down = {}, scroll_top = {},
+            scroll_end = {}, quit = { "ctrl-q" }, quit_now = {},
+            octave_up = {}, octave_down = {}, help = {} } })"#,
+    ] {
+        let error = with_keyboard(&format!("daw.input.keyboard({{ layout = {layout} }})"))
+            .err()
+            .expect(layout);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { source, .. }
+                if source.to_string().contains("unknown field `scope`")),
+            "{layout}: {:?}",
+            error.kind()
+        );
+    }
+}
+
+#[test]
+fn a_verbosity_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { verbosity = { "d" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.verbosity",
+            default: "navigate.diagnostics",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.verbosity, [Key::Char('d')]);
+    assert!(keymap.navigate.diagnostics.is_empty());
+}
+
+#[test]
+fn a_zoom_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { zoom = { "i" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.zoom",
+            default: "navigate.instrument",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.zoom, [Key::Char('i')]);
+    assert!(keymap.navigate.instrument.is_empty());
+}
+
+#[test]
+fn a_mute_key_on_another_normal_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { mute = { "z" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.mute",
+            default: "navigate.zoom",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.mute, [Key::Char('z')]);
+    assert!(keymap.navigate.zoom.is_empty());
+}
+
+#[test]
+fn a_layout_has_no_scene_key() {
+    let error = with_keyboard(r#"daw.input.keyboard({ scene = { "ctrl-s" } })"#)
+        .err()
+        .expect("scene is no option");
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "scene"),
+        "{:?}",
+        error.kind()
+    );
+    let (keymap, warnings) =
+        load_keyboard_with_warnings(r#"navigate = { diagnostics = { "ctrl-s" } }"#);
+    assert_eq!(keymap.navigate.diagnostics, [Key::Ctrl('s')]);
+    assert!(!warnings
+        .iter()
+        .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
+}
+
+#[test]
+fn a_row_that_loses_its_key_keeps_its_number() {
+    let (keymap, _) = load_keyboard_with_warnings(r#"navigate = { gain = { "5" } }"#);
+    let rows = &keymap.navigate.rows;
+    assert_eq!(rows.len(), 9);
+    assert_eq!(rows[3], Some(Key::Char('4')));
+    assert_eq!(rows[4], None);
+    assert_eq!(rows[5], Some(Key::Char('6')));
+}
+
+#[test]
+fn the_normal_debug_key_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ navigate = { debug = { "d" } } })"#)
+        .err()
+        .expect("navigate.debug is no key");
+    assert!(
+        matches!(error.kind(), ErrorKind::Convert { source, .. }
+            if source.to_string().contains("unknown field `debug`")),
+        "{:?}",
+        error.kind()
+    );
+}
+
+#[test]
+fn every_shipped_layout_selects_with_enter_and_enters_instrument_with_i() {
+    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
+        let (keymap, warnings) = load_layout_with_warnings(layout);
+        assert_eq!(keymap.navigate.select, [Key::Enter], "{layout}");
+        assert_eq!(keymap.navigate.instrument, [Key::Char('i')], "{layout}");
+        assert!(
+            !warnings
+                .iter()
+                .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })),
+            "{layout}"
+        );
+    }
+}
+
+#[test]
+fn a_select_key_on_another_navigate_key_warns_and_the_written_side_keeps_it() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { select = { "z" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.select",
+            default: "navigate.zoom",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.select, [Key::Char('z')]);
+    assert!(keymap.navigate.zoom.is_empty());
+}
+
+#[test]
+fn a_navigate_key_on_a_page_key_warns() {
+    let (keymap, warnings) = load_keyboard_with_warnings(r#"navigate = { left = { "pageup" } }"#);
+    assert!(warnings.iter().any(|w| matches!(
+        w.kind,
+        DiagnosticKind::KeyTaken {
+            written: "navigate.left",
+            default: "page_up",
+            ..
+        }
+    )));
+    assert_eq!(keymap.navigate.left, [Key::PageUp]);
+    assert!(keymap.page_up.is_empty());
+}
+
+#[test]
+fn the_menu_keys_are_gone() {
+    for old in ["menu_up", "menu_down", "menu_pick", "menu_close"] {
+        let error = with_keyboard(&format!(r#"daw.input.keyboard({{ {old} = {{ "w" }} }})"#))
+            .err()
+            .expect(old);
+        assert!(
+            matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == old),
+            "{old}: {:?}",
+            error.kind()
+        );
+    }
+}
+
+#[test]
+fn the_maximize_key_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ navigate = { maximize = { "m" } } })"#)
+        .err()
+        .expect("navigate.maximize is no key");
+    assert!(
+        matches!(error.kind(), ErrorKind::Convert { source, .. }
+            if source.to_string().contains("unknown field `maximize`")),
+        "{:?}",
+        error.kind()
+    );
+}
+
+#[test]
+fn the_normal_scope_and_spectrum_keys_are_gone() {
+    for old in ["scope", "spectrum"] {
+        let error = with_keyboard(&format!(
+            r#"daw.input.keyboard({{ navigate = {{ {old} = {{ "o" }} }} }})"#
+        ))
+        .err()
+        .expect(old);
+        assert!(
+            matches!(error.kind(), ErrorKind::Convert { source, .. }
+                if source.to_string().contains(&format!("unknown field `{old}`"))),
+            "{old}: {:?}",
+            error.kind()
+        );
+    }
+}
+
+#[test]
+fn the_normal_table_is_gone() {
+    let error = with_keyboard(r#"daw.input.keyboard({ normal = { left = { "h" } } })"#)
+        .err()
+        .expect("normal is no option");
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "normal"),
         "{:?}",
         error.kind()
     );

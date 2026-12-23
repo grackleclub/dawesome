@@ -1,17 +1,17 @@
 [
   {
-    "tag_name": "v99.0.0-beta.1",
+    "tag_name": "v99.0.0-dev.1+0123abc",
     "created_at": "2026-12-03T00:00:00Z",
     "assets": [
       {
         "name": "{asset}",
-        "browser_download_url": "https://downloads.invalid/beta.tar.gz",
+        "browser_download_url": "https://downloads.invalid/newer.tar.gz",
         "digest": "sha256:{digest}"
       }
     ]
   },
   {
-    "tag_name": "v98.0.0+abc1234",
+    "tag_name": "v98.0.1-dev.2+abc1234",
     "created_at": "2026-12-02T00:00:00Z",
     "assets": [
       {
@@ -22,7 +22,7 @@
     ]
   },
   {
-    "tag_name": "v97.0.0+def5678",
+    "tag_name": "v97.0.1-dev.1+def5678",
     "created_at": "2026-12-01T12:00:00Z",
     "assets": []
   },

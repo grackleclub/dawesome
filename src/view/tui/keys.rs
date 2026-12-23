@@ -21,6 +21,7 @@ pub(super) fn key(code: KeyCode) -> Option<Key> {
         KeyCode::Delete => Key::Delete,
         KeyCode::Enter => Key::Enter,
         KeyCode::Tab => Key::Tab,
+        KeyCode::BackTab => Key::BackTab,
         KeyCode::Esc => Key::Esc,
         KeyCode::Up => Key::Up,
         KeyCode::Down => Key::Down,
@@ -34,11 +35,6 @@ pub(super) fn key(code: KeyCode) -> Option<Key> {
     })
 }
 
-/// A binding as settings.lua names it, the same on every platform.
-pub(super) fn label(key: Key) -> String {
-    key.name()
-}
-
 /// The terminal's code for `key`, modifiers aside.
 #[cfg(test)]
 pub(super) fn code(key: Key) -> KeyCode {
@@ -48,6 +44,7 @@ pub(super) fn code(key: Key) -> KeyCode {
         Key::Delete => KeyCode::Delete,
         Key::Enter => KeyCode::Enter,
         Key::Tab => KeyCode::Tab,
+        Key::BackTab => KeyCode::BackTab,
         Key::Esc => KeyCode::Esc,
         Key::Up => KeyCode::Up,
         Key::Down => KeyCode::Down,

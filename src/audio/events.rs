@@ -9,7 +9,7 @@ use tracing::{debug, error, info, warn};
 
 use super::fault::{ms, us_ms, Fault};
 use super::sample_type::SampleType;
-use crate::spec::StreamName;
+use crate::spec::{BufferOrigin, StreamName};
 
 /// `$level!` at `$stream`'s target; a callsite's target is fixed, so each
 /// stream has its own.
@@ -23,7 +23,7 @@ macro_rules! at_stream {
 }
 
 /// The stream's settings, before it is built; `buffer` frames asked
-/// for, 0 for the platform's.
+/// for, 0 for the platform's, given by `source`.
 pub(crate) fn negotiated(
     stream: StreamName,
     device: &str,
@@ -31,6 +31,7 @@ pub(crate) fn negotiated(
     channels: usize,
     sample_type: SampleType,
     buffer: u32,
+    source: BufferOrigin,
 ) {
     at_stream!(
         info,
@@ -40,6 +41,7 @@ pub(crate) fn negotiated(
         channels,
         ?sample_type,
         buffer,
+        source = source.name(),
         "negotiated"
     );
 }
@@ -68,6 +70,7 @@ pub(crate) fn stalled(stream: StreamName, device: &str, buffer: u32, silent: Dur
         device,
         buffer,
         silent_ms = ms(silent),
+        alert = true,
         "stalled"
     );
 }
@@ -145,7 +148,7 @@ pub fn played(device: &str, snap: &super::Snapshot) {
 
 /// Every fault logs, unthrottled. An error is something heard, or our own
 /// callback over its budget: an underrun, an overrun, a lost event, or
-/// lost input that may feed the output.
+/// lost input that may feed the output. Alerts correlate with bad sound.
 pub(crate) fn fault(fault: Fault, device: &str) {
     match fault {
         Fault::Underrun {
@@ -160,6 +163,7 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             buffer,
             streak,
             last_callback_ms = us_ms(last_callback_us),
+            alert = true,
             "underrun"
         ),
         Fault::Overrun {
@@ -172,16 +176,26 @@ pub(crate) fn fault(fault: Fault, device: &str) {
             device,
             actual_ms = us_ms(used_us),
             budget_ms = us_ms(budget_us),
+            alert = true,
             "overrun"
         ),
         Fault::OutputAudio(kind) => warn!(target: "output.audio", device, "{kind}"),
         Fault::InputAudio(kind) => warn!(target: "input.audio", device, "{kind}"),
-        Fault::Dropped => error!(target: "input", queue = "live events", "dropped"),
+        Fault::Dropped => error!(
+            target: "input",
+            queue = "live events",
+            alert = true,
+            "dropped"
+        ),
         Fault::InputAudioTeeDropped { frames } => {
-            error!(target: "input.audio", device, frames, "tee dropped");
+            // the view's alone: a drop costs a monitor, not sound
+            warn!(target: "input.audio", device, frames, "tee dropped");
         }
         Fault::OutputAudioTeeDropped { frames } => {
             warn!(target: "output.audio", device, frames, "tee dropped");
+        }
+        Fault::InstrumentTeeDropped { frames } => {
+            warn!(target: "instrument", frames, "tee dropped");
         }
         Fault::TimingDropped { records } => {
             warn!(target: "output.audio", device, records, "timing dropped");

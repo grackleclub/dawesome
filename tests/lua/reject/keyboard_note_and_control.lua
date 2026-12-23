@@ -5,9 +5,6 @@ return daw.scene({
 			layout = {
 				notes = { ["="] = 60 },
 				stop = { "escape" },
-				scope = {},
-				scroll_up = {},
-				scroll_down = {},
 				page_up = {},
 				page_down = {},
 				scroll_top = {},

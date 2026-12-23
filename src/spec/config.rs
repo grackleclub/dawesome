@@ -11,6 +11,8 @@ pub struct Config {
     /// Events each input's ring holds before the audio thread reads them:
     /// `input.queue`.
     pub queue: usize,
+    /// A voice's or the output's mute fade: `buffer.mute_fade`.
+    pub mute_fade: Duration,
     /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
     /// `None` when there is no home directory to put the default in.
@@ -30,6 +32,19 @@ pub struct Config {
     pub log: LogConfig,
     pub defaults: DefaultsConfig,
     pub bake: BakeConfig,
+    /// Every option's path and its value, in the order `settings.lua`
+    /// lists them.
+    pub settings: Vec<(String, Setting)>,
+}
+
+/// One option's value, as the options list types it. A constant, or a list
+/// of them, is its Lua source, as `settings.lua` writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Setting {
+    Integer(i64),
+    Number(f64),
+    Boolean(bool),
+    Text(String),
 }
 
 /// What loading bakes into a scene for the audio thread, which takes it at
@@ -109,6 +124,27 @@ pub struct BufferConfig {
     pub max: u32,
     /// What a failing size is multiplied by for the next: `fallback_factor`.
     pub factor: u32,
+    pub origin: BufferOrigin,
+}
+
+/// Where a buffer size was given; `Settings` also when none was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum BufferOrigin {
+    Flag,
+    Env,
+    Settings,
+}
+
+impl BufferOrigin {
+    /// The log field's value.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Flag => "flag",
+            Self::Env => "env",
+            Self::Settings => "settings.lua",
+        }
+    }
 }
 
 impl BufferConfig {
@@ -188,10 +224,6 @@ pub struct TuiConfig {
     /// Faults each producing thread can push before the view drains them;
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
-    /// The stream the scope reads at start.
-    pub source_stream: StreamName,
-    /// The channel the scope reads at start, from 1; 0 is the mix of all.
-    pub source_channel: usize,
     /// How much of each stream its tee holds for the view to drain.
     pub source_tee: Duration,
     /// How much of its source the scope keeps to find a trigger in.
@@ -202,15 +234,109 @@ pub struct TuiConfig {
     pub spectrum_size: usize,
     /// The quietest level the spectrum shows, in dB below full scale.
     pub spectrum_floor_db: f32,
-    /// Percent of the scope pane the spectrum takes.
+    /// Percent of a zoomed node the spectrum takes.
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
+    /// The most held notes the keyboard's box lists.
+    pub keyboard_notes: usize,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
+    /// The monitors each kind of node shows at start.
+    pub monitor_show: Show,
+    /// Time between a tuner's detections; it holds its reading between.
+    pub monitor_tuner_interval: Duration,
+    /// The tuner's lowest and highest pitch, in Hz.
+    pub monitor_tuner_range: (f32, f32),
+    /// dBFS above which a gain bar draws in `monitor.gain.warn`.
+    pub monitor_gain_warn_db: f32,
+    /// How long a warning or error stays in the footer.
+    pub footer_fade: Duration,
+    /// How long an alert flashes before it settles.
+    pub footer_flash: Duration,
+    /// How long an alert stays reversed, then plain, while it flashes.
+    pub footer_blink: Duration,
+    /// Whether the diagnostics pane shows at start.
+    pub diagnostics_visible: bool,
+    /// Entering `INSTRUMENT` on a muted voice unmutes it.
+    pub unmute_auto: bool,
+    /// Without `unmute_auto`, entering `INSTRUMENT` on a muted voice warns.
+    pub unmute_warn: bool,
+    /// Every color the TUI draws: each role from `tui.color`, else the theme
+    /// `tui.theme` picks, else the default theme.
+    pub colors: Colors,
+}
+
+/// The TUI's colors, each named for its role's path in a theme, as
+/// `gain_clip` for `monitor.gain.clip`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Colors {
+    /// the whole frame's fill; `None` keeps the terminal's
+    pub background: Option<ratatui::style::Color>,
+    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode
+    pub navigate: ratatui::style::Color,
+    /// `INSTRUMENT`'s tab and focus
+    pub instrument: ratatui::style::Color,
+    /// a shortcut key where it shows, in `NAVIGATE`
+    pub shortcut: ratatui::style::Color,
+    pub gain_active: ratatui::style::Color,
+    pub gain_warn: ratatui::style::Color,
+    pub gain_clip: ratatui::style::Color,
+    pub gain_muted: ratatui::style::Color,
+    /// a live tap below the meter floor
+    pub gain_floor: ratatui::style::Color,
+    pub scope_active: ratatui::style::Color,
+    pub scope_muted: ratatui::style::Color,
+    /// the scope's zero line
+    pub scope_grid: ratatui::style::Color,
+    /// the trace of a live tap below the meter floor
+    pub scope_floor: ratatui::style::Color,
+    pub spectrum_active: ratatui::style::Color,
+    pub spectrum_muted: ratatui::style::Color,
+    /// the mark of a column below the spectrum floor
+    pub spectrum_floor: ratatui::style::Color,
+    /// a node with no tap, a row number with no key
+    pub graph_inactive: ratatui::style::Color,
+    /// an unmuted edge and its arrow
+    pub graph_live: ratatui::style::Color,
+    pub meter_ok: ratatui::style::Color,
+    pub meter_warn: ratatui::style::Color,
+    pub meter_danger: ratatui::style::Color,
+    /// a meter's empty track and labels
+    pub meter_inactive: ratatui::style::Color,
+    /// a latency bar's max mark
+    pub meter_max: ratatui::style::Color,
+    pub log_error: ratatui::style::Color,
+    pub log_warn: ratatui::style::Color,
+    pub log_info: ratatui::style::Color,
+    pub log_debug: ratatui::style::Color,
+    pub log_trace: ratatui::style::Color,
+    /// a log row's time and keys
+    pub log_inactive: ratatui::style::Color,
+    /// help and the quit prompt's frame
+    pub popup_border: ratatui::style::Color,
+    /// their fill
+    pub popup_background: ratatui::style::Color,
+    /// every key name in them
+    pub popup_key: ratatui::style::Color,
+    /// what the keys do, headings, and the words
+    pub popup_text: ratatui::style::Color,
+    /// what a popup covers, grayed out
+    pub popup_under: ratatui::style::Color,
+}
+
+/// Which monitors a kind of node shows at start, by `Monitor as usize`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Show {
+    pub voice: [bool; 4],
+    /// the audio input heard through the mix
+    pub through: [bool; 4],
+    pub out: [bool; 4],
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.
@@ -224,8 +350,6 @@ pub enum StreamName {
 }
 
 impl StreamName {
-    pub const ALL: [Self; 2] = [Self::InputAudio, Self::OutputAudio];
-
     pub fn name(self) -> &'static str {
         match self {
             Self::OutputAudio => "output.audio",

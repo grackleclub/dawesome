@@ -20,6 +20,11 @@ on:
       accept_regression:
         type: boolean
         default: false
+      # false measures nothing and passes, so release.yml can always
+      # need bench and still bench only main
+      run:
+        type: boolean
+        default: true
   schedule:
     - cron: "35 2 * * *"
   workflow_dispatch:
@@ -30,7 +35,7 @@ permissions:
 # A push is grouped by commit, so a merge right after another still gets
 # its own run instead of replacing the one waiting.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: bench-${{ github.event_name == 'push' && github.sha || github.ref }}
 
 env:
   MISE_JOBS: 1
@@ -60,7 +65,14 @@ jobs:
         id: changed
         env:
           EVENT: ${{ github.event_name }}
+          # empty when not called, as on the schedule
+          RUN: ${{ inputs.run }}
         run: |
+          if [ "$RUN" = false ]; then
+            echo "::notice title=bench::not main; nothing to measure"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           last=""
           for f in $(find benches/results -name '*.toml' 2>/dev/null | sort -r); do
             if [ "$EVENT" = schedule ] || ! grep -qx 'accepted = false' "$f"; then

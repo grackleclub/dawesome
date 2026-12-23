@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dawesome::update::{Channel, Error, Outcome, Sync, Updated};
+use dawesome::update::{Outcome, Sync, Updated};
 
 /// `exe {args}` in `dir`'s XDG folders; its stdout, once it succeeds.
 fn dawesome(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
@@ -40,15 +40,6 @@ fn installed(dir: &Path) -> PathBuf {
     exe.canonicalize().expect("canonical path")
 }
 
-// Dev builds before the rename carry only synth-* assets; remove after the
-// first dawesome dev build.
-fn unreleased(channel: &Channel) -> bool {
-    matches!(
-        dawesome::update::run(channel, true),
-        Err(Error::NoAsset { .. })
-    )
-}
-
 /// The live release list, a download, the sha256 digest, and the unpack,
 /// replacing nothing.
 #[test]
@@ -73,18 +64,24 @@ fn update_dry_run() {
 }
 
 /// The copy is replaced while it runs, and the new binary's sync of the
-/// home folder runs: it syncs, or a build from before `edit` fails to. A
-/// dev build's version carries `+sha`, so it is never this build's.
+/// home folder runs: it syncs, or a build from before `edit` fails to.
+/// Right after a release the highest build is this one, so the test skips.
 #[test]
 #[ignore = "network: GitHub releases"]
+#[allow(clippy::print_stderr)]
 fn update_replaces_itself() {
-    if unreleased(&Channel::Dev(None)) {
-        return;
-    }
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     dawesome(&exe, dir.path(), &["edit", "--sync"]);
     let updated = update(&exe, dir.path(), &["--dev"]);
+    if matches!(&updated.outcome, Outcome::Current { version } if version == dawesome::release::VERSION)
+    {
+        eprintln!(
+            "update round trip skipped, the highest build is this one, {}",
+            dawesome::release::VERSION
+        );
+        return;
+    }
     assert!(
         matches!(updated.sync, Some(Sync::Synced | Sync::Failed { .. })),
         "{updated:?}"

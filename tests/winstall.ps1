@@ -29,9 +29,8 @@ if ($LASTEXITCODE -ne 0 -or $version -notmatch '^dawesome \d') {
     Fail "$exe --version failed"
 }
 
-# after back-to-back version bumps the newest dev build predates this
-# release and runs older update code, so the round trip waits for a dev
-# build of this version
+# with no dev build past this release, --dev picks a release, so the round
+# trip waits
 $checked = & $exe update --dev --dry-run --json | Out-String
 $checked
 if ($LASTEXITCODE -ne 0) {
@@ -42,14 +41,11 @@ if ($verified.outcome -ne 'verified') {
     Fail "$exe update --dev --dry-run --json verified nothing"
 }
 $dev = $verified.to
-$stable = $version -replace '^dawesome ', ''
-if ([version]($dev -replace '[-+].*$', '') -lt
-    [version]($stable -replace '[-+].*$', '')) {
+if ($dev -notmatch '\+') {
     Write-Output ("test:winstall: update --dev round trip skipped, " +
-        "the newest dev build $dev predates $stable")
+        "the highest build from main is the release $dev")
 } else {
-    # the newest dev build differs from the stable one installed, so update
-    # replaces the running dawesome.exe
+    # it differs from the installed stable, so update replaces the running exe
     $updated = & $exe update --dev
     $updated
     if ($LASTEXITCODE -ne 0 -or $updated -notmatch '^dawesome .* -> ') {

@@ -1,69 +1,137 @@
 use super::*;
 
-/// Releases newest first, as `releases` returns them.
-fn list(tags: &[&str]) -> Vec<Release> {
+/// The asset `pick` looks for in the releases `list` makes.
+const BUILD: &str = "dawesome-test.tar.gz";
+
+/// Releases newest first, as `releases` returns them, each with `BUILD`
+/// unless `missing` names it.
+fn list(tags: &[&str], missing: &[&str]) -> Vec<Release> {
     tags.iter()
         .enumerate()
         .map(|(i, tag)| Release {
             tag_name: (*tag).to_string(),
             created_at: format!("2026-11-{:02}T00:00:00Z", 30 - i),
             draft: false,
-            assets: Vec::new(),
+            assets: match missing.contains(tag) {
+                true => Vec::new(),
+                false => vec![Asset {
+                    name: BUILD.to_string(),
+                    browser_download_url: String::new(),
+                    digest: None,
+                }],
+            },
         })
         .collect()
 }
 
 fn picked(tags: &[&str], channel: Channel) -> Option<String> {
-    pick(&list(tags), &channel).map(|r| r.tag_name.clone())
+    picked_without(tags, &[], channel)
+}
+
+/// [`picked`], where the releases `missing` names lack `BUILD`.
+fn picked_without(tags: &[&str], missing: &[&str], channel: Channel) -> Option<String> {
+    pick(&list(tags, missing), &channel, BUILD).map(|r| r.tag_name.clone())
+}
+
+fn dev(of: &str) -> Channel {
+    Channel::Dev(Some(of.to_string()))
 }
 
 #[test]
 fn kinds() {
+    let kind = |tag| parse(tag).map(|t| t.kind);
     assert_eq!(kind("v0.4.0"), Some(Kind::Stable));
-    assert_eq!(kind("v0.4.0-beta.1"), Some(Kind::Beta));
-    assert_eq!(kind("v0.3.4+beef3d0"), Some(Kind::Dev));
-    assert_eq!(kind("v0.4.0-beta.1+beef3d0"), Some(Kind::Dev));
+    assert_eq!(kind("v0.4.1-dev.3+beef3d0"), Some(Kind::Dev));
+    assert_eq!(kind("v0.4.1-dev.3+beef3d0.turk-x"), Some(Kind::Dev));
+    assert_eq!(kind("v0.4.0-beta.1"), None);
+    assert_eq!(kind("v0.4.1-alpha.3+beef3d0"), None);
+    assert_eq!(kind("v0.4.1-dev.3"), None);
+    assert_eq!(kind("v0.3.4+beef3d0"), None);
     assert_eq!(kind("nightly"), None);
+    assert_eq!(kind("v0.4"), None);
 }
 
 #[test]
-fn stable_skips_prereleases() {
-    let tags = ["v0.4.0-beta.1+aaaaaaa", "v0.4.0-beta.1", "v0.3.4"];
-    assert_eq!(picked(&tags, Channel::Stable).as_deref(), Some("v0.3.4"));
+fn dev_metadata() {
+    let tag = parse("v0.4.1-dev.3+beef3d0.turk-one-scope").unwrap();
+    assert_eq!(tag.sha, "beef3d0");
+    assert_eq!(tag.branch, "turk-one-scope");
+    let tag = parse("v0.4.1-dev.3+beef3d0").unwrap();
+    assert_eq!(tag.sha, "beef3d0");
+    assert_eq!(tag.branch, "");
 }
 
 #[test]
-fn beta_newer_than_stable() {
-    let tags = ["v0.4.0-beta.1+aaaaaaa", "v0.4.0-beta.1", "v0.3.4"];
-    assert_eq!(
-        picked(&tags, Channel::Beta).as_deref(),
-        Some("v0.4.0-beta.1")
-    );
+fn stable_is_the_highest_stable() {
+    // a backport published after the newer release
+    let tags = ["v0.3.5", "v0.4.1-dev.1+aaaaaaa", "v0.4.0", "v0.4.0-beta.1"];
+    assert_eq!(picked(&tags, Channel::Stable).as_deref(), Some("v0.4.0"));
 }
 
 #[test]
-fn beta_falls_back_to_dev() {
-    let tags = ["v0.4.0+bbbbbbb", "v0.4.0", "v0.4.0-beta.1", "v0.3.4"];
-    assert_eq!(
-        picked(&tags, Channel::Beta).as_deref(),
-        Some("v0.4.0+bbbbbbb")
-    );
-}
-
-#[test]
-fn dev_newest_or_by_sha() {
-    let tags = ["v0.3.4+bbbbbbb", "v0.3.4+aaaaaaa", "v0.3.4"];
+fn dev_is_never_behind_stable() {
+    let tags = ["v0.4.0", "v0.3.5-dev.4+aaaaaaa"];
+    assert_eq!(picked(&tags, Channel::Dev(None)).as_deref(), Some("v0.4.0"));
+    let tags = ["v0.4.1-dev.2+bbbbbbb", "v0.4.1-dev.1+aaaaaaa", "v0.4.0"];
     assert_eq!(
         picked(&tags, Channel::Dev(None)).as_deref(),
-        Some("v0.3.4+bbbbbbb")
+        Some("v0.4.1-dev.2+bbbbbbb")
     );
-    let sha = Some("aaaaaaa0123456789".to_string());
+}
+
+#[test]
+fn dev_skips_branch_builds() {
+    let tags = ["v0.4.1-dev.9+ccccccc.turk-x", "v0.4.1-dev.2+bbbbbbb"];
     assert_eq!(
-        picked(&tags, Channel::Dev(sha)).as_deref(),
-        Some("v0.3.4+aaaaaaa")
+        picked(&tags, Channel::Dev(None)).as_deref(),
+        Some("v0.4.1-dev.2+bbbbbbb")
     );
-    let sha = Some("ccc".to_string());
-    assert_eq!(picked(&tags, Channel::Dev(sha)), None);
+}
+
+#[test]
+fn dev_by_sha() {
+    let tags = ["v0.4.1-dev.9+ccccccc.turk-x", "v0.4.1-dev.2+bbbbbbb"];
+    assert_eq!(
+        picked(&tags, dev("ccccccc0123456789")).as_deref(),
+        Some("v0.4.1-dev.9+ccccccc.turk-x")
+    );
+    assert_eq!(
+        picked(&tags, dev("bbb")).as_deref(),
+        Some("v0.4.1-dev.2+bbbbbbb")
+    );
+    assert_eq!(picked(&tags, dev("ddd")), None);
+}
+
+#[test]
+fn dev_by_branch_as_typed() {
+    let tags = [
+        "v0.4.1-dev.3+ddddddd.turk-one-scope",
+        "v0.4.1-dev.9+ccccccc.turk-one-scope",
+        "v0.4.1-dev.2+bbbbbbb",
+    ];
+    assert_eq!(
+        picked(&tags, dev("turk/one-scope")).as_deref(),
+        Some("v0.4.1-dev.9+ccccccc.turk-one-scope")
+    );
+    assert_eq!(picked(&tags, dev("turk/other")), None);
+}
+
+#[test]
+fn a_sha_prefix_beats_a_branch() {
+    let tags = ["v0.4.1-dev.5+1234567.beef", "v0.4.1-dev.2+beef123"];
+    assert_eq!(
+        picked(&tags, dev("beef")).as_deref(),
+        Some("v0.4.1-dev.2+beef123")
+    );
+}
+
+#[test]
+fn equal_precedence_picks_the_newest() {
+    let tags = ["v0.4.1-dev.2+bbbbbbb", "v0.4.1-dev.2+aaaaaaa"];
+    assert_eq!(
+        picked(&tags, Channel::Dev(None)).as_deref(),
+        Some("v0.4.1-dev.2+bbbbbbb")
+    );
 }
 
 #[test]
@@ -124,8 +192,24 @@ fn unpack_reads_the_root_binary() {
 }
 
 #[test]
+fn a_release_without_this_platforms_build_is_passed_over() {
+    let tags = ["v0.4.1", "v0.4.0", "v0.3.9"];
+    assert_eq!(
+        picked_without(&tags, &["v0.4.1"], Channel::Stable).as_deref(),
+        Some("v0.4.0")
+    );
+    let tags = ["v0.4.2-dev.1+aaaaaaa", "v0.4.1"];
+    assert_eq!(
+        picked_without(&tags, &["v0.4.2-dev.1+aaaaaaa"], Channel::Dev(None)).as_deref(),
+        Some("v0.4.1")
+    );
+    assert_eq!(picked_without(&tags, &tags, Channel::Stable), None);
+}
+
+#[test]
 fn nothing_to_pick() {
-    assert_eq!(picked(&["v0.3.4"], Channel::Dev(None)), None);
+    assert_eq!(picked(&["v0.3.4"], dev("aaaaaaa")), None);
+    assert_eq!(picked(&["v0.4.1-dev.1+aaaaaaa"], Channel::Stable), None);
     assert_eq!(picked(&[], Channel::Stable), None);
 }
 
@@ -187,17 +271,17 @@ fn a_newer_build_replaces_the_binary() {
     if TARGET.is_none() {
         return;
     }
-    let (outcome, now, fake, exe) = updated(Channel::Beta, false);
+    let (outcome, now, fake, exe) = updated(Channel::Dev(None), false);
     assert_eq!(
         outcome.unwrap(),
         Outcome::Installed {
             from: VERSION.to_string(),
-            to: "99.0.0-beta.1".to_string(),
+            to: "99.0.0-dev.1+0123abc".to_string(),
             path: exe,
         }
     );
     assert_eq!(now, b"new");
-    assert_eq!(fake.downloads, ["https://downloads.invalid/beta.tar.gz"]);
+    assert_eq!(fake.downloads, ["https://downloads.invalid/newer.tar.gz"]);
 }
 
 #[test]
@@ -205,12 +289,12 @@ fn a_dry_run_verifies_and_replaces_nothing() {
     if TARGET.is_none() {
         return;
     }
-    let (outcome, now, _, exe) = updated(Channel::Beta, true);
+    let (outcome, now, _, exe) = updated(Channel::Dev(None), true);
     assert_eq!(
         outcome.unwrap(),
         Outcome::Checked {
             from: VERSION.to_string(),
-            to: "99.0.0-beta.1".to_string(),
+            to: "99.0.0-dev.1+0123abc".to_string(),
             path: exe,
         }
     );
@@ -238,19 +322,19 @@ fn a_build_that_fails_its_digest_replaces_nothing() {
     if TARGET.is_none() {
         return;
     }
-    let (outcome, now, _, _) = updated(Channel::Dev(None), false);
+    let (outcome, now, _, _) = updated(dev("abc1234"), false);
     assert!(matches!(outcome, Err(Error::Digest { .. })), "{outcome:?}");
     assert_eq!(now, b"old");
 }
 
 #[test]
-fn a_release_without_this_platforms_build_is_named() {
+fn only_a_release_without_this_platforms_build_is_no_release() {
     if TARGET.is_none() {
         return;
     }
-    let (outcome, ..) = updated(Channel::Dev(Some("def5678".to_string())), false);
+    let (outcome, ..) = updated(dev("def5678"), false);
     assert!(
-        matches!(&outcome, Err(Error::NoAsset { tag, .. }) if tag == "v97.0.0+def5678"),
+        matches!(&outcome, Err(Error::NoRelease { channel }) if *channel == dev("def5678")),
         "{outcome:?}"
     );
 }

@@ -1,49 +1,38 @@
 #!/usr/bin/env bash
-#MISE description="symlink DAWESOME_HOME's stock files to lua/stock here, so tweaking them edits the repo"
+#MISE description="link a home's stock files to lua/stock"
 #MISE depends=["system"]
+#MISE env={DAWESOME_HOME="{{ vars.home }}", DEV_HOME="{{ vars.dev_home }}"}
 
-# A file that differs from lua/stock is left as it is and named: copy it
-# into lua/stock first, or delete it, then run again.
+# A file that differs is kept: copy it into lua/stock or delete it, then
+# run again.
 
 fail() {
   echo "::error title=stock:symlink::$*"
   exit 1
 }
 
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/../lib/stock"; then
+  fail "cannot read lib/stock"
+fi
 if ! home=$(cargo run -q -- edit --path </dev/null); then
   fail "cannot resolve DAWESOME_HOME"
 fi
-stock="$PWD/lua/stock"
-if ! files=$(git ls-files lua/stock); then
-  fail "cannot list lua/stock"
+if ! out=$(link_stock "$home"); then
+  fail "cannot link $home's stock files"
 fi
 
 linked=0
 kept=0
-for file in $files; do
-  rel=${file#lua/stock/}
-  # written by `dawesome edit`, merged with the user's own
-  if [ "$rel" = ".luarc.json" ]; then
-    continue
-  fi
-  target="$stock/$rel"
-  link="$home/$rel"
-  if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then
-    continue
-  fi
-  if [ -e "$link" ] && ! cmp -s "$link" "$target"; then
-    echo "::error title=stock:symlink::$link differs from $file; kept"
+while read -r status path; do
+  case $status in
+  linked) linked=$((linked + 1)) ;;
+  kept)
+    echo "::error title=stock:symlink::$path differs from lua/stock; kept"
     kept=$((kept + 1))
-    continue
-  fi
-  if ! mkdir -p "$(dirname "$link")"; then
-    fail "cannot make $(dirname "$link")"
-  fi
-  if ! ln -sfn "$target" "$link"; then
-    fail "cannot link $link"
-  fi
-  linked=$((linked + 1))
-done
+    ;;
+  esac
+done <<<"$out"
 
 echo "$home: $linked linked, $kept kept"
 if [ "$kept" -gt 0 ]; then

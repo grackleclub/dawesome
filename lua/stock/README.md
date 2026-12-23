@@ -16,10 +16,15 @@ DAWESOME_HOME/
 ├── wave/            waveforms
 ├── slope/           curves
 ├── keyboard/        key layouts
+├── layout/          MIDI layouts
+├── temperament/     tone ratios
 ├── tuning/          note to Hz
+├── system/          tones, naming, and theory
+├── scale/           set or subset of tones
 ├── pattern/         reusable steps
 ├── effect/          output filters
-└── device/          MIDI devices
+├── device/          MIDI devices
+└── theme/           color themes
 ```
 
 `DAWESOME_HOME` defaults to `$XDG_DATA_HOME/dawesome` (or `%APPDATA%\dawesome`) when unset. `dawesome edit --path` prints it.
@@ -33,7 +38,7 @@ dawesome edit lick       # scene/lick.lua
 dawesome edit instrument/morph   # instrument/morph.lua
 dawesome edit --path     # print the path instead of opening it
 dawesome edit --sync     # add missing stock files; rewrite an outdated settings.lua
-dawesome edit --sync -n  # say what --sync would change, write nothing
+dawesome edit --sync --dry-run   # say what --sync would change, write nothing
 dawesome edit --restore wave/triangle   # the stock version, back
 dawesome edit --restore  # every stock file back; asks before replacing yours
 ```
@@ -48,7 +53,7 @@ Every file dawesome runs, scenes, `settings.lua`, and the files here, sees `daw`
 
 ## daw.wave, daw.instrument, …
 
-Each file here is a preset: `instrument/bass.lua` is `daw.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. An unknown name errors with the names there are: `no instrument 'bas' in instrument/; have bass`. Scenes are played, never presets. A builder's own fields come first: `daw.tuning.equal` is the builder, and a `tuning/equal.lua` fails to load, named.
+Each file here is a preset: `instrument/bass.lua` is `daw.instrument.bass`, run on first read. A folder with an `init.lua` counts as a file. Scenes are played, never presets. A preset can't share a builder's name: `temperament/equal.lua` would clash with `daw.temperament.equal`.
 
 `.meta.lua` holds editor definitions for these files: `daw.device.` completes, and a misspelled name is flagged. dawesome rewrites it when a file is added or removed.
 

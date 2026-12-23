@@ -10,7 +10,7 @@ permissions:
 
 # Cancel for newer runs on non-main branches.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: test-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # mise prefixes parallel task output with the task's label, and Actions only
@@ -26,8 +26,6 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # the base branch and every tag, for the version check
 
       - name: Install ALSA headers
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
@@ -44,27 +42,13 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      # a PR that changes the version is checked here, before merge, so a bad
-      # bump never reaches main. Only on PRs: after merge, release.yml runs
-      # the same check and may already have created the tag.
-      - name: Check version
-        if: github.event_name == 'pull_request'
-        env:
-          VERSION_BASE: ${{ github.base_ref == 'main' && 'latest' || format('origin/{0}', github.base_ref) }}
-          VERSION_FLOOR: ${{ github.base_ref == 'main' && 'origin/main' || '' }}
-        run: mise run version
-
       # the workflow's token lifts GitHub's API limit for `update`
       - name: Test
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise run tests
 
-      # lint:config compares lua/config/options.lua with the base branch, and on
-      # main with main itself
       - name: Lint
-        env:
-          VERSION_BASE: origin/${{ github.base_ref || 'main' }}
         run: mise run lint
 
   # skip scarce non-linux runners for speed
@@ -72,7 +56,7 @@ jobs:
     if: github.event_name != 'pull_request'
     uses: ./.github/workflows/test-platform.yml
     with:
-      os: macos-latest
+      os: macos-15-intel
 
   windows:
     if: github.event_name != 'pull_request'

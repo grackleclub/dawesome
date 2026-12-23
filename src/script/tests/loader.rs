@@ -7,8 +7,8 @@ fn a_scene_requires_modules_beside_it() {
 
 #[test]
 fn a_scene_requires_from_the_home_folder() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
-    load(&fixture("from_home"), 48000, Some(&custom), &settings()).unwrap();
+    let custom = fixture_home("from-home");
+    load(&fixture("from_home"), 48000, Some(&*custom), &settings()).unwrap();
 }
 
 #[test]
@@ -148,11 +148,11 @@ fn an_unknown_name_lists_the_files_there_are() {
 fn a_file_a_builder_hides_fails_naming_it() {
     let home = TempDir::new("shadowed");
     home::ready(&home).unwrap();
-    std::fs::write(home.join("tuning/equal.lua"), "return function() end").unwrap();
+    std::fs::write(home.join("temperament/equal.lua"), "return {}").unwrap();
     let error = missing(&home, "return daw.scene({})");
     assert!(
         matches!(error.kind(), ErrorKind::ShadowedFile { file, value, name }
-            if file == "tuning/equal.lua" && value == "tuning" && name == "equal"),
+            if file == "temperament/equal.lua" && value == "temperament" && name == "equal"),
         "{:?}",
         error.kind()
     );
@@ -181,7 +181,7 @@ fn a_deleted_stock_value_says_how_to_restore_it() {
 fn without_a_home_folder_the_values_are_the_stock_files() {
     let source = "local saw = daw.wave.saw\n\
                   assert(type(saw) == 'function')\n\
-                  return daw.scene({ tuning = daw.tuning.a440_12tet })";
+                  return daw.scene({ tuning = daw.tuning.just_a440 })";
     load_source(source, "test", 48000).unwrap();
     let error = load_source("return daw.instrument.bass", "test", 48000)
         .err()
@@ -248,11 +248,11 @@ fn a_module_name_cannot_leave_its_folder() {
 
 #[test]
 fn the_language_is_never_read_from_the_home_folder() {
-    let custom = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lua/loader/home");
+    let custom = fixture_home("no-home-require");
     let error = load(
         &fixture("no_home_require"),
         48000,
-        Some(&custom),
+        Some(&*custom),
         &settings(),
     )
     .err()
@@ -269,8 +269,8 @@ fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
     let home = TempDir::new("tuning-default");
     home::ready(&home).unwrap();
     std::fs::write(
-        home.join("tuning/a440_12tet.lua"),
-        "return daw.tuning.equal({ reference_hz = 432 })",
+        home.join("tuning/equal_a440.lua"),
+        "return daw.tuning({ temperament = daw.temperament.equal_12, reference = { note = 69, hz = 432 } })",
     )
     .unwrap();
     let scene = load_home(&home, "return daw.scene({})").unwrap();
@@ -279,10 +279,10 @@ fn a_scene_with_no_tuning_uses_the_stock_tuning_file() {
 
 #[test]
 fn a_scene_with_no_tuning_falls_back_when_its_file_is_missing() {
-    let home = home_without("tuning-missing", "tuning/a440_12tet.lua");
+    let home = home_without("tuning-missing", "tuning/equal_a440.lua");
     let scene = load_home(&home, "return daw.scene({})").unwrap();
     assert_eq!(scene.freqs.hz(69), Some(440.0));
-    assert_eq!(scene.fallbacks, ["tuning/a440_12tet.lua"]);
+    assert_eq!(scene.fallbacks, ["tuning/equal_a440.lua"]);
 }
 
 #[test]

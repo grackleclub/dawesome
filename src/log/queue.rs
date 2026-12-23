@@ -37,30 +37,55 @@ impl Event {
             .find(|(k, _)| k == key)
             .map(|(_, value)| value.trim_matches('"'))
     }
+
+    /// Whether the event correlates with bad sound: `alert = true`.
+    pub fn alert(&self) -> bool {
+        self.field("alert") == Some("true")
+    }
+}
+
+/// Warn and error events that arrived, whether or not the queue had room.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub warn: u64,
+    pub error: u64,
 }
 
 /// The layer's end: forwards each event it is given.
 pub struct Layer {
     tx: SyncSender<Event>,
     dropped: Arc<AtomicU64>,
+    warns: Arc<AtomicU64>,
+    errors: Arc<AtomicU64>,
 }
 
-/// The view's end: what the layer forwarded, and how many it dropped.
+/// The view's end: what the layer forwarded, dropped, and counted.
 pub struct Queue {
     rx: Receiver<Event>,
     dropped: Arc<AtomicU64>,
+    warns: Arc<AtomicU64>,
+    errors: Arc<AtomicU64>,
 }
 
 /// A layer and the queue it fills, which holds `capacity` events.
 pub fn queue(capacity: usize) -> (Layer, Queue) {
     let (tx, rx) = mpsc::sync_channel(capacity);
     let dropped = Arc::new(AtomicU64::new(0));
+    let warns = Arc::new(AtomicU64::new(0));
+    let errors = Arc::new(AtomicU64::new(0));
     (
         Layer {
             tx,
             dropped: Arc::clone(&dropped),
+            warns: Arc::clone(&warns),
+            errors: Arc::clone(&errors),
         },
-        Queue { rx, dropped },
+        Queue {
+            rx,
+            dropped,
+            warns,
+            errors,
+        },
     )
 }
 
@@ -74,13 +99,27 @@ impl Queue {
     pub fn dropped(&self) -> u64 {
         self.dropped.load(Ordering::Relaxed)
     }
+
+    /// Counted before the queue, so a full one never undercounts.
+    pub fn counts(&self) -> Counts {
+        Counts {
+            warn: self.warns.load(Ordering::Relaxed),
+            error: self.errors.load(Ordering::Relaxed),
+        }
+    }
 }
 
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Layer {
     fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
         let text = Text::of(event);
+        let severity = severity(*event.metadata().level());
+        match severity {
+            Severity::Warn => self.warns.fetch_add(1, Ordering::Relaxed),
+            Severity::Error => self.errors.fetch_add(1, Ordering::Relaxed),
+            _ => 0,
+        };
         let event = Event {
-            severity: severity(*event.metadata().level()),
+            severity,
             target: event.metadata().target().to_string(),
             message: text.message,
             fields: text.fields,

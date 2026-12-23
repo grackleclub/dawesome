@@ -7,10 +7,7 @@ return daw.input.keyboard.grid({
 		rows = { "zxcvbnm,.", "asdfghjkl;", "qwertyuiop", "1234567890" },
 		shifted = { "ZXCVBNM<>", "ASDFGHJKL:", "QWERTYUIOP", "!@#$%^&*()" },
 		stop = { "escape" }, -- silence everything; must not be empty
-		scope = { "tab" }, -- move the scope to the next channel, mix, or stream
-		-- the scroll keys act on the window under the pointer, for now the log
-		scroll_up = { "up" }, -- a line
-		scroll_down = { "down" }, -- a line
+		-- the page and end keys scroll the shown log
 		page_up = { "pageup" },
 		page_down = { "pagedown" },
 		scroll_top = { "home" }, -- the oldest line
@@ -20,8 +17,8 @@ return daw.input.keyboard.grid({
 		quit_now = { "ctrl-c", "ctrl-d" }, -- quit without asking
 		octave_down = { "-", "_" },
 		octave_up = { "=", "+" },
-		help = { "/", "?" },
+		help = { "?", "/" },
 	},
-	-- offset = 5, -- semitones between rows
-	-- note = 69, -- MIDI note of the anchor key
+	-- offset = 5, -- tones between rows
+	-- note = 69, -- MIDI note of the anchor key when the keyboard has no key
 })

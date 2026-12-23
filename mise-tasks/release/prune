@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#MISE description="delete dev builds whose branch is gone or older than PRUNE_DAYS (30)"
+#USAGE flag "--dry-run" help="print what would be deleted, and delete nothing"
+
+days=${PRUNE_DAYS:-30}
+
+fail() {
+    echo "::error title=release:prune::$*"
+    exit 1
+}
+
+# sort -n keys in semver order
+rank() {
+    local version core
+    version=${1#v}
+    version=${version%%+*}
+    core=${version%%-*}
+    echo "${core//./ } ${version##*.}"
+}
+
+if ! cutoff=$(date --utc --date="-$days days" +%s); then
+    fail "cannot work out the date $days days ago"
+fi
+if ! heads=$(git ls-remote --heads origin); then
+    fail "cannot list origin's branches"
+fi
+branches=$(sed -e 's|.*refs/heads/||' -e 's/[^0-9A-Za-z-]/-/g' <<<"$heads")
+
+if ! builds=$(gh release list --limit 1000 --json tagName,createdAt \
+    --jq '.[] | select(.tagName | contains("+")) | "\(.tagName) \(.createdAt)"'); then
+    fail "cannot list releases"
+fi
+
+# so bare `update --dev` always finds one
+keep=$(while read -r tag _; do
+    [ -n "$tag" ] || continue
+    [[ ${tag#*+} == *.* ]] && continue
+    echo "$(rank "$tag") $tag"
+done <<<"$builds" | sort -n -k1,1 -k2,2 -k3,3 -k4,4 | tail -1 | cut -d' ' -f5)
+
+while read -r tag created; do
+    [ -n "$tag" ] || continue
+    [ "$tag" != "$keep" ] || continue
+    meta=${tag#*+}
+    if ! made=$(date --utc --date="$created" +%s); then
+        fail "cannot read $tag's date $created"
+    fi
+    why=""
+    if [ "$made" -lt "$cutoff" ]; then
+        why="older than $days days"
+    elif [[ $meta == *.* ]] && ! grep --quiet --line-regexp --fixed-strings "${meta#*.}" <<<"$branches"; then
+        why="its branch is gone"
+    fi
+    [ -n "$why" ] || continue
+    if [ -n "${usage_dry_run:-}" ]; then
+        echo "would delete $tag: $why"
+        continue
+    fi
+    if ! gh release delete "$tag" --cleanup-tag --yes; then
+        fail "cannot delete $tag"
+    fi
+    echo "deleted $tag: $why"
+done <<<"$builds"

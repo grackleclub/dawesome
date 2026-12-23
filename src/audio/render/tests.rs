@@ -129,6 +129,7 @@ fn player(instrument: Instrument) -> Player {
                     instrument: 0,
                     note: 1,
                     velocity: 127,
+                    root: None,
                 },
             )],
             total_samples: 64,
@@ -157,6 +158,7 @@ fn on(note: u8) -> Event {
         instrument: 0,
         note,
         velocity: 127,
+        root: None,
     }
 }
 
@@ -165,4 +167,25 @@ fn off(note: u8) -> Event {
         instrument: 0,
         note,
     }
+}
+
+// Two flat instruments, and one note-on at sample 0 for `instrument`.
+fn two_instrument_player_with_note_on(instrument: usize) -> Player {
+    Player::new(
+        Feed::Timeline(Timeline {
+            instruments: vec![flat_instrument(), flat_instrument()],
+            events: vec![(
+                0,
+                Event::NoteOn {
+                    instrument,
+                    note: 1,
+                    velocity: 127,
+                    root: None,
+                },
+            )],
+            total_samples: 64,
+        }),
+        freqs(),
+        4.0,
+    )
 }

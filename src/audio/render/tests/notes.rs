@@ -12,6 +12,7 @@ fn a_live_feed_drains_the_queue() {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     assert_eq!(player.next(), 0.25); // wave[0], envelope held at 1.0
@@ -34,6 +35,7 @@ fn a_noteoff_for_a_note_that_is_not_sounding_is_ignored() {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     assert_eq!(player.next(), 0.25);
@@ -57,6 +59,7 @@ fn velocity_zero_means_note_off() {
         instrument: 0,
         note: 1,
         velocity: 127,
+        root: None,
     })
     .unwrap();
     assert_eq!(player.next(), 0.25);
@@ -66,6 +69,7 @@ fn velocity_zero_means_note_off() {
         instrument: 0,
         note: 1,
         velocity: 0,
+        root: None,
     })
     .unwrap();
     assert_eq!(player.next(), 0.0);
@@ -80,6 +84,7 @@ fn velocity_scales_the_output() {
         instrument: 0,
         note: 1,
         velocity: 64,
+        root: None,
     })
     .unwrap();
     // wave[0] is 0.25, envelope 1.0, velocity 64/127
@@ -162,4 +167,56 @@ fn take_over_with_no_attack_eases_up_from_the_handed_over_level() {
     // decay starts at 1.0, so velocity starts at 0.2 instead of jumping
     assert!((note.next() - 0.2).abs() < 1e-6);
     assert_eq!(note.velocity, 1.0);
+}
+
+/// Two rows: root 0 plays note 1 at 1 Hz, root 1 at 2 Hz; every other
+/// note barely moves.
+fn two_roots() -> Freqs {
+    let mut rows = [[1e-6; 128]; 2];
+    rows[0][1] = 1.0;
+    rows[1][1] = 2.0;
+    Freqs::rooted(rows.to_vec(), 0).unwrap()
+}
+
+fn first_two(instrument: Instrument, freqs: Freqs, event: Event) -> [f32; 2] {
+    let (mut tx, rx) = rtrb::RingBuffer::<Event>::new(8);
+    let mut player = Player::new(live(vec![instrument], rx), freqs, 4.0);
+    tx.push(event).unwrap();
+    [player.next(), player.next()]
+}
+
+fn rooted(note: u8, root: Option<u8>) -> Event {
+    Event::NoteOn {
+        instrument: 0,
+        note,
+        velocity: 127,
+        root,
+    }
+}
+
+#[test]
+fn a_note_sounds_from_its_own_root() {
+    let at = |root| first_two(flat_instrument(), two_roots(), rooted(1, root));
+    // a quarter of the table per sample at 1 Hz, half at 2 Hz
+    assert_eq!(at(None), [0.25, 0.5]);
+    assert_eq!(at(Some(0)), [0.25, 0.5]);
+    assert_eq!(at(Some(1)), [0.25, 0.75]);
+    // roots a row count apart share a row
+    assert_eq!(at(Some(3)), [0.25, 0.75]);
+}
+
+#[test]
+fn a_transposed_instrument_moves_its_note_and_root() {
+    // written 0, sounding 1, from the scene's root 0 moved to 1
+    let up = first_two(
+        flat_instrument().transposed(1),
+        two_roots(),
+        rooted(0, None),
+    );
+    assert_eq!(up, [0.25, 0.75]);
+    let down = first_two(flat_instrument().transposed(-2), freqs(), on(3));
+    assert_eq!(down, [0.25, 0.5]);
+    // below MIDI's range nothing sounds
+    let under = first_two(flat_instrument().transposed(-2), freqs(), on(1));
+    assert_eq!(under, [0.0, 0.0]);
 }

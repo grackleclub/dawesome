@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn an_editor_is_split_on_whitespace() {
-    assert!(resolve(None).unwrap().editor.is_empty());
+    assert!(resolve(None, None).unwrap().editor.is_empty());
     let config = user("return { editor = ' code  --wait ' }").unwrap();
     assert_eq!(config.editor, ["code", "--wait"]);
 }
@@ -10,14 +10,23 @@ fn an_editor_is_split_on_whitespace() {
 #[test]
 fn the_template_loads_as_the_defaults() {
     let template = template().unwrap();
-    assert_eq!(user(&template).unwrap(), resolve(None).unwrap());
-    assert!(!outdated_in(&template, "test").unwrap());
+    assert_eq!(user(&template).unwrap(), resolve(None, None).unwrap());
+    assert!(!outdated_in(&template, "test", None).unwrap());
+}
+
+#[test]
+fn the_tuner_interval_is_set_in_ms() {
+    let config = user("return { tui = { monitor = { tuner_interval = 250 } } }").unwrap();
+    assert_eq!(
+        config.tui.monitor_tuner_interval,
+        Duration::from_millis(250)
+    );
 }
 
 #[test]
 fn a_file_changes_only_what_it_sets() {
     let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
-    let defaults = resolve(None).unwrap();
+    let defaults = resolve(None, None).unwrap();
 
     assert_eq!(config.queue, 512);
     assert_eq!(config.tui.meter_floor_db, -90.0);
@@ -30,7 +39,7 @@ fn a_file_changes_only_what_it_sets() {
 #[test]
 fn a_nested_budget_changes_only_what_it_sets() {
     let config = user("return { tui = { meter_latency = { render = { warn = 6 } } } }").unwrap();
-    let defaults = resolve(None).unwrap();
+    let defaults = resolve(None, None).unwrap();
     assert_eq!(config.tui.render_budget.warn, 6.0);
     assert_eq!(
         config.tui.render_budget.danger,

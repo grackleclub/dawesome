@@ -6,10 +6,15 @@ fn the_root_reexports_every_module() {
     lua_register(&lua, None, None).unwrap();
 
     // the constructors' helpers are theirs, not a scene's
-    for (name, _) in MODULES
-        .iter()
-        .filter(|(name, _)| ![module::CONSTRUCT, module::CONNECT].contains(name))
-    {
+    for (name, _) in MODULES.iter().filter(|(name, _)| {
+        ![
+            module::CONSTRUCT,
+            module::VET,
+            module::CONNECT,
+            module::INPUT_LAYOUT,
+        ]
+        .contains(name)
+    }) {
         let Some(short) = name.strip_prefix("daw.") else {
             continue;
         };
@@ -54,6 +59,13 @@ fn structure_records_every_constructed_table_by_path() {
                 "play[1].steps[1][1].instrument.oscillator",
                 "osc",
                 "song.lua:2"
+            ),
+            // the default, filled in by daw.scene
+            ("tuning", "tuning", "(stock)/tuning/equal_a440.lua"),
+            (
+                "tuning.temperament",
+                "temperament",
+                "(stock)/temperament/equal_12.lua"
             ),
         ]
     );

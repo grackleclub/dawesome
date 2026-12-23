@@ -1,8 +1,19 @@
-use super::draw::{buffer, fps_style, help, pane, popup, status};
+use ratatui::buffer::Buffer;
+
+use super::draw::{
+    buffer, filter_rows, fps_style, keyboard_rows, overflow, pane, scene_bar, scene_menu, status,
+    words, Boxes,
+};
+use super::footer::{Footer, Latest};
 use super::keys::{code, key};
 use super::log_pane::{log_tail, log_title};
+use super::title::keyed;
 use super::*;
+use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
+
+mod colors;
+mod help;
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -12,6 +23,7 @@ fn every_key_survives_the_terminal_and_back() {
         Key::Delete,
         Key::Enter,
         Key::Tab,
+        Key::BackTab,
         Key::Esc,
         Key::Up,
         Key::Down,
@@ -28,29 +40,23 @@ fn every_key_survives_the_terminal_and_back() {
 }
 
 #[test]
-fn an_unset_buffer_reads_as_the_default() {
-    assert_eq!(buffer(None, 256), ("buffer 256 (default)".into(), false));
-    assert_eq!(buffer(None, 0), ("buffer — (default)".into(), false));
-}
-
-#[test]
-fn a_buffer_given_as_asked_shows_once() {
-    assert_eq!(buffer(Some(256), 256), ("buffer 256".into(), false));
-    assert_eq!(buffer(Some(256), 0), ("buffer 256".into(), false));
-}
-
-#[test]
-fn a_buffer_other_than_asked_names_both_and_warns() {
-    assert_eq!(
-        buffer(Some(128), 512),
-        ("buffer 512 (asked 128)".into(), true)
-    );
+fn the_buffer_reads_as_the_default_as_asked_or_both_with_a_warning() {
+    for (asked, got, want) in [
+        (None, 256, ("buffer 256 (default)", false)),
+        (None, 0, ("buffer — (default)", false)),
+        (Some(256), 256, ("buffer 256", false)),
+        (Some(256), 0, ("buffer 256", false)),
+        (Some(128), 512, ("buffer 512 (asked 128)", true)),
+    ] {
+        assert_eq!(buffer(asked, got), (want.0.to_string(), want.1));
+    }
 }
 
 #[test]
 fn a_slow_view_warns_then_turns_red() {
     let config = crate::script::config_defaults().tui;
-    let style = |fps| fps_style(fps, &config);
+    let look = Look::new(&config);
+    let style = |fps| fps_style(fps, &config, &look);
     assert_eq!(style(60), Style::new());
     assert_eq!(style(30), Style::new());
     assert_eq!(style(29), Style::new().fg(Color::Yellow));
@@ -73,13 +79,19 @@ impl Source for Script {
 }
 
 fn reads(script: Script) -> anyhow::Result<()> {
-    scrolled(script, &Area::default()).0
+    glanced(script, &Hits::default()).0
 }
 
-/// What the read loop made of `script` with the log section at `log_at`,
-/// and how far it asked the log to scroll.
-fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
-    let mut input = Input::detached(crate::session::tests::model());
+fn glanced(script: Script, hits: &Hits) -> (anyhow::Result<()>, Glance) {
+    glanced_from(crate::session::tests::model(), script, hits)
+}
+
+fn glanced_from(
+    model: crate::session::Model,
+    mut script: Script,
+    hits: &Hits,
+) -> (anyhow::Result<()>, Glance) {
+    let mut input = Input::detached(model);
     let (tx, _rx) = rtrb::RingBuffer::new(GLANCES);
     let read = read(
         &mut input,
@@ -88,55 +100,69 @@ fn scrolled(mut script: Script, log_at: &Area) -> (anyhow::Result<()>, i64) {
         &AtomicBool::new(false),
         tx,
         &std::thread::current(),
-        log_at,
+        hits,
     );
-    (read, input.model().glance().scroll.lines)
+    (read, input.model().glance())
 }
 
 #[test]
-fn the_latest_fault_shows_beside_its_count() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        errors: 1,
-        stalls: 1,
-        ..Snapshot::default()
-    };
-    let underrun = Fault::OutputAudio(crate::audio::StreamKind::Underrun);
-    let line = status(&snap, Some(underrun), None, 60, "", &config).to_string();
-    assert!(
-        line.starts_with("errors 1 (last: output.audio: underrun)  stalls 1  overruns 0  "),
-        "{line}"
-    );
-    let line = status(&snap, None, None, 60, "", &config).to_string();
-    assert!(
-        line.starts_with("errors 1  stalls 1  overruns 0  "),
-        "{line}"
-    );
+fn a_click_on_a_nodes_area_focuses_it() {
+    let hits = Hits::new(4);
+    hits.nodes[3].set(Rect::new(30, 1, 6, 2));
+    let click = |column, row| Read::Click { column, row };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(29, 2)])]), &hits);
+    assert_eq!((glance.ui.node, glance.ui.mode), (1, Mode::Instrument));
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(35, 2)])]), &hits);
+    assert_eq!((glance.ui.node, glance.ui.mode), (3, Mode::Navigate));
 }
 
 #[test]
-fn tee_drops_and_input_errors_have_counts_that_warn() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        output_tee_dropped: 3,
-        ..Snapshot::default()
+fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
+    let hits = Hits::new(4);
+    hits.graph.set(Rect::new(0, 0, 80, 6));
+    hits.nodes[3].set(Rect::new(30, 1, 6, 2));
+    hits.log.set(Rect::new(0, 20, 80, 5));
+    let click = |column, row| Read::Click { column, row };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click(10, 22)])]), &hits);
+    assert_eq!(glance.ui.focus, Focus::Log);
+    assert_eq!((glance.ui.node, glance.ui.mode), (1, Mode::Navigate));
+    let script = Script(vec![Ok(vec![click(10, 22), click(10, 4)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert_ne!(glance.ui.focus, Focus::Log);
+    assert_eq!(glance.ui.node, 1);
+    // off every pane
+    let script = Script(vec![Ok(vec![click(10, 22), click(10, 12)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert_eq!(glance.ui.focus, Focus::Log);
+}
+
+#[test]
+fn the_log_title_takes_the_normal_color_while_the_log_has_focus() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let focused = |on_log| {
+        let buffer = screen(DEFAULT_SCENE, true, |model| {
+            if on_log {
+                model.ui.focus = Focus::Log;
+            }
+        });
+        let (column, row) = cell_of(&buffer, " log ");
+        buffer[(column + 1, row)].style()
     };
-    let tee = Fault::OutputAudioTeeDropped { frames: 3 };
-    let line = status(&snap, Some(tee), None, 60, "", &config);
-    let span = |name: &str| {
-        line.spans
-            .iter()
-            .find(|span| span.content.starts_with(name))
-            .unwrap()
-            .clone()
-    };
-    assert_eq!(
-        span("tee dropped").content,
-        "tee dropped 3 (last: output.audio tee dropped 3 frames)  "
-    );
-    assert_eq!(span("tee dropped").style, Style::new().fg(Color::Yellow));
-    assert_eq!(span("input errors").content, "input errors 0  ");
-    assert_eq!(span("input errors").style, Style::new());
+    let style = focused(true);
+    assert_eq!(style.fg, Some(look.color.navigate));
+    assert!(style.add_modifier.contains(Modifier::REVERSED));
+    assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn the_screen_places_each_node_where_its_label_draws() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    for (i, node) in model.topology.nodes.iter().enumerate() {
+        let (column, row) = cell_of(&buffer, &node.label);
+        assert_eq!(hits.target(column, row), Target::Node(i), "{}", node.label);
+    }
+    // the row under the scene box is the graph's top border
+    assert_eq!(hits.target(0, 2), Target::Graph);
 }
 
 #[test]
@@ -174,24 +200,38 @@ fn the_area_holds_the_log_section_as_drawn() {
 }
 
 #[test]
-fn the_wheel_scrolls_the_log_only_over_it() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
-    let wheel = |lines, row| Read::Wheel {
-        lines,
+fn the_wheel_scrolls_the_log_under_the_pointer_without_focus() {
+    let hits = Hits::new(4);
+    hits.log.set(Rect::new(0, 20, 40, 5));
+    hits.graph.set(Rect::new(0, 0, 40, 20));
+    let wheel = |row| Read::Wheel {
+        lines: 1,
         column: 10,
         row,
     };
-    let script = Script(vec![Ok(vec![
-        wheel(1, 20),
-        wheel(1, 24),
-        wheel(1, 3),
-        wheel(-1, 19),
-    ])]);
-    let (read, lines) = scrolled(script, &log_at);
-    // the script running out ends the loop, as an input error would
-    assert!(read.is_err());
-    assert_eq!(lines, 2);
+    let (_, before) = glanced(Script(vec![Ok(vec![])]), &hits);
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel(5), wheel(30)])]), &hits);
+    assert_eq!(glance.ui, before.ui);
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel(22), wheel(24)])]), &hits);
+    assert_eq!(glance.ui.scroll.lines, 2);
+    assert_eq!(
+        (glance.ui.node, glance.ui.mode, glance.ui.focus),
+        (before.ui.node, before.ui.mode, before.ui.focus)
+    );
+}
+
+#[test]
+fn the_wheel_finds_open_help_over_its_box_only() {
+    use crate::session::Target;
+    let hits = Hits::new(4);
+    hits.log.set(Rect::new(0, 20, 40, 5));
+    assert_eq!(hits.wheel(10, 22), Target::Log);
+    assert_eq!(hits.wheel(10, 5), Target::Blank);
+    hits.help.set(Rect::new(5, 10, 20, 12));
+    assert_eq!(hits.wheel(10, 12), Target::Help);
+    assert_eq!(hits.wheel(10, 21), Target::Help);
+    assert_eq!(hits.wheel(10, 23), Target::Off);
+    assert_eq!(hits.wheel(1, 12), Target::Off);
 }
 
 #[test]
@@ -209,108 +249,81 @@ fn a_level_meter_names_a_stream_that_is_not_open() {
     );
 }
 
-#[test]
-fn input_audio_tee_drops_count_with_the_outputs() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot {
-        output_tee_dropped: 1,
-        input_audio_tee_dropped: 2,
-        ..Snapshot::default()
-    };
-    let tee = Fault::InputAudioTeeDropped { frames: 2 };
-    let line = status(&snap, Some(tee), None, 60, "", &config).to_string();
-    assert!(
-        line.contains("tee dropped 3 (last: input.audio tee dropped 2 frames)"),
-        "{line}"
-    );
-}
-
 fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
 
-/// `draw` run on a `width` by `height` terminal, as text.
-fn drawn(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+fn drawn_buffer(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> Buffer {
     let backend = ratatui::backend::TestBackend::new(width, height);
     let mut terminal = Terminal::new(backend).unwrap();
     terminal.draw(draw).unwrap();
-    let buffer = terminal.backend().buffer();
+    terminal.backend().buffer().clone()
+}
+
+fn text_of(buffer: &Buffer) -> String {
+    let width = usize::from(buffer.area.width);
     buffer
         .content
-        .chunks(width as usize)
+        .chunks(width)
         .map(|row| row.iter().map(|cell| cell.symbol()).collect::<String>())
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-#[test]
-fn help_lists_the_controls_and_no_notes() {
-    let text = drawn(80, 24, |frame| {
-        popup(frame, " keymap ", help(&keymap()), "");
-    });
-    for row in [
-        "octave up      =",
-        "octave down    —",
-        "scope source   tab",
-        "scroll up      up",
-        "scroll down    down",
-        "page up        pageup",
-        "page down      pagedown",
-        "scroll to top  home",
-        "scroll to end  end",
-        "help           ?",
-        "quit           q",
-        "quit now       ctrl-c or ctrl-d",
-    ] {
-        assert!(text.contains(row), "{row}\n{text}");
-    }
-    assert!(!text.contains("C4"), "{text}");
+fn drawn(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+    text_of(&drawn_buffer(width, height, draw))
 }
 
-#[test]
-fn help_reads_quit_off_every_shipped_layout() {
-    for layout in ["qwerty", "qwertz", "azerty", "dvorak", "colemak"] {
-        let scene = crate::script::tests::with_keyboard(&format!(
-            "daw.input.keyboard({{ layout = daw.input.keyboard.{layout} }})"
-        ))
-        .unwrap();
-        let lines: Vec<String> = help(&scene.keymap).iter().map(Line::to_string).collect();
-        assert!(
-            lines.contains(&"quit           ctrl-q".to_string()),
-            "{layout}: {lines:?}"
-        );
-        assert!(
-            lines.contains(&"quit now       ctrl-c or ctrl-d".to_string()),
-            "{layout}: {lines:?}"
-        );
+fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
+    let text = text_of(buffer);
+    for (y, line) in text.lines().enumerate() {
+        if let Some(i) = line.find(needle) {
+            let x = line[..i].chars().count();
+            return (u16::try_from(x).unwrap(), u16::try_from(y).unwrap());
+        }
     }
-}
-
-#[test]
-fn the_quit_prompt_draws() {
-    let text = drawn(40, 10, |frame| {
-        popup(frame, " quit ", vec![Line::from("quit? (y/n)")], "");
-    });
-    assert!(text.contains("quit? (y/n)"), "{text}");
+    panic!("{needle:?} not drawn in\n{text}");
 }
 
 #[test]
 fn the_status_line_says_which_midi_ports_play() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot::default();
-    let line = status(&snap, None, None, 60, "midi: KeyStep not found", &config).to_string();
+    let line = status(
+        &snap,
+        None,
+        60,
+        "midi: KeyStep not found",
+        &config,
+        &Look::new(&config),
+    )
+    .to_string();
     assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
-    let line = status(&snap, None, None, 60, "", &config).to_string();
+    let line = status(&snap, None, 60, "", &config, &Look::new(&config)).to_string();
     assert!(line.ends_with(" fps"), "{line}");
 }
 
 /// `log` as the bottom of a stats block `width` wide, with `rows` rows.
 fn section(log: &Log, width: u16, rows: u16) -> String {
-    drawn(width, rows + 3, |frame| {
+    text_of(&section_buffer(log, width, rows))
+}
+
+fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
+    drawn_buffer(width, rows + 3, |frame| {
         let block = frame.area();
         frame.render_widget(pane(), block);
         let inner = pane().inner(block);
-        log_section(frame, block, inner, log, &Look::now());
+        log_section(
+            frame,
+            block,
+            inner,
+            log,
+            &Look::new(&crate::script::config_defaults().tui),
+            false,
+            Some(Key::Char('v')),
+            Style::new().fg(Color::Blue),
+            Style::new(),
+        );
     })
 }
 
@@ -327,17 +340,80 @@ fn stamped(severity: Severity, text: &str) -> Event {
 #[test]
 fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
     let log = Log::new(2, 100, Severity::Info);
-    let text = section(&log, 24, 2);
+    let text = section(&log, 50, 2);
     assert_eq!(
         text.lines().collect::<Vec<_>>(),
         [
-            "┌──────────────────────┐",
-            "├ log  × 0  ⚠ 0 ───────┤",
-            "│                      │",
-            "│                      │",
-            "└──────────────────────┘",
+            "┌────────────────────────────────────────────────┐",
+            "├ log · ⚠ 0  × 0 ─ verbosity · info ─────────────┤",
+            "│                                                │",
+            "│                                                │",
+            "└────────────────────────────────────────────────┘",
         ]
     );
+}
+
+fn counted(level: Severity) -> Log {
+    let mut log = Log::new(2, 100, Severity::Info);
+    log.push(stamped(Severity::Warn, "bright"));
+    log.push(stamped(Severity::Error, "cannot"));
+    log.show(level);
+    log
+}
+
+#[test]
+fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
+    for (level, border, key) in [
+        (
+            Severity::Warn,
+            "├ log · ⚠ 1  × 1 ──── verbosity · warn ────────────────────┤",
+            22,
+        ),
+        (
+            Severity::Error,
+            "├ log · × 1 ──────── verbosity · error ────────────────────┤",
+            21,
+        ),
+    ] {
+        let buffer = section_buffer(&counted(level), 60, 2);
+        assert_eq!(cells(&buffer, 1, 0, 60), border);
+        assert_eq!(buffer[(key, 1)].symbol(), "v");
+        assert_eq!(buffer[(key, 1)].fg, Color::Blue);
+        assert_ne!(buffer[(key + 1, 1)].fg, Color::Blue);
+    }
+}
+
+#[test]
+fn the_log_borders_level_takes_its_rows_color() {
+    let colors = crate::script::config_defaults().tui.colors;
+    for (level, color) in [
+        (Severity::Error, colors.log_error),
+        (Severity::Warn, colors.log_warn),
+        (Severity::Info, colors.log_info),
+        (Severity::Debug, colors.log_debug),
+    ] {
+        let name = level.name();
+        let wide = 13 + name.len() as u16 + 1;
+        let at = (60 - wide) / 2 + 13;
+        let buffer = section_buffer(&counted(level), 60, 2);
+        assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
+        for x in at..at + name.len() as u16 {
+            assert_eq!(buffer[(x, 1)].fg, color, "{name}");
+        }
+        assert_ne!(buffer[(at - 1, 1)].fg, color, "{name}");
+    }
+}
+
+#[test]
+fn the_log_borders_verbosity_is_centered() {
+    for width in [60_u16, 61, 90] {
+        let buffer = section_buffer(&counted(Severity::Warn), width, 2);
+        let border = cells(&buffer, 1, 0, width);
+        let at = border.chars().position(|c| c == 'v').unwrap();
+        // ` verbosity · warn `: eighteen cells
+        let after = usize::from(width) - (at - 1 + 18);
+        assert!((at - 1).abs_diff(after) <= 1, "{border}");
+    }
 }
 
 #[test]
@@ -355,7 +431,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log  × 1  ⚠ 1 ─────────────────────────────────────────────────────┤",
+            "├ log · ⚠ 1  × 1 ───────── verbosity · info ─────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -364,32 +440,34 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 }
 
 #[test]
-fn a_row_is_coloured_as_dawesome_log_colours_it() {
+fn a_row_is_colored_as_dawesome_log_colors_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
-    let row = &log_tail(&log, 1)[0];
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let row = &log_tail(&log, 1, &look)[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
-    let grey = Some(Color::from_crossterm(crossterm::style::Color::DarkGrey));
-    let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
-    assert_eq!(ink(0), ("03:58:48.805", grey));
+    let gray = Some(look.color.log_inactive);
+    let yellow = Some(look.color.log_warn);
+    assert_eq!(ink(0), ("03:58:48.805", gray));
     assert_eq!(ink(2), (" WARN", yellow));
     let source = format!(" {}", padded("output.audio"));
     let message = format!(" {}", padded("bright"));
     assert_eq!(ink(3), (source.as_str(), None));
     assert_eq!(ink(4), (message.as_str(), None));
-    assert_eq!(ink(6), ("device=", grey));
+    assert_eq!(ink(6), ("device=", gray));
     assert_eq!(ink(7), ("pads", None));
 }
 
 #[test]
-fn only_the_top_row_dims_and_keeps_its_colours() {
+fn only_the_top_row_dims_and_keeps_its_colors() {
     let mut log = Log::new(3, 100, Severity::Info);
     for text in ["one", "two", "three"] {
         log.push(stamped(Severity::Warn, text));
     }
-    let yellow = Color::from_crossterm(crossterm::style::Color::Yellow);
-    // the level, which has a colour of its own
-    let levels: Vec<Style> = log_tail(&log, 3)
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let yellow = look.color.log_warn;
+    // the level, which has a color of its own
+    let levels: Vec<Style> = log_tail(&log, 3, &look)
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
         .collect();
@@ -413,25 +491,17 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log  × 0  ⚠ 4  ↓ 2 newer ──────────────────────────────────────────┤",
+            "├ log · ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
         ]
     );
     log.follow();
-    assert_eq!(log_title(&log, &Look::now()).to_string(), " log  × 0  ⚠ 4 ");
-}
-
-#[test]
-fn scroll_keys_act_on_the_log_only_under_the_pointer() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
-    let up = Read::Key(KeyEvent::from(KeyCode::Up));
-    let at = |row| Read::Pointer { column: 10, row };
-    let script = Script(vec![Ok(vec![at(3), up, at(22), up, up, at(3), up])]);
-    let (_, lines) = scrolled(script, &log_at);
-    assert_eq!(lines, 2);
+    assert_eq!(
+        log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
+        " log · ⚠ 4  × 0 "
+    );
 }
 
 #[test]
@@ -460,22 +530,13 @@ fn a_jump_is_taken_before_the_lines_after_it() {
 }
 
 #[test]
-fn scroll_keys_page_the_log_before_any_mouse_event() {
-    let log_at = Area::default();
-    log_at.set(Rect::new(0, 20, 40, 5));
-    let page = Read::Key(KeyEvent::from(KeyCode::PageUp));
-    let (_, lines) = scrolled(Script(vec![Ok(vec![page, page])]), &log_at);
-    assert_eq!(lines, 8);
-}
-
-#[test]
 fn the_target_column_has_a_fixed_width() {
     let mut log = Log::new(2, 100, Severity::Info);
     let mut home = stamped(Severity::Info, "written");
     home.target = "home".to_string();
     log.push(home);
     log.push(stamped(Severity::Warn, "stalled"));
-    let rows: Vec<String> = log_tail(&log, 2)
+    let rows: Vec<String> = log_tail(&log, 2, &Look::new(&crate::script::config_defaults().tui))
         .iter()
         .map(|line| {
             line.spans
@@ -488,4 +549,2271 @@ fn the_target_column_has_a_fixed_width() {
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));
     assert_eq!(rows[1].find("device="), Some(fields));
+}
+
+const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
+
+fn event(severity: Severity, message: &str, alert: bool) -> Event {
+    let mut event = stamped(severity, message);
+    if alert {
+        event.fields.push(("alert".to_string(), "true".to_string()));
+    }
+    event
+}
+
+/// The footer alone, `width` wide, on `morph` in `INSTRUMENT`.
+fn drawn_footer(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    counts: Counts,
+    width: u16,
+) -> String {
+    text_of(&footer_buffer(mode, message, counts, width))
+}
+
+fn footer_buffer(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    counts: Counts,
+    width: u16,
+) -> Buffer {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    drawn_buffer(width, 1, |frame| {
+        let footer = Footer {
+            mode,
+            instrument: (mode == Mode::Instrument).then_some("morph"),
+            octave: (0, true),
+            message,
+            counts,
+            notice: None,
+            config: None,
+            diagnostics: Some(Key::Char('d')),
+            look: &look,
+        };
+        frame.render_widget(footer, frame.area());
+    })
+}
+
+fn cells(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
+    (from..to).map(|x| buffer[(x, y)].symbol()).collect()
+}
+
+fn dashes(n: usize) -> String {
+    "─".repeat(n)
+}
+
+#[test]
+fn the_footer_lies_along_the_border_tab_message_then_counts() {
+    let counts = Counts { warn: 2, error: 1 };
+    let message = Some(("underrun", Severity::Error, false));
+    let buffer = footer_buffer(Mode::Navigate, message, counts, 60);
+    let want = format!(
+        "─ NAVIGATE ─ underrun {} ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 46)
+    );
+    assert_eq!(cells(&buffer, 0, 0, 60), want);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for x in 1..11 {
+        assert_eq!(buffer[(x, 0)].fg, look.color.navigate, "{x}");
+        assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    assert_eq!(buffer[(0, 0)].fg, Color::Reset);
+    assert_eq!(buffer[(13, 0)].fg, look.color.log_error);
+    assert_eq!(buffer[(11, 0)].fg, Color::Reset);
+    assert_eq!(buffer[(47, 0)].symbol(), "d");
+    assert_eq!(buffer[(47, 0)].fg, look.color.shortcut);
+    assert!(buffer[(47, 0)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(48, 0)].fg, Color::Reset);
+    assert!(!buffer[(48, 0)].modifier.contains(Modifier::BOLD));
+}
+
+#[test]
+fn the_footers_diagnostics_key_is_plain_in_instrument() {
+    let buffer = footer_buffer(Mode::Instrument, None, Counts::default(), 60);
+    assert_eq!(cells(&buffer, 0, 46, 60), " diagnostics ─");
+    assert_eq!(buffer[(47, 0)].fg, Color::Reset);
+}
+
+#[test]
+fn the_instrument_tab_names_the_voice_and_signs_its_octave() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for (octave, tab) in [
+        ((0, true), "─ INSTRUMENT · morph +0 ─"),
+        ((1, false), "─ INSTRUMENT · morph +1 ─"),
+        ((-1, false), "─ INSTRUMENT · morph -1 ─"),
+        ((-2, false), "─ INSTRUMENT · morph -2 ─"),
+    ] {
+        let buffer = drawn_buffer(60, 1, |frame| {
+            let footer = Footer {
+                mode: Mode::Instrument,
+                instrument: Some("morph"),
+                octave,
+                message: None,
+                counts: Counts::default(),
+                notice: None,
+                config: None,
+                diagnostics: Some(Key::Char('d')),
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        });
+        let width = u16::try_from(tab.chars().count()).unwrap();
+        assert_eq!(cells(&buffer, 0, 0, width), tab, "{octave:?}");
+        for x in 1..width - 1 {
+            assert_eq!(buffer[(x, 0)].fg, look.color.instrument, "{x}");
+        }
+        assert_ne!(buffer[(width - 1, 0)].fg, look.color.instrument);
+    }
+}
+
+#[test]
+fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
+    let message = Some(("a message that is long", Severity::Warn, false));
+    let counts = Counts::default();
+    // room for the tab, the counts, the key and a cut message
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 66);
+    assert_eq!(
+        cells(&buffer, 0, 0, 66),
+        "─ INSTRUMENT · morph +0 ─ a message that…  ⚠ 0  × 0  diagnostics ─"
+    );
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
+    assert_eq!(
+        cells(&buffer, 0, 0, 50),
+        "─ INSTRUMENT · morph +0 ── ⚠ 0  × 0  diagnostics ─"
+    );
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
+    assert_eq!(
+        cells(&buffer, 0, 0, 45),
+        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(7))
+    );
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
+    assert_eq!(
+        cells(&buffer, 0, 0, 30),
+        format!("─ INSTRUMENT ─{} ⚠ 0  × 0 ─", dashes(5))
+    );
+}
+
+fn drawn_screen(source: &str, diagnostics: bool) -> String {
+    text_of(&screen(source, diagnostics, |_| {}))
+}
+
+fn screen(
+    source: &str,
+    diagnostics: bool,
+    adjust: impl FnOnce(&mut crate::session::Model),
+) -> Buffer {
+    screen_hits(source, diagnostics, adjust).0
+}
+
+fn screen_hits(
+    source: &str,
+    diagnostics: bool,
+    adjust: impl FnOnce(&mut crate::session::Model),
+) -> (Buffer, Hits, crate::session::Model) {
+    screen_tapped(source, diagnostics, adjust, |_| {})
+}
+
+fn screen_tapped(
+    source: &str,
+    diagnostics: bool,
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
+    screen_sized(source, diagnostics, false, (120, 60), adjust, fed)
+}
+
+/// `size` wide and tall, with the audio input open when `audio_in`.
+fn screen_sized(
+    source: &str,
+    diagnostics: bool,
+    audio_in: bool,
+    size: (u16, u16),
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
+    let config = crate::script::config_defaults().tui;
+    screen_in(&config, source, diagnostics, audio_in, size, adjust, fed)
+}
+
+/// [`screen_sized`] drawn with `config`.
+fn screen_in(
+    config: &crate::spec::TuiConfig,
+    source: &str,
+    diagnostics: bool,
+    audio_in: bool,
+    size: (u16, u16),
+    adjust: impl FnOnce(&mut crate::session::Model),
+    fed: impl FnOnce(&mut [Option<Tap>]),
+) -> (Buffer, Hits, crate::session::Model) {
+    let config = *config;
+    let scene = crate::script::load_source(source, "test", 48000).unwrap();
+    let pools = scene.reports.len();
+    let streams = crate::graph::Streams {
+        output: 1,
+        input: audio_in.then_some(2 + pools),
+        pools: (0..pools).map(|i| 2 + i).collect(),
+    };
+    let topology = crate::graph::Topology::new(&scene, audio_in, "test device", &streams);
+    let mut model = crate::session::Model::new(
+        crate::input::keyboard::Keyboard::new(scene.keymap, crate::input::keyboard::Gating::Held),
+        scene.freqs,
+        scene.names,
+        config.log_rows.into(),
+        topology,
+        crate::session::Mutes::new(pools),
+    );
+    model.start(
+        &config,
+        &crate::session::Persisted::first(&config, Severity::Info),
+    );
+    model.ui.diagnostics = diagnostics;
+    adjust(&mut model);
+    let glance = model.glance();
+    let mut shown = Vec::new();
+    model.shown.read(&mut shown);
+    let mut muted = Vec::new();
+    model.shown.read_muted(&mut muted);
+    let mut taps = taps(&model.topology, &config);
+    fed(&mut taps);
+    let look = Look::new(&config);
+    let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
+    let snap = Snapshot::default();
+    let peak = Meter::new(config.meter_hold, config.meter_fall);
+    let activity = Activity::default();
+    let hits = Hits::new(model.topology.nodes.len());
+    let scenes = ["default", "lick"].map(String::from);
+    let mut boxes = Boxes::new(&model.topology);
+    boxes.key(
+        &model.topology,
+        &glance,
+        &model.names,
+        config.keyboard_notes,
+    );
+    let view = View {
+        keymap: model.keyboard.keymap(),
+        glance: &glance,
+        snap: &snap,
+        peak: &peak,
+        heard: None,
+        activity: &activity,
+        floor_db: config.meter_floor_db,
+        latency: &[],
+        fps: 60,
+        requested: None,
+        config: &config,
+        notice: None,
+        midi: "",
+        log: &log,
+        look: &look,
+        hits: &hits,
+        topology: &model.topology,
+        grid: &model.grid,
+        shown: &shown,
+        muted: &muted,
+        taps: &taps,
+        boxes: &boxes,
+        message: None,
+        counts: Counts::default(),
+        scene: "default",
+        scenes: &scenes,
+    };
+    let buffer = drawn_buffer(size.0, size.1, |frame| draw(frame, &view));
+    (buffer, hits, model)
+}
+
+#[test]
+fn a_message_fades_after_its_timeout() {
+    let mut latest = Latest::new(
+        Duration::from_millis(4000),
+        Duration::from_millis(600),
+        Duration::from_millis(150),
+    );
+    let t0 = Instant::now();
+    latest.saw(&event(Severity::Error, "underrun", true), t0);
+    assert!(latest.at(t0 + Duration::from_millis(100)).unwrap().2);
+    assert!(!latest.at(t0 + Duration::from_millis(700)).unwrap().2);
+    assert!(latest.at(t0 + Duration::from_millis(4001)).is_none());
+}
+
+#[test]
+fn the_diagnostics_pane_is_titled_diagnostics_and_hides() {
+    assert!(drawn_screen(DEFAULT_SCENE, true).contains("─ diagnostics ─"));
+    assert!(!drawn_screen(DEFAULT_SCENE, false).contains("─ diagnostics ─"));
+}
+
+#[test]
+fn zooming_replaces_the_graph_with_the_focused_node() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
+    assert!(hits.nodes.iter().all(|area| area.rect().width > 0));
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.zoomed = true;
+    });
+    assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
+    assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
+    assert_eq!(cell_of(&buffer, " gain "), (3, 3));
+    assert_eq!(buffer[(2, 3)].symbol(), "┌");
+    assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
+    assert_eq!(hits.target(10, 5), Target::Graph);
+}
+
+#[test]
+fn a_zoomed_node_draws_its_own_taps_wave() {
+    let zoom = |model: &mut crate::session::Model| {
+        model.ui.zoomed = true;
+        model.shown.set(model.ui.node, [true, false, false, false]);
+    };
+    let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
+    let focus = model.ui.node;
+    let (fed, _, _) = screen_tapped(DEFAULT_SCENE, false, zoom, |taps| {
+        let tap = taps[focus].as_mut().unwrap();
+        tap.wave = tone(440.0);
+    });
+    let (x, y) = cell_of(&quiet, " oscilloscope ");
+    let inside = |buffer: &Buffer| -> String {
+        (y + 1..y + 12)
+            .map(|row| cells(buffer, row, x, x + 40))
+            .collect()
+    };
+    assert_ne!(inside(&fed), inside(&quiet));
+}
+
+fn logged(faults: &[Fault]) -> (Vec<Event>, Counts) {
+    use tracing_subscriber::layer::SubscriberExt;
+    let (layer, mut queue) = crate::log::queue::queue(16);
+    let mut drained = Faults::new(4);
+    let mut ring = drained.ring();
+    for &fault in faults {
+        ring.push(fault);
+    }
+    crate::log::capture::under(tracing_subscriber::registry().with(layer), || {
+        drained.drain();
+    });
+    (queue.drain().collect(), queue.counts())
+}
+
+#[test]
+fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
+    let underrun = Fault::Underrun {
+        stream: StreamName::OutputAudio,
+        buffer: 256,
+        streak: 1,
+        last_callback_us: 5000,
+    };
+    let (events, counts) = logged(&[underrun]);
+    assert_eq!(counts, Counts { warn: 0, error: 1 });
+    let mut latest = Latest::new(
+        Duration::from_secs(4),
+        Duration::from_millis(600),
+        Duration::from_millis(150),
+    );
+    let now = Instant::now();
+    for event in &events {
+        latest.saw(event, now);
+    }
+    let message = latest.at(now);
+    assert_eq!(message, Some(("underrun", Severity::Error, true)));
+    let text = drawn_footer(Mode::Navigate, message, counts, 70);
+    assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
+    assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
+}
+
+fn with_config(message: Option<(&str, Severity, bool)>) -> String {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    drawn(70, 1, |frame| {
+        let footer = Footer {
+            mode: Mode::Navigate,
+            instrument: None,
+            octave: (0, true),
+            message,
+            counts: Counts::default(),
+            notice: None,
+            config: Some("settings.lua is outdated"),
+            diagnostics: Some(Key::Char('d')),
+            look: &look,
+        };
+        frame.render_widget(footer, frame.area());
+    })
+}
+
+#[test]
+fn a_message_shows_over_the_config_notice() {
+    let text = with_config(Some(("underrun", Severity::Error, false)));
+    assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
+    let text = with_config(None);
+    assert!(
+        text.starts_with("─ NAVIGATE ─ settings.lua is outdated ─"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_message_takes_the_warn_or_error_color_from_the_look() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.log_warn = Color::Magenta;
+    config.colors.log_error = Color::LightRed;
+    let look = Look::new(&config);
+    let footer = |severity| {
+        drawn_buffer(40, 1, |frame| {
+            let footer = Footer {
+                mode: Mode::Navigate,
+                instrument: None,
+                octave: (0, true),
+                message: Some(("x", severity, false)),
+                counts: Counts { warn: 1, error: 1 },
+                notice: None,
+                config: None,
+                diagnostics: Some(Key::Char('d')),
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        })
+    };
+    // `─ NAVIGATE ─ x ─`: the message at 13
+    assert_eq!(footer(Severity::Warn)[(13, 0)].fg, Color::Magenta);
+    assert_eq!(footer(Severity::Error)[(13, 0)].fg, Color::LightRed);
+    let buffer = footer(Severity::Warn);
+    assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
+    assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
+}
+
+#[test]
+fn the_mode_tab_takes_its_modes_color() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.navigate = Color::Magenta;
+    config.colors.instrument = Color::LightCyan;
+    let look = Look::new(&config);
+    let tab = |mode| {
+        let buffer = drawn_buffer(60, 1, |frame| {
+            let footer = Footer {
+                mode,
+                instrument: Some("morph"),
+                octave: (0, true),
+                message: None,
+                counts: Counts::default(),
+                notice: None,
+                config: None,
+                diagnostics: Some(Key::Char('d')),
+                look: &look,
+            };
+            frame.render_widget(footer, frame.area());
+        });
+        let cell = &buffer[(2, 0)];
+        (cell.fg, cell.modifier.contains(Modifier::REVERSED))
+    };
+    assert_eq!(tab(Mode::Navigate), (Color::Magenta, true));
+    assert_eq!(tab(Mode::Instrument), (Color::LightCyan, true));
+}
+
+#[test]
+fn tee_drops_and_input_errors_warn_without_an_alert() {
+    // the tees feed only the view, so a drop costs a monitor, not sound
+    for (fault, target) in [
+        (Fault::OutputAudioTeeDropped { frames: 3 }, "output.audio"),
+        (Fault::InputAudioTeeDropped { frames: 3 }, "input.audio"),
+        (Fault::InstrumentTeeDropped { frames: 3 }, "instrument"),
+        (
+            Fault::InputKeyboard(std::io::ErrorKind::UnexpectedEof),
+            "input.keyboard",
+        ),
+    ] {
+        let (events, counts) = logged(&[fault]);
+        assert_eq!(counts, Counts { warn: 1, error: 0 }, "{fault:?}");
+        assert_eq!(events[0].target, target, "{fault:?}");
+        assert!(!events[0].alert(), "{fault:?}");
+    }
+    let (_, counts) = logged(&[
+        Fault::OutputAudioTeeDropped { frames: 3 },
+        Fault::InputKeyboard(std::io::ErrorKind::UnexpectedEof),
+    ]);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let footer = Footer {
+        mode: Mode::Navigate,
+        instrument: None,
+        octave: (0, true),
+        message: None,
+        counts,
+        notice: None,
+        config: None,
+        diagnostics: Some(Key::Char('d')),
+        look: &look,
+    };
+    let spans = super::footer::counts(footer.look, footer.counts, true);
+    let span = |mark: &str| {
+        spans
+            .iter()
+            .find(|span| span.content.starts_with(mark))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(span("⚠").content, "⚠ 2");
+    assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
+    assert_eq!(span("×").content, "× 0");
+    assert_eq!(span("×").style, Style::new());
+}
+
+#[test]
+fn a_peak_reads_a_non_finite_sample_as_silence() {
+    assert_eq!(peak(&[0.5, f32::NAN, -0.7, f32::INFINITY]), 0.7);
+    assert_eq!(peak(&[]), 0.0);
+}
+
+#[test]
+fn a_tap_updates_only_the_monitors_shown() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = output_taps(1, &config).remove(0);
+    let mut scope = Scope::new(1.0);
+    scope.tune(Some(1000.0));
+    let window = tone(1000.0);
+    let gain_only = [false, false, true, false];
+    let dt = Duration::from_millis(20);
+    tap.update(gain_only, &window, 48000.0, &scope, dt, -60.0)
+        .unwrap();
+    assert!(tap.wave.is_empty());
+    assert!(tap.transform.amplitudes().iter().all(|&a| a == 0.0));
+    assert!(tap.meter.level() > 0.0);
+    let every = [true; 4];
+    tap.update(every, &window, 48000.0, &scope, dt, -60.0)
+        .unwrap();
+    assert_eq!(tap.wave.len(), 48);
+    assert!(tap.transform.amplitudes().iter().any(|&a| a > 0.0));
+}
+
+fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
+    let node = |stream| crate::graph::Node {
+        column: crate::graph::Column::Out,
+        role: crate::graph::Role::Output,
+        label: "out".to_string(),
+        device: None,
+        filter: None,
+        show: None,
+        stream: Some(stream),
+        voices: 0,
+    };
+    let topology = crate::graph::Topology {
+        nodes: (0..count).map(node).collect(),
+        edges: Vec::new(),
+    };
+    taps(&topology, config).into_iter().flatten().collect()
+}
+
+fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
+    output_taps(1, config).remove(0)
+}
+
+fn tone(hz: f32) -> Vec<f32> {
+    (0..4800)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / 48000.0).sin())
+        .collect()
+}
+
+fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
+    tap.update(
+        [false, false, false, shown],
+        window,
+        48000.0,
+        &Scope::new(1.0),
+        Duration::from_millis(dt_ms),
+        -60.0,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_tap_reads_non_finite_samples_as_silence() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    let mut window = tone(440.0);
+    let bad = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+    for (i, sample) in window.iter_mut().enumerate().skip(4000).step_by(7) {
+        *sample = bad[i % 3];
+    }
+    let mut scope = Scope::new(1.0);
+    scope.tune(Some(440.0));
+    tap.update(
+        [true, true, false, false],
+        &window,
+        48000.0,
+        &scope,
+        Duration::from_millis(20),
+        -60.0,
+    )
+    .unwrap();
+    assert!(!tap.wave.is_empty());
+    assert!(tap.wave.iter().all(|s| s.is_finite()));
+    assert!(tap.transform.amplitudes().iter().all(|a| a.is_finite()));
+}
+
+#[test]
+fn a_tap_reads_pitch_only_while_the_tuner_shows() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, false, &tone(440.0), 20);
+    assert_eq!(tap.reading(), None);
+    tune(&mut tap, true, &tone(440.0), 20);
+    let reading = tap.reading().unwrap();
+    assert_eq!((reading.note, reading.octave, reading.cents), ("A", 4, 0));
+    assert!((reading.hz - 440.0).abs() < 1.0, "{}", reading.hz);
+    tune(&mut tap, false, &tone(440.0), 20);
+    assert_eq!(tap.reading(), None);
+}
+
+#[test]
+fn a_tap_detects_once_per_interval() {
+    let mut config = crate::script::config_defaults().tui;
+    config.monitor_tuner_interval = Duration::from_millis(100);
+    let mut tap = tuner_tap(&config);
+    let a4 = tone(440.0);
+    let a3 = tone(220.0);
+    tune(&mut tap, true, &a4, 20);
+    let first = tap.reading();
+    assert!(first.is_some());
+    // a new pitch, but the interval has not passed
+    tune(&mut tap, true, &a3, 20);
+    tune(&mut tap, true, &a3, 20);
+    assert_eq!(tap.reading(), first);
+    // 20 + 20 + 60 reaches 100 ms
+    tune(&mut tap, true, &a3, 60);
+    assert_ne!(tap.reading(), first);
+    assert!(tap.reading().is_some());
+}
+
+#[test]
+fn by_default_a_tap_detects_on_every_refresh() {
+    let config = crate::script::config_defaults().tui;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, true, &tone(440.0), 0);
+    let a4 = tap.reading();
+    assert!(a4.is_some());
+    tune(&mut tap, true, &tone(220.0), 0);
+    assert_ne!(tap.reading(), a4);
+    assert!(tap.reading().is_some());
+}
+
+#[test]
+fn a_reading_holds_across_one_failed_detection() {
+    let config = crate::script::config_defaults().tui;
+    let interval = 20;
+    let mut tap = tuner_tap(&config);
+    tune(&mut tap, true, &tone(440.0), 20);
+    let held = tap.reading();
+    assert!(held.is_some());
+    let silence = vec![0.0; 4800];
+    tune(&mut tap, true, &silence, interval);
+    assert_eq!(tap.reading(), held);
+    tune(&mut tap, true, &silence, interval);
+    assert_eq!(tap.reading(), None);
+}
+
+fn shortcut() -> Color {
+    Look::new(&crate::script::config_defaults().tui)
+        .color
+        .shortcut
+}
+
+fn navigate(model: &mut crate::session::Model) {
+    model.ui.mode = Mode::Navigate;
+}
+
+#[test]
+fn the_diagnostics_title_is_only_its_word_its_key_colored_in_navigate() {
+    for (mode, key) in [
+        (Mode::Navigate, shortcut()),
+        (Mode::Instrument, Color::Reset),
+    ] {
+        let buffer = screen(DEFAULT_SCENE, true, |model| {
+            model.ui.mode = mode;
+            model.ui.verbosity = Severity::Warn;
+        });
+        let (x, y) = cell_of(&buffer, " diagnostics ─");
+        assert_eq!(buffer[(x + 1, y)].symbol(), "d");
+        assert_eq!(buffer[(x + 1, y)].fg, key, "{mode:?}");
+        assert_eq!(buffer[(x + 2, y)].fg, Color::Reset, "{mode:?}");
+        assert_eq!(buffer[(x - 1, y)].symbol(), "─");
+        assert_eq!(buffer[(x + 13, y)].symbol(), "─");
+    }
+}
+
+#[test]
+fn a_key_takes_its_place_in_the_word_or_goes_before_it() {
+    let key = Style::new().fg(Color::Blue);
+    let plain = Style::new();
+    let tab = Key::Tab.name();
+    for (bound, want) in [
+        (
+            Some(Key::Char('b')),
+            vec![(" de", plain), ("b", key), ("ug ", plain)],
+        ),
+        (
+            Some(Key::Char('x')),
+            vec![(" ", plain), ("x", key), (" debug ", plain)],
+        ),
+        (
+            Some(Key::Tab),
+            vec![(" ", plain), (&tab, key), (" debug ", plain)],
+        ),
+        (None, vec![(" debug ", plain)]),
+    ] {
+        let line = keyed("debug", bound, key);
+        let spans: Vec<_> = line
+            .spans
+            .iter()
+            .map(|s| (s.content.as_ref(), s.style))
+            .collect();
+        assert_eq!(spans, want, "{bound:?}");
+    }
+}
+
+#[test]
+fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
+    for (mode, key) in [
+        (Mode::Navigate, shortcut()),
+        (Mode::Instrument, Color::Reset),
+    ] {
+        let buffer = screen(DEFAULT_SCENE, false, |model| {
+            model.ui.mode = mode;
+            model.ui.zoomed = true;
+            model.shown.set(model.ui.node, [true; 4]);
+        });
+        for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
+            let (x, y) = cell_of(&buffer, title);
+            assert_eq!(buffer[(x + 1, y)].fg, key, "{mode:?} {title}");
+            assert_eq!(buffer[(x + 3, y)].fg, Color::Reset, "{mode:?} {title}");
+        }
+    }
+}
+
+fn voiced(voices: usize) -> String {
+    format!(
+        r#"
+        local v = daw.instrument({{ voice_count = {voices} }})
+        local keys = daw.input.keyboard({{ layout = daw.keyboard.qwerty }})
+        keys:connect(v)
+        return daw.scene({{ input = {{ keys }} }})
+        "#
+    )
+}
+
+fn role_of(model: &crate::session::Model, role: crate::graph::Role) -> usize {
+    let nodes = &model.topology.nodes;
+    nodes.iter().position(|node| node.role == role).unwrap()
+}
+
+fn holding(notes: &[(char, u8)], total: usize) -> crate::input::keyboard::Held {
+    let mut held = crate::input::keyboard::Held {
+        len: notes.len(),
+        total,
+        ..Default::default()
+    };
+    held.notes[..notes.len()].copy_from_slice(notes);
+    held
+}
+
+fn pair(key: &str, value: &str) -> Row {
+    Row::pair(key, value)
+}
+
+fn dim(key: &str, value: &str) -> Row {
+    Row {
+        dim: true,
+        ..Row::pair(key, value)
+    }
+}
+
+#[test]
+fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let glance = model.glance();
+    let bodies = bodies(&model, &glance, 4);
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let midi = role_of(&model, crate::graph::Role::Midi);
+    let sum = role_of(&model, crate::graph::Role::Sum);
+    let filter = role_of(&model, crate::graph::Role::Filter);
+    let silent = |octave: &str| {
+        let mut rows = vec![
+            pair("gate", "release"),
+            pair("oct", octave),
+            pair("note", "—"),
+        ];
+        rows.resize(6, Row::default());
+        rows
+    };
+    for (i, body) in bodies.iter().enumerate() {
+        let want = match i {
+            i if i == keyboard => silent(&format!("{:+}", glance.octave.0)),
+            // nothing open until the session lists what it opened
+            i if i == midi => super::draw::midi_rows(&[], 1),
+            i if i == sum => vec![Row::line("1 in")],
+            // the default scene's lowpass at 1000 Hz, resonance 0
+            i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
+            _ => Vec::new(),
+        };
+        assert_eq!(body, &want, "{i}");
+    }
+    // a sounding note captions no voice
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        crate::session::tests::mode::press(model, 'a');
+    });
+    let note = model.glance().sounding.unwrap();
+    let name = model.names.name(note).unwrap();
+    let area = hits.nodes[model.ui.node].rect();
+    let bottom = cells(&buffer, area.bottom() - 1, area.x, area.right());
+    assert!(bottom.starts_with("└─ esc ─"), "{bottom}");
+    assert!(!bottom.contains(name), "{bottom}");
+    assert!(!bottom.contains("Hz") && !bottom.contains('.'), "{bottom}");
+}
+
+#[test]
+fn the_keyboard_lists_held_notes_newest_first() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let name = |note: u8| names.name(note).unwrap();
+    let mut glance = model.glance();
+    glance.held = holding(&[('h', 77), ('g', 76), ('d', 73), ('a', 69)], 4);
+    glance.octave = (1, false);
+    assert_eq!(
+        keyboard_rows(&glance, names, 4),
+        [
+            pair("gate", "release"),
+            pair("oct", "+1"),
+            pair("note h", name(77)),
+            pair("     g", name(76)),
+            pair("     d", name(73)),
+            dim("     a", name(69)),
+        ]
+    );
+    // one listed never dims
+    glance.held = holding(&[('a', 69)], 1);
+    glance.gating = crate::input::keyboard::Gating::Fixed;
+    glance.octave = (-2, false);
+    assert_eq!(
+        keyboard_rows(&glance, names, 4),
+        [
+            pair("gate", "repeat"),
+            pair("oct", "-2"),
+            pair("note a", name(69)),
+            Row::default(),
+            Row::default(),
+            Row::default(),
+        ]
+    );
+}
+
+#[test]
+fn every_row_shows_a_note_and_the_rest_are_counted_for_the_border() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let name = |note: u8| names.name(note).unwrap();
+    let mut glance = model.glance();
+    let seven = [
+        ('k', 81),
+        ('j', 79),
+        ('h', 77),
+        ('g', 76),
+        ('f', 74),
+        ('d', 73),
+        ('a', 69),
+    ];
+    let newest_four = [
+        pair("note k", name(81)),
+        pair("     j", name(79)),
+        pair("     h", name(77)),
+        dim("     g", name(76)),
+    ];
+    for (held, count) in [(4, ""), (5, "+1 more"), (7, "+3 more")] {
+        glance.held = holding(&seven[..held], held);
+        assert_eq!(keyboard_rows(&glance, names, 4)[2..], newest_four, "{held}");
+        assert_eq!(overflow(&glance, 4), count, "{held}");
+    }
+}
+
+#[test]
+fn a_mono_keyboard_lists_its_newest_note_and_never_dims() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let mut glance = model.glance();
+    glance.held = holding(&[('h', 77)], 1);
+    assert_eq!(overflow(&glance, 1), "");
+    glance.held = holding(&[('h', 77), ('g', 76)], 2);
+    assert_eq!(
+        keyboard_rows(&glance, names, 1)[2..],
+        [pair("note h", names.name(77).unwrap())]
+    );
+    assert_eq!(overflow(&glance, 1), "+1 more");
+}
+
+#[test]
+fn the_keyboard_box_counts_what_does_not_fit_on_its_bottom_border() {
+    for (keys, count) in [
+        (&['a', 's', 'd', 'f'][..], None),
+        (&['a', 's', 'd', 'f', 'g'][..], Some(" +1 more ")),
+        (&['a', 's', 'd', 'f', 'g', 'h', 'j'][..], Some(" +3 more ")),
+    ] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            for &key in keys {
+                crate::session::tests::mode::press(model, key);
+            }
+        });
+        let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+        let area = hits.nodes[keyboard].rect();
+        // the box never grows
+        assert_eq!(area.height, 2 + 2 + 4);
+        let y = area.bottom() - 1;
+        let bottom = cells(&buffer, y, area.x, area.right());
+        match count {
+            None => assert_eq!(bottom, plain(area.width), "{keys:?}"),
+            Some(count) => {
+                let wide = count.chars().count() as u16;
+                let from = area.right() - 2 - wide;
+                assert_eq!(cells(&buffer, y, from, area.right()), format!("{count}─┘"));
+                assert!(buffer[(from + 1, y)].modifier.contains(Modifier::DIM));
+                assert!(!buffer[(area.right() - 2, y)]
+                    .modifier
+                    .contains(Modifier::DIM));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_keyboard_lists_as_many_note_rows_as_voices_up_to_the_setting() {
+    for (voices, cap, rows) in [(1, 4, 1), (2, 4, 2), (32, 4, 4), (32, 16, 16), (8, 16, 8)] {
+        let (_, _, model) = screen_hits(&voiced(voices), false, |_| {});
+        let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+        assert_eq!(model.topology.nodes[keyboard].voices, voices);
+        let bodies = bodies(&model, &model.glance(), cap);
+        // gate and octave, then the notes
+        assert_eq!(bodies[keyboard].len(), rows + 2, "{voices} {cap}");
+    }
+}
+
+#[test]
+fn the_keyboard_box_aligns_its_values_and_dims_no_row_short_of_full() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        crate::session::tests::mode::press(model, 'a');
+        crate::session::tests::mode::press(model, 'g');
+    });
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let area = hits.nodes[keyboard].rect();
+    let names = &model.names;
+    let held = model.glance().held;
+    let (newest, oldest) = (held.notes[0].1, held.notes[1].1);
+    let line = |dy: u16| cells(&buffer, area.y + dy, area.x, area.right());
+    let inner = usize::from(area.width) - 4;
+    let row = |key: &str, value: &str| {
+        let gap = inner - key.chars().count() - value.chars().count();
+        format!("│ {key}{}{value} │", " ".repeat(gap))
+    };
+    assert_eq!(line(1), row("gate", "release"));
+    assert_eq!(
+        line(2),
+        row("oct", &format!("{:+}", model.glance().octave.0))
+    );
+    assert_eq!(line(3), row("note g", names.name(newest).unwrap()));
+    assert_eq!(line(4), row("     a", names.name(oldest).unwrap()));
+    let dimmed = |dy: u16| {
+        buffer[(area.x + 7, area.y + dy)]
+            .modifier
+            .contains(Modifier::DIM)
+    };
+    assert!(!dimmed(3));
+    assert!(!dimmed(4));
+    // the box keeps the height of every row it may list
+    assert_eq!(area.height, 2 + 2 + 4);
+}
+
+#[test]
+fn the_scene_picker_is_the_graph_panes_title_over_a_blank_row() {
+    for zoomed in [false, true] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, |model| {
+            model.ui.zoomed = zoomed;
+        });
+        // no box of its own: the pane under it starts on the top row
+        assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0), "{zoomed}");
+        let row = |y| cells(&buffer, y, 1, 119);
+        assert_eq!(row(1), " ".repeat(118), "{zoomed}");
+        let inside = if zoomed { "┌" } else { " " };
+        assert_eq!(buffer[(1, 2)].symbol(), inside, "{zoomed}");
+        assert_ne!(row(2).trim(), "", "{zoomed}");
+        assert_eq!(hits.bar.rect(), Rect::new(1, 0, 11, 1), "{zoomed}");
+        assert_eq!(hits.graph.rect().y, 0, "{zoomed}");
+    }
+    let (buffer, _, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
+    assert_eq!(cell_of(&buffer, "┌ qwerty"), (4, 2));
+}
+
+#[test]
+fn a_click_on_the_scene_title_opens_the_menu() {
+    let (_, hits, _) = screen_hits(DEFAULT_SCENE, true, |_| {});
+    let click = Read::Click { column: 5, row: 0 };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
+    assert_eq!(glance.ui.overlay, Overlay::Menu);
+    // off the title, the same border row does not
+    let click = Read::Click { column: 40, row: 0 };
+    let (_, glance) = glanced(Script(vec![Ok(vec![click])]), &hits);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
+}
+
+#[test]
+fn the_open_menu_drops_from_the_title_over_the_graph() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.menu = Menu {
+            count: 2,
+            current: Some(0),
+            ..Menu::default()
+        };
+        model.ui.overlay = Overlay::Menu;
+    });
+    assert_eq!(hits.menu.rect(), Rect::new(0, 1, 12, 4));
+    assert_eq!(cell_of(&buffer, "▸ default"), (1, 2));
+    assert_eq!(cell_of(&buffer, "  lick"), (1, 3));
+    let (_, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert_eq!(hits.menu.rect(), Rect::default());
+}
+
+#[test]
+fn the_scene_bar_names_the_scene_and_marks_a_choice() {
+    assert_eq!(scene_bar("lick", true).to_string(), "lick ▾");
+    assert_eq!(scene_bar("default", false).to_string(), "default");
+}
+
+#[test]
+fn the_scene_menu_drops_from_the_bar_marking_the_playing_scene_and_cursor() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let menu = Menu {
+        count: 3,
+        current: Some(2),
+        cursor: 0,
+        chosen: None,
+        rows: 0,
+    };
+    let names = ["default", "drone", "lick"].map(String::from);
+    let buffer = drawn_buffer(30, 8, |frame| {
+        scene_menu(frame, Rect::new(1, 1, 28, 1), &names, &menu, &look);
+    });
+    let text = text_of(&buffer);
+    let rows: Vec<&str> = text.lines().collect();
+    // flush with the bar's left border, a cell of padding after the name
+    assert_eq!(rows[2].trim_end(), "┌──────────┐");
+    assert_eq!(rows[3].trim_end(), "│  default │");
+    assert_eq!(rows[5].trim_end(), "│▸ lick    │");
+    for x in 1..10 {
+        assert_eq!(buffer[(x, 3)].fg, look.color.navigate, "{x}");
+        assert!(buffer[(x, 3)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    for x in 1..7 {
+        assert_eq!(buffer[(x, 5)].fg, look.color.navigate, "{x}");
+        assert!(!buffer[(x, 5)].modifier.contains(Modifier::REVERSED), "{x}");
+    }
+    let green = (0..30)
+        .flat_map(|x| (0..8).map(move |y| (x, y)))
+        .any(|cell| buffer[cell].fg == look.color.instrument);
+    assert!(!green);
+}
+
+/// The scene box across the top, and the menu dropped from it, as drawn.
+fn box_and_menu() -> Hits {
+    let hits = Hits::default();
+    hits.bar.set(Rect::new(0, 0, 40, 3));
+    hits.menu.set(Rect::new(0, 2, 11, 5));
+    hits
+}
+
+#[test]
+fn a_click_on_the_box_opens_the_menu_and_one_on_a_scene_switches() {
+    let hits = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    // the menu's rows are 3, 4 and 5; the last is the third scene
+    let script = Script(vec![Ok(vec![click(20, 1), click(4, 5)])]);
+    let (read, glance) = glanced(script, &hits);
+    // the loop stopped for the switch, not for the script running out
+    assert!(read.is_ok());
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
+    assert_eq!(glance.ui.menu.chosen, Some(2));
+}
+
+#[test]
+fn a_click_off_the_menu_shuts_it_and_one_on_its_border_does_nothing() {
+    let hits = box_and_menu();
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![
+        Ok(vec![click(20, 1), click(0, 2)]),
+        Ok(vec![click(30, 20)]),
+    ]);
+    let (read, glance) = glanced(script, &hits);
+    assert!(read.is_err(), "the script ran out without a switch");
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
+    assert_eq!(glance.ui.menu.chosen, None);
+}
+
+#[test]
+fn a_click_off_the_open_menu_reaches_nothing_under_it() {
+    let hits = Hits::new(1);
+    hits.bar.set(Rect::new(0, 0, 40, 3));
+    hits.menu.set(Rect::new(0, 2, 11, 5));
+    hits.nodes[0].set(Rect::new(30, 10, 6, 3));
+    let click = |column, row| Read::Click { column, row };
+    let script = Script(vec![Ok(vec![click(20, 1), click(31, 11)])]);
+    let (_, glance) = glanced(script, &hits);
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
+    assert_ne!(glance.ui.node, 0);
+}
+
+#[test]
+fn a_click_elsewhere_with_the_menu_shut_does_nothing() {
+    let hits = box_and_menu();
+    let script = Script(vec![Ok(vec![Read::Click { column: 4, row: 5 }])]);
+    let (read, glance) = glanced(script, &hits);
+    assert!(read.is_err());
+    assert_ne!(glance.ui.overlay, Overlay::Menu);
+}
+
+#[test]
+fn a_click_lands_on_the_scene_drawn_when_the_menu_scrolled() {
+    let hits = Hits::default();
+    // one row between the borders, so the cursor's scene is the one shown
+    hits.menu.set(Rect::new(0, 2, 11, 3));
+    hits.menu_first.store(2, Ordering::Relaxed);
+    assert_eq!(hits.target(4, 3), Target::Scene(2));
+    // its border is the menu, off its entries
+    assert_eq!(hits.target(0, 3), Target::Menu);
+}
+
+#[test]
+fn the_sum_counts_what_it_mixes() {
+    let model = crate::session::tests::mode::started(
+        DEFAULT_SCENE,
+        true,
+        crate::input::keyboard::Gating::Held,
+        &crate::script::config_defaults().tui,
+        crate::session::Persisted::first(&crate::script::config_defaults().tui, Severity::Info),
+    );
+    let glance = model.glance();
+    let bodies = bodies(&model, &glance, 4);
+    let sum = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == crate::graph::Role::Sum)
+        .unwrap();
+    assert_eq!(bodies[sum], [Row::line("2 in")]);
+}
+
+#[test]
+fn a_filter_lists_its_settings_a_row_each_and_leaves_out_what_it_lacks() {
+    let filter = |kind, cutoff, resonance, gain| FilterReport {
+        kind,
+        cutoff,
+        resonance,
+        gain,
+        diagnostics: Vec::new(),
+    };
+    assert_eq!(
+        filter_rows(&filter("lowpass", 1234.0, Some(0.7), None)),
+        [pair("cutoff", "1.2 kHz"), pair("res", "0.70")]
+    );
+    assert_eq!(
+        filter_rows(&filter("highpass", 80.0, Some(0.0), None)),
+        [pair("cutoff", "80 Hz"), pair("res", "0.00")]
+    );
+    // a shelf has no resonance, and a gain in signed dB
+    assert_eq!(
+        filter_rows(&filter("low_shelf", 250.0, None, Some(6.0))),
+        [pair("cutoff", "250 Hz"), pair("gain", "+6.0 dB")]
+    );
+    assert_eq!(
+        filter_rows(&filter("high_shelf", 4000.0, None, Some(-3.25))),
+        [pair("cutoff", "4.0 kHz"), pair("gain", "-3.2 dB")]
+    );
+}
+
+#[test]
+fn the_filter_node_is_titled_by_its_kind_over_its_rows() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let (x, y) = cell_of(&buffer, "┌ lowpass ");
+    let node = hits
+        .nodes
+        .iter()
+        .map(Area::rect)
+        .find(|area| (area.x, area.y) == (x, y))
+        .unwrap();
+    let line = |dy: u16| cells(&buffer, node.y + dy, node.x, node.right());
+    assert_eq!(line(1), "│ cutoff  1.0 kHz │");
+    assert_eq!(line(2), format!("│ res{}0.00 │", " ".repeat(8)));
+    assert_eq!(node.height, 4);
+}
+
+#[test]
+fn every_filter_kind_titles_its_node_in_words() {
+    let kinds = [
+        ("lowpass", "lowpass"),
+        ("highpass", "highpass"),
+        ("bandpass", "bandpass"),
+        ("notch", "notch"),
+        ("bell", "bell"),
+        ("low_shelf", "low shelf"),
+        ("high_shelf", "high shelf"),
+    ];
+    for (constructor, title) in kinds {
+        let source =
+            DEFAULT_SCENE.replace("daw.filter.lowpass(", &format!("daw.filter.{constructor}("));
+        let (_, _, model) = screen_hits(&source, false, |_| {});
+        let filter = role_of(&model, crate::graph::Role::Filter);
+        assert_eq!(model.topology.nodes[filter].label, title, "{constructor}");
+        let bodies = bodies(&model, &model.glance(), 4);
+        let gain = bodies[filter].iter().any(|row| row.key == "gain");
+        assert_eq!(
+            gain,
+            matches!(constructor, "bell" | "low_shelf" | "high_shelf"),
+            "{constructor}"
+        );
+    }
+}
+
+#[test]
+fn the_footer_is_the_lowest_panes_bottom_border() {
+    for (diagnostics, zoomed) in [(true, false), (false, false), (false, true)] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
+            navigate(model);
+            model.ui.zoomed = zoomed;
+        });
+        let at = format!("diagnostics {diagnostics} zoomed {zoomed}");
+        // 120 by 60: the last row is the border
+        let bottom = cells(&buffer, 59, 0, 120);
+        assert!(bottom.starts_with("└─ NAVIGATE ─"), "{at}: {bottom}");
+        assert!(
+            bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
+            "{at}: {bottom}"
+        );
+        match diagnostics {
+            true => assert_eq!(hits.log.rect().bottom(), 59, "{at}"),
+            false => assert_eq!(hits.graph.rect().bottom(), 60, "{at}"),
+        }
+    }
+}
+
+#[test]
+fn the_instrument_tab_sits_on_the_border_in_its_color() {
+    let (buffer, _, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.mode = Mode::Instrument;
+    });
+    let label = &model.topology.nodes[model.ui.node].label;
+    let octave = model.glance().octave.0;
+    let tab = format!("└─ INSTRUMENT · {label} {octave:+} ─");
+    let width = tab.chars().count() as u16;
+    assert_eq!(cells(&buffer, 59, 0, width), tab);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    assert_eq!(buffer[(3, 59)].fg, look.color.instrument);
+}
+
+#[test]
+fn the_focused_scene_title_draws_in_the_selection_color() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+            model.ui.mode = mode;
+            model.ui.focus = Focus::Scene;
+        });
+        let title = hits.bar.rect();
+        for x in title.left()..title.right() {
+            let cell = &buffer[(x, 0)];
+            assert_eq!(cell.fg, look.color.navigate, "{mode:?} {x}");
+            assert!(cell.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
+        }
+    }
+    let (buffer, _, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    assert!(!buffer[(2, 0)].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn every_border_is_green_while_playing() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for diagnostics in [true, false] {
+        for zoomed in [false, true] {
+            for (mode, color) in [
+                (Mode::Instrument, look.color.instrument),
+                (Mode::Navigate, Color::Reset),
+            ] {
+                let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
+                    model.ui.mode = mode;
+                    model.ui.zoomed = zoomed;
+                });
+                let at = format!("{mode:?} diagnostics {diagnostics} zoomed {zoomed}");
+                let main = hits.graph.rect();
+                let edge = main.bottom() - 1;
+                let mut cells = vec![
+                    (0, 0),
+                    (60, 0),
+                    (119, 0),
+                    (0, 10),
+                    (119, 10),
+                    (0, edge),
+                    (30, edge),
+                    (119, edge),
+                ];
+                if diagnostics {
+                    let log = hits.log.rect().y;
+                    cells.extend([
+                        (0, edge + 3),
+                        (119, edge + 3),
+                        (0, log),
+                        (90, log),
+                        (119, log),
+                        (0, 59),
+                        (118, 59),
+                        (119, 59),
+                    ]);
+                }
+                for cell in cells {
+                    assert_eq!(buffer[cell].fg, color, "{at} {cell:?}");
+                }
+                if diagnostics {
+                    // the words on its borders keep their own ink
+                    let log = hits.log.rect().y;
+                    let (x, y) = cell_of(&buffer, " diagnostics ─");
+                    assert_ne!(buffer[(x + 2, y)].fg, look.color.instrument, "{at}");
+                    assert_eq!(buffer[(2, log)].symbol(), "l", "{at}");
+                    assert_eq!(buffer[(2, log)].fg, Color::Reset, "{at}");
+                    let (x, y) = cell_of(&buffer, "verbosity");
+                    assert_ne!(buffer[(x + 1, y)].fg, look.color.instrument, "{at}");
+                }
+                let bottom = cells_row(&buffer, 59);
+                for word in ["⚠ 0", "iagnostics"] {
+                    let byte = bottom.find(word).unwrap();
+                    let x = u16::try_from(bottom[..byte].chars().count()).unwrap();
+                    assert_eq!(buffer[(x, 59)].fg, Color::Reset, "{at} {word}");
+                }
+                assert_eq!(buffer[(118, 59)].fg, color, "{at}");
+            }
+        }
+    }
+}
+
+fn cells_row(buffer: &Buffer, y: u16) -> String {
+    cells(buffer, y, 0, buffer.area.width)
+}
+
+fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
+    let area = hits.nodes[i].rect();
+    let y = area.bottom() - 1;
+    (cells(buffer, y, area.x, area.right()), area.right(), y)
+}
+
+#[test]
+fn the_focused_voice_says_its_words_on_its_bottom_border() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for (mode, left, key, border) in [
+        (
+            Mode::Navigate,
+            "└─ instrument ─",
+            shortcut(),
+            look.color.navigate,
+        ),
+        (
+            Mode::Instrument,
+            "└─ esc ─",
+            Color::Reset,
+            look.color.instrument,
+        ),
+    ] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            model.ui.mode = mode;
+        });
+        let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
+        assert!(row.starts_with(left), "{mode:?}: {row}");
+        assert!(row.ends_with(" zoom ─┘"), "{mode:?}: {row}");
+        // its key colored in NAVIGATE, the border still in the mode's
+        assert_eq!(buffer[(right - 7, y)].symbol(), "z");
+        assert_eq!(buffer[(right - 7, y)].fg, key, "{mode:?}");
+        assert_eq!(buffer[(right - 6, y)].fg, Color::Reset, "{mode:?}");
+        assert_eq!(buffer[(right - 2, y)].fg, border, "{mode:?}");
+        assert_eq!(buffer[(right - 1, y)].fg, border, "{mode:?}");
+    }
+}
+
+#[test]
+fn a_connected_keyboard_says_instrument_and_an_idle_pad_does_not() {
+    let source = r"
+local a = daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+local pads = daw.input.midi({})
+return daw.scene({ input = { keys, pads } })
+";
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for (role, says) in [
+        (crate::graph::Role::Keyboard, true),
+        (crate::graph::Role::Midi, false),
+    ] {
+        let (buffer, hits, model) = screen_hits(source, false, |model| {
+            navigate(model);
+            model.ui.node = model
+                .topology
+                .nodes
+                .iter()
+                .position(|node| node.role == role)
+                .unwrap();
+        });
+        let area = hits.nodes[model.ui.node].rect();
+        let (row, _, y) = bottom_of(&buffer, &hits, model.ui.node);
+        assert_eq!(row.starts_with("└─ instrument ─"), says, "{role:?}: {row}");
+        if says {
+            let key = &buffer[(area.x + 3, y)];
+            assert_eq!(key.symbol(), "i");
+            assert_eq!(key.fg, look.color.instrument);
+            assert!(key.modifier.contains(Modifier::BOLD));
+        }
+    }
+}
+
+#[test]
+fn an_unselected_node_keeps_a_plain_bottom_border() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let others: Vec<_> = (0..hits.nodes.len())
+        .filter(|&i| i != model.ui.node)
+        .collect();
+    assert!(!others.is_empty());
+    for i in others {
+        let (row, _, _) = bottom_of(&buffer, &hits, i);
+        assert!(!row.contains("zoom"), "{row}");
+    }
+}
+
+#[test]
+fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
+    for adjust in [
+        |model: &mut crate::session::Model| {
+            navigate(model);
+            model.ui.focus = Focus::Log;
+        },
+        |model: &mut crate::session::Model| {
+            navigate(model);
+            model.ui.focus = Focus::Scene;
+        },
+    ] {
+        let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, true, adjust);
+        for i in 0..hits.nodes.len() {
+            let (row, _, _) = bottom_of(&buffer, &hits, i);
+            assert!(!row.contains("zoom"), "{row}");
+        }
+    }
+}
+
+#[test]
+fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
+    for (mode, left, key) in [
+        (Mode::Navigate, "└─ instrument ─", shortcut()),
+        (Mode::Instrument, "└─ esc ─", Color::Reset),
+    ] {
+        let buffer = screen(DEFAULT_SCENE, false, |model| {
+            model.ui.mode = mode;
+            model.ui.zoomed = true;
+        });
+        // the main pane's bottom border is the screen's last row
+        let row = cells(&buffer, 58, 1, 119);
+        assert!(row.starts_with(left), "{mode:?}: {row}");
+        assert!(row.ends_with(" unzoom ─┘"), "{mode:?}: {row}");
+        assert_eq!(buffer[(112, 58)].symbol(), "z");
+        assert_eq!(buffer[(112, 58)].fg, key, "{mode:?}");
+        assert!(!text_of(&buffer).contains(" zoom "), "{mode:?}");
+    }
+}
+
+#[test]
+fn the_word_follows_the_zoom_binding() {
+    for (key, at) in [("b", 9), ("x", 9)] {
+        let source = DEFAULT_SCENE.replace(
+            "keyboard({",
+            &format!("keyboard({{ navigate = {{ zoom = {{ \"{key}\" }} }},"),
+        );
+        let (buffer, hits, model) = screen_hits(&source, false, navigate);
+        let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
+        assert!(row.ends_with(" zoom ─┘"), "{row}");
+        assert_eq!(buffer[(right - at, y)].symbol(), key);
+        assert_eq!(buffer[(right - at, y)].fg, shortcut());
+    }
+}
+
+/// qwerty's keys.
+fn stock() -> Keymap {
+    screen_hits(DEFAULT_SCENE, false, |_| {})
+        .2
+        .keyboard
+        .keymap()
+        .clone()
+}
+
+fn the_look() -> Look {
+    Look::new(&crate::script::config_defaults().tui)
+}
+
+fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
+    use ratatui::widgets::Widget;
+    let area = Rect::new(0, 0, width, 3);
+    let mut buffer = Buffer::empty(area);
+    crate::view::node::Node {
+        title: "",
+        cap: usize::MAX,
+        focus: Style::new(),
+        label: Style::new(),
+        body: &[],
+        monitors: &[],
+        keys: &[None; 4],
+        badge: Style::new(),
+        tinies: &[Tiny::Tuner(None); 4],
+        spectrum: 0,
+        large: false,
+        cut: Default::default(),
+        words: Some(words),
+        overflow: "",
+    }
+    .render(area, &mut buffer);
+    buffer
+}
+
+fn border_row(words: &crate::view::node::Words, width: u16) -> (String, Buffer) {
+    let buffer = bordered(words, width);
+    (cells(&buffer, 2, 0, width), buffer)
+}
+
+fn plain(width: u16) -> String {
+    format!("└{}┘", dashes(usize::from(width) - 2))
+}
+
+#[test]
+fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Navigate, false, true, true, &look);
+    let (row, buffer) = border_row(&words, 23);
+    assert_eq!(row, "└─ instrument ─ zoom ─┘");
+    assert_eq!(buffer[(3, 2)].symbol(), "i");
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
+    assert_eq!(buffer[(4, 2)].fg, Color::Reset);
+    assert_eq!(buffer[(12, 2)].fg, Color::Reset);
+    // only the keys are bold
+    for x in 0..23 {
+        let key = x == 3 || x == 16;
+        assert_eq!(buffer[(x, 2)].modifier.contains(Modifier::BOLD), key, "{x}");
+    }
+    assert_eq!(buffer[(16, 2)].symbol(), "z");
+    assert_eq!(buffer[(16, 2)].fg, look.color.shortcut);
+    assert_eq!(buffer[(17, 2)].fg, Color::Reset);
+    // one cell short of both words: both keys alone
+    let (row, buffer) = border_row(&words, 22);
+    assert_eq!(row, format!("└─ i {} z ─┘", dashes(12)));
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(18, 2)].fg, look.color.shortcut);
+    let (row, _) = border_row(&words, 11);
+    assert_eq!(row, "└─ i ─ z ─┘");
+    assert_eq!(border_row(&words, 10).0, plain(10));
+}
+
+#[test]
+fn a_voice_in_instrument_says_esc_and_zoom_then_esc_and_a_key() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Instrument, false, true, true, &look);
+    let (row, buffer) = border_row(&words, 16);
+    assert_eq!(row, "└─ esc ─ zoom ─┘");
+    for x in 3..6 {
+        assert_eq!(buffer[(x, 2)].fg, look.color.navigate);
+    }
+    let (row, _) = border_row(&words, 15);
+    assert_eq!(row, format!("└─ esc {} z ─┘", dashes(3)));
+    let (row, buffer) = border_row(&words, 13);
+    assert_eq!(row, "└─ esc ─ z ─┘");
+    assert_eq!(buffer[(3, 2)].fg, look.color.navigate);
+    assert_eq!(border_row(&words, 12).0, plain(12));
+}
+
+#[test]
+fn a_node_that_is_no_voice_says_only_zoom_then_its_key() {
+    let look = the_look();
+    for mode in [Mode::Navigate, Mode::Instrument] {
+        let words = words(&stock(), mode, false, false, true, &look);
+        assert_eq!(border_row(&words, 10).0, "└─ zoom ─┘");
+        assert_eq!(border_row(&words, 9).0, format!("└{} z ─┘", dashes(3)));
+        assert_eq!(border_row(&words, 7).0, "└─ z ─┘");
+        assert_eq!(border_row(&words, 6).0, plain(6));
+    }
+}
+
+#[test]
+fn the_zoomed_voice_says_instrument_and_unzoom() {
+    let look = the_look();
+    let words = words(&stock(), Mode::Navigate, true, true, true, &look);
+    assert_eq!(border_row(&words, 25).0, "└─ instrument ─ unzoom ─┘");
+    assert_eq!(
+        border_row(&words, 24).0,
+        format!("└─ i {} z ─┘", dashes(14))
+    );
+}
+
+#[test]
+fn the_left_word_follows_instrument_and_stop() {
+    let look = the_look();
+    let source = DEFAULT_SCENE.replace(
+        "keyboard({",
+        "keyboard({ stop = { \"backspace\" }, navigate = { instrument = { \"b\" } },",
+    );
+    let (_, _, model) = screen_hits(&source, false, |_| {});
+    let keymap = model.keyboard.keymap();
+    let navigate = words(keymap, Mode::Navigate, false, true, true, &look);
+    let (row, buffer) = border_row(&navigate, 25);
+    assert_eq!(row, "└─ b instrument ─ zoom ─┘");
+    assert_eq!(buffer[(3, 2)].symbol(), "b");
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
+    assert_eq!(buffer[(5, 2)].fg, Color::Reset);
+    assert_eq!(
+        border_row(&navigate, 24).0,
+        format!("└─ b {} z ─┘", dashes(14))
+    );
+    let playing = words(keymap, Mode::Instrument, false, true, true, &look);
+    assert_eq!(border_row(&playing, 22).0, "└─ backspace ─ zoom ─┘");
+    assert_eq!(
+        border_row(&playing, 21).0,
+        format!("└─ backspace {} z ─┘", dashes(3))
+    );
+    let source = DEFAULT_SCENE.replace(
+        "keyboard({",
+        "keyboard({ navigate = { instrument = { \"n\" } },",
+    );
+    let (_, _, model) = screen_hits(&source, false, |_| {});
+    let navigate = words(
+        model.keyboard.keymap(),
+        Mode::Navigate,
+        false,
+        true,
+        true,
+        &look,
+    );
+    let (row, buffer) = border_row(&navigate, 23);
+    assert_eq!(row, "└─ instrument ─ zoom ─┘");
+    assert_eq!(buffer[(4, 2)].fg, look.color.instrument);
+    assert_eq!(buffer[(3, 2)].fg, Color::Reset);
+    assert_eq!(
+        border_row(&navigate, 22).0,
+        format!("└─ n {} z ─┘", dashes(12))
+    );
+}
+
+/// Each note row of the keyboard's box: whether any cell is dim, and
+/// whether any has another style.
+fn note_rows(keys: &[char], released: &[char]) -> Vec<(bool, bool)> {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        for &key in keys {
+            crate::session::tests::mode::press(model, key);
+        }
+        for &key in released {
+            crate::session::tests::mode::release(model, key);
+        }
+    });
+    assert_eq!(model.glance().held.len, keys.len() - released.len());
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let area = hits.nodes[keyboard].rect();
+    // below gate and oct
+    (area.y + 3..area.bottom() - 1)
+        .map(|y| {
+            let cells: Vec<_> = (area.x + 1..area.right() - 1)
+                .map(|x| &buffer[(x, y)])
+                .collect();
+            let dim = cells.iter().any(|c| c.modifier.contains(Modifier::DIM));
+            let other = cells.iter().any(|c| {
+                c.modifier.difference(Modifier::DIM) != Modifier::empty()
+                    || c.fg != Color::Reset
+                    || c.bg != Color::Reset
+            });
+            (dim, other)
+        })
+        .collect()
+}
+
+#[test]
+fn the_bottom_note_row_dims_only_while_every_row_is_full() {
+    let plain = (false, false);
+    let dim = (true, false);
+    assert_eq!(note_rows(&['a'], &[]), [plain; 4]);
+    assert_eq!(note_rows(&['a', 's'], &[]), [plain; 4]);
+    assert_eq!(note_rows(&['a', 's', 'd'], &[]), [plain; 4]);
+    assert_eq!(
+        note_rows(&['a', 's', 'd', 'f'], &[]),
+        [plain, plain, plain, dim]
+    );
+    // past full, the bottom row is the count, and it dims
+    assert_eq!(
+        note_rows(&['a', 's', 'd', 'f', 'g'], &[]),
+        [plain, plain, plain, dim]
+    );
+    // one let go: no longer full, so nothing dims
+    assert_eq!(note_rows(&['a', 's', 'd', 'f'], &['s']), [plain; 4]);
+}
+
+#[test]
+fn a_node_without_a_tap_says_no_zoom() {
+    for role in [
+        crate::graph::Role::Keyboard,
+        crate::graph::Role::Sum,
+        crate::graph::Role::Filter,
+    ] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            navigate(model);
+            model.ui.node = model
+                .topology
+                .nodes
+                .iter()
+                .position(|node| node.role == role)
+                .unwrap();
+        });
+        // the keyboard still offers its voice
+        let (row, _, _) = bottom_of(&buffer, &hits, model.ui.node);
+        assert!(!row.contains("zoom"), "{role:?}: {row}");
+    }
+}
+
+#[test]
+fn taps_first_tune_on_staggered_frames() {
+    let mut config = crate::script::config_defaults().tui;
+    let interval = Duration::from_millis(100);
+    config.monitor_tuner_interval = interval;
+    let mut taps = output_taps(3, &config);
+    let a4 = tone(440.0);
+    let frame = |taps: &mut Vec<Tap>, dt: Duration| {
+        for tap in taps.iter_mut() {
+            tap.update(
+                [false, false, false, true],
+                &a4,
+                48000.0,
+                &Scope::new(1.0),
+                dt,
+                -60.0,
+            )
+            .unwrap();
+        }
+        taps.iter()
+            .map(|tap| tap.reading().is_some())
+            .collect::<Vec<_>>()
+    };
+    let step = interval / 3;
+    assert_eq!(
+        frame(&mut taps, Duration::from_millis(1)),
+        [true, false, false]
+    );
+    assert_eq!(frame(&mut taps, step), [true, true, false]);
+    assert_eq!(frame(&mut taps, step), [true, true, true]);
+}
+
+fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<Vec<Row>> {
+    let mut boxes = Boxes::new(&model.topology);
+    boxes.key(&model.topology, glance, &model.names, notes);
+    boxes.bodies
+}
+
+#[test]
+fn fixed_rows_build_once_and_a_keyboards_only_for_a_new_glance() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let keyboard = role_of(&model, crate::graph::Role::Keyboard);
+    let sum = role_of(&model, crate::graph::Role::Sum);
+    let mut boxes = Boxes::new(&model.topology);
+    assert!(boxes.bodies[keyboard].is_empty());
+    assert!(!boxes.bodies[sum].is_empty());
+    let marked = vec![Row::line("marked")];
+    boxes.bodies[sum] = marked.clone();
+    let mut glance = model.glance();
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    let keyed = boxes.bodies[keyboard].clone();
+    assert_eq!(keyed, keyboard_rows(&glance, &model.names, 4));
+    // the same glance again rebuilds nothing
+    boxes.bodies[keyboard] = marked.clone();
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    assert_eq!(boxes.bodies[keyboard], marked);
+    // a new one rebuilds the keyboard's rows alone
+    glance.octave.0 += 1;
+    boxes.key(&model.topology, &glance, &model.names, 4);
+    assert_eq!(
+        boxes.bodies[keyboard],
+        keyboard_rows(&glance, &model.names, 4)
+    );
+    assert_ne!(boxes.bodies[keyboard], keyed);
+    assert_eq!(boxes.bodies[sum], marked);
+}
+
+#[test]
+fn each_monitor_draws_from_its_own_slot() {
+    let config = crate::script::config_defaults().tui;
+    let look = Look::new(&config);
+    let mut tap = output_taps(1, &config).remove(0);
+    tap.wave = vec![0.25; 8];
+    tap.meter.update(0.5, Duration::ZERO);
+    let tinies = super::draw::tinies(Some(&tap), &config, &look, false);
+    assert_eq!(
+        tinies[Monitor::Oscilloscope as usize],
+        Tiny::Scope {
+            wave: &tap.wave,
+            trace: look.color.scope_active,
+            grid: look.color.scope_grid,
+        }
+    );
+    assert_eq!(
+        tinies[Monitor::Spectrograph as usize],
+        Tiny::Spectrum {
+            amplitudes: tap.transform.amplitudes(),
+            floor_db: config.spectrum_floor_db,
+            bars: look.color.spectrum_active,
+            floor: look.color.spectrum_floor,
+        }
+    );
+    assert_eq!(
+        tinies[Monitor::Gain as usize],
+        Tiny::Gain {
+            level: tap.meter.level(),
+            clipped: tap.clipped,
+            quiet: look.color.gain_floor,
+            ink: look.color.gain_active,
+            warn: look.color.gain_warn,
+            warn_at: crate::view::meter::scale(
+                10f32.powf(config.monitor_gain_warn_db / 20.0),
+                config.meter_floor_db
+            ),
+            clip: look.color.gain_clip,
+        }
+    );
+    assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
+    let muted = super::draw::tinies(Some(&tap), &config, &look, true);
+    assert!(matches!(
+        muted[Monitor::Oscilloscope as usize],
+        Tiny::Scope { trace, .. } if trace == look.color.scope_muted
+    ));
+    assert!(matches!(
+        muted[Monitor::Spectrograph as usize],
+        Tiny::Spectrum { bars, floor, .. }
+            if bars == look.color.spectrum_muted && floor == look.color.spectrum_muted
+    ));
+    assert!(matches!(
+        muted[Monitor::Gain as usize],
+        Tiny::Gain { ink, .. } if ink == look.color.gain_muted
+    ));
+    let idle = super::draw::tinies(None, &config, &look, false);
+    assert_eq!(
+        idle[Monitor::Oscilloscope as usize],
+        Tiny::Scope {
+            wave: &[],
+            trace: look.color.scope_floor,
+            grid: look.color.scope_grid,
+        }
+    );
+    assert!(matches!(
+        idle[Monitor::Gain as usize],
+        Tiny::Gain {
+            level: 0.0,
+            clipped: false,
+            ..
+        }
+    ));
+}
+
+fn footer_placed(
+    mode: Mode,
+    message: Option<(&str, Severity, bool)>,
+    notice: Option<&str>,
+) -> super::footer::Placed {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let area = Rect::new(0, 0, 60, 1);
+    let mut buffer = Buffer::empty(area);
+    Footer {
+        mode,
+        instrument: (mode == Mode::Instrument).then_some("morph"),
+        octave: (0, true),
+        message,
+        counts: Counts { warn: 2, error: 1 },
+        notice,
+        config: None,
+        diagnostics: Some(Key::Char('d')),
+        look: &look,
+    }
+    .draw(area, &mut buffer)
+}
+
+#[test]
+fn the_footer_says_where_its_tab_message_counts_and_key_went() {
+    // `─ NAVIGATE ─ underrun ─…─ ⚠ 2  × 1  diagnostics ─`
+    let placed = footer_placed(
+        Mode::Navigate,
+        Some(("underrun", Severity::Error, false)),
+        None,
+    );
+    let row = |x, width| Rect::new(x, 0, width, 1);
+    assert_eq!(
+        placed,
+        super::footer::Placed {
+            tab: row(1, 10),
+            message: Some((row(13, 8), Severity::Error)),
+            warn: row(37, 3),
+            error: row(42, 3),
+            diagnostics: row(46, 13),
+        }
+    );
+    // a notice in its place is not a message to open the log at
+    let placed = footer_placed(
+        Mode::Navigate,
+        Some(("underrun", Severity::Warn, false)),
+        Some("no"),
+    );
+    assert_eq!(placed.message, None);
+}
+
+/// Where a click on the first and last cell of `needle` on row `y` lands.
+fn lands(buffer: &Buffer, hits: &Hits, y: u16, needle: &str) -> [Target; 2] {
+    let row = cells(buffer, y, 0, buffer.area.width);
+    let i = row
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} not on row {y}: {row}"));
+    let x = u16::try_from(row[..i].chars().count()).unwrap();
+    let last = x + u16::try_from(needle.chars().count()).unwrap() - 1;
+    [hits.target(x, y), hits.target(last, y)]
+}
+
+#[test]
+fn every_drawn_key_word_lands_on_what_its_key_does() {
+    let both = |target| [target, target];
+    let footer = 59;
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, navigate);
+    let voice = hits.nodes[model.ui.node].rect();
+    let border = voice.bottom() - 1;
+    assert_eq!(
+        lands(&buffer, &hits, border, "instrument"),
+        both(Target::Mode)
+    );
+    assert_eq!(
+        lands(&buffer, &hits, border, "zoom"),
+        both(Target::Word(Action::Zoom))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, " NAVIGATE "),
+        both(Target::Mode)
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "diagnostics"),
+        both(Target::Word(Action::Diagnostics))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "⚠ 0"),
+        both(Target::Count(Severity::Warn))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "× 0"),
+        both(Target::Count(Severity::Error))
+    );
+    let (_, log) = cell_of(&buffer, "verbosity");
+    assert_eq!(
+        lands(&buffer, &hits, log, "verbosity"),
+        both(Target::Word(Action::Verbosity))
+    );
+    assert_eq!(
+        lands(&buffer, &hits, log, "× 0"),
+        both(Target::Count(Severity::Error))
+    );
+    // INSTRUMENT: the voice's word is esc, and so is the tab
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let voice = hits.nodes[model.ui.node].rect();
+    assert_eq!(
+        lands(&buffer, &hits, voice.bottom() - 1, "esc"),
+        both(Target::Mode)
+    );
+    assert_eq!(
+        lands(&buffer, &hits, footer, "INSTRUMENT"),
+        both(Target::Mode)
+    );
+    assert_eq!(hits.key(Slot::Verbosity).rect(), Rect::default());
+}
+
+#[test]
+fn a_zoomed_nodes_monitor_titles_toggle_their_monitors() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+    });
+    for (name, monitor) in [
+        ("oscilloscope", Monitor::Oscilloscope),
+        ("spectrograph", Monitor::Spectrograph),
+        ("gain", Monitor::Gain),
+        ("tuner", Monitor::Tuner),
+    ] {
+        let (_, y) = cell_of(&buffer, name);
+        let want = Target::Word(Action::Toggle(monitor));
+        assert_eq!(lands(&buffer, &hits, y, name), [want, want], "{name}");
+    }
+}
+
+#[test]
+fn the_quit_prompts_y_and_n_answer_it_and_only_they_lie_over_the_rest() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
+        model.ui.overlay = Overlay::Asking;
+    });
+    let (x, y) = cell_of(&buffer, "quit? (y/n)");
+    assert_eq!(hits.target(x + 7, y), Target::Answer(true));
+    assert_eq!(hits.target(x + 9, y), Target::Answer(false));
+    assert_ne!(hits.target(x + 8, y), Target::Answer(true));
+}
+
+#[test]
+fn no_node_draws_focused_while_the_title_or_the_log_has_focus() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    // the remembered node's top-left corner and its label's first cell
+    let styles = |focus| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, |model| {
+            navigate(model);
+            model.ui.focus = focus;
+        });
+        let area = hits.nodes[model.ui.node].rect();
+        let top = cells(&buffer, area.y, area.x, area.right());
+        let label = &model.topology.nodes[model.ui.node].label;
+        let at = top[..top.find(label.as_str()).unwrap()].chars().count();
+        let at = area.x + u16::try_from(at).unwrap();
+        (
+            buffer[(area.x, area.y)].style(),
+            buffer[(at, area.y)].style(),
+        )
+    };
+    for focus in [Focus::Scene, Focus::Log] {
+        let (corner, label) = styles(focus);
+        assert_ne!(corner.fg, Some(look.color.navigate), "{focus:?}");
+        assert!(!label.add_modifier.contains(Modifier::REVERSED));
+    }
+    // back on the node, it draws focused again
+    let (corner, label) = styles(Focus::Node);
+    assert_eq!(corner.fg, Some(look.color.navigate));
+    assert!(label.add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(label.fg, Some(look.color.navigate));
+}
+
+/// Where `word` starts inside `area` of `buffer`.
+fn word_in(buffer: &Buffer, area: Rect, word: &str) -> (u16, u16) {
+    for y in area.top()..area.bottom() {
+        let row = cells(buffer, y, area.x, area.right());
+        if let Some(i) = row.find(word) {
+            let x = row[..i].chars().count();
+            return (area.x + u16::try_from(x).unwrap(), y);
+        }
+    }
+    panic!("{word:?} not in {area:?}");
+}
+
+#[test]
+fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let voice = model.ui.node;
+    let out = role_of(&model, crate::graph::Role::Output);
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, shortcut());
+    assert_eq!(
+        hits.target(x + 4, y),
+        Target::Word(Action::Toggle(crate::graph::Monitor::Oscilloscope))
+    );
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "gain");
+    assert_eq!(
+        hits.target(x, y),
+        Target::Word(Action::Toggle(crate::graph::Monitor::Gain))
+    );
+    let (x, y) = word_in(&buffer, hits.nodes[out].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, Color::Reset);
+    assert_eq!(hits.target(x + 4, y), Target::Node(out));
+}
+
+#[test]
+fn off_the_graph_no_monitor_letter_is_a_key() {
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.focus = Focus::Scene;
+    });
+    let voice = model.ui.node;
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "oscilloscope");
+    assert_eq!(buffer[(x, y)].fg, Color::Reset);
+    assert_eq!(hits.target(x + 4, y), Target::Node(voice));
+}
+
+#[test]
+fn a_click_on_a_row_number_does_what_its_key_does() {
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, navigate);
+    let (x, y) = cell_of(&buffer, " 1 ┌");
+    assert_eq!(buffer[(x + 1, y)].fg, shortcut());
+    assert_eq!(hits.target(x + 1, y), Target::Word(Action::Row(1)));
+    // in INSTRUMENT the number is no key
+    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let (x, y) = cell_of(&buffer, " 1 ┌");
+    assert_ne!(buffer[(x + 1, y)].fg, shortcut());
+    assert_eq!(hits.target(x + 1, y), Target::Graph);
+}
+
+#[test]
+fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_edges() {
+    for size in [(120, 40), (80, 24)] {
+        let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
+        let wire = |role| {
+            let at = hits.nodes[role_of(&model, role)].rect();
+            cells(&buffer, at.y + 1, at.right(), at.right() + 4)
+        };
+        assert_eq!(wire(crate::graph::Role::Instrument(0)), " ─┬▶", "{size:?}");
+        // the mic is heard through the mix muted
+        assert_eq!(wire(crate::graph::Role::Through), " ╌┘ ", "{size:?}");
+    }
+}
+
+#[test]
+fn a_key_carries_how_many_scenes_the_menu_shows() {
+    let hits = Hits::new(4);
+    hits.menu.set(Rect::new(0, 1, 12, 5));
+    let page = Read::Key(KeyEvent::from(KeyCode::PageDown));
+    let (_, glance) = glanced(Script(vec![Ok(vec![page])]), &hits);
+    assert_eq!(glance.ui.menu.rows, 3);
+}
+
+/// The zoomed box's right border, top to bottom.
+fn zoomed_border(buffer: &Buffer) -> Vec<(String, Color)> {
+    let (x, top) = cell_of(buffer, " 1 morph ");
+    let right = (x..buffer.area.width)
+        .find(|&at| buffer[(at, top)].symbol() == "┐")
+        .expect("the zoomed box's corner");
+    (top..buffer.area.height)
+        .map(|y| {
+            let cell = &buffer[(right, y)];
+            (cell.symbol().to_string(), cell.fg)
+        })
+        .collect()
+}
+
+#[test]
+fn the_zoomed_window_shows_the_mute_key_on_its_right_border() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.color.shortcut)]);
+
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+        model.shown.set_muted(model.ui.node, true);
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.color.log_error)]);
+}
+
+#[test]
+fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
+    let (buffer, hits, model) =
+        screen_sized(DEFAULT_SCENE, false, true, (160, 40), navigate, |_| {});
+    let voice = hits.nodes[model.ui.node].rect();
+    let (x, y) = (voice.right() - 1, voice.y + 1);
+    assert_eq!(buffer[(x, y)].symbol(), "m");
+    assert_eq!(hits.target(x, y), Target::Word(Action::Mute));
+    // the mic's mark shows unfocused, but its key would act elsewhere
+    let through = role_of(&model, crate::graph::Role::Through);
+    let at = hits.nodes[through].rect();
+    let (x, y) = (at.right() - 1, at.y + 1);
+    assert_eq!(buffer[(x, y)].symbol(), "m");
+    assert_eq!(hits.target(x, y), Target::Node(through));
+}
+
+#[test]
+fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let bars = |muted: bool| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            navigate(model);
+            model.shown.set_muted(model.ui.node, muted);
+        });
+        let voice = hits.nodes[model.ui.node].rect();
+        let (x, y) = word_in(&buffer, voice, "spectrograph");
+        // the graph's first row, under its name
+        buffer[(x + 1, y + 1)].fg
+    };
+    assert_eq!(bars(true), look.color.spectrum_muted);
+    assert_eq!(bars(false), look.color.spectrum_active);
+}
+
+#[test]
+fn a_click_on_the_diagnostics_title_hides_the_pane() {
+    let navigating = |model: &mut crate::session::Model| model.ui.mode = Mode::Navigate;
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, navigating);
+    assert!(model.ui.diagnostics);
+    let title = hits.key(Slot::DiagnosticsTitle).rect();
+    assert_eq!(title.height, 1);
+    assert!(title.width > 1);
+    let key: Vec<u16> = (title.x..title.right())
+        .filter(|&x| buffer[(x, title.y)].fg == shortcut())
+        .collect();
+    assert_eq!(key.len(), 1);
+    assert!(buffer[(key[0], title.y)].modifier.contains(Modifier::BOLD));
+    let first = &buffer[(title.x, title.y)];
+    assert_ne!(first.symbol(), "─");
+    assert_eq!(buffer[(title.x - 1, title.y)].symbol(), "─");
+    assert_eq!(buffer[(title.right(), title.y)].symbol(), "─");
+    for x in [title.x, key[0], title.right() - 1] {
+        let (_, hits, model) = screen_hits(DEFAULT_SCENE, true, navigating);
+        let click = Read::Click {
+            column: x,
+            row: title.y,
+        };
+        let (_, glance) = glanced_from(model, Script(vec![Ok(vec![click])]), &hits);
+        assert!(!glance.ui.diagnostics, "{x}");
+    }
+}
+
+#[test]
+fn a_midi_box_lists_each_device_it_opened() {
+    use super::draw::midi_rows;
+    let devices: Vec<String> = ["KeyStep 32", "minilogue"].map(String::from).into();
+    let rows = midi_rows(&devices, 4);
+    assert_eq!(
+        rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
+        devices
+    );
+    assert!(rows.iter().all(|row| !row.dim && row.value.is_empty()));
+
+    let none = midi_rows(&[], 4);
+    assert_eq!(none.len(), 1);
+    assert!(none[0].dim);
+    assert!(!devices.contains(&none[0].key));
+
+    let many: Vec<String> = (0..6).map(|i| format!("pad {i}")).collect();
+    let rows = midi_rows(&many, 3);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].key, many[0]);
+    assert_eq!(rows[1].key, many[1]);
+    assert!(!rows[1].dim);
+    assert!(rows[2].dim);
+    assert!(!many.contains(&rows[2].key));
+}
+
+#[test]
+fn a_midi_box_with_nothing_open_draws_one_faint_row() {
+    let source = r"
+local a = daw.instrument({})
+local pads = daw.input.midi({})
+pads:connect(a)
+return daw.scene({ input = { pads } })
+";
+    let (buffer, hits, model) = screen_hits(source, false, |_| {});
+    let midi = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == crate::graph::Role::Midi)
+        .unwrap();
+    let area = hits.nodes[midi].rect();
+    let drawn: Vec<&ratatui::buffer::Cell> = (area.y + 1..area.bottom() - 1)
+        .flat_map(|y| (area.x + 1..area.right() - 1).map(move |x| (x, y)))
+        .map(|at| &buffer[at])
+        .filter(|cell| cell.symbol() != " ")
+        .collect();
+    assert_eq!(drawn.len(), 1, "{area:?}");
+    assert!(drawn[0].modifier.contains(Modifier::DIM));
 }

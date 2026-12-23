@@ -24,7 +24,7 @@ mise tui        # live from the keyboard
 mise play       # default sequence sound
 ```
 
-Dev runs use `target/home`; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere.
+Dev runs use `target/home`, whose stock files `mise run edit`, `play`, and `tui` link to `lua/stock/`, so editing one edits the repo; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere and links nothing.
 
 ### test
 Local:
@@ -80,7 +80,7 @@ ERROR output.audio  stalled  device="Default Audio Device" buffer=32 silent_ms=2
 - [ ] changes backed by clear and concise justification
 - [ ] [`RULES.md`](RULES.md) followed
 - [ ] [`TERMS.md`](TERMS.md) consistently applied
-- [ ] `mise bump {major|minor|patch}` versioned (as appropriate per [semver](https://semver.org))
+- [ ] labelled `v.major`, `v.minor` or `v.patch` as appropriate per [semver](https://semver.org) to release on merge, or unlabelled for a dev build; the version is never edited
 - [ ] [`LICENSE`](LICENSE) honored
 - [ ] issue or draft PR has type, label, milestone
 - [ ] draft PR passes CI

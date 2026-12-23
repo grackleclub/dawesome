@@ -35,6 +35,7 @@ fn a_note_on_plays_at_the_controllers_velocity() {
             instrument: 0,
             note: 60,
             velocity: 37,
+            root: None,
         }]
     );
 }
@@ -66,6 +67,7 @@ fn a_channel_takes_only_its_own_notes() {
         instrument,
         note: 36,
         velocity: 100,
+        root: None,
     };
     assert_eq!(events(&routes, &[0x99, 36, 100]), vec![on(1)]);
     assert_eq!(events(&routes, &[0x90, 36, 100]), vec![on(0)]);
@@ -279,6 +281,7 @@ fn a_device_opens_every_port_it_has() {
                 instrument: 0,
                 note: 60,
                 velocity: 100,
+                root: None,
             }]
         );
         assert_eq!(plan.statuses(&[Ok(()), Ok(())]), vec![status]);
@@ -359,6 +362,7 @@ fn note_on(note: u8, velocity: u8) -> Event {
         instrument: 0,
         note,
         velocity,
+        root: None,
     }
 }
 
@@ -431,5 +435,45 @@ fn auto_plays_from_every_port() {
     assert_eq!(
         events.try_iter().collect::<Vec<_>>(),
         [note_on(64, 90), note_on(60, 80)]
+    );
+}
+
+#[test]
+fn each_input_lists_the_devices_it_opened_a_device_once() {
+    let names = Ok(MACOS.iter().map(ToString::to_string).collect());
+    let inputs = [
+        input(Device::Auto, None, &[0]),
+        input(named("KeyStep"), None, &[0]),
+        input(named("nothing here"), None, &[0]),
+    ];
+    let plan = Plan::new(names, &inputs);
+    let busy = || Err("busy".to_string());
+    // auto's ports: MIDI IN, KeyStep 32, minilogue SOUND
+    assert_eq!(
+        plan.listening(&inputs, &[Ok(()), Ok(()), Ok(())]),
+        vec![
+            vec![
+                "MIDI IN".to_string(),
+                "KeyStep 32".to_string(),
+                "minilogue SOUND".to_string()
+            ],
+            vec!["KeyStep 32".to_string()],
+            vec![],
+        ]
+    );
+    assert_eq!(
+        plan.listening(&inputs, &[busy(), Ok(()), busy()]),
+        vec![
+            vec!["KeyStep 32".to_string()],
+            vec!["KeyStep 32".to_string()],
+            vec![]
+        ]
+    );
+
+    let both = [input(Device::Auto, None, &[0])];
+    let plan = Plan::new(minilogue(), &both);
+    assert_eq!(
+        plan.listening(&both, &[Ok(()), Ok(())]),
+        vec![vec!["minilogue".to_string()]]
     );
 }

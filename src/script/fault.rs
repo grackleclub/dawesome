@@ -25,9 +25,6 @@ pub enum LuaFault {
     #[error("notes takes a list of MIDI notes: lead:notes({{ 60, 64, 67 }})")]
     NotesNotAList,
 
-    #[error("tuning.equal: unknown field '{field}'")]
-    TuningUnknownField { field: String },
-
     #[error("keyboard.grid: unknown field '{field}'")]
     GridUnknownField { field: String },
 
@@ -42,6 +39,77 @@ pub enum LuaFault {
 
     #[error("keyboard.grid: anchor key '{anchor}' does not appear in the template")]
     GridAnchor { anchor: String },
+
+    #[error("system: `tones` is a whole number above 0, `note` a table, `spell` a function")]
+    SystemShape,
+
+    #[error("scale: `system` is a daw.system, `tones` whole numbers rising from 0 below its tones, `nickname` text")]
+    ScaleShape,
+
+    #[error("scale: unknown field '{field}'")]
+    ScaleUnknownField { field: String },
+
+    #[error("call it on a scale with a colon: daw.scale.ionian:mode(2)")]
+    ScaleWithDot,
+
+    #[error("mode takes a degree from 1 to {count}")]
+    ModeOutOfRange { count: usize },
+
+    #[error("mode: unknown option '{field}'; it takes `nickname`")]
+    ModeUnknownField { field: String },
+
+    #[error("key: `scale` is a daw.scale, `tonic` a note number, `spelled` daw.sharp or daw.flat")]
+    KeyShape,
+
+    #[error("key: unknown field '{field}'")]
+    KeyUnknownField { field: String },
+
+    #[error("call it on a key with a colon: d:degree(3)")]
+    KeyWithDot,
+
+    #[error("transpose takes a whole number of tones: d:transpose(2)")]
+    TransposeNotWhole,
+
+    #[error("degree takes a whole number from 1: d:degree(3)")]
+    DegreeOutOfRange,
+
+    #[error("spell and name take a note number: d:name(66)")]
+    NotANote,
+
+    #[error("'{numeral}' is no chord numeral: V is major, v minor, from I up")]
+    ChordNumeral { numeral: String },
+
+    #[error("the key's system has no {quality} triad: add `triads` to it")]
+    SystemTriad { quality: String },
+
+    #[error("call it on a chord with a colon: V:over(3)")]
+    ChordWithDot,
+
+    /// `count` is the chord's tones; 0 for a chord not yet in a key.
+    #[error("over takes a chord tone (1, 3, 5, …) or a chord: V:over(3), iv:over(d:degree(5))")]
+    ChordOver { count: usize },
+
+    #[error("call it on an instrument with a colon: clarinet:transpose(-2)")]
+    InstrumentWithDot,
+
+    #[error("call it on a sequence with a colon: verse:transpose(2)")]
+    SequenceWithDot,
+
+    /// `at` is where the sequence was made.
+    #[error(
+        "sequence made at {at}: `key` is a {got}; it takes a key: daw.scale.ionian:on(daw.note.C4)"
+    )]
+    SequenceKey { at: String, got: String },
+
+    /// `at` is where the sequence was made.
+    #[error("sequence made at {at} plays daw.chord or daw.degree with no key: give it or the scene a `key`")]
+    PendingWithoutKey { at: String },
+
+    #[error("keyboard.grid: offset is a whole number of tones")]
+    GridOffset,
+
+    #[error("a keyboard's key is a daw.key: daw.scale.dorian:on(daw.note.D4)")]
+    InputKey,
 
     #[error("sequence: unknown field '{field}'")]
     SequenceUnknownField { field: String },
@@ -111,6 +179,8 @@ impl LuaFault {
         !matches!(
             self,
             Self::ChainNotAList { .. }
+                | Self::SequenceKey { .. }
+                | Self::PendingWithoutKey { .. }
                 | Self::PatternNotAList { .. }
                 | Self::StepKey { .. }
                 | Self::StepNotAStep { .. }

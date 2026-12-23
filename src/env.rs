@@ -2,6 +2,8 @@
 
 /// The home folder: settings.lua and every module.
 pub const DAWESOME_HOME: &str = "DAWESOME_HOME";
+/// Frames per callback for this run, under `--buffer`.
+pub const DAWESOME_BUFFER: &str = "DAWESOME_BUFFER";
 /// Where `install` puts the binary.
 pub const XDG_BIN_HOME: &str = "XDG_BIN_HOME";
 /// Holds fish's config; also the config folder `uninstall --purge` clears.
@@ -23,8 +25,10 @@ pub const EDITOR: &str = "EDITOR";
 /// `vscode` in VS Code's terminal, which sets neither `VISUAL` nor `EDITOR`.
 pub const TERM_PROGRAM: &str = "TERM_PROGRAM";
 pub const TERM: &str = "TERM";
+/// `truecolor` or `24bit` when the terminal draws `#rrggbb` as given.
+pub const COLORTERM: &str = "COLORTERM";
 pub const TMUX: &str = "TMUX";
-/// Set and not empty: no colour.
+/// Set and not empty: no color.
 pub const NO_COLOR: &str = "NO_COLOR";
 /// What the log records, below `--log-level` and above `log.level`.
 pub const RUST_LOG: &str = "RUST_LOG";

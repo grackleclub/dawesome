@@ -14,12 +14,16 @@ use dawesome::{release, update};
 )]
 pub(super) struct Args {
     #[command(subcommand)]
-    pub(super) command: Commands,
+    command: Option<Commands>,
+    /// frames per callback for this run, 0 for the system's (also:
+    /// DAWESOME_BUFFER, settings.lua)
+    #[arg(short, long, global = true, value_name = "FRAMES")]
+    pub(super) buffer: Option<u32>,
     /// show log events, debug included
     #[arg(short, long, global = true)]
     pub(super) verbose: bool,
     /// debug, info, warn, error (also: RUST_LOG, settings.lua)
-    #[arg(long, global = true, value_parser = severity)]
+    #[arg(short, long, global = true, value_parser = severity)]
     pub(super) log_level: Option<Severity>,
     #[command(flatten)]
     pub(super) format: FormatArgs,
@@ -30,6 +34,28 @@ pub(super) struct Args {
     #[arg(short, long, global = true, action = clap::ArgAction::Help)]
     help: Option<bool>,
 }
+
+impl Args {
+    /// The command given, or `tui` for none.
+    pub(super) fn subcommand(&self) -> &Commands {
+        self.command.as_ref().unwrap_or(&BARE)
+    }
+
+    /// The scene the command plays or checks, as given.
+    pub(super) fn scene(&self) -> Option<&std::path::Path> {
+        match self.subcommand() {
+            Commands::Tui { path } | Commands::Check { path, .. } => path.as_deref(),
+            Commands::Play { path } => Some(path),
+            _ => None,
+        }
+    }
+
+    pub(super) fn into_subcommand(self) -> Commands {
+        self.command.unwrap_or(Commands::Tui { path: None })
+    }
+}
+
+static BARE: Commands = Commands::Tui { path: None };
 
 fn severity(text: &str) -> Result<Severity, String> {
     let all = [
@@ -50,10 +76,10 @@ fn severity(text: &str) -> Result<Severity, String> {
 #[derive(clap::Args)]
 pub(super) struct FormatArgs {
     /// output JSON
-    #[arg(long, global = true)]
+    #[arg(short, long, global = true)]
     json: bool,
     /// output TOML
-    #[arg(long, global = true)]
+    #[arg(short, long, global = true)]
     toml: bool,
 }
 
@@ -77,7 +103,8 @@ impl FormatArgs {
 
 #[derive(Subcommand)]
 pub(super) enum Commands {
-    /// Run and live play a scene in Terminal User Interface
+    /// Run and live play a scene in Terminal User Interface (also: bare
+    /// dawesome)
     Tui {
         /// a scene, or a path in $DAWESOME_HOME like scene/lick (default:
         /// scene/default)
@@ -94,12 +121,12 @@ pub(super) enum Commands {
         /// (default: the folder)
         name: Option<PathBuf>,
         /// print the path, write and open nothing
-        #[arg(long, conflicts_with = "sync")]
+        #[arg(short, long, conflicts_with = "sync")]
         path: bool,
         /// bring $DAWESOME_HOME up to date: add missing stock files, and
         /// rewrite an outdated settings.lua with your values (the old one
         /// kept as settings.lua.bak); opens nothing
-        #[arg(long, conflicts_with = "name")]
+        #[arg(short, long, conflicts_with = "name")]
         sync: bool,
         /// with --sync, say what it would change and write nothing
         #[arg(
@@ -112,6 +139,7 @@ pub(super) enum Commands {
         /// put stock NAME back, like wave/triangle, asking if it differs
         /// (default: every stock file; never your own)
         #[arg(
+            short,
             long,
             value_name = "NAME",
             num_args = 0..=1,
@@ -122,7 +150,7 @@ pub(super) enum Commands {
         /// replace --restore files without asking
         // clap skips `requires` when a conflicting arg is given, so --yes
         // conflicts with them too
-        #[arg(long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
+        #[arg(short, long, requires = "restore", conflicts_with_all = ["name", "path", "sync"])]
         yes: bool,
     },
     /// Diagnose environment, settings, and files
@@ -138,7 +166,7 @@ pub(super) enum Commands {
         #[arg(long)]
         report: bool,
         /// fail on warnings too (CI)
-        #[arg(long)]
+        #[arg(short, long)]
         strict: bool,
     },
     /// Write report.jsonl, including application and OS logs
@@ -153,10 +181,10 @@ pub(super) enum Commands {
     Uninstall {
         /// also remove config, data, state, $DAWESOME_HOME, and the log
         /// (asks first; on no, offers the binary alone)
-        #[arg(long)]
+        #[arg(short, long)]
         purge: bool,
         /// purge without asking
-        #[arg(long, requires = "purge")]
+        #[arg(short, long, requires = "purge")]
         yes: bool,
     },
     /// Update from GitHub
@@ -180,11 +208,11 @@ pub(super) struct LogArgs {
     pub(super) follow: bool,
     /// start: 3h, 1h30m, 2d, or RFC 3339
     /// (default: all, --follow: now)
-    #[arg(long, value_name = "TIME", value_parser = time)]
+    #[arg(short, long, value_name = "TIME", value_parser = time)]
     pub(super) since: Option<i64>,
     /// end: 10m or RFC 3339
     /// (default: all, --follow: none)
-    #[arg(long, value_name = "TIME", value_parser = time)]
+    #[arg(short, long, value_name = "TIME", value_parser = time)]
     pub(super) until: Option<i64>,
     /// leave out PipeWire and pipewire-pulse (Linux)
     #[arg(long)]
@@ -199,8 +227,11 @@ pub(super) struct LogArgs {
     #[arg(long)]
     pub(super) no_coreaudio: bool,
     /// output file, - for stdout (default: report.jsonl beside the log)
-    #[arg(long, value_name = "PATH")]
+    #[arg(short, long, value_name = "PATH")]
     pub(super) out: Option<PathBuf>,
+    /// open the report's folder in the file manager (not with --out -)
+    #[arg(long)]
+    pub(super) show: bool,
 }
 
 fn time(text: &str) -> Result<i64, String> {
@@ -214,29 +245,26 @@ fn time(text: &str) -> Result<i64, String> {
 #[derive(clap::Args)]
 #[group(multiple = false)]
 pub(super) struct ChannelArgs {
-    /// latest release (default)
-    #[arg(long)]
+    /// highest stable release (default)
+    #[arg(short, long)]
     stable: bool,
-    /// latest beta if newer than stable, else dev
-    #[arg(long)]
-    beta: bool,
-    /// newest dev build, or the build of SHA
+    /// highest build from main, or the dev build of a commit SHA or BRANCH
     #[arg(
+        short,
         long,
-        value_name = "SHA",
+        value_name = "SHA|BRANCH",
         num_args = 0..=1,
-        default_missing_value = update::DEV_NEWEST
+        default_missing_value = update::DEV_HIGHEST
     )]
     dev: Option<String>,
 }
 
 impl ChannelArgs {
     pub(super) fn channel(self) -> update::Channel {
-        match (self.beta, self.dev) {
-            (true, _) => update::Channel::Beta,
-            (_, Some(sha)) if sha == update::DEV_NEWEST => update::Channel::Dev(None),
-            (_, Some(sha)) => update::Channel::Dev(Some(sha)),
-            _ => update::Channel::Stable,
+        match self.dev {
+            Some(of) if of == update::DEV_HIGHEST => update::Channel::Dev(None),
+            Some(of) => update::Channel::Dev(Some(of)),
+            None => update::Channel::Stable,
         }
     }
 }

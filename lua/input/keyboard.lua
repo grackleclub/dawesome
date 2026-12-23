@@ -2,6 +2,8 @@ local fail = ...
 
 local construct = require("daw.construct")
 local input = require("daw.input.connect")
+local resolve = require("daw.input.layout")
+local vet = require("daw.vet")
 
 local override -- defined below
 
@@ -9,9 +11,6 @@ local override -- defined below
 -- itself replaces the layout's
 local controls = {
 	"stop",
-	"scope",
-	"scroll_up",
-	"scroll_down",
 	"page_up",
 	"page_down",
 	"scroll_top",
@@ -21,6 +20,28 @@ local controls = {
 	"octave_up",
 	"octave_down",
 	"help",
+}
+
+-- A layout or keyboard names only the ones it changes. They never clash
+-- with note keys, since a note key only plays in INSTRUMENT.
+local navigate_defaults = {
+	left = { "h", "left" },
+	down = { "j", "down" },
+	up = { "k", "up" },
+	right = { "l", "right" },
+	instrument = { "i" },
+	select = { "enter" },
+	oscilloscope = { "o" },
+	spectrograph = { "s" },
+	gain = { "g" },
+	tuner = { "t" },
+	diagnostics = { "d" },
+	verbosity = { "v" },
+	zoom = { "z" },
+	mute = { "m" },
+	next = { "tab" },
+	previous = { "backtab" },
+	rows = { "1", "2", "3", "4", "5", "6", "7", "8", "9" },
 }
 
 -- `file:line` of whoever called the constructor, read by Rust
@@ -51,9 +72,20 @@ local keyboard = setmetatable({}, {
 			for _, key in ipairs(controls) do
 				set[key] = true
 			end
+			for key in pairs(navigate_defaults) do
+				set["navigate." .. key] = true
+			end
+		end
+		if type(opts) == "table" and type(opts.navigate) == "table" then
+			for key in pairs(opts.navigate) do
+				set["navigate." .. tostring(key)] = true
+			end
 		end
 		getmetatable(made).set = set
-		return input(override(made))
+		made = override(made)
+		made.layout = resolve(made.layout, made.key) or made.layout
+		made.key = nil
+		return input(made)
 	end,
 })
 
@@ -70,9 +102,6 @@ local keyboard = setmetatable({}, {
 ---@field rows string[]
 ---@field shifted string[]
 ---@field stop string[]
----@field scope string[]
----@field scroll_up string[]
----@field scroll_down string[]
 ---@field page_up string[]
 ---@field page_down string[]
 ---@field scroll_top string[]
@@ -83,43 +112,66 @@ local keyboard = setmetatable({}, {
 ---@field octave_up string[]
 ---@field help string[]
 
--- What Rust reads as a keyboard's `layout`: `notes` maps each character to
--- a MIDI note, and every control key is bound here. Rust reads only this
--- table, so a scene may write its own. A key in a control and a note is an
--- error. A binding is a character or a key name; "ctrl-c" names a key
--- pressed with ctrl.
+-- The keys of NAVIGATE mode; a missing field takes its default.
+---@class daw.Navigate
+---@field left? string[]
+---@field down? string[]
+---@field up? string[]
+---@field right? string[]
+---@field instrument? string[] enter INSTRUMENT on a focused voice
+---@field select? string[] act on what has focus
+---@field oscilloscope? string[]
+---@field spectrograph? string[]
+---@field gain? string[]
+---@field tuner? string[]
+---@field diagnostics? string[] show or hide the diagnostics pane
+---@field verbosity? string[] cycle the log's shown level
+---@field zoom? string[] show the focused node alone; unzooms in any mode
+---@field mute? string[] mute the focused voice, audio input or output
+---@field next? string[] focus the next node with a tap, wrapping
+---@field previous? string[] focus the previous node with a tap, wrapping
+---@field rows? string[] `rows[n]` focuses row n
+
+-- What Rust reads as a keyboard's `layout`. A layout with `degrees` has
+-- its notes filled in by the keyboard's key; one with `notes` plays them
+-- as written. A key in a control and a note is an error. "ctrl-c" names a
+-- key pressed with ctrl.
 ---@class daw.Layout
 ---@field name string
----@field notes table<string, integer>
+---@field notes? table<string, integer> each character's note, whatever the key
+---@field degrees? fun(scale: daw.Scale): table<string, integer> each character's degree of the key
+---@field note? integer the note degree 1 plays when the keyboard has no key
 ---@field stop string[] silence everything; must not be empty
----@field scope string[] move the scope to the next channel, mix, or stream; may be empty
----@field scroll_up string[] scroll the window under the pointer, for now the log, up a line; may be empty
----@field scroll_down string[] scroll it down a line; may be empty
----@field page_up string[] scroll it up a page; may be empty
----@field page_down string[] scroll it down a page; may be empty
----@field scroll_top string[] scroll it to its oldest line; may be empty
----@field scroll_end string[] scroll it to its newest line, following again; may be empty
+---@field page_up string[] may be empty
+---@field page_down string[] may be empty
+---@field scroll_top string[] may be empty
+---@field scroll_end string[] may be empty
 ---@field quit string[] quit after a y/n prompt; quit and quit_now may not both be empty
 ---@field quit_now string[] quit without asking
 ---@field octave_up string[]
 ---@field octave_down string[]
 ---@field help string[] may be empty
+---@field navigate? daw.Navigate unnamed keys take their defaults
+---@field note_rows? string[] physical rows, bottom to top, that help draws
 
--- A fretboard like layout, where each row is a string.
--- Offset represents the semitones between rows.
+-- A fretboard like layout, where each row is a string and each key the
+-- next degree of the keyboard's key. The anchor key plays degree 1, the
+-- tonic. Offset is the tones between rows:
 --   4 (major third):     SP-404 pad grid (nice for macro/numpads or ortholinear)
 --   5 (perfect fourth):  bass or guitar (good for character keyboards)
 --   7 (perfect fifth):   mandolin or violin (also good for character keyboards)
--- Note is the MIDI note of the template's anchor key, around which all others
--- are derived.
+-- In a key, each row starts on the scale note that many tones above the
+-- start of the row below, or the one just below it when that tone is not
+-- in the scale: in C major with 5, rows start on G, C, F, then A.
+-- Note is what the anchor plays when the keyboard has no key.
 ---@class daw.Grid
 ---@field template daw.Template
----@field offset? integer semitones offset between rows
----@field note? integer MIDI note of the template's anchor key
+---@field offset? integer tones between rows
+---@field note? integer MIDI note of the anchor key when the keyboard has no key
 
 local grid_defaults = {
 	template = false, -- required
-	offset = 5, -- semitones offset between rows
+	offset = 5, -- tones between rows
 	note = 69, -- MIDI A4, on the second string "open"
 }
 
@@ -134,7 +186,7 @@ local function chars(text)
 end
 
 -- A layout from a template laid out as a fretboard, carrying the template's
--- name and control keys. Along a row each key is a semitone up, each row is
+-- name and control keys. Along a row each key is a degree up, each row is
 -- `offset` above the one below it, and a shifted key is its plain key an
 -- octave up. Keys that land outside MIDI's 0 to 127 are left out.
 ---@param opts? daw.Grid
@@ -151,50 +203,77 @@ function keyboard.grid(opts)
 		fail("grid_no_template")
 	end
 	local offset = opts.offset or grid_defaults.offset
+	if not vet.whole(offset) then
+		fail("grid_offset")
+	end
 	local note = opts.note or grid_defaults.note
 
 	if #template.rows ~= #template.shifted then
 		fail("grid_row_count")
 	end
 	local rows, shifted = {}, {}
+	local anchor
 	for r = 1, #template.rows do
 		rows[r] = chars(template.rows[r])
 		shifted[r] = chars(template.shifted[r])
 		if #rows[r] ~= #shifted[r] then
 			fail("grid_row_length", { row = r })
 		end
-	end
-
-	-- the anchor fixes the grid, so changing `offset` keeps that key on pitch
-	local base
-	for r = 1, #rows do
 		for c, ch in ipairs(rows[r]) do
 			if ch == template.anchor then
-				base = note - (r - 1) * offset - (c - 1)
+				anchor = { row = r, column = c }
 			end
 		end
 	end
-	if base == nil then
+	if anchor == nil then
 		fail("grid_anchor", { anchor = tostring(template.anchor) })
 	end
 
-	local notes = {}
-	local function put(ch, n)
-		if n >= 0 and n <= 127 then
-			notes[ch] = n
+	local function degrees(scale)
+		local meta = getmetatable(scale)
+		-- the degree of the start of the row above one starting on `d`
+		local function up(d)
+			return meta.degree_at(scale, meta.tone_at(scale, d) + offset)
+		end
+		-- the anchor plays degree 1, and its row hangs off it
+		local starts = { [anchor.row] = 2 - anchor.column }
+		for r = anchor.row + 1, #rows do
+			starts[r] = up(starts[r - 1])
+		end
+		-- below, the highest start whose row above starts where it does,
+		-- or below it when the rounding skips
+		for r = anchor.row - 1, 1, -1 do
+			local d, above = starts[r + 1], starts[r + 1]
+			while up(d) > above do
+				d = d - 1
+			end
+			while up(d + 1) <= above do
+				d = d + 1
+			end
+			starts[r] = d
+		end
+		local length = #scale.tones
+		local out = {}
+		for r = 1, #rows do
+			for c = 1, #rows[r] do
+				local degree = starts[r] + c - 1
+				out[rows[r][c]] = degree
+				out[shifted[r][c]] = degree + length -- an octave up
+			end
+		end
+		return out
+	end
+
+	-- the other fields pass through, so Rust names a stray one
+	local layout = {}
+	for key, value in pairs(template) do
+		if key ~= "anchor" and key ~= "rows" and key ~= "shifted" then
+			layout[key] = value
 		end
 	end
-	for r = 1, #rows do
-		for c = 1, #rows[r] do
-			local n = base + (r - 1) * offset + (c - 1)
-			put(rows[r][c], n)
-			put(shifted[r][c], n + 12)
-		end
-	end
-	local layout = { name = template.name, notes = notes }
-	for _, key in ipairs(controls) do
-		layout[key] = template[key]
-	end
+	layout.degrees = degrees
+	layout.note = note
+	layout.note_rows = template.rows
 	return layout
 end
 
@@ -204,13 +283,10 @@ end
 ---@class daw.KeyboardOpts
 ---@field layout? daw.Layout
 ---@field stop? string[] silence everything; must not be empty
----@field scope? string[] move the scope to the next channel, mix, or stream; may be empty
----@field scroll_up? string[] scroll the window under the pointer up a line; may be empty
----@field scroll_down? string[] scroll it down a line; may be empty
----@field page_up? string[] scroll it up a page; may be empty
----@field page_down? string[] scroll it down a page; may be empty
----@field scroll_top? string[] scroll it to its oldest line; may be empty
----@field scroll_end? string[] scroll it to its newest line, following again; may be empty
+---@field page_up? string[] may be empty
+---@field page_down? string[] may be empty
+---@field scroll_top? string[] may be empty
+---@field scroll_end? string[] may be empty
 ---@field quit? string[] quit after a y/n prompt
 ---@field quit_now? string[] quit without asking
 ---@field gate? number ms; note length when key release is unreported
@@ -223,6 +299,8 @@ end
 ---@field octave_up? string[]
 ---@field octave_down? string[]
 ---@field help? string[]
+---@field navigate? daw.Navigate keys to replace one by one
+---@field key? daw.Key the key its layout's degrees play in; omitted, as pressed
 -- layout: keyboard/qwerty.lua when none is given; gate,
 -- autorepeat_threshold, doubletap_threshold, velocity, octave, octave_low,
 -- octave_high: settings.lua's input.keyboard.*_default
@@ -245,7 +323,24 @@ override = function(out)
 			out[key] = nil
 		end
 	end
-	out.layout = layout or out.layout
+	-- the defaults under, so Rust always reads every key
+	if type(out.layout) == "table" then
+		local navigate = {}
+		for _, source in ipairs({ navigate_defaults, out.layout.navigate or {}, out.navigate or {} }) do
+			for key, keys in pairs(source) do
+				navigate[key] = keys
+			end
+		end
+		if layout == nil then
+			layout = {}
+			for k, v in pairs(out.layout) do
+				layout[k] = v
+			end
+		end
+		layout.navigate = navigate
+		out.layout = layout
+	end
+	out.navigate = nil
 	return out
 end
 

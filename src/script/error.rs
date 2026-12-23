@@ -110,6 +110,12 @@ pub enum ErrorKind {
     #[error("input lists {count} keyboards; a scene plays from one")]
     Keyboards { count: usize },
 
+    #[error("show is keyed by {got}; each key must be an instrument the scene plays")]
+    ShowKey { got: String },
+
+    #[error("show holds {got}; each value must be a list of daw.monitor values, as {{ daw.monitor.gain }}")]
+    ShowMonitor { got: String },
+
     #[error("device name is empty; it must be the name the device reports")]
     DeviceName,
 
@@ -139,14 +145,13 @@ pub enum ErrorKind {
     #[error("keyboard.layout.notes['{key}'] is {value}; must be a whole number 0 to 127")]
     NoteRange { key: String, value: f64 },
 
-    #[error("tuning must return Hz for note {note}")]
-    TuningCall {
-        note: u8,
-        #[source]
-        source: mlua::Error,
-    },
+    #[error("ratios has {count}; needs the root and the period at least")]
+    TemperamentSteps { count: usize },
 
-    #[error("tuning returned {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
+    #[error("ratios starts at {ratio}; the root's ratio is 1")]
+    TemperamentRoot { ratio: f64 },
+
+    #[error("tuning gives {} Hz for note {note}; must be positive and finite", hz_shown(*hz))]
     TuningHz { note: u8, hz: f64 },
 
     #[error("{problem}")]
@@ -279,9 +284,7 @@ pub enum ErrorKind {
     #[error("DAWESOME_HOME is {value:?}; must be absolute or start with ~/")]
     DawesomeHomeRelative { value: String },
 
-    #[error(
-        "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
-    )]
+    #[error("{name}: version is {version:?}; must be MAJOR.MINOR.PATCH")]
     ConfigVersion { name: String, version: String },
 
     /// A file from a newer release, which this one does not read or rewrite.
@@ -316,14 +319,34 @@ pub enum ErrorKind {
     #[error("{name}: must be an object whose `workspace.library` is a list")]
     Luarc { name: String },
 
-    #[error("settings.lua: buffer.size is {size}; must be at most buffer.max, {max}")]
-    BufferSize { size: u32, max: u32 },
+    #[error("{} is {size}; must be at most buffer.max, {max}", given(*origin))]
+    BufferSize {
+        size: u32,
+        max: u32,
+        origin: super::BufferOrigin,
+    },
+
+    #[error(
+        "{} is {value:?}; must be frames, a whole number",
+        crate::env::DAWESOME_BUFFER
+    )]
+    BufferEnv { value: String },
 
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("settings.lua: tui.source.stream is {stream}; must be one of {expected}")]
-    UnknownStream { stream: String, expected: String },
+    #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
+    MonitorShow { field: String, got: String },
+
+    #[error("settings.lua: {field} is {got}; must be a color name such as \"yellow\", an index 0 to 255, or \"#rrggbb\"")]
+    UnknownColor { field: String, got: String },
+
+    #[error("theme/{theme}.lua: {key} is {got}; must be a color name such as \"yellow\", an index 0 to 255, or \"#rrggbb\"")]
+    ThemeColor {
+        theme: String,
+        key: String,
+        got: String,
+    },
 
     #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },
@@ -832,7 +855,7 @@ impl From<mlua::Error> for Error {
 }
 
 /// The `Error` a Rust callback raised, however deep in Lua it surfaced.
-fn external(error: &mlua::Error) -> Option<&Error> {
+pub(super) fn external(error: &mlua::Error) -> Option<&Error> {
     match error {
         mlua::Error::ExternalError(external) => external.downcast_ref::<Error>(),
         mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {
@@ -985,6 +1008,15 @@ fn internal(frame: &str) -> bool {
 }
 
 /// `an envelope`, `a keyboard`.
+/// Where a buffer size was given, as the user wrote it.
+fn given(origin: super::BufferOrigin) -> &'static str {
+    match origin {
+        super::BufferOrigin::Flag => "--buffer",
+        super::BufferOrigin::Env => crate::env::DAWESOME_BUFFER,
+        super::BufferOrigin::Settings => "settings.lua: buffer.size",
+    }
+}
+
 fn article(kind: &str) -> String {
     match kind.chars().next() {
         Some('a' | 'e' | 'i' | 'o' | 'u') => format!("an {kind}"),

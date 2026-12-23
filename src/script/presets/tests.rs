@@ -62,7 +62,11 @@ fn every_kind_of_preset_loads_when_sound() {
             "return function(t) return math.sin(2 * math.pi * t) end",
         ),
         ("slope", "return function(t) return t end"),
-        ("tuning", "return daw.tuning.equal({ tones = 19 })"),
+        ("temperament", "return daw.temperament.equal(19)"),
+        (
+            "tuning",
+            "return daw.tuning({ temperament = daw.temperament.equal(19), reference = { note = 69, hz = 432 } })",
+        ),
         ("effect", "return daw.filter.lowpass({ cutoff = 800 })"),
         ("keyboard", "return daw.keyboard.qwerty"),
         (

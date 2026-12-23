@@ -4,6 +4,7 @@
 use tracing::error;
 
 use super::{Where, TARGET};
+use crate::script::BufferOrigin;
 
 pub(super) fn unknown_field(w: &Where, field: &str, expected: &[&str]) {
     error!(
@@ -222,6 +223,34 @@ pub(super) fn keyboards(w: &Where, count: usize) {
     );
 }
 
+pub(super) fn show_key(w: &Where, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "show_key",
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn show_monitor(w: &Where, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "show_monitor",
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn device_name(w: &Where) {
     error!(
         target: TARGET,
@@ -322,12 +351,25 @@ pub(super) fn note_range(w: &Where, key: &str, value: f64) {
     );
 }
 
-pub(super) fn tuning_call(w: &Where, note: u8, error: &dyn std::fmt::Display) {
+pub(super) fn temperament_steps(w: &Where, count: usize) {
     error!(
         target: TARGET,
-        kind = "tuning_call",
-        note,
-        error = %error,
+        kind = "temperament_steps",
+        count,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn temperament_root(w: &Where, ratio: f64) {
+    error!(
+        target: TARGET,
+        kind = "temperament_root",
+        ratio,
         file = w.file,
         line = w.line,
         col = w.col,
@@ -797,12 +839,27 @@ pub(super) fn luarc(w: &Where, name: &str) {
     );
 }
 
-pub(super) fn buffer_size(w: &Where, size: u32, max: u32) {
+pub(super) fn buffer_size(w: &Where, size: u32, max: u32, source: BufferOrigin) {
     error!(
         target: TARGET,
         kind = "buffer_size",
         size,
         max,
+        source = source.name(),
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn buffer_env(w: &Where, value: &str) {
+    error!(
+        target: TARGET,
+        kind = "buffer_env",
+        value,
         file = w.file,
         line = w.line,
         col = w.col,
@@ -826,12 +883,43 @@ pub(super) fn spectrum_size(w: &Where, size: usize) {
     );
 }
 
-pub(super) fn unknown_stream(w: &Where, stream: &str, expected: &str) {
+pub(super) fn monitor_show(w: &Where, field: &str, got: &str) {
     error!(
         target: TARGET,
-        kind = "unknown_stream",
-        stream = stream,
-        expected = expected,
+        kind = "monitor_show",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn unknown_color(w: &Where, field: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "unknown_color",
+        field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn theme_color(w: &Where, theme: &str, key: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "theme_color",
+        theme = theme,
+        key = key,
+        got = got,
         file = w.file,
         line = w.line,
         col = w.col,

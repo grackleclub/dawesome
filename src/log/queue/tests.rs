@@ -17,3 +17,29 @@ fn a_full_queue_drops_and_counts_what_follows() {
     assert_eq!(shown, [Severity::Warn, Severity::Error]);
     assert_eq!(queue.dropped(), 1);
 }
+
+/// Counted before the bounded queue, so a full one never undercounts.
+#[test]
+fn counts_survive_a_full_queue() {
+    let (layer, queue) = queue(1);
+    crate::log::capture::under(tracing_subscriber::registry().with(layer), || {
+        for _ in 0..5 {
+            tracing::warn!(target: "output.audio", "tee dropped");
+        }
+        tracing::error!(target: "output.audio", "underrun");
+        tracing::info!(target: "output.audio", "played");
+    });
+    assert_eq!(queue.counts(), Counts { warn: 5, error: 1 });
+    assert!(queue.dropped() >= 5);
+}
+
+#[test]
+fn an_alert_field_marks_an_event() {
+    let (layer, mut queue) = queue(4);
+    crate::log::capture::under(tracing_subscriber::registry().with(layer), || {
+        tracing::error!(target: "output.audio", alert = true, "underrun");
+        tracing::warn!(target: "output.audio", "tee dropped");
+    });
+    let alerts: Vec<bool> = queue.drain().map(|e| e.alert()).collect();
+    assert_eq!(alerts, [true, false]);
+}
