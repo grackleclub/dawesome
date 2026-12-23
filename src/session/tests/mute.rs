@@ -41,15 +41,14 @@ fn the_mic_starts_muted_and_nothing_else_does() {
 }
 
 #[test]
-fn mute_toggles_a_voice_the_mic_and_out() {
-    for role in [Role::Instrument(0), Role::Through, Role::Output] {
+fn mute_toggles_a_voice_and_out() {
+    for role in [Role::Instrument(0), Role::Output] {
         let mut model = on(role);
         let at = model.ui.node;
-        let before = model.shown.muted(at);
         press(&mut model, 'm');
-        assert_eq!(model.shown.muted(at), !before, "{role:?}");
+        assert!(model.shown.muted(at), "{role:?}");
         press(&mut model, 'm');
-        assert_eq!(model.shown.muted(at), before, "{role:?}");
+        assert!(!model.shown.muted(at), "{role:?}");
     }
 }
 
@@ -80,18 +79,17 @@ fn mute_is_a_note_in_instrument() {
 }
 
 #[test]
-fn muting_a_voice_silences_it_and_unmuting_sends_nothing() {
+fn muting_a_voice_sets_the_flag_the_callback_reads_and_plays_nothing() {
     let mut model = on(Role::Instrument(0));
-    let cmds = press(&mut model, 'm');
-    assert!(matches!(
-        cmds[..],
-        [Cmd::Play(Event::AllSoundOff { instrument: 0 }, _)]
-    ));
+    let flag = model.mutes.voices().remove(0);
     assert!(press(&mut model, 'm').is_empty());
+    assert!(flag.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(press(&mut model, 'm').is_empty());
+    assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
 }
 
 #[test]
-fn a_muted_voice_drops_note_on_from_every_ring_and_passes_note_off() {
+fn a_muted_voice_still_takes_note_ons_from_its_rings() {
     let mut model = on(Role::Instrument(0));
     press(&mut model, 'm');
     let (tx, mut rx) = rtrb::RingBuffer::new(16);
@@ -103,7 +101,6 @@ fn a_muted_voice_drops_note_on_from_every_ring_and_passes_note_off() {
         faults: Faults::new(1).ring(),
         labels: Arc::from(["morph".to_string()]),
         from: input::Source::Midi("pads".to_string()),
-        mutes: model.mutes.clone(),
     };
     let on = Event::NoteOn {
         instrument: 0,
@@ -111,18 +108,7 @@ fn a_muted_voice_drops_note_on_from_every_ring_and_passes_note_off() {
         velocity: 100,
         root: None,
     };
-    let off = Event::NoteOff {
-        instrument: 0,
-        note: 60,
-    };
-    let origin = Origin::Midi { read: read() };
-    ring.play(on, origin);
-    ring.play(off, origin);
-    assert_eq!(rx.pop(), Ok(off));
-    assert!(rx.pop().is_err());
-
-    press(&mut model, 'm');
-    ring.play(on, origin);
+    ring.play(on, Origin::Midi { read: read() });
     assert_eq!(rx.pop(), Ok(on));
 }
 
@@ -138,21 +124,28 @@ fn muting_out_sets_the_flag_the_callback_reads() {
 }
 
 #[test]
-fn the_mic_warns_that_mute_and_unmute_are_not_implemented() {
+fn the_mic_stays_muted_and_warns_it_cannot_be_routed() {
     use crate::log::capture::captured;
-    use crate::spec::Severity;
 
     let mut model = on(Role::Through);
-    for muted in ["false", "true"] {
+    let at = model.ui.node;
+    for _ in 0..2 {
         let events = captured(|| {
-            press(&mut model, 'm');
+            assert!(press(&mut model, 'm').is_empty());
         });
+        assert!(model.shown.muted(at));
         let warned: Vec<_> = events
             .iter()
             .filter(|event| event.target == "input.audio")
-            .map(|event| (event.severity, event.field("muted")))
+            .map(|event| (event.severity, event.field("muted"), event.field("routed")))
             .collect();
-        assert_eq!(warned, [(Severity::Warn, Some(muted))]);
+        assert_eq!(
+            warned,
+            [
+                (Severity::Warn, Some("true"), None),
+                (Severity::Warn, None, Some("false")),
+            ]
+        );
     }
 }
 

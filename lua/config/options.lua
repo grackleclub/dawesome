@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.42.0", "string", "the release that last changed this file" },
+	{ "version", "0.42.1", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -20,10 +20,10 @@ return {
 				"mute_fade",
 				5,
 				"number",
-				"ms the output takes to fade out on mute and back in on unmute, 0.1 to 100",
+				"ms a voice or the output takes to fade out on mute and back in on unmute, 0.1 to 100",
 			},
 		},
-		comment = "the audio callback: its size, and the output's mute fade",
+		comment = "the audio callback: its size, and the mute fade",
 	},
 	{
 		"editor",

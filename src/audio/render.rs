@@ -396,6 +396,11 @@ pub struct Player {
     applied: Vec<u32>,
     /// after the tees, so monitors still read
     mute: Option<Mute>,
+    /// one per pool, or none; on each voice's send into the sum, after its
+    /// tee, so its monitors still read
+    voice_mutes: Vec<Mute>,
+    /// whether any of `voice_mutes` is muted or fading this buffer
+    muting: bool,
 }
 
 /// One LFO moving the shared filter's cutoff from `base`. Never restarted,
@@ -454,6 +459,8 @@ impl Player {
             pool_frames: Vec::new(),
             applied: vec![0; rings],
             mute: None,
+            voice_mutes: Vec::new(),
+            muting: false,
         }
     }
 
@@ -474,8 +481,20 @@ impl Player {
 
     /// Silence the output while `flag` is set, fading over `fade`.
     pub(crate) fn with_mute(mut self, flag: Arc<AtomicBool>, fade: Duration) -> Self {
-        let frames = (fade.as_secs_f32() * self.sample_rate).round();
-        self.mute = Some(Mute::new(flag, frames as usize));
+        self.mute = Some(Mute::over(flag, fade, self.sample_rate));
+        self
+    }
+
+    /// Silence each voice's send into the sum while its flag is set, in
+    /// pool order, fading over `fade`. Its tee reads before it.
+    pub(crate) fn with_voice_mutes(mut self, flags: Vec<Arc<AtomicBool>>, fade: Duration) -> Self {
+        // the sum zips pools with these, so one short would drop a voice
+        self.voice_mutes = flags
+            .into_iter()
+            .chain(std::iter::repeat_with(Arc::default))
+            .take(self.pools.len())
+            .map(|flag| Mute::over(flag, fade, self.sample_rate))
+            .collect();
         self
     }
 
@@ -640,7 +659,10 @@ impl Player {
     /// One sample, without reading the feed.
     fn render(&mut self) -> f32 {
         self.clock += 1;
-        let sum: f32 = self.pools.iter_mut().map(Pool::next).sum();
+        let sum: f32 = match self.muting {
+            false => self.pools.iter_mut().map(Pool::next).sum(),
+            true => self.muted_sum(),
+        };
         match &mut self.filter {
             Some(filter) => {
                 if let Some(sweep) = &mut self.sweep {
@@ -650,6 +672,16 @@ impl Player {
             }
             None => sum,
         }
+    }
+
+    // out of line, so the plain sum stays small enough to inline
+    #[inline(never)]
+    fn muted_sum(&mut self) -> f32 {
+        self.pools
+            .iter_mut()
+            .zip(&mut self.voice_mutes)
+            .map(|(pool, mute)| pool.next() * mute.next())
+            .sum()
     }
 
     // the filter is the only state that feeds a sample back into the next,
@@ -700,6 +732,11 @@ const CLIP: f32 = 1.0;
 /// takes everything a live ring holds, then at each timeline event's
 /// sample. The spans between render without looking at it.
 pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
+    player.muting = false;
+    for mute in &mut player.voice_mutes {
+        mute.read();
+        player.muting |= !mute.settled_open();
+    }
     let mut tally = render(out, channels, player);
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);

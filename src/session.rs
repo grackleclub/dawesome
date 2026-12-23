@@ -140,12 +140,6 @@ pub(crate) enum Cmd {
     Play(Event, Origin),
 }
 
-/// A mute that only changed the drawing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Unimplemented {
-    muted: bool,
-}
-
 /// In `INSTRUMENT` the keyboard plays the focused voice; in `NAVIGATE` it
 /// never plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -464,26 +458,20 @@ impl Model {
         }
     }
 
-    /// A voice is muted before it is silenced, so no note on slips between.
-    fn mute(&mut self, events: &mut Vec<Event>) -> Option<Unimplemented> {
+    fn mute(&mut self) {
         let node = self.ui.node;
-        let role = self.topology.nodes[node].role;
-        if !role.mutable() {
-            return None;
+        let toggled = || {
+            let muted = !self.shown.muted(node);
+            self.shown.set_muted(node, muted);
+            muted
+        };
+        match self.topology.nodes[node].role {
+            Role::Instrument(instrument) => self.mutes.set_voice(instrument, toggled()),
+            Role::Output => self.mutes.set_out(toggled()),
+            // nothing routes the mic into the mix, so it stays muted
+            Role::Through => events::mic_stays_muted(),
+            _ => {}
         }
-        let muted = !self.shown.muted(node);
-        self.shown.set_muted(node, muted);
-        match role {
-            Role::Instrument(instrument) => {
-                self.mutes.set_voice(instrument, muted);
-                if muted {
-                    events.push(Event::AllSoundOff { instrument });
-                }
-            }
-            Role::Output => self.mutes.set_out(muted),
-            _ => return Some(Unimplemented { muted }),
-        }
-        None
     }
 
     /// A press in `NAVIGATE`, which never plays.
@@ -521,11 +509,7 @@ impl Model {
             Action::Zoom => {
                 self.ui.zoomed = !self.ui.zoomed && zooms(&self.topology.nodes[self.ui.node]);
             }
-            Action::Mute => {
-                if let Some(Unimplemented { muted }) = self.mute(events) {
-                    events::mute_unimplemented(muted);
-                }
-            }
+            Action::Mute => self.mute(),
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
                     Severity::Error => Severity::Warn,
@@ -740,17 +724,12 @@ pub(crate) struct Ring {
     labels: Arc<[String]>,
     /// the input whose events these are
     from: input::Source,
-    /// a muted instrument's note on goes no further
-    mutes: Mutes,
 }
 
 impl Ring {
     // the queue is bounded; a full queue means the audio thread has
     // stalled, and dropping an event is better than blocking input
     fn play(&mut self, event: Event, origin: Origin) {
-        if !self.mutes.passes(&event) {
-            return;
-        }
         // checked together, so a stamp is never left without its event;
         // nothing else pushes, so room cannot shrink after
         if self.stamps.slots() == 0 || self.tx.slots() == 0 {
@@ -831,7 +810,6 @@ impl Input {
     pub(crate) fn detached(model: Model) -> Self {
         let (tx, _) = rtrb::RingBuffer::new(16);
         let (mut stamps, _, _) = audio::timing(1, 16, 1);
-        let mutes = model.mutes.clone();
         Self::new(
             model,
             Ring {
@@ -841,7 +819,6 @@ impl Input {
                 faults: Faults::new(1).ring(),
                 labels: Arc::from([]),
                 from: input::Source::Keyboard,
-                mutes,
             },
         )
     }
@@ -1069,7 +1046,8 @@ impl Session {
         .with_filter(scene.filter.take())
         .with_output_tee(tee_tx)
         .with_pool_tees(pool_tees)
-        .with_mute(mutes.out(), config.mute_fade);
+        .with_mute(mutes.out(), config.mute_fade)
+        .with_voice_mutes(mutes.voices(), config.mute_fade);
 
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
@@ -1121,7 +1099,6 @@ impl Session {
                 faults: faults.ring(),
                 labels: Arc::clone(&labels),
                 from,
-                mutes: mutes.clone(),
             })
             .collect();
         let keys = rings.remove(0);

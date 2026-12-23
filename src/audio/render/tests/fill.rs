@@ -452,3 +452,74 @@ fn output_and_instrument_tee_drops_are_counted_apart() {
     assert_eq!(tally.output_tee_dropped, 64 - 3);
     assert_eq!(tally.instrument_tee_dropped, 64 - 16);
 }
+
+/// One voice holding a note, its tap, and its mute fading over four frames.
+fn muted_voice(muted: bool) -> (Arc<std::sync::atomic::AtomicBool>, Tee, Player) {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(muted));
+    let (tx, rx) = tee(64, 1);
+    // a second at 4 Hz is four frames
+    let player = player(flat_instrument())
+        .with_pool_tees(vec![tx])
+        .with_voice_mutes(vec![Arc::clone(&flag)], Duration::from_secs(1));
+    (flag, rx, player)
+}
+
+/// Each frame's gain on the voice's send: the mix over its tap.
+fn gains(out: &[f32], tap: &[f32]) -> Vec<f32> {
+    out.iter().zip(tap).map(|(out, tap)| out / tap).collect()
+}
+
+#[test]
+fn a_muted_voices_tap_still_reads_while_the_mix_falls_silent() {
+    let (_, mut rx, mut player) = muted_voice(true);
+    let mut out = [0.0f32; 16];
+    fill(&mut out, 1, &mut player);
+    let tap = drain(&mut rx);
+    assert_eq!(tap.len(), 16);
+    assert!(tap.iter().all(|&sample| sample != 0.0), "{tap:?}");
+    assert_eq!(&gains(&out, &tap)[..4], [0.75, 0.5, 0.25, 0.0]);
+    assert_eq!(out[4..], [0.0; 12]);
+}
+
+#[test]
+fn unmuting_brings_a_held_note_back() {
+    let (flag, mut rx, mut player) = muted_voice(true);
+    let mut out = [0.0f32; 16];
+    fill(&mut out, 1, &mut player);
+    drain(&mut rx);
+    flag.store(false, std::sync::atomic::Ordering::Relaxed);
+    fill(&mut out, 1, &mut player);
+    let tap = drain(&mut rx);
+    assert_eq!(&gains(&out, &tap)[..4], [0.25, 0.5, 0.75, 1.0]);
+    assert_eq!(out[4..], tap[4..]);
+}
+
+#[test]
+fn a_voice_mute_and_unmute_never_step_more_than_one_fade_step() {
+    let (flag, mut rx, mut player) = muted_voice(false);
+    let mut seen = vec![1.0];
+    for muted in [true, false, true, false] {
+        flag.store(muted, std::sync::atomic::Ordering::Relaxed);
+        // a buffer shorter than the fade, so it turns mid-fade
+        let mut out = [0.0f32; 3];
+        fill(&mut out, 1, &mut player);
+        seen.extend(gains(&out, &drain(&mut rx)));
+    }
+    for pair in seen.windows(2) {
+        assert!((pair[1] - pair[0]).abs() <= 0.25 + f32::EPSILON, "{seen:?}");
+    }
+    assert!(seen.iter().any(|&gain| gain < 0.5), "{seen:?}");
+}
+
+#[test]
+fn fill_with_voice_mutes_never_allocates() {
+    let (flag, _rx, mut player) = muted_voice(false);
+    let mut out = [0.0f32; 8];
+    let info = allocation_counter::measure(|| {
+        fill(&mut out, 1, &mut player);
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        fill(&mut out, 1, &mut player);
+        fill(&mut out, 1, &mut player);
+    });
+    assert_eq!(info.count_total, 0);
+}
