@@ -207,6 +207,76 @@ fn a_branch_builds_a_dev_build_whatever_its_part() {
 
 const OPTIONS: &str = "lua/config/options.lua";
 
+/// A Cargo.toml and Cargo.lock at `version`, staged in `dir`, each with a
+/// dependency whose version must never change.
+fn manifest(dir: &Path, version: &str) {
+    let toml = format!(
+        "[package]\nname = \"dawesome\"\nversion = \"{version}\"\n\n[dependencies.clap]\nversion = \"4.6.6\"\n"
+    );
+    let lock = format!(
+        "version = 4\n\n[[package]]\nname = \"clap\"\nversion = \"4.6.6\"\n\n[[package]]\nname = \"dawesome\"\nversion = \"{version}\"\n"
+    );
+    std::fs::write(dir.join("Cargo.toml"), toml).unwrap();
+    std::fs::write(dir.join("Cargo.lock"), lock).unwrap();
+    git(dir, &["add", "Cargo.toml", "Cargo.lock"]);
+}
+
+/// The first version in `file` after the line `after`.
+fn version_of(dir: &Path, file: &str, after: &str) -> String {
+    let text = std::fs::read_to_string(dir.join(file)).unwrap();
+    let mut lines = text.lines();
+    lines.find(|line| *line == after).expect("the entry");
+    let line = lines
+        .find(|line| line.starts_with("version = "))
+        .expect("its version");
+    line.strip_prefix("version = \"")
+        .and_then(|rest| rest.strip_suffix('"'))
+        .expect("a version line")
+        .to_string()
+}
+
+/// Released at v0.42.1, with Cargo.toml bumped past it to 0.43.0 by hand.
+fn ahead() -> tempfile::TempDir {
+    let dir = tagged(&["v0.42.1"]);
+    manifest(dir.path(), "0.43.0");
+    commit(dir.path(), "bumped by hand");
+    dir
+}
+
+#[test]
+fn a_dev_build_below_the_manifest_sets_its_version() {
+    let dir = ahead();
+    let dir = dir.path();
+    let out = next(dir, &[MAIN, PUSH], &[]).unwrap();
+    let dev = version(&out);
+    assert!(dev.starts_with("0.42.2-dev.1+"), "{dev}");
+    assert_eq!(version_of(dir, "Cargo.toml", "[package]"), dev);
+    assert_eq!(version_of(dir, "Cargo.lock", "name = \"dawesome\""), dev);
+    assert_eq!(
+        version_of(dir, "Cargo.toml", "[dependencies.clap]"),
+        "4.6.6"
+    );
+    assert_eq!(version_of(dir, "Cargo.lock", "name = \"clap\""), "4.6.6");
+}
+
+#[test]
+fn a_release_the_manifest_already_names_changes_nothing() {
+    let dir = ahead();
+    let dir = dir.path();
+    let out = next(dir, &[MAIN, DISPATCH, ("PART", "minor")], &[]).unwrap();
+    assert_eq!(out[..2], ["release=true", "version=0.43.0"]);
+    let status = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(dir)
+        .output()
+        .expect("run git");
+    assert!(
+        status.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&status.stdout)
+    );
+}
+
 /// A repository released at v0.40.3 whose options.lua names `0.40.0`, then
 /// changed or not since.
 fn with_options(changed: bool) -> tempfile::TempDir {
@@ -221,6 +291,7 @@ fn with_options(changed: bool) -> tempfile::TempDir {
     };
     std::fs::write(path.join(OPTIONS), options("")).unwrap();
     git(path, &["add", OPTIONS]);
+    manifest(path, "0.40.3");
     commit(path, "options");
     git(path, &["tag", "v0.40.3"]);
     if changed {
