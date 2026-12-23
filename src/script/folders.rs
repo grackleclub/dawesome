@@ -44,26 +44,63 @@ pub(super) fn shadowed(daw: &Table, home: Option<&std::path::Path>) -> mlua::Res
 
 /// The folder of palettes.
 const THEME: &str = "theme";
+/// A palette's backgrounds: `primary` the frame's, `secondary` a raised box's.
+const SURFACE: &str = "surface";
 
 /// A theme's colors, each an empty table whose metatable keeps the color
 /// and names it `palette.<key>`, so that settings.lua is written back as
 /// `palette.primary`, not `"blue"`, and a swapped theme still moves it.
 fn palette(lua: &Lua, theme: &str, value: Value) -> mlua::Result<Value> {
-    let Value::Table(colors) = value else {
-        return Ok(value);
-    };
+    match value {
+        Value::Table(colors) => {
+            let palette = tagged(lua, theme, &colors, "")?;
+            // settings read `palette.surface.primary`, which a theme may leave
+            // unset, as `default` does; without `surface` that would not run
+            if palette.get::<Value>(SURFACE)?.is_nil() {
+                palette.set(SURFACE, lua.create_table()?)?;
+            }
+            Ok(Value::Table(palette))
+        }
+        value => Ok(value),
+    }
+}
+
+/// `colors`, each tagged, a nested table such as `surface` by its path:
+/// `palette.surface.primary`. A color that does not read fails here, named
+/// by its theme and path, before any setting uses it.
+fn tagged(lua: &Lua, theme: &str, colors: &Table, prefix: &str) -> mlua::Result<Table> {
     let out = lua.create_table()?;
     for pair in colors.pairs::<Value, Value>() {
         let (key, color) = pair?;
+        let path = format!("{prefix}{}", key.to_string()?);
+        if let Value::Table(nested) = &color {
+            out.set(key, tagged(lua, theme, nested, &format!("{path}."))?)?;
+            continue;
+        }
+        let reads = match &color {
+            Value::Integer(index) => (0..=255).contains(index),
+            Value::String(text) => super::config::color_reads(&text.to_string_lossy()),
+            _ => false,
+        };
+        if !reads {
+            let error = Error::from(ErrorKind::ThemeColor {
+                theme: theme.to_string(),
+                key: path,
+                got: color
+                    .to_string()
+                    .unwrap_or_else(|_| color.type_name().to_string()),
+            });
+            return Err(mlua::Error::external(error));
+        }
         let meta = lua.create_table()?;
-        meta.set(field::CONSTANT, format!("palette.{}", key.to_string()?))?;
+        meta.set(field::CONSTANT, format!("palette.{path}"))?;
         meta.set(field::COLOR, color)?;
         meta.set(field::THEME, theme)?;
         let tagged = lua.create_table()?;
         tagged.set_metatable(Some(meta))?;
         out.set(key, tagged)?;
     }
-    Ok(Value::Table(out))
+    Ok(out)
 }
 
 fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {

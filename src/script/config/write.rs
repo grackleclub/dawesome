@@ -345,7 +345,7 @@ fn block(
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
             None => {
                 let default: mlua::Value = option.get(2)?;
-                // a default that may be no value, as `palette.background`,
+                // a default that may be no value, as `palette.surface.primary`,
                 // is written as its source, live, so a theme that sets it
                 // fills it
                 match option.get::<Option<String>>(SOURCE)? {

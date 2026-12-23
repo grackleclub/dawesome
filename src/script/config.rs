@@ -363,9 +363,14 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| ErrorKind::Run {
-            name: name.to_string(),
-            source: super::error::trimmed(source),
+        // an error a Rust callback raised, as a theme's bad color, is its own
+        .map_err(|source| match super::error::external(&source) {
+            Some(inner) => inner.clone(),
+            None => ErrorKind::Run {
+                name: name.to_string(),
+                source: super::error::trimmed(source),
+            }
+            .into(),
         })?;
     let mlua::Value::Table(table) = returned else {
         return Err(Error::from(ErrorKind::ReturnNotATable {
@@ -734,6 +739,11 @@ mod tests;
 mod write;
 
 pub use buffer::buffer;
+
+/// Whether `text` reads as a color: a name or `#rrggbb`.
+pub(super) fn color_reads(text: &str) -> bool {
+    color::parsed(text).is_some()
+}
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]

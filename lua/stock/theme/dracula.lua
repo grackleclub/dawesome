@@ -8,5 +8,8 @@ return {
 	neutral_dark = "#44475a",
 	neutral_light = "#6272a4",
 	text = "#f8f8f2",
-	background = "#282a36",
+	surface = {
+		primary = "#282a36", -- the frame
+		secondary = "#44475a", -- a raised box: help and the quit prompt
+	},
 }

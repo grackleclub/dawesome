@@ -28,6 +28,8 @@ pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
+#[cfg(test)]
+pub(crate) use config::resolved as config_resolved;
 pub use config::{
     buffer as config_buffer, built_in_config, config, custom_folder, folders,
     lacking as config_lacking, lacking_now as config_lacking_now, library_line, log_path, luarc,

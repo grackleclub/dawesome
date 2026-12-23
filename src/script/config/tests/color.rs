@@ -88,7 +88,8 @@ fn home_with_mine(test: &str) -> TempDir {
     std::fs::write(
         home.join("theme/mine.lua"),
         "return { primary = 'blue', accent = 'magenta', warn = 'yellow', error = 'red', \
-         neutral_dark = 'dark_gray', neutral_light = 'gray', text = 'black' }",
+         neutral_dark = 'dark_gray', neutral_light = 'gray', text = 'black', \
+         surface = { secondary = 'gray' } }",
     )
     .unwrap();
     home
@@ -168,17 +169,31 @@ fn each_stock_theme_loads_and_every_color_reads() {
     for theme in ["default", "dracula", "tokyonight"] {
         let source = crate::script::home::stock(&format!("theme/{theme}.lua")).unwrap();
         let palette: mlua::Table = lua.load(source).eval().unwrap();
-        let mut count = 0;
-        for pair in palette.pairs::<String, String>() {
-            let (key, value) = pair.unwrap();
+        let mut colors = Vec::new();
+        leaves(&palette, "", &mut colors);
+        for (key, value) in &colors {
             assert!(
-                super::super::color::parsed(&value).is_some(),
+                super::super::color::parsed(value).is_some(),
                 "{theme}.{key} = {value}"
             );
-            count += 1;
         }
-        let background = usize::from(theme != "default");
-        assert_eq!(count, 7 + background, "{theme}");
+        // default leaves the frame's surface to the terminal
+        let surfaces = if theme == "default" { 1 } else { 2 };
+        assert_eq!(colors.len(), 7 + surfaces, "{theme}");
+    }
+}
+
+/// Each color in `palette`, by its path.
+fn leaves(palette: &mlua::Table, prefix: &str, out: &mut Vec<(String, String)>) {
+    for pair in palette.pairs::<String, mlua::Value>() {
+        let (key, value) = pair.unwrap();
+        match value {
+            mlua::Value::Table(nested) => leaves(&nested, &format!("{prefix}{key}."), out),
+            mlua::Value::String(text) => {
+                out.push((format!("{prefix}{key}"), text.to_string_lossy()))
+            }
+            other => panic!("{prefix}{key} = {other:?}"),
+        }
     }
 }
 
@@ -194,16 +209,94 @@ fn naming_dracula_moves_the_colors_and_paints_its_background() {
     let colors = themed("dracula");
     assert_eq!(colors.navigate, Color::Rgb(0xbd, 0x93, 0xf9));
     assert_eq!(colors.instrument, Color::Rgb(0x50, 0xfa, 0x7b));
-    assert_eq!(colors.popup_background, Color::Rgb(0x62, 0x72, 0xa4));
+    assert_eq!(colors.popup_background, Color::Rgb(0x44, 0x47, 0x5a));
     assert_eq!(colors.popup_text, Color::Rgb(0xf8, 0xf8, 0xf2));
     assert_eq!(colors.background, Some(Color::Rgb(0x28, 0x2a, 0x36)));
     let night = themed("tokyonight");
     assert_eq!(night.navigate, Color::Rgb(0x7a, 0xa2, 0xf7));
+    assert_eq!(night.popup_background, Color::Rgb(0x29, 0x2e, 0x42));
     assert_eq!(night.background, Some(Color::Rgb(0x1a, 0x1b, 0x26)));
-    assert_eq!(themed("default").background, None);
+    let default = themed("default");
+    assert_eq!(default.background, None);
+    assert_eq!(default.popup_background, Color::Gray);
 }
 
 #[test]
 fn a_file_without_a_background_is_not_out_of_date() {
     assert_eq!(lacking(&template().unwrap(), "test", None).unwrap(), None);
+}
+
+#[test]
+fn a_setting_may_take_a_nested_palette_color() {
+    let source = template()
+        .unwrap()
+        .replace("daw.theme.default", "daw.theme.dracula")
+        .replace(
+            "navigate = palette.primary,",
+            "navigate = palette.surface.secondary,",
+        );
+    let colors = user(&source).unwrap().tui.colors;
+    assert_eq!(colors.navigate, Color::Rgb(0x44, 0x47, 0x5a));
+    assert_eq!(colors.shortcut, Color::Rgb(0xbd, 0x93, 0xf9));
+}
+
+#[test]
+fn the_template_writes_a_nested_palette_color_by_its_path() {
+    let lua = lua(None).unwrap();
+    let written = run(&lua, &template().unwrap(), "test").unwrap();
+    let tui: mlua::Table = written.get("tui").unwrap();
+    let popup: mlua::Table = tui.get("popup").unwrap();
+    let colors: mlua::Table = popup.get("color").unwrap();
+    let background: mlua::Table = colors.get("background").unwrap();
+    let meta = background.metatable().expect("a palette color");
+    assert_eq!(
+        meta.get::<String>("constant").unwrap(),
+        "palette.surface.secondary"
+    );
+}
+
+#[test]
+fn a_rewrite_keeps_a_nested_palette_color() {
+    let home = scratch("nested-rewrite");
+    crate::script::home::ready(&home).unwrap();
+    let source = template()
+        .unwrap()
+        .replace("daw.theme.default", "daw.theme.dracula")
+        .replace(
+            "navigate = palette.primary,",
+            "navigate = palette.surface.secondary,",
+        )
+        .replace(env!("CARGO_PKG_VERSION"), "0.0.1")
+        .replace("-- rows = 4,", "--");
+    let written = match rewrite(&source, "test", Some(&home)).unwrap() {
+        Rewritten::Updated { text, .. } => text,
+        other => panic!("{other:?}"),
+    };
+    let colors = resolve(Some((&written, "test")), Some(&home))
+        .unwrap()
+        .tui
+        .colors;
+    assert_eq!(colors.navigate, Color::Rgb(0x44, 0x47, 0x5a));
+}
+
+#[test]
+fn a_bad_nested_theme_color_names_its_theme_and_path() {
+    let home = scratch("bad-theme");
+    crate::script::home::ready(&home).unwrap();
+    let dracula = crate::script::home::stock("theme/dracula.lua").unwrap();
+    std::fs::write(
+        home.join("theme/bad.lua"),
+        dracula.replace("\"#44475a\"", "\"chartreuse\""),
+    )
+    .unwrap();
+    let source = template()
+        .unwrap()
+        .replace("daw.theme.default", "daw.theme.bad");
+    let error = resolve(Some((&source, "test")), Some(&home)).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::ThemeColor { theme, key, .. }
+            if theme == "bad" && key == "surface.secondary"),
+        "{:?}",
+        error.kind()
+    );
 }

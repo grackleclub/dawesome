@@ -463,10 +463,10 @@ return {
 				{
 					{
 						"background",
-						palette.background,
+						palette.surface.primary,
 						"string|integer|table",
 						"the whole frame's fill; unset, as the default theme leaves it, keeps the terminal's",
-						source = "palette.background",
+						source = "palette.surface.primary",
 					},
 				},
 			},
@@ -482,7 +482,7 @@ return {
 								"string|integer|table",
 								"help and the quit prompt's frame",
 							},
-							{ "background", palette.neutral_light, "string|integer|table", "their fill" },
+							{ "background", palette.surface.secondary, "string|integer|table", "their fill" },
 							{ "key", palette.primary, "string|integer|table", "every key name in them" },
 							{
 								"text",

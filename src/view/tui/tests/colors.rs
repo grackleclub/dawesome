@@ -257,3 +257,54 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
     assert!(plain.content.iter().all(|cell| cell.bg == Color::Reset));
 }
+
+/// The look settings.lua gives when it names `theme`.
+fn themed(theme: &str) -> Look {
+    let source = crate::script::config_template()
+        .unwrap()
+        .replace("daw.theme.default", &format!("daw.theme.{theme}"));
+    Look::new(&crate::script::config_resolved(&source, "test").unwrap().tui)
+}
+
+#[test]
+fn a_hex_themes_popups_sit_on_its_secondary_surface() {
+    for (theme, surface) in [
+        ("dracula", Color::Rgb(0x44, 0x47, 0x5a)),
+        ("tokyonight", Color::Rgb(0x29, 0x2e, 0x42)),
+    ] {
+        let look = themed(theme);
+        let answers = Line::from(vec![
+            Span::raw("quit? ("),
+            Span::styled("y", Style::new().fg(look.color.popup_key)),
+            Span::raw(")"),
+        ]);
+        let mut placed = Rect::default();
+        let buffer = drawn_buffer(40, 10, |frame| {
+            placed = super::super::draw::popup(frame, " quit ", vec![answers], "", &look);
+        });
+        let words = &buffer[(placed.x, placed.y)];
+        assert_eq!(
+            (words.fg, words.bg),
+            (look.color.popup_text, surface),
+            "{theme}"
+        );
+        let key = &buffer[(placed.x + 7, placed.y)];
+        assert_eq!((key.fg, key.bg), (look.color.popup_key, surface), "{theme}");
+
+        let mut placed = Rect::default();
+        let buffer = drawn_buffer(80, 50, |frame| {
+            placed = super::super::help::overlay(frame, frame.area(), &stock(), &look).0;
+        });
+        let cells: Vec<_> = (placed.y + 1..placed.bottom() - 1)
+            .flat_map(|y| (placed.x + 1..placed.right() - 1).map(move |x| (x, y)))
+            .map(|at| &buffer[at])
+            .filter(|cell| cell.symbol() != " ")
+            .collect();
+        assert!(cells
+            .iter()
+            .any(|cell| (cell.fg, cell.bg) == (look.color.popup_key, surface)));
+        assert!(cells
+            .iter()
+            .any(|cell| (cell.fg, cell.bg) == (look.color.popup_text, surface)));
+    }
+}

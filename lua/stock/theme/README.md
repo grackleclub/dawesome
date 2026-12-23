@@ -6,7 +6,7 @@ Palettes: the semantic colors the TUI's color settings are taken from. `theme/de
 - `dracula`: Dracula's published palette, in hex.
 - `tokyonight`: Tokyo Night's night palette, in hex.
 
-The hex themes paint their own `background` over the whole frame, and are meant for a dark terminal. A theme without one keeps the terminal's background.
+Each palette's `surface` holds its backgrounds: `surface.primary` for the whole frame, and `surface.secondary` for a raised box, help and the quit prompt. The hex themes set both and are meant for a dark terminal; `default` leaves `surface.primary` unset, keeping the terminal's background.
 
 ```lua
 -- settings.lua
