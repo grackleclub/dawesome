@@ -289,7 +289,9 @@ fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
     assert_eq!(buffer[(x, y)].fg, look.color.shortcut);
+    assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
     assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
+    assert!(!buffer[(x + 1, y)].modifier.contains(Modifier::BOLD));
     let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);

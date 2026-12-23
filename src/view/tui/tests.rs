@@ -607,7 +607,9 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     assert_eq!(buffer[(11, 0)].fg, Color::Reset);
     assert_eq!(buffer[(47, 0)].symbol(), "d");
     assert_eq!(buffer[(47, 0)].fg, look.color.shortcut);
+    assert!(buffer[(47, 0)].modifier.contains(Modifier::BOLD));
     assert_eq!(buffer[(48, 0)].fg, Color::Reset);
+    assert!(!buffer[(48, 0)].modifier.contains(Modifier::BOLD));
 }
 
 #[test]
@@ -2037,8 +2039,10 @@ fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
     assert_eq!(buffer[(4, 2)].fg, Color::Reset);
     assert_eq!(buffer[(12, 2)].fg, Color::Reset);
+    // only the keys are bold
     for x in 0..23 {
-        assert!(!buffer[(x, 2)].modifier.contains(Modifier::BOLD));
+        let key = x == 3 || x == 16;
+        assert_eq!(buffer[(x, 2)].modifier.contains(Modifier::BOLD), key, "{x}");
     }
     assert_eq!(buffer[(16, 2)].symbol(), "z");
     assert_eq!(buffer[(16, 2)].fg, look.color.shortcut);
@@ -2047,7 +2051,7 @@ fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     let (row, buffer) = border_row(&words, 22);
     assert_eq!(row, format!("└─ i {} z ─┘", dashes(12)));
     assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
-    assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
+    assert!(buffer[(3, 2)].modifier.contains(Modifier::BOLD));
     assert_eq!(buffer[(18, 2)].fg, look.color.shortcut);
     let (row, _) = border_row(&words, 11);
     assert_eq!(row, "└─ i ─ z ─┘");

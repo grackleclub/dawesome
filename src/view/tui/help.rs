@@ -223,11 +223,8 @@ fn fit(blocks: &[(Line<'static>, Vec<Line<'static>>)], room: usize) -> Vec<Line<
     out
 }
 
-/// A shortcut key: its color, and bold.
-pub(super) fn key_style(look: &Look) -> Style {
-    Style::new()
-        .fg(look.color.popup_key)
-        .add_modifier(Modifier::BOLD)
+fn key_style(look: &Look) -> Style {
+    crate::view::look::shortcut(look.color.popup_key)
 }
 
 fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {

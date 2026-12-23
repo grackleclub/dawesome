@@ -195,7 +195,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     if let Some(&key) = keymap.help.first() {
         let word = Line::from(vec![
             Span::raw(" "),
-            Span::styled(key.name(), Style::new().fg(look.color.shortcut)),
+            Span::styled(key.name(), crate::view::look::shortcut(look.color.shortcut)),
             Span::raw(" help "),
         ]);
         let width = u16::try_from(word.width()).unwrap_or(u16::MAX);
@@ -321,7 +321,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
                 super::help::overlay(frame, main, keymap, look, glance.ui.help.top);
             hits.help.set(area);
             hits.help_rows.store(window.rows as u64, Ordering::Relaxed);
-            hits.help_lines.store(window.lines as u64, Ordering::Relaxed);
+            hits.help_lines
+                .store(window.lines as u64, Ordering::Relaxed);
             hits.key(Slot::HelpClose).set(close);
         }
         Overlay::Asking => {
@@ -388,13 +389,13 @@ pub(super) fn words(
     let left = match mode {
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();
-            let green = Style::new().fg(look.color.instrument);
+            let green = crate::view::look::shortcut(look.color.instrument);
             Some(both(keyed("instrument", key, green), key, green))
         }
         Mode::Instrument => keymap.stop.first().map(|&key| {
             let stop = Line::from(Span::styled(
                 format!(" {} ", key.name()),
-                Style::new().fg(look.color.navigate),
+                crate::view::look::shortcut(look.color.navigate),
             ));
             [stop.clone(), stop]
         }),

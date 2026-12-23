@@ -1,6 +1,6 @@
 //! How the TUI marks and colors what it draws, fixed for a session.
 
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Span;
 
 use crate::session::Mode;
@@ -109,10 +109,15 @@ impl Look {
     /// Plain in `INSTRUMENT`, where a shortcut key is a note key.
     pub(crate) fn key(&self, mode: Mode) -> Style {
         match mode {
-            Mode::Navigate => Style::new().fg(self.color.shortcut),
+            Mode::Navigate => shortcut(self.color.shortcut),
             Mode::Instrument => Style::new(),
         }
     }
+}
+
+/// A shortcut key drawn in `color`.
+pub(crate) fn shortcut(color: Color) -> Style {
+    Style::new().fg(color).add_modifier(Modifier::BOLD)
 }
 
 /// Whether the terminal draws 24-bit color, from `COLORTERM`'s value.

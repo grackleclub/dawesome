@@ -49,7 +49,10 @@ pub(crate) enum Msg {
     /// how many scenes the open menu shows, for its page keys
     MenuRows(usize),
     /// how many lines the open help box shows, and how many it has
-    HelpRows { rows: usize, lines: usize },
+    HelpRows {
+        rows: usize,
+        lines: usize,
+    },
 }
 
 /// What a click landed on. `update` decides what it does.
@@ -105,7 +108,9 @@ impl HelpView {
     }
 
     fn by(&mut self, lines: i64) {
-        let top = i64::try_from(self.top).unwrap_or(i64::MAX).saturating_add(lines);
+        let top = i64::try_from(self.top)
+            .unwrap_or(i64::MAX)
+            .saturating_add(lines);
         self.top = usize::try_from(top.max(0)).unwrap_or(0).min(self.last());
     }
 

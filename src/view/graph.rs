@@ -333,7 +333,10 @@ const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"
 /// The mute key's style: the error color while muted, else `focused`.
 pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
     match muted {
-        true => Some(Style::new().fg(look.color.log_error)),
+        true => Some(match focused {
+            Some(_) => crate::view::look::shortcut(look.color.log_error),
+            None => Style::new().fg(look.color.log_error),
+        }),
         false => focused,
     }
 }
@@ -372,7 +375,7 @@ impl Graph<'_> {
         self.wire(buf, area, parts, layout, wides);
 
         let shortcut = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.color.shortcut),
+            Mode::Navigate => self.look.key(Mode::Navigate),
             Mode::Instrument => Style::new().fg(self.look.color.graph_inactive),
         };
         for (number, text) in (1..=9).zip(NUMBERS) {

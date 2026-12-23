@@ -552,7 +552,12 @@ fn read(
                 lines: hits.help_lines.load(Ordering::Relaxed) as usize,
             };
             let ui = &input.model().ui;
-            if help != (Msg::HelpRows { rows: ui.help.rows, lines: ui.help.lines }) {
+            if help
+                != (Msg::HelpRows {
+                    rows: ui.help.rows,
+                    lines: ui.help.lines,
+                })
+            {
                 // the view drew it, so only the view can say
                 let _ = input.update(help);
             }

@@ -26,8 +26,7 @@ fn help_heads_its_sections_in_order_in_bold() {
         .iter()
         .filter(|line| {
             line.spans.first().is_some_and(|span| {
-                !span.content.starts_with(' ')
-                    && span.style.add_modifier.contains(Modifier::BOLD)
+                !span.content.starts_with(' ') && span.style.add_modifier.contains(Modifier::BOLD)
             })
         })
         .map(Line::to_string)
@@ -247,18 +246,27 @@ fn help_that_does_not_fit_shows_a_window_of_it_and_marks_more() {
         .map(|line| line.to_string().trim_end().to_string())
         .collect();
     let (buffer, placed) = over_from(16, 0);
-    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    let rows: Vec<String> = body(&buffer, placed)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
     assert_eq!(rows, packed[..rows.len()]);
     assert_eq!(marks(&buffer, placed), (false, true));
 
     let (buffer, placed) = over_from(16, 3);
-    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    let rows: Vec<String> = body(&buffer, placed)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
     assert_eq!(rows, packed[3..3 + rows.len()]);
     assert_eq!(marks(&buffer, placed), (true, true));
 
     // past the end it shows the last page
     let (buffer, placed) = over_from(16, usize::MAX);
-    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    let rows: Vec<String> = body(&buffer, placed)
+        .into_iter()
+        .map(|(text, _)| text)
+        .collect();
     assert_eq!(rows, packed[packed.len() - rows.len()..]);
     assert_eq!(marks(&buffer, placed), (true, false));
 
@@ -300,4 +308,24 @@ fn help_says_shift_tab_and_documents_no_click_or_scene_row() {
         let line = line.trim_start();
         !line.starts_with(&format!("{up} {select} ")) && !line.starts_with("click")
     }));
+}
+
+#[test]
+fn help_draws_its_keys_bold_and_their_words_plain() {
+    let look = the_look();
+    let (buffer, placed) = over(50);
+    let keys: Vec<&ratatui::buffer::Cell> = (placed.y + 1..placed.bottom() - 1)
+        .flat_map(|y| (placed.x + 1..placed.right() - 1).map(move |x| (x, y)))
+        .map(|at| &buffer[at])
+        .filter(|cell| cell.symbol() != " " && cell.fg == look.color.popup_key)
+        .collect();
+    assert!(!keys.is_empty());
+    assert!(keys
+        .iter()
+        .all(|cell| cell.modifier.contains(Modifier::BOLD)));
+    let (x, y) = cell_of(&buffer, "? or /  close");
+    assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
+    let word = &buffer[(x + 8, y)];
+    assert_eq!(word.symbol(), "c");
+    assert!(!word.modifier.contains(Modifier::BOLD));
 }

@@ -60,7 +60,10 @@ fn scrolling_help_moves_no_focus() {
     for key in [keymap.navigate.down[0], keymap.scroll_end[0]] {
         assert!(press_key(&mut model, key).is_empty());
     }
-    assert_eq!((model.ui.node, model.ui.focus, model.ui.mode), (node, focus, mode));
+    assert_eq!(
+        (model.ui.node, model.ui.focus, model.ui.mode),
+        (node, focus, mode)
+    );
 }
 
 #[test]
@@ -68,7 +71,13 @@ fn help_reopens_at_its_top_and_a_shorter_draw_pulls_it_back() {
     let mut model = helped(5, 20);
     let end = model.keyboard.keymap().scroll_end[0];
     press_key(&mut model, end);
-    send(&mut model, Msg::HelpRows { rows: 10, lines: 20 });
+    send(
+        &mut model,
+        Msg::HelpRows {
+            rows: 10,
+            lines: 20,
+        },
+    );
     assert_eq!(model.ui.help.top, 10);
     press(&mut model, '?');
     press(&mut model, '?');
