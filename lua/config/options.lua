@@ -4,7 +4,7 @@
 -- its path: `tui.source` is daw.ConfigTuiSource.
 
 return {
-	{ "version", "0.43.0", "string", "the release that last changed this file" },
+	{ "version", "0.44.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
