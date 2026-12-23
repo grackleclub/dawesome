@@ -19,8 +19,24 @@ local function literal(value)
 	end
 	if type(value) == "table" and not meta then
 		local items = {}
+		-- a table of names, as tui.color, each key in order
 		if next(value) ~= nil and #value == 0 then
-			return nil
+			local keys = {}
+			for key in pairs(value) do
+				if type(key) ~= "string" or not key:match("^[%a_][%w_]*$") then
+					return nil
+				end
+				table.insert(keys, key)
+			end
+			table.sort(keys)
+			for _, key in ipairs(keys) do
+				local text = literal(value[key])
+				if not text then
+					return nil
+				end
+				table.insert(items, key .. " = " .. text)
+			end
+			return "{ " .. table.concat(items, ", ") .. " }"
 		end
 		for key in pairs(value) do
 			if type(key) ~= "number" or key < 1 or key > #value then

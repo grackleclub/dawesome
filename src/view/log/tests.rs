@@ -118,7 +118,7 @@ fn a_message_is_padded_only_when_fields_follow_it() {
 }
 
 #[test]
-fn dawesome_targets_are_uncoloured_and_outside_sources_dim() {
+fn dawesome_targets_are_uncolored_and_outside_sources_dim() {
     let dim = |text: &str| format!("{}", text.with(crossterm::style::Color::DarkGrey));
     if std::env::var_os(crate::env::NO_COLOR).is_some_and(|v| !v.is_empty()) {
         return;

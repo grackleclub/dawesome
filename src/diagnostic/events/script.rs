@@ -898,11 +898,27 @@ pub(super) fn monitor_show(w: &Where, field: &str, got: &str) {
     );
 }
 
-pub(super) fn unknown_colour(w: &Where, field: &str, got: &str) {
+pub(super) fn unknown_color(w: &Where, field: &str, got: &str) {
     error!(
         target: TARGET,
-        kind = "unknown_colour",
+        kind = "unknown_color",
         field = field,
+        got = got,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
+pub(super) fn theme_color(w: &Where, theme: &str, key: &str, got: &str) {
+    error!(
+        target: TARGET,
+        kind = "theme_color",
+        theme = theme,
+        key = key,
         got = got,
         file = w.file,
         line = w.line,

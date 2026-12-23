@@ -36,15 +36,53 @@ pub fn padded(text: &str) -> String {
     format!("{text:<COLUMN$}")
 }
 
-/// A piece of a drawn event, and its colour; `None` is the terminal's own.
-pub type Piece = (String, Option<Color>);
+/// What a piece of a drawn event is, which its drawer colors: stderr in
+/// fixed colors, the TUI in its settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ink {
+    /// time, keys, and an outside source
+    Dim,
+    Error,
+    Warn,
+    Info,
+    Debug,
+    Trace,
+}
+
+impl Ink {
+    /// The level named as tracing names it: `ERROR`, `WARN`, and so on.
+    pub fn level(level: &str) -> Self {
+        match level {
+            "ERROR" => Self::Error,
+            "WARN" => Self::Warn,
+            "INFO" => Self::Info,
+            "DEBUG" => Self::Debug,
+            _ => Self::Trace,
+        }
+    }
+
+    /// As stderr and `dawesome log` draw it.
+    fn color(self) -> Color {
+        match self {
+            Self::Dim => Color::DarkGrey,
+            Self::Error => Color::Red,
+            Self::Warn => Color::Yellow,
+            Self::Info => Color::Green,
+            Self::Debug => Color::Blue,
+            Self::Trace => Color::Magenta,
+        }
+    }
+}
+
+/// A piece of a drawn event, and its ink; `None` is the terminal's own.
+pub type Piece = (String, Option<Ink>);
 
 impl Pretty<'_> {
     /// Time, level, message, then `key=value` fields, each after a space,
     /// or with `wrap` on its own line, indented under the message. The
-    /// level is coloured, and time and keys are dimmed.
+    /// level is colored, and time and keys are dimmed.
     pub fn pieces(&self, wrap: bool) -> Vec<Piece> {
-        let dim = Some(Color::DarkGrey);
+        let dim = Some(Ink::Dim);
         let mut pieces = Vec::new();
         let mut head = 6;
         if let Some(time) = self.time {
@@ -52,11 +90,11 @@ impl Pretty<'_> {
             pieces.push((" ".to_string(), None));
             head += time.chars().count() + 1;
         }
-        pieces.push((format!("{:>5}", self.level), Some(level_color(self.level))));
+        pieces.push((format!("{:>5}", self.level), Some(Ink::level(self.level))));
         if let Some(Column { name, outside }) = self.source {
             let name = padded(name);
             head += name.chars().count() + 1;
-            pieces.push((format!(" {name}"), outside.then_some(Color::DarkGrey)));
+            pieces.push((format!(" {name}"), outside.then_some(Ink::Dim)));
         }
         let message = match self.fields.is_empty() || wrap {
             true => self.message.to_string(),
@@ -101,7 +139,7 @@ pub fn local(time: i64, zone: &TimeZone) -> String {
 
 /// `entry` as `dawesome log` prints it on a terminal: its [`Entry::name`]
 /// padded to [`COLUMN`], its time in `zone`, and only dawesome's own fields,
-/// coloured.
+/// colored.
 pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     let time = local(entry.time, zone);
     let fields: Vec<(&str, String)> = match entry.source == read::DAWESOME {
@@ -125,26 +163,16 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     painted(pretty.pieces(false), true)
 }
 
-/// `pieces` as one string, with `color` in their colours.
+/// `pieces` as one string, with `color` in their colors.
 pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
     pieces
         .into_iter()
         .map(|(text, ink)| match ink.filter(|_| color) {
             // crossterm drops the escapes for NO_COLOR
-            Some(ink) => text.with(ink).to_string(),
+            Some(ink) => text.with(ink.color()).to_string(),
             None => text,
         })
         .collect()
-}
-
-pub(crate) fn level_color(level: &str) -> Color {
-    match level {
-        "ERROR" => Color::Red,
-        "WARN" => Color::Yellow,
-        "INFO" => Color::Green,
-        "DEBUG" => Color::Blue,
-        _ => Color::Magenta,
-    }
 }
 
 /// `entry` as one `[[event]]` table, so every entry `dawesome log --toml`

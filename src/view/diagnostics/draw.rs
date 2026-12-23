@@ -199,7 +199,7 @@ fn drawn(group: &Group, color: bool) -> String {
     out
 }
 
-/// The mark miette's theme gives `level`, coloured as it colours one, or
+/// The mark miette's theme gives `level`, colored as it colors one, or
 /// a plain bullet for an item of one diagnostic.
 fn glyph(level: Option<Severity>, color: bool) -> String {
     let (mark, paint): (&str, fn(&str) -> String) = match level {

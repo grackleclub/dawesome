@@ -261,6 +261,12 @@ impl Keyboard {
         stroke.kind == Kind::Press && stroke.bound(&self.keymap.help)
     }
 
+    /// Whether `stroke` asks to quit from help: `q`, or a quit key.
+    pub(crate) fn asks(&self, stroke: Stroke) -> bool {
+        let q = stroke.key == Key::Char('q') && !stroke.ctrl;
+        stroke.kind == Kind::Press && (q || stroke.bound(&self.keymap.quit))
+    }
+
     pub(crate) fn stops(&self, stroke: Stroke) -> bool {
         stroke.kind == Kind::Press && stroke.bound(&self.keymap.stop)
     }

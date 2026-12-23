@@ -463,7 +463,7 @@ impl<R: Reopen> Watchdog<R> {
             Action::Measured { wanted, got } => {
                 self.unheard = false;
                 self.got = Some(got);
-                // the platform's size has nothing to honour
+                // the platform's size has nothing to honor
                 self.ignored = (wanted != 0 && wanted != got).then_some((wanted, got));
                 Acted::default()
             }

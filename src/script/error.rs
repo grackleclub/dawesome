@@ -338,8 +338,15 @@ pub enum ErrorKind {
     #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
     MonitorShow { field: String, got: String },
 
-    #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
-    UnknownColour { field: String, got: String },
+    #[error("settings.lua: {field} is {got}; must be a color name such as \"yellow\", an index 0 to 255, or \"#rrggbb\"")]
+    UnknownColor { field: String, got: String },
+
+    #[error("theme/{theme}.lua: {key} is {got}; must be a color name such as \"yellow\", an index 0 to 255, or \"#rrggbb\"")]
+    ThemeColor {
+        theme: String,
+        key: String,
+        got: String,
+    },
 
     #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },
@@ -848,7 +855,7 @@ impl From<mlua::Error> for Error {
 }
 
 /// The `Error` a Rust callback raised, however deep in Lua it surfaced.
-fn external(error: &mlua::Error) -> Option<&Error> {
+pub(super) fn external(error: &mlua::Error) -> Option<&Error> {
     match error {
         mlua::Error::ExternalError(external) => external.downcast_ref::<Error>(),
         mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => {

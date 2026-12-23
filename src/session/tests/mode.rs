@@ -208,6 +208,78 @@ fn i_off_a_voice_says_so() {
     assert!(model.ui.notice.is_some());
 }
 
+const KEYBOARD_AND_AN_IDLE_PAD: &str = r"
+local a = daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+local pads = daw.input.midi({})
+return daw.scene({ input = { keys, pads } })
+";
+
+/// `model` in NAVIGATE, focused on the first node of `role`.
+fn on(model: &mut Model, role: Role) -> usize {
+    press_key(model, Key::Esc);
+    let node = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == role)
+        .unwrap();
+    model.ui.node = node;
+    model.ui.focus = Focus::Node;
+    node
+}
+
+fn instrument(model: &Model, i: usize) -> usize {
+    model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == Role::Instrument(i))
+        .unwrap()
+}
+
+#[test]
+fn i_on_the_keyboard_plays_its_first_voice() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    on(&mut model, Role::Keyboard);
+    press(&mut model, 'i');
+    assert_eq!(model.ui.node, instrument(&model, 0));
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert_eq!(model.ui.notice, None);
+}
+
+#[test]
+fn a_click_on_the_keyboards_hint_plays_its_first_voice() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    on(&mut model, Role::Keyboard);
+    send(&mut model, Msg::Click(Target::Mode, read()));
+    assert_eq!(model.ui.node, instrument(&model, 0));
+    assert_eq!(model.ui.mode, Mode::Instrument);
+}
+
+#[test]
+fn i_on_a_pad_does_what_i_on_its_voice_would() {
+    let mut model = launched(TWO_VOICES_KEYBOARD_ON_FIRST);
+    on(&mut model, Role::Midi);
+    press(&mut model, 'i');
+    // the keyboard does not play the pad's voice
+    assert_eq!(model.ui.node, instrument(&model, 1));
+    assert_eq!(model.ui.mode, Mode::Navigate);
+    assert!(model.ui.notice.is_some());
+}
+
+#[test]
+fn i_on_an_unconnected_input_changes_nothing() {
+    let mut model = launched(KEYBOARD_AND_AN_IDLE_PAD);
+    let pad = on(&mut model, Role::Midi);
+    press(&mut model, 'i');
+    assert_eq!(model.ui.node, pad);
+    assert_eq!(model.ui.mode, Mode::Navigate);
+    send(&mut model, Msg::Click(Target::Mode, read()));
+    assert_eq!((model.ui.node, model.ui.mode), (pad, Mode::Navigate));
+}
+
 #[test]
 fn a_digit_focuses_its_rows_voice() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
@@ -507,18 +579,24 @@ fn i_from_the_log_plays_the_focused_voice() {
 }
 
 #[test]
-fn the_wheel_scrolls_only_while_the_log_has_focus() {
-    let mut model = launched(DEFAULT_SCENE);
-    assert!(send(&mut model, Msg::Scroll(2)).is_empty());
-    assert_eq!(model.ui.scroll, Scroll::default());
-    let mut model = on_the_log();
-    let before = (model.ui.node, model.ui.mode);
-    send(&mut model, Msg::Scroll(2));
-    assert_eq!(model.ui.scroll.lines, 2);
-    assert_eq!(
-        (model.ui.node, model.ui.mode, model.ui.focus),
-        (before.0, before.1, Focus::Log)
-    );
+fn the_wheel_scrolls_the_log_under_it_whatever_has_focus() {
+    for mut model in [launched(DEFAULT_SCENE), on_the_log()] {
+        let before = (model.ui.node, model.ui.mode, model.ui.focus);
+        assert!(send(&mut model, Msg::Scroll(Target::Log, 2)).is_empty());
+        assert_eq!(model.ui.scroll.lines, 2);
+        assert_eq!((model.ui.node, model.ui.mode, model.ui.focus), before);
+    }
+}
+
+#[test]
+fn the_wheel_off_the_log_changes_nothing() {
+    for mut model in [launched(DEFAULT_SCENE), on_the_log()] {
+        let before = model.glance();
+        for over in [Target::Graph, Target::Node(0), Target::Blank] {
+            assert!(send(&mut model, Msg::Scroll(over, 2)).is_empty());
+            assert_eq!(model.glance(), before, "{over:?}");
+        }
+    }
 }
 
 #[test]

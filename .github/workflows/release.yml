@@ -142,7 +142,8 @@ jobs:
           # 24.04 has glibc 2.39; ubuntu-latest moved to 26 (2.43), and its
           # binaries would fail on 24.04 with `GLIBC_2.43 not found`.
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          - { os: macos-latest, target: aarch64-apple-darwin }
+          # the Intel pool, cross-building for Apple silicon
+          - { os: macos-15-intel, target: aarch64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
@@ -162,6 +163,11 @@ jobs:
       - name: Install ALSA headers
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
+      # an Intel runner's Rust has only its own target's std
+      - name: Add the ${{ matrix.target }} target
+        if: runner.os == 'macOS'
+        run: rustup target add ${{ matrix.target }}
 
       # --version prints the tag without its v
       - name: Build ${{ matrix.target }}

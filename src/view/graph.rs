@@ -48,7 +48,7 @@ const DOWN: u8 = 8;
 pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    /// the focused node, its whole border in the mode's colour and its label
+    /// the focused node, its whole border in the mode's color and its label
     /// reversed in it; `None` while focus is off the graph
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
@@ -330,10 +330,13 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
 
 const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
-/// The mute key's style: red while muted, else `focused`.
+/// The mute key's style: the error color while muted, else `focused`.
 pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
     match muted {
-        true => Some(Style::new().fg(look.error)),
+        true => Some(match focused {
+            Some(_) => crate::view::look::shortcut(look.color.log_error),
+            None => Style::new().fg(look.color.log_error),
+        }),
         false => focused,
     }
 }
@@ -372,8 +375,8 @@ impl Graph<'_> {
         self.wire(buf, area, parts, layout, wides);
 
         let shortcut = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.shortcut),
-            Mode::Instrument => Style::new().fg(self.look.dim),
+            Mode::Navigate => self.look.key(Mode::Navigate),
+            Mode::Instrument => Style::new().fg(self.look.color.graph_inactive),
         };
         for (number, text) in (1..=9).zip(NUMBERS) {
             if let Some(voice) = self.grid.row_voice(number) {
@@ -389,8 +392,8 @@ impl Graph<'_> {
             let focused = self.focus == Some(i);
             let focus = match (focused, self.mode) {
                 (false, _) => Style::new(),
-                (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
-                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
+                (true, Mode::Navigate) => Style::new().fg(self.look.color.navigate),
+                (true, Mode::Instrument) => Style::new().fg(self.look.color.instrument),
             };
             let label = match focused {
                 true => focus.reversed(),
@@ -516,20 +519,21 @@ impl Graph<'_> {
             }
             arrows.push((muted, arrow, ty));
         }
-        let dim = Style::new().fg(self.look.dim);
+        let dim = Style::new().fg(self.look.color.graph_inactive);
+        let lit = Style::new().fg(self.look.color.graph_live);
         for (i, (&live, &muted)) in wires.sides.iter().zip(&quiet.sides).enumerate() {
             let (x, y) = (i % layout.width, i / layout.width);
             let (glyph, style) = match (live, muted) {
                 (0, 0) => continue,
                 (0, muted) => (dashed(muted), dim),
-                (live, muted) => (glyph(live | muted), Style::new()),
+                (live, muted) => (glyph(live | muted), lit),
             };
             put(buf, area, x, y, glyph.encode_utf8(&mut [0; 4]), style);
         }
         // muted first, so a live edge's arrow on the same cell wins
         arrows.sort_by_key(|&(muted, ..)| !muted);
         for (muted, x, y) in arrows {
-            let style = if muted { dim } else { Style::new() };
+            let style = if muted { dim } else { lit };
             put(buf, area, x, y, "▶", style);
         }
     }

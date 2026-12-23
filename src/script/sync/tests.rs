@@ -71,7 +71,7 @@ fn an_outdated_settings_is_rewritten_with_its_values() {
         synced.settings
     );
     let source = std::fs::read_to_string(dir.join(SETTINGS)).unwrap();
-    assert_eq!(config::lacking(&source, "test").unwrap(), None);
+    assert_eq!(config::lacking(&source, "test", None).unwrap(), None);
     let settings = config::resolved(&source, "test").unwrap();
     assert_eq!(settings.buffer.size, Some(128));
 }
@@ -216,7 +216,7 @@ fn a_symlinked_settings_is_rewritten_through_its_link() {
         .file_type()
         .is_symlink());
     assert_eq!(
-        config::lacking(&std::fs::read_to_string(&real).unwrap(), "t").unwrap(),
+        config::lacking(&std::fs::read_to_string(&real).unwrap(), "t", None).unwrap(),
         None
     );
 }

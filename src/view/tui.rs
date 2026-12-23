@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::backend::{CrosstermBackend, FromCrossterm};
+use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
@@ -53,12 +53,9 @@ use self::footer::{Footer, Latest};
 use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
-use self::meters::{bar, health, level_label, peak};
+use self::meters::{bar, level_label, peak};
 use self::taps::{taps, Tap};
 use self::title::keyed;
-
-const POPUP_FILL: Color = Color::Yellow;
-const POPUP_INK: Color = Color::Black;
 
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 4 + SPARK_ROWS;
@@ -92,6 +89,8 @@ pub struct Screen {
     /// `None` when nothing feeds the log pane but the scene
     queue: Option<Queue>,
     notice: Option<&'static str>,
+    /// whether the terminal draws `#rrggbb` as given
+    truecolor: bool,
     /// restores the terminal on every way out, a panic included
     _restore: crate::terminal::Guard,
 }
@@ -112,11 +111,14 @@ impl Screen {
         let backend = CrosstermBackend::new(std::io::stdout());
         let terminal = Terminal::new(backend).context("building terminal")?;
         let restore = crate::terminal::enter(gating)?;
+        let colorterm = std::env::var(crate::env::COLORTERM).ok();
+        let truecolor = super::look::depth(config, colorterm.as_deref());
         Ok(Self {
             terminal,
             log: Log::new(config.log_rows.into(), config.log_history, least),
             queue,
             notice,
+            truecolor,
             _restore: restore,
         })
     }
@@ -150,9 +152,16 @@ impl Screen {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join("  "),
-            look: Look::new(config),
+            look: match self.truecolor {
+                true => Look::new(config),
+                false => Look::new(config).approximated(),
+            },
             hits: Hits::new(model.topology.nodes.len()),
-            boxes: Boxes::new(&model.topology),
+            boxes: {
+                let mut boxes = Boxes::new(&model.topology);
+                boxes.listen(&model.topology, &session.listening, config.keyboard_notes);
+                boxes
+            },
             topology: model.topology.clone(),
             grid: model.grid.clone(),
             shown: model.shown.clone(),
@@ -227,9 +236,11 @@ impl Screen {
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// lines toward older log events
+    /// lines toward older log events, at the pointer's cell
     Wheel {
         lines: i64,
+        column: u16,
+        row: u16,
     },
     Click {
         column: u16,
@@ -292,6 +303,9 @@ struct Hits {
     menu_first: AtomicU64,
     /// the help box, borders included; empty while it is shut
     help: Area,
+    /// the body lines the open help box shows, and has, as drawn
+    help_rows: AtomicU64,
+    help_lines: AtomicU64,
     keys: [Area; SLOTS],
     /// each row number, from 1
     rows: [Area; 9],
@@ -322,9 +336,13 @@ enum Slot {
     Help,
     /// help's own close hint
     HelpClose,
+    /// help's quit hint
+    HelpQuit,
+    /// the diagnostics pane's title
+    DiagnosticsTitle,
 }
 
-const SLOTS: usize = 20;
+const SLOTS: usize = 22;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -341,7 +359,7 @@ impl Slot {
             Self::Enter | Self::Tab => Target::Mode,
             Self::Zoom => Target::Word(Action::Zoom),
             Self::Mute => Target::Word(Action::Mute),
-            Self::Diagnostics => Target::Word(Action::Diagnostics),
+            Self::Diagnostics | Self::DiagnosticsTitle => Target::Word(Action::Diagnostics),
             Self::Verbosity => Target::Word(Action::Verbosity),
             Self::FooterWarn | Self::LogWarn | Self::WarnMessage => Target::Count(Severity::Warn),
             Self::FooterError | Self::LogError | Self::ErrorMessage => {
@@ -354,6 +372,7 @@ impl Slot {
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
             Self::Help | Self::HelpClose => Target::Help,
+            Self::HelpQuit => Target::Quit,
         }
     }
 }
@@ -380,6 +399,8 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::No,
     Slot::Help,
     Slot::HelpClose,
+    Slot::HelpQuit,
+    Slot::DiagnosticsTitle,
 ];
 
 impl Hits {
@@ -391,6 +412,8 @@ impl Hits {
             bar: Area::default(),
             menu: Area::default(),
             menu_first: AtomicU64::new(0),
+            help_rows: AtomicU64::new(0),
+            help_lines: AtomicU64::new(0),
             help: Area::default(),
             keys: Default::default(),
             rows: Default::default(),
@@ -413,6 +436,26 @@ impl Hits {
         }
     }
 
+    /// What the wheel scrolls at a cell: open help (`Help` over its box,
+    /// `Off` beside it), else the log, else nothing (`Blank`).
+    fn wheel(&self, column: u16, row: u16) -> Target {
+        let at = ratatui::layout::Position::new(column, row);
+        let help = self.help.rect();
+        if !help.is_empty() {
+            return match help.contains(at) {
+                true => Target::Help,
+                false => Target::Off,
+            };
+        }
+        match (
+            self.menu.rect().contains(at),
+            self.log.contains(column, row),
+        ) {
+            (false, true) => Target::Log,
+            _ => Target::Blank,
+        }
+    }
+
     /// Topmost first: the open menu, what names a key, the scene box, a
     /// node, the log, then the graph's pane.
     fn target(&self, column: u16, row: u16) -> Target {
@@ -428,17 +471,17 @@ impl Hits {
                 false => Target::Menu,
             };
         }
-        // open help closes from its hints or off its box, and nothing
-        // under it takes a click
+        // open help closes from its hints or off its box, asks to quit
+        // from its quit hint, and nothing under it takes a click
         let help = self.help.rect();
         if !help.is_empty() {
-            let hint = [Slot::HelpClose, Slot::Help]
+            let hint = [Slot::HelpQuit, Slot::HelpClose, Slot::Help]
                 .into_iter()
-                .any(|slot| self.key(slot).contains(column, row));
+                .find(|&slot| self.key(slot).contains(column, row));
             return match (hint, help.contains(at)) {
-                (true, _) => Target::Help,
-                (false, true) => Target::Blank,
-                (false, false) => Target::Off,
+                (Some(slot), _) => slot.target(),
+                (None, true) => Target::Blank,
+                (None, false) => Target::Off,
             };
         }
         // the prompt's answers lie over everything else
@@ -500,7 +543,7 @@ impl Source for Console {
                         }
                         _ => continue,
                     };
-                    Read::Wheel { lines }
+                    Read::Wheel { lines, column, row }
                 }
                 _ => continue,
             };
@@ -537,6 +580,20 @@ fn read(
             return Err(error);
         }
         for &(got, read) in &keys {
+            let help = Msg::HelpRows {
+                rows: hits.help_rows.load(Ordering::Relaxed) as usize,
+                lines: hits.help_lines.load(Ordering::Relaxed) as usize,
+            };
+            let ui = &input.model().ui;
+            if help
+                != (Msg::HelpRows {
+                    rows: ui.help.rows,
+                    lines: ui.help.lines,
+                })
+            {
+                // the view drew it, so only the view can say
+                let _ = input.update(help);
+            }
             let msg = match got {
                 Read::Key(key) => match stroke(key) {
                     Some(stroke) => {
@@ -549,7 +606,7 @@ fn read(
                     }
                     None => continue,
                 },
-                Read::Wheel { lines } => Msg::Scroll(lines),
+                Read::Wheel { lines, column, row } => Msg::Scroll(hits.wheel(column, row), lines),
                 Read::Click { column, row } => Msg::Click(hits.target(column, row), read),
             };
             if input.update(msg).is_break() {

@@ -59,9 +59,12 @@ fn window(samples: &[f32], len: usize) -> &[f32] {
 pub(crate) struct Oscilloscope<'a> {
     /// oldest first, already triggered
     pub(crate) wave: &'a [f32],
+    pub(crate) trace: Color,
+    /// the zero line
+    pub(crate) grid: Color,
 }
 
-/// One dot column's samples: the first and last join its neighbours, the
+/// One dot column's samples: the first and last join its neighbors, the
 /// lowest and highest span it.
 #[derive(Clone, Copy)]
 struct Column {
@@ -90,17 +93,15 @@ impl Widget for Oscilloscope<'_> {
             .x_bounds([0.0, span])
             .y_bounds([-1.0, 1.0])
             .paint(|ctx| {
-                ctx.draw(&Segment::new(
-                    0.0,
-                    0.0,
-                    wave.len() as f64,
-                    0.0,
-                    Color::DarkGray,
-                ));
+                ctx.draw(&Segment::new(0.0, 0.0, span, 0.0, self.grid));
                 ctx.layer();
+                // silence before the first samples, drawn as silence after
+                if wave.is_empty() {
+                    ctx.draw(&Segment::new(0.0, 0.0, span, 0.0, self.trace));
+                }
                 let mut line = |from: usize, to: usize| {
                     let ((x1, y1), (x2, y2)) = (point(from), point(to));
-                    ctx.draw(&Segment::new(x1, y1, x2, y2, Color::Green));
+                    ctx.draw(&Segment::new(x1, y1, x2, y2, self.trace));
                 };
                 // the same lines the per-sample drawing made, one run per
                 // column plus a join to the next

@@ -123,11 +123,18 @@ pub(super) fn absent(
                 absent(&inner, &value, &format!("{path}."), out)?;
             }
             (Some(inner), mlua::Value::Nil) => every(&inner, &format!("{path}."), out)?,
+            (_, mlua::Value::Nil) if unset(&option)? => {}
             (_, mlua::Value::Nil) => out.push(path),
             _ => {}
         }
     }
     Ok(())
+}
+
+/// Whether an option's default is no value, as `tui.color`'s: a file
+/// cannot lack what has no default.
+fn unset(option: &mlua::Table) -> mlua::Result<bool> {
+    Ok(option.get::<mlua::Value>(2)?.is_nil())
 }
 
 /// Appends the path of every option in `options`.
@@ -137,6 +144,7 @@ fn every(options: &mlua::Table, prefix: &str, out: &mut Vec<String>) -> mlua::Re
         let path = format!("{prefix}{}", option.get::<String>(1)?);
         match inner(&option)? {
             Some(inner) => every(&inner, &format!("{path}."), out)?,
+            None if unset(&option)? => {}
             None => out.push(path),
         }
     }
@@ -181,6 +189,10 @@ pub(super) fn effective(
         }
         let ty: String = option.get(3)?;
         let key = key.as_str();
+        // an option with no default, as `tui.color`, is no setting until set
+        if table.get::<mlua::Value>(key)?.is_nil() && unset(&option)? {
+            continue;
+        }
         let setting = match ty.as_str() {
             "integer" => Setting::Integer(table.get(key)?),
             "number" => Setting::Number(table.get(key)?),
@@ -226,15 +238,19 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     Ok(text.to_str()?.to_string())
 }
 
+/// An example, as Lua source, for an option with no default.
+const EXAMPLE: &str = "example";
+
 /// `settings.lua` with each option in `set`, by path, live as its Lua
-/// source; every other one commented out at its default; and `version`
-/// live, at the built-in release.
+/// source; every other one commented out at its default, or at its example
+/// when it has none; and `version` live, at the built-in release.
 pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
         out.push('\n');
     }
+    out.push('\n');
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
@@ -329,7 +345,10 @@ fn block(
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
-            None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            None => match option.get::<Option<String>>(EXAMPLE)? {
+                Some(example) => format!("-- {key} = {example},"),
+                None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            },
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));

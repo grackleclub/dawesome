@@ -1,16 +1,22 @@
 use super::*;
 
-/// One labelled bar, turning yellow at `warn` and red at `danger`.
+/// One labelled bar, in `warn` at `warn` and `error` at `danger`.
 ///
 /// `ratio` panics outside 0.0..=1.0 and load is not bounded above, so the
 /// bar is clamped while the caller's label keeps the true figure: an
 /// excursion reads past full instead of disappearing.
-pub(super) fn bar(label: String, value: f32, warn: f32, danger: f32) -> Gauge<'static> {
-    let colour = health(value, warn, danger);
+pub(super) fn bar(
+    label: String,
+    value: f32,
+    warn: f32,
+    danger: f32,
+    look: &Look,
+) -> Gauge<'static> {
+    let color = look.health(value, warn, danger);
     Gauge::default()
         .label(label)
         // fg fills, bg is the empty track; one style covers both
-        .gauge_style(Style::new().fg(colour).bg(Color::DarkGray))
+        .gauge_style(Style::new().fg(color).bg(look.color.meter_inactive))
         // eighth-blocks, so a few percent is still a visible sliver
         // rather than rounding away to an empty bar
         .use_unicode(true)
@@ -27,15 +33,6 @@ pub(super) fn level_label(name: &str, meter: Option<&Meter>, floor_db: f32) -> S
             meter::db_label(meter.hold(), floor_db),
         ),
         None => format!("{name} none"),
-    }
-}
-
-/// Green, then yellow at `warn`, then red at `danger`.
-pub(super) fn health(value: f32, warn: f32, danger: f32) -> Color {
-    match value {
-        value if value < warn => Color::Green,
-        value if value < danger => Color::Yellow,
-        _ => Color::Red,
     }
 }
 

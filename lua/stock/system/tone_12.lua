@@ -7,7 +7,7 @@ local major = { 0, 2, 4, 5, 7, 9, 11 }
 local naturals = { "C", "D", "E", "F", "G", "A", "B" }
 
 -- The letter on each tone from C, as MIDI counts; "" is a tone
--- between letters, spelled from a neighbour with an accidental.
+-- between letters, spelled from a neighbor with an accidental.
 local letters = { "", "", "", "", "", "", "", "", "", "", "", "" }
 for i, tone in ipairs(major) do
 	letters[tone + 1] = naturals[i]

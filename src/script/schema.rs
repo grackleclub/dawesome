@@ -114,6 +114,7 @@ mod bound {
     pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
     // past MIDI's whole range every note it plays is silent
     pub(super) const TRANSPOSITION: Bound = Bound::Between(-127.0, 127.0);
+    // an xterm-256 index
 }
 
 pub(super) struct Field {
@@ -382,21 +383,9 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
         optional(field::UNMUTE_AUTO, Ty::Boolean, Bound::Any),
         optional(field::UNMUTE_WARN, Ty::Boolean, Bound::Any),
-        optional(field::COLOUR, Ty::Table, Bound::Any),
-    ],
-};
-
-pub(super) const CONFIG_COLOUR: Schema = Schema {
-    what: "settings.lua tui colour",
-    fields: &[
-        // ratatui colour names, checked once read
-        optional(field::SHORTCUT, Ty::Text, Bound::Any),
-        optional(field::NAVIGATE, Ty::Text, Bound::Any),
-        optional(field::INSTRUMENT, Ty::Text, Bound::Any),
-        optional(field::WARN, Ty::Text, Bound::Any),
-        optional(field::ERROR, Ty::Text, Bound::Any),
-        optional(field::DIM, Ty::Text, Bound::Any),
-        optional(field::MUTED, Ty::Text, Bound::Any),
+        // a theme's roles, and each a color, are checked once read
+        optional(field::THEME, Ty::Table, Bound::Any),
+        optional(field::COLOR, Ty::Table, Bound::Any),
     ],
 };
 
@@ -413,6 +402,8 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
         // above 5000 a period spans too few samples at 44.1 kHz
         optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
+        // dBFS; below -60 is under any meter floor worth drawing
+        optional(field::GAIN_WARN, Ty::Number, Bound::Between(-60.0, 0.0)),
         optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };

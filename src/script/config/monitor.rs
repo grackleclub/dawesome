@@ -40,6 +40,11 @@ pub(super) fn tuner_range(tui: &mlua::Table) -> Result<(f32, f32), Error> {
     Ok((low as f32, high as f32))
 }
 
+pub(super) fn gain_warn(tui: &mlua::Table) -> Result<f32, Error> {
+    let monitor: mlua::Table = tui.get(field::MONITOR)?;
+    Ok(monitor.get::<f64>(field::GAIN_WARN)? as f32)
+}
+
 const MONITOR: &str = "settings.lua tui monitor";
 
 fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; 4], Error> {

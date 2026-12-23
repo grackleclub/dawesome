@@ -178,14 +178,14 @@ fn a_size_the_device_ignores_is_not_stepped_and_warns_once() {
 }
 
 #[test]
-fn a_size_the_device_honours_steps_as_before() {
+fn a_size_the_device_honors_steps_as_before() {
     let (h, events) = first_callback_has(48, 6);
     assert_eq!(h.fake().sizes[0], 96);
     assert!(ignored(&events).is_empty(), "{events:?}");
 }
 
 #[test]
-fn stepping_resumes_once_a_reopen_honours_the_size() {
+fn stepping_resumes_once_a_reopen_honors_the_size() {
     let (mut h, _) = first_callback_has(480, 6);
     assert!(h.fake().sizes.is_empty());
     h.until(|h| h.fake().reopened == 7);

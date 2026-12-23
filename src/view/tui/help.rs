@@ -7,9 +7,9 @@ use ratatui::widgets::{Clear, Padding, Paragraph};
 use ratatui::Frame;
 
 use super::draw::pane;
-use super::{POPUP_FILL, POPUP_INK};
 use crate::graph::{Dir, Monitor};
 use crate::input::keyboard::{bindings, Action};
+use crate::session::HelpView;
 use crate::spec::{Key, Keymap};
 use crate::view::look::Look;
 
@@ -64,15 +64,6 @@ fn rows(keymap: &Keymap) -> String {
         .join(" ")
 }
 
-/// The first up key, then the first select key.
-fn scenes(keymap: &Keymap) -> String {
-    let first = |action| of(keymap, action).first().map(|&key| label(key));
-    match (first(Action::Move(Dir::Up)), first(Action::Select)) {
-        (Some(up), Some(select)) => format!("{up} {select}"),
-        _ => String::new(),
-    }
-}
-
 fn of(keymap: &Keymap, action: Action) -> &[Key] {
     bindings(&keymap.navigate)
         .into_iter()
@@ -104,19 +95,6 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 (one(Action::Select), "select"),
                 (one(Action::Zoom), "zoom"),
                 (one(Action::Mute), "mute"),
-                (scenes(keymap), "scenes: up from row 1, then select"),
-                ("click".to_string(), "any key hint does what its key does"),
-            ],
-        ),
-        (
-            "INSTRUMENT",
-            vec![
-                (one(Action::Instrument), "play the focused voice"),
-                (ranked(&[&keymap.stop]), "stop; twice cuts sound"),
-                (
-                    ranked(&[&keymap.octave_down, &keymap.octave_up]),
-                    "octave down, up",
-                ),
             ],
         ),
         ("VIEW", Monitor::ALL.map(monitor).into()),
@@ -136,11 +114,25 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 ),
             ],
         ),
+        (
+            "INSTRUMENT",
+            vec![
+                (one(Action::Instrument), "play"),
+                (ranked(&[&keymap.stop]), "stop; twice cuts sound"),
+                (ranked(&[&keymap.octave_down]), "octave down"),
+                (ranked(&[&keymap.octave_up]), "octave up"),
+            ],
+        ),
     ]
 }
 
-/// A key the layout does not play leaves a gap.
+/// The note keys by row, top row first, each starting at the same column;
+/// a key the layout does not play leaves a gap.
 pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
+    // a scene with no keyboard keeps a layout's rows but plays none of them
+    if keymap.notes.is_empty() {
+        return Vec::new();
+    }
     if keymap.note_rows.is_empty() {
         let mut played: Vec<(u8, char)> =
             keymap.notes.iter().map(|(&ch, &note)| (note, ch)).collect();
@@ -149,14 +141,13 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
             return Vec::new();
         }
         let keys: Vec<String> = played.iter().map(|(_, ch)| ch.to_string()).collect();
-        return vec![format!("  {}", keys.join(" "))];
+        return vec![keys.join(" ")];
     }
     keymap
         .note_rows
         .iter()
         .rev()
-        .enumerate()
-        .map(|(i, row)| {
+        .map(|row| {
             let keys: Vec<String> = row
                 .chars()
                 .map(|ch| match keymap.notes.contains_key(&ch) {
@@ -164,21 +155,28 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
                     false => " ".to_string(),
                 })
                 .collect();
-            format!("{}{}", " ".repeat(2 + i), keys.join(" "))
-                .trim_end()
-                .to_string()
+            keys.join(" ").trim_end().to_string()
         })
         .collect()
 }
 
 /// Each section's heading and rows; a section with no row is left out.
 fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>>)> {
-    let heading =
-        |text: &'static str| Line::from(Span::styled(text, Style::new().fg(look.shortcut)));
+    let heading = |text: &'static str| {
+        Line::from(Span::styled(
+            text,
+            Style::new()
+                .fg(look.color.popup_text)
+                .add_modifier(Modifier::BOLD),
+        ))
+    };
+    let key = key_style(look);
     let sections = sections(keymap);
+    let notes = notes(keymap);
     let width = sections
         .iter()
         .flat_map(|(_, rows)| rows.iter().map(|(keys, _)| keys.chars().count()))
+        .chain(notes.iter().map(|row| row.chars().count()))
         .max()
         .unwrap_or(0);
     let mut blocks = Vec::new();
@@ -186,16 +184,39 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
         let rows: Vec<Line> = rows
             .into_iter()
             .filter(|(keys, _)| !keys.is_empty())
-            .map(|(keys, what)| Line::from(format!("  {keys:<width$}   {what}")))
+            .map(|(keys, what)| {
+                Line::from(vec![
+                    Span::styled(format!("  {keys:<width$}"), key),
+                    Span::raw(format!("   {what}")),
+                ])
+            })
             .collect();
         blocks.push((heading(head), rows));
     }
-    blocks.push((
-        heading("NOTES"),
-        notes(keymap).into_iter().map(Line::from).collect(),
-    ));
+    if let Some((_, instrument)) = blocks.last_mut().filter(|_| !notes.is_empty()) {
+        let word = Style::new().fg(look.color.popup_text);
+        for (i, row) in notes.iter().enumerate() {
+            let mut spans = keyed(&format!("  {row}"), key);
+            if i == 0 {
+                let pad = width - row.chars().count();
+                spans.push(Span::raw(format!("{}   ", " ".repeat(pad))));
+                spans.push(Span::styled("notes", word));
+            }
+            instrument.push(Line::from(spans));
+        }
+    }
     blocks.retain(|(_, rows)| !rows.is_empty());
     blocks
+}
+
+/// `row` with each key in `key` and the gaps between them plain.
+fn keyed(row: &str, key: Style) -> Vec<Span<'static>> {
+    row.chars()
+        .map(|ch| match ch {
+            ' ' => Span::raw(" "),
+            ch => Span::styled(ch.to_string(), key),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -203,111 +224,150 @@ pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
     fit(&blocks(keymap, look), usize::MAX)
 }
 
-/// `blocks` in at most `room` lines: spaced when they fit, then without
-/// the spacers, then cut after whole rows with a last `… more`.
+/// `blocks` spaced when they fit in `room` lines, else without the
+/// spacers; what still does not fit scrolls.
 fn fit(blocks: &[(Line<'static>, Vec<Line<'static>>)], room: usize) -> Vec<Line<'static>> {
     let packed: usize = blocks.iter().map(|(_, rows)| rows.len() + 1).sum();
     let spaced = packed + blocks.len() <= room;
     let mut out = Vec::new();
-    if spaced || packed <= room {
-        for (head, rows) in blocks {
-            out.push(head.clone());
-            out.extend(rows.iter().cloned());
-            if spaced {
-                out.push(Line::default());
-            }
-        }
-        return out;
-    }
-    let Some(room) = room.checked_sub(1) else {
-        return out;
-    };
     for (head, rows) in blocks {
-        let left = room - out.len();
-        if left < 2 {
-            break;
-        }
         out.push(head.clone());
-        let take = rows.len().min(left - 1);
-        out.extend(rows[..take].iter().cloned());
-        if take < rows.len() {
-            break;
+        out.extend(rows.iter().cloned());
+        if spaced {
+            out.push(Line::default());
         }
     }
-    out.push(Line::from(Span::styled(
-        "… more",
-        Style::new().add_modifier(Modifier::DIM),
-    )));
     out
 }
 
-fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
-    let key = Style::new().fg(look.shortcut);
-    let names = |keys: &[Key]| {
-        keys.iter()
-            .map(|&key| label(key))
-            .collect::<Vec<_>>()
-            .join(" or ")
-    };
-    let mut spans = Vec::new();
-    if !keymap.help.is_empty() {
-        spans.push(Span::styled(names(&keymap.help), key));
-        spans.push(Span::raw("  close"));
-        spans.push(Span::raw("        "));
-    }
-    let (quit, what) = match keymap.quit.is_empty() {
-        true => (&keymap.quit_now, "  quit now"),
-        false => (&keymap.quit, "  quit"),
-    };
-    spans.push(Span::styled(names(quit), key));
-    spans.push(Span::raw(what));
-    Line::from(spans)
+fn key_style(look: &Look) -> Style {
+    crate::view::look::shortcut(look.color.popup_key)
 }
 
-/// Dims the frame, then draws help inside `main`, cut to fit, its closing
-/// row always last. Returns the box and where its close hint went.
-pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> (Rect, Rect) {
-    let dim = Style::new().fg(look.dim).add_modifier(Modifier::DIM);
-    let whole = frame.area();
-    frame.buffer_mut().set_style(whole, dim);
+/// The bottom border's hints: the help keys and `close` on the left
+/// (none without a help key), `q quit` on the right.
+fn hints(keymap: &Keymap, look: &Look) -> (Line<'static>, Line<'static>) {
+    let key = key_style(look);
+    let word = Style::new().fg(look.color.popup_text);
+    let hint = |keys: String, what: &'static str| {
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(keys, key),
+            Span::styled(what, word),
+            Span::raw(" "),
+        ])
+    };
+    let help: Vec<String> = keymap.help.iter().map(|&key| label(key)).collect();
+    let close = match help.is_empty() {
+        true => Line::default(),
+        false => hint(help.join(" "), " close"),
+    };
+    (close, hint("q".to_string(), " quit"))
+}
 
-    let closing = closing(keymap, look);
+/// Grays out the whole frame under a popup, keeping each cell's
+/// background.
+pub(super) fn dim(frame: &mut Frame, look: &Look) {
+    let gray = Style::new()
+        .fg(look.color.popup_under)
+        .add_modifier(Modifier::DIM);
+    let whole = frame.area();
+    frame.buffer_mut().set_style(whole, gray);
+}
+
+/// Where `help` drew its box and border hints, and what it shows.
+pub(crate) struct Placed {
+    pub(crate) area: Rect,
+    pub(crate) close: Rect,
+    pub(crate) quit: Rect,
+    pub(crate) view: HelpView,
+}
+
+/// Dims the frame, then draws help inside `main` from body line `top`,
+/// with its close and quit hints on the bottom border and a mark on each
+/// border past which more lies.
+pub(super) fn overlay(
+    frame: &mut Frame,
+    main: Rect,
+    keymap: &Keymap,
+    look: &Look,
+    top: usize,
+) -> Placed {
+    dim(frame, look);
+
+    let (close, quit) = hints(keymap, look);
     let room = main.inner(Margin::new(1, 1));
-    // two borders and the closing row
-    let body = fit(
-        &blocks(keymap, look),
-        usize::from(room.height.saturating_sub(3)),
-    );
-    let widest = body
-        .iter()
-        .chain([&closing])
-        .map(Line::width)
-        .max()
-        .unwrap_or(0);
+    let rows = usize::from(room.height.saturating_sub(2));
+    let body = fit(&blocks(keymap, look), rows);
+    let view = HelpView {
+        top: top.min(body.len().saturating_sub(rows)),
+        rows: rows.min(body.len()),
+        lines: body.len(),
+    };
+    // the bottom border holds a corner, both hints, and `─▾─┘`
+    let hinted = close.width() + quit.width() + 2;
+    let widest = body.iter().map(Line::width).max().unwrap_or(0).max(hinted);
     // two borders and two cells of padding
     let width = u16::try_from(widest + 4).unwrap_or(u16::MAX);
-    let height = u16::try_from(body.len() + 3).unwrap_or(u16::MAX);
+    let height = u16::try_from(view.rows + 2).unwrap_or(u16::MAX);
     let [area] = Layout::horizontal([Constraint::Length(width)])
         .flex(Flex::Center)
         .areas(room);
-    let [area] = Layout::vertical([Constraint::Length(height)])
+    let [mut area] = Layout::vertical([Constraint::Length(height)])
         .flex(Flex::Center)
         .areas(area);
+    // a row above center, when there is one to take
+    area.y = area.y.saturating_sub(1).max(room.y);
 
     // ratatui only diffs what a widget touches, so the dim would show through
     frame.render_widget(Clear, area);
+    let border = Style::new().fg(look.color.popup_border);
     let block = pane()
-        .style(Style::new().fg(POPUP_INK).bg(POPUP_FILL))
+        .style(
+            Style::new()
+                .fg(look.color.popup_text)
+                .bg(look.color.popup_background),
+        )
+        .border_style(border)
         .padding(Padding::horizontal(1))
         .title(Line::from(" help ").style(Style::new().add_modifier(Modifier::BOLD)));
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let [text, last] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
-    frame.render_widget(Paragraph::new(body), text);
-    let close = match keymap.help.is_empty() {
-        true => Rect::default(),
-        false => super::spans_at(last, &closing.spans, 0..2),
+    let shown: Vec<Line> = body.into_iter().skip(view.top).take(view.rows).collect();
+    frame.render_widget(Paragraph::new(shown), inner);
+
+    let mut placed = Placed {
+        area,
+        close: Rect::default(),
+        quit: Rect::default(),
+        view,
     };
-    frame.render_widget(closing, last);
-    (area, close)
+    if area.width <= 2 || area.height < 2 {
+        return placed;
+    }
+    let bottom = area.bottom() - 1;
+    let x = area.right() - 2;
+    if view.top > 0 {
+        frame.buffer_mut().set_string(x, area.y, "▴", border);
+    }
+    if view.top + view.rows < view.lines {
+        frame.buffer_mut().set_string(x, bottom, "▾", border);
+    }
+    let left = Rect::new(area.x + 1, bottom, area.width - 2, 1);
+    let quit_x = area
+        .right()
+        .saturating_sub(3 + u16::try_from(quit.width()).unwrap_or(u16::MAX))
+        .max(left.x);
+    let right = Rect::new(quit_x, bottom, area.right() - 1 - quit_x, 1);
+    if close.width() > 0 {
+        placed.close = super::spans_at(left, &close.spans, 1..3);
+        frame
+            .buffer_mut()
+            .set_line(left.x, bottom, &close, left.width);
+    }
+    placed.quit = super::spans_at(right, &quit.spans, 1..3);
+    frame
+        .buffer_mut()
+        .set_line(right.x, bottom, &quit, right.width);
+    placed
 }

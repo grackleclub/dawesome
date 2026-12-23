@@ -65,16 +65,25 @@ fn text(buffer: &Buffer) -> String {
 }
 
 const TINIES: Tinies<'static> = [
-    Tiny::Scope(&[]),
+    Tiny::Scope {
+        wave: &[],
+        trace: Color::Green,
+        grid: Color::DarkGray,
+    },
     Tiny::Spectrum {
         amplitudes: &[],
         floor_db: -60.0,
-        colour: crate::view::widgets::spectrum::BARS,
+        bars: Color::Cyan,
+        floor: Color::Cyan,
     },
     Tiny::Gain {
         level: 0.5,
         clipped: false,
         quiet: Color::Blue,
+        ink: Color::Green,
+        warn: Color::Yellow,
+        warn_at: 1.0,
+        clip: Color::Red,
     },
     Tiny::Tuner(None),
 ];
@@ -104,10 +113,24 @@ fn drawn_muted(
     muted: &[bool],
     words: Option<&Words>,
 ) -> (Buffer, Vec<Rect>) {
+    drawn_in(&look(), t, focus, mode, area, bodies, muted, words)
+}
+
+/// [`drawn_muted`] in `look`.
+#[allow(clippy::too_many_arguments)]
+fn drawn_in(
+    look: &Look,
+    t: &Topology,
+    focus: usize,
+    mode: Mode,
+    area: Rect,
+    bodies: &[Vec<Row>],
+    muted: &[bool],
+    words: Option<&Words>,
+) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
     let monitors = vec![TINIES; t.nodes.len()];
-    let look = look();
     let graph = Graph {
         topology: t,
         grid: &grid,
@@ -115,7 +138,7 @@ fn drawn_muted(
         mode,
         shown: &shown,
         monitors: &monitors,
-        look: &look,
+        look,
         keys: &KEYS,
         bodies,
         words,
@@ -261,18 +284,18 @@ fn a_row_number_sits_beside_its_voices_top_border() {
 }
 
 #[test]
-fn row_numbers_take_the_shortcut_colour_only_in_normal() {
+fn row_numbers_take_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
     assert_eq!(buffer[(1, 0)].symbol(), "1");
-    assert_eq!(buffer[(1, 0)].fg, look.shortcut);
+    assert_eq!(buffer[(1, 0)].fg, look.color.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
-    assert_ne!(buffer[(1, 0)].fg, look.shortcut);
+    assert_ne!(buffer[(1, 0)].fg, look.color.shortcut);
 }
 
 #[test]
-fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
+fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
@@ -280,8 +303,10 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
     let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
-    assert_eq!(buffer[(x, y)].fg, look.shortcut);
-    assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
+    assert_eq!(buffer[(x, y)].fg, look.color.shortcut);
+    assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
+    assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
+    assert!(!buffer[(x + 1, y)].modifier.contains(Modifier::BOLD));
     let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
@@ -340,15 +365,20 @@ fn audio_in_draws_a_muted_through() {
     let y = through.y + 1;
     let exit = &buffer[(through.right() - 1, y)];
     assert_eq!(exit.symbol(), "m");
-    assert_eq!(exit.fg, look().error);
+    assert_eq!(exit.fg, look().color.log_error);
     // dashed from past its border to the bend
     let first = &buffer[(through.right() + 1, y)];
     assert_eq!(first.symbol(), "╌");
-    assert_eq!(first.fg, look().dim);
+    assert_eq!(first.fg, look().color.graph_inactive);
 }
 
 /// The default scene with audio in, focused on `focus`.
 fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
+    exits_in(&look(), muted, focus)
+}
+
+/// [`exits`] in `look`.
+fn exits_in(look: &Look, muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(DEFAULT_SCENE, true);
     let mut flags = vec![false; t.nodes.len()];
     for &(label, on) in muted {
@@ -359,7 +389,8 @@ fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
         right: Some([Line::from(""), Line::from("")]),
     };
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_muted(
+    let (buffer, areas) = drawn_in(
+        look,
         &t,
         node(&t, focus),
         Mode::Navigate,
@@ -378,11 +409,11 @@ fn exit<'a>(t: &Topology, areas: &[Rect], buffer: &'a Buffer, label: &str) -> &'
 }
 
 #[test]
-fn a_focused_unmuted_voice_shows_the_mute_key_in_the_shortcut_colour() {
+fn a_focused_unmuted_voice_shows_the_mute_key_in_the_shortcut_color() {
     let (t, areas, buffer) = exits(&[], "morph");
     let cell = exit(&t, &areas, &buffer, "morph");
     assert_eq!(cell.symbol(), "m");
-    assert_eq!(cell.fg, look().shortcut);
+    assert_eq!(cell.fg, look().color.shortcut);
 }
 
 #[test]
@@ -391,7 +422,7 @@ fn a_muted_voice_shows_the_mute_key_in_red_focused_or_not() {
         let (t, areas, buffer) = exits(&[("morph", true)], focus);
         let cell = exit(&t, &areas, &buffer, "morph");
         assert_eq!(cell.symbol(), "m", "{focus}");
-        assert_eq!(cell.fg, look().error, "{focus}");
+        assert_eq!(cell.fg, look().color.log_error, "{focus}");
     }
 }
 
@@ -419,7 +450,7 @@ fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
     let (t, areas, buffer) = exits(&[("morph", true), ("through", true)], "Σ");
     let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
     let y = voice.y + 1;
-    let dim = look().dim;
+    let dim = look().color.graph_inactive;
     for x in voice.right() + 1..sum.x - 2 {
         let cell = &buffer[(x, y)];
         assert_eq!(cell.fg, dim, "{x}");
@@ -431,15 +462,42 @@ fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
     assert_eq!((arrow.symbol(), arrow.fg), ("▶", dim));
 }
 
+const LIVE: Color = Color::Indexed(41);
+const DIM: Color = Color::Indexed(42);
+
+/// A look whose edge roles are test colors.
+fn wired() -> Look {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.graph_live = LIVE;
+    config.colors.graph_inactive = DIM;
+    Look::new(&config)
+}
+
 #[test]
-fn an_unmuted_voice_draws_its_edge_solid() {
-    let (t, areas, buffer) = exits(&[], "Σ");
+fn an_unmuted_voice_draws_its_edge_solid_and_its_arrow_live() {
+    let (t, areas, buffer) = exits_in(&wired(), &[], "Σ");
     let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
     let y = voice.y + 1;
     for x in voice.right() + 1..sum.x - 2 {
         let cell = &buffer[(x, y)];
-        assert_eq!(cell.fg, Color::Reset, "{x}");
+        assert_eq!(cell.fg, LIVE, "{x}");
         assert_ne!(cell.symbol(), "╌", "{x}");
+    }
+    let arrow = &buffer[(sum.x - 2, y)];
+    assert_eq!((arrow.symbol(), arrow.fg), ("▶", LIVE));
+}
+
+#[test]
+fn the_sums_arrow_is_live_while_any_edge_into_it_is() {
+    for (muted, color) in [
+        (&[("morph", true)][..], LIVE),
+        (&[("through", true)][..], LIVE),
+        (&[("morph", true), ("through", true)][..], DIM),
+    ] {
+        let (t, areas, buffer) = exits_in(&wired(), muted, "Σ");
+        let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
+        let arrow = &buffer[(sum.x - 2, voice.y + 1)];
+        assert_eq!((arrow.symbol(), arrow.fg), ("▶", color), "{muted:?}");
     }
 }
 
@@ -448,7 +506,7 @@ fn out_shows_its_mute_key_halfway_down_its_right_border() {
     let (t, areas, buffer) = exits(&[("test device", true)], "Σ");
     let out = areas[node(&t, "test device")];
     let cell = &buffer[(out.right() - 1, out.y + out.height / 2)];
-    assert_eq!((cell.symbol(), cell.fg), ("m", look().error));
+    assert_eq!((cell.symbol(), cell.fg), ("m", look().color.log_error));
 }
 
 #[test]
@@ -474,14 +532,14 @@ fn a_label_truncates_only_when_that_makes_the_graph_fit() {
 }
 
 #[test]
-fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
+fn the_focused_nodes_border_and_reversed_label_take_the_modes_color() {
     let t = topology(DEFAULT_SCENE, false);
     let morph = node(&t, "morph");
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    for (mode, colour) in [
-        (Mode::Navigate, look.navigate),
-        (Mode::Instrument, look.instrument),
+    for (mode, color) in [
+        (Mode::Navigate, look.color.navigate),
+        (Mode::Instrument, look.color.instrument),
     ] {
         let (buffer, areas) = drawn_with(&t, morph, mode, area, &[]);
         let at = areas[morph];
@@ -497,11 +555,11 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
             (right - 1, bottom),
             (right, bottom),
         ] {
-            assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
+            assert_eq!(buffer[cell].fg, color, "{mode:?} {cell:?}");
         }
         for x in at.x + 1..at.x + 8 {
             let label = &buffer[(x, at.y)];
-            assert_eq!(label.fg, colour, "{mode:?} {x}");
+            assert_eq!(label.fg, color, "{mode:?} {x}");
             assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
         assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");

@@ -3,8 +3,8 @@ use crate::spec::Setting;
 
 #[test]
 fn every_option_is_listed_once_in_order() {
-    let config = resolve(None).unwrap();
-    let lua = lua().unwrap();
+    let config = resolve(None, None).unwrap();
+    let lua = lua(None).unwrap();
     let mut every = Vec::new();
     write::absent(
         &write::options(&lua).unwrap(),
@@ -52,13 +52,19 @@ fn a_number_written_whole_is_still_a_number() {
 
 #[test]
 fn a_constant_is_its_lua_source() {
-    let config = resolve(None).unwrap();
+    let config = resolve(None, None).unwrap();
     assert_eq!(
         setting(&config, "log.level"),
         &Setting::Text("daw.log.level.debug".to_string())
     );
     assert_eq!(
-        setting(&config, "tui.colour.dim"),
-        &Setting::Text("dark_gray".to_string())
+        setting(&config, "tui.theme"),
+        &Setting::Text("daw.theme.default".to_string())
+    );
+    assert!(config.settings.iter().all(|(path, _)| path != "tui.color"));
+    let set = user("return { tui = { color = { popup = { key = 'red' } } } }").unwrap();
+    assert_eq!(
+        setting(&set, "tui.color"),
+        &Setting::Text("{ popup = { key = \"red\" } }".to_string())
     );
 }

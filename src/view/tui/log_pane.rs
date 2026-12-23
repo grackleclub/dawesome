@@ -1,7 +1,7 @@
 use super::*;
 
 /// The log section: a divider titled with the counts and the level,
-/// centred, then the tail. Returns where the level and the counts went.
+/// centered, then the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
@@ -34,7 +34,7 @@ pub(super) fn log_section(
     let mut title = log_title(log, look);
     let warned = log.level() <= Severity::Warn;
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
-        name.style = Style::new().reversed().fg(look.navigate);
+        name.style = Style::new().reversed().fg(look.color.navigate);
     }
     let after = Rect {
         x: divider.x.saturating_add(1).min(divider.right()),
@@ -43,17 +43,17 @@ pub(super) fn log_section(
     };
     let mut level = keyed("verbosity", key, badge);
     level.spans.push(Span::raw("· "));
-    // in the colour its rows take below
+    // in the color its rows take below
     let shown = log.level();
-    let ink = Color::from_crossterm(crate::view::log::level_color(shown.label()));
+    let ink = look.ink(crate::view::log::Ink::level(shown.label()));
     level
         .spans
         .push(Span::styled(shown.name(), Style::new().fg(ink)));
     level.spans.push(Span::raw(" "));
-    // centred, unless that runs into the title
+    // centered, unless that runs into the title
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
-    let centred = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
-    let x = centred
+    let centered = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
+    let x = centered
         .max(after.x.saturating_add(wide(&title)).saturating_add(1))
         .min(after.right());
     let at = Rect {
@@ -61,7 +61,7 @@ pub(super) fn log_section(
         width: after.right() - x,
         ..divider
     };
-    // the words keep their own ink over a coloured line
+    // the words keep their own ink over a colored line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
     let error = if warned { 4 } else { 2 };
     let placed = LogPlaced {
@@ -75,7 +75,7 @@ pub(super) fn log_section(
     frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
-    frame.render_widget(Paragraph::new(log_tail(log, tail.height)), tail);
+    frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
     placed
 }
 
@@ -103,7 +103,7 @@ pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     if let lost @ 1.. = log.lost() {
         title.push(Span::styled(
             format!("  {lost} lost"),
-            Style::new().fg(Color::Yellow),
+            Style::new().fg(look.color.log_warn),
         ));
     }
     title.push(Span::raw(" "));
@@ -111,8 +111,8 @@ pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
 }
 
 /// `rows` rows with the newest event at the bottom and the top row dimmed,
-/// its colours kept.
-pub(super) fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
+/// its colors kept.
+pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
     let rows = usize::from(rows);
     let shown = log.shown();
     let (blank, scrolled) = (
@@ -135,9 +135,7 @@ pub(super) fn log_tail(log: &Log, rows: u16) -> Vec<Line<'static>> {
                 .collect(),
         };
         let spans = pretty.pieces(false).into_iter().map(|(text, ink)| {
-            let style = ink.map_or(Style::new(), |ink| {
-                Style::new().fg(Color::from_crossterm(ink))
-            });
+            let style = ink.map_or(Style::new(), |ink| Style::new().fg(look.ink(ink)));
             Span::styled(text, style)
         });
         Line::from(spans.collect::<Vec<_>>())

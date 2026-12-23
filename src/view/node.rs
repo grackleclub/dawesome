@@ -383,7 +383,7 @@ fn title_at(area: Rect, named: &Line) -> Rect {
     }
 }
 
-/// The border under `word` may be coloured; only its dashes take that.
+/// The border under `word` may be colored; only its dashes take that.
 fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) -> Rect {
     let mut word = word.clone();
     own_ink(&mut word.spans);

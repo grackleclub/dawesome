@@ -18,24 +18,33 @@ pub(crate) struct Spectrum<'a> {
     pub(crate) amplitudes: &'a [f32],
     /// dB below full scale
     pub(crate) floor_db: f32,
-    pub(crate) colour: Color,
+    pub(crate) bars: Color,
+    /// the thin mark a column below `floor_db` draws on the bottom row
+    pub(crate) floor: Color,
 }
-
-/// The bars' colour unless a caller picks another.
-pub(crate) const BARS: Color = Color::Cyan;
 
 impl Widget for Spectrum<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let columns = columns(self.amplitudes, usize::from(area.width), self.floor_db);
+        let heights: Vec<u64> = columns(self.amplitudes, usize::from(area.width), self.floor_db)
+            .into_iter()
+            .map(|column| (column * STEPS as f32 + 0.5) as u64)
+            .collect();
         Sparkline::default()
-            .data(
-                columns
-                    .into_iter()
-                    .map(|column| (column * STEPS as f32 + 0.5) as u64),
-            )
+            .data(heights.iter().copied())
             .max(STEPS)
-            .style(Style::new().fg(self.colour))
+            .style(Style::new().fg(self.bars))
             .render(area, buf);
+        if area.height == 0 {
+            return;
+        }
+        let bottom = area.bottom() - 1;
+        let floor = Style::new().fg(self.floor);
+        for (x, _) in (area.x..area.right())
+            .zip(&heights)
+            .filter(|(_, h)| **h == 0)
+        {
+            buf[(x, bottom)].set_symbol("▁").set_style(floor);
+        }
     }
 }
 

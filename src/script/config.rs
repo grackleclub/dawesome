@@ -128,7 +128,7 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 /// What `dawesome edit` writes when there is no file yet: every option
 /// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(&lua()?, &std::collections::BTreeMap::new())
+    write::write(&lua(None)?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -146,6 +146,7 @@ fn config_in(dirs: &Dirs) -> Result<Config, Error> {
     let mut config = resolve(
         user.as_ref()
             .map(|(source, name)| (source.as_str(), name.as_str())),
+        custom.as_deref(),
     )?;
     config.custom = custom;
     Ok(config)
@@ -158,13 +159,17 @@ pub fn outdated() -> Result<bool, Error> {
         return Ok(false);
     };
     match read(&path)? {
-        Some(source) => outdated_in(&source, &path.display().to_string()),
+        Some(source) => outdated_in(
+            &source,
+            &path.display().to_string(),
+            custom_folder()?.as_deref(),
+        ),
         None => Ok(false),
     }
 }
 
-fn outdated_in(source: &str, name: &str) -> Result<bool, Error> {
-    let lua = lua()?;
+fn outdated_in(source: &str, name: &str, home: Option<&Path>) -> Result<bool, Error> {
+    let lua = lua(home)?;
     let since = since(&run(&lua, source, name)?, name)?;
     older(&lua, since.as_ref())
 }
@@ -232,7 +237,7 @@ fn folders_in(dirs: &Dirs) -> Vec<PathBuf> {
 
 /// The LuaLS types of every setting, for the home folder's `.meta.lua`.
 pub(super) fn meta() -> Result<String, Error> {
-    write::meta(&lua()?)
+    write::meta(&lua(None)?)
 }
 
 /// The file's source, or `None` when there is no file.
@@ -249,32 +254,31 @@ fn read(path: &Path) -> Result<Option<String>, Error> {
 /// The built-in file's settings alone, for tests elsewhere in the crate.
 #[cfg(test)]
 pub(crate) fn defaults() -> Config {
-    resolve(None).expect("the built-in settings.lua loads")
+    resolve(None, None).expect("the built-in settings.lua loads")
 }
 
 /// `source`, named `name`, over the defaults, for tests elsewhere in
 /// the crate.
 #[cfg(test)]
 pub(crate) fn resolved(source: &str, name: &str) -> Result<Config, Error> {
-    resolve(Some((source, name)))
+    resolve(Some((source, name)), None)
 }
 
 /// The built-in file's settings alone, ignoring any user's file.
 pub fn built_in_config() -> Result<Config, Error> {
-    resolve(None)
+    resolve(None, None)
 }
 
-/// A Lua state to run config files in.
-fn lua() -> Result<mlua::Lua, Error> {
+/// A Lua state to run config files in. With `home`, settings.lua sees its
+/// files as every file does, so `daw.theme.<name>` is the home's theme.
+fn lua(home: Option<&Path>) -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
-    // settings.lua sees `daw` as every file does, from the built-ins
-    // alone, so a custom file cannot change the settings it is read by
-    super::lua_register(&lua, None, None)?;
+    super::lua_register(&lua, None, home.map(Path::to_path_buf))?;
     Ok(lua)
 }
 
-fn resolve(user: Option<(&str, &str)>) -> Result<Config, Error> {
-    let lua = lua()?;
+fn resolve(user: Option<(&str, &str)>, home: Option<&Path>) -> Result<Config, Error> {
+    let lua = lua(home)?;
     let Some((source, name)) = user else {
         return settings(&lua, &built_in(&lua)?);
     };
@@ -347,9 +351,14 @@ fn since(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Err
 fn run(lua: &mlua::Lua, source: &str, name: &str) -> Result<mlua::Table, Error> {
     let returned: mlua::Value = super::sandbox::chunk(lua, source, name)
         .and_then(mlua::chunk::Chunk::eval)
-        .map_err(|source| ErrorKind::Run {
-            name: name.to_string(),
-            source: super::error::trimmed(source),
+        // an error a Rust callback raised, as a theme's bad color, is its own
+        .map_err(|source| match super::error::external(&source) {
+            Some(inner) => inner.clone(),
+            None => ErrorKind::Run {
+                name: name.to_string(),
+                source: super::error::trimmed(source),
+            }
+            .into(),
         })?;
     let mlua::Value::Table(table) = returned else {
         return Err(Error::from(ErrorKind::ReturnNotATable {
@@ -416,9 +425,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(diagnostics) = tui.get::<Option<mlua::Table>>(field::DIAGNOSTICS)? {
             super::schema::CONFIG_DIAGNOSTICS.check(&diagnostics, None)?;
         }
-        if let Some(colour) = tui.get::<Option<mlua::Table>>(field::COLOUR)? {
-            super::schema::CONFIG_COLOUR.check(&colour, None)?;
-        }
+        color::check(&tui)?;
     }
     Ok(())
 }
@@ -701,19 +708,14 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
             monitor_tuner_range: monitor::tuner_range(&tui)?,
+            monitor_gain_warn_db: monitor::gain_warn(&tui)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
             unmute_auto: tui.get(field::UNMUTE_AUTO)?,
             unmute_warn: tui.get(field::UNMUTE_WARN)?,
-            colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
-            colour_navigate: colour::named(&tui, field::NAVIGATE)?,
-            colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
-            colour_warn: colour::named(&tui, field::WARN)?,
-            colour_error: colour::named(&tui, field::ERROR)?,
-            colour_dim: colour::named(&tui, field::DIM)?,
-            colour_muted: colour::named(&tui, field::MUTED)?,
+            colors: color::colors(lua, &tui)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
@@ -733,7 +735,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
 }
 
 mod buffer;
-mod colour;
+mod color;
 mod lacking;
 mod luarc;
 mod monitor;
@@ -743,6 +745,7 @@ mod tests;
 mod write;
 
 pub use buffer::buffer;
+
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]

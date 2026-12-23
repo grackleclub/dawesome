@@ -2,6 +2,7 @@
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
+
 return {
 	{ "version", "0.43.0", "string", "the release that last changed this file" },
 	{
@@ -230,6 +231,7 @@ return {
 						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
 					},
 					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
+					{ "gain_warn", -6, "number", "dBFS above which the gain bar turns yellow" },
 					{
 						"show",
 						{
@@ -285,22 +287,17 @@ return {
 			{ "unmute_auto", false, "boolean", "entering INSTRUMENT on a muted voice unmutes it" },
 			{ "unmute_warn", true, "boolean", "warn when entering INSTRUMENT on a muted voice" },
 			{
-				"colour",
-				{
-					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NAVIGATE" },
-					{
-						"navigate",
-						"blue",
-						"string",
-						"NAVIGATE: the footer's mode tab and the focused node; the scene title and menu in every mode",
-					},
-					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab and the focused node" },
-					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
-					{ "error", "red", "string", "an error in the footer, and its count" },
-					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
-					{ "muted", "magenta", "string", "a muted node's spectrograph" },
-				},
-				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
+				"theme",
+				daw.theme.default,
+				"table",
+				"the colors: a theme from theme/, as daw.theme.dracula",
+			},
+			{
+				"color",
+				nil,
+				"table",
+				"a color per role over the theme's, nested as a theme nests them",
+				example = '{ monitor = { spectrum = { muted = "magenta" } } }',
 			},
 		},
 	},

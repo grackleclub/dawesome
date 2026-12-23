@@ -43,11 +43,17 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
-    /// Wheel lines toward older log events; negative toward newer.
-    Scroll(i64),
+    /// Wheel lines over what the pointer is on: toward older log events,
+    /// or up help; negative the other way.
+    Scroll(Target, i64),
     Click(Target, Instant),
     /// how many scenes the open menu shows, for its page keys
     MenuRows(usize),
+    /// how many lines the open help box shows, and how many it has
+    HelpRows {
+        rows: usize,
+        lines: usize,
+    },
 }
 
 /// What a click landed on. `update` decides what it does.
@@ -68,6 +74,8 @@ pub(crate) enum Target {
     Mode,
     Answer(bool),
     Help,
+    /// help's quit hint, which asks
+    Quit,
     /// off an open help box
     Off,
     Blank,
@@ -84,6 +92,43 @@ pub(crate) struct Menu {
     pub(crate) chosen: Option<usize>,
     /// how many scenes it shows as last drawn, which a page key moves by
     pub(crate) rows: usize,
+}
+
+/// What the help box shows of its body, as last drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HelpView {
+    /// the first line shown
+    pub(crate) top: usize,
+    /// how many lines it shows
+    pub(crate) rows: usize,
+    /// how many lines there are
+    pub(crate) lines: usize,
+}
+
+impl HelpView {
+    fn last(&self) -> usize {
+        self.lines.saturating_sub(self.rows)
+    }
+
+    fn by(&mut self, lines: i64) {
+        let top = i64::try_from(self.top)
+            .unwrap_or(i64::MAX)
+            .saturating_add(lines);
+        self.top = usize::try_from(top.max(0)).unwrap_or(0).min(self.last());
+    }
+
+    fn key(&mut self, key: MenuKey) {
+        let page = i64::try_from(self.rows.max(1)).unwrap_or(1);
+        match key {
+            MenuKey::Up => self.by(-1),
+            MenuKey::Down => self.by(1),
+            MenuKey::PageUp => self.by(-page),
+            MenuKey::PageDown => self.by(page),
+            MenuKey::First => self.top = 0,
+            MenuKey::Last => self.top = self.last(),
+            MenuKey::Pick | MenuKey::Close => {}
+        }
+    }
 }
 
 /// What lies over the panes and takes input first.
@@ -174,6 +219,7 @@ pub(crate) struct Ui {
     /// what the last key could not do, for the footer
     pub(crate) notice: Option<&'static str>,
     pub(crate) menu: Menu,
+    pub(crate) help: HelpView,
 }
 
 /// Everything a view reads. A view gets only `&Model`, so `update` is the
@@ -265,6 +311,7 @@ impl Model {
                 zoomed: false,
                 notice: None,
                 menu: Menu::default(),
+                help: HelpView::default(),
             },
             shown,
             unset: vec![[false; 4]; topology.nodes.len()],
@@ -429,6 +476,7 @@ impl Model {
                 self.ui.notice = None;
                 return Some(Outcome::Help);
             }
+            Target::Quit => return Some(Outcome::Ask),
         }
         None
     }
@@ -440,7 +488,8 @@ impl Model {
             Mode::Instrument => Some(self.keyboard.silence(events)),
             Mode::Navigate => {
                 let role = self.topology.nodes[self.ui.node].role;
-                if self.ui.focus != Focus::Scene && plays(self.keyboard.keymap(), role) {
+                let input = instrument_of(&self.topology, self.ui.node).is_some();
+                if self.ui.focus != Focus::Scene && (input || plays(self.keyboard.keymap(), role)) {
                     self.act(Action::Instrument, events);
                 }
                 None
@@ -448,7 +497,11 @@ impl Model {
         }
     }
 
+    /// On an input, plays the first instrument it is connected to.
     fn play_focused(&mut self) {
+        if let Some(voice) = instrument_of(&self.topology, self.ui.node) {
+            self.focus_on(voice);
+        }
         match self.topology.nodes[self.ui.node].role {
             role if plays(self.keyboard.keymap(), role) => {
                 self.ui.focus = Focus::Node;
@@ -590,15 +643,24 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
-            // only a help key or stop closes; quit now still quits; a release
-            // still ends its note
+            // only a help key or stop closes; quit now still quits; q or quit
+            // asks; a release still ends its note
             (Overlay::Help, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
+                if self.keyboard.asks(stroke) {
+                    self.ui.overlay = Overlay::Asking;
+                } else if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
                     self.ui.overlay = Overlay::None;
+                } else if let Some(key) = self.keyboard.menu(stroke) {
+                    self.ui.help.key(key);
                 }
+                return ControlFlow::Continue(());
+            }
+            // the wheel scrolls toward older log lines, which are above
+            (Overlay::Help, Msg::Scroll(Target::Help, lines)) => {
+                self.ui.help.by(-lines);
                 return ControlFlow::Continue(());
             }
             // a click off the menu shuts it and reaches nothing under it
@@ -610,6 +672,10 @@ impl Model {
             }
             (Overlay::Help, Msg::Click(Target::Help | Target::Off, _)) => {
                 self.ui.overlay = Overlay::None;
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help, Msg::Click(Target::Quit, _)) => {
+                self.ui.overlay = Overlay::Asking;
                 return ControlFlow::Continue(());
             }
             (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),
@@ -629,13 +695,18 @@ impl Model {
                 self.ui.menu.rows = rows;
                 return ControlFlow::Continue(());
             }
-            // plays nothing, so there is no event to time
-            (_, Msg::Scroll(lines)) => {
-                if self.ui.focus == Focus::Log {
-                    self.ui.scroll.lines += lines;
-                }
+            (_, Msg::HelpRows { rows, lines }) => {
+                let help = &mut self.ui.help;
+                (help.rows, help.lines) = (rows, lines);
+                help.top = help.top.min(help.last());
                 return ControlFlow::Continue(());
             }
+            // plays nothing, so there is no event to time
+            (_, Msg::Scroll(Target::Log, lines)) => {
+                self.ui.scroll.lines += lines;
+                return ControlFlow::Continue(());
+            }
+            (_, Msg::Scroll(..)) => return ControlFlow::Continue(()),
             (Overlay::None, Msg::Click(target, read)) => {
                 let outcome = self.click(target, events);
                 (self.outcome(outcome), Origin::Key { read })
@@ -649,7 +720,10 @@ impl Model {
         match outcome {
             Some(Outcome::Quit) => return ControlFlow::Break(()),
             Some(Outcome::Ask) => self.ui.overlay = Overlay::Asking,
-            Some(Outcome::Help) => self.ui.overlay = Overlay::Help,
+            Some(Outcome::Help) => {
+                self.ui.overlay = Overlay::Help;
+                self.ui.help.top = 0;
+            }
             Some(Outcome::Stop) => {
                 self.ui.mode = Mode::Navigate;
                 self.ui.zoomed = false;
@@ -732,6 +806,17 @@ pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
 /// Whether the keyboard plays a node of `role`.
 pub(crate) fn plays(keymap: &Keymap, role: Role) -> bool {
     matches!(role, Role::Instrument(i) if keymap.instruments.contains(&i))
+}
+
+/// The first instrument the input at `node` is connected to.
+pub(crate) fn instrument_of(topology: &Topology, node: usize) -> Option<usize> {
+    let input = matches!(topology.nodes.get(node)?.role, Role::Keyboard | Role::Midi);
+    topology
+        .edges
+        .iter()
+        .filter(|edge| input && edge.from == node)
+        .map(|edge| edge.to)
+        .find(|&to| matches!(topology.nodes[to].role, Role::Instrument(_)))
 }
 
 /// One input's end of the rings into the audio callback, owned by the
@@ -986,6 +1071,8 @@ pub struct Session {
     sources: Sources,
     /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
+    /// Each MIDI input's opened devices, in the scene's order.
+    pub(crate) listening: Vec<Vec<String>>,
     /// The scene's load diagnostics, in its report's order.
     pub(crate) diagnostics: Vec<(Severity, String)>,
     /// What the scene menu lists, and the scene playing.
@@ -1136,6 +1223,7 @@ impl Session {
             }));
         }
         let midi = plan.statuses(&opened);
+        let listening = plan.listening(&scene.midi, &opened);
         midi.iter().for_each(input::events::status);
 
         let mut model = Model::new(
@@ -1159,6 +1247,7 @@ impl Session {
             faults,
             sources: Sources::new(streams),
             midi,
+            listening,
             diagnostics,
             scenes: Scenes::default(),
             sample_rate: output.sample_rate,

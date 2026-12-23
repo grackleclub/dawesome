@@ -10,17 +10,20 @@ fn a_missing_file_reads_as_none() {
 
 #[test]
 fn a_config_runs_in_the_sandbox() {
-    let config = resolve(Some((
-        "return { input = { queue = rawget(_G, 'os') and 32 or 64 } }",
-        "test",
-    )))
+    let config = resolve(
+        Some((
+            "return { input = { queue = rawget(_G, 'os') and 32 or 64 } }",
+            "test",
+        )),
+        None,
+    )
     .unwrap();
     assert_eq!(config.queue, 64);
 }
 
 #[test]
 fn the_defaults_are_the_built_in_file() {
-    let config = resolve(None).unwrap();
+    let config = resolve(None, None).unwrap();
     assert_eq!(config.buffer.size, None);
     assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.mute_fade, Duration::from_millis(5));
@@ -90,8 +93,8 @@ fn the_defaults_are_the_built_in_file() {
 fn a_constructor_default_overrides_alone() {
     let source =
         "return { scene = { bpm_default = 90 }, osc = { position_mod = { depth_default = 0.5 } } }";
-    let config = resolve(Some((source, "test"))).unwrap();
-    let built_in = resolve(None).unwrap().defaults;
+    let config = resolve(Some((source, "test")), None).unwrap();
+    let built_in = resolve(None, None).unwrap().defaults;
     assert_eq!(
         config.defaults,
         DefaultsConfig {
@@ -104,11 +107,15 @@ fn a_constructor_default_overrides_alone() {
 
 #[test]
 fn an_empty_file_is_the_defaults() {
-    assert_eq!(user("return {}").unwrap(), resolve(None).unwrap());
+    assert_eq!(user("return {}").unwrap(), resolve(None, None).unwrap());
 }
 
 #[test]
 fn the_mute_fade_is_read_in_ms() {
-    let config = resolve(Some(("return { buffer = { mute_fade = 0.5 } }", "test"))).unwrap();
+    let config = resolve(
+        Some(("return { buffer = { mute_fade = 0.5 } }", "test")),
+        None,
+    )
+    .unwrap();
     assert_eq!(config.mute_fade, Duration::from_micros(500));
 }

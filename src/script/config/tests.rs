@@ -2,7 +2,7 @@ use super::*;
 use crate::script::tests::{matches_debug, TempDir};
 
 mod buffer;
-mod colour;
+mod color;
 mod errors;
 mod lacking;
 mod loading;
@@ -67,12 +67,12 @@ fn at(xdg: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
 }
 
 fn user(source: &str) -> Result<Config, Error> {
-    resolve(Some((source, "test")))
+    resolve(Some((source, "test")), None)
 }
 
 /// The built-in `version`.
 fn built_in() -> semver::Version {
-    let lua = lua().unwrap();
+    let lua = lua(None).unwrap();
     version(&super::built_in(&lua).unwrap(), "test")
         .unwrap()
         .expect("the options list names a version")

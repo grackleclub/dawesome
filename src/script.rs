@@ -28,6 +28,8 @@ pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
 pub(crate) use config::defaults as config_defaults;
+#[cfg(test)]
+pub(crate) use config::resolved as config_resolved;
 pub use config::{
     buffer as config_buffer, built_in_config, config, custom_folder, folders,
     lacking as config_lacking, lacking_now as config_lacking_now, library_line, log_path, luarc,
@@ -536,6 +538,7 @@ mod field {
     pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
     pub(super) const TUNER_LOW: &str = "tuner_low";
     pub(super) const TUNER_HIGH: &str = "tuner_high";
+    pub(super) const GAIN_WARN: &str = "gain_warn";
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
     pub(super) const METER_FPS: &str = "meter_fps";
@@ -562,12 +565,9 @@ mod field {
     pub(super) const BLINK: &str = "blink";
     pub(super) const DIAGNOSTICS: &str = "diagnostics";
     pub(super) const VISIBLE: &str = "visible";
-    pub(super) const COLOUR: &str = "colour";
-    pub(super) const SHORTCUT: &str = "shortcut";
-    pub(super) const NAVIGATE: &str = "navigate";
-    pub(super) const ERROR: &str = "error";
-    pub(super) const DIM: &str = "dim";
-    pub(super) const MUTED: &str = "muted";
+    pub(super) const COLOR: &str = "color";
+    pub(super) const CONSTANT: &str = "constant";
+    pub(super) const THEME: &str = "theme";
     pub(super) const UNMUTE_AUTO: &str = "unmute_auto";
     pub(super) const UNMUTE_WARN: &str = "unmute_warn";
     pub(super) const WINDOW: &str = "window";

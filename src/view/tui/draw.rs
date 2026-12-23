@@ -60,10 +60,10 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
-pub(super) fn fps_style(fps: usize, config: &TuiConfig) -> Style {
+pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
     match fps {
-        fps if (fps as f32) < config.fps.danger => Style::new().fg(Color::Red),
-        fps if (fps as f32) < config.fps.warn => Style::new().fg(Color::Yellow),
+        fps if (fps as f32) < config.fps.danger => Style::new().fg(look.color.meter_danger),
+        fps if (fps as f32) < config.fps.warn => Style::new().fg(look.color.meter_warn),
         _ => Style::new(),
     }
 }
@@ -75,15 +75,16 @@ pub(super) fn status(
     fps: usize,
     midi: &str,
     config: &TuiConfig,
+    look: &Look,
 ) -> Line<'static> {
     let (buffer, differs) = buffer(requested, snap.buffer_frames);
     let buffer_style = match differs {
-        true => Style::new().fg(Color::Yellow),
+        true => Style::new().fg(look.color.meter_warn),
         false => Style::new(),
     };
     Line::from(vec![
         Span::styled(buffer, buffer_style),
-        Span::styled(format!("  view {fps} fps"), fps_style(fps, config)),
+        Span::styled(format!("  view {fps} fps"), fps_style(fps, config, look)),
         Span::raw(match midi {
             "" => String::new(),
             midi => format!("  {midi}"),
@@ -112,6 +113,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // a frame sets only what it draws
     hits.clear_keys();
     let panes = frame.area();
+    fill(frame, panes, look);
     let footer_area = Rect {
         x: panes.x.saturating_add(1),
         y: panes.bottom().saturating_sub(1),
@@ -132,7 +134,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
     let focused = topology.nodes.get(glance.ui.node);
-    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
+    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role))
+        || crate::session::instrument_of(topology, glance.ui.node).is_some();
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
     // one cell at a node's exit
@@ -172,7 +175,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
     if glance.ui.focus == Focus::Scene {
-        let selected = Style::new().fg(look.navigate).reversed();
+        let selected = Style::new().fg(look.color.navigate).reversed();
         for span in &mut title.spans {
             span.style = span.style.patch(selected);
         }
@@ -188,12 +191,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // a blank row so the picker stands apart
     let mut main_block = pane().title(title).padding(Padding::top(1));
     if glance.ui.mode == Mode::Instrument {
-        main_block = main_block.border_style(Style::new().fg(look.instrument));
+        main_block = main_block.border_style(Style::new().fg(look.color.instrument));
     }
     if let Some(&key) = keymap.help.first() {
         let word = Line::from(vec![
             Span::raw(" "),
-            Span::styled(key.name(), Style::new().fg(look.shortcut)),
+            Span::styled(key.name(), crate::view::look::shortcut(look.color.shortcut)),
             Span::raw(" help "),
         ]);
         let width = u16::try_from(word.width()).unwrap_or(u16::MAX);
@@ -315,19 +318,26 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     hits.help.set(Rect::default());
     match glance.ui.overlay {
         Overlay::Help => {
-            let (area, close) = super::help::overlay(frame, main, keymap, look);
-            hits.help.set(area);
-            hits.key(Slot::HelpClose).set(close);
+            let placed = super::help::overlay(frame, main, keymap, look, glance.ui.help.top);
+            hits.help.set(placed.area);
+            hits.help_rows
+                .store(placed.view.rows as u64, Ordering::Relaxed);
+            hits.help_lines
+                .store(placed.view.lines as u64, Ordering::Relaxed);
+            hits.key(Slot::HelpClose).set(placed.close);
+            hits.key(Slot::HelpQuit).set(placed.quit);
         }
         Overlay::Asking => {
+            let key = Style::new().fg(look.color.popup_key);
             let answers = Line::from(vec![
                 Span::raw("quit? ("),
-                Span::raw("y"),
+                Span::styled("y", key),
                 Span::raw("/"),
-                Span::raw("n"),
+                Span::styled("n", key),
                 Span::raw(")"),
             ]);
-            let text = popup(frame, " quit ", vec![answers.clone()], "");
+            super::help::dim(frame, look);
+            let text = popup(frame, " quit ", vec![answers.clone()], "", look);
             hits.key(Slot::Yes)
                 .set(spans_at(text, &answers.spans, 1..2));
             hits.key(Slot::No).set(spans_at(text, &answers.spans, 3..4));
@@ -382,13 +392,13 @@ pub(super) fn words(
     let left = match mode {
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();
-            let green = Style::new().fg(look.instrument);
+            let green = crate::view::look::shortcut(look.color.instrument);
             Some(both(keyed("instrument", key, green), key, green))
         }
         Mode::Instrument => keymap.stop.first().map(|&key| {
             let stop = Line::from(Span::styled(
                 format!(" {} ", key.name()),
-                Style::new().fg(look.navigate),
+                crate::view::look::shortcut(look.color.navigate),
             ));
             [stop.clone(), stop]
         }),
@@ -424,14 +434,14 @@ pub(super) fn scene_menu(
     let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
     let items = scenes.iter().enumerate().map(|(index, name)| {
         let (mark, style) = match menu.current == Some(index) {
-            true => ("▸ ", Style::new().fg(look.navigate)),
+            true => ("▸ ", Style::new().fg(look.color.navigate)),
             false => ("  ", Style::new()),
         };
         ListItem::new(format!("{mark}{name}")).style(style)
     });
     let list = List::new(items).block(pane()).highlight_style(
         Style::new()
-            .fg(look.navigate)
+            .fg(look.color.navigate)
             .add_modifier(Modifier::REVERSED),
     );
     // its own offset, so a click can tell which scene it landed on
@@ -440,6 +450,7 @@ pub(super) fn scene_menu(
         .with_selected(Some(menu.cursor))
         .with_offset(first(menu.cursor, rows));
     frame.render_widget(Clear, area);
+    fill(frame, area, look);
     frame.render_stateful_widget(list, area, &mut state);
     area
 }
@@ -452,19 +463,38 @@ pub(super) fn tinies<'a>(
     muted: bool,
 ) -> Tinies<'a> {
     let mut tinies = [Tiny::Tuner(None); 4];
-    tinies[Monitor::Oscilloscope as usize] = Tiny::Scope(tap.map_or(&[], |tap| &tap.wave));
+    tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
+        wave: tap.map_or(&[], |tap| &tap.wave),
+        trace: match (muted, tap) {
+            (true, _) => look.color.scope_muted,
+            (false, Some(tap)) if tap.meter.level() > 0.0 => look.color.scope_active,
+            (false, _) => look.color.scope_floor,
+        },
+        grid: look.color.scope_grid,
+    };
     tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
         amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
         floor_db: config.spectrum_floor_db,
-        colour: match muted {
-            true => look.muted,
-            false => crate::view::widgets::spectrum::BARS,
+        bars: match muted {
+            true => look.color.spectrum_muted,
+            false => look.color.spectrum_active,
+        },
+        floor: match muted {
+            true => look.color.spectrum_muted,
+            false => look.color.spectrum_floor,
         },
     };
+    // muted is one color, whatever the level
+    let ink = |role: Color| if muted { look.color.gain_muted } else { role };
+    let warn_db = config.monitor_gain_warn_db;
     tinies[Monitor::Gain as usize] = Tiny::Gain {
         level: tap.map_or(0.0, |tap| tap.meter.level()),
         clipped: tap.is_some_and(|tap| tap.clipped),
-        quiet: look.navigate,
+        quiet: ink(look.color.gain_floor),
+        ink: ink(look.color.gain_active),
+        warn: ink(look.color.gain_warn),
+        warn_at: meter::scale(10f32.powf(warn_db / 20.0), config.meter_floor_db),
+        clip: ink(look.color.gain_clip),
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies
@@ -494,6 +524,7 @@ impl Boxes {
             .enumerate()
             .map(|(i, node)| match node.role {
                 Role::Keyboard => Vec::new(),
+                Role::Midi => midi_rows(&[], 1),
                 Role::Sum => {
                     let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
                     vec![Row::line(format!("{mixed} in"))]
@@ -508,6 +539,19 @@ impl Boxes {
             bodies,
             overflows: vec![String::new(); topology.nodes.len()],
             keyed: None,
+        }
+    }
+
+    /// Each MIDI input's opened `devices`, in the scene's order, at most
+    /// `rows` rows each.
+    pub(super) fn listen(&mut self, topology: &Topology, devices: &[Vec<String>], rows: usize) {
+        let midi = topology
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.role == Role::Midi);
+        for ((i, _), devices) in midi.zip(devices) {
+            self.bodies[i] = midi_rows(devices, rows);
         }
     }
 
@@ -533,6 +577,27 @@ impl Boxes {
             }
         }
     }
+}
+
+/// A MIDI input's devices, one per row; with none, a faint `-`. Past
+/// `rows`, the last row counts the rest.
+pub(super) fn midi_rows(devices: &[String], rows: usize) -> Vec<Row> {
+    let faint = |key: String| Row {
+        key,
+        dim: true,
+        ..Row::default()
+    };
+    let rows = rows.max(1);
+    if devices.is_empty() {
+        return vec![faint("-".to_string())];
+    }
+    if devices.len() <= rows {
+        return devices.iter().map(Row::line).collect();
+    }
+    let shown = rows - 1;
+    let mut out: Vec<Row> = devices[..shown].iter().map(Row::line).collect();
+    out.push(faint(format!("+{} more", devices.len() - shown)));
+    out
 }
 
 /// The keyboard's rows: the gating, the octave, then held notes, newest
@@ -624,12 +689,21 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         keymap.navigate.diagnostics.first().copied(),
         style,
     );
-    // its top border may be coloured; the words keep the plain ink
+    // its top border may be colored; the words keep the plain ink
     own_ink(&mut title.spans);
-    // centred: the spectrum's axis labels sit on this row at either end
+    // where ratatui centers the title between the corners
+    let width = u16::try_from(title.width()).unwrap_or(u16::MAX);
+    let between = Rect::new(area.x + 1, area.y, area.width.saturating_sub(2), 1);
+    let start = Rect {
+        x: between.x + between.width.saturating_sub(width) / 2,
+        ..between
+    };
+    hits.key(Slot::DiagnosticsTitle)
+        .set(super::spans_at(start, &title.spans, 0..title.spans.len()).intersection(between));
+    // centered: the spectrum's axis labels sit on this row at either end
     let mut stats_block = pane().title(title.centered());
     let border = match glance.ui.mode {
-        Mode::Instrument => Style::new().fg(look.instrument),
+        Mode::Instrument => Style::new().fg(look.color.instrument),
         Mode::Navigate => Style::new(),
     };
     stats_block = stats_block.border_style(border);
@@ -652,7 +726,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         floor_ms: config.latency_floor_ms,
         ceil_ms: config.latency_ceil_ms,
     };
-    latency_rows(frame, latency_area, latency, scale);
+    latency_rows(frame, latency_area, latency, scale, look);
     let placed = log_section(
         frame,
         area,
@@ -672,15 +746,22 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         width: area.width,
         ..log_area
     });
-    frame.render_widget(status(snap, requested, fps, midi, config), status_area);
+    frame.render_widget(
+        status(snap, requested, fps, midi, config, look),
+        status_area,
+    );
 
     frame.render_widget(
         Sparkline::default()
-            // height is the level, colour is whether that frame clipped:
+            // height is the level, color is whether that frame clipped:
             // one encoding, because clipping is a property of a loud frame
             .data(activity.history().map(|(level, clipped)| {
-                let colour = if clipped { Color::Red } else { Color::Green };
-                SparklineBar::from(level).style(Style::new().fg(colour))
+                let color = if clipped {
+                    look.color.gain_clip
+                } else {
+                    look.color.gain_active
+                };
+                SparklineBar::from(level).style(Style::new().fg(color))
             }))
             // absolute heights, so a quiet passage is not drawn as tall as
             // a loud one by scaling to whatever is in the window
@@ -691,7 +772,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             // a zero bar is a space, so without a background a silent
             // stream draws nothing at all. bg paints every rendered cell,
             // which turns the row into a track the bars sit in.
-            .style(Style::new().bg(Color::DarkGray)),
+            .style(Style::new().bg(look.color.meter_inactive)),
         clip_area,
     );
 
@@ -703,6 +784,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             snap.load,
             0.5,
             0.9,
+            look,
         ),
         load_area,
     );
@@ -715,6 +797,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             meter.map_or(0.0, Meter::level),
             at(-12.0),
             at(-0.6),
+            look,
         )
     };
     frame.render_widget(level("input.audio", heard), heard_area);
@@ -726,7 +809,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     // text are overwritten rather than composited.
     let [peak_row, clip_row] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(clip_area);
-    let over = Style::new().bg(Color::DarkGray);
+    let over = Style::new().bg(look.color.meter_inactive);
     frame.render_widget(
         // the newest bar, not the ballistic meter, so the number describes
         // the bar it sits next to rather than the gauge above
@@ -745,16 +828,32 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
 
 /// A bordered section.
 ///
-/// `Spacing::Overlap(1)` shares the cell neighbouring borders land on, and
+/// `Spacing::Overlap(1)` shares the cell neighboring borders land on, and
 /// `MergeStrategy::Exact` joins them. Every pane keeps all four sides, so
 /// their outer edges are the frame. Paired so no pane forgets the strategy.
 pub(super) fn pane() -> Block<'static> {
     Block::bordered().merge_borders(MergeStrategy::Exact)
 }
 
+/// Paints `area` in the theme's background, when it has one; a role with
+/// its own background draws over it.
+pub(super) fn fill(frame: &mut Frame, area: Rect, look: &Look) {
+    if let Some(background) = look.color.background {
+        frame
+            .buffer_mut()
+            .set_style(area, Style::new().bg(background));
+    }
+}
+
 /// `lines` in a box over whatever is behind it. Returns where its text
 /// starts.
-pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &str) -> Rect {
+pub(super) fn popup(
+    frame: &mut Frame,
+    title: &str,
+    lines: Vec<Line>,
+    bottom: &str,
+    look: &Look,
+) -> Rect {
     let widest = lines.iter().map(Line::width).max().unwrap_or(0);
     // two borders and two cells of padding
     let width = widest.max(title.len()).max(bottom.len()) as u16 + 4;
@@ -767,7 +866,6 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
         .flex(Flex::Center)
         .areas(area);
 
-    shadow(frame, area);
     // without Clear the cells the text does not write would still show what
     // is underneath, since ratatui only diffs what a widget touches
     frame.render_widget(Clear, area);
@@ -776,29 +874,16 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
     // style covers the fill, the border and the titles, and the text
     // inherits it
     let block = pane()
-        .style(Style::new().fg(POPUP_INK).bg(POPUP_FILL))
+        .style(
+            Style::new()
+                .fg(look.color.popup_text)
+                .bg(look.color.popup_background),
+        )
+        .border_style(Style::new().fg(look.color.popup_border))
         .padding(Padding::horizontal(1))
         .title(Line::from(title).style(Style::new().add_modifier(Modifier::BOLD)))
         .title_bottom(bottom);
     let text = block.inner(area);
     frame.render_widget(Paragraph::new(lines).block(block), area);
     text
-}
-
-/// Darken the band one cell down and right of `area`, keeping the symbols
-/// already there so it reads as a shadow rather than a black rectangle.
-pub(super) fn shadow(frame: &mut Frame, area: Rect) {
-    let dim = Style::new().fg(Color::DarkGray).bg(Color::Black);
-    let buffer = frame.buffer_mut();
-    for y in area.top() + 1..area.bottom() + 1 {
-        for x in area.left() + 1..area.right() + 1 {
-            // the rest of the offset box is about to be covered anyway
-            if x < area.right() && y < area.bottom() {
-                continue;
-            }
-            if let Some(cell) = buffer.cell_mut((x, y)) {
-                cell.set_style(dim);
-            }
-        }
-    }
 }
