@@ -382,8 +382,8 @@ pub struct Player {
     clock: u64,
     total_samples: u64,
     /// runs on the sum of every voice
-    filter: Option<Svf>,
-    /// moves `filter`'s cutoff each sample
+    post: Post,
+    /// moves the filter's cutoff each sample
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
     output_tee: Option<rtrb::Producer<f32>>,
@@ -399,8 +399,45 @@ pub struct Player {
     /// one per pool, or none; on each voice's send into the sum, after its
     /// tee, so its monitors still read
     voice_mutes: Vec<Mute>,
-    /// whether any of `voice_mutes` is muted or fading this buffer
-    muting: bool,
+}
+
+/// What the sum of every voice goes through. Muting is a state of this
+/// rather than a flag of its own, so the one match each frame already makes
+/// on the filter tells the plain sum from the muted one.
+enum Post {
+    Dry,
+    Filter(Svf),
+    /// any voice mute is shut or fading this buffer; holds the filter
+    Muting(Option<Svf>),
+}
+
+impl Post {
+    #[cfg(test)]
+    fn filter(&self) -> Option<&Svf> {
+        match self {
+            Self::Dry | Self::Muting(None) => None,
+            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
+        }
+    }
+
+    fn filter_mut(&mut self) -> Option<&mut Svf> {
+        match self {
+            Self::Dry | Self::Muting(None) => None,
+            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
+        }
+    }
+
+    /// Once per buffer; moves the filter only when muting starts or ends.
+    fn set_muting(&mut self, muting: bool) {
+        if matches!(self, Self::Muting(_)) == muting {
+            return;
+        }
+        *self = match std::mem::replace(self, Self::Dry) {
+            Self::Muting(filter) => filter.map_or(Self::Dry, Self::Filter),
+            Self::Dry => Self::Muting(None),
+            Self::Filter(filter) => Self::Muting(Some(filter)),
+        };
+    }
 }
 
 /// One LFO moving the shared filter's cutoff from `base`. Never restarted,
@@ -452,7 +489,7 @@ impl Player {
             sample_rate,
             clock: 0,
             total_samples,
-            filter: None,
+            post: Post::Dry,
             sweep: None,
             output_tee: None,
             pool_tees: Vec::new(),
@@ -460,7 +497,6 @@ impl Player {
             applied: vec![0; rings],
             mute: None,
             voice_mutes: Vec::new(),
-            muting: false,
         }
     }
 
@@ -516,7 +552,7 @@ impl Player {
     #[must_use]
     pub fn with_filter(mut self, filter: Option<Filter>) -> Self {
         let Some(mut filter) = filter else {
-            self.filter = None;
+            self.post = Post::Dry;
             self.sweep = None;
             return self;
         };
@@ -525,7 +561,7 @@ impl Player {
             spec,
             base: filter.cutoff,
         });
-        self.filter = Some(Svf::new(filter, self.sample_rate));
+        self.post = Post::Filter(Svf::new(filter, self.sample_rate));
         self
     }
 
@@ -659,38 +695,42 @@ impl Player {
     /// One sample, without reading the feed.
     fn render(&mut self) -> f32 {
         self.clock += 1;
-        let sum: f32 = match self.muting {
-            false => self.pools.iter_mut().map(Pool::next).sum(),
-            true => self.muted_sum(),
-        };
-        match &mut self.filter {
-            Some(filter) => {
-                if let Some(sweep) = &mut self.sweep {
-                    sweep.drive(filter);
+        let mut sum: f32 = self.pools.iter_mut().map(Pool::next).sum();
+        let filter = match &mut self.post {
+            Post::Dry => return sum,
+            Post::Filter(filter) => filter,
+            Post::Muting(filter) => {
+                sum = muted_sum(&self.pools, &mut self.voice_mutes);
+                match filter {
+                    Some(filter) => filter,
+                    None => return sum,
                 }
-                filter.next(sum)
             }
-            None => sum,
+        };
+        if let Some(sweep) = &mut self.sweep {
+            sweep.drive(filter);
         }
-    }
-
-    // out of line, so the plain sum stays small enough to inline
-    #[inline(never)]
-    fn muted_sum(&mut self) -> f32 {
-        self.pools
-            .iter_mut()
-            .zip(&mut self.voice_mutes)
-            .map(|(pool, mute)| pool.next() * mute.next())
-            .sum()
+        filter.next(sum)
     }
 
     // the filter is the only state that feeds a sample back into the next,
     // so it is the only place a NaN can persist
     fn reset_filter(&mut self) {
-        if let Some(filter) = &mut self.filter {
+        if let Some(filter) = self.post.filter_mut() {
             filter.reset();
         }
     }
+}
+
+// From each pool's `last`, so the plain sum stays the only caller of
+// `Pool::next`: a second one stops LLVM inlining the voice loop into `fill`.
+#[inline(never)]
+fn muted_sum(pools: &[Pool], mutes: &mut [Mute]) -> f32 {
+    pools
+        .iter()
+        .zip(mutes)
+        .map(|(pool, mute)| pool.last * mute.next())
+        .sum()
 }
 
 /// What one callback produced. Accumulated in locals so the atomics are
@@ -732,11 +772,12 @@ const CLIP: f32 = 1.0;
 /// takes everything a live ring holds, then at each timeline event's
 /// sample. The spans between render without looking at it.
 pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tally {
-    player.muting = false;
+    let mut muting = false;
     for mute in &mut player.voice_mutes {
         mute.read();
-        player.muting |= !mute.settled_open();
+        muting |= !mute.settled_open();
     }
+    player.post.set_muting(muting);
     let mut tally = render(out, channels, player);
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
