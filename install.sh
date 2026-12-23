@@ -18,6 +18,7 @@ asset_suffix=.tar.gz
 # the release target built for each uname -s/uname -m
 linux_x86_64=x86_64-unknown-linux-gnu
 darwin_arm64=aarch64-apple-darwin
+darwin_x86_64=x86_64-apple-darwin
 
 fail() {
     echo "install.sh: $*" >&2
@@ -27,6 +28,7 @@ fail() {
 case "$(uname -s)/$(uname -m)" in
 Linux/x86_64) target=$linux_x86_64 ;;
 Darwin/arm64) target=$darwin_arm64 ;;
+Darwin/x86_64) target=$darwin_x86_64 ;;
 *) fail "no release is built for $(uname -s) $(uname -m)" ;;
 esac
 asset="$asset_prefix$target$asset_suffix"
