@@ -1,8 +1,9 @@
 name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
-# The version is set in the build's tree, never committed: the tag is the
-# record, so open PRs never conflict on it. Alphas sort between releases.
+# PRs never set the version, so open PRs never conflict on it: a release
+# commits its own, and a dev build's is never committed. Dev builds sort
+# between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -14,18 +15,10 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: on main, the part to bump from the latest release tag
+        description: on main, the part of main's tip to release; a branch builds a dev build
         type: choice
         options: [patch, minor, major]
         default: patch
-      ref:
-        description: on main, the commit to release (empty is main's tip)
-        type: string
-        default: ""
-      beta:
-        description: on main, cut the next beta of that part instead; ignored on a branch
-        type: boolean
-        default: false
       accept_regression:
         description: release despite a bench regression
         type: boolean
@@ -52,50 +45,47 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      sha: ${{ steps.part.outputs.sha }}
-      tag: ${{ steps.name.outputs.tag }}
-      build: ${{ steps.name.outputs.build }}
-      prerelease: ${{ steps.name.outputs.prerelease }}
+      sha: ${{ steps.commit.outputs.sha || steps.next.outputs.sha }}
+      tag: v${{ steps.next.outputs.version }}
+      build: ${{ steps.next.outputs.version }}
+      prerelease: ${{ steps.next.outputs.prerelease }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
           fetch-depth: 0 # every tag, and the commits since the latest
+          ssh-key: ${{ secrets.RELEASE_KEY }}
 
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      - name: Pick the release
-        id: part
+      - name: Name the build
+        id: next
         env:
           GH_TOKEN: ${{ github.token }}
           PART: ${{ inputs.part }}
-          REF: ${{ inputs.ref }}
-          BETA: ${{ inputs.beta }}
-        run: mise run release:part
+        run: mise run release:next
 
-      - name: Check out ${{ steps.part.outputs.sha }}
-        run: git checkout --detach "${{ steps.part.outputs.sha }}"
-
-      - name: Bump ${{ steps.part.outputs.part }}
-        id: bump
-        if: steps.part.outputs.release == 'true'
-        run: >-
-          mise run release:bump "${{ steps.part.outputs.part }}"
-          ${{ steps.part.outputs.beta == 'true' && '--beta' || '' }}
-
-      - name: Name the build
-        id: name
+      # the deploy key pushes past main's ruleset, and a push by it runs
+      # workflows, hence [skip ci]; a main that moved since is no release,
+      # and a manual run retries it
+      - name: Commit release v${{ steps.next.outputs.version }}
+        id: commit
+        if: steps.next.outputs.release == 'true'
         env:
-          RELEASE: ${{ steps.part.outputs.release }}
-          VERSION: ${{ steps.bump.outputs.version }}
-        run: mise run release:name
-
-      # the settings check compares against CARGO_PKG_VERSION, so it must
-      # name the build
-      - name: Set an alpha's version
-        if: steps.part.outputs.release != 'true'
-        run: mise exec cargo:cargo-edit@0.13 -- cargo set-version "${{ steps.name.outputs.build }}"
+          VERSION: ${{ steps.next.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git commit --quiet -m "release v$VERSION" -m "[skip ci]" -- Cargo.toml Cargo.lock lua/config/options.lua; then
+            echo "::error title=release::cannot commit release v$VERSION"
+            exit 1
+          fi
+          if ! git push origin HEAD:refs/heads/main; then
+            echo "::error title=release::main moved since this run began; run release.yml on main to retry"
+            exit 1
+          fi
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
       - name: Upload the versioned manifest
         uses: actions/upload-artifact@v7
@@ -259,8 +249,7 @@ jobs:
           tar -xzf dawesome-x86_64-unknown-linux-gnu.tar.gz
           meta=${TAG#*+}
           case $TAG in
-          *+*) channel=(--alpha "${meta%%.*}") ;;
-          *-*) channel=(--beta) ;;
+          *+*) channel=(--dev "${meta%%.*}") ;;
           *) channel=() ;;
           esac
           if ! out=$(./dawesome update --dry-run --json "${channel[@]}"); then
@@ -288,7 +277,7 @@ jobs:
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      - name: Prune stale alpha builds
+      - name: Prune stale dev builds
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise run release:prune

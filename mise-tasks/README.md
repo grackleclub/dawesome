@@ -23,11 +23,9 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:shell`](./lint/shell) | shellcheck on every shell file task |
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`notices`](./notices) | writes third-party license notices for a release |
-| [`release:bump`](./release/bump) | sets the crate version one bump (`major`, `minor`, `patch`) past the latest release tag in the tree, never committed, and prints it; `--beta` sets that version's next beta instead; `--dry-run` only prints; run by `release.yml` |
-| [`release:part`](./release/part) | decides whether `release.yml` releases, which part it bumps from the merged PRs' labels or a manual run's input, and which commit; refuses a manual run off main or before the latest tag |
-| [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish an alpha for testers; prints the `dawesome update --alpha <sha7>` that installs it |
-| [`release:name`](./release/name) | names `release.yml`'s build: a stable or beta tag, or an alpha; run by `release.yml` |
-| [`release:prune`](./release/prune) | deletes alphas whose branch is gone or older than `PRUNE_DAYS` (30), keeping stables, betas, and main's highest alpha; `--dry-run` only prints; run by `release.yml` |
+| [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
+| [`release:next`](./release/next) | names `release.yml`'s build from the tags and the merged PRs' labels or a manual run's `part`: a release, or a dev build `X.Y.(Z+1)-dev.N+sha[.branch]`; sets the version in the tree, and on a release stamps `lua/config/options.lua` when it changed since the last; `--dry-run` only prints; run by `release.yml` |
+| [`release:prune`](./release/prune) | deletes dev builds whose branch is gone or older than `PRUNE_DAYS` (30), keeping releases and main's highest dev build; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |
 | [`bench:compare`](./bench/compare) | Markdown tables of the newest result: instructions against the last on the same arch, time against the last on the same CPU |

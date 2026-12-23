@@ -41,15 +41,44 @@ fn tagged(tags: &[&str]) -> tempfile::TempDir {
     dir
 }
 
-fn task(dir: &Path, task: &str, env: &[(&str, &str)]) -> Option<Vec<String>> {
-    let path = format!("{}/mise-tasks/{task}", env!("CARGO_MANIFEST_DIR"));
+/// A run of `release:next` in `dir`: a `gh` that answers each merge's
+/// labels from `labels`, by commit, and a `mise` that sets nothing, stand in
+/// for the network and the crate.
+fn next(dir: &Path, env: &[(&str, &str)], labels: &[(&str, &str)]) -> Option<Vec<String>> {
+    let bin = tempfile::tempdir().expect("scratch folder");
+    // `gh api repos/<repo>/commits/<sha>/pulls --jq ...`
+    let mut gh = String::from("#!/usr/bin/env bash\ncase ${2#*/commits/} in\n");
+    for (sha, label) in labels {
+        gh.push_str(&format!("{sha}/pulls) echo {label} ;;\n"));
+    }
+    gh.push_str("esac\n");
+    for (name, body) in [("gh", gh.as_str()), ("mise", "#!/usr/bin/env bash\n")] {
+        let path = bin.path().join(name);
+        std::fs::write(&path, body).expect("write a stand-in");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("make it runnable");
+    }
+    let search = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let task = concat!(env!("CARGO_MANIFEST_DIR"), "/mise-tasks/release/next");
     let out = Command::new("bash")
-        .arg(path)
+        .arg(task)
         .current_dir(dir)
+        .env("PATH", search)
+        .env("GITHUB_REPOSITORY", "o/r")
         .env_remove("GITHUB_OUTPUT")
+        .env_remove("GITHUB_REF")
+        .env_remove("GITHUB_REF_NAME")
+        .env_remove("GITHUB_EVENT_NAME")
+        .env_remove("PART")
+        .env_remove("usage_dry_run")
         .envs(env.iter().copied())
         .output()
-        .expect("run the task");
+        .expect("run release:next");
     out.status.success().then(|| {
         String::from_utf8_lossy(&out.stdout)
             .lines()
@@ -57,19 +86,6 @@ fn task(dir: &Path, task: &str, env: &[(&str, &str)]) -> Option<Vec<String>> {
             .map(str::to_string)
             .collect()
     })
-}
-
-fn bump(dir: &Path, part: &str, beta: bool) -> Option<Vec<String>> {
-    let beta = if beta { "true" } else { "false" };
-    task(
-        dir,
-        "release/bump",
-        &[
-            ("usage_part", part),
-            ("usage_beta", beta),
-            ("usage_dry_run", "true"),
-        ],
-    )
 }
 
 fn sha(dir: &Path, rev: &str) -> String {
@@ -81,204 +97,63 @@ fn sha(dir: &Path, rev: &str) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
-/// Alphas sort above the latest release, so counting them would skip one.
+const MAIN: (&str, &str) = ("GITHUB_REF", "refs/heads/main");
+const DISPATCH: (&str, &str) = ("GITHUB_EVENT_NAME", "workflow_dispatch");
+const PUSH: (&str, &str) = ("GITHUB_EVENT_NAME", "push");
+const DRY: (&str, &str) = ("usage_dry_run", "true");
+
+fn release(dir: &Path, part: &str) -> Option<Vec<String>> {
+    next(dir, &[MAIN, DISPATCH, ("PART", part), DRY], &[])
+}
+
+/// The `version=` line.
+fn version(out: &[String]) -> &str {
+    out.iter()
+        .find_map(|line| line.strip_prefix("version="))
+        .expect("a version")
+}
+
 #[test]
-fn bump_counts_from_the_latest_release_tag_not_alphas() {
+fn a_manual_run_on_main_releases_its_part_of_the_latest_release() {
+    let dir = tagged(&["v0.40.2", "v0.40.3"]);
+    let dir = dir.path();
+    commit(dir, "work");
+    let head = sha(dir, "HEAD");
+    assert_eq!(
+        release(dir, "minor").unwrap(),
+        [
+            "release=true",
+            "version=0.41.0",
+            &format!("sha={head}"),
+            "prerelease=false"
+        ]
+    );
+    assert_eq!(version(&release(dir, "patch").unwrap()), "0.40.4");
+    assert_eq!(version(&release(dir, "major").unwrap()), "1.0.0");
+    assert_eq!(release(dir, "beta"), None);
+}
+
+/// Old alphas and betas sort above the latest release, so counting them
+/// would skip one.
+#[test]
+fn only_release_tags_count() {
     let dir = tagged(&[
         "v0.40.3",
         "v0.40.4-alpha.9+abc1234.turk-one-scope",
-        "v0.41.0-alpha.1+aaaaaaa",
+        "v0.41.0-beta.1",
         "v0.40.3+def5678",
     ]);
-    let dir = dir.path();
-    assert_eq!(bump(dir, "patch", false).unwrap(), ["version=0.40.4"]);
-    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
-    assert_eq!(bump(dir, "major", false).unwrap(), ["version=1.0.0"]);
+    assert_eq!(version(&release(dir.path(), "patch").unwrap()), "0.40.4");
 }
 
 #[test]
-fn betas_count_up_until_the_release_promotes_them() {
-    let dir = tagged(&["v0.40.3"]);
-    let dir = dir.path();
-    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.1"]);
-    git(dir, &["tag", "v0.41.0-beta.1"]);
-    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.2"]);
-    git(dir, &["tag", "v0.41.0-beta.2"]);
-    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
+fn nothing_counts_without_a_release_tag() {
+    let dir = tagged(&["v0.1.0-dev.1+aaaaaaa"]);
+    assert_eq!(release(dir.path(), "patch"), None);
 }
 
 #[test]
-fn a_release_passes_over_betas_of_a_lower_part() {
-    let dir = tagged(&["v0.40.3", "v0.40.4-beta.2"]);
-    let dir = dir.path();
-    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
-    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.1"]);
-    assert_eq!(bump(dir, "patch", false).unwrap(), ["version=0.40.4"]);
-}
-
-#[test]
-fn bump_needs_a_release_tag() {
-    let dir = tagged(&["v0.1.0-alpha.1+aaaaaaa"]);
-    assert_eq!(bump(dir.path(), "patch", false), None);
-}
-
-fn dispatch(dir: &Path, part: &str, at: &str, beta: &str) -> Option<Vec<String>> {
-    task(
-        dir,
-        "release/part",
-        &[
-            ("GITHUB_REF", "refs/heads/main"),
-            ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-            ("PART", part),
-            ("REF", at),
-            ("BETA", beta),
-        ],
-    )
-}
-
-fn main_and_side(dir: &Path) -> (String, String, String) {
-    commit(dir, "older");
-    let older = sha(dir, "HEAD");
-    commit(dir, "tip");
-    git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
-    git(dir, &["checkout", "--quiet", "-b", "side", "v0.40.3"]);
-    commit(dir, "side");
-    (older, sha(dir, "origin/main"), sha(dir, "HEAD"))
-}
-
-#[test]
-fn a_dispatch_releases_a_main_commit_past_the_latest_tag_only() {
-    let dir = tagged(&["v0.40.2", "v0.40.3"]);
-    let dir = dir.path();
-    let (older, tip, side) = main_and_side(dir);
-    assert_eq!(
-        dispatch(dir, "minor", "", "false").unwrap(),
-        [
-            "release=true",
-            "part=minor",
-            "beta=false",
-            &format!("sha={tip}")
-        ]
-    );
-    assert_eq!(
-        dispatch(dir, "patch", &older, "true").unwrap(),
-        [
-            "release=true",
-            "part=patch",
-            "beta=true",
-            &format!("sha={older}")
-        ]
-    );
-    assert_eq!(dispatch(dir, "patch", "v0.40.2", "false"), None);
-    assert_eq!(dispatch(dir, "patch", &side, "false"), None);
-    assert_eq!(dispatch(dir, "beta", "", "false"), None);
-}
-
-#[test]
-fn a_beta_off_main_is_refused() {
-    let dir = tagged(&["v0.40.2", "v0.40.3"]);
-    let dir = dir.path();
-    let (_, _, side) = main_and_side(dir);
-    assert_eq!(dispatch(dir, "minor", &side, "true"), None);
-    assert_eq!(dispatch(dir, "minor", "v0.40.2", "true"), None);
-}
-
-#[test]
-fn a_branch_never_releases_beta_or_not() {
-    let dir = tagged(&["v0.40.3"]);
-    let out = task(
-        dir.path(),
-        "release/part",
-        &[
-            ("GITHUB_REF", "refs/heads/turk/x"),
-            ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-            ("GITHUB_SHA", "abc1234"),
-            ("PART", "major"),
-            ("BETA", "true"),
-        ],
-    );
-    assert_eq!(
-        out.unwrap(),
-        ["release=false", "part=", "beta=false", "sha=abc1234"]
-    );
-}
-
-fn name(dir: &Path, release: &str, version: &str, at: &str) -> Vec<String> {
-    let output = dir.join(".output");
-    let sha = sha(dir, "HEAD");
-    task(
-        dir,
-        "release/name",
-        &[
-            ("RELEASE", release),
-            ("VERSION", version),
-            ("GITHUB_REF", &format!("refs/heads/{at}")),
-            ("GITHUB_REF_NAME", at),
-            ("GITHUB_SHA", &sha),
-            ("GITHUB_OUTPUT", output.to_str().unwrap()),
-        ],
-    )
-    .unwrap()
-}
-
-#[test]
-fn a_branch_build_is_an_alpha_counted_from_the_latest_tag() {
-    let dir = tagged(&["v0.40.3"]);
-    let dir = dir.path();
-    commit(dir, "one");
-    commit(dir, "two");
-    let short = sha(dir, "HEAD")[..7].to_string();
-    assert_eq!(
-        name(dir, "false", "", "turk/x")[0],
-        format!("tag=v0.40.4-alpha.2+{short}.turk-x")
-    );
-    assert_eq!(name(dir, "true", "0.41.0", "main")[0], "tag=v0.41.0");
-}
-
-#[test]
-fn a_build_after_a_beta_names_the_beta() {
-    let dir = tagged(&["v0.40.3", "v0.41.0-beta.1"]);
-    let dir = dir.path();
-    commit(dir, "one");
-    let short = sha(dir, "HEAD")[..7].to_string();
-    assert_eq!(
-        name(dir, "false", "", "main")[0],
-        format!("tag=v0.41.0-beta.1.1+{short}")
-    );
-}
-
-/// A fake `gh` answers for the API, which a test cannot reach.
-fn pushed(dir: &Path, labels: &[(&str, &str)]) -> Vec<String> {
-    let bin = dir.join(".bin");
-    std::fs::create_dir(&bin).expect("make .bin");
-    // `gh api repos/<repo>/commits/<sha>/pulls --jq ...`
-    let mut gh = String::from("#!/usr/bin/env bash\ncase ${2#*/commits/} in\n");
-    for (sha, label) in labels {
-        gh.push_str(&format!("{sha}/pulls) echo {label} ;;\n"));
-    }
-    gh.push_str("esac\n");
-    let path = bin.join("gh");
-    std::fs::write(&path, gh).expect("write gh");
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod gh");
-    let search = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-    let head = sha(dir, "HEAD");
-    task(
-        dir,
-        "release/part",
-        &[
-            ("PATH", &search),
-            ("GITHUB_REF", "refs/heads/main"),
-            ("GITHUB_EVENT_NAME", "push"),
-            ("GITHUB_SHA", &head),
-            ("GITHUB_REPOSITORY", "o/r"),
-        ],
-    )
-    .unwrap()
-}
-
-#[test]
-fn a_push_releases_the_highest_label_since_the_latest_tag() {
+fn a_push_releases_the_highest_label_since_the_latest_release() {
     let dir = tagged(&["v0.40.3"]);
     let dir = dir.path();
     commit(dir, "patched");
@@ -286,17 +161,100 @@ fn a_push_releases_the_highest_label_since_the_latest_tag() {
     commit(dir, "minor");
     let minor = sha(dir, "HEAD");
     commit(dir, "unlabelled");
-    let out = pushed(dir, &[(&patched, "patch"), (&minor, "minor")]);
-    assert_eq!(out[..2], ["release=true", "part=minor"]);
+    let labels = [(patched.as_str(), "patch"), (minor.as_str(), "minor")];
+    let out = next(dir, &[MAIN, PUSH, DRY], &labels).unwrap();
+    assert_eq!(out[..2], ["release=true", "version=0.41.0"]);
 }
 
 #[test]
-fn a_push_with_no_labelled_merge_is_an_alpha() {
+fn a_push_with_no_labelled_merge_is_a_dev_build() {
     let dir = tagged(&["v0.40.3"]);
     let dir = dir.path();
     commit(dir, "unlabelled");
     let unlabelled = sha(dir, "HEAD");
     commit(dir, "no pr");
-    let out = pushed(dir, &[(&unlabelled, "other")]);
-    assert_eq!(out[..2], ["release=false", "part="]);
+    let short = &sha(dir, "HEAD")[..7];
+    let out = next(dir, &[MAIN, PUSH, DRY], &[(&unlabelled, "other")]).unwrap();
+    assert_eq!(out[0], "release=false");
+    assert_eq!(version(&out), format!("0.40.4-dev.2+{short}"));
+    assert_eq!(out[3], "prerelease=true");
+}
+
+#[test]
+fn a_branch_builds_a_dev_build_whatever_its_part() {
+    let dir = tagged(&["v0.40.3"]);
+    let dir = dir.path();
+    commit(dir, "one");
+    commit(dir, "two");
+    let short = &sha(dir, "HEAD")[..7];
+    let branch = [
+        ("GITHUB_REF", "refs/heads/turk/x"),
+        ("GITHUB_REF_NAME", "turk/x"),
+        DISPATCH,
+        ("PART", "major"),
+        DRY,
+    ];
+    let out = next(dir, &branch, &[]).unwrap();
+    assert_eq!(out[0], "release=false");
+    assert_eq!(version(&out), format!("0.40.4-dev.2+{short}.turk-x"));
+}
+
+const OPTIONS: &str = "lua/config/options.lua";
+
+/// A repository released at v0.40.3 whose options.lua names `0.40.0`, then
+/// changed or not since.
+fn with_options(changed: bool) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("scratch folder");
+    let path = dir.path();
+    git(path, &["init", "--quiet", "--initial-branch", "main"]);
+    std::fs::create_dir_all(path.join("lua/config")).unwrap();
+    let options = |rest: &str| {
+        format!(
+            "return {{\n\t{{ \"version\", \"0.40.0\", \"string\", \"the release\" }},{rest}\n}}\n"
+        )
+    };
+    std::fs::write(path.join(OPTIONS), options("")).unwrap();
+    git(path, &["add", OPTIONS]);
+    commit(path, "options");
+    git(path, &["tag", "v0.40.3"]);
+    if changed {
+        std::fs::write(path.join(OPTIONS), options("\n\t{ \"new\", 1 },")).unwrap();
+        git(path, &["add", OPTIONS]);
+    }
+    commit(path, "since");
+    dir
+}
+
+fn named(dir: &Path) -> String {
+    let options = std::fs::read_to_string(dir.join(OPTIONS)).unwrap();
+    options.lines().nth(1).unwrap().to_string()
+}
+
+#[test]
+fn a_release_stamps_options_only_when_they_changed() {
+    let dir = with_options(true);
+    let dir = dir.path();
+    next(dir, &[MAIN, DISPATCH, ("PART", "patch")], &[]).unwrap();
+    assert!(named(dir).contains("\"0.40.4\""), "{}", named(dir));
+
+    let dir = with_options(false);
+    let dir = dir.path();
+    next(dir, &[MAIN, DISPATCH, ("PART", "patch")], &[]).unwrap();
+    assert!(named(dir).contains("\"0.40.0\""), "{}", named(dir));
+}
+
+#[test]
+fn a_dev_build_never_stamps_options() {
+    let dir = with_options(true);
+    let dir = dir.path();
+    next(dir, &[MAIN, PUSH], &[]).unwrap();
+    assert!(named(dir).contains("\"0.40.0\""), "{}", named(dir));
+}
+
+#[test]
+fn a_dry_run_stamps_nothing() {
+    let dir = with_options(true);
+    let dir = dir.path();
+    next(dir, &[MAIN, DISPATCH, ("PART", "patch"), DRY], &[]).unwrap();
+    assert!(named(dir).contains("\"0.40.0\""), "{}", named(dir));
 }
