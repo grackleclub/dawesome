@@ -48,11 +48,12 @@ fn with_truecolor_hex_stays_hex() {
 
 #[test]
 fn without_truecolor_hex_is_its_nearest_index() {
-    let look = Look::new(&with_hex()).approximated();
+    let config = with_hex();
+    let look = Look::new(&config).approximated();
     assert_eq!(look.color.scope_active, Color::Indexed(33));
     assert_eq!(look.color.gain_active, Color::Indexed(196));
     // names and indices are the terminal's own already
-    assert_eq!(look.color.spectrum_active, Color::Green);
+    assert_eq!(look.color.spectrum_active, config.colors.spectrum_active);
     assert_eq!(nearest(0x80, 0x80, 0x80), 244);
 }
 

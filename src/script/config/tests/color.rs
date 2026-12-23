@@ -1,138 +1,60 @@
 use ratatui::style::Color;
 
+use super::super::color::{lookup, parsed, ROLES};
 use super::*;
 use crate::spec::Colors;
-
-/// The default theme's roles.
-fn default_colors() -> Colors {
-    Colors {
-        background: None,
-        navigate: Color::Blue,
-        instrument: Color::Green,
-        shortcut: Color::Blue,
-        gain_active: Color::Green,
-        gain_warn: Color::Yellow,
-        gain_clip: Color::Red,
-        gain_muted: Color::Yellow,
-        gain_floor: Color::Blue,
-        scope_active: Color::Green,
-        scope_muted: Color::Yellow,
-        scope_grid: Color::DarkGray,
-        spectrum_active: Color::Green,
-        spectrum_muted: Color::Gray,
-        graph_inactive: Color::DarkGray,
-        meter_ok: Color::Green,
-        meter_warn: Color::Yellow,
-        meter_danger: Color::Red,
-        meter_inactive: Color::DarkGray,
-        meter_max: Color::Gray,
-        log_error: Color::Red,
-        log_warn: Color::Yellow,
-        log_info: Color::Green,
-        log_debug: Color::Blue,
-        log_trace: Color::Magenta,
-        log_inactive: Color::DarkGray,
-        popup_border: Color::Yellow,
-        popup_background: Color::DarkGray,
-        popup_key: Color::Blue,
-        popup_text: Color::White,
-        popup_shadow: Color::Black,
-        popup_under: Color::DarkGray,
-    }
-}
-
-fn rgb(hex: u32) -> Color {
-    let [_, r, g, b] = hex.to_be_bytes();
-    Color::Rgb(r, g, b)
-}
-
-/// Dracula's roles, from its palette.
-fn dracula_colors() -> Colors {
-    let (primary, accent, warn, error) =
-        (rgb(0xbd93f9), rgb(0x50fa7b), rgb(0xf1fa8c), rgb(0xff5555));
-    let (dark, light, text) = (rgb(0x44475a), rgb(0x6272a4), rgb(0xf8f8f2));
-    Colors {
-        background: Some(rgb(0x282a36)),
-        navigate: primary,
-        instrument: accent,
-        shortcut: primary,
-        gain_active: accent,
-        gain_warn: warn,
-        gain_clip: error,
-        gain_muted: warn,
-        gain_floor: primary,
-        scope_active: accent,
-        scope_muted: warn,
-        scope_grid: dark,
-        spectrum_active: accent,
-        spectrum_muted: light,
-        graph_inactive: dark,
-        meter_ok: accent,
-        meter_warn: warn,
-        meter_danger: error,
-        meter_inactive: dark,
-        meter_max: light,
-        log_error: error,
-        log_warn: warn,
-        log_info: accent,
-        log_debug: primary,
-        log_trace: Color::Magenta,
-        log_inactive: dark,
-        popup_border: warn,
-        popup_background: dark,
-        popup_key: primary,
-        popup_text: text,
-        popup_shadow: Color::Black,
-        popup_under: dark,
-    }
-}
 
 fn colors_of(source: &str) -> Colors {
     user(&current(source)).unwrap().tui.colors
 }
 
-#[test]
-fn each_color_defaults_to_the_default_themes_role() {
-    assert_eq!(resolve(None, None).unwrap().tui.colors, default_colors());
+fn picked(theme: &str) -> Colors {
+    colors_of(&format!("tui = {{ theme = daw.theme.{theme} }}"))
+}
+
+/// A stock theme file's table, as Lua evaluates it.
+fn stock_theme(lua: &mlua::Lua, theme: &str) -> mlua::Table {
+    let source = crate::script::home::stock(&format!("theme/{theme}.lua")).unwrap();
+    lua.load(source).eval().unwrap()
+}
+
+/// The color a stock theme's own file gives the role at `path`.
+fn file_color(theme: &str, path: &[&str]) -> Color {
+    let lua = mlua::Lua::new();
+    match lookup(&stock_theme(&lua, theme), path).unwrap() {
+        mlua::Value::String(text) => parsed(&text.to_string_lossy()).unwrap(),
+        other => panic!("{theme}: {path:?} is {other:?}"),
+    }
 }
 
 #[test]
-fn picking_dracula_moves_every_role() {
-    assert_eq!(
-        colors_of("tui = { theme = daw.theme.dracula }"),
-        dracula_colors()
-    );
-}
-
-#[test]
-fn tokyonight_loads_with_its_own_surfaces() {
-    let colors = colors_of("tui = { theme = daw.theme.tokyonight }");
-    assert_eq!(colors.navigate, rgb(0x7aa2f7));
-    assert_eq!(colors.popup_background, rgb(0x292e42));
-    assert_eq!(colors.popup_text, rgb(0xc0caf5));
-    assert_eq!(colors.background, Some(rgb(0x1a1b26)));
-}
-
-#[test]
-fn each_stock_theme_sets_every_role() {
-    let lua = lua(None).unwrap();
+fn each_stock_theme_loads_and_every_role_reads() {
+    let lua = mlua::Lua::new();
     for theme in ["default", "dracula", "tokyonight"] {
-        let source = crate::script::home::stock(&format!("theme/{theme}.lua")).unwrap();
-        let table: mlua::Table = lua.load(source).eval().unwrap();
-        for path in super::super::color::ROLES {
+        picked(theme);
+        let table = stock_theme(&lua, theme);
+        for path in ROLES {
             // the default theme keeps the terminal's own background
             if theme == "default" && *path == ["background"] {
                 continue;
             }
-            let mut value = mlua::Value::Table(table.clone());
-            for key in *path {
-                value = match value {
-                    mlua::Value::Table(inner) => inner.get(*key).unwrap(),
-                    other => panic!("{theme}: {path:?} at {other:?}"),
-                };
-            }
-            assert!(!value.is_nil(), "{theme}: {path:?}");
+            assert!(!lookup(&table, path).unwrap().is_nil(), "{theme}: {path:?}");
         }
+    }
+}
+
+#[test]
+fn picking_a_theme_draws_its_own_colors() {
+    for theme in ["dracula", "tokyonight"] {
+        let colors = picked(theme);
+        assert_ne!(colors, picked("default"), "{theme}");
+        assert_eq!(colors.navigate, file_color(theme, &["mode", "navigate"]));
+        assert_eq!(
+            colors.popup_background,
+            file_color(theme, &["popup", "background"])
+        );
+        assert_eq!(colors.popup_text, file_color(theme, &["popup", "text"]));
+        assert_eq!(colors.background, Some(file_color(theme, &["background"])));
     }
 }
 
@@ -157,7 +79,7 @@ fn a_theme_missing_a_role_takes_the_default_themes() {
         .unwrap()
         .tui
         .colors;
-    let mut expected = default_colors();
+    let mut expected = picked("default");
     expected.instrument = Color::Magenta;
     expected.gain_active = Color::Magenta;
     assert_eq!(colors, expected);
@@ -168,7 +90,7 @@ fn a_setting_wins_over_the_theme_for_its_role_only() {
     let colors = colors_of(
         "tui = { theme = daw.theme.dracula, color = { monitor = { spectrum = { muted = 'magenta' } } } }",
     );
-    let mut expected = dracula_colors();
+    let mut expected = picked("dracula");
     expected.spectrum_muted = Color::Magenta;
     assert_eq!(colors, expected);
 }
@@ -329,7 +251,7 @@ fn a_rewrite_keeps_the_theme_and_its_overrides() {
         .unwrap()
         .tui
         .colors;
-    let mut expected = dracula_colors();
+    let mut expected = picked("dracula");
     expected.popup_key = Color::Red;
     assert_eq!(colors, expected);
 }

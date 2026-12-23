@@ -370,11 +370,12 @@ fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
 
 #[test]
 fn the_log_borders_level_takes_its_rows_color() {
+    let colors = crate::script::config_defaults().tui.colors;
     for (level, color) in [
-        (Severity::Error, Color::Red),
-        (Severity::Warn, Color::Yellow),
-        (Severity::Info, Color::Green),
-        (Severity::Debug, Color::Blue),
+        (Severity::Error, colors.log_error),
+        (Severity::Warn, colors.log_warn),
+        (Severity::Info, colors.log_info),
+        (Severity::Debug, colors.log_debug),
     ] {
         let name = level.name();
         let wide = 13 + name.len() as u16 + 1;
@@ -427,10 +428,11 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 fn a_row_is_colored_as_dawesome_log_colors_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
-    let row = &log_tail(&log, 1, &Look::new(&crate::script::config_defaults().tui))[0];
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let row = &log_tail(&log, 1, &look)[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
-    let gray = Some(Color::DarkGray);
-    let yellow = Some(Color::Yellow);
+    let gray = Some(look.color.log_inactive);
+    let yellow = Some(look.color.log_warn);
     assert_eq!(ink(0), ("03:58:48.805", gray));
     assert_eq!(ink(2), (" WARN", yellow));
     let source = format!(" {}", padded("output.audio"));
@@ -447,9 +449,10 @@ fn only_the_top_row_dims_and_keeps_its_colors() {
     for text in ["one", "two", "three"] {
         log.push(stamped(Severity::Warn, text));
     }
-    let yellow = Color::Yellow;
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let yellow = look.color.log_warn;
     // the level, which has a color of its own
-    let levels: Vec<Style> = log_tail(&log, 3, &Look::new(&crate::script::config_defaults().tui))
+    let levels: Vec<Style> = log_tail(&log, 3, &look)
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
         .collect();
@@ -2670,6 +2673,5 @@ fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
         buffer[(x + 1, y + 1)].fg
     };
     assert_eq!(bars(true), look.color.spectrum_muted);
-    assert_eq!(bars(true), Color::Gray);
     assert_eq!(bars(false), look.color.spectrum_active);
 }

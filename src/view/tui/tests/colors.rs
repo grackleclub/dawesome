@@ -270,12 +270,11 @@ fn themed(theme: &str) -> Look {
 }
 
 #[test]
-fn a_hex_themes_popups_sit_on_its_secondary_surface() {
-    for (theme, surface) in [
-        ("dracula", Color::Rgb(0x44, 0x47, 0x5a)),
-        ("tokyonight", Color::Rgb(0x29, 0x2e, 0x42)),
-    ] {
+fn a_picked_themes_popups_draw_in_its_popup_roles() {
+    for theme in ["dracula", "tokyonight"] {
         let look = themed(theme);
+        let surface = look.color.popup_background;
+        assert_ne!(look.color, themed("default").color, "{theme}");
         let answers = Line::from(vec![
             Span::raw("quit? ("),
             Span::styled("y", Style::new().fg(look.color.popup_key)),

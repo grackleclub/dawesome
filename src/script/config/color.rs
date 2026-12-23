@@ -210,7 +210,7 @@ fn theme_name(theme: &mlua::Table) -> mlua::Result<Option<String>> {
 }
 
 /// The value at `path` in `table`; nil where a group is not a table.
-fn lookup(table: &mlua::Table, path: &[&str]) -> mlua::Result<mlua::Value> {
+pub(super) fn lookup(table: &mlua::Table, path: &[&str]) -> mlua::Result<mlua::Value> {
     let mut value = mlua::Value::Table(table.clone());
     for key in path {
         value = match value {
@@ -262,7 +262,7 @@ fn read(value: &mlua::Value, path: &[&str], origin: &Origin) -> Result<Color, Er
 
 /// A name or `#rrggbb`. ratatui reads a bare number as an index too, which
 /// a string here may not be: an index is written as a number.
-fn parsed(text: &str) -> Option<Color> {
+pub(super) fn parsed(text: &str) -> Option<Color> {
     if let Some(hex) = text.strip_prefix('#') {
         if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
