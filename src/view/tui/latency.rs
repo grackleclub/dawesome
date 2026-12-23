@@ -40,8 +40,14 @@ pub(super) fn latency_columns(width: u16) -> (&'static [Column], bool) {
 
 /// The header, then one row per stage: label, numbers in ms, and a bar on
 /// one log scale shared by every row, so bars compare across rows.
-pub(super) fn latency_rows(frame: &mut Frame, area: Rect, stages: &[Stage], scale: Scale) {
-    let dim = Style::new().fg(Color::DarkGray);
+pub(super) fn latency_rows(
+    frame: &mut Frame,
+    area: Rect,
+    stages: &[Stage],
+    scale: Scale,
+    look: &Look,
+) {
+    let dim = Style::new().fg(look.color.meter_inactive);
     let (columns, has_bar) = latency_columns(area.width);
     let mut widths = vec![Constraint::Length(STAGE_WIDTH)];
     widths.extend(columns.iter().map(|_| Constraint::Length(NUMBER_WIDTH)));
@@ -73,7 +79,7 @@ pub(super) fn latency_rows(frame: &mut Frame, area: Rect, stages: &[Stage], scal
             frame.render_widget(right(text), cell);
         }
         if has_bar {
-            range(frame, cells[cells.len() - 1], stage, scale);
+            range(frame, cells[cells.len() - 1], stage, scale, look);
         }
     }
 }
@@ -127,10 +133,10 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
 /// p50 as the fill, coloured by the stage's budget; then decade ticks on the
 /// empty track, a heavy p99 tick, and a light max marker, written over it
 /// the way `shadow` writes, with max winning where they share a cell.
-pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale) {
+pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
     let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
     let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));
-    frame.render_widget(bar(String::new(), p50, warn, danger), area);
+    frame.render_widget(bar(String::new(), p50, warn, danger, look), area);
 
     let buffer = frame.buffer_mut();
     let y = area.top();
@@ -153,7 +159,10 @@ pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale) 
         return;
     };
     let p99 = scale.at(ms(spread.p99));
-    let marks = [("┃", health(p99, warn, danger)), ("│", Color::Gray)];
+    let marks = [
+        ("┃", look.health(p99, warn, danger)),
+        ("│", look.color.meter_max),
+    ];
     for ((symbol, colour), at) in marks.into_iter().zip([p99, scale.at(ms(spread.max))]) {
         let x = area.left() + cell_at(at, area.width);
         if let Some(cell) = buffer.cell_mut((x, y)) {

@@ -66,6 +66,7 @@ fn a_loud_bin_draws_a_full_bar() {
     Spectrum {
         amplitudes: &amplitudes,
         floor_db: FLOOR_DB,
+        bars: Color::Cyan,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(19, 0)].symbol(), "█");

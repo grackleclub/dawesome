@@ -7,7 +7,6 @@ use ratatui::widgets::{Clear, Padding, Paragraph};
 use ratatui::Frame;
 
 use super::draw::pane;
-use super::{POPUP_FILL, POPUP_INK};
 use crate::graph::{Dir, Monitor};
 use crate::input::keyboard::{bindings, Action};
 use crate::spec::{Key, Keymap};
@@ -172,8 +171,15 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
 
 /// Each section's heading and rows; a section with no row is left out.
 fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>>)> {
-    let heading =
-        |text: &'static str| Line::from(Span::styled(text, Style::new().fg(look.shortcut)));
+    let heading = |text: &'static str| {
+        Line::from(Span::styled(
+            text,
+            Style::new()
+                .fg(look.color.popup_text)
+                .add_modifier(Modifier::BOLD),
+        ))
+    };
+    let key = Style::new().fg(look.color.popup_key);
     let sections = sections(keymap);
     let width = sections
         .iter()
@@ -185,7 +191,12 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
         let rows: Vec<Line> = rows
             .into_iter()
             .filter(|(keys, _)| !keys.is_empty())
-            .map(|(keys, what)| Line::from(format!("  {keys:<width$}   {what}")))
+            .map(|(keys, what)| {
+                Line::from(vec![
+                    Span::styled(format!("  {keys:<width$}"), key),
+                    Span::raw(format!("   {what}")),
+                ])
+            })
             .collect();
         blocks.push((heading(head), rows));
     }
@@ -241,7 +252,7 @@ fn fit(blocks: &[(Line<'static>, Vec<Line<'static>>)], room: usize) -> Vec<Line<
 }
 
 fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
-    let key = Style::new().fg(look.shortcut);
+    let key = Style::new().fg(look.color.popup_key);
     let names = |keys: &[Key]| {
         keys.iter()
             .map(|&key| label(key))
@@ -266,7 +277,9 @@ fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
 /// Dims the frame, then draws help inside `main`, cut to fit, its closing
 /// row always last. Returns the box and where its close hint went.
 pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> (Rect, Rect) {
-    let dim = Style::new().fg(look.dim).add_modifier(Modifier::DIM);
+    let dim = Style::new()
+        .fg(look.color.popup_under)
+        .add_modifier(Modifier::DIM);
     let whole = frame.area();
     frame.buffer_mut().set_style(whole, dim);
 
@@ -296,7 +309,12 @@ pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Loo
     // ratatui only diffs what a widget touches, so the dim would show through
     frame.render_widget(Clear, area);
     let block = pane()
-        .style(Style::new().fg(POPUP_INK).bg(POPUP_FILL))
+        .style(
+            Style::new()
+                .fg(look.color.popup_text)
+                .bg(look.color.popup_background),
+        )
+        .border_style(Style::new().fg(look.color.popup_border))
         .padding(Padding::horizontal(1))
         .title(Line::from(" help ").style(Style::new().add_modifier(Modifier::BOLD)));
     let inner = block.inner(area);

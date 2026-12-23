@@ -352,8 +352,8 @@ impl Graph<'_> {
         self.wire(buf, area, parts, layout, wides);
 
         let shortcut = match self.mode {
-            Mode::Navigate => Style::new().fg(self.look.shortcut),
-            Mode::Instrument => Style::new().fg(self.look.dim),
+            Mode::Navigate => Style::new().fg(self.look.color.shortcut),
+            Mode::Instrument => Style::new().fg(self.look.color.graph_inactive),
         };
         for (number, text) in (1..=9).zip(NUMBERS) {
             if let Some(voice) = self.grid.row_voice(number) {
@@ -369,8 +369,8 @@ impl Graph<'_> {
             let focused = self.focus == Some(i);
             let focus = match (focused, self.mode) {
                 (false, _) => Style::new(),
-                (true, Mode::Navigate) => Style::new().fg(self.look.navigate),
-                (true, Mode::Instrument) => Style::new().fg(self.look.instrument),
+                (true, Mode::Navigate) => Style::new().fg(self.look.color.navigate),
+                (true, Mode::Instrument) => Style::new().fg(self.look.color.instrument),
             };
             let label = match focused {
                 true => focus.reversed(),

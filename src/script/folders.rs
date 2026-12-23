@@ -42,11 +42,47 @@ pub(super) fn shadowed(daw: &Table, home: Option<&std::path::Path>) -> mlua::Res
     Ok(())
 }
 
+/// The folder of palettes.
+const THEME: &str = "theme";
+
+/// A theme's colors, each an empty table whose metatable keeps the color
+/// and names it `palette.<key>`, so that settings.lua is written back as
+/// `palette.primary`, not `"blue"`, and a swapped theme still moves it.
+fn palette(lua: &Lua, theme: &str, value: Value) -> mlua::Result<Value> {
+    let Value::Table(colors) = value else {
+        return Ok(value);
+    };
+    let out = lua.create_table()?;
+    for pair in colors.pairs::<Value, Value>() {
+        let (key, color) = pair?;
+        let meta = lua.create_table()?;
+        meta.set(field::CONSTANT, format!("palette.{}", key.to_string()?))?;
+        meta.set(field::COLOR, color)?;
+        meta.set(field::THEME, theme)?;
+        let tagged = lua.create_table()?;
+        tagged.set_metatable(Some(meta))?;
+        out.set(key, tagged)?;
+    }
+    Ok(Value::Table(out))
+}
+
 fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {
     let files = lua.create_table()?;
     let index = lua.create_function(move |lua, (files, name): (Table, Value)| {
         let name = name.to_string()?;
         let have = home::names(home.as_deref(), folder);
+        // every built-in color names a stock palette, so a home from before
+        // theme/ existed still loads; the home's own copy wins
+        let stock = home::stock(&format!("{folder}/{name}.lua")).filter(|_| folder == THEME);
+        if let (false, Some(source)) = (have.contains(&name), stock) {
+            let value: Value = lua
+                .load(source)
+                .set_name(format!("{folder}/{name}.lua"))
+                .eval()?;
+            let value = palette(lua, &name, value)?;
+            files.raw_set(name, &value)?;
+            return Ok(value);
+        }
         if !have.contains(&name) {
             let stock = home::stock_path(&format!("{folder}/{name}")).map(str::to_string);
             let error = Error::from(ErrorKind::NoFile {
@@ -60,7 +96,10 @@ fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result
             ));
         }
         let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
-        let value: Value = require.call(format!("{folder}.{name}"))?;
+        let mut value: Value = require.call(format!("{folder}.{name}"))?;
+        if folder == THEME {
+            value = palette(lua, &name, value)?;
+        }
         files.raw_set(name, &value)?;
         Ok(value)
     })?;

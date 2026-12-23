@@ -3,7 +3,7 @@ use super::*;
 #[test]
 fn versions_parse_and_order_as_semver() {
     let parsed = |text: &str| {
-        let lua = lua().unwrap();
+        let lua = lua(None).unwrap();
         let table = lua.create_table().unwrap();
         table.set(field::VERSION, text).unwrap();
         version(&table, "test").ok().flatten()
@@ -31,20 +31,20 @@ fn versions_parse_and_order_as_semver() {
 
 #[test]
 fn a_file_without_a_version_is_out_of_date() {
-    assert!(outdated_in("return {}", "test").unwrap());
+    assert!(outdated_in("return {}", "test", None).unwrap());
 }
 
 #[test]
 fn a_file_older_than_the_built_in_is_out_of_date() {
-    assert!(outdated_in("return { version = '0.0.1' }", "test").unwrap());
+    assert!(outdated_in("return { version = '0.0.1' }", "test", None).unwrap());
 }
 
 #[test]
 fn a_file_as_new_is_current_and_loads() {
     let current = format!("return {{ version = '{}' }}", built_in());
-    assert!(!outdated_in(&current, "test").unwrap());
+    assert!(!outdated_in(&current, "test", None).unwrap());
     let running = format!("return {{ version = '{}' }}", env!("CARGO_PKG_VERSION"));
-    assert_eq!(user(&running).unwrap(), resolve(None).unwrap());
+    assert_eq!(user(&running).unwrap(), resolve(None, None).unwrap());
 }
 
 /// A file from a release after this one, with a field this one rejects.
@@ -57,7 +57,7 @@ fn a_file_from_a_newer_dawesome_fails_before_its_fields_are_checked() {
             if file == "999.0.0" && running == env!("CARGO_PKG_VERSION"))
     };
     assert!(newer(user(NEWER).unwrap_err()));
-    assert!(newer(outdated_in(NEWER, "test").unwrap_err()));
+    assert!(newer(outdated_in(NEWER, "test", None).unwrap_err()));
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn an_old_option_is_unknown_on_load_and_dropped_on_sync() {
         error.kind()
     );
     assert!(
-        matches!(rewrite(old, "test").unwrap(), Rewritten::Dropped(keys) if keys == ["log.trim_size_kb"])
+        matches!(rewrite(old, "test", None).unwrap(), Rewritten::Dropped(keys) if keys == ["log.trim_size_kb"])
     );
 }
 

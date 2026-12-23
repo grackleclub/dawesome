@@ -191,15 +191,53 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     Ok(text.to_str()?.to_string())
 }
 
+/// The theme a file names when it names none.
+pub(super) const THEME: &str = "default";
+
+/// The theme of the first palette color `table`, a user's settings, sets.
+pub(super) fn theme(table: &mlua::Table) -> mlua::Result<Option<String>> {
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (_, value) = pair?;
+        let mlua::Value::Table(value) = value else {
+            continue;
+        };
+        let found = match value.metatable() {
+            Some(meta) => meta.get::<Option<String>>(field::THEME)?,
+            None => theme(&value)?,
+        };
+        if found.is_some() {
+            return Ok(found);
+        }
+    }
+    Ok(None)
+}
+
+/// Whether `value` is a color of a theme's palette.
+fn palette(value: &mlua::Value) -> mlua::Result<bool> {
+    Ok(match value {
+        mlua::Value::Table(table) => match table.metatable() {
+            Some(meta) => meta.get::<Option<String>>(field::THEME)?.is_some(),
+            None => false,
+        },
+        _ => false,
+    })
+}
+
 /// `settings.lua` with each option in `set`, by path, live as its Lua
-/// source; every other one commented out at its default; and `version`
-/// live, at the built-in release.
-pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
+/// source; every other one commented out at its default, but a palette
+/// color, live, so naming another theme moves it; `version` live, at the
+/// built-in release; and `theme` named as `palette`.
+pub(super) fn write(
+    lua: &mlua::Lua,
+    set: &BTreeMap<String, String>,
+    theme: &str,
+) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
         out.push('\n');
     }
+    out.push_str(&format!("local palette = daw.theme.{theme}\n\n"));
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
@@ -294,7 +332,11 @@ fn block(
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
-            None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            None => {
+                let default: mlua::Value = option.get(2)?;
+                let live = if palette(&default)? { "" } else { "-- " };
+                format!("{live}{key} = {},", written(literal, default, &key)?)
+            }
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));

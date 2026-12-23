@@ -84,7 +84,7 @@ fn the_flag_wins_over_the_env_over_settings_over_the_default() {
     assert_eq!(size(Some(64), Some("256")), Some(64));
     assert_eq!(size(None, Some("256")), Some(256));
     assert_eq!(size(None, None), Some(128));
-    let stock = resolve(None).unwrap().buffer;
+    let stock = resolve(None, None).unwrap().buffer;
     assert_eq!(buffer(stock, None, None).unwrap().size, None);
 }
 
@@ -122,7 +122,7 @@ fn each_source_is_bounded_by_max() {
 
 #[test]
 fn an_env_that_is_not_frames_fails() {
-    let set = resolve(None).unwrap().buffer;
+    let set = resolve(None, None).unwrap().buffer;
     for value in ["-1", "fast", "2.5"] {
         let error = buffer(set.clone(), None, Some(value)).unwrap_err();
         assert!(
@@ -139,7 +139,7 @@ fn the_source_is_where_the_size_came_from() {
     assert_eq!(source(Some(64), Some("256")), BufferOrigin::Flag);
     assert_eq!(source(None, Some("256")), BufferOrigin::Env);
     assert_eq!(source(None, None), BufferOrigin::Settings);
-    let stock = resolve(None).unwrap().buffer;
+    let stock = resolve(None, None).unwrap().buffer;
     assert_eq!(
         buffer(stock, None, None).unwrap().origin,
         BufferOrigin::Settings

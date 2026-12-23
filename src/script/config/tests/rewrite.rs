@@ -2,7 +2,7 @@ use super::*;
 
 /// `source` rewritten, which must update it.
 fn updated(source: &str) -> (String, Vec<String>) {
-    match rewrite(source, "test").unwrap() {
+    match rewrite(source, "test", None).unwrap() {
         Rewritten::Updated { text, added } => (text, added),
         other => panic!("{source}: {other:?}"),
     }
@@ -17,7 +17,7 @@ fn table(lua: &mlua::Lua, source: &str) -> mlua::Table {
 fn the_users_values_are_kept_and_set() {
     let source = "return { version = '0.0.1', buffer = { size = 2 * 64 }, editor = 'nvim' }";
     let (text, _) = updated(source);
-    let lua = lua().unwrap();
+    let lua = lua(None).unwrap();
     let new = table(&lua, &text);
     let buffer: mlua::Table = new.get("buffer").unwrap();
     assert_eq!(buffer.get::<u32>("size").unwrap(), 128);
@@ -29,9 +29,9 @@ fn the_users_values_are_kept_and_set() {
 fn every_other_option_is_named_and_left_at_its_default() {
     let source = "return { version = '0.0.1', buffer = { size = 128 } }";
     let (text, added) = updated(source);
-    assert_eq!(lacking(&text, "test").unwrap(), None);
+    assert_eq!(lacking(&text, "test", None).unwrap(), None);
     assert!(added.contains(&"tui.poll".to_string()), "{added:?}");
-    let lua = lua().unwrap();
+    let lua = lua(None).unwrap();
     let new = table(&lua, &text);
     let tui: mlua::Table = new.get("tui").unwrap();
     assert_eq!(tui.get::<mlua::Value>("poll").unwrap(), mlua::Value::Nil);
@@ -43,7 +43,7 @@ fn every_other_option_is_named_and_left_at_its_default() {
 fn the_version_is_this_one() {
     let (text, _) = updated("return { version = '0.0.1' }");
     assert_eq!(
-        version(&table(&lua().unwrap(), &text), "test").unwrap(),
+        version(&table(&lua(None).unwrap(), &text), "test").unwrap(),
         Some(built_in())
     );
 }
@@ -54,10 +54,13 @@ fn a_rewrite_that_loads_differently_is_refused() {
     let (text, _) = updated(source);
     let changed = text.replace("size = 128", "size = 256");
     assert!(matches!(
-        verified(source, &changed, "test").unwrap(),
+        verified(source, &changed, "test", None).unwrap(),
         Err(Refusal::Mismatch)
     ));
-    assert!(matches!(verified(source, &text, "test").unwrap(), Ok(())));
+    assert!(matches!(
+        verified(source, &text, "test", None).unwrap(),
+        Ok(())
+    ));
 }
 
 #[test]
@@ -80,7 +83,7 @@ fn remarks_that_look_like_options_cause_no_duplicate_or_refusal() {
 #[test]
 fn a_current_file_is_left_alone() {
     assert!(matches!(
-        rewrite(&template().unwrap(), "test").unwrap(),
+        rewrite(&template().unwrap(), "test", None).unwrap(),
         Rewritten::Current
     ));
 }
@@ -90,14 +93,17 @@ fn a_version_only_gap_writes_nothing() {
     let old = template()
         .unwrap()
         .replacen(&format!("\"{}\"", built_in()), "\"0.0.1\"", 1);
-    assert!(matches!(rewrite(&old, "test").unwrap(), Rewritten::Current));
+    assert!(matches!(
+        rewrite(&old, "test", None).unwrap(),
+        Rewritten::Current
+    ));
 }
 
 #[test]
 fn a_key_this_version_lacks_is_dropped_not_rewritten() {
     let old = "return { version = '0.25.0', log = { trim_size_kb = 512 } }";
     assert!(
-        matches!(rewrite(old, "test").unwrap(), Rewritten::Dropped(keys) if keys == ["log.trim_size_kb"])
+        matches!(rewrite(old, "test", None).unwrap(), Rewritten::Dropped(keys) if keys == ["log.trim_size_kb"])
     );
 }
 
@@ -111,7 +117,7 @@ fn a_file_that_does_not_load_is_refused() {
     ] {
         assert!(
             matches!(
-                rewrite(source, "test").unwrap(),
+                rewrite(source, "test", None).unwrap(),
                 Rewritten::Refused(Refusal::Invalid(_))
             ),
             "{source}"
@@ -123,7 +129,7 @@ fn a_file_that_does_not_load_is_refused() {
 fn strings_and_floats_are_written_back_exactly() {
     let source = "return { version = '0.0.1', editor = 'a\"b\\nc\\0d\\'', note = { duration_default = 0.1 } }";
     let (text, _) = updated(source);
-    let lua = lua().unwrap();
+    let lua = lua(None).unwrap();
     let new = table(&lua, &text);
     let editor: mlua::LuaString = new.get("editor").unwrap();
     assert_eq!(editor.as_bytes().as_ref(), b"a\"b\nc\0d'");
@@ -134,7 +140,7 @@ fn strings_and_floats_are_written_back_exactly() {
 #[test]
 fn an_outdated_file_that_does_not_load_gives_its_own_fault() {
     let source = "return { version = '0.0.1', buffer = { size = 'big' } }";
-    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test").unwrap() else {
+    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test", None).unwrap() else {
         panic!("not refused as invalid");
     };
     assert!(
@@ -146,7 +152,7 @@ fn an_outdated_file_that_does_not_load_gives_its_own_fault() {
 #[test]
 fn a_lua_error_is_carried_as_the_cause() {
     let source = "error('boom') return { version = '0.0.1' }";
-    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test").unwrap() else {
+    let Rewritten::Refused(Refusal::Invalid(cause)) = rewrite(source, "test", None).unwrap() else {
         panic!("not refused as invalid");
     };
     assert!(

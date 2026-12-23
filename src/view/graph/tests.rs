@@ -63,15 +63,22 @@ fn text(buffer: &Buffer) -> String {
 }
 
 const TINIES: Tinies<'static> = [
-    Tiny::Scope(&[]),
+    Tiny::Scope {
+        wave: &[],
+        trace: Color::Green,
+        grid: Color::DarkGray,
+    },
     Tiny::Spectrum {
         amplitudes: &[],
         floor_db: -60.0,
+        bars: Color::Cyan,
     },
     Tiny::Gain {
         level: 0.5,
         clipped: false,
         quiet: Color::Blue,
+        ink: Color::Green,
+        clip: Color::Red,
     },
     Tiny::Tuner(None),
 ];
@@ -243,9 +250,9 @@ fn row_numbers_take_the_shortcut_colour_only_in_normal() {
     let look = look();
     let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
     assert_eq!(buffer[(1, 0)].symbol(), "1");
-    assert_eq!(buffer[(1, 0)].fg, look.shortcut);
+    assert_eq!(buffer[(1, 0)].fg, look.color.shortcut);
     let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
-    assert_ne!(buffer[(1, 0)].fg, look.shortcut);
+    assert_ne!(buffer[(1, 0)].fg, look.color.shortcut);
 }
 
 #[test]
@@ -257,8 +264,8 @@ fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
     let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
     let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
-    assert_eq!(buffer[(x, y)].fg, look.shortcut);
-    assert_ne!(buffer[(x + 1, y)].fg, look.shortcut);
+    assert_eq!(buffer[(x, y)].fg, look.color.shortcut);
+    assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
     let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "g");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
@@ -339,8 +346,8 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
     for (mode, colour) in [
-        (Mode::Navigate, look.navigate),
-        (Mode::Instrument, look.instrument),
+        (Mode::Navigate, look.color.navigate),
+        (Mode::Instrument, look.color.instrument),
     ] {
         let (buffer, areas) = drawn_with(&t, morph, mode, area, &[]);
         let at = areas[morph];

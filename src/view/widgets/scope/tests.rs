@@ -36,7 +36,12 @@ fn a_wave_with_no_crossing_shows_its_newest_samples() {
 fn top_row(wave: &[f32]) -> String {
     let area = Rect::new(0, 0, 24, 16);
     let mut buffer = Buffer::empty(area);
-    Oscilloscope { wave }.render(area, &mut buffer);
+    Oscilloscope {
+        wave,
+        trace: Color::Green,
+        grid: Color::DarkGray,
+    }
+    .render(area, &mut buffer);
     (0..area.width)
         .map(|x| buffer[(x, 0)].symbol().to_string())
         .collect()
@@ -124,7 +129,12 @@ fn reducing_to_each_dot_column_draws_the_same_picture() {
         for (w, h) in [(18, 2), (24, 16), (60, 6), (1, 1), (200, 3)] {
             let area = Rect::new(2, 1, w, h);
             let mut buffer = Buffer::empty(area);
-            Oscilloscope { wave }.render(area, &mut buffer);
+            Oscilloscope {
+                wave,
+                trace: Color::Green,
+                grid: Color::DarkGray,
+            }
+            .render(area, &mut buffer);
             assert_eq!(buffer, every_sample(wave, area), "{name} {w}x{h}");
         }
     }

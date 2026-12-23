@@ -1,7 +1,7 @@
 use super::*;
 
 fn definitions() -> String {
-    write::meta(&lua().unwrap()).unwrap()
+    write::meta(&lua(None).unwrap()).unwrap()
 }
 
 #[test]
@@ -114,5 +114,5 @@ fn the_library_line_is_json() {
 #[test]
 fn a_config_sees_daw_as_a_global() {
     let source = "return { input = { queue = daw.scene and 32 or 64 } }";
-    assert_eq!(resolve(Some((source, "test"))).unwrap().queue, 32);
+    assert_eq!(resolve(Some((source, "test")), None).unwrap().queue, 32);
 }

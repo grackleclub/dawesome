@@ -18,6 +18,7 @@ pub(crate) struct Spectrum<'a> {
     pub(crate) amplitudes: &'a [f32],
     /// dB below full scale
     pub(crate) floor_db: f32,
+    pub(crate) bars: Color,
 }
 
 impl Widget for Spectrum<'_> {
@@ -30,7 +31,7 @@ impl Widget for Spectrum<'_> {
                     .map(|column| (column * STEPS as f32 + 0.5) as u64),
             )
             .max(STEPS)
-            .style(Style::new().fg(Color::Cyan))
+            .style(Style::new().fg(self.bars))
             .render(area, buf);
     }
 }

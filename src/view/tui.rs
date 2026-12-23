@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use crossterm::event::{self, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::backend::{CrosstermBackend, FromCrossterm};
+use ratatui::backend::CrosstermBackend;
 use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
@@ -53,12 +53,9 @@ use self::footer::{Footer, Latest};
 use self::keys::stroke;
 use self::latency::{latency_rows, stages, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
-use self::meters::{bar, health, level_label, peak};
+use self::meters::{bar, level_label, peak};
 use self::taps::{taps, Tap};
 use self::title::keyed;
-
-const POPUP_FILL: Color = Color::Yellow;
-const POPUP_INK: Color = Color::Black;
 
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 4 + SPARK_ROWS;
@@ -92,6 +89,8 @@ pub struct Screen {
     /// `None` when nothing feeds the log pane but the scene
     queue: Option<Queue>,
     notice: Option<&'static str>,
+    /// whether the terminal draws `#rrggbb` as given
+    truecolor: bool,
     /// restores the terminal on every way out, a panic included
     _restore: crate::terminal::Guard,
 }
@@ -112,11 +111,14 @@ impl Screen {
         let backend = CrosstermBackend::new(std::io::stdout());
         let terminal = Terminal::new(backend).context("building terminal")?;
         let restore = crate::terminal::enter(gating)?;
+        let colorterm = std::env::var(crate::env::COLORTERM).ok();
+        let truecolor = super::look::depth(config, colorterm.as_deref());
         Ok(Self {
             terminal,
             log: Log::new(config.log_rows.into(), config.log_history, least),
             queue,
             notice,
+            truecolor,
             _restore: restore,
         })
     }
@@ -150,7 +152,10 @@ impl Screen {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>()
                 .join("  "),
-            look: Look::new(config),
+            look: match self.truecolor {
+                true => Look::new(config),
+                false => Look::new(config).approximated(),
+            },
             hits: Hits::new(model.topology.nodes.len()),
             boxes: Boxes::new(&model.topology),
             topology: model.topology.clone(),

@@ -3,6 +3,7 @@
 //! one commented out at its default, as `dawesome edit settings` writes it.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use super::{lacking, lua, older, resolve, run, since, write, Error, ErrorKind};
 
@@ -45,8 +46,8 @@ pub enum Refusal {
 }
 
 /// `source`, named `name`, written again when it lacks an option.
-pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
-    let lua = lua()?;
+pub(crate) fn rewrite(source: &str, name: &str, home: Option<&Path>) -> Result<Rewritten, Error> {
+    let lua = lua(home)?;
     let loaded = run(&lua, source, name).and_then(|user| {
         since(&user, name)?;
         Ok(user)
@@ -61,10 +62,10 @@ pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
         dropped.sort();
         return Ok(Rewritten::Dropped(dropped));
     }
-    let Some(lacking) = lacking(source, name)? else {
+    let Some(lacking) = lacking(source, name, home)? else {
         return Ok(Rewritten::Current);
     };
-    if let Err(error) = resolve(Some((source, name))) {
+    if let Err(error) = resolve(Some((source, name)), home) {
         return Ok(Rewritten::Refused(invalid(error)));
     }
     let literal = write::literal(&lua)?;
@@ -73,8 +74,9 @@ pub(crate) fn rewrite(source: &str, name: &str) -> Result<Rewritten, Error> {
     if let Err(refusal) = values(&literal, &options, &user, "", &mut set)? {
         return Ok(Rewritten::Refused(refusal));
     }
-    let text = write::write(&lua, &set)?;
-    Ok(match verified(source, &text, name)? {
+    let theme = write::theme(&user)?.unwrap_or_else(|| write::THEME.to_string());
+    let text = write::write(&lua, &set, &theme)?;
+    Ok(match verified(source, &text, name, home)? {
         Ok(()) => Rewritten::Updated {
             text,
             added: lacking.options,
@@ -130,8 +132,13 @@ fn values(
 
 /// Whether `text`, written from `source`, loads as `source` does and is
 /// current, or why not.
-pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<(), Refusal>, Error> {
-    let lua = lua()?;
+pub(crate) fn verified(
+    source: &str,
+    text: &str,
+    name: &str,
+    home: Option<&Path>,
+) -> Result<Result<(), Refusal>, Error> {
+    let lua = lua(home)?;
     let old = match run(&lua, source, name) {
         Ok(old) => old,
         Err(error) => return Ok(Err(invalid(error))),
@@ -144,17 +151,17 @@ pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<()
     if !same(&literal, &old, &new) {
         return Ok(Err(Refusal::Mismatch));
     }
-    let before = match resolve(Some((source, name))) {
+    let before = match resolve(Some((source, name)), home) {
         Ok(before) => before,
         Err(error) => return Ok(Err(invalid(error))),
     };
-    let after = match resolve(Some((text, name))).and_then(|after| Ok((after, since(&new, name)?)))
-    {
-        Ok(after) => after,
-        Err(error) => return Ok(Err(Refusal::Broken(error))),
-    };
+    let after =
+        match resolve(Some((text, name)), home).and_then(|after| Ok((after, since(&new, name)?))) {
+            Ok(after) => after,
+            Err(error) => return Ok(Err(Refusal::Broken(error))),
+        };
     let (after, since) = after;
-    let current = lacking(text, name).is_ok_and(|lacking| lacking.is_none())
+    let current = lacking(text, name, home).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
     Ok(match (after == before, current) {
         (false, _) => Err(Refusal::Mismatch),
@@ -163,13 +170,16 @@ pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<()
     })
 }
 
-/// Whether `old` and `new` set the same
-/// values, `version` aside: a group of options set to an empty table sets
-/// nothing.
+/// Whether `old` and `new` set the same values, `version` and the palette
+/// colors only `new` sets aside: a group of options set to an empty table
+/// sets nothing.
 fn same(literal: &mlua::Function, old: &mlua::Table, new: &mlua::Table) -> bool {
-    let (Some(old), Some(new)) = (leaves(literal, old, ""), leaves(literal, new, "")) else {
+    let (Some(old), Some(mut new)) = (leaves(literal, old, ""), leaves(literal, new, "")) else {
         return false;
     };
+    // the rewrite writes each palette color live, whether or not the old
+    // file set it; what it loads as is compared after
+    new.retain(|path, text| old.contains_key(path) || !text.starts_with("palette."));
     old == new
 }
 

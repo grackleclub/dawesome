@@ -244,18 +244,61 @@ pub struct TuiConfig {
     pub footer_blink: Duration,
     /// Whether the diagnostics pane shows at start.
     pub diagnostics_visible: bool,
-    /// A shortcut key where it shows, in `NAVIGATE`.
-    pub colour_shortcut: ratatui::style::Color,
-    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode.
-    pub colour_navigate: ratatui::style::Color,
-    /// `INSTRUMENT`'s tab and focus.
-    pub colour_instrument: ratatui::style::Color,
-    /// A warning in the footer, and its count.
-    pub colour_warn: ratatui::style::Color,
-    /// An error in the footer, and its count.
-    pub colour_error: ratatui::style::Color,
-    /// What recedes: a monitor's dots, a node with no tap.
-    pub colour_dim: ratatui::style::Color,
+    /// Every color the TUI draws, from `tui.*.color`.
+    pub colors: Colors,
+}
+
+/// The TUI's colors, each named for its `settings.lua` path, as `gain_clip`
+/// for `tui.monitor.gain.color.clip`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Colors {
+    /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode
+    pub navigate: ratatui::style::Color,
+    /// `INSTRUMENT`'s tab and focus
+    pub instrument: ratatui::style::Color,
+    /// a shortcut key where it shows, in `NAVIGATE`
+    pub shortcut: ratatui::style::Color,
+    pub gain_active: ratatui::style::Color,
+    pub gain_warn: ratatui::style::Color,
+    pub gain_clip: ratatui::style::Color,
+    pub gain_muted: ratatui::style::Color,
+    /// a live tap below the meter floor
+    pub gain_floor: ratatui::style::Color,
+    pub scope_active: ratatui::style::Color,
+    pub scope_muted: ratatui::style::Color,
+    /// the scope's zero line
+    pub scope_grid: ratatui::style::Color,
+    pub spectrum_active: ratatui::style::Color,
+    pub spectrum_muted: ratatui::style::Color,
+    /// a node with no tap, a row number with no key
+    pub graph_inactive: ratatui::style::Color,
+    pub meter_ok: ratatui::style::Color,
+    pub meter_warn: ratatui::style::Color,
+    pub meter_danger: ratatui::style::Color,
+    /// a meter's empty track and labels
+    pub meter_inactive: ratatui::style::Color,
+    /// a latency bar's max mark
+    pub meter_max: ratatui::style::Color,
+    pub log_error: ratatui::style::Color,
+    pub log_warn: ratatui::style::Color,
+    pub log_info: ratatui::style::Color,
+    pub log_debug: ratatui::style::Color,
+    pub log_trace: ratatui::style::Color,
+    /// a log row's time and keys
+    pub log_inactive: ratatui::style::Color,
+    /// help and the quit prompt's frame
+    pub popup_border: ratatui::style::Color,
+    /// their fill
+    pub popup_background: ratatui::style::Color,
+    /// every key name in them
+    pub popup_key: ratatui::style::Color,
+    /// what the keys do, headings, and the words
+    pub popup_text: ratatui::style::Color,
+    /// a popup's shadow
+    pub popup_shadow: ratatui::style::Color,
+    /// what a popup covers, dimmed
+    pub popup_under: ratatui::style::Color,
 }
 
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.

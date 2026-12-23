@@ -1,0 +1,235 @@
+//! Each `tui.*.color` setting reaches the cells it colors.
+
+use ratatui::widgets::Widget;
+
+use super::*;
+use crate::view::monitor::Tiny;
+
+/// The defaults, with `set` changed.
+fn look(set: impl FnOnce(&mut crate::spec::Colors)) -> (crate::spec::TuiConfig, Look) {
+    let mut config = crate::script::config_defaults().tui;
+    set(&mut config.colors);
+    let look = Look::new(&config);
+    (config, look)
+}
+
+fn rendered(widget: impl Widget, width: u16, height: u16) -> Buffer {
+    let area = Rect::new(0, 0, width, height);
+    let mut buffer = Buffer::empty(area);
+    widget.render(area, &mut buffer);
+    buffer
+}
+
+fn fgs(buffer: &Buffer) -> Vec<Color> {
+    buffer.content.iter().map(|cell| cell.fg).collect()
+}
+
+#[test]
+fn gain_active_clip_and_floor_color_the_gain_bar() {
+    let (config, look) = look(|colors| {
+        colors.gain_active = Color::Magenta;
+        colors.gain_clip = Color::Cyan;
+        colors.gain_floor = Color::LightRed;
+    });
+    let tinies = super::super::draw::tinies(None, &config, &look);
+    let Tiny::Gain {
+        quiet, ink, clip, ..
+    } = tinies[Monitor::Gain as usize]
+    else {
+        panic!("a gain");
+    };
+    for (clipped, color) in [(false, Color::Magenta), (true, Color::Cyan)] {
+        let tiny = Tiny::Gain {
+            level: 1.0,
+            clipped,
+            quiet,
+            ink,
+            clip,
+        };
+        assert_eq!(rendered(tiny, 2, 2)[(0, 0)].fg, color);
+    }
+    let silent = rendered(tinies[Monitor::Gain as usize], 2, 2);
+    assert_eq!(silent[(0, 1)].fg, Color::LightRed);
+}
+
+#[test]
+fn scope_draws_its_trace_and_grid() {
+    let (config, look) = look(|colors| {
+        colors.scope_active = Color::Magenta;
+        colors.scope_grid = Color::Cyan;
+    });
+    let mut tap = output_taps(1, &config).remove(0);
+    tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
+    let tinies = super::super::draw::tinies(Some(&tap), &config, &look);
+    let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
+    assert!(drawn.contains(&Color::Magenta));
+    assert!(drawn.contains(&Color::Cyan));
+}
+
+#[test]
+fn spectrum_colors_its_bars() {
+    let (config, look) = look(|colors| colors.spectrum_active = Color::Magenta);
+    let tinies = super::super::draw::tinies(None, &config, &look);
+    let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
+    assert_eq!(drawn[(0, 1)].fg, Color::Magenta);
+}
+
+#[test]
+fn the_meter_colors_reach_fps_bars_and_their_track() {
+    let (config, look) = look(|colors| {
+        colors.meter_ok = Color::Magenta;
+        colors.meter_warn = Color::Cyan;
+        colors.meter_danger = Color::LightRed;
+        colors.meter_inactive = Color::Blue;
+    });
+    for (value, color) in [
+        (0.2, Color::Magenta),
+        (0.6, Color::Cyan),
+        (0.95, Color::LightRed),
+    ] {
+        let bar = super::super::meters::bar(String::new(), value, 0.5, 0.9, &look);
+        let drawn = rendered(bar, 20, 1);
+        assert_eq!(drawn[(0, 0)].fg, color, "{value}");
+        assert_eq!(drawn[(19, 0)].bg, Color::Blue, "{value}");
+    }
+    assert_eq!(fps_style(1, &config, &look).fg, Some(Color::LightRed));
+    let warned = config.fps.danger as usize + 1;
+    assert_eq!(fps_style(warned, &config, &look).fg, Some(Color::Cyan));
+}
+
+#[test]
+fn meter_max_marks_a_latency_bars_max() {
+    let (config, look) = look(|colors| colors.meter_max = Color::Magenta);
+    let stage = super::super::latency::Stage {
+        name: "render",
+        spread: Some(crate::session::Spread {
+            p50: Duration::from_micros(100),
+            p99: Duration::from_millis(1),
+            max: Duration::from_millis(50),
+        }),
+        budget: config.render_budget,
+    };
+    let scale = super::super::latency::Scale {
+        floor_ms: config.latency_floor_ms,
+        ceil_ms: config.latency_ceil_ms,
+    };
+    let buffer = drawn_buffer(40, 1, |frame| {
+        super::super::latency::range(frame, frame.area(), &stage, scale, &look);
+    });
+    let max = buffer
+        .content
+        .iter()
+        .find(|cell| cell.symbol() == "│")
+        .expect("a max mark");
+    assert_eq!(max.fg, Color::Magenta);
+}
+
+#[test]
+fn each_level_colors_its_rows_in_the_log_pane() {
+    let (_, look) = look(|colors| {
+        colors.log_error = Color::Indexed(1);
+        colors.log_warn = Color::Indexed(2);
+        colors.log_info = Color::Indexed(3);
+        colors.log_debug = Color::Indexed(4);
+        colors.log_trace = Color::Indexed(5);
+        colors.log_inactive = Color::Indexed(6);
+    });
+    for (severity, color) in [
+        (Severity::Error, Color::Indexed(1)),
+        (Severity::Warn, Color::Indexed(2)),
+        (Severity::Info, Color::Indexed(3)),
+        (Severity::Debug, Color::Indexed(4)),
+    ] {
+        let mut log = Log::new(1, 10, Severity::Debug);
+        log.push(stamped(severity, "row"));
+        let row = &log_tail(&log, 1, &look)[0];
+        assert_eq!(
+            row.spans[0].style.fg,
+            Some(Color::Indexed(6)),
+            "{severity:?}"
+        );
+        assert_eq!(row.spans[2].style.fg, Some(color), "{severity:?}");
+    }
+    // the pane shows no trace, but a trace row would take its color
+    assert_eq!(look.ink(crate::view::log::Ink::Trace), Color::Indexed(5));
+}
+
+#[test]
+fn log_warn_marks_events_lost_to_a_full_queue() {
+    let (_, look) = look(|colors| colors.log_warn = Color::Magenta);
+    let (layer, mut queue) = crate::log::queue::queue(1);
+    crate::log::capture::under(
+        tracing_subscriber::layer::SubscriberExt::with(tracing_subscriber::registry(), layer),
+        || {
+            for _ in 0..3 {
+                tracing::warn!(target: "output.audio", "full");
+            }
+        },
+    );
+    let mut log = Log::new(4, 4, Severity::Info);
+    log.drain(&mut queue, |_| {});
+    assert!(log.lost() > 0);
+    let title = log_title(&log, &look);
+    assert!(title
+        .spans
+        .iter()
+        .any(|span| span.style.fg == Some(Color::Magenta)));
+}
+
+fn popped(set: impl FnOnce(&mut crate::spec::Colors)) -> Look {
+    look(|colors| {
+        colors.popup_border = Color::Magenta;
+        colors.popup_background = Color::Cyan;
+        colors.popup_key = Color::LightRed;
+        colors.popup_text = Color::Blue;
+        colors.popup_shadow = Color::LightGreen;
+        set(colors);
+    })
+    .1
+}
+
+#[test]
+fn the_quit_prompt_draws_keys_text_border_and_shadow() {
+    let look = popped(|_| {});
+    let answers = Line::from(vec![
+        Span::raw("quit? ("),
+        Span::styled("y", Style::new().fg(look.color.popup_key)),
+        Span::raw(")"),
+    ]);
+    let mut placed = Rect::default();
+    let buffer = drawn_buffer(40, 10, |frame| {
+        placed = super::super::draw::popup(frame, " quit ", vec![answers], "", &look);
+    });
+    let words = &buffer[(placed.x, placed.y)];
+    assert_eq!((words.fg, words.bg), (Color::Blue, Color::Cyan));
+    let key = &buffer[(placed.x + 7, placed.y)];
+    assert_eq!(key.symbol(), "y");
+    assert_eq!((key.fg, key.bg), (Color::LightRed, Color::Cyan));
+    let border = &buffer[(placed.x - 2, placed.y - 1)];
+    assert_eq!(border.fg, Color::Magenta);
+    let shadow = &buffer[(placed.right() + 2, placed.bottom() + 1)];
+    assert_eq!(shadow.bg, Color::LightGreen);
+}
+
+#[test]
+fn help_draws_keys_text_and_border() {
+    let look = popped(|_| {});
+    let mut placed = Rect::default();
+    let buffer = drawn_buffer(80, 50, |frame| {
+        placed = super::super::help::overlay(frame, frame.area(), &stock(), &look).0;
+    });
+    let row = (placed.y + 1..placed.bottom())
+        .find(|&y| (placed.x..placed.right()).any(|x| buffer[(x, y)].fg == Color::LightRed))
+        .expect("a row with a key");
+    let cells: Vec<_> = (placed.x + 1..placed.right() - 1)
+        .map(|x| &buffer[(x, row)])
+        .filter(|cell| cell.symbol() != " ")
+        .collect();
+    assert!(cells
+        .iter()
+        .any(|cell| (cell.fg, cell.bg) == (Color::LightRed, Color::Cyan)));
+    assert!(cells
+        .iter()
+        .any(|cell| (cell.fg, cell.bg) == (Color::Blue, Color::Cyan)));
+    assert_eq!(buffer[(placed.x, placed.y)].fg, Color::Magenta);
+}

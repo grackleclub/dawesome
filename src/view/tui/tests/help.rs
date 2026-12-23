@@ -20,14 +20,14 @@ fn section(lines: &[Line], head: &str) -> Vec<String> {
 }
 
 #[test]
-fn help_heads_its_sections_in_order_in_the_shortcut_colour() {
+fn help_heads_its_sections_in_order_in_bold() {
     let look = the_look();
     let heads: Vec<String> = lines(&stock(), &look)
         .iter()
         .filter(|line| {
             line.spans
                 .iter()
-                .any(|span| span.style.fg == Some(look.shortcut))
+                .any(|span| span.style.add_modifier.contains(Modifier::BOLD))
         })
         .map(Line::to_string)
         .collect();
@@ -116,11 +116,11 @@ fn help_dims_everything_under_it() {
     let look = the_look();
     let (buffer, placed) = over(50);
     let corner = &buffer[(0, 0)];
-    assert_eq!(corner.fg, look.dim);
+    assert_eq!(corner.fg, look.color.popup_under);
     assert!(corner.modifier.contains(Modifier::DIM));
     let inside = &buffer[(placed.x + 1, placed.y + 1)];
     assert!(!inside.modifier.contains(Modifier::DIM));
-    assert_eq!(inside.bg, POPUP_FILL);
+    assert_eq!(inside.bg, look.color.popup_background);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn help_sits_inside_the_pane_and_cuts_what_does_not_fit() {
 fn the_closing_row_names_the_help_and_quit_keys() {
     let (buffer, _) = over(50);
     let (x, y) = cell_of(&buffer, "? or /  close");
-    assert_eq!(buffer[(x, y)].fg, the_look().shortcut);
+    assert_eq!(buffer[(x, y)].fg, the_look().color.shortcut);
     cell_of(&buffer, "ctrl-q  quit");
 }
 
@@ -182,7 +182,6 @@ fn help_drops_its_spacers_first_when_short() {
 
 #[test]
 fn cut_help_keeps_each_heading_with_a_row_and_ends_on_more() {
-    let look = the_look();
     for height in [24, 16, 9] {
         let (buffer, placed) = over(height);
         let rows = body(&buffer, placed);
@@ -190,7 +189,7 @@ fn cut_help_keeps_each_heading_with_a_row_and_ends_on_more() {
         assert_eq!(last, "… more", "{height}");
         assert!(style.add_modifier.contains(Modifier::DIM), "{height}");
         for pair in rows.windows(2) {
-            let heading = pair[0].1.fg == Some(look.shortcut);
+            let heading = pair[0].1.add_modifier.contains(Modifier::BOLD);
             let next_is_row = pair[1].0.starts_with("  ");
             assert!(!heading || next_is_row, "{height}: {pair:?}");
         }

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn monitor_and_footer_defaults() {
-    let tui = resolve(None).unwrap().tui;
+    let tui = resolve(None, None).unwrap().tui;
     assert_eq!(tui.monitor_show.voice, [true; 4]);
     assert_eq!(tui.monitor_show.through, [true; 4]);
     assert_eq!(tui.monitor_show.out, [true; 4]);

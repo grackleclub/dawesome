@@ -12,6 +12,7 @@ use super::*;
 use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
 
+mod colors;
 mod help;
 
 #[test]
@@ -54,7 +55,8 @@ fn the_buffer_reads_as_the_default_as_asked_or_both_with_a_warning() {
 #[test]
 fn a_slow_view_warns_then_turns_red() {
     let config = crate::script::config_defaults().tui;
-    let style = |fps| fps_style(fps, &config);
+    let look = Look::new(&config);
+    let style = |fps| fps_style(fps, &config, &look);
     assert_eq!(style(60), Style::new());
     assert_eq!(style(30), Style::new());
     assert_eq!(style(29), Style::new().fg(Color::Yellow));
@@ -147,7 +149,7 @@ fn the_log_title_takes_the_normal_colour_while_the_log_has_focus() {
         buffer[(column + 1, row)].style()
     };
     let style = focused(true);
-    assert_eq!(style.fg, Some(look.navigate));
+    assert_eq!(style.fg, Some(look.color.navigate));
     assert!(style.add_modifier.contains(Modifier::REVERSED));
     assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
 }
@@ -272,9 +274,17 @@ fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
 fn the_status_line_says_which_midi_ports_play() {
     let config = crate::script::config_defaults().tui;
     let snap = Snapshot::default();
-    let line = status(&snap, None, 60, "midi: KeyStep not found", &config).to_string();
+    let line = status(
+        &snap,
+        None,
+        60,
+        "midi: KeyStep not found",
+        &config,
+        &Look::new(&config),
+    )
+    .to_string();
     assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
-    let line = status(&snap, None, 60, "", &config).to_string();
+    let line = status(&snap, None, 60, "", &config, &Look::new(&config)).to_string();
     assert!(line.ends_with(" fps"), "{line}");
 }
 
@@ -361,10 +371,10 @@ fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
 #[test]
 fn the_log_borders_level_takes_its_rows_colour() {
     for (level, colour) in [
-        (Severity::Error, Color::LightRed),
-        (Severity::Warn, Color::LightYellow),
-        (Severity::Info, Color::LightGreen),
-        (Severity::Debug, Color::LightBlue),
+        (Severity::Error, Color::Red),
+        (Severity::Warn, Color::Yellow),
+        (Severity::Info, Color::Green),
+        (Severity::Debug, Color::Blue),
     ] {
         let name = level.name();
         let wide = 13 + name.len() as u16 + 1;
@@ -417,10 +427,10 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 fn a_row_is_coloured_as_dawesome_log_colours_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
-    let row = &log_tail(&log, 1)[0];
+    let row = &log_tail(&log, 1, &Look::new(&crate::script::config_defaults().tui))[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
-    let grey = Some(Color::from_crossterm(crossterm::style::Color::DarkGrey));
-    let yellow = Some(Color::from_crossterm(crossterm::style::Color::Yellow));
+    let grey = Some(Color::DarkGray);
+    let yellow = Some(Color::Yellow);
     assert_eq!(ink(0), ("03:58:48.805", grey));
     assert_eq!(ink(2), (" WARN", yellow));
     let source = format!(" {}", padded("output.audio"));
@@ -437,9 +447,9 @@ fn only_the_top_row_dims_and_keeps_its_colours() {
     for text in ["one", "two", "three"] {
         log.push(stamped(Severity::Warn, text));
     }
-    let yellow = Color::from_crossterm(crossterm::style::Color::Yellow);
+    let yellow = Color::Yellow;
     // the level, which has a colour of its own
-    let levels: Vec<Style> = log_tail(&log, 3)
+    let levels: Vec<Style> = log_tail(&log, 3, &Look::new(&crate::script::config_defaults().tui))
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
         .collect();
@@ -508,7 +518,7 @@ fn the_target_column_has_a_fixed_width() {
     home.target = "home".to_string();
     log.push(home);
     log.push(stamped(Severity::Warn, "stalled"));
-    let rows: Vec<String> = log_tail(&log, 2)
+    let rows: Vec<String> = log_tail(&log, 2, &Look::new(&crate::script::config_defaults().tui))
         .iter()
         .map(|line| {
             line.spans
@@ -586,14 +596,14 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
     for x in 1..11 {
-        assert_eq!(buffer[(x, 0)].fg, look.navigate, "{x}");
+        assert_eq!(buffer[(x, 0)].fg, look.color.navigate, "{x}");
         assert!(buffer[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     assert_eq!(buffer[(0, 0)].fg, Color::Reset);
-    assert_eq!(buffer[(13, 0)].fg, look.error);
+    assert_eq!(buffer[(13, 0)].fg, look.color.log_error);
     assert_eq!(buffer[(11, 0)].fg, Color::Reset);
     assert_eq!(buffer[(47, 0)].symbol(), "d");
-    assert_eq!(buffer[(47, 0)].fg, look.shortcut);
+    assert_eq!(buffer[(47, 0)].fg, look.color.shortcut);
     assert_eq!(buffer[(48, 0)].fg, Color::Reset);
 }
 
@@ -630,9 +640,9 @@ fn the_instrument_tab_names_the_voice_and_signs_any_octave_but_zero() {
         let width = u16::try_from(tab.chars().count()).unwrap();
         assert_eq!(cells(&buffer, 0, 0, width), tab, "{octave:?}");
         for x in 1..width - 1 {
-            assert_eq!(buffer[(x, 0)].fg, look.instrument, "{x}");
+            assert_eq!(buffer[(x, 0)].fg, look.color.instrument, "{x}");
         }
-        assert_ne!(buffer[(width - 1, 0)].fg, look.instrument);
+        assert_ne!(buffer[(width - 1, 0)].fg, look.color.instrument);
     }
 }
 
@@ -902,8 +912,8 @@ fn a_message_shows_over_the_config_notice() {
 #[test]
 fn a_message_takes_the_warn_or_error_colour_from_the_look() {
     let mut config = crate::script::config_defaults().tui;
-    config.colour_warn = Color::Magenta;
-    config.colour_error = Color::LightRed;
+    config.colors.log_warn = Color::Magenta;
+    config.colors.log_error = Color::LightRed;
     let look = Look::new(&config);
     let footer = |severity| {
         drawn_buffer(40, 1, |frame| {
@@ -932,8 +942,8 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
 #[test]
 fn the_mode_tab_takes_its_modes_colour() {
     let mut config = crate::script::config_defaults().tui;
-    config.colour_navigate = Color::Magenta;
-    config.colour_instrument = Color::LightCyan;
+    config.colors.navigate = Color::Magenta;
+    config.colors.instrument = Color::LightCyan;
     let look = Look::new(&config);
     let tab = |mode| {
         let buffer = drawn_buffer(60, 1, |frame| {
@@ -1158,7 +1168,9 @@ fn a_reading_holds_across_one_failed_detection() {
 }
 
 fn shortcut() -> Color {
-    Look::new(&crate::script::config_defaults().tui).shortcut
+    Look::new(&crate::script::config_defaults().tui)
+        .color
+        .shortcut
 }
 
 fn navigate(model: &mut crate::session::Model) {
@@ -1547,16 +1559,16 @@ fn the_scene_menu_drops_from_the_bar_marking_the_playing_scene_and_cursor() {
     assert_eq!(rows[3].trim_end(), "│  default │");
     assert_eq!(rows[5].trim_end(), "│▸ lick    │");
     for x in 1..10 {
-        assert_eq!(buffer[(x, 3)].fg, look.navigate, "{x}");
+        assert_eq!(buffer[(x, 3)].fg, look.color.navigate, "{x}");
         assert!(buffer[(x, 3)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     for x in 1..7 {
-        assert_eq!(buffer[(x, 5)].fg, look.navigate, "{x}");
+        assert_eq!(buffer[(x, 5)].fg, look.color.navigate, "{x}");
         assert!(!buffer[(x, 5)].modifier.contains(Modifier::REVERSED), "{x}");
     }
     let green = (0..30)
         .flat_map(|x| (0..8).map(move |y| (x, y)))
-        .any(|cell| buffer[cell].fg == look.instrument);
+        .any(|cell| buffer[cell].fg == look.color.instrument);
     assert!(!green);
 }
 
@@ -1755,7 +1767,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     let width = tab.chars().count() as u16;
     assert_eq!(cells(&buffer, 59, 0, width), tab);
     let look = Look::new(&crate::script::config_defaults().tui);
-    assert_eq!(buffer[(3, 59)].fg, look.instrument);
+    assert_eq!(buffer[(3, 59)].fg, look.color.instrument);
 }
 
 #[test]
@@ -1769,7 +1781,7 @@ fn the_focused_scene_title_draws_in_the_selection_colour() {
         let title = hits.bar.rect();
         for x in title.left()..title.right() {
             let cell = &buffer[(x, 0)];
-            assert_eq!(cell.fg, look.navigate, "{mode:?} {x}");
+            assert_eq!(cell.fg, look.color.navigate, "{mode:?} {x}");
             assert!(cell.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
     }
@@ -1783,7 +1795,7 @@ fn every_border_is_green_while_playing() {
     for diagnostics in [true, false] {
         for zoomed in [false, true] {
             for (mode, colour) in [
-                (Mode::Instrument, look.instrument),
+                (Mode::Instrument, look.color.instrument),
                 (Mode::Navigate, Color::Reset),
             ] {
                 let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, diagnostics, |model| {
@@ -1823,11 +1835,11 @@ fn every_border_is_green_while_playing() {
                     // the words on its borders keep their own ink
                     let log = hits.log.rect().y;
                     let (x, y) = cell_of(&buffer, " diagnostics ─");
-                    assert_ne!(buffer[(x + 2, y)].fg, look.instrument, "{at}");
+                    assert_ne!(buffer[(x + 2, y)].fg, look.color.instrument, "{at}");
                     assert_eq!(buffer[(2, log)].symbol(), "l", "{at}");
                     assert_eq!(buffer[(2, log)].fg, Color::Reset, "{at}");
                     let (x, y) = cell_of(&buffer, "verbosity");
-                    assert_ne!(buffer[(x + 1, y)].fg, look.instrument, "{at}");
+                    assert_ne!(buffer[(x + 1, y)].fg, look.color.instrument, "{at}");
                 }
                 let bottom = cells_row(&buffer, 59);
                 for word in ["⚠ 0", "iagnostics"] {
@@ -1855,8 +1867,18 @@ fn bottom_of(buffer: &Buffer, hits: &Hits, i: usize) -> (String, u16, u16) {
 fn the_focused_voice_says_its_words_on_its_bottom_border() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for (mode, left, key, border) in [
-        (Mode::Navigate, "└─ instrument ─", shortcut(), look.navigate),
-        (Mode::Instrument, "└─ esc ─", Color::Reset, look.instrument),
+        (
+            Mode::Navigate,
+            "└─ instrument ─",
+            shortcut(),
+            look.color.navigate,
+        ),
+        (
+            Mode::Instrument,
+            "└─ esc ─",
+            Color::Reset,
+            look.color.instrument,
+        ),
     ] {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
@@ -1994,21 +2016,21 @@ fn a_voice_in_navigate_says_instrument_and_zoom_then_their_keys() {
     let (row, buffer) = border_row(&words, 23);
     assert_eq!(row, "└─ instrument ─ zoom ─┘");
     assert_eq!(buffer[(3, 2)].symbol(), "i");
-    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
     assert_eq!(buffer[(4, 2)].fg, Color::Reset);
     assert_eq!(buffer[(12, 2)].fg, Color::Reset);
     for x in 0..23 {
         assert!(!buffer[(x, 2)].modifier.contains(Modifier::BOLD));
     }
     assert_eq!(buffer[(16, 2)].symbol(), "z");
-    assert_eq!(buffer[(16, 2)].fg, look.shortcut);
+    assert_eq!(buffer[(16, 2)].fg, look.color.shortcut);
     assert_eq!(buffer[(17, 2)].fg, Color::Reset);
     // one cell short of both words: both keys alone
     let (row, buffer) = border_row(&words, 22);
     assert_eq!(row, format!("└─ i {} z ─┘", dashes(12)));
-    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
     assert!(!buffer[(3, 2)].modifier.contains(Modifier::BOLD));
-    assert_eq!(buffer[(18, 2)].fg, look.shortcut);
+    assert_eq!(buffer[(18, 2)].fg, look.color.shortcut);
     let (row, _) = border_row(&words, 11);
     assert_eq!(row, "└─ i ─ z ─┘");
     assert_eq!(border_row(&words, 10).0, plain(10));
@@ -2021,13 +2043,13 @@ fn a_voice_in_instrument_says_esc_and_zoom_then_esc_and_a_key() {
     let (row, buffer) = border_row(&words, 16);
     assert_eq!(row, "└─ esc ─ zoom ─┘");
     for x in 3..6 {
-        assert_eq!(buffer[(x, 2)].fg, look.navigate);
+        assert_eq!(buffer[(x, 2)].fg, look.color.navigate);
     }
     let (row, _) = border_row(&words, 15);
     assert_eq!(row, format!("└─ esc {} z ─┘", dashes(3)));
     let (row, buffer) = border_row(&words, 13);
     assert_eq!(row, "└─ esc ─ z ─┘");
-    assert_eq!(buffer[(3, 2)].fg, look.navigate);
+    assert_eq!(buffer[(3, 2)].fg, look.color.navigate);
     assert_eq!(border_row(&words, 12).0, plain(12));
 }
 
@@ -2067,7 +2089,7 @@ fn the_left_word_follows_instrument_and_stop() {
     let (row, buffer) = border_row(&navigate, 25);
     assert_eq!(row, "└─ b instrument ─ zoom ─┘");
     assert_eq!(buffer[(3, 2)].symbol(), "b");
-    assert_eq!(buffer[(3, 2)].fg, look.instrument);
+    assert_eq!(buffer[(3, 2)].fg, look.color.instrument);
     assert_eq!(buffer[(5, 2)].fg, Color::Reset);
     assert_eq!(
         border_row(&navigate, 24).0,
@@ -2094,7 +2116,7 @@ fn the_left_word_follows_instrument_and_stop() {
     );
     let (row, buffer) = border_row(&navigate, 23);
     assert_eq!(row, "└─ instrument ─ zoom ─┘");
-    assert_eq!(buffer[(4, 2)].fg, look.instrument);
+    assert_eq!(buffer[(4, 2)].fg, look.color.instrument);
     assert_eq!(buffer[(3, 2)].fg, Color::Reset);
     assert_eq!(
         border_row(&navigate, 22).0,
@@ -2251,13 +2273,18 @@ fn each_monitor_draws_from_its_own_slot() {
     let tinies = super::draw::tinies(Some(&tap), &config, &look);
     assert_eq!(
         tinies[Monitor::Oscilloscope as usize],
-        Tiny::Scope(&tap.wave)
+        Tiny::Scope {
+            wave: &tap.wave,
+            trace: look.color.scope_active,
+            grid: look.color.scope_grid,
+        }
     );
     assert_eq!(
         tinies[Monitor::Spectrograph as usize],
         Tiny::Spectrum {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
+            bars: look.color.spectrum_active,
         }
     );
     assert_eq!(
@@ -2265,12 +2292,21 @@ fn each_monitor_draws_from_its_own_slot() {
         Tiny::Gain {
             level: tap.meter.level(),
             clipped: tap.clipped,
-            quiet: look.navigate,
+            quiet: look.color.gain_floor,
+            ink: look.color.gain_active,
+            clip: look.color.gain_clip,
         }
     );
     assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
     let idle = super::draw::tinies(None, &config, &look);
-    assert_eq!(idle[Monitor::Oscilloscope as usize], Tiny::Scope(&[]));
+    assert_eq!(
+        idle[Monitor::Oscilloscope as usize],
+        Tiny::Scope {
+            wave: &[],
+            trace: look.color.scope_active,
+            grid: look.color.scope_grid,
+        }
+    );
     assert!(matches!(
         idle[Monitor::Gain as usize],
         Tiny::Gain {
@@ -2446,14 +2482,14 @@ fn no_node_draws_focused_while_the_title_or_the_log_has_focus() {
     };
     for focus in [Focus::Scene, Focus::Log] {
         let (corner, label) = styles(focus);
-        assert_ne!(corner.fg, Some(look.navigate), "{focus:?}");
+        assert_ne!(corner.fg, Some(look.color.navigate), "{focus:?}");
         assert!(!label.add_modifier.contains(Modifier::REVERSED));
     }
     // back on the node, it draws focused again
     let (corner, label) = styles(Focus::Node);
-    assert_eq!(corner.fg, Some(look.navigate));
+    assert_eq!(corner.fg, Some(look.color.navigate));
     assert!(label.add_modifier.contains(Modifier::REVERSED));
-    assert_eq!(label.fg, Some(look.navigate));
+    assert_eq!(label.fg, Some(look.color.navigate));
 }
 
 /// Where `word` starts inside `area` of `buffer`.

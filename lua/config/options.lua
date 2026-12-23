@@ -2,8 +2,10 @@
 -- A setting is { key, default, type, comment }; a table of settings is
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
+local palette = daw.theme.default
+
 return {
-	{ "version", "0.42.0", "string", "the release that last changed this file" },
+	{ "version", "0.42.1", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -205,6 +207,32 @@ return {
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
+					{
+						"color",
+						{
+							{
+								"error",
+								palette.error,
+								"string|integer|table",
+								"an error, and its count in the footer",
+							},
+							{
+								"warn",
+								palette.warn,
+								"string|integer|table",
+								"a warning, its count, and events lost",
+							},
+							{ "info", palette.accent, "string|integer|table", "an info event" },
+							{ "debug", palette.primary, "string|integer|table", "a debug event" },
+							{ "trace", "magenta", "string|integer|table", "a trace event" },
+							{
+								"inactive",
+								palette.neutral_dark,
+								"string|integer|table",
+								"a row's time and keys",
+							},
+						},
+					},
 				},
 				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
 			},
@@ -262,6 +290,81 @@ return {
 							},
 						},
 					},
+					{
+						"gain",
+						{
+							{
+								"color",
+								{
+									{ "active", palette.accent, "string|integer|table", "the bar" },
+									{
+										"warn",
+										palette.warn,
+										"string|integer|table",
+										"the bar near clipping",
+									},
+									{
+										"clip",
+										palette.error,
+										"string|integer|table",
+										"the bar, clipped, and the clip history",
+									},
+									{
+										"muted",
+										palette.warn,
+										"string|integer|table",
+										"the bar of a muted node",
+									},
+									{
+										"floor",
+										palette.primary,
+										"string|integer|table",
+										"the mark of a live tap below the meter floor",
+									},
+								},
+							},
+						},
+					},
+					{
+						"scope",
+						{
+							{
+								"color",
+								{
+									{ "active", palette.accent, "string|integer|table", "the trace" },
+									{
+										"muted",
+										palette.warn,
+										"string|integer|table",
+										"the trace of a muted node",
+									},
+									{
+										"grid",
+										palette.neutral_dark,
+										"string|integer|table",
+										"the zero line",
+									},
+								},
+							},
+						},
+					},
+					{
+						"spectrum",
+						{
+							{
+								"color",
+								{
+									{ "active", palette.accent, "string|integer|table", "the bars" },
+									{
+										"muted",
+										palette.warn,
+										"string|integer|table",
+										"the bars of a muted node",
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 			{
@@ -277,21 +380,114 @@ return {
 				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
 			},
 			{
-				"colour",
+				"mode",
 				{
-					{ "shortcut", "blue", "string", "a shortcut key where it shows, in NAVIGATE" },
 					{
-						"navigate",
-						"blue",
-						"string",
-						"NAVIGATE: the footer's mode tab and the focused node; the scene title and menu in every mode",
+						"color",
+						{
+							{
+								"navigate",
+								palette.primary,
+								"string|integer|table",
+								"NAVIGATE: the footer's mode tab and the focused node; the scene title and menu in every mode",
+							},
+							{
+								"instrument",
+								palette.accent,
+								"string|integer|table",
+								"INSTRUMENT: the footer's mode tab and the focused node",
+							},
+						},
 					},
-					{ "instrument", "green", "string", "INSTRUMENT: the footer's mode tab and the focused node" },
-					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
-					{ "error", "red", "string", "an error in the footer, and its count" },
-					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
 				},
-				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
+			},
+			{
+				"shortcut",
+				{
+					{
+						"color",
+						palette.primary,
+						"string|integer|table",
+						"a shortcut key where it shows, in NAVIGATE",
+					},
+				},
+			},
+			{
+				"graph",
+				{
+					{
+						"color",
+						{
+							{
+								"inactive",
+								palette.neutral_dark,
+								"string|integer|table",
+								"a node with no tap; a row number in INSTRUMENT",
+							},
+						},
+					},
+				},
+			},
+			{
+				"meter",
+				{
+					{
+						"color",
+						{
+							{
+								"ok",
+								palette.accent,
+								"string|integer|table",
+								"fps, latency, or a level in health",
+							},
+							{ "warn", palette.warn, "string|integer|table", "past its warn" },
+							{ "danger", palette.error, "string|integer|table", "past its danger" },
+							{
+								"inactive",
+								palette.neutral_dark,
+								"string|integer|table",
+								"a meter's empty track and dim labels",
+							},
+							{
+								"max",
+								palette.neutral_light,
+								"string|integer|table",
+								"a latency bar's max mark",
+							},
+						},
+					},
+				},
+			},
+			{
+				"popup",
+				{
+					{
+						"color",
+						{
+							{
+								"border",
+								palette.warn,
+								"string|integer|table",
+								"help and the quit prompt's frame",
+							},
+							{ "background", palette.neutral_light, "string|integer|table", "their fill" },
+							{ "key", palette.primary, "string|integer|table", "every key name in them" },
+							{
+								"text",
+								palette.text,
+								"string|integer|table",
+								"what the keys do, headings, and the words",
+							},
+							{ "shadow", "black", "string|integer|table", "their shadow" },
+							{
+								"under",
+								palette.neutral_dark,
+								"string|integer|table",
+								"what they cover, dimmed",
+							},
+						},
+					},
+				},
 			},
 		},
 	},

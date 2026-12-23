@@ -24,6 +24,9 @@ enum Ty {
     /// by identity and names when it does not
     Constant,
     Boolean,
+    /// a name or `#rrggbb`, checked once read, an xterm-256 index, or a
+    /// color of a theme's palette
+    Color,
 }
 
 impl Ty {
@@ -38,6 +41,7 @@ impl Ty {
             Self::Lfo => "a daw.lfo({…})",
             Self::Constant => "a constant on daw",
             Self::Boolean => "true or false",
+            Self::Color => "a color name, an index 0 to 255, \"#rrggbb\", or a palette color",
         }
     }
 }
@@ -112,6 +116,8 @@ mod bound {
     pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
     // past MIDI's whole range every note it plays is silent
     pub(super) const TRANSPOSITION: Bound = Bound::Between(-127.0, 127.0);
+    // an xterm-256 index
+    pub(super) const COLOR: Bound = Bound::Between(0.0, 255.0);
 }
 
 pub(super) struct Field {
@@ -377,20 +383,127 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
-        optional(field::COLOUR, Ty::Table, Bound::Any),
+        optional(field::MODE, Ty::Table, Bound::Any),
+        optional(field::SHORTCUT, Ty::Table, Bound::Any),
+        optional(field::GRAPH, Ty::Table, Bound::Any),
+        optional(field::METER, Ty::Table, Bound::Any),
+        optional(field::POPUP, Ty::Table, Bound::Any),
     ],
 };
 
-pub(super) const CONFIG_COLOUR: Schema = Schema {
-    what: "settings.lua tui colour",
+pub(super) const CONFIG_MODE: Schema = Schema {
+    what: "settings.lua tui mode",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_MODE_COLOR: Schema = Schema {
+    what: "settings.lua tui mode color",
     fields: &[
-        // ratatui colour names, checked once read
-        optional(field::SHORTCUT, Ty::Text, Bound::Any),
-        optional(field::NAVIGATE, Ty::Text, Bound::Any),
-        optional(field::INSTRUMENT, Ty::Text, Bound::Any),
-        optional(field::WARN, Ty::Text, Bound::Any),
-        optional(field::ERROR, Ty::Text, Bound::Any),
-        optional(field::DIM, Ty::Text, Bound::Any),
+        optional(field::NAVIGATE, Ty::Color, bound::COLOR),
+        optional(field::INSTRUMENT, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_SHORTCUT: Schema = Schema {
+    what: "settings.lua tui shortcut",
+    fields: &[optional(field::COLOR, Ty::Color, bound::COLOR)],
+};
+
+pub(super) const CONFIG_GRAPH: Schema = Schema {
+    what: "settings.lua tui graph",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_GRAPH_COLOR: Schema = Schema {
+    what: "settings.lua tui graph color",
+    fields: &[optional(field::INACTIVE, Ty::Color, bound::COLOR)],
+};
+
+pub(super) const CONFIG_METER: Schema = Schema {
+    what: "settings.lua tui meter",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_METER_COLOR: Schema = Schema {
+    what: "settings.lua tui meter color",
+    fields: &[
+        optional(field::OK, Ty::Color, bound::COLOR),
+        optional(field::WARN, Ty::Color, bound::COLOR),
+        optional(field::DANGER, Ty::Color, bound::COLOR),
+        optional(field::INACTIVE, Ty::Color, bound::COLOR),
+        optional(field::MAX, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_POPUP: Schema = Schema {
+    what: "settings.lua tui popup",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_POPUP_COLOR: Schema = Schema {
+    what: "settings.lua tui popup color",
+    fields: &[
+        optional(field::BORDER, Ty::Color, bound::COLOR),
+        optional(field::BACKGROUND, Ty::Color, bound::COLOR),
+        optional(field::KEY, Ty::Color, bound::COLOR),
+        optional(field::TEXT, Ty::Color, bound::COLOR),
+        optional(field::SHADOW, Ty::Color, bound::COLOR),
+        optional(field::UNDER, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_LOG_COLOR: Schema = Schema {
+    what: "settings.lua tui log color",
+    fields: &[
+        optional(field::ERROR, Ty::Color, bound::COLOR),
+        optional(field::WARN, Ty::Color, bound::COLOR),
+        optional(field::INFO, Ty::Color, bound::COLOR),
+        optional(field::DEBUG, Ty::Color, bound::COLOR),
+        optional(field::TRACE, Ty::Color, bound::COLOR),
+        optional(field::INACTIVE, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_GAIN: Schema = Schema {
+    what: "settings.lua tui monitor gain",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_GAIN_COLOR: Schema = Schema {
+    what: "settings.lua tui monitor gain color",
+    fields: &[
+        optional(field::ACTIVE, Ty::Color, bound::COLOR),
+        optional(field::WARN, Ty::Color, bound::COLOR),
+        optional(field::CLIP, Ty::Color, bound::COLOR),
+        optional(field::MUTED, Ty::Color, bound::COLOR),
+        optional(field::FLOOR, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_MONITOR_SCOPE: Schema = Schema {
+    what: "settings.lua tui monitor scope",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_SCOPE_COLOR: Schema = Schema {
+    what: "settings.lua tui monitor scope color",
+    fields: &[
+        optional(field::ACTIVE, Ty::Color, bound::COLOR),
+        optional(field::MUTED, Ty::Color, bound::COLOR),
+        optional(field::GRID, Ty::Color, bound::COLOR),
+    ],
+};
+
+pub(super) const CONFIG_MONITOR_SPECTRUM: Schema = Schema {
+    what: "settings.lua tui monitor spectrum",
+    fields: &[optional(field::COLOR, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_SPECTRUM_COLOR: Schema = Schema {
+    what: "settings.lua tui monitor spectrum color",
+    fields: &[
+        optional(field::ACTIVE, Ty::Color, bound::COLOR),
+        optional(field::MUTED, Ty::Color, bound::COLOR),
     ],
 };
 
@@ -408,6 +521,9 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
         optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::SHOW, Ty::Table, Bound::Any),
+        optional(field::GAIN, Ty::Table, Bound::Any),
+        optional(field::SCOPE, Ty::Table, Bound::Any),
+        optional(field::SPECTRUM, Ty::Table, Bound::Any),
     ],
 };
 
@@ -454,6 +570,7 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
         optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
         // kept to scroll back through, allocated as it fills
         optional(field::HISTORY, Ty::Integer, Bound::Between(1.0, 65536.0)),
+        optional(field::COLOR, Ty::Table, Bound::Any),
     ],
 };
 
@@ -797,12 +914,13 @@ impl Schema {
                 continue;
             }
             let number = match (&value, field.ty) {
-                (mlua::Value::Integer(n), Ty::Number | Ty::Integer) => Some(*n as f64),
+                (mlua::Value::Integer(n), Ty::Number | Ty::Integer | Ty::Color) => Some(*n as f64),
                 (mlua::Value::Number(n), Ty::Number) => Some(*n),
-                (mlua::Value::Number(n), Ty::Integer) if n.fract() == 0.0 => Some(*n),
+                (mlua::Value::Number(n), Ty::Integer | Ty::Color) if n.fract() == 0.0 => Some(*n),
                 (mlua::Value::Function(_), Ty::Function)
                 | (mlua::Value::Table(_), Ty::Table)
-                | (mlua::Value::String(_), Ty::Text)
+                | (mlua::Value::String(_), Ty::Text | Ty::Color)
+                | (mlua::Value::Table(_), Ty::Color)
                 | (mlua::Value::Boolean(_), Ty::Boolean)
                 | (mlua::Value::Table(_), Ty::Osc | Ty::Lfo)
                 | (_, Ty::Constant) => None,

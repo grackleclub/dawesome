@@ -23,19 +23,26 @@ pub(crate) fn finite(sample: f32) -> f32 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Tiny<'a> {
-    /// oldest first, triggered, every sample finite
-    Scope(&'a [f32]),
+    Scope {
+        /// oldest first, triggered, every sample finite
+        wave: &'a [f32],
+        trace: Color,
+        grid: Color,
+    },
     Spectrum {
         /// DC to nyquist, every one finite
         amplitudes: &'a [f32],
         /// dB below full scale
         floor_db: f32,
+        bars: Color,
     },
     Gain {
         level: f32,
         clipped: bool,
         /// the thin bar a level below its floor draws
         quiet: Color,
+        ink: Color,
+        clip: Color,
     },
     Tuner(Option<Reading>),
 }
@@ -49,33 +56,36 @@ impl Widget for Tiny<'_> {
             return;
         }
         match self {
-            Tiny::Scope(wave) => Oscilloscope { wave }.render(area, buf),
+            Tiny::Scope { wave, trace, grid } => {
+                Oscilloscope { wave, trace, grid }.render(area, buf)
+            }
             Tiny::Spectrum {
                 amplitudes,
                 floor_db,
+                bars,
             } => Spectrum {
                 amplitudes,
                 floor_db,
+                bars,
             }
             .render(area, buf),
             Tiny::Gain {
                 level,
                 clipped,
                 quiet,
+                ink,
+                clip,
             } => Gain {
                 level,
                 clipped,
                 quiet,
+                ink,
+                clip,
             }
             .render(area, buf),
             Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
         }
     }
-}
-
-pub(crate) fn gain_style(clipped: bool) -> Style {
-    let color = if clipped { Color::Red } else { Color::Green };
-    Style::new().fg(color)
 }
 
 /// A level as a bar in eighths of a row. Below its floor a thin bar in
@@ -85,6 +95,9 @@ pub(crate) struct Gain {
     pub(crate) level: f32,
     pub(crate) clipped: bool,
     pub(crate) quiet: Color,
+    pub(crate) ink: Color,
+    /// the bar's colour while clipped
+    pub(crate) clip: Color,
 }
 
 const BAR: u16 = 2;
@@ -119,7 +132,8 @@ impl Widget for Gain {
                 1..=7 => BARS[eighths - 1],
                 _ => "█",
             };
-            bar(buf, y, glyph, gain_style(self.clipped));
+            let ink = if self.clipped { self.clip } else { self.ink };
+            bar(buf, y, glyph, Style::new().fg(ink));
             eighths = eighths.saturating_sub(8);
         }
     }

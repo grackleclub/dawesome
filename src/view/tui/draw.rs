@@ -59,10 +59,10 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
-pub(super) fn fps_style(fps: usize, config: &TuiConfig) -> Style {
+pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
     match fps {
-        fps if (fps as f32) < config.fps.danger => Style::new().fg(Color::Red),
-        fps if (fps as f32) < config.fps.warn => Style::new().fg(Color::Yellow),
+        fps if (fps as f32) < config.fps.danger => Style::new().fg(look.color.meter_danger),
+        fps if (fps as f32) < config.fps.warn => Style::new().fg(look.color.meter_warn),
         _ => Style::new(),
     }
 }
@@ -74,15 +74,16 @@ pub(super) fn status(
     fps: usize,
     midi: &str,
     config: &TuiConfig,
+    look: &Look,
 ) -> Line<'static> {
     let (buffer, differs) = buffer(requested, snap.buffer_frames);
     let buffer_style = match differs {
-        true => Style::new().fg(Color::Yellow),
+        true => Style::new().fg(look.color.meter_warn),
         false => Style::new(),
     };
     Line::from(vec![
         Span::styled(buffer, buffer_style),
-        Span::styled(format!("  view {fps} fps"), fps_style(fps, config)),
+        Span::styled(format!("  view {fps} fps"), fps_style(fps, config, look)),
         Span::raw(match midi {
             "" => String::new(),
             midi => format!("  {midi}"),
@@ -157,7 +158,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     title.spans.insert(0, Span::raw(" "));
     title.spans.push(Span::raw(" "));
     if glance.ui.focus == Focus::Scene {
-        let selected = Style::new().fg(look.navigate).reversed();
+        let selected = Style::new().fg(look.color.navigate).reversed();
         for span in &mut title.spans {
             span.style = span.style.patch(selected);
         }
@@ -173,12 +174,12 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     // a blank row so the picker stands apart
     let mut main_block = pane().title(title).padding(Padding::top(1));
     if glance.ui.mode == Mode::Instrument {
-        main_block = main_block.border_style(Style::new().fg(look.instrument));
+        main_block = main_block.border_style(Style::new().fg(look.color.instrument));
     }
     if let Some(&key) = keymap.help.first() {
         let word = Line::from(vec![
             Span::raw(" "),
-            Span::styled(key.name(), Style::new().fg(look.shortcut)),
+            Span::styled(key.name(), Style::new().fg(look.color.shortcut)),
             Span::raw(" help "),
         ]);
         let width = u16::try_from(word.width()).unwrap_or(u16::MAX);
@@ -295,14 +296,15 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             hits.key(Slot::HelpClose).set(close);
         }
         Overlay::Asking => {
+            let key = Style::new().fg(look.color.popup_key);
             let answers = Line::from(vec![
                 Span::raw("quit? ("),
-                Span::raw("y"),
+                Span::styled("y", key),
                 Span::raw("/"),
-                Span::raw("n"),
+                Span::styled("n", key),
                 Span::raw(")"),
             ]);
-            let text = popup(frame, " quit ", vec![answers.clone()], "");
+            let text = popup(frame, " quit ", vec![answers.clone()], "", look);
             hits.key(Slot::Yes)
                 .set(spans_at(text, &answers.spans, 1..2));
             hits.key(Slot::No).set(spans_at(text, &answers.spans, 3..4));
@@ -356,13 +358,13 @@ pub(super) fn words(
     let left = match mode {
         Mode::Navigate => {
             let key = keymap.navigate.instrument.first().copied();
-            let green = Style::new().fg(look.instrument);
+            let green = Style::new().fg(look.color.instrument);
             Some(both(keyed("instrument", key, green), key, green))
         }
         Mode::Instrument => keymap.stop.first().map(|&key| {
             let stop = Line::from(Span::styled(
                 format!(" {} ", key.name()),
-                Style::new().fg(look.navigate),
+                Style::new().fg(look.color.navigate),
             ));
             [stop.clone(), stop]
         }),
@@ -398,14 +400,14 @@ pub(super) fn scene_menu(
     let area = Rect::new(left, row.bottom(), width, height).intersection(frame.area());
     let items = scenes.iter().enumerate().map(|(index, name)| {
         let (mark, style) = match menu.current == Some(index) {
-            true => ("▸ ", Style::new().fg(look.navigate)),
+            true => ("▸ ", Style::new().fg(look.color.navigate)),
             false => ("  ", Style::new()),
         };
         ListItem::new(format!("{mark}{name}")).style(style)
     });
     let list = List::new(items).block(pane()).highlight_style(
         Style::new()
-            .fg(look.navigate)
+            .fg(look.color.navigate)
             .add_modifier(Modifier::REVERSED),
     );
     // its own offset, so a click can tell which scene it landed on
@@ -421,15 +423,22 @@ pub(super) fn scene_menu(
 /// Without a tap, a node's monitors draw silence.
 pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) -> Tinies<'a> {
     let mut tinies = [Tiny::Tuner(None); 4];
-    tinies[Monitor::Oscilloscope as usize] = Tiny::Scope(tap.map_or(&[], |tap| &tap.wave));
+    tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
+        wave: tap.map_or(&[], |tap| &tap.wave),
+        trace: look.color.scope_active,
+        grid: look.color.scope_grid,
+    };
     tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
         amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
         floor_db: config.spectrum_floor_db,
+        bars: look.color.spectrum_active,
     };
     tinies[Monitor::Gain as usize] = Tiny::Gain {
         level: tap.map_or(0.0, |tap| tap.meter.level()),
         clipped: tap.is_some_and(|tap| tap.clipped),
-        quiet: look.navigate,
+        quiet: look.color.gain_floor,
+        ink: look.color.gain_active,
+        clip: look.color.gain_clip,
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies
@@ -594,7 +603,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     // centred: the spectrum's axis labels sit on this row at either end
     let mut stats_block = pane().title(title.centered());
     let border = match glance.ui.mode {
-        Mode::Instrument => Style::new().fg(look.instrument),
+        Mode::Instrument => Style::new().fg(look.color.instrument),
         Mode::Navigate => Style::new(),
     };
     stats_block = stats_block.border_style(border);
@@ -617,7 +626,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         floor_ms: config.latency_floor_ms,
         ceil_ms: config.latency_ceil_ms,
     };
-    latency_rows(frame, latency_area, latency, scale);
+    latency_rows(frame, latency_area, latency, scale, look);
     let placed = log_section(
         frame,
         area,
@@ -637,14 +646,21 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         width: area.width,
         ..log_area
     });
-    frame.render_widget(status(snap, requested, fps, midi, config), status_area);
+    frame.render_widget(
+        status(snap, requested, fps, midi, config, look),
+        status_area,
+    );
 
     frame.render_widget(
         Sparkline::default()
             // height is the level, colour is whether that frame clipped:
             // one encoding, because clipping is a property of a loud frame
             .data(activity.history().map(|(level, clipped)| {
-                let colour = if clipped { Color::Red } else { Color::Green };
+                let colour = if clipped {
+                    look.color.gain_clip
+                } else {
+                    look.color.gain_active
+                };
                 SparklineBar::from(level).style(Style::new().fg(colour))
             }))
             // absolute heights, so a quiet passage is not drawn as tall as
@@ -656,7 +672,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             // a zero bar is a space, so without a background a silent
             // stream draws nothing at all. bg paints every rendered cell,
             // which turns the row into a track the bars sit in.
-            .style(Style::new().bg(Color::DarkGray)),
+            .style(Style::new().bg(look.color.meter_inactive)),
         clip_area,
     );
 
@@ -668,6 +684,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             snap.load,
             0.5,
             0.9,
+            look,
         ),
         load_area,
     );
@@ -680,6 +697,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             meter.map_or(0.0, Meter::level),
             at(-12.0),
             at(-0.6),
+            look,
         )
     };
     frame.render_widget(level("input.audio", heard), heard_area);
@@ -691,7 +709,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     // text are overwritten rather than composited.
     let [peak_row, clip_row] =
         Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(clip_area);
-    let over = Style::new().bg(Color::DarkGray);
+    let over = Style::new().bg(look.color.meter_inactive);
     frame.render_widget(
         // the newest bar, not the ballistic meter, so the number describes
         // the bar it sits next to rather than the gauge above
@@ -719,7 +737,13 @@ pub(super) fn pane() -> Block<'static> {
 
 /// `lines` in a box over whatever is behind it. Returns where its text
 /// starts.
-pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &str) -> Rect {
+pub(super) fn popup(
+    frame: &mut Frame,
+    title: &str,
+    lines: Vec<Line>,
+    bottom: &str,
+    look: &Look,
+) -> Rect {
     let widest = lines.iter().map(Line::width).max().unwrap_or(0);
     // two borders and two cells of padding
     let width = widest.max(title.len()).max(bottom.len()) as u16 + 4;
@@ -732,7 +756,7 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
         .flex(Flex::Center)
         .areas(area);
 
-    shadow(frame, area);
+    shadow(frame, area, look);
     // without Clear the cells the text does not write would still show what
     // is underneath, since ratatui only diffs what a widget touches
     frame.render_widget(Clear, area);
@@ -741,7 +765,12 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
     // style covers the fill, the border and the titles, and the text
     // inherits it
     let block = pane()
-        .style(Style::new().fg(POPUP_INK).bg(POPUP_FILL))
+        .style(
+            Style::new()
+                .fg(look.color.popup_text)
+                .bg(look.color.popup_background),
+        )
+        .border_style(Style::new().fg(look.color.popup_border))
         .padding(Padding::horizontal(1))
         .title(Line::from(title).style(Style::new().add_modifier(Modifier::BOLD)))
         .title_bottom(bottom);
@@ -752,8 +781,10 @@ pub(super) fn popup(frame: &mut Frame, title: &str, lines: Vec<Line>, bottom: &s
 
 /// Darken the band one cell down and right of `area`, keeping the symbols
 /// already there so it reads as a shadow rather than a black rectangle.
-pub(super) fn shadow(frame: &mut Frame, area: Rect) {
-    let dim = Style::new().fg(Color::DarkGray).bg(Color::Black);
+pub(super) fn shadow(frame: &mut Frame, area: Rect, look: &Look) {
+    let dim = Style::new()
+        .fg(look.color.popup_under)
+        .bg(look.color.popup_shadow);
     let buffer = frame.buffer_mut();
     for y in area.top() + 1..area.bottom() + 1 {
         for x in area.left() + 1..area.right() + 1 {

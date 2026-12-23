@@ -25,15 +25,22 @@ fn tiny(monitor: Monitor) -> Tiny<'static> {
 
 fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
     match monitor {
-        Monitor::Oscilloscope => Tiny::Scope(samples),
+        Monitor::Oscilloscope => Tiny::Scope {
+            wave: samples,
+            trace: Color::Green,
+            grid: Color::DarkGray,
+        },
         Monitor::Spectrograph => Tiny::Spectrum {
             amplitudes: samples,
             floor_db: -60.0,
+            bars: Color::Cyan,
         },
         Monitor::Gain => Tiny::Gain {
             level,
             clipped: false,
             quiet: Color::Blue,
+            ink: Color::Green,
+            clip: Color::Red,
         },
         Monitor::Tuner => Tiny::Tuner(None),
     }
@@ -50,6 +57,8 @@ fn drawn_gain(level: f32, clipped: bool) -> String {
         level,
         clipped,
         quiet: Color::Blue,
+        ink: Color::Green,
+        clip: Color::Red,
     }
     .render(area, &mut buffer);
     rows(&buffer, area)
@@ -91,6 +100,8 @@ fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_colour() {
         level: 0.0,
         clipped: false,
         quiet: Color::Blue,
+        ink: Color::Green,
+        clip: Color::Red,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(1, 1)].fg, Color::Blue);
@@ -105,6 +116,8 @@ fn gain_clipped_is_red() {
         level: 1.0,
         clipped: true,
         quiet: Color::Blue,
+        ink: Color::Green,
+        clip: Color::Red,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(0, 0)].fg, Color::Red);

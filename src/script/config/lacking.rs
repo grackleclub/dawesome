@@ -1,6 +1,8 @@
 //! What an out-of-date settings.lua lacks: the options added since the
 //! version it names.
 
+use std::path::Path;
+
 use super::{lua, older, read, run, settings_path, since, write, Error};
 
 /// The options a file older than this release never names, and the version
@@ -14,8 +16,8 @@ pub struct Lacking {
 
 /// What `source`, named `name`, lacks, or `None` when it is current: an
 /// older version that names every option is current.
-pub fn lacking(source: &str, name: &str) -> Result<Option<Lacking>, Error> {
-    let lua = lua()?;
+pub fn lacking(source: &str, name: &str, home: Option<&Path>) -> Result<Option<Lacking>, Error> {
+    let lua = lua(home)?;
     let user = run(&lua, source, name)?;
     let since = since(&user, name)?;
     if !older(&lua, since.as_ref())? {
@@ -41,7 +43,7 @@ pub fn lacking_now() -> Result<Option<Lacking>, Error> {
         return Ok(None);
     };
     match read(&path)? {
-        Some(source) => lacking(&source, &path.display().to_string()),
+        Some(source) => lacking(&source, &path.display().to_string(), path.parent()),
         None => Ok(None),
     }
 }

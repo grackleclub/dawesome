@@ -340,8 +340,8 @@ pub enum ErrorKind {
     #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
     MonitorShow { field: String, got: String },
 
-    #[error("settings.lua: {field} is {got}; must be a colour name such as \"yellow\" or \"light_cyan\"")]
-    UnknownColour { field: String, got: String },
+    #[error("settings.lua: {field} is {got}; must be a color name such as \"yellow\", an index 0 to 255, \"#rrggbb\", or a palette color")]
+    UnknownColor { field: String, got: String },
 
     #[error("settings.lua: log.level is {level}; must be one of {expected}")]
     UnknownLevel { level: String, expected: String },

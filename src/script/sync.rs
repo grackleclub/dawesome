@@ -77,7 +77,7 @@ pub fn sync(dir: &Path, dry: bool) -> Result<Synced, Error> {
             Settings::Added
         }
         Err(error) => return Err(Error::io("reading", &file, error)),
-        Ok(source) => match config::rewrite(&source, &name)? {
+        Ok(source) => match config::rewrite(&source, &name, Some(dir))? {
             config::Rewritten::Current => Settings::Current,
             config::Rewritten::Updated { text, added } => {
                 let target = std::fs::canonicalize(&file).unwrap_or_else(|_| file.clone());

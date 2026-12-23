@@ -898,10 +898,10 @@ pub(super) fn monitor_show(w: &Where, field: &str, got: &str) {
     );
 }
 
-pub(super) fn unknown_colour(w: &Where, field: &str, got: &str) {
+pub(super) fn unknown_color(w: &Where, field: &str, got: &str) {
     error!(
         target: TARGET,
-        kind = "unknown_colour",
+        kind = "unknown_color",
         field = field,
         got = got,
         file = w.file,

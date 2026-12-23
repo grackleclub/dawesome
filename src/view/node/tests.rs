@@ -30,15 +30,22 @@ const SQUARE: [f32; 32] = {
 };
 
 const TINIES: Tinies<'static> = [
-    Tiny::Scope(&SQUARE),
+    Tiny::Scope {
+        wave: &SQUARE,
+        trace: Color::Green,
+        grid: Color::DarkGray,
+    },
     Tiny::Spectrum {
         amplitudes: &[1.0; 65],
         floor_db: -60.0,
+        bars: Color::Cyan,
     },
     Tiny::Gain {
         level: 1.0,
         clipped: false,
         quiet: Color::Blue,
+        ink: Color::Green,
+        clip: Color::Red,
     },
     Tiny::Tuner(Some(Reading {
         note: "A",
