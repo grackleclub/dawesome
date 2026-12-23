@@ -22,7 +22,7 @@ fn each_color_defaults_to_its_palette_entry() {
             scope_muted: Color::Yellow,
             scope_grid: Color::DarkGray,
             spectrum_active: Color::Green,
-            spectrum_muted: Color::Yellow,
+            spectrum_muted: Color::Gray,
             graph_inactive: Color::DarkGray,
             meter_ok: Color::Green,
             meter_warn: Color::Yellow,
@@ -36,9 +36,9 @@ fn each_color_defaults_to_its_palette_entry() {
             log_trace: Color::Magenta,
             log_inactive: Color::DarkGray,
             popup_border: Color::Yellow,
-            popup_background: Color::Gray,
+            popup_background: Color::DarkGray,
             popup_key: Color::Blue,
-            popup_text: Color::Black,
+            popup_text: Color::White,
             popup_shadow: Color::Black,
             popup_under: Color::DarkGray,
         }
@@ -218,7 +218,8 @@ fn naming_dracula_moves_the_colors_and_paints_its_background() {
     assert_eq!(night.background, Some(Color::Rgb(0x1a, 0x1b, 0x26)));
     let default = themed("default");
     assert_eq!(default.background, None);
-    assert_eq!(default.popup_background, Color::Gray);
+    assert_eq!(default.popup_background, Color::DarkGray);
+    assert_eq!(default.popup_text, Color::White);
 }
 
 #[test]
@@ -286,7 +287,8 @@ fn a_bad_nested_theme_color_names_its_theme_and_path() {
     let dracula = crate::script::home::stock("theme/dracula.lua").unwrap();
     std::fs::write(
         home.join("theme/bad.lua"),
-        dracula.replace("\"#44475a\"", "\"chartreuse\""),
+        // only surface.secondary: neutral_dark shares its color
+        dracula.replace("secondary = \"#44475a\"", "secondary = \"chartreuse\""),
     )
     .unwrap();
     let source = template()

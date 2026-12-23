@@ -9,9 +9,9 @@ return {
 	error = "red",
 	neutral_dark = "dark_gray", -- nothing to show
 	neutral_light = "gray",
-	text = "black", -- text on a filled background
+	text = "white", -- text on a filled background
 	surface = {
 		-- primary, the frame's background, is left unset: the terminal's own
-		secondary = "gray", -- a raised box: help and the quit prompt
+		secondary = "dark_gray", -- a raised box: help and the quit prompt
 	},
 }

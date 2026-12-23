@@ -2670,6 +2670,6 @@ fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
         buffer[(x + 1, y + 1)].fg
     };
     assert_eq!(bars(true), look.color.spectrum_muted);
-    assert_eq!(bars(true), Color::Yellow);
+    assert_eq!(bars(true), Color::Gray);
     assert_eq!(bars(false), look.color.spectrum_active);
 }

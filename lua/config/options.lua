@@ -363,7 +363,7 @@ return {
 									{ "active", palette.accent, "string|integer|table", "the bars" },
 									{
 										"muted",
-										palette.warn,
+										palette.neutral_light,
 										"string|integer|table",
 										"the bars of a muted node",
 									},
