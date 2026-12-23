@@ -131,10 +131,14 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
-  # a skipped bench would skip every job after it
+  # each gate by its result: a cancelled leg is no failure, so !failure()
+  # would build past it; bench is skipped off main
   build:
     needs: [version, test, bench, notices]
-    if: ${{ !failure() && !cancelled() }}
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success'
+      && needs.test.result == 'success' && needs.notices.result == 'success'
+      && (needs.bench.result == 'success' || needs.bench.result == 'skipped') }}
     strategy:
       fail-fast: true
       matrix:
@@ -215,7 +219,8 @@ jobs:
           merge-multiple: true
           path: dist
 
-      # one call with every asset, so a release is never seen half uploaded
+      # one call with every asset, so a release is never seen half uploaded;
+      # named, since dist also holds the versioned manifest
       - name: Create release ${{ needs.version.outputs.tag }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -223,7 +228,7 @@ jobs:
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
           SHA: ${{ needs.version.outputs.sha }}
         run: |
-          gh release create "$TAG" dist/* \
+          gh release create "$TAG" dist/dawesome-*.tar.gz dist/THIRD-PARTY-NOTICES.txt \
             --target "$SHA" \
             --generate-notes \
             --prerelease="$PRERELEASE" \
@@ -286,7 +291,7 @@ jobs:
   # it installs the latest stable, so a PR or branch build would test nothing new
   winstall:
     needs: [version, release]
-    if: github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.release.result == 'success' && github.ref == 'refs/heads/main' }}
     runs-on: windows-latest
     env:
       # the task is bash, and mise runs file tasks with cmd on Windows;
