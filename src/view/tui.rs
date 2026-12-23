@@ -157,7 +157,11 @@ impl Screen {
                 false => Look::new(config).approximated(),
             },
             hits: Hits::new(model.topology.nodes.len()),
-            boxes: Boxes::new(&model.topology),
+            boxes: {
+                let mut boxes = Boxes::new(&model.topology);
+                boxes.listen(&model.topology, &session.listening, config.keyboard_notes);
+                boxes
+            },
             topology: model.topology.clone(),
             grid: model.grid.clone(),
             shown: model.shown.clone(),

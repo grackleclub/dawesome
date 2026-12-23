@@ -1071,6 +1071,8 @@ pub struct Session {
     sources: Sources,
     /// One per device the scene's MIDI inputs name: open, or why not.
     pub(crate) midi: Vec<input::midi::Status>,
+    /// Each MIDI input's opened devices, in the scene's order.
+    pub(crate) listening: Vec<Vec<String>>,
     /// The scene's load diagnostics, in its report's order.
     pub(crate) diagnostics: Vec<(Severity, String)>,
     /// What the scene menu lists, and the scene playing.
@@ -1221,6 +1223,7 @@ impl Session {
             }));
         }
         let midi = plan.statuses(&opened);
+        let listening = plan.listening(&scene.midi, &opened);
         midi.iter().for_each(input::events::status);
 
         let mut model = Model::new(
@@ -1244,6 +1247,7 @@ impl Session {
             faults,
             sources: Sources::new(streams),
             midi,
+            listening,
             diagnostics,
             scenes: Scenes::default(),
             sample_rate: output.sample_rate,

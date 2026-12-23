@@ -524,6 +524,7 @@ impl Boxes {
             .enumerate()
             .map(|(i, node)| match node.role {
                 Role::Keyboard => Vec::new(),
+                Role::Midi => midi_rows(&[], 1),
                 Role::Sum => {
                     let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
                     vec![Row::line(format!("{mixed} in"))]
@@ -538,6 +539,19 @@ impl Boxes {
             bodies,
             overflows: vec![String::new(); topology.nodes.len()],
             keyed: None,
+        }
+    }
+
+    /// Each MIDI input's opened `devices`, in the scene's order, at most
+    /// `rows` rows each.
+    pub(super) fn listen(&mut self, topology: &Topology, devices: &[Vec<String>], rows: usize) {
+        let midi = topology
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.role == Role::Midi);
+        for ((i, _), devices) in midi.zip(devices) {
+            self.bodies[i] = midi_rows(devices, rows);
         }
     }
 
@@ -563,6 +577,27 @@ impl Boxes {
             }
         }
     }
+}
+
+/// A MIDI input's devices, one per row; with none, a faint `-`. Past
+/// `rows`, the last row counts the rest.
+pub(super) fn midi_rows(devices: &[String], rows: usize) -> Vec<Row> {
+    let faint = |key: String| Row {
+        key,
+        dim: true,
+        ..Row::default()
+    };
+    let rows = rows.max(1);
+    if devices.is_empty() {
+        return vec![faint("-".to_string())];
+    }
+    if devices.len() <= rows {
+        return devices.iter().map(Row::line).collect();
+    }
+    let shown = rows - 1;
+    let mut out: Vec<Row> = devices[..shown].iter().map(Row::line).collect();
+    out.push(faint(format!("+{} more", devices.len() - shown)));
+    out
 }
 
 /// The keyboard's rows: the gating, the octave, then held notes, newest

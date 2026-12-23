@@ -1341,7 +1341,8 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
     for (i, body) in bodies.iter().enumerate() {
         let want = match i {
             i if i == keyboard => silent(&format!("{:+}", glance.octave.0)),
-            i if i == midi => vec![Row::line("any port")],
+            // nothing open until the session lists what it opened
+            i if i == midi => super::draw::midi_rows(&[], 1),
             i if i == sum => vec![Row::line("1 in")],
             // the default scene's lowpass at 1000 Hz, resonance 0
             i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
@@ -2764,4 +2765,55 @@ fn a_click_on_the_diagnostics_title_hides_the_pane() {
         let (_, glance) = glanced_from(model, Script(vec![Ok(vec![click])]), &hits);
         assert!(!glance.ui.diagnostics, "{x}");
     }
+}
+
+#[test]
+fn a_midi_box_lists_each_device_it_opened() {
+    use super::draw::midi_rows;
+    let devices: Vec<String> = ["KeyStep 32", "minilogue"].map(String::from).into();
+    let rows = midi_rows(&devices, 4);
+    assert_eq!(
+        rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
+        devices
+    );
+    assert!(rows.iter().all(|row| !row.dim && row.value.is_empty()));
+
+    let none = midi_rows(&[], 4);
+    assert_eq!(none.len(), 1);
+    assert!(none[0].dim);
+    assert!(!devices.contains(&none[0].key));
+
+    let many: Vec<String> = (0..6).map(|i| format!("pad {i}")).collect();
+    let rows = midi_rows(&many, 3);
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0].key, many[0]);
+    assert_eq!(rows[1].key, many[1]);
+    assert!(!rows[1].dim);
+    assert!(rows[2].dim);
+    assert!(!many.contains(&rows[2].key));
+}
+
+#[test]
+fn a_midi_box_with_nothing_open_draws_one_faint_row() {
+    let source = r"
+local a = daw.instrument({})
+local pads = daw.input.midi({})
+pads:connect(a)
+return daw.scene({ input = { pads } })
+";
+    let (buffer, hits, model) = screen_hits(source, false, |_| {});
+    let midi = model
+        .topology
+        .nodes
+        .iter()
+        .position(|node| node.role == crate::graph::Role::Midi)
+        .unwrap();
+    let area = hits.nodes[midi].rect();
+    let drawn: Vec<&ratatui::buffer::Cell> = (area.y + 1..area.bottom() - 1)
+        .flat_map(|y| (area.x + 1..area.right() - 1).map(move |x| (x, y)))
+        .map(|at| &buffer[at])
+        .filter(|cell| cell.symbol() != " ")
+        .collect();
+    assert_eq!(drawn.len(), 1, "{area:?}");
+    assert!(drawn[0].modifier.contains(Modifier::DIM));
 }

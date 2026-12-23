@@ -183,6 +183,36 @@ impl Plan {
         self.ports.len() - 1
     }
 
+    /// Each of `inputs`' devices that opened, by name, a device with
+    /// several ports once, given what opening each of `ports` came to.
+    pub(crate) fn listening(
+        &self,
+        inputs: &[MidiInput],
+        opened: &[Result<(), String>],
+    ) -> Vec<Vec<String>> {
+        inputs
+            .iter()
+            .map(|input| {
+                let ports = self
+                    .devices
+                    .iter()
+                    .find(|(device, _)| *device == input.device)
+                    .and_then(|(_, ports)| ports.as_ref().ok());
+                let mut names: Vec<String> = Vec::new();
+                for &port in ports.into_iter().flatten() {
+                    if opened.get(port).is_some_and(Result::is_ok) {
+                        let name = &self.ports[port].name;
+                        let name = device(name).unwrap_or_else(|| name.clone());
+                        if !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                }
+                names
+            })
+            .collect()
+    }
+
     /// One status per distinct device, given what opening each of `ports`
     /// came to. A device plays if any of its ports opened. `auto` finding
     /// no controller says nothing.

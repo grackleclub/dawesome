@@ -437,3 +437,43 @@ fn auto_plays_from_every_port() {
         [note_on(64, 90), note_on(60, 80)]
     );
 }
+
+#[test]
+fn each_input_lists_the_devices_it_opened_a_device_once() {
+    let names = Ok(MACOS.iter().map(ToString::to_string).collect());
+    let inputs = [
+        input(Device::Auto, None, &[0]),
+        input(named("KeyStep"), None, &[0]),
+        input(named("nothing here"), None, &[0]),
+    ];
+    let plan = Plan::new(names, &inputs);
+    let busy = || Err("busy".to_string());
+    // auto's ports: MIDI IN, KeyStep 32, minilogue SOUND
+    assert_eq!(
+        plan.listening(&inputs, &[Ok(()), Ok(()), Ok(())]),
+        vec![
+            vec![
+                "MIDI IN".to_string(),
+                "KeyStep 32".to_string(),
+                "minilogue SOUND".to_string()
+            ],
+            vec!["KeyStep 32".to_string()],
+            vec![],
+        ]
+    );
+    assert_eq!(
+        plan.listening(&inputs, &[busy(), Ok(()), busy()]),
+        vec![
+            vec!["KeyStep 32".to_string()],
+            vec!["KeyStep 32".to_string()],
+            vec![]
+        ]
+    );
+
+    let both = [input(Device::Auto, None, &[0])];
+    let plan = Plan::new(minilogue(), &both);
+    assert_eq!(
+        plan.listening(&both, &[Ok(()), Ok(())]),
+        vec![vec!["minilogue".to_string()]]
+    );
+}
