@@ -1,6 +1,20 @@
 #!/usr/bin/env bash
 #MISE description="print the dawesome logo: DAW in COLOR_A, ESOME in COLOR_B"
 #MISE quiet=true
+#USAGE flag "--svg" help="print the logo as SVG, for the README"
+
+if [ "${usage_svg:-}" = true ]; then
+  cat <<'EOF'
+<svg xmlns="http://www.w3.org/2000/svg" width="450" height="90" font-family="monospace" font-size="14">
+<text xml:space="preserve" y="16"><tspan fill="#d7af00">     _    ___        __</tspan><tspan fill="#d75fd7">____ ____   ___  __  __ _____</tspan></text>
+<text xml:space="preserve" y="32"><tspan fill="#d7af00">  __| |  / \ \      / /</tspan><tspan fill="#d75fd7"> ___/ ___| / _ \|  \/  | ____|</tspan></text>
+<text xml:space="preserve" y="48"><tspan fill="#d7af00"> / _` | / _ \ \ /\ / /</tspan><tspan fill="#d75fd7">  _| \___ \| | | | |\/| |  _|</tspan></text>
+<text xml:space="preserve" y="64"><tspan fill="#d7af00">| (_| |/ ___ \ V  V /</tspan><tspan fill="#d75fd7">| |___ ___) | |_| | |  | | |___</tspan></text>
+<text xml:space="preserve" y="80"><tspan fill="#d7af00"> \__,_/_/   \_\_/\_/ </tspan><tspan fill="#d75fd7">|_____|____/ \___/|_|  |_|_____|</tspan></text>
+</svg>
+EOF
+  exit
+fi
 
 if [ ! -t 1 ] || [ -n "${NO_COLOR:-}" ]; then
   cat <<'EOF'

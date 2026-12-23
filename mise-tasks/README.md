@@ -22,7 +22,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:shell`](./lint/shell) | shellcheck on every shell file task |
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`notices`](./notices) | writes third-party license notices for a release |
-| [`logo`](./logo) | prints the dawesome logo: DAW in `COLOR_A` (default yellow), ESOME in `COLOR_B` (default magenta), as SGR parameters; plain off a terminal or with `NO_COLOR` |
+| [`logo`](./logo) | prints the dawesome logo, or with `--svg` an SVG of it for the README: DAW in `COLOR_A` (default yellow), ESOME in `COLOR_B` (default magenta), as SGR parameters; plain off a terminal or with `NO_COLOR` |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
 | [`release:next`](./release/next) | names `release.yml`'s build from the tags and the merged PRs' labels or a manual run's `part`: a release, or a dev build `X.Y.(Z+1)-dev.N+sha[.branch]`; sets the version in the tree, and on a release stamps `lua/config/options.lua` when it changed since the last; `--dry-run` only prints; run by `release.yml` |
 | [`release:prune`](./release/prune) | deletes dev builds whose branch is gone or older than `PRUNE_DAYS` (30), keeping releases and main's highest dev build; `--dry-run` only prints; run by `release.yml` |
