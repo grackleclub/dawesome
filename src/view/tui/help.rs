@@ -265,6 +265,15 @@ fn hints(keymap: &Keymap, look: &Look) -> (Line<'static>, Line<'static>) {
     (close, hint("q".to_string(), " quit"))
 }
 
+/// Dims the whole frame under a popup.
+pub(super) fn dim(frame: &mut Frame, look: &Look) {
+    let dim = Style::new()
+        .fg(look.color.popup_under)
+        .add_modifier(Modifier::DIM);
+    let whole = frame.area();
+    frame.buffer_mut().set_style(whole, dim);
+}
+
 /// Where `help` drew its box and border hints, and what it shows.
 pub(crate) struct Placed {
     pub(crate) area: Rect,
@@ -283,11 +292,7 @@ pub(super) fn overlay(
     look: &Look,
     top: usize,
 ) -> Placed {
-    let dim = Style::new()
-        .fg(look.color.popup_under)
-        .add_modifier(Modifier::DIM);
-    let whole = frame.area();
-    frame.buffer_mut().set_style(whole, dim);
+    dim(frame, look);
 
     let (close, quit) = hints(keymap, look);
     let room = main.inner(Margin::new(1, 1));

@@ -455,3 +455,30 @@ fn help_sits_one_row_above_center_unless_already_at_the_top() {
         assert!(area.bottom() <= room.bottom(), "{height}");
     }
 }
+
+#[test]
+fn the_quit_prompt_dims_everything_under_it_as_help_does() {
+    let look = the_look();
+    let dims = |overlay| {
+        let (buffer, hits, _) =
+            screen_hits(DEFAULT_SCENE, true, |model| model.ui.overlay = overlay);
+        (buffer, hits)
+    };
+    let (asked, hits) = dims(crate::session::Overlay::Asking);
+    let (helped, _) = dims(crate::session::Overlay::Help);
+    for at in [
+        (0, 0),
+        (5, 3),
+        (asked.area.width - 1, asked.area.height - 1),
+    ] {
+        let cell = &asked[at];
+        assert_eq!(cell.fg, look.color.popup_under, "{at:?}");
+        assert!(cell.modifier.contains(Modifier::DIM), "{at:?}");
+        assert_eq!(cell.style(), helped[at].style(), "{at:?}");
+    }
+    let yes = hits.key(Slot::Yes).rect();
+    assert!(!yes.is_empty());
+    let key = &asked[(yes.x, yes.y)];
+    assert!(!key.modifier.contains(Modifier::DIM));
+    assert_eq!(key.bg, look.color.popup_background);
+}
