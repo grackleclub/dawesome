@@ -16,7 +16,6 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:lsp`](./lint/lsp) | in a DAWESOME_HOME from this build, lua-language-server flags each `tests/lua/lsp/` case and nothing else, and a headless Neovim ([`tests/nvim/lsp.lua`](../tests/nvim/lsp.lua)) gets the root, hover, and completion the annotations give |
 | [`lsp:edit`](./lsp/edit) | opens that DAWESOME_HOME, at `target/lsp/`, in `$VISUAL` or `$EDITOR`, to try the annotations by hand |
 | [`stock:symlink`](./stock/symlink) | symlinks the dev home's stock files, or those of a `DAWESOME_HOME` you set, to `lua/stock/` here, so tweaking them edits the repo; a file that differs is named and kept, and fails the task. `edit`, `play`, and `tui` run the same step, [`lib/stock`](./lib/stock), on the dev home, where a file that differs only warns |
-| [`lint:config`](./lint/config) | `lua/config/options.lua`, when it differs from `VERSION_BASE` (default `origin/main`), names Cargo.toml's version |
 | [`lint:licenses`](./lint/licenses) | every dependency is GPLv3-compatible and from crates.io |
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |
 | [`test:winstall`](./test/winstall) | `install.ps1` from the latest release under Windows PowerShell and PowerShell 7: install, `--version`, `update --dev`, `update` back to stable, uninstall, nothing left; Windows only, run by `release.yml` |

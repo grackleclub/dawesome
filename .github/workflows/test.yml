@@ -26,8 +26,6 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # the base branch, for lint:config
 
       - name: Install ALSA headers
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev
@@ -50,11 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: mise run tests
 
-      # lint:config compares lua/config/options.lua with the base branch, and on
-      # main with main itself
       - name: Lint
-        env:
-          VERSION_BASE: origin/${{ github.base_ref || 'main' }}
         run: mise run lint
 
   # skip scarce non-linux runners for speed
