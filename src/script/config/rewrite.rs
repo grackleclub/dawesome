@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{lacking, lua, older, resolve, run, since, write, Error, ErrorKind};
+use super::{lacking, lua, older, resolve, run, since, unversioned, write, Error, ErrorKind};
 
 /// What became of a user's settings.
 #[derive(Debug)]
@@ -156,11 +156,13 @@ pub(crate) fn verified(source: &str, text: &str, name: &str) -> Result<Result<()
     let (after, since) = after;
     let current = lacking(text, name).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
-    Ok(match (after == before, current) {
-        (false, _) => Err(Refusal::Mismatch),
-        (true, false) => Err(Refusal::Incomplete),
-        (true, true) => Ok(()),
-    })
+    Ok(
+        match (unversioned(&after) == unversioned(&before), current) {
+            (false, _) => Err(Refusal::Mismatch),
+            (true, false) => Err(Refusal::Incomplete),
+            (true, true) => Ok(()),
+        },
+    )
 }
 
 /// Whether `old` and `new` set the same

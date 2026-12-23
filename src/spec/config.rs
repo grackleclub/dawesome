@@ -30,6 +30,19 @@ pub struct Config {
     pub log: LogConfig,
     pub defaults: DefaultsConfig,
     pub bake: BakeConfig,
+    /// Every option's path and its value, in the order `settings.lua`
+    /// lists them.
+    pub settings: Vec<(String, Setting)>,
+}
+
+/// One option's value, as the options list types it. A constant, or a list
+/// of them, is its Lua source, as `settings.lua` writes it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Setting {
+    Integer(i64),
+    Number(f64),
+    Boolean(bool),
+    Text(String),
 }
 
 /// What loading bakes into a scene for the audio thread, which takes it at

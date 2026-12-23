@@ -1,9 +1,11 @@
 //! What a run of dawesome logs about itself.
 
-use tracing::{info, warn};
+use std::path::Path;
+
+use tracing::{debug, info, warn};
 
 use dawesome::release;
-use dawesome::spec::Config;
+use dawesome::spec::Setting;
 
 /// [`started`]'s target.
 pub(super) const TARGET: &str = "run";
@@ -20,49 +22,36 @@ pub(super) fn started(command: &str) {
     );
 }
 
-/// The settings this run took from `settings.lua`, each field named by its
-/// path there; `scene` as given on the command line.
-pub(super) fn settings(config: &Config, scene: Option<&std::path::Path>) {
-    let (tuner_low, tuner_high) = config.tui.monitor_tuner_range;
-    let keyboard = &config.defaults.keyboard;
-    info!(
-        target: TARGET,
-        home = config.custom.as_ref().map(|home| home.display().to_string()),
-        scene = scene.map(|scene| scene.display().to_string()),
-        buffer.size = config.buffer.size.unwrap_or(0),
-        buffer.fixed = config.buffer.fixed,
-        buffer.max = config.buffer.max,
-        buffer.fallback_factor = config.buffer.factor,
-        input.queue = config.queue,
-        input.keyboard.gate_default = keyboard.gate,
-        input.keyboard.autorepeat_threshold_default = keyboard.autorepeat_threshold,
-        input.keyboard.doubletap_threshold_default = keyboard.doubletap_threshold,
-        index_poll = ms(config.index_poll),
-        tui.poll = ms(config.tui.poll),
-        tui.source.tee = ms(config.tui.source_tee),
-        tui.spectrum.size = config.tui.spectrum_size,
-        tui.keyboard.notes = config.tui.keyboard_notes,
-        tui.monitor.tuner_interval = ms(config.tui.monitor_tuner_interval),
-        tui.monitor.tuner_low = tuner_low,
-        tui.monitor.tuner_high = tuner_high,
-        tui.diagnostics.visible = config.tui.diagnostics_visible,
-        log.level = config.log.level.name(),
-        "settings"
-    );
+/// Every option this run took from `settings.lua` over the built-in
+/// defaults, one event each, its value keeping the option's type.
+pub(super) fn settings(settings: &[(String, Setting)]) {
+    for (path, value) in settings {
+        let path = path.as_str();
+        match value {
+            Setting::Integer(value) => debug!(target: TARGET, path, value, "setting"),
+            Setting::Number(value) => debug!(target: TARGET, path, value, "setting"),
+            Setting::Boolean(value) => debug!(target: TARGET, path, value, "setting"),
+            Setting::Text(value) => {
+                debug!(target: TARGET, path, value = value.as_str(), "setting");
+            }
+        }
+    }
 }
 
-fn ms(duration: std::time::Duration) -> f64 {
-    duration.as_micros() as f64 / 1000.0
+/// The home folder and the scene as given on the command line, which are
+/// no `settings.lua` paths.
+pub(super) fn paths(home: Option<&Path>, scene: Option<&Path>) {
+    debug!(
+        target: TARGET,
+        home = home.map(|home| home.display().to_string()),
+        scene = scene.map(|scene| scene.display().to_string()),
+        "paths"
+    );
 }
 
 /// `dawesome check` finished with the scene at `path`, pass or fail, finding
 /// `errors` and `warnings` in `took`.
-pub(super) fn checked(
-    path: &std::path::Path,
-    errors: usize,
-    warnings: usize,
-    took: std::time::Duration,
-) {
+pub(super) fn checked(path: &Path, errors: usize, warnings: usize, took: std::time::Duration) {
     info!(
         target: "check",
         path = %path.display(),

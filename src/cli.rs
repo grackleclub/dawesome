@@ -38,7 +38,8 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
         events::started(matches.subcommand_name().unwrap_or("tui"));
     }
     if let Some(settings) = &settings {
-        events::settings(settings, args.scene());
+        events::settings(&settings.settings);
+        events::paths(settings.custom.as_deref(), args.scene());
     }
     let verbose = args.verbose;
     let buffer = args.buffer;

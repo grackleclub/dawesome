@@ -36,36 +36,106 @@ fn checked_names_the_scene_its_counts_and_its_time() {
     assert_eq!(event.field("check_ms"), Some("12.345"));
 }
 
-#[test]
-fn settings_names_each_field_by_its_path_and_keeps_its_type() {
-    let mut config = dawesome::script::built_in_config().unwrap();
-    config.custom = Some(std::path::PathBuf::from("home"));
-    config.buffer.size = Some(256);
-    config.tui.poll = std::time::Duration::from_micros(16_500);
-    let events = captured(|| settings(&config, Some(std::path::Path::new("scene/lick"))));
-    assert_eq!(events.len(), 1);
-    let event = &events[0];
-    assert_eq!(event.severity, Severity::Info);
-    assert_eq!(event.target, "run");
-    assert_eq!(event.field("buffer.size"), Some("256"));
-    assert_eq!(event.field("buffer.fixed"), Some("false"));
-    assert_eq!(event.field("tui.poll"), Some("16.5"));
-    assert_eq!(event.field("tui.monitor.tuner_low"), Some("25.0"));
-    assert_eq!(
-        event.field("tui.spectrum.size"),
-        Some(&*config.tui.spectrum_size.to_string())
-    );
-    assert_eq!(event.field("tui.diagnostics.visible"), Some("false"));
-    assert_eq!(event.field("log.level"), Some(config.log.level.name()));
-    assert_eq!(event.field("home"), Some("home"));
-    assert_eq!(event.field("scene"), Some("scene/lick"));
+/// A `value` as the subscriber received it, by the `record_*` it reached.
+#[derive(Debug, Clone, PartialEq)]
+enum Value {
+    Integer(i64),
+    Number(f64),
+    Boolean(bool),
+    Text(String),
+}
+
+/// Each event's `path` and typed `value`.
+#[derive(Clone, Default)]
+struct Typed(std::sync::Arc<std::sync::Mutex<Vec<Recorded>>>);
+
+/// An event's `path`, and its `value` if it had one.
+type Recorded = (String, Option<Value>);
+
+#[derive(Default)]
+struct Fields {
+    path: String,
+    value: Option<Value>,
+}
+
+impl tracing::field::Visit for Fields {
+    fn record_i64(&mut self, field: &tracing::field::Field, value: i64) {
+        if field.name() == "value" {
+            self.value = Some(Value::Integer(value));
+        }
+    }
+    fn record_f64(&mut self, field: &tracing::field::Field, value: f64) {
+        if field.name() == "value" {
+            self.value = Some(Value::Number(value));
+        }
+    }
+    fn record_bool(&mut self, field: &tracing::field::Field, value: bool) {
+        if field.name() == "value" {
+            self.value = Some(Value::Boolean(value));
+        }
+    }
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        match field.name() {
+            "value" => self.value = Some(Value::Text(value.to_string())),
+            "path" => self.path = value.to_string(),
+            _ => {}
+        }
+    }
+    fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+}
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Typed {
+    fn on_event(&self, event: &tracing::Event, _: tracing_subscriber::layer::Context<S>) {
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        self.0.lock().unwrap().push((fields.path, fields.value));
+    }
+}
+
+fn typed(emit: impl FnOnce()) -> Vec<Recorded> {
+    use tracing_subscriber::layer::SubscriberExt;
+    let typed = Typed::default();
+    dawesome::log::capture::under(tracing_subscriber::registry().with(typed.clone()), emit);
+    let events = typed.0.lock().unwrap().clone();
+    events
 }
 
 #[test]
-fn settings_logs_the_platforms_buffer_as_0_and_no_scene_when_none_given() {
-    let mut config = dawesome::script::built_in_config().unwrap();
-    config.buffer.size = None;
-    let events = captured(|| settings(&config, None));
-    assert_eq!(events[0].field("buffer.size"), Some("0"));
+fn settings_logs_one_debug_event_per_option() {
+    let config = dawesome::script::built_in_config().unwrap();
+    let events = captured(|| settings(&config.settings));
+    assert_eq!(events.len(), config.settings.len());
+    assert!(events
+        .iter()
+        .all(|event| event.severity == Severity::Debug && event.target == "run"));
+}
+
+#[test]
+fn each_value_keeps_its_type() {
+    let config = dawesome::script::built_in_config().unwrap();
+    let events = typed(|| settings(&config.settings));
+    let at = |path: &str| {
+        events
+            .iter()
+            .find(|(at, _)| at == path)
+            .and_then(|(_, value)| value.clone())
+    };
+    assert_eq!(at("tui.diagnostics.visible"), Some(Value::Boolean(false)));
+    assert_eq!(at("buffer.size"), Some(Value::Integer(0)));
+    assert_eq!(at("tui.poll"), Some(Value::Number(16.0)));
+    assert_eq!(
+        at("log.level"),
+        Some(Value::Text("daw.log.level.debug".to_string()))
+    );
+}
+
+#[test]
+fn paths_names_the_home_and_the_scene() {
+    let events = captured(|| paths(Some(Path::new("home")), Some(Path::new("scene/lick"))));
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].severity, Severity::Debug);
+    assert_eq!(events[0].field("home"), Some("home"));
+    assert_eq!(events[0].field("scene"), Some("scene/lick"));
+    let events = captured(|| paths(None, None));
     assert_eq!(events[0].field("scene"), None);
 }

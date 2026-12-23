@@ -597,6 +597,14 @@ fn level(lua: &mlua::Lua, value: &mlua::Value) -> Result<crate::spec::Severity, 
     .into())
 }
 
+/// `config` without the `version` its file names, which says only when the
+/// file was written: a rewrite moves it on and loads the same.
+fn unversioned(config: &Config) -> Config {
+    let mut config = config.clone();
+    config.settings.retain(|(path, _)| path != field::VERSION);
+    config
+}
+
 /// The settings from a checked, complete table.
 fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let tui: mlua::Table = table.get(field::TUI)?;
@@ -718,6 +726,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         },
         defaults: constructor_defaults(table)?,
         bake: bake(table)?,
+        settings: {
+            let mut settings = Vec::new();
+            let literal = write::literal(lua)?;
+            write::effective(&literal, &write::options(lua)?, table, "", &mut settings)?;
+            settings
+        },
     })
 }
 
