@@ -250,12 +250,13 @@ pub struct TuiConfig {
     pub unmute_auto: bool,
     /// Without `unmute_auto`, entering `INSTRUMENT` on a muted voice warns.
     pub unmute_warn: bool,
-    /// Every color the TUI draws, from `tui.*.color`.
+    /// Every color the TUI draws: each role from `tui.color`, else the theme
+    /// `tui.theme` picks, else the default theme.
     pub colors: Colors,
 }
 
-/// The TUI's colors, each named for its `settings.lua` path, as `gain_clip`
-/// for `tui.monitor.gain.color.clip`.
+/// The TUI's colors, each named for its role's path in a theme, as
+/// `gain_clip` for `monitor.gain.clip`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Colors {

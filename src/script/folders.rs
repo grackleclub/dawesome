@@ -42,65 +42,19 @@ pub(super) fn shadowed(daw: &Table, home: Option<&std::path::Path>) -> mlua::Res
     Ok(())
 }
 
-/// The folder of palettes.
+/// The folder of themes.
 const THEME: &str = "theme";
-/// A palette's backgrounds: `primary` the frame's, `secondary` a raised box's.
-const SURFACE: &str = "surface";
 
-/// A theme's colors, each an empty table whose metatable keeps the color
-/// and names it `palette.<key>`, so that settings.lua is written back as
-/// `palette.primary`, not `"blue"`, and a swapped theme still moves it.
-fn palette(lua: &Lua, theme: &str, value: Value) -> mlua::Result<Value> {
-    match value {
-        Value::Table(colors) => {
-            let palette = tagged(lua, theme, &colors, "")?;
-            // settings read `palette.surface.primary`, which a theme may leave
-            // unset, as `default` does; without `surface` that would not run
-            if palette.get::<Value>(SURFACE)?.is_nil() {
-                palette.set(SURFACE, lua.create_table()?)?;
-            }
-            Ok(Value::Table(palette))
-        }
-        value => Ok(value),
-    }
-}
-
-/// `colors`, each tagged, a nested table such as `surface` by its path:
-/// `palette.surface.primary`. A color that does not read fails here, named
-/// by its theme and path, before any setting uses it.
-fn tagged(lua: &Lua, theme: &str, colors: &Table, prefix: &str) -> mlua::Result<Table> {
-    let out = lua.create_table()?;
-    for pair in colors.pairs::<Value, Value>() {
-        let (key, color) = pair?;
-        let path = format!("{prefix}{}", key.to_string()?);
-        if let Value::Table(nested) = &color {
-            out.set(key, tagged(lua, theme, nested, &format!("{path}."))?)?;
-            continue;
-        }
-        let reads = match &color {
-            Value::Integer(index) => (0..=255).contains(index),
-            Value::String(text) => super::config::color_reads(&text.to_string_lossy()),
-            _ => false,
-        };
-        if !reads {
-            let error = Error::from(ErrorKind::ThemeColor {
-                theme: theme.to_string(),
-                key: path,
-                got: color
-                    .to_string()
-                    .unwrap_or_else(|_| color.type_name().to_string()),
-            });
-            return Err(mlua::Error::external(error));
-        }
+/// A theme, its metatable naming it, so that settings.lua is written back
+/// as `daw.theme.<name>` and a role that does not read names its theme.
+fn named(lua: &Lua, theme: &str, value: Value) -> mlua::Result<Value> {
+    if let Value::Table(table) = &value {
         let meta = lua.create_table()?;
-        meta.set(field::CONSTANT, format!("palette.{path}"))?;
-        meta.set(field::COLOR, color)?;
+        meta.set(field::CONSTANT, format!("daw.{THEME}.{theme}"))?;
         meta.set(field::THEME, theme)?;
-        let tagged = lua.create_table()?;
-        tagged.set_metatable(Some(meta))?;
-        out.set(key, tagged)?;
+        table.set_metatable(Some(meta))?;
     }
-    Ok(out)
+    Ok(value)
 }
 
 fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result<Table> {
@@ -108,7 +62,7 @@ fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result
     let index = lua.create_function(move |lua, (files, name): (Table, Value)| {
         let name = name.to_string()?;
         let have = home::names(home.as_deref(), folder);
-        // every built-in color names a stock palette, so a home from before
+        // the built-in settings name a stock theme, so a home from before
         // theme/ existed still loads; the home's own copy wins
         let stock = home::stock(&format!("{folder}/{name}.lua")).filter(|_| folder == THEME);
         if let (false, Some(source)) = (have.contains(&name), stock) {
@@ -116,7 +70,7 @@ fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result
                 .load(source)
                 .set_name(format!("{folder}/{name}.lua"))
                 .eval()?;
-            let value = palette(lua, &name, value)?;
+            let value = named(lua, &name, value)?;
             files.raw_set(name, &value)?;
             return Ok(value);
         }
@@ -135,7 +89,7 @@ fn files(lua: &Lua, folder: &'static str, home: Option<PathBuf>) -> mlua::Result
         let require: mlua::Function = lua.globals().get(field::REQUIRE)?;
         let mut value: Value = require.call(format!("{folder}.{name}"))?;
         if folder == THEME {
-            value = palette(lua, &name, value)?;
+            value = named(lua, &name, value)?;
         }
         files.raw_set(name, &value)?;
         Ok(value)

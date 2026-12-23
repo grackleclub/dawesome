@@ -24,7 +24,7 @@ DAWESOME_HOME/
 ├── pattern/         reusable steps
 ├── effect/          output filters
 ├── device/          MIDI devices
-└── theme/           color palettes
+└── theme/           color themes
 ```
 
 `DAWESOME_HOME` defaults to `$XDG_DATA_HOME/dawesome` (or `%APPDATA%\dawesome`) when unset. `dawesome edit --path` prints it.

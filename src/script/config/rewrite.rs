@@ -74,8 +74,7 @@ pub(crate) fn rewrite(source: &str, name: &str, home: Option<&Path>) -> Result<R
     if let Err(refusal) = values(&literal, &options, &user, "", &mut set)? {
         return Ok(Rewritten::Refused(refusal));
     }
-    let theme = write::theme(&user)?.unwrap_or_else(|| write::THEME.to_string());
-    let text = write::write(&lua, &set, &theme)?;
+    let text = write::write(&lua, &set)?;
     Ok(match verified(source, &text, name, home)? {
         Ok(()) => Rewritten::Updated {
             text,
@@ -170,16 +169,12 @@ pub(crate) fn verified(
     })
 }
 
-/// Whether `old` and `new` set the same values, `version` and the palette
-/// colors only `new` sets aside: a group of options set to an empty table
-/// sets nothing.
+/// Whether `old` and `new` set the same values, `version` aside: a group
+/// of options set to an empty table sets nothing.
 fn same(literal: &mlua::Function, old: &mlua::Table, new: &mlua::Table) -> bool {
-    let (Some(old), Some(mut new)) = (leaves(literal, old, ""), leaves(literal, new, "")) else {
+    let (Some(old), Some(new)) = (leaves(literal, old, ""), leaves(literal, new, "")) else {
         return false;
     };
-    // the rewrite writes each palette color live, whether or not the old
-    // file set it; what it loads as is compared after
-    new.retain(|path, text| old.contains_key(path) || !text.starts_with("palette."));
     old == new
 }
 

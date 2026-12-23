@@ -130,8 +130,8 @@ pub(super) fn absent(
     Ok(())
 }
 
-/// Whether an option's default is no value, as a palette without a
-/// `background` leaves it: a file cannot lack what it cannot set.
+/// Whether an option's default is no value, as `tui.color`'s: a file
+/// cannot lack what has no default.
 fn unset(option: &mlua::Table) -> mlua::Result<bool> {
     Ok(option.get::<mlua::Value>(2)?.is_nil())
 }
@@ -199,56 +199,19 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
     Ok(text.to_str()?.to_string())
 }
 
-/// An option's Lua source, for a default that may be no value.
-const SOURCE: &str = "source";
-
-/// The theme a file names when it names none.
-pub(super) const THEME: &str = "default";
-
-/// The theme of the first palette color `table`, a user's settings, sets.
-pub(super) fn theme(table: &mlua::Table) -> mlua::Result<Option<String>> {
-    for pair in table.pairs::<mlua::Value, mlua::Value>() {
-        let (_, value) = pair?;
-        let mlua::Value::Table(value) = value else {
-            continue;
-        };
-        let found = match value.metatable() {
-            Some(meta) => meta.get::<Option<String>>(field::THEME)?,
-            None => theme(&value)?,
-        };
-        if found.is_some() {
-            return Ok(found);
-        }
-    }
-    Ok(None)
-}
-
-/// Whether `value` is a color of a theme's palette.
-fn palette(value: &mlua::Value) -> mlua::Result<bool> {
-    Ok(match value {
-        mlua::Value::Table(table) => match table.metatable() {
-            Some(meta) => meta.get::<Option<String>>(field::THEME)?.is_some(),
-            None => false,
-        },
-        _ => false,
-    })
-}
+/// An example, as Lua source, for an option with no default.
+const EXAMPLE: &str = "example";
 
 /// `settings.lua` with each option in `set`, by path, live as its Lua
-/// source; every other one commented out at its default, but a palette
-/// color, live, so naming another theme moves it; `version` live, at the
-/// built-in release; and `theme` named as `palette`.
-pub(super) fn write(
-    lua: &mlua::Lua,
-    set: &BTreeMap<String, String>,
-    theme: &str,
-) -> Result<String, Error> {
+/// source; every other one commented out at its default, or at its example
+/// when it has none; and `version` live, at the built-in release.
+pub(super) fn write(lua: &mlua::Lua, set: &BTreeMap<String, String>) -> Result<String, Error> {
     let mut out = String::new();
     for line in HEADER {
         out.push_str(line);
         out.push('\n');
     }
-    out.push_str(&format!("local palette = daw.theme.{theme}\n\n"));
+    out.push('\n');
     out.push_str(&format!("---@type {CLASS}\n"));
     out.push_str("return {\n");
     let literal = literal(lua)?;
@@ -343,19 +306,10 @@ fn block(
                 format!("{key} = {},", written(literal, option.get(2)?, &key)?)
             }
             None if set.contains_key(&path) => format!("{key} = {},", set[&path]),
-            None => {
-                let default: mlua::Value = option.get(2)?;
-                // a default that may be no value, as `palette.surface.primary`,
-                // is written as its source, live, so a theme that sets it
-                // fills it
-                match option.get::<Option<String>>(SOURCE)? {
-                    Some(source) => format!("{key} = {source},"),
-                    None => {
-                        let live = if palette(&default)? { "" } else { "-- " };
-                        format!("{live}{key} = {},", written(literal, default, &key)?)
-                    }
-                }
-            }
+            None => match option.get::<Option<String>>(EXAMPLE)? {
+                Some(example) => format!("-- {key} = {example},"),
+                None => format!("-- {key} = {},", written(literal, option.get(2)?, &key)?),
+            },
         };
         let comment: String = option.get(4)?;
         out.push_str(&format!("{indent}{line} -- {comment}\n"));

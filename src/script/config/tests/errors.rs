@@ -69,21 +69,6 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 2001.0, bound: "0 to 2000" }"#,
         ),
         (
-            "return { tui = { monitor = { gain = { color = { active = 256 } } } } }",
-            "tui.monitor.gain.color.active",
-            r#"OutOfRange { value: 256.0, bound: "0 to 255" }"#,
-        ),
-        (
-            "return { tui = { monitor = { gain = { color = { active = 1.5 } } } } }",
-            "tui.monitor.gain.color.active",
-            r##"WrongType { expected: "a color name, an index 0 to 255, \"#rrggbb\", or a palette color", got: "1.5" }"##,
-        ),
-        (
-            "return { tui = { monitor = { gain = { color = { active = true } } } } }",
-            "tui.monitor.gain.color.active",
-            r##"WrongType { expected: "a color name, an index 0 to 255, \"#rrggbb\", or a palette color", .. }"##,
-        ),
-        (
             "return { tui = { monitor = { tuner_low = 0 } } }",
             "tui.monitor.tuner_low",
             r#"OutOfRange { value: 0.0, bound: "10 to 5000" }"#,

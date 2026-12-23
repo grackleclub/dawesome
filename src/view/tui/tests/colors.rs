@@ -258,11 +258,14 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     assert!(plain.content.iter().all(|cell| cell.bg == Color::Reset));
 }
 
-/// The look settings.lua gives when it names `theme`.
+/// The look settings.lua gives when it picks `theme`.
 fn themed(theme: &str) -> Look {
-    let source = crate::script::config_template()
-        .unwrap()
-        .replace("daw.theme.default", &format!("daw.theme.{theme}"));
+    let template = crate::script::config_template().unwrap();
+    let source = template.replace(
+        "-- theme = daw.theme.default,",
+        &format!("theme = daw.theme.{theme},"),
+    );
+    assert_ne!(source, template);
     Look::new(&crate::script::config_resolved(&source, "test").unwrap().tui)
 }
 

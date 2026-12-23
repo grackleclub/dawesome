@@ -126,14 +126,9 @@ fn under(dir: PathBuf, parts: &[&str]) -> PathBuf {
 }
 
 /// What `dawesome edit` writes when there is no file yet: every option
-/// commented out at its default, but the colors, live from the default
-/// theme's palette.
+/// commented out at its default.
 pub fn template() -> Result<String, Error> {
-    write::write(
-        &lua(None)?,
-        &std::collections::BTreeMap::new(),
-        write::THEME,
-    )
+    write::write(&lua(None)?, &std::collections::BTreeMap::new())
 }
 
 /// Reads `settings.lua` from the home folder over the defaults.
@@ -275,7 +270,7 @@ pub fn built_in_config() -> Result<Config, Error> {
 }
 
 /// A Lua state to run config files in. With `home`, settings.lua sees its
-/// files as every file does, so `daw.theme.<name>` is a palette there.
+/// files as every file does, so `daw.theme.<name>` is the home's theme.
 fn lua(home: Option<&Path>) -> Result<mlua::Lua, Error> {
     let lua = mlua::Lua::new();
     super::lua_register(&lua, None, home.map(Path::to_path_buf))?;
@@ -711,7 +706,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
             unmute_auto: tui.get(field::UNMUTE_AUTO)?,
             unmute_warn: tui.get(field::UNMUTE_WARN)?,
-            colors: color::colors(&tui)?,
+            colors: color::colors(lua, &tui)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
@@ -736,10 +731,6 @@ mod write;
 
 pub use buffer::buffer;
 
-/// Whether `text` reads as a color: a name or `#rrggbb`.
-pub(super) fn color_reads(text: &str) -> bool {
-    color::parsed(text).is_some()
-}
 pub use lacking::{lacking, lacking_now, Lacking};
 pub use luarc::{library_line, luarc, Luarc};
 #[cfg(test)]

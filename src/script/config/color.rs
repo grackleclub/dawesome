@@ -1,194 +1,268 @@
-//! The TUI's colors, each under its own `tui.*.color`: a name, an xterm-256
-//! index, `#rrggbb`, or a color of a theme's palette.
+//! The TUI's colors, one per role: `tui.color` in settings.lua where it
+//! sets the role, else the theme `tui.theme` picks, else the default
+//! theme. Each is a name, an xterm-256 index, or `#rrggbb`.
 
 use std::str::FromStr;
 
 use ratatui::style::Color;
 
-use super::{field, Error, ErrorKind};
-use crate::script::schema::{self, Schema};
+use super::{field, Error, ErrorKind, PathSegment};
 use crate::spec::Colors;
 
-/// A group of colors: the path under `tui` to the table holding `color`,
-/// that table's schema when no other check covers it, and the schema of
-/// `color` itself.
-struct Group {
-    path: &'static [&'static str],
-    holder: Option<&'static Schema>,
-    colors: &'static Schema,
-}
-
-const GROUPS: [Group; 8] = [
-    Group {
-        path: &[field::MODE],
-        holder: Some(&schema::CONFIG_MODE),
-        colors: &schema::CONFIG_MODE_COLOR,
-    },
-    Group {
-        path: &[field::GRAPH],
-        holder: Some(&schema::CONFIG_GRAPH),
-        colors: &schema::CONFIG_GRAPH_COLOR,
-    },
-    Group {
-        path: &[field::METER],
-        holder: Some(&schema::CONFIG_METER),
-        colors: &schema::CONFIG_METER_COLOR,
-    },
-    Group {
-        path: &[field::POPUP],
-        holder: Some(&schema::CONFIG_POPUP),
-        colors: &schema::CONFIG_POPUP_COLOR,
-    },
-    // `tui.log` is checked with its other settings
-    Group {
-        path: &[field::LOG],
-        holder: None,
-        colors: &schema::CONFIG_LOG_COLOR,
-    },
-    Group {
-        path: &[field::MONITOR, field::GAIN],
-        holder: Some(&schema::CONFIG_GAIN),
-        colors: &schema::CONFIG_GAIN_COLOR,
-    },
-    Group {
-        path: &[field::MONITOR, field::SCOPE],
-        holder: Some(&schema::CONFIG_MONITOR_SCOPE),
-        colors: &schema::CONFIG_SCOPE_COLOR,
-    },
-    Group {
-        path: &[field::MONITOR, field::SPECTRUM],
-        holder: Some(&schema::CONFIG_MONITOR_SPECTRUM),
-        colors: &schema::CONFIG_SPECTRUM_COLOR,
-    },
+/// Every role, by its path in a theme and under `tui.color`.
+pub(super) const ROLES: &[&[&str]] = &[
+    &["background"],
+    &["mode", "navigate"],
+    &["mode", "instrument"],
+    &["shortcut"],
+    &["monitor", "gain", "active"],
+    &["monitor", "gain", "warn"],
+    &["monitor", "gain", "clip"],
+    &["monitor", "gain", "muted"],
+    &["monitor", "gain", "floor"],
+    &["monitor", "scope", "active"],
+    &["monitor", "scope", "muted"],
+    &["monitor", "scope", "grid"],
+    &["monitor", "spectrum", "active"],
+    &["monitor", "spectrum", "muted"],
+    &["graph", "inactive"],
+    &["meter", "ok"],
+    &["meter", "warn"],
+    &["meter", "danger"],
+    &["meter", "inactive"],
+    &["meter", "max"],
+    &["log", "error"],
+    &["log", "warn"],
+    &["log", "info"],
+    &["log", "debug"],
+    &["log", "trace"],
+    &["log", "inactive"],
+    &["popup", "border"],
+    &["popup", "background"],
+    &["popup", "key"],
+    &["popup", "text"],
+    &["popup", "shadow"],
+    &["popup", "under"],
 ];
 
-/// The table at `path` under `tui`, if there is one.
-fn at(tui: &mlua::Table, path: &[&str]) -> mlua::Result<Option<mlua::Table>> {
-    let mut table = tui.clone();
-    for key in path {
-        match table.get::<Option<mlua::Table>>(*key)? {
-            Some(inner) => table = inner,
-            None => return Ok(None),
-        }
+/// The stock theme every other falls back to.
+const DEFAULT: &str = "default";
+
+/// `tui` is the user's table, not yet complete: each key of `tui.color`
+/// names a role or a group of them. Each color is checked once read.
+pub(super) fn check(tui: &mlua::Table) -> Result<(), Error> {
+    match tui.get::<Option<mlua::Table>>(field::COLOR)? {
+        Some(color) => known(&color, &[]),
+        None => Ok(()),
     }
-    Ok(Some(table))
 }
 
-/// `tui` is the user's table, not yet complete.
-pub(super) fn check(tui: &mlua::Table) -> Result<(), Error> {
-    if let Some(color) = tui.get::<Option<mlua::Table>>(field::COLOR)? {
-        schema::CONFIG_TUI_COLOR.check(&color, None)?;
-    }
-    if let Some(shortcut) = tui.get::<Option<mlua::Table>>(field::SHORTCUT)? {
-        schema::CONFIG_SHORTCUT.check(&shortcut, None)?;
-    }
-    for group in &GROUPS {
-        let Some(holder) = at(tui, group.path)? else {
-            continue;
-        };
-        if let Some(schema) = group.holder {
-            schema.check(&holder, None)?;
+fn known(table: &mlua::Table, prefix: &[String]) -> Result<(), Error> {
+    let at = |path: &[String]| {
+        let mut name = format!("settings.lua tui {}", field::COLOR);
+        for key in path {
+            name.push('.');
+            name.push_str(key);
         }
-        if let Some(colors) = holder.get::<Option<mlua::Table>>(field::COLOR)? {
-            group.colors.check(&colors, None)?;
+        name
+    };
+    for pair in table.pairs::<mlua::Value, mlua::Value>() {
+        let (key, value) = pair?;
+        let key = key.to_string()?;
+        let mut path = prefix.to_vec();
+        path.push(key.clone());
+        let role = ROLES
+            .iter()
+            .any(|role| starts(role, &path) && role.len() == path.len());
+        let group = ROLES
+            .iter()
+            .any(|role| starts(role, &path) && role.len() > path.len());
+        match value {
+            _ if role => {}
+            mlua::Value::Table(inner) if group => known(&inner, &path)?,
+            value if group => {
+                let kind = ErrorKind::WrongType {
+                    expected: "a table",
+                    got: value.type_name().to_string(),
+                };
+                return Err(Error::named(kind, &at(prefix), None).under(PathSegment::Field(key)));
+            }
+            _ => {
+                let mut expected: Vec<&'static str> = ROLES
+                    .iter()
+                    .filter(|role| role.len() > prefix.len() && starts(role, prefix))
+                    .map(|role| role[prefix.len()])
+                    .collect();
+                expected.dedup();
+                let kind = ErrorKind::UnknownField {
+                    field: key,
+                    expected,
+                };
+                return Err(Error::named(kind, &at(prefix), None));
+            }
         }
     }
     Ok(())
 }
 
+/// Whether `role` begins with `path`.
+fn starts(role: &[&str], path: &[String]) -> bool {
+    role.len() >= path.len() && role.iter().zip(path).all(|(a, b)| a == b)
+}
+
+/// Where a role's color came from, to name it when it does not read.
+enum Origin<'a> {
+    /// `tui.color` in settings.lua
+    Setting,
+    /// a theme from `theme/`, by its name
+    Theme(&'a str),
+    /// a theme written in settings.lua as a table
+    Inline,
+}
+
 /// Every color, from a complete `tui`.
-pub(super) fn colors(tui: &mlua::Table) -> Result<Colors, Error> {
-    let group = |path: &[&str]| -> Result<(mlua::Table, String), Error> {
-        let holder = at(tui, path)?.ok_or(ErrorKind::MissingField)?;
-        let colors: mlua::Table = holder.get(field::COLOR)?;
-        Ok((colors, format!("tui.{}.color", path.join("."))))
+pub(super) fn colors(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Colors, Error> {
+    let over = tui.get::<Option<mlua::Table>>(field::COLOR)?;
+    let theme: mlua::Table = tui.get(field::THEME)?;
+    let name = theme_name(&theme)?;
+    let default: mlua::Table = super::super::sandbox::chunk(
+        lua,
+        format!("return daw.{}.{DEFAULT}", field::THEME),
+        "theme",
+    )?
+    .eval()?;
+    // a home whose own default lacks a role still has the built-in one's
+    let built_in = super::super::home::stock("theme/default.lua").ok_or(ErrorKind::MissingField)?;
+    let stock: mlua::Table = lua
+        .load(built_in)
+        .set_name("theme/default.lua (built in)")
+        .eval()?;
+    let picked = match &name {
+        Some(name) => Origin::Theme(name),
+        None => Origin::Inline,
     };
-    let (mode, mode_at) = group(&[field::MODE])?;
-    let (gain, gain_at) = group(&[field::MONITOR, field::GAIN])?;
-    let (scope, scope_at) = group(&[field::MONITOR, field::SCOPE])?;
-    let (spectrum, spectrum_at) = group(&[field::MONITOR, field::SPECTRUM])?;
-    let (graph, graph_at) = group(&[field::GRAPH])?;
-    let (meter, meter_at) = group(&[field::METER])?;
-    let (log, log_at) = group(&[field::LOG])?;
-    let (popup, popup_at) = group(&[field::POPUP])?;
-    let shortcut: mlua::Table = tui.get(field::SHORTCUT)?;
-    let whole: mlua::Table = tui.get(field::COLOR)?;
-    let background = match whole.get::<mlua::Value>(field::BACKGROUND)? {
-        mlua::Value::Nil => None,
-        _ => Some(read(&whole, field::BACKGROUND, "tui.color")?),
+    let mut sources = Vec::new();
+    if let Some(over) = &over {
+        sources.push((over, Origin::Setting));
+    }
+    sources.push((&theme, picked));
+    sources.push((&default, Origin::Theme(DEFAULT)));
+    sources.push((&stock, Origin::Theme(DEFAULT)));
+    let role = |path: &[&str]| -> Result<Option<Color>, Error> {
+        for (table, origin) in &sources {
+            let value = lookup(table, path)?;
+            if !value.is_nil() {
+                return read(&value, path, origin).map(Some);
+            }
+        }
+        Ok(None)
+    };
+    let need = |path: &[&str]| -> Result<Color, Error> {
+        role(path)?.ok_or_else(|| {
+            path.iter().fold(
+                Error::named(ErrorKind::MissingField, field::THEME, None),
+                |error, key| error.under(PathSegment::Field((*key).to_string())),
+            )
+        })
     };
     Ok(Colors {
-        background,
-        navigate: read(&mode, field::NAVIGATE, &mode_at)?,
-        instrument: read(&mode, field::INSTRUMENT, &mode_at)?,
-        shortcut: read(&shortcut, field::COLOR, "tui.shortcut")?,
-        gain_active: read(&gain, field::ACTIVE, &gain_at)?,
-        gain_warn: read(&gain, field::WARN, &gain_at)?,
-        gain_clip: read(&gain, field::CLIP, &gain_at)?,
-        gain_muted: read(&gain, field::MUTED, &gain_at)?,
-        gain_floor: read(&gain, field::FLOOR, &gain_at)?,
-        scope_active: read(&scope, field::ACTIVE, &scope_at)?,
-        scope_muted: read(&scope, field::MUTED, &scope_at)?,
-        scope_grid: read(&scope, field::GRID, &scope_at)?,
-        spectrum_active: read(&spectrum, field::ACTIVE, &spectrum_at)?,
-        spectrum_muted: read(&spectrum, field::MUTED, &spectrum_at)?,
-        graph_inactive: read(&graph, field::INACTIVE, &graph_at)?,
-        meter_ok: read(&meter, field::OK, &meter_at)?,
-        meter_warn: read(&meter, field::WARN, &meter_at)?,
-        meter_danger: read(&meter, field::DANGER, &meter_at)?,
-        meter_inactive: read(&meter, field::INACTIVE, &meter_at)?,
-        meter_max: read(&meter, field::MAX, &meter_at)?,
-        log_error: read(&log, field::ERROR, &log_at)?,
-        log_warn: read(&log, field::WARN, &log_at)?,
-        log_info: read(&log, field::INFO, &log_at)?,
-        log_debug: read(&log, field::DEBUG, &log_at)?,
-        log_trace: read(&log, field::TRACE, &log_at)?,
-        log_inactive: read(&log, field::INACTIVE, &log_at)?,
-        popup_border: read(&popup, field::BORDER, &popup_at)?,
-        popup_background: read(&popup, field::BACKGROUND, &popup_at)?,
-        popup_key: read(&popup, field::KEY, &popup_at)?,
-        popup_text: read(&popup, field::TEXT, &popup_at)?,
-        popup_shadow: read(&popup, field::SHADOW, &popup_at)?,
-        popup_under: read(&popup, field::UNDER, &popup_at)?,
+        background: role(&["background"])?,
+        navigate: need(&["mode", "navigate"])?,
+        instrument: need(&["mode", "instrument"])?,
+        shortcut: need(&["shortcut"])?,
+        gain_active: need(&["monitor", "gain", "active"])?,
+        gain_warn: need(&["monitor", "gain", "warn"])?,
+        gain_clip: need(&["monitor", "gain", "clip"])?,
+        gain_muted: need(&["monitor", "gain", "muted"])?,
+        gain_floor: need(&["monitor", "gain", "floor"])?,
+        scope_active: need(&["monitor", "scope", "active"])?,
+        scope_muted: need(&["monitor", "scope", "muted"])?,
+        scope_grid: need(&["monitor", "scope", "grid"])?,
+        spectrum_active: need(&["monitor", "spectrum", "active"])?,
+        spectrum_muted: need(&["monitor", "spectrum", "muted"])?,
+        graph_inactive: need(&["graph", "inactive"])?,
+        meter_ok: need(&["meter", "ok"])?,
+        meter_warn: need(&["meter", "warn"])?,
+        meter_danger: need(&["meter", "danger"])?,
+        meter_inactive: need(&["meter", "inactive"])?,
+        meter_max: need(&["meter", "max"])?,
+        log_error: need(&["log", "error"])?,
+        log_warn: need(&["log", "warn"])?,
+        log_info: need(&["log", "info"])?,
+        log_debug: need(&["log", "debug"])?,
+        log_trace: need(&["log", "trace"])?,
+        log_inactive: need(&["log", "inactive"])?,
+        popup_border: need(&["popup", "border"])?,
+        popup_background: need(&["popup", "background"])?,
+        popup_key: need(&["popup", "key"])?,
+        popup_text: need(&["popup", "text"])?,
+        popup_shadow: need(&["popup", "shadow"])?,
+        popup_under: need(&["popup", "under"])?,
     })
 }
 
-/// The color at `key` in `table`, the group at `path`. A palette's color
-/// is kept in its metatable; an index is already bounded by the schema.
-fn read(table: &mlua::Table, key: &str, path: &str) -> Result<Color, Error> {
-    let unknown = |got: String| -> Error {
-        ErrorKind::UnknownColor {
-            field: format!("{path}.{key}"),
-            got,
+/// The name `daw.theme.<name>` gave `theme`, if it came from there.
+fn theme_name(theme: &mlua::Table) -> mlua::Result<Option<String>> {
+    match theme.metatable() {
+        Some(meta) => meta.get(field::THEME),
+        None => Ok(None),
+    }
+}
+
+/// The value at `path` in `table`; nil where a group is not a table.
+fn lookup(table: &mlua::Table, path: &[&str]) -> mlua::Result<mlua::Value> {
+    let mut value = mlua::Value::Table(table.clone());
+    for key in path {
+        value = match value {
+            mlua::Value::Table(inner) => inner.get(*key)?,
+            _ => return Ok(mlua::Value::Nil),
+        };
+    }
+    Ok(value)
+}
+
+/// `value`, the role at `path`, as a color, or an error naming where it
+/// came from.
+fn read(value: &mlua::Value, path: &[&str], origin: &Origin) -> Result<Color, Error> {
+    let color = match value {
+        mlua::Value::Integer(index) => u8::try_from(*index).ok().map(Color::Indexed),
+        mlua::Value::Number(index) if index.fract() == 0.0 && (0.0..=255.0).contains(index) => {
+            Some(Color::Indexed(*index as u8))
+        }
+        mlua::Value::String(text) => parsed(&text.to_string_lossy()),
+        _ => None,
+    };
+    color.ok_or_else(|| {
+        let got = match value {
+            mlua::Value::String(text) => format!("{:?}", text.to_string_lossy()),
+            mlua::Value::Integer(index) => index.to_string(),
+            mlua::Value::Number(index) => index.to_string(),
+            mlua::Value::Table(_) => "a table".to_string(),
+            other => other.type_name().to_string(),
+        };
+        let key = path.join(".");
+        match origin {
+            Origin::Setting => ErrorKind::UnknownColor {
+                field: format!("tui.{}.{key}", field::COLOR),
+                got,
+            },
+            Origin::Inline => ErrorKind::UnknownColor {
+                field: format!("tui.{}.{key}", field::THEME),
+                got,
+            },
+            Origin::Theme(theme) => ErrorKind::ThemeColor {
+                theme: (*theme).to_string(),
+                key,
+                got,
+            },
         }
         .into()
-    };
-    let value = match table.get::<mlua::Value>(key)? {
-        mlua::Value::Table(palette) => match palette.metatable() {
-            Some(meta) => meta.get::<mlua::Value>(field::COLOR)?,
-            None => return Err(unknown("a table".to_string())),
-        },
-        value => value,
-    };
-    match value {
-        mlua::Value::Integer(index) => u8::try_from(index)
-            .map(Color::Indexed)
-            .map_err(|_| unknown(index.to_string())),
-        mlua::Value::Number(index) if index.fract() == 0.0 && (0.0..=255.0).contains(&index) => {
-            Ok(Color::Indexed(index as u8))
-        }
-        mlua::Value::String(text) => {
-            let text = text.to_string_lossy();
-            parsed(&text).ok_or_else(|| unknown(format!("{text:?}")))
-        }
-        mlua::Value::Number(index) => Err(unknown(index.to_string())),
-        _ => Err(unknown("neither a string nor a number".to_string())),
-    }
+    })
 }
 
 /// A name or `#rrggbb`. ratatui reads a bare number as an index too, which
 /// a string here may not be: an index is written as a number.
-pub(super) fn parsed(text: &str) -> Option<Color> {
+fn parsed(text: &str) -> Option<Color> {
     if let Some(hex) = text.strip_prefix('#') {
         if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;

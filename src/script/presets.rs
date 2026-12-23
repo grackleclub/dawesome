@@ -67,7 +67,7 @@ fn expected(folder: &'static str) -> &'static str {
     match folder {
         "wave" | "slope" | "pattern" => "function",
         "effect" => "filter",
-        // a layout and a palette are plain tables
+        // a layout and a theme are plain tables
         "keyboard" | "layout" | "theme" => "table",
         other => other,
     }
