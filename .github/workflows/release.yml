@@ -102,11 +102,11 @@ jobs:
   # BENCH_TOKEN pushes the results commit past main's ruleset; main only
   bench:
     needs: version
-    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/bench.yml
     secrets: inherit
     with:
       accept_regression: ${{ inputs.accept_regression || false }}
+      run: ${{ github.ref == 'refs/heads/main' }}
 
   # one notices file covers every target: about.toml lists all three, so
   # each archive carries the licenses of everything any build links
@@ -131,14 +131,8 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
-  # each gate by its result: a cancelled leg is no failure, so !failure()
-  # would build past it; bench is skipped off main
   build:
     needs: [version, test, bench, notices]
-    if: >-
-      ${{ !cancelled() && needs.version.result == 'success'
-      && needs.test.result == 'success' && needs.notices.result == 'success'
-      && (needs.bench.result == 'success' || needs.bench.result == 'skipped') }}
     strategy:
       fail-fast: true
       matrix:
@@ -206,11 +200,8 @@ jobs:
           name: dawesome-${{ matrix.target }}
           path: dawesome-${{ matrix.target }}.tar.gz
 
-  # a cancelled build leg is no failure, so !failure() would publish
-  # without its archive
   release:
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -238,7 +229,6 @@ jobs:
   # release page by its channel, downloads, verifies, and unpacks it
   verify:
     needs: [version, release]
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the Linux build
@@ -273,7 +263,6 @@ jobs:
 
   prune:
     needs: verify
-    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -291,7 +280,7 @@ jobs:
   # it installs the latest stable, so a PR or branch build would test nothing new
   winstall:
     needs: [version, release]
-    if: ${{ !cancelled() && needs.release.result == 'success' && github.ref == 'refs/heads/main' }}
+    if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     env:
       # the task is bash, and mise runs file tasks with cmd on Windows;
