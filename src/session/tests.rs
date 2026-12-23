@@ -7,6 +7,7 @@ use crate::input::keyboard::Kind;
 use crate::spec::{Key, Keymap};
 
 mod clicks;
+mod help;
 mod menu;
 pub(crate) mod mode;
 mod mute;

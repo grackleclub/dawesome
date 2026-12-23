@@ -48,6 +48,8 @@ pub(crate) enum Msg {
     Click(Target, Instant),
     /// how many scenes the open menu shows, for its page keys
     MenuRows(usize),
+    /// how many lines the open help box shows, and how many it has
+    HelpRows { rows: usize, lines: usize },
 }
 
 /// What a click landed on. `update` decides what it does.
@@ -84,6 +86,41 @@ pub(crate) struct Menu {
     pub(crate) chosen: Option<usize>,
     /// how many scenes it shows as last drawn, which a page key moves by
     pub(crate) rows: usize,
+}
+
+/// What the help box shows of its body, as last drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct HelpView {
+    /// the first line shown
+    pub(crate) top: usize,
+    /// how many lines it shows
+    pub(crate) rows: usize,
+    /// how many lines there are
+    pub(crate) lines: usize,
+}
+
+impl HelpView {
+    fn last(&self) -> usize {
+        self.lines.saturating_sub(self.rows)
+    }
+
+    fn by(&mut self, lines: i64) {
+        let top = i64::try_from(self.top).unwrap_or(i64::MAX).saturating_add(lines);
+        self.top = usize::try_from(top.max(0)).unwrap_or(0).min(self.last());
+    }
+
+    fn key(&mut self, key: MenuKey) {
+        let page = i64::try_from(self.rows.max(1)).unwrap_or(1);
+        match key {
+            MenuKey::Up => self.by(-1),
+            MenuKey::Down => self.by(1),
+            MenuKey::PageUp => self.by(-page),
+            MenuKey::PageDown => self.by(page),
+            MenuKey::First => self.top = 0,
+            MenuKey::Last => self.top = self.last(),
+            MenuKey::Pick | MenuKey::Close => {}
+        }
+    }
 }
 
 /// What lies over the panes and takes input first.
@@ -174,6 +211,7 @@ pub(crate) struct Ui {
     /// what the last key could not do, for the footer
     pub(crate) notice: Option<&'static str>,
     pub(crate) menu: Menu,
+    pub(crate) help: HelpView,
 }
 
 /// Everything a view reads. A view gets only `&Model`, so `update` is the
@@ -265,6 +303,7 @@ impl Model {
                 zoomed: false,
                 notice: None,
                 menu: Menu::default(),
+                help: HelpView::default(),
             },
             shown,
             unset: vec![[false; 4]; topology.nodes.len()],
@@ -598,7 +637,14 @@ impl Model {
                 }
                 if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
                     self.ui.overlay = Overlay::None;
+                } else if let Some(key) = self.keyboard.menu(stroke) {
+                    self.ui.help.key(key);
                 }
+                return ControlFlow::Continue(());
+            }
+            // the wheel scrolls toward older log lines, which are above
+            (Overlay::Help, Msg::Scroll(lines)) => {
+                self.ui.help.by(-lines);
                 return ControlFlow::Continue(());
             }
             // a click off the menu shuts it and reaches nothing under it
@@ -629,6 +675,12 @@ impl Model {
                 self.ui.menu.rows = rows;
                 return ControlFlow::Continue(());
             }
+            (_, Msg::HelpRows { rows, lines }) => {
+                let help = &mut self.ui.help;
+                (help.rows, help.lines) = (rows, lines);
+                help.top = help.top.min(help.last());
+                return ControlFlow::Continue(());
+            }
             // plays nothing, so there is no event to time
             (_, Msg::Scroll(lines)) => {
                 if self.ui.focus == Focus::Log {
@@ -649,7 +701,10 @@ impl Model {
         match outcome {
             Some(Outcome::Quit) => return ControlFlow::Break(()),
             Some(Outcome::Ask) => self.ui.overlay = Overlay::Asking,
-            Some(Outcome::Help) => self.ui.overlay = Overlay::Help,
+            Some(Outcome::Help) => {
+                self.ui.overlay = Overlay::Help;
+                self.ui.help.top = 0;
+            }
             Some(Outcome::Stop) => {
                 self.ui.mode = Mode::Navigate;
                 self.ui.zoomed = false;

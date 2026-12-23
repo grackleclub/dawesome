@@ -297,6 +297,9 @@ struct Hits {
     menu_first: AtomicU64,
     /// the help box, borders included; empty while it is shut
     help: Area,
+    /// the body lines the open help box shows, and has, as drawn
+    help_rows: AtomicU64,
+    help_lines: AtomicU64,
     keys: [Area; SLOTS],
     /// each row number, from 1
     rows: [Area; 9],
@@ -396,6 +399,8 @@ impl Hits {
             bar: Area::default(),
             menu: Area::default(),
             menu_first: AtomicU64::new(0),
+            help_rows: AtomicU64::new(0),
+            help_lines: AtomicU64::new(0),
             help: Area::default(),
             keys: Default::default(),
             rows: Default::default(),
@@ -542,6 +547,15 @@ fn read(
             return Err(error);
         }
         for &(got, read) in &keys {
+            let help = Msg::HelpRows {
+                rows: hits.help_rows.load(Ordering::Relaxed) as usize,
+                lines: hits.help_lines.load(Ordering::Relaxed) as usize,
+            };
+            let ui = &input.model().ui;
+            if help != (Msg::HelpRows { rows: ui.help.rows, lines: ui.help.lines }) {
+                // the view drew it, so only the view can say
+                let _ = input.update(help);
+            }
             let msg = match got {
                 Read::Key(key) => match stroke(key) {
                     Some(stroke) => {

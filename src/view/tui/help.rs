@@ -9,6 +9,7 @@ use ratatui::Frame;
 use super::draw::pane;
 use crate::graph::{Dir, Monitor};
 use crate::input::keyboard::{bindings, Action};
+use crate::session::HelpView;
 use crate::spec::{Key, Keymap};
 use crate::view::look::Look;
 
@@ -63,15 +64,6 @@ fn rows(keymap: &Keymap) -> String {
         .join(" ")
 }
 
-/// The first up key, then the first select key.
-fn scenes(keymap: &Keymap) -> String {
-    let first = |action| of(keymap, action).first().map(|&key| label(key));
-    match (first(Action::Move(Dir::Up)), first(Action::Select)) {
-        (Some(up), Some(select)) => format!("{up} {select}"),
-        _ => String::new(),
-    }
-}
-
 fn of(keymap: &Keymap, action: Action) -> &[Key] {
     bindings(&keymap.navigate)
         .into_iter()
@@ -103,19 +95,6 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 (one(Action::Select), "select"),
                 (one(Action::Zoom), "zoom"),
                 (one(Action::Mute), "mute"),
-                (scenes(keymap), "scenes: up from row 1, then select"),
-                ("click".to_string(), "any key hint does what its key does"),
-            ],
-        ),
-        (
-            "INSTRUMENT",
-            vec![
-                (one(Action::Instrument), "play the focused voice"),
-                (ranked(&[&keymap.stop]), "stop; twice cuts sound"),
-                (
-                    ranked(&[&keymap.octave_down, &keymap.octave_up]),
-                    "octave down, up",
-                ),
             ],
         ),
         ("VIEW", Monitor::ALL.map(monitor).into()),
@@ -135,11 +114,24 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 ),
             ],
         ),
+        (
+            "INSTRUMENT",
+            vec![
+                (one(Action::Instrument), "play"),
+                (ranked(&[&keymap.stop]), "stop; twice cuts sound"),
+                (ranked(&[&keymap.octave_down]), "octave down"),
+                (ranked(&[&keymap.octave_up]), "octave up"),
+            ],
+        ),
     ]
 }
 
 /// A key the layout does not play leaves a gap.
 pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
+    // a scene with no keyboard keeps a layout's rows but plays none of them
+    if keymap.notes.is_empty() {
+        return Vec::new();
+    }
     if keymap.note_rows.is_empty() {
         let mut played: Vec<(u8, char)> =
             keymap.notes.iter().map(|(&ch, &note)| (note, ch)).collect();
@@ -180,7 +172,7 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
                 .add_modifier(Modifier::BOLD),
         ))
     };
-    let key = Style::new().fg(look.color.popup_key);
+    let key = key_style(look);
     let sections = sections(keymap);
     let width = sections
         .iter()
@@ -201,10 +193,11 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
             .collect();
         blocks.push((heading(head), rows));
     }
-    blocks.push((
-        heading("NOTES"),
-        notes(keymap).into_iter().map(Line::from).collect(),
-    ));
+    let notes = notes(keymap);
+    if let Some((_, instrument)) = blocks.last_mut().filter(|_| !notes.is_empty()) {
+        instrument.push(Line::from("  notes"));
+        instrument.extend(notes.into_iter().map(|row| Line::from(format!("  {row}"))));
+    }
     blocks.retain(|(_, rows)| !rows.is_empty());
     blocks
 }
@@ -214,46 +207,31 @@ pub(super) fn lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
     fit(&blocks(keymap, look), usize::MAX)
 }
 
-/// `blocks` in at most `room` lines: spaced when they fit, then without
-/// the spacers, then cut after whole rows with a last `… more`.
+/// `blocks` spaced when they fit in `room` lines, else without the
+/// spacers; what still does not fit scrolls.
 fn fit(blocks: &[(Line<'static>, Vec<Line<'static>>)], room: usize) -> Vec<Line<'static>> {
     let packed: usize = blocks.iter().map(|(_, rows)| rows.len() + 1).sum();
     let spaced = packed + blocks.len() <= room;
     let mut out = Vec::new();
-    if spaced || packed <= room {
-        for (head, rows) in blocks {
-            out.push(head.clone());
-            out.extend(rows.iter().cloned());
-            if spaced {
-                out.push(Line::default());
-            }
-        }
-        return out;
-    }
-    let Some(room) = room.checked_sub(1) else {
-        return out;
-    };
     for (head, rows) in blocks {
-        let left = room - out.len();
-        if left < 2 {
-            break;
-        }
         out.push(head.clone());
-        let take = rows.len().min(left - 1);
-        out.extend(rows[..take].iter().cloned());
-        if take < rows.len() {
-            break;
+        out.extend(rows.iter().cloned());
+        if spaced {
+            out.push(Line::default());
         }
     }
-    out.push(Line::from(Span::styled(
-        "… more",
-        Style::new().add_modifier(Modifier::DIM),
-    )));
     out
 }
 
+/// A shortcut key: its color, and bold.
+pub(super) fn key_style(look: &Look) -> Style {
+    Style::new()
+        .fg(look.color.popup_key)
+        .add_modifier(Modifier::BOLD)
+}
+
 fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
-    let key = Style::new().fg(look.color.popup_key);
+    let key = key_style(look);
     let names = |keys: &[Key]| {
         keys.iter()
             .map(|&key| label(key))
@@ -275,9 +253,16 @@ fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
     Line::from(spans)
 }
 
-/// Dims the frame, then draws help inside `main`, cut to fit, its closing
-/// row always last. Returns the box and where its close hint went.
-pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Look) -> (Rect, Rect) {
+/// Dims the frame, then draws help inside `main` from body line `top`,
+/// its closing row always last, with a mark on each border past which
+/// more lies. Returns the box, where its close hint went, and what it shows.
+pub(super) fn overlay(
+    frame: &mut Frame,
+    main: Rect,
+    keymap: &Keymap,
+    look: &Look,
+    top: usize,
+) -> (Rect, Rect, HelpView) {
     let dim = Style::new()
         .fg(look.color.popup_under)
         .add_modifier(Modifier::DIM);
@@ -287,10 +272,13 @@ pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Loo
     let closing = closing(keymap, look);
     let room = main.inner(Margin::new(1, 1));
     // two borders and the closing row
-    let body = fit(
-        &blocks(keymap, look),
-        usize::from(room.height.saturating_sub(3)),
-    );
+    let rows = usize::from(room.height.saturating_sub(3));
+    let body = fit(&blocks(keymap, look), rows);
+    let window = HelpView {
+        top: top.min(body.len().saturating_sub(rows)),
+        rows: rows.min(body.len()),
+        lines: body.len(),
+    };
     let widest = body
         .iter()
         .chain([&closing])
@@ -299,7 +287,7 @@ pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Loo
         .unwrap_or(0);
     // two borders and two cells of padding
     let width = u16::try_from(widest + 4).unwrap_or(u16::MAX);
-    let height = u16::try_from(body.len() + 3).unwrap_or(u16::MAX);
+    let height = u16::try_from(window.rows + 3).unwrap_or(u16::MAX);
     let [area] = Layout::horizontal([Constraint::Length(width)])
         .flex(Flex::Center)
         .areas(room);
@@ -309,23 +297,40 @@ pub(super) fn overlay(frame: &mut Frame, main: Rect, keymap: &Keymap, look: &Loo
 
     // ratatui only diffs what a widget touches, so the dim would show through
     frame.render_widget(Clear, area);
+    let border = Style::new().fg(look.color.popup_border);
     let block = pane()
         .style(
             Style::new()
                 .fg(look.color.popup_text)
                 .bg(look.color.popup_background),
         )
-        .border_style(Style::new().fg(look.color.popup_border))
+        .border_style(border)
         .padding(Padding::horizontal(1))
         .title(Line::from(" help ").style(Style::new().add_modifier(Modifier::BOLD)));
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let [text, last] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
-    frame.render_widget(Paragraph::new(body), text);
+    let shown: Vec<Line> = body
+        .into_iter()
+        .skip(window.top)
+        .take(window.rows)
+        .collect();
+    frame.render_widget(Paragraph::new(shown), text);
     let close = match keymap.help.is_empty() {
         true => Rect::default(),
         false => super::spans_at(last, &closing.spans, 0..2),
     };
     frame.render_widget(closing, last);
-    (area, close)
+    if area.width > 2 {
+        let x = area.right() - 2;
+        if window.top > 0 {
+            frame.buffer_mut().set_string(x, area.y, "▴", border);
+        }
+        if window.top + window.rows < window.lines {
+            frame
+                .buffer_mut()
+                .set_string(x, area.bottom() - 1, "▾", border);
+        }
+    }
+    (area, close, window)
 }

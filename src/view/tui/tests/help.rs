@@ -25,16 +25,61 @@ fn help_heads_its_sections_in_order_in_bold() {
     let heads: Vec<String> = lines(&stock(), &look)
         .iter()
         .filter(|line| {
-            line.spans
-                .iter()
-                .any(|span| span.style.add_modifier.contains(Modifier::BOLD))
+            line.spans.first().is_some_and(|span| {
+                !span.content.starts_with(' ')
+                    && span.style.add_modifier.contains(Modifier::BOLD)
+            })
         })
         .map(Line::to_string)
         .collect();
-    assert_eq!(
-        heads,
-        ["NAVIGATE", "INSTRUMENT", "VIEW", "DIAGNOSTICS", "NOTES"]
-    );
+    assert_eq!(heads, ["NAVIGATE", "VIEW", "DIAGNOSTICS", "INSTRUMENT"]);
+}
+
+#[test]
+fn instrument_lists_play_stop_each_octave_then_the_notes() {
+    let keymap = layout("qwerty");
+    let rows = section(&lines(&keymap, &the_look()), "INSTRUMENT");
+    let keys = |line: &String| line.split("   ").next().unwrap().trim().to_string();
+    let ranked = |keys: &[Key]| {
+        keys.iter()
+            .map(|key| key.name())
+            .collect::<Vec<_>>()
+            .join("  ")
+    };
+    assert_eq!(keys(&rows[0]), ranked(&keymap.navigate.instrument));
+    assert_eq!(keys(&rows[1]), ranked(&keymap.stop));
+    assert_eq!(keys(&rows[2]), ranked(&keymap.octave_down));
+    assert_eq!(keys(&rows[3]), ranked(&keymap.octave_up));
+    assert_eq!(rows[4].trim(), "notes");
+    let indented: Vec<String> = notes(&keymap)
+        .into_iter()
+        .map(|row| format!("  {row}"))
+        .collect();
+    assert_eq!(rows[5..], indented[..]);
+}
+
+#[test]
+fn a_scene_with_no_keyboard_lists_no_notes() {
+    let mut keymap = layout("qwerty");
+    keymap.notes.clear();
+    assert!(notes(&keymap).is_empty());
+    let rows = section(&lines(&keymap, &the_look()), "INSTRUMENT");
+    assert!(rows.iter().all(|row| row.trim() != "notes"), "{rows:?}");
+}
+
+#[test]
+fn every_key_in_help_is_bold_in_the_key_color() {
+    let look = the_look();
+    let keyed: Vec<Style> = lines(&stock(), &look)
+        .iter()
+        .flat_map(|line| line.spans.clone())
+        .filter(|span| span.style.fg == Some(look.color.popup_key))
+        .map(|span| span.style)
+        .collect();
+    assert!(!keyed.is_empty());
+    assert!(keyed
+        .iter()
+        .all(|style| style.add_modifier.contains(Modifier::BOLD)));
 }
 
 #[test]
@@ -102,11 +147,15 @@ fn written_notes_list_in_pitch_order() {
 }
 
 fn over(height: u16) -> (Buffer, Rect) {
+    over_from(height, 0)
+}
+
+fn over_from(height: u16, top: usize) -> (Buffer, Rect) {
     let mut placed = Rect::default();
     let buffer = drawn_buffer(80, height, |frame| {
         let area = frame.area();
         frame.render_widget(pane(), area);
-        placed = overlay(frame, area, &stock(), &the_look()).0;
+        placed = overlay(frame, area, &stock(), &the_look(), top).0;
     });
     (buffer, placed)
 }
@@ -124,7 +173,7 @@ fn help_dims_everything_under_it() {
 }
 
 #[test]
-fn help_sits_inside_the_pane_and_cuts_what_does_not_fit() {
+fn help_sits_inside_the_pane_and_shrinks_to_fit() {
     for height in [50, 16] {
         let (buffer, placed) = over(height);
         let pane = Rect::new(0, 0, 80, height).inner(ratatui::layout::Margin::new(1, 1));
@@ -180,25 +229,41 @@ fn help_drops_its_spacers_first_when_short() {
     assert!(rows.iter().all(|(text, _)| !text.is_empty()));
 }
 
+/// The marks on the box's top and bottom borders, where more lies.
+fn marks(buffer: &Buffer, placed: Rect) -> (bool, bool) {
+    let x = placed.right() - 2;
+    (
+        buffer[(x, placed.y)].symbol() == "▴",
+        buffer[(x, placed.bottom() - 1)].symbol() == "▾",
+    )
+}
+
 #[test]
-fn cut_help_keeps_each_heading_with_a_row_and_ends_on_more() {
-    for height in [24, 16, 9] {
-        let (buffer, placed) = over(height);
-        let rows = body(&buffer, placed);
-        let (last, style) = rows.last().unwrap();
-        assert_eq!(last, "… more", "{height}");
-        assert!(style.add_modifier.contains(Modifier::DIM), "{height}");
-        for pair in rows.windows(2) {
-            let heading = pair[0].1.add_modifier.contains(Modifier::BOLD);
-            let next_is_row = pair[1].0.starts_with("  ");
-            assert!(!heading || next_is_row, "{height}: {pair:?}");
-        }
-        assert!(rows.iter().all(|(text, _)| !text.is_empty()), "{height}");
-    }
-    let (buffer, placed) = over(50);
-    assert!(body(&buffer, placed)
+fn help_that_does_not_fit_shows_a_window_of_it_and_marks_more() {
+    let all = lines(&stock(), &the_look());
+    let packed: Vec<String> = all
         .iter()
-        .all(|(text, _)| text != "… more"));
+        .filter(|line| line.width() > 0)
+        .map(|line| line.to_string().trim_end().to_string())
+        .collect();
+    let (buffer, placed) = over_from(16, 0);
+    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    assert_eq!(rows, packed[..rows.len()]);
+    assert_eq!(marks(&buffer, placed), (false, true));
+
+    let (buffer, placed) = over_from(16, 3);
+    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    assert_eq!(rows, packed[3..3 + rows.len()]);
+    assert_eq!(marks(&buffer, placed), (true, true));
+
+    // past the end it shows the last page
+    let (buffer, placed) = over_from(16, usize::MAX);
+    let rows: Vec<String> = body(&buffer, placed).into_iter().map(|(text, _)| text).collect();
+    assert_eq!(rows, packed[packed.len() - rows.len()..]);
+    assert_eq!(marks(&buffer, placed), (true, false));
+
+    let (buffer, placed) = over(50);
+    assert_eq!(marks(&buffer, placed), (false, false));
 }
 
 #[test]
@@ -220,7 +285,7 @@ fn under_help_a_click_closes_on_its_hints_or_off_its_box() {
 }
 
 #[test]
-fn help_says_shift_tab_and_how_to_reach_the_scenes_and_the_mouse() {
+fn help_says_shift_tab_and_documents_no_click_or_scene_row() {
     let navigate = section(&lines(&stock(), &the_look()), "NAVIGATE");
     let keys: Vec<&str> = navigate
         .iter()
@@ -231,11 +296,8 @@ fn help_says_shift_tab_and_how_to_reach_the_scenes_and_the_mouse() {
     let keymap = stock();
     let up = keymap.navigate.up[0].name();
     let select = keymap.navigate.select[0].name();
-    let scenes = navigate
-        .iter()
-        .find(|line| line.trim_start().starts_with(&format!("{up} {select} ")));
-    assert!(scenes.is_some(), "{navigate:?}");
-    assert!(navigate
-        .iter()
-        .any(|line| line.trim_start().starts_with("click")));
+    assert!(navigate.iter().all(|line| {
+        let line = line.trim_start();
+        !line.starts_with(&format!("{up} {select} ")) && !line.starts_with("click")
+    }));
 }
