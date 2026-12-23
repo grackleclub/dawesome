@@ -1916,6 +1916,41 @@ fn the_focused_voice_says_its_words_on_its_bottom_border() {
 }
 
 #[test]
+fn a_connected_keyboard_says_instrument_and_an_idle_pad_does_not() {
+    let source = r"
+local a = daw.instrument({})
+local keys = daw.input.keyboard({})
+keys:connect(a)
+local pads = daw.input.midi({})
+return daw.scene({ input = { keys, pads } })
+";
+    let look = Look::new(&crate::script::config_defaults().tui);
+    for (role, says) in [
+        (crate::graph::Role::Keyboard, true),
+        (crate::graph::Role::Midi, false),
+    ] {
+        let (buffer, hits, model) = screen_hits(source, false, |model| {
+            navigate(model);
+            model.ui.node = model
+                .topology
+                .nodes
+                .iter()
+                .position(|node| node.role == role)
+                .unwrap();
+        });
+        let area = hits.nodes[model.ui.node].rect();
+        let (row, _, y) = bottom_of(&buffer, &hits, model.ui.node);
+        assert_eq!(row.starts_with("└─ instrument ─"), says, "{role:?}: {row}");
+        if says {
+            let key = &buffer[(area.x + 3, y)];
+            assert_eq!(key.symbol(), "i");
+            assert_eq!(key.fg, look.color.instrument);
+            assert!(key.modifier.contains(Modifier::BOLD));
+        }
+    }
+}
+
+#[test]
 fn an_unselected_node_keeps_a_plain_bottom_border() {
     let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, navigate);
     let others: Vec<_> = (0..hits.nodes.len())
@@ -2213,9 +2248,9 @@ fn a_node_without_a_tap_says_no_zoom() {
                 .position(|node| node.role == role)
                 .unwrap();
         });
+        // the keyboard still offers its voice
         let (row, _, _) = bottom_of(&buffer, &hits, model.ui.node);
-        let plain = format!("└{}┘", dashes(row.chars().count() - 2));
-        assert_eq!(row, plain, "{role:?}");
+        assert!(!row.contains("zoom"), "{role:?}: {row}");
     }
 }
 

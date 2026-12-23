@@ -484,7 +484,8 @@ impl Model {
             Mode::Instrument => Some(self.keyboard.silence(events)),
             Mode::Navigate => {
                 let role = self.topology.nodes[self.ui.node].role;
-                if self.ui.focus != Focus::Scene && plays(self.keyboard.keymap(), role) {
+                let input = instrument_of(&self.topology, self.ui.node).is_some();
+                if self.ui.focus != Focus::Scene && (input || plays(self.keyboard.keymap(), role)) {
                     self.act(Action::Instrument, events);
                 }
                 None
@@ -492,7 +493,11 @@ impl Model {
         }
     }
 
+    /// On an input, plays the first instrument it is connected to.
     fn play_focused(&mut self) {
+        if let Some(voice) = instrument_of(&self.topology, self.ui.node) {
+            self.focus_on(voice);
+        }
         match self.topology.nodes[self.ui.node].role {
             role if plays(self.keyboard.keymap(), role) => {
                 self.ui.focus = Focus::Node;
@@ -792,6 +797,17 @@ pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
 /// Whether the keyboard plays a node of `role`.
 pub(crate) fn plays(keymap: &Keymap, role: Role) -> bool {
     matches!(role, Role::Instrument(i) if keymap.instruments.contains(&i))
+}
+
+/// The first instrument the input at `node` is connected to.
+pub(crate) fn instrument_of(topology: &Topology, node: usize) -> Option<usize> {
+    let input = matches!(topology.nodes.get(node)?.role, Role::Keyboard | Role::Midi);
+    topology
+        .edges
+        .iter()
+        .filter(|edge| input && edge.from == node)
+        .map(|edge| edge.to)
+        .find(|&to| matches!(topology.nodes[to].role, Role::Instrument(_)))
 }
 
 /// One input's end of the rings into the audio callback, owned by the

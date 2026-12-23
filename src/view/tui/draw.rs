@@ -134,7 +134,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
     let focused = topology.nodes.get(glance.ui.node);
-    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
+    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role))
+        || crate::session::instrument_of(topology, glance.ui.node).is_some();
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
     // one cell at a node's exit
