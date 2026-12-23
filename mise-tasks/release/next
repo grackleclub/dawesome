@@ -55,11 +55,11 @@ if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
                 fail "cannot read the PR that merged $commit"
             fi
             at=0
-            if grep -qx major <<<"$labels"; then
+            if grep -qxF v.major <<<"$labels"; then
                 at=3
-            elif grep -qx minor <<<"$labels"; then
+            elif grep -qxF v.minor <<<"$labels"; then
                 at=2
-            elif grep -qx patch <<<"$labels"; then
+            elif grep -qxF v.patch <<<"$labels"; then
                 at=1
             fi
             if [ "$at" -gt "$rank" ]; then rank=$at; fi

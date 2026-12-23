@@ -161,7 +161,13 @@ fn a_push_releases_the_highest_label_since_the_latest_release() {
     commit(dir, "minor");
     let minor = sha(dir, "HEAD");
     commit(dir, "unlabelled");
-    let labels = [(patched.as_str(), "patch"), (minor.as_str(), "minor")];
+    // a label without the `v.` is not a release label
+    let unlabelled = sha(dir, "HEAD");
+    let labels = [
+        (patched.as_str(), "v.patch"),
+        (minor.as_str(), "v.minor"),
+        (unlabelled.as_str(), "major"),
+    ];
     let out = next(dir, &[MAIN, PUSH, DRY], &labels).unwrap();
     assert_eq!(out[..2], ["release=true", "version=0.41.0"]);
 }
