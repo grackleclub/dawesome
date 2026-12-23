@@ -1,4 +1,6 @@
+use ratatui::buffer::Cell;
 use ratatui::style::{Color, Modifier};
+use ratatui::text::Line;
 
 use super::*;
 use crate::graph::{Role, Streams};
@@ -90,6 +92,24 @@ fn drawn_with(
     area: Rect,
     bodies: &[Vec<Row>],
 ) -> (Buffer, Vec<Rect>) {
+    drawn_muted(t, focus, mode, area, bodies, &launched(t), None)
+}
+
+/// Only the audio input starts muted.
+fn launched(t: &Topology) -> Vec<bool> {
+    t.nodes.iter().map(|n| n.role == Role::Through).collect()
+}
+
+/// [`drawn_with`] with `muted` and `words`.
+fn drawn_muted(
+    t: &Topology,
+    focus: usize,
+    mode: Mode,
+    area: Rect,
+    bodies: &[Vec<Row>],
+    muted: &[bool],
+    words: Option<&Words>,
+) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
     let monitors = vec![TINIES; t.nodes.len()];
@@ -104,8 +124,10 @@ fn drawn_with(
         look: &look,
         keys: &KEYS,
         bodies,
-        words: None,
+        words,
         overflows: &[],
+        muted,
+        mute: "m",
     };
     let areas = graph.laid(area).areas().to_vec();
     let mut buffer = Buffer::empty(area);
@@ -321,8 +343,126 @@ fn a_fork_branches_down_to_the_second_voice() {
 fn audio_in_draws_a_muted_through() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 20);
     let through = areas[node(&t, "through")];
-    let wire = row(&buffer, through.y + 1, through.right(), 240);
-    assert!(wire.contains('x'), "{wire:?}");
+    let y = through.y + 1;
+    let exit = &buffer[(through.right() - 1, y)];
+    assert_eq!(exit.symbol(), "m");
+    assert_eq!(exit.fg, look().color.log_error);
+    // dashed from past its border to the bend
+    let first = &buffer[(through.right() + 1, y)];
+    assert_eq!(first.symbol(), "╌");
+    assert_eq!(first.fg, look().color.graph_inactive);
+}
+
+/// The default scene with audio in, focused on `focus`.
+fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
+    let t = topology(DEFAULT_SCENE, true);
+    let mut flags = vec![false; t.nodes.len()];
+    for &(label, on) in muted {
+        flags[node(&t, label)] = on;
+    }
+    let words = Words {
+        left: None,
+        right: Some([Line::from(""), Line::from("")]),
+    };
+    let area = Rect::new(0, 0, 240, 20);
+    let (buffer, areas) = drawn_muted(
+        &t,
+        node(&t, focus),
+        Mode::Navigate,
+        area,
+        &[],
+        &flags,
+        Some(&words),
+    );
+    (t, areas, buffer)
+}
+
+/// The cell where `label`'s edge leaves its right border.
+fn exit<'a>(t: &Topology, areas: &[Rect], buffer: &'a Buffer, label: &str) -> &'a Cell {
+    let at = areas[node(t, label)];
+    &buffer[(at.right() - 1, at.y + 1)]
+}
+
+#[test]
+fn a_focused_unmuted_voice_shows_the_mute_key_in_the_shortcut_color() {
+    let (t, areas, buffer) = exits(&[], "morph");
+    let cell = exit(&t, &areas, &buffer, "morph");
+    assert_eq!(cell.symbol(), "m");
+    assert_eq!(cell.fg, look().color.shortcut);
+}
+
+#[test]
+fn a_muted_voice_shows_the_mute_key_in_red_focused_or_not() {
+    for focus in ["morph", "Σ"] {
+        let (t, areas, buffer) = exits(&[("morph", true)], focus);
+        let cell = exit(&t, &areas, &buffer, "morph");
+        assert_eq!(cell.symbol(), "m", "{focus}");
+        assert_eq!(cell.fg, look().color.log_error, "{focus}");
+    }
+}
+
+#[test]
+fn an_unfocused_unmuted_voice_keeps_its_border() {
+    let (t, areas, buffer) = exits(&[], "Σ");
+    let cell = exit(&t, &areas, &buffer, "morph");
+    assert_eq!(cell.symbol(), "│");
+    assert_eq!(cell.fg, Color::Reset);
+}
+
+#[test]
+fn a_node_without_focus_on_the_tree_shows_no_key_unless_muted() {
+    let t = topology(DEFAULT_SCENE, true);
+    let area = Rect::new(0, 0, 240, 20);
+    let at = node(&t, "morph");
+    let (buffer, areas) = drawn_muted(&t, at, Mode::Navigate, area, &[], &launched(&t), None);
+    assert_eq!(exit(&t, &areas, &buffer, "morph").symbol(), "│");
+}
+
+#[test]
+fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
+    // the through shares the voice's bend, which stays solid unless both
+    // are muted
+    let (t, areas, buffer) = exits(&[("morph", true), ("through", true)], "Σ");
+    let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
+    let y = voice.y + 1;
+    let dim = look().color.graph_inactive;
+    for x in voice.right() + 1..sum.x - 2 {
+        let cell = &buffer[(x, y)];
+        assert_eq!(cell.fg, dim, "{x}");
+        assert_ne!(cell.symbol(), "─", "{x}");
+    }
+    let dashed = (voice.right() + 1..sum.x - 2).filter(|&x| buffer[(x, y)].symbol() == "╌");
+    assert!(dashed.count() > 1);
+    let arrow = &buffer[(sum.x - 2, y)];
+    assert_eq!((arrow.symbol(), arrow.fg), ("▶", dim));
+}
+
+#[test]
+fn an_unmuted_voice_draws_its_edge_solid() {
+    let (t, areas, buffer) = exits(&[], "Σ");
+    let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
+    let y = voice.y + 1;
+    for x in voice.right() + 1..sum.x - 2 {
+        let cell = &buffer[(x, y)];
+        assert_eq!(cell.fg, Color::Reset, "{x}");
+        assert_ne!(cell.symbol(), "╌", "{x}");
+    }
+}
+
+#[test]
+fn out_shows_its_mute_key_halfway_down_its_right_border() {
+    let (t, areas, buffer) = exits(&[("test device", true)], "Σ");
+    let out = areas[node(&t, "test device")];
+    let cell = &buffer[(out.right() - 1, out.y + out.height / 2)];
+    assert_eq!((cell.symbol(), cell.fg), ("m", look().color.log_error));
+}
+
+#[test]
+fn the_sum_and_inputs_never_show_the_mute_key() {
+    let (t, areas, buffer) = exits(&[], "Σ");
+    assert_eq!(exit(&t, &areas, &buffer, "Σ").symbol(), "│");
+    let (t, areas, buffer) = exits(&[], "qwerty");
+    assert_eq!(exit(&t, &areas, &buffer, "qwerty").symbol(), "│");
 }
 
 #[test]

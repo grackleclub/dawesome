@@ -36,6 +36,7 @@ pub(super) struct View<'a> {
     pub(super) grid: &'a Grid,
     /// indexed by `Monitor as usize`
     pub(super) shown: &'a [[bool; 4]],
+    pub(super) muted: &'a [bool],
     pub(super) taps: &'a [Option<Tap>],
     pub(super) boxes: &'a Boxes,
     pub(super) message: Option<(&'a str, Severity, bool)>,
@@ -102,6 +103,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         topology,
         grid,
         shown,
+        muted,
         taps,
         scene,
         scenes,
@@ -120,7 +122,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     };
 
     let monitors: Vec<Tinies> = (0..topology.nodes.len())
-        .map(|i| tinies(taps.get(i).and_then(Option::as_ref), config, look))
+        .map(|i| {
+            let tap = taps.get(i).and_then(Option::as_ref);
+            tinies(tap, config, look, muted.get(i).copied().unwrap_or(false))
+        })
         .collect();
     let Boxes {
         bodies, overflows, ..
@@ -132,6 +137,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role));
     let zooms = focused.is_some_and(crate::session::zooms);
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
+    // one cell at a node's exit
+    let mute = keymap
+        .navigate
+        .mute
+        .first()
+        .map(|&key| key.name())
+        .filter(|key| key.chars().count() == 1)
+        .unwrap_or_default();
     let on_graph = glance.ui.focus == Focus::Node;
     let graph = Graph {
         topology,
@@ -145,6 +158,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         bodies,
         overflows,
         words: on_graph.then_some(&words),
+        muted,
+        mute: &mute,
     };
 
     let mut rows = vec![Constraint::Min(0)];
@@ -230,7 +245,17 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             words: on_graph.then_some(&words),
             overflow: &overflows[glance.ui.node],
         };
-        let placed = node.draw(main_inner, frame.buffer_mut());
+        let mut placed = node.draw(main_inner, frame.buffer_mut());
+        let focused = on_graph.then(|| look.key(glance.ui.mode));
+        let muted = muted.get(glance.ui.node).copied().unwrap_or(false);
+        let style = crate::view::graph::mute_style(muted, focused, look)
+            .filter(|_| topology.nodes[glance.ui.node].role.mutable() && !mute.is_empty());
+        if let Some(style) = style.filter(|_| !main_inner.is_empty()) {
+            let x = main_inner.right() - 1;
+            let y = main_inner.y + main_inner.height / 2;
+            frame.buffer_mut().set_stringn(x, y, &mute, 1, style);
+            placed.mute = Rect::new(x, y, 1, 1);
+        }
         placed_keys(hits, &placed, on_graph);
     } else {
         let laid = graph.laid(main_inner);
@@ -326,6 +351,7 @@ fn placed_keys(hits: &Hits, placed: &Placed, on_graph: bool) {
     }
     hits.key(Slot::Enter).set(placed.left);
     hits.key(Slot::Zoom).set(placed.right);
+    hits.key(Slot::Mute).set(placed.mute);
 }
 
 /// The focused node's bottom border words, each in full and as its key.
@@ -423,23 +449,37 @@ pub(super) fn scene_menu(
 }
 
 /// Without a tap, a node's monitors draw silence.
-pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) -> Tinies<'a> {
+pub(super) fn tinies<'a>(
+    tap: Option<&'a Tap>,
+    config: &TuiConfig,
+    look: &Look,
+    muted: bool,
+) -> Tinies<'a> {
     let mut tinies = [Tiny::Tuner(None); 4];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
         wave: tap.map_or(&[], |tap| &tap.wave),
-        trace: look.color.scope_active,
+        trace: match muted {
+            true => look.color.scope_muted,
+            false => look.color.scope_active,
+        },
         grid: look.color.scope_grid,
     };
     tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
         amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
         floor_db: config.spectrum_floor_db,
-        bars: look.color.spectrum_active,
+        bars: match muted {
+            true => look.color.spectrum_muted,
+            false => look.color.spectrum_active,
+        },
     };
     tinies[Monitor::Gain as usize] = Tiny::Gain {
         level: tap.map_or(0.0, |tap| tap.meter.level()),
         clipped: tap.is_some_and(|tap| tap.clipped),
         quiet: look.color.gain_floor,
-        ink: look.color.gain_active,
+        ink: match muted {
+            true => look.color.gain_muted,
+            false => look.color.gain_active,
+        },
         clip: look.color.gain_clip,
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));

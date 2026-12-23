@@ -73,7 +73,7 @@ fn update_replaces_itself() {
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     dawesome(&exe, dir.path(), &["edit", "--sync"]);
-    let updated = update(&exe, dir.path(), &["--alpha"]);
+    let updated = update(&exe, dir.path(), &["--dev"]);
     if matches!(&updated.outcome, Outcome::Current { version } if version == dawesome::release::VERSION)
     {
         eprintln!(

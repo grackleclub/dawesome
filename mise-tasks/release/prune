@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="delete alphas whose branch is gone or older than PRUNE_DAYS (30)"
+#MISE description="delete dev builds whose branch is gone or older than PRUNE_DAYS (30)"
 #USAGE flag "--dry-run" help="print what would be deleted, and delete nothing"
 
 days=${PRUNE_DAYS:-30}
@@ -9,24 +9,13 @@ fail() {
     exit 1
 }
 
-# sort -n keys in semver order; an old-style tag ranks above its betas
+# sort -n keys in semver order
 rank() {
-    local version core pre rest
+    local version core
     version=${1#v}
     version=${version%%+*}
     core=${version%%-*}
-    pre=${version#"$core"}
-    pre=${pre#-}
-    case $pre in
-    alpha.*) set -- 0 0 "${pre#alpha.}" ;;
-    beta.*.*)
-        rest=${pre#beta.}
-        set -- 1 "${rest%%.*}" "${rest#*.}"
-        ;;
-    beta.*) set -- 1 "${pre#beta.}" 0 ;;
-    *) set -- 2 0 0 ;;
-    esac
-    echo "${core//./ } $1 $2 $3"
+    echo "${core//./ } ${version##*.}"
 }
 
 if ! cutoff=$(date --utc --date="-$days days" +%s); then
@@ -42,12 +31,12 @@ if ! builds=$(gh release list --limit 1000 --json tagName,createdAt \
     fail "cannot list releases"
 fi
 
-# so bare `update --alpha` always finds one
+# so bare `update --dev` always finds one
 keep=$(while read -r tag _; do
     [ -n "$tag" ] || continue
     [[ ${tag#*+} == *.* ]] && continue
     echo "$(rank "$tag") $tag"
-done <<<"$builds" | sort -n -k1,1 -k2,2 -k3,3 -k4,4 -k5,5 -k6,6 | tail -1 | cut -d' ' -f7)
+done <<<"$builds" | sort -n -k1,1 -k2,2 -k3,3 -k4,4 | tail -1 | cut -d' ' -f5)
 
 while read -r tag created; do
     [ -n "$tag" ] || continue

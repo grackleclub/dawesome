@@ -284,9 +284,7 @@ pub enum ErrorKind {
     #[error("DAWESOME_HOME is {value:?}; must be absolute or start with ~/")]
     DawesomeHomeRelative { value: String },
 
-    #[error(
-        "{name}: version is {version:?}; must be MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-beta.N"
-    )]
+    #[error("{name}: version is {version:?}; must be MAJOR.MINOR.PATCH")]
     ConfigVersion { name: String, version: String },
 
     /// A file from a newer release, which this one does not read or rewrite.

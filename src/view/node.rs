@@ -255,6 +255,7 @@ pub(crate) struct Placed {
     pub(crate) left: Rect,
     pub(crate) right: Rect,
     pub(crate) titles: [Rect; 4],
+    pub(crate) mute: Rect,
 }
 
 impl Widget for Node<'_> {

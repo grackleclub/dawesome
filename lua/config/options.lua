@@ -18,8 +18,14 @@ return {
 				"integer",
 				"after two failures at n frames, try n * fallback_factor",
 			},
+			{
+				"mute_fade",
+				5,
+				"number",
+				"ms a voice or the output takes to fade out on mute and back in on unmute, 0.1 to 100",
+			},
 		},
-		comment = "audio callback size",
+		comment = "the audio callback: its size, and the mute fade",
 	},
 	{
 		"editor",
@@ -379,6 +385,8 @@ return {
 				"diagnostics",
 				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
 			},
+			{ "unmute_auto", false, "boolean", "entering INSTRUMENT on a muted voice unmutes it" },
+			{ "unmute_warn", true, "boolean", "warn when entering INSTRUMENT on a muted voice" },
 			{
 				"mode",
 				{

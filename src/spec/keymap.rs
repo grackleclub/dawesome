@@ -68,6 +68,7 @@ pub(crate) struct Navigate {
     pub verbosity: Vec<Key>,
     /// Unzooms from any mode while a node is zoomed.
     pub zoom: Vec<Key>,
+    pub mute: Vec<Key>,
     /// A voice enters `INSTRUMENT`, the scene title opens its menu, the
     /// open menu picks.
     pub select: Vec<Key>,

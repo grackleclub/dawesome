@@ -521,6 +521,7 @@ mod field {
     pub(super) const FIXED: &str = "fixed";
     pub(super) const MAX: &str = "max";
     pub(super) const FALLBACK_FACTOR: &str = "fallback_factor";
+    pub(super) const MUTE_FADE: &str = "mute_fade";
     pub(super) const QUEUE: &str = "queue";
     pub(super) const COUNT_WARN: &str = "count_warn";
     pub(super) const EDITOR: &str = "editor";
@@ -573,6 +574,8 @@ mod field {
     pub(super) const ACTIVE: &str = "active";
     pub(super) const CLIP: &str = "clip";
     pub(super) const MUTED: &str = "muted";
+    pub(super) const UNMUTE_AUTO: &str = "unmute_auto";
+    pub(super) const UNMUTE_WARN: &str = "unmute_warn";
     pub(super) const GRID: &str = "grid";
     pub(super) const INACTIVE: &str = "inactive";
     pub(super) const BORDER: &str = "border";

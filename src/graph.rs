@@ -33,11 +33,18 @@ pub(crate) enum Role {
     Mic,
     /// the scene's instrument at this index
     Instrument(usize),
-    /// the audio input heard through the mix, muted into the sum
+    /// the audio input heard through the mix, which starts muted
     Through,
     Sum,
     Filter,
     Output,
+}
+
+impl Role {
+    /// Whether mute acts on it: a tapped node with a signal in and out.
+    pub(crate) fn mutable(self) -> bool {
+        matches!(self, Role::Instrument(_) | Role::Through | Role::Output)
+    }
 }
 
 /// The four views of a tap.
@@ -87,7 +94,6 @@ pub(crate) struct Node {
 pub(crate) struct Edge {
     pub(crate) from: usize,
     pub(crate) to: usize,
-    pub(crate) muted: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -170,7 +176,6 @@ impl Topology {
                 edges.push(Edge {
                     from,
                     to: first_voice + i,
-                    muted: false,
                 });
             }
         }
@@ -178,18 +183,15 @@ impl Topology {
             edges.push(Edge {
                 from: mic,
                 to: through,
-                muted: false,
             });
         }
 
         let sum = nodes.len();
         nodes.push(node(Column::Sum, Role::Sum, "Σ", None));
         for voice in first_voice..sum {
-            let muted = Some(voice) == through;
             edges.push(Edge {
                 from: voice,
                 to: sum,
-                muted,
             });
         }
         let mut last = sum;
@@ -202,7 +204,6 @@ impl Topology {
             edges.push(Edge {
                 from: last,
                 to: nodes.len() - 1,
-                muted: false,
             });
             last = nodes.len() - 1;
         }
@@ -215,7 +216,6 @@ impl Topology {
         edges.push(Edge {
             from: last,
             to: nodes.len() - 1,
-            muted: false,
         });
 
         Topology { nodes, edges }

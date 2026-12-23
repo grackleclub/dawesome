@@ -11,6 +11,8 @@ pub struct Config {
     /// Events each input's ring holds before the audio thread reads them:
     /// `input.queue`.
     pub queue: usize,
+    /// A voice's or the output's mute fade: `buffer.mute_fade`.
+    pub mute_fade: Duration,
     /// The home folder, where `require` looks after the scene's own
     /// folder: not a setting, but where `settings.lua` was looked for.
     /// `None` when there is no home directory to put the default in.
@@ -244,6 +246,10 @@ pub struct TuiConfig {
     pub footer_blink: Duration,
     /// Whether the diagnostics pane shows at start.
     pub diagnostics_visible: bool,
+    /// Entering `INSTRUMENT` on a muted voice unmutes it.
+    pub unmute_auto: bool,
+    /// Without `unmute_auto`, entering `INSTRUMENT` on a muted voice warns.
+    pub unmute_warn: bool,
     /// Every color the TUI draws, from `tui.*.color`.
     pub colors: Colors,
 }

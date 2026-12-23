@@ -31,7 +31,7 @@ fn gain_active_clip_and_floor_color_the_gain_bar() {
         colors.gain_clip = Color::Cyan;
         colors.gain_floor = Color::LightRed;
     });
-    let tinies = super::super::draw::tinies(None, &config, &look);
+    let tinies = super::super::draw::tinies(None, &config, &look, false);
     let Tiny::Gain {
         quiet, ink, clip, ..
     } = tinies[Monitor::Gain as usize]
@@ -60,7 +60,7 @@ fn scope_draws_its_trace_and_grid() {
     });
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
-    let tinies = super::super::draw::tinies(Some(&tap), &config, &look);
+    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, false);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     assert!(drawn.contains(&Color::Magenta));
     assert!(drawn.contains(&Color::Cyan));
@@ -69,7 +69,7 @@ fn scope_draws_its_trace_and_grid() {
 #[test]
 fn spectrum_colors_its_bars() {
     let (config, look) = look(|colors| colors.spectrum_active = Color::Magenta);
-    let tinies = super::super::draw::tinies(None, &config, &look);
+    let tinies = super::super::draw::tinies(None, &config, &look, false);
     let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
     assert_eq!(drawn[(0, 1)].fg, Color::Magenta);
 }

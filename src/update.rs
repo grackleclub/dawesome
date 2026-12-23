@@ -1,8 +1,8 @@
 //! `dawesome update`: install a release channel's build from GitHub releases.
 //!
 //! Every push to `main` publishes a release, and its tag names its kind:
-//! `v0.4.0` is stable, `v0.4.0-beta.1` is beta, and a tag with build
-//! metadata is an alpha, such as `v0.4.1-alpha.3+beef3d0`.
+//! `v0.4.0` is stable, and a tag with build metadata is a dev build, such
+//! as `v0.4.1-dev.3+beef3d0`.
 //! A branch build, `+beef3d0.turk-one-scope`, installs only by sha or branch.
 //! Channels pick by semver precedence, never by date.
 //! HTTPS, gzip, and tar are all in the binary,
@@ -35,7 +35,7 @@ const UNAUTHORIZED: u16 = 401;
 const USER_AGENT: &str = concat!("dawesome/", env!("CARGO_PKG_VERSION"));
 
 /// GitHub serves at most 100 releases a page.
-/// Ten pages bounds the requests until old alphas are pruned.
+/// Ten pages bounds the requests until old dev builds are pruned.
 const PER_PAGE: usize = 100;
 const PAGES: usize = 10;
 
@@ -47,11 +47,11 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
 const TAG_PREFIX: char = 'v';
-/// An alpha's build metadata is `<sha>` or `<sha>.<branch>`.
+/// A dev build's metadata is `<sha>` or `<sha>.<branch>`.
 const META_SEP: char = '.';
 const SHA_LEN: usize = 7;
-/// `--alpha main` names the highest build from main.
-pub const ALPHA_HIGHEST: &str = "main";
+/// `--dev main` names the highest build from main.
+pub const DEV_HIGHEST: &str = "main";
 
 /// GitHub's asset digest is `sha256:<hex>`.
 const DIGEST_PREFIX: &str = "sha256:";
@@ -75,10 +75,8 @@ const TARGET: Option<&str> = if cfg!(all(target_os = "linux", target_arch = "x86
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Channel {
     Stable,
-    /// The highest stable or beta release.
-    Beta,
-    /// The highest build from main, or the alpha of a sha or branch.
-    Alpha(Option<String>),
+    /// The highest build from main, or the dev build of a sha or branch.
+    Dev(Option<String>),
 }
 
 /// What `update` did.
@@ -146,51 +144,38 @@ pub(crate) struct Asset {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Stable,
-    Beta,
-    Alpha,
+    Dev,
 }
 
 #[derive(Debug)]
 struct Tag {
     kind: Kind,
-    rank: Rank,
+    rank: semver::Version,
     sha: String,
     /// Empty from main.
     branch: String,
 }
 
-/// An old-style `v0.3.4+beef3d0` ranks just below `v0.3.4`.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Rank(semver::Version, bool);
-
 fn parse(tag: &str) -> Option<Tag> {
     let mut version = semver::Version::parse(tag.strip_prefix(TAG_PREFIX)?).ok()?;
     let meta = std::mem::replace(&mut version.build, semver::BuildMetadata::EMPTY);
     let (sha, branch) = meta.split_once(META_SEP).unwrap_or((&meta, ""));
-    let kind = if !meta.is_empty() {
-        Kind::Alpha
-    } else if version.pre.is_empty() {
-        Kind::Stable
-    } else {
-        Kind::Beta
+    let kind = match (meta.is_empty(), version.pre.is_empty()) {
+        (true, true) => Kind::Stable,
+        (false, false) if dev_pre(&version.pre) => Kind::Dev,
+        _ => return None,
     };
-    let current = meta.is_empty() || alpha_pre(&version.pre);
     Some(Tag {
         kind,
         sha: sha.to_string(),
         branch: branch.to_string(),
-        rank: Rank(version, current),
+        rank: version,
     })
 }
 
-fn alpha_pre(pre: &semver::Prerelease) -> bool {
-    let numeric = |field: &str| !field.is_empty() && field.bytes().all(|b| b.is_ascii_digit());
-    let fields: Vec<&str> = pre.split('.').collect();
-    match fields.as_slice() {
-        ["alpha", n] => numeric(n),
-        ["beta", k, n] => numeric(k) && numeric(n),
-        _ => false,
-    }
+fn dev_pre(pre: &semver::Prerelease) -> bool {
+    pre.strip_prefix("dev.")
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Must match how release.yml cleans a branch name.
@@ -227,18 +212,17 @@ fn highest<'a>(
 fn pick<'a>(releases: &'a [Release], channel: &Channel, asset: &str) -> Option<&'a Release> {
     match channel {
         Channel::Stable => highest(releases, asset, |t| t.kind == Kind::Stable),
-        Channel::Beta => highest(releases, asset, |t| t.kind != Kind::Alpha),
-        Channel::Alpha(None) => highest(releases, asset, |t| t.branch.is_empty()),
-        Channel::Alpha(Some(of)) => {
+        Channel::Dev(None) => highest(releases, asset, |t| t.branch.is_empty()),
+        Channel::Dev(Some(of)) => {
             // a longer sha is cut to the tag's length to match
             let prefix = of.get(..SHA_LEN).unwrap_or(of);
             let branch = clean(of);
             highest(releases, asset, |t| {
-                t.kind == Kind::Alpha && t.sha.starts_with(prefix)
+                t.kind == Kind::Dev && t.sha.starts_with(prefix)
             })
             .or_else(|| {
                 highest(releases, asset, |t| {
-                    t.kind == Kind::Alpha && t.branch == branch
+                    t.kind == Kind::Dev && t.branch == branch
                 })
             })
         }
@@ -575,9 +559,8 @@ pub enum Error {
 fn no_release(channel: &Channel) -> String {
     match channel {
         Channel::Stable => "no stable release".to_string(),
-        Channel::Beta => "no stable or beta release".to_string(),
-        Channel::Alpha(None) => "no build from main".to_string(),
-        Channel::Alpha(Some(of)) => format!("no alpha of {of}"),
+        Channel::Dev(None) => "no build from main".to_string(),
+        Channel::Dev(Some(of)) => format!("no dev build of {of}"),
     }
 }
 

@@ -78,6 +78,7 @@ pub(crate) enum Action {
     Diagnostics,
     Verbosity,
     Zoom,
+    Mute,
     /// a voice plays; the scene title opens its menu
     Select,
     /// `false` for the one before
@@ -88,7 +89,7 @@ pub(crate) enum Action {
 
 /// Every `NAVIGATE` action but the rows, with its keys: the one table
 /// that [`Keyboard::navigate`] and help read.
-pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
+pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 16] {
     [
         (Action::Move(Dir::Left), &navigate.left),
         (Action::Move(Dir::Down), &navigate.down),
@@ -108,6 +109,7 @@ pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 15] {
         (Action::Diagnostics, &navigate.diagnostics),
         (Action::Verbosity, &navigate.verbosity),
         (Action::Zoom, &navigate.zoom),
+        (Action::Mute, &navigate.mute),
         (Action::Select, &navigate.select),
         (Action::Next(true), &navigate.next),
         (Action::Next(false), &navigate.previous),

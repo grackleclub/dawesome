@@ -9,6 +9,7 @@ use crate::spec::{Key, Keymap};
 mod clicks;
 mod menu;
 pub(crate) mod mode;
+mod mute;
 
 pub(crate) fn model() -> Model {
     let keymap = Keymap {
@@ -45,6 +46,7 @@ pub(crate) fn model() -> Model {
         crate::spec::Names::new(Vec::new()),
         4,
         topology(),
+        Mutes::new(1),
     );
     // the diagnostics pane shown, which the log tests here want
     let tui = mode::tui();
@@ -69,11 +71,7 @@ fn topology() -> Topology {
         stream,
         voices: 0,
     };
-    let edge = |from, to| Edge {
-        from,
-        to,
-        muted: false,
-    };
+    let edge = |from, to| Edge { from, to };
     Topology {
         nodes: vec![
             node(Column::In, Role::Keyboard, None),
