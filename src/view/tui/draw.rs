@@ -318,13 +318,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     hits.help.set(Rect::default());
     match glance.ui.overlay {
         Overlay::Help => {
-            let (area, close, window) =
-                super::help::overlay(frame, main, keymap, look, glance.ui.help.top);
-            hits.help.set(area);
-            hits.help_rows.store(window.rows as u64, Ordering::Relaxed);
+            let placed = super::help::overlay(frame, main, keymap, look, glance.ui.help.top);
+            hits.help.set(placed.area);
+            hits.help_rows
+                .store(placed.view.rows as u64, Ordering::Relaxed);
             hits.help_lines
-                .store(window.lines as u64, Ordering::Relaxed);
-            hits.key(Slot::HelpClose).set(close);
+                .store(placed.view.lines as u64, Ordering::Relaxed);
+            hits.key(Slot::HelpClose).set(placed.close);
+            hits.key(Slot::HelpQuit).set(placed.quit);
         }
         Overlay::Asking => {
             let key = Style::new().fg(look.color.popup_key);

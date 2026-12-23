@@ -195,11 +195,27 @@ fn blocks(keymap: &Keymap, look: &Look) -> Vec<(Line<'static>, Vec<Line<'static>
     }
     let notes = notes(keymap);
     if let Some((_, instrument)) = blocks.last_mut().filter(|_| !notes.is_empty()) {
-        instrument.push(Line::from("  notes"));
-        instrument.extend(notes.into_iter().map(|row| Line::from(format!("  {row}"))));
+        let word = Style::new().fg(look.color.popup_text);
+        for (i, row) in notes.iter().enumerate() {
+            let mut spans = keyed(&format!("  {row}"), key);
+            if i == 0 {
+                spans.push(Span::styled("   notes", word));
+            }
+            instrument.push(Line::from(spans));
+        }
     }
     blocks.retain(|(_, rows)| !rows.is_empty());
     blocks
+}
+
+/// `row` with each key in `key` and the gaps between them plain.
+fn keyed(row: &str, key: Style) -> Vec<Span<'static>> {
+    row.chars()
+        .map(|ch| match ch {
+            ' ' => Span::raw(" "),
+            ch => Span::styled(ch.to_string(), key),
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -227,64 +243,66 @@ fn key_style(look: &Look) -> Style {
     crate::view::look::shortcut(look.color.popup_key)
 }
 
-fn closing(keymap: &Keymap, look: &Look) -> Line<'static> {
+/// The bottom border's hints: the help keys and `close` on the left
+/// (none without a help key), `q quit` on the right.
+fn hints(keymap: &Keymap, look: &Look) -> (Line<'static>, Line<'static>) {
     let key = key_style(look);
-    let names = |keys: &[Key]| {
-        keys.iter()
-            .map(|&key| label(key))
-            .collect::<Vec<_>>()
-            .join(" or ")
+    let word = Style::new().fg(look.color.popup_text);
+    let hint = |keys: String, what: &'static str| {
+        Line::from(vec![
+            Span::raw(" "),
+            Span::styled(keys, key),
+            Span::styled(what, word),
+            Span::raw(" "),
+        ])
     };
-    let mut spans = Vec::new();
-    if !keymap.help.is_empty() {
-        spans.push(Span::styled(names(&keymap.help), key));
-        spans.push(Span::raw("  close"));
-        spans.push(Span::raw("        "));
-    }
-    let (quit, what) = match keymap.quit.is_empty() {
-        true => (&keymap.quit_now, "  quit now"),
-        false => (&keymap.quit, "  quit"),
+    let help: Vec<String> = keymap.help.iter().map(|&key| label(key)).collect();
+    let close = match help.is_empty() {
+        true => Line::default(),
+        false => hint(help.join(" "), " close"),
     };
-    spans.push(Span::styled(names(quit), key));
-    spans.push(Span::raw(what));
-    Line::from(spans)
+    (close, hint("q".to_string(), " quit"))
+}
+
+/// Where `help` drew its box and border hints, and what it shows.
+pub(crate) struct Placed {
+    pub(crate) area: Rect,
+    pub(crate) close: Rect,
+    pub(crate) quit: Rect,
+    pub(crate) view: HelpView,
 }
 
 /// Dims the frame, then draws help inside `main` from body line `top`,
-/// its closing row always last, with a mark on each border past which
-/// more lies. Returns the box, where its close hint went, and what it shows.
+/// with its close and quit hints on the bottom border and a mark on each
+/// border past which more lies.
 pub(super) fn overlay(
     frame: &mut Frame,
     main: Rect,
     keymap: &Keymap,
     look: &Look,
     top: usize,
-) -> (Rect, Rect, HelpView) {
+) -> Placed {
     let dim = Style::new()
         .fg(look.color.popup_under)
         .add_modifier(Modifier::DIM);
     let whole = frame.area();
     frame.buffer_mut().set_style(whole, dim);
 
-    let closing = closing(keymap, look);
+    let (close, quit) = hints(keymap, look);
     let room = main.inner(Margin::new(1, 1));
-    // two borders and the closing row
-    let rows = usize::from(room.height.saturating_sub(3));
+    let rows = usize::from(room.height.saturating_sub(2));
     let body = fit(&blocks(keymap, look), rows);
-    let window = HelpView {
+    let view = HelpView {
         top: top.min(body.len().saturating_sub(rows)),
         rows: rows.min(body.len()),
         lines: body.len(),
     };
-    let widest = body
-        .iter()
-        .chain([&closing])
-        .map(Line::width)
-        .max()
-        .unwrap_or(0);
+    // the bottom border holds a corner, both hints, and `─▾─┘`
+    let hinted = close.width() + quit.width() + 2;
+    let widest = body.iter().map(Line::width).max().unwrap_or(0).max(hinted);
     // two borders and two cells of padding
     let width = u16::try_from(widest + 4).unwrap_or(u16::MAX);
-    let height = u16::try_from(window.rows + 3).unwrap_or(u16::MAX);
+    let height = u16::try_from(view.rows + 2).unwrap_or(u16::MAX);
     let [area] = Layout::horizontal([Constraint::Length(width)])
         .flex(Flex::Center)
         .areas(room);
@@ -306,28 +324,41 @@ pub(super) fn overlay(
         .title(Line::from(" help ").style(Style::new().add_modifier(Modifier::BOLD)));
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    let [text, last] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
-    let shown: Vec<Line> = body
-        .into_iter()
-        .skip(window.top)
-        .take(window.rows)
-        .collect();
-    frame.render_widget(Paragraph::new(shown), text);
-    let close = match keymap.help.is_empty() {
-        true => Rect::default(),
-        false => super::spans_at(last, &closing.spans, 0..2),
+    let shown: Vec<Line> = body.into_iter().skip(view.top).take(view.rows).collect();
+    frame.render_widget(Paragraph::new(shown), inner);
+
+    let mut placed = Placed {
+        area,
+        close: Rect::default(),
+        quit: Rect::default(),
+        view,
     };
-    frame.render_widget(closing, last);
-    if area.width > 2 {
-        let x = area.right() - 2;
-        if window.top > 0 {
-            frame.buffer_mut().set_string(x, area.y, "▴", border);
-        }
-        if window.top + window.rows < window.lines {
-            frame
-                .buffer_mut()
-                .set_string(x, area.bottom() - 1, "▾", border);
-        }
+    if area.width <= 2 || area.height < 2 {
+        return placed;
     }
-    (area, close, window)
+    let bottom = area.bottom() - 1;
+    let x = area.right() - 2;
+    if view.top > 0 {
+        frame.buffer_mut().set_string(x, area.y, "▴", border);
+    }
+    if view.top + view.rows < view.lines {
+        frame.buffer_mut().set_string(x, bottom, "▾", border);
+    }
+    let left = Rect::new(area.x + 1, bottom, area.width - 2, 1);
+    let quit_x = area
+        .right()
+        .saturating_sub(3 + u16::try_from(quit.width()).unwrap_or(u16::MAX))
+        .max(left.x);
+    let right = Rect::new(quit_x, bottom, area.right() - 1 - quit_x, 1);
+    if close.width() > 0 {
+        placed.close = super::spans_at(left, &close.spans, 1..3);
+        frame
+            .buffer_mut()
+            .set_line(left.x, bottom, &close, left.width);
+    }
+    placed.quit = super::spans_at(right, &quit.spans, 1..3);
+    frame
+        .buffer_mut()
+        .set_line(right.x, bottom, &quit, right.width);
+    placed
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::tui::help::{lines, notes, overlay};
+use crate::view::tui::help::{lines, notes, overlay, Placed};
 
 fn layout(name: &str) -> Keymap {
     crate::script::tests::with_keyboard(&format!(
@@ -49,12 +49,51 @@ fn instrument_lists_play_stop_each_octave_then_the_notes() {
     assert_eq!(keys(&rows[1]), ranked(&keymap.stop));
     assert_eq!(keys(&rows[2]), ranked(&keymap.octave_down));
     assert_eq!(keys(&rows[3]), ranked(&keymap.octave_up));
-    assert_eq!(rows[4].trim(), "notes");
     let indented: Vec<String> = notes(&keymap)
         .into_iter()
         .map(|row| format!("  {row}"))
         .collect();
-    assert_eq!(rows[5..], indented[..]);
+    assert_eq!(rows[4], format!("{}   notes", indented[0]));
+    assert_eq!(rows[5..], indented[1..]);
+}
+
+/// The INSTRUMENT section's note rows, as drawn.
+fn note_lines(keymap: &Keymap, look: &Look) -> Vec<Line<'static>> {
+    let all = lines(keymap, look);
+    let at = all
+        .iter()
+        .position(|line| line.to_string() == "INSTRUMENT")
+        .unwrap();
+    all[at + 5..]
+        .iter()
+        .take_while(|line| line.width() > 0)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn the_note_keys_are_bold_in_the_key_color_with_their_word_beside_the_first_row() {
+    let look = the_look();
+    let keymap = layout("qwerty");
+    let rows = note_lines(&keymap, &look);
+    assert_eq!(rows.len(), notes(&keymap).len());
+    let key = crate::view::look::shortcut(look.color.popup_key);
+    for (i, row) in rows.iter().enumerate() {
+        let mut spans: Vec<&Span> = row
+            .spans
+            .iter()
+            .filter(|span| span.content != " ")
+            .collect();
+        if i == 0 {
+            let word = spans.pop().unwrap();
+            assert_eq!(word.style.fg, Some(look.color.popup_text));
+            assert!(!word.style.add_modifier.contains(Modifier::BOLD));
+        }
+        assert!(!spans.is_empty());
+        assert!(spans.iter().all(|span| span.style == key), "{i}");
+    }
+    let gaps = rows[0].spans.iter().filter(|span| span.content == " ");
+    assert!(gaps.into_iter().all(|span| span.style == Style::default()));
 }
 
 #[test]
@@ -150,13 +189,18 @@ fn over(height: u16) -> (Buffer, Rect) {
 }
 
 fn over_from(height: u16, top: usize) -> (Buffer, Rect) {
-    let mut placed = Rect::default();
+    let (buffer, placed) = placed(height, top);
+    (buffer, placed.area)
+}
+
+fn placed(height: u16, top: usize) -> (Buffer, Placed) {
+    let mut placed = None;
     let buffer = drawn_buffer(80, height, |frame| {
         let area = frame.area();
         frame.render_widget(pane(), area);
-        placed = overlay(frame, area, &stock(), &the_look(), top).0;
+        placed = Some(overlay(frame, area, &stock(), &the_look(), top));
     });
-    (buffer, placed)
+    (buffer, placed.unwrap())
 }
 
 #[test]
@@ -178,7 +222,7 @@ fn help_sits_inside_the_pane_and_shrinks_to_fit() {
         let pane = Rect::new(0, 0, 80, height).inner(ratatui::layout::Margin::new(1, 1));
         assert_eq!(placed.intersection(pane), placed, "{height}");
         let (_, y) = cell_of(&buffer, " close");
-        assert_eq!(y, placed.bottom() - 2, "{height}");
+        assert_eq!(y, placed.bottom() - 1, "{height}");
     }
     let (_, tall) = over(50);
     let (_, short) = over(16);
@@ -186,11 +230,32 @@ fn help_sits_inside_the_pane_and_shrinks_to_fit() {
 }
 
 #[test]
-fn the_closing_row_names_the_help_and_quit_keys() {
-    let (buffer, _) = over(50);
-    let (x, y) = cell_of(&buffer, "? or /  close");
-    assert_eq!(buffer[(x, y)].fg, the_look().color.shortcut);
-    cell_of(&buffer, "ctrl-q  quit");
+fn the_bottom_border_holds_close_on_the_left_and_quit_on_the_right() {
+    let look = the_look();
+    let key = crate::view::look::shortcut(look.color.popup_key);
+    for height in [50, 16] {
+        let (buffer, placed) = placed(height, 0);
+        let bottom = placed.area.bottom() - 1;
+        assert_eq!((placed.close.y, placed.quit.y), (bottom, bottom));
+        assert_eq!(placed.close.x, placed.area.x + 2);
+        assert!(placed.quit.right() <= placed.area.right() - 3);
+        assert!(placed.close.right() < placed.quit.x);
+        let help = stock().help.iter().map(|&k| k.name()).collect::<Vec<_>>();
+        let keys = u16::try_from(help.join(" ").chars().count()).unwrap();
+        for (hint, keys) in [(placed.close, keys), (placed.quit, 1)] {
+            for x in hint.x..hint.right() {
+                let cell = &buffer[(x, bottom)];
+                if x < hint.x + keys {
+                    assert_eq!(cell.style().fg, key.fg, "{x}");
+                    assert!(cell.modifier.contains(Modifier::BOLD), "{x}");
+                } else {
+                    assert_eq!(cell.fg, look.color.popup_text, "{x}");
+                    assert!(!cell.modifier.contains(Modifier::BOLD), "{x}");
+                }
+            }
+        }
+        assert_eq!(buffer[(placed.quit.x, bottom)].symbol(), "q");
+    }
 }
 
 #[test]
@@ -205,9 +270,9 @@ fn the_main_pane_offers_help_on_its_top_border() {
     assert_eq!(hits.target(x + 3, 0), crate::session::Target::Help);
 }
 
-/// The lines between the box's title and its closing row.
+/// The lines between the box's borders.
 fn body(buffer: &Buffer, placed: Rect) -> Vec<(String, Style)> {
-    (placed.y + 1..placed.bottom() - 2)
+    (placed.y + 1..placed.bottom() - 1)
         .map(|y| {
             let text = cells(buffer, y, placed.x + 2, placed.right() - 2);
             let x = placed.x + 2 + u16::try_from(text.len() - text.trim_start().len()).unwrap();
@@ -220,8 +285,8 @@ fn body(buffer: &Buffer, placed: Rect) -> Vec<(String, Style)> {
 fn help_drops_its_spacers_first_when_short() {
     let all = lines(&stock(), &the_look());
     let filled = all.iter().filter(|line| line.width() > 0).count();
-    // the pane's borders, the box's, and the closing row
-    let height = u16::try_from(filled + 5).unwrap();
+    // the pane's borders and the box's
+    let height = u16::try_from(filled + 4).unwrap();
     let (buffer, placed) = over(height);
     let rows = body(&buffer, placed);
     assert_eq!(rows.len(), filled);
@@ -280,11 +345,13 @@ fn under_help_a_click_closes_on_its_hints_or_off_its_box() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.overlay = crate::session::Overlay::Help;
     });
-    let (x, y) = cell_of(&buffer, "? or /  close");
+    let (x, y) = cell_of(&buffer, "? / close");
     assert_eq!(hits.target(x, y), Target::Help);
-    assert_eq!(hits.target(x + 9, y), Target::Help);
-    let (x, y) = cell_of(&buffer, "ctrl-q  quit");
-    assert_eq!(hits.target(x, y), Target::Blank);
+    assert_eq!(hits.target(x + 8, y), Target::Help);
+    let (x, y) = cell_of(&buffer, "q quit");
+    assert_eq!(hits.target(x, y), Target::Quit);
+    assert_eq!(hits.target(x + 5, y), Target::Quit);
+    assert_eq!(hits.target(x + 6, y), Target::Blank);
     let (x, y) = cell_of(&buffer, "NAVIGATE");
     assert_eq!(hits.target(x, y), Target::Blank);
     let top = buffer.area.width - 8;
@@ -323,9 +390,4 @@ fn help_draws_its_keys_bold_and_their_words_plain() {
     assert!(keys
         .iter()
         .all(|cell| cell.modifier.contains(Modifier::BOLD)));
-    let (x, y) = cell_of(&buffer, "? or /  close");
-    assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
-    let word = &buffer[(x + 8, y)];
-    assert_eq!(word.symbol(), "c");
-    assert!(!word.modifier.contains(Modifier::BOLD));
 }

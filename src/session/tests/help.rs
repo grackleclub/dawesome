@@ -83,3 +83,21 @@ fn help_reopens_at_its_top_and_a_shorter_draw_pulls_it_back() {
     press(&mut model, '?');
     assert_eq!(model.ui.help.top, 0);
 }
+
+#[test]
+fn q_or_a_quit_key_in_help_opens_the_quit_prompt() {
+    let quit = launched(DEFAULT_SCENE).keyboard.keymap().quit.clone();
+    assert_eq!(quit, [Key::Ctrl('q')]);
+    for ctrl in [false, true] {
+        let mut model = helped(5, 20);
+        assert!(!quits(&mut model, key('q', ctrl)));
+        assert_eq!(model.ui.overlay, Overlay::Asking, "{ctrl}");
+    }
+}
+
+#[test]
+fn a_click_on_helps_quit_hint_opens_the_quit_prompt() {
+    let mut model = helped(5, 20);
+    assert!(!quits(&mut model, Msg::Click(Target::Quit, read())));
+    assert_eq!(model.ui.overlay, Overlay::Asking);
+}

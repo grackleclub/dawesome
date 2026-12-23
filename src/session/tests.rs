@@ -151,7 +151,7 @@ fn only_a_help_key_closes_help_and_the_rest_do_nothing() {
     for close in ['?', '/'] {
         send(&mut model, key('?', false));
         assert_eq!(model.ui.overlay, Overlay::Help);
-        for other in ['a', '=', 'q'] {
+        for other in ['a', '=', 'w'] {
             assert_eq!(send(&mut model, key(other, false)), vec![], "{other}");
             assert_eq!(model.ui.overlay, Overlay::Help, "{other}");
         }

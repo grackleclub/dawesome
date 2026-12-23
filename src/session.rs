@@ -73,6 +73,8 @@ pub(crate) enum Target {
     Mode,
     Answer(bool),
     Help,
+    /// help's quit hint, which asks
+    Quit,
     /// off an open help box
     Off,
     Blank,
@@ -473,6 +475,7 @@ impl Model {
                 self.ui.notice = None;
                 return Some(Outcome::Help);
             }
+            Target::Quit => return Some(Outcome::Ask),
         }
         None
     }
@@ -639,13 +642,15 @@ impl Model {
                 };
                 (flow, Origin::Key { read })
             }
-            // only a help key or stop closes; quit now still quits; a release
-            // still ends its note
+            // only a help key or stop closes; quit now still quits; q or quit
+            // asks; a release still ends its note
             (Overlay::Help, Msg::Key(stroke, _)) if stroke.kind != Kind::Release => {
                 if stroke.kind == Kind::Press && self.keyboard.answer(stroke) == Outcome::Quit {
                     return ControlFlow::Break(());
                 }
-                if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
+                if self.keyboard.asks(stroke) {
+                    self.ui.overlay = Overlay::Asking;
+                } else if self.keyboard.help(stroke) || self.keyboard.stops(stroke) {
                     self.ui.overlay = Overlay::None;
                 } else if let Some(key) = self.keyboard.menu(stroke) {
                     self.ui.help.key(key);
@@ -666,6 +671,10 @@ impl Model {
             }
             (Overlay::Help, Msg::Click(Target::Help | Target::Off, _)) => {
                 self.ui.overlay = Overlay::None;
+                return ControlFlow::Continue(());
+            }
+            (Overlay::Help, Msg::Click(Target::Quit, _)) => {
+                self.ui.overlay = Overlay::Asking;
                 return ControlFlow::Continue(());
             }
             (Overlay::Help | Overlay::Asking, Msg::Click(..)) => return ControlFlow::Continue(()),

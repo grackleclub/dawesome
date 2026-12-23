@@ -330,9 +330,11 @@ enum Slot {
     Help,
     /// help's own close hint
     HelpClose,
+    /// help's quit hint
+    HelpQuit,
 }
 
-const SLOTS: usize = 20;
+const SLOTS: usize = 21;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -362,6 +364,7 @@ impl Slot {
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
             Self::Help | Self::HelpClose => Target::Help,
+            Self::HelpQuit => Target::Quit,
         }
     }
 }
@@ -388,6 +391,7 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::No,
     Slot::Help,
     Slot::HelpClose,
+    Slot::HelpQuit,
 ];
 
 impl Hits {
@@ -438,17 +442,17 @@ impl Hits {
                 false => Target::Menu,
             };
         }
-        // open help closes from its hints or off its box, and nothing
-        // under it takes a click
+        // open help closes from its hints or off its box, asks to quit
+        // from its quit hint, and nothing under it takes a click
         let help = self.help.rect();
         if !help.is_empty() {
-            let hint = [Slot::HelpClose, Slot::Help]
+            let hint = [Slot::HelpQuit, Slot::HelpClose, Slot::Help]
                 .into_iter()
-                .any(|slot| self.key(slot).contains(column, row));
+                .find(|&slot| self.key(slot).contains(column, row));
             return match (hint, help.contains(at)) {
-                (true, _) => Target::Help,
-                (false, true) => Target::Blank,
-                (false, false) => Target::Off,
+                (Some(slot), _) => slot.target(),
+                (None, true) => Target::Blank,
+                (None, false) => Target::Off,
             };
         }
         // the prompt's answers lie over everything else

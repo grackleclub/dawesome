@@ -276,7 +276,7 @@ fn help_draws_keys_text_and_border() {
     let look = popped(|_| {});
     let mut placed = Rect::default();
     let buffer = drawn_buffer(80, 50, |frame| {
-        placed = super::super::help::overlay(frame, frame.area(), &stock(), &look, 0).0;
+        placed = super::super::help::overlay(frame, frame.area(), &stock(), &look, 0).area;
     });
     let row = (placed.y + 1..placed.bottom())
         .find(|&y| (placed.x..placed.right()).any(|x| buffer[(x, y)].fg == Color::LightRed))
@@ -355,7 +355,7 @@ fn a_picked_themes_popups_draw_in_its_popup_roles() {
 
         let mut placed = Rect::default();
         let buffer = drawn_buffer(80, 50, |frame| {
-            placed = super::super::help::overlay(frame, frame.area(), &stock(), &look, 0).0;
+            placed = super::super::help::overlay(frame, frame.area(), &stock(), &look, 0).area;
         });
         let cells: Vec<_> = (placed.y + 1..placed.bottom() - 1)
             .flat_map(|y| (placed.x + 1..placed.right() - 1).map(move |x| (x, y)))
