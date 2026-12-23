@@ -380,6 +380,8 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
+        optional(field::UNMUTE_AUTO, Ty::Boolean, Bound::Any),
+        optional(field::UNMUTE_WARN, Ty::Boolean, Bound::Any),
         optional(field::COLOUR, Ty::Table, Bound::Any),
     ],
 };

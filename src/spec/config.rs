@@ -246,6 +246,10 @@ pub struct TuiConfig {
     pub footer_blink: Duration,
     /// Whether the diagnostics pane shows at start.
     pub diagnostics_visible: bool,
+    /// Entering `INSTRUMENT` on a muted voice unmutes it.
+    pub unmute_auto: bool,
+    /// Without `unmute_auto`, entering `INSTRUMENT` on a muted voice warns.
+    pub unmute_warn: bool,
     /// A shortcut key where it shows, in `NAVIGATE`.
     pub colour_shortcut: ratatui::style::Color,
     /// `NAVIGATE`'s tab and focus; the scene title and menu in every mode.

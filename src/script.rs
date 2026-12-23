@@ -568,6 +568,8 @@ mod field {
     pub(super) const ERROR: &str = "error";
     pub(super) const DIM: &str = "dim";
     pub(super) const MUTED: &str = "muted";
+    pub(super) const UNMUTE_AUTO: &str = "unmute_auto";
+    pub(super) const UNMUTE_WARN: &str = "unmute_warn";
     pub(super) const WINDOW: &str = "window";
     pub(super) const RECORDS: &str = "records";
     pub(super) const FLOOR: &str = "floor";

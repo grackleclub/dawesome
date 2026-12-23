@@ -28,7 +28,7 @@ use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
-pub(crate) use mute::Mutes;
+pub(crate) use mute::{Mutes, OnMuted};
 pub(crate) use shown::Shown;
 pub(crate) use source::{Sources, Stream};
 
@@ -193,6 +193,7 @@ pub(crate) struct Model {
     unset: Vec<[bool; 4]>,
     /// for the rings and the audio callback
     pub(crate) mutes: Mutes,
+    pub(crate) on_muted: OnMuted,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
 }
@@ -268,6 +269,7 @@ impl Model {
             shown,
             unset: vec![[false; 4]; topology.nodes.len()],
             mutes,
+            on_muted: OnMuted::Warn,
             grid: Grid::new(&topology),
             topology,
         }
@@ -278,6 +280,7 @@ impl Model {
     pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed = false;
+        self.on_muted = OnMuted::new(config.unmute_auto, config.unmute_warn);
         self.ui.verbosity = persisted.verbosity;
         self.ui.diagnostics = persisted.diagnostics;
         let show = &config.monitor_show;
@@ -449,12 +452,32 @@ impl Model {
         match self.topology.nodes[self.ui.node].role {
             role if plays(self.keyboard.keymap(), role) => {
                 self.ui.focus = Focus::Node;
-                self.ui.mode = Mode::Instrument;
+                if self.ui.mode != Mode::Instrument {
+                    self.ui.mode = Mode::Instrument;
+                    self.entered_muted();
+                }
             }
             Role::Instrument(_) => {
                 self.ui.notice = Some("the keyboard is not connected to this instrument");
             }
             _ => self.ui.notice = Some("only an instrument plays from the keyboard"),
+        }
+    }
+
+    /// Once per entry into `INSTRUMENT`, never per note.
+    fn entered_muted(&mut self) {
+        let node = self.ui.node;
+        if !self.shown.muted(node) {
+            return;
+        }
+        let voice = &self.topology.nodes[node].label;
+        match self.on_muted {
+            OnMuted::Unmute => {
+                events::unmuted(voice);
+                self.mute();
+            }
+            OnMuted::Warn => events::playing_muted(voice),
+            OnMuted::Nothing => {}
         }
     }
 

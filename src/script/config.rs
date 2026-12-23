@@ -704,6 +704,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
+            unmute_auto: tui.get(field::UNMUTE_AUTO)?,
+            unmute_warn: tui.get(field::UNMUTE_WARN)?,
             colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
             colour_navigate: colour::named(&tui, field::NAVIGATE)?,
             colour_instrument: colour::named(&tui, field::INSTRUMENT)?,

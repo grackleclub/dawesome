@@ -160,3 +160,113 @@ fn mute_does_nothing_while_the_title_or_the_log_has_focus() {
         assert!(cmds.is_empty(), "{focus:?}");
     }
 }
+
+/// A muted voice, back in `NAVIGATE` on it, doing `on_muted` on entry.
+fn muted_voice(on_muted: OnMuted) -> Model {
+    let mut model = on(Role::Instrument(0));
+    press(&mut model, 'm');
+    assert!(model.shown.muted(model.ui.node));
+    model.on_muted = on_muted;
+    model
+}
+
+/// Severity and voice of each `instrument` event `emit` raises.
+fn entered(emit: impl FnOnce()) -> Vec<(Severity, Option<String>)> {
+    crate::log::capture::captured(emit)
+        .iter()
+        .filter(|event| event.target == "instrument")
+        .map(|event| (event.severity, event.field("voice").map(str::to_string)))
+        .collect()
+}
+
+#[test]
+fn entering_a_muted_voice_warns_once_and_keeps_it_muted() {
+    let mut model = muted_voice(OnMuted::Warn);
+    let at = model.ui.node;
+    let label = model.topology.nodes[at].label.clone();
+    let events = entered(|| {
+        press(&mut model, 'i');
+    });
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert!(model.shown.muted(at));
+    assert!(model.mutes.voices()[0].load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(events, [(Severity::Warn, Some(label))]);
+    // a note, or entering again where it already plays, warns no more
+    let again = entered(|| {
+        press(&mut model, 'a');
+        press(&mut model, 'i');
+    });
+    assert_eq!(again, []);
+}
+
+#[test]
+fn entering_a_muted_voice_unmutes_it_when_auto() {
+    let mut model = muted_voice(OnMuted::Unmute);
+    let at = model.ui.node;
+    let label = model.topology.nodes[at].label.clone();
+    let events = entered(|| {
+        press(&mut model, 'i');
+    });
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert!(!model.shown.muted(at));
+    assert!(!model.mutes.voices()[0].load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(events, [(Severity::Info, Some(label))]);
+}
+
+#[test]
+fn entering_a_muted_voice_says_nothing_with_both_off() {
+    let mut model = muted_voice(OnMuted::Nothing);
+    let at = model.ui.node;
+    let events = entered(|| {
+        press(&mut model, 'i');
+    });
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert!(model.shown.muted(at));
+    assert_eq!(events, []);
+}
+
+#[test]
+fn entering_an_unmuted_voice_says_nothing() {
+    let mut model = on(Role::Instrument(0));
+    let events = entered(|| {
+        press(&mut model, 'i');
+    });
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert_eq!(events, []);
+}
+
+#[test]
+fn the_settings_choose_what_entering_a_muted_voice_does() {
+    assert_eq!(OnMuted::new(true, true), OnMuted::Unmute);
+    assert_eq!(OnMuted::new(true, false), OnMuted::Unmute);
+    assert_eq!(OnMuted::new(false, true), OnMuted::Warn);
+    assert_eq!(OnMuted::new(false, false), OnMuted::Nothing);
+    let tui = tui();
+    assert!(!tui.unmute_auto);
+    assert!(tui.unmute_warn);
+    assert_eq!(on(Role::Sum).on_muted, OnMuted::Warn);
+}
+
+#[test]
+fn enter_and_a_click_on_a_muted_voice_warn_as_i_does() {
+    let enter = |model: &mut Model| {
+        super::mode::press_key(model, Key::Enter);
+    };
+    let click = |model: &mut Model| {
+        let at = model.ui.node;
+        let flow = model.update(
+            Msg::Click(Target::Node(at), read()),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
+        assert!(flow.is_continue());
+    };
+    for enters in [enter, click] {
+        let mut model = muted_voice(OnMuted::Warn);
+        let events = entered(|| enters(&mut model));
+        assert_eq!(model.ui.mode, Mode::Instrument);
+        assert!(model.shown.muted(model.ui.node));
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].0, Severity::Warn);
+    }
+}

@@ -282,6 +282,8 @@ return {
 				"diagnostics",
 				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
 			},
+			{ "unmute_auto", false, "boolean", "entering INSTRUMENT on a muted voice unmutes it" },
+			{ "unmute_warn", true, "boolean", "warn when entering INSTRUMENT on a muted voice" },
 			{
 				"colour",
 				{

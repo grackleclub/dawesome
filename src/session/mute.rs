@@ -3,6 +3,24 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+/// What entering `INSTRUMENT` on a muted voice does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OnMuted {
+    Unmute,
+    Warn,
+    Nothing,
+}
+
+impl OnMuted {
+    pub(crate) fn new(auto: bool, warn: bool) -> Self {
+        match (auto, warn) {
+            (true, _) => Self::Unmute,
+            (false, true) => Self::Warn,
+            (false, false) => Self::Nothing,
+        }
+    }
+}
+
 /// Voice and output mutes: the model writes them, the callback reads them.
 #[derive(Clone, Debug)]
 pub(crate) struct Mutes {
