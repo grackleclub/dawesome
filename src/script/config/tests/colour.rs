@@ -11,6 +11,7 @@ fn colour_defaults() {
     assert_eq!(tui.colour_warn, Color::Yellow);
     assert_eq!(tui.colour_error, Color::Red);
     assert_eq!(tui.colour_dim, Color::DarkGray);
+    assert_eq!(tui.colour_muted, Color::Magenta);
 }
 
 #[test]

@@ -109,6 +109,8 @@ mod bound {
     // ms; under 1 a jump clicks or zippers, past 50 the change lags audibly
     pub(super) const STEAL_GLIDE: Bound = Bound::Between(1.0, 50.0);
     pub(super) const CUTOFF_GLIDE: Bound = Bound::Between(1.0, 100.0);
+    // ms; shorter clicks, longer lags the key
+    pub(super) const MUTE_FADE: Bound = Bound::Between(0.1, 100.0);
     pub(super) const NOTE: Bound = Bound::Between(0.0, 127.0);
     // past MIDI's whole range every note it plays is silent
     pub(super) const TRANSPOSITION: Bound = Bound::Between(-127.0, 127.0);
@@ -319,6 +321,7 @@ pub(super) const CONFIG_BUFFER: Schema = Schema {
             Ty::Integer,
             Bound::Between(2.0, 8.0),
         ),
+        optional(field::MUTE_FADE, Ty::Number, bound::MUTE_FADE),
     ],
 };
 
@@ -377,6 +380,8 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
+        optional(field::UNMUTE_AUTO, Ty::Boolean, Bound::Any),
+        optional(field::UNMUTE_WARN, Ty::Boolean, Bound::Any),
         optional(field::COLOUR, Ty::Table, Bound::Any),
     ],
 };
@@ -391,6 +396,7 @@ pub(super) const CONFIG_COLOUR: Schema = Schema {
         optional(field::WARN, Ty::Text, Bound::Any),
         optional(field::ERROR, Ty::Text, Bound::Any),
         optional(field::DIM, Ty::Text, Bound::Any),
+        optional(field::MUTED, Ty::Text, Bound::Any),
     ],
 };
 

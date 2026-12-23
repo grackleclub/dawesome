@@ -9,7 +9,7 @@ Presentation only: draws data it is handed, does no work of its own.
 | [`widgets.rs`](./widgets.rs) | reusable widgets: [`scope`](./widgets/scope.rs), [`spectrum`](./widgets/spectrum.rs), [`tuner`](./widgets/tuner.rs) |
 | [`monitor.rs`](./monitor.rs) | a node's monitors, laid out to fit |
 | [`node.rs`](./node.rs) | an audio node, small and large, with monitors and node settings |
-| [`graph.rs`](./graph.rs) | the signal graph: nodes, edges, focus |
+| [`graph.rs`](./graph.rs) | the signal graph: nodes, edges, focus, and mute |
 | [`pitch.rs`](./pitch.rs) | pitch detection for the tuner |
 | [`fft.rs`](./fft.rs) | the spectrum's transform, with `realfft`, run by the TUI |
 | [`format.rs`](./format.rs) | command output: pretty, JSON, or TOML |

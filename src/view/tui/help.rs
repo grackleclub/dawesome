@@ -103,6 +103,7 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
                 (rows(keymap), "row"),
                 (one(Action::Select), "select"),
                 (one(Action::Zoom), "zoom"),
+                (one(Action::Mute), "mute"),
                 (scenes(keymap), "scenes: up from row 1, then select"),
                 ("click".to_string(), "any key hint does what its key does"),
             ],

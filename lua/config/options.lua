@@ -3,7 +3,7 @@
 -- { key, { ...settings }, comment = ... }, whose LuaLS class is named for
 -- its path: `tui.source` is daw.ConfigTuiSource.
 return {
-	{ "version", "0.42.0", "string", "the release that last changed this file" },
+	{ "version", "0.43.0", "string", "the release that last changed this file" },
 	{
 		"buffer",
 		{
@@ -16,8 +16,14 @@ return {
 				"integer",
 				"after two failures at n frames, try n * fallback_factor",
 			},
+			{
+				"mute_fade",
+				5,
+				"number",
+				"ms a voice or the output takes to fade out on mute and back in on unmute, 0.1 to 100",
+			},
 		},
-		comment = "audio callback size",
+		comment = "the audio callback: its size, and the mute fade",
 	},
 	{
 		"editor",
@@ -276,6 +282,8 @@ return {
 				"diagnostics",
 				{ { "visible", false, "boolean", "whether the diagnostics pane shows at start" } },
 			},
+			{ "unmute_auto", false, "boolean", "entering INSTRUMENT on a muted voice unmutes it" },
+			{ "unmute_warn", true, "boolean", "warn when entering INSTRUMENT on a muted voice" },
 			{
 				"colour",
 				{
@@ -290,6 +298,7 @@ return {
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
 					{ "error", "red", "string", "an error in the footer, and its count" },
 					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
+					{ "muted", "magenta", "string", "a muted node's spectrograph" },
 				},
 				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
 			},

@@ -9,11 +9,9 @@ fn versions_parse_and_order_as_semver() {
         version(&table, "test").ok().flatten()
     };
     let v = |text| parsed(text).unwrap_or_else(|| panic!("{text}"));
-    assert!(v("0.17.1") < v("0.18.0-beta.1"));
-    assert!(v("0.18.0-beta.1") < v("0.18.0-beta.2"));
-    assert!(v("0.18.0-beta.2") < v("0.18.0"));
+    assert!(v("0.17.1") < v("0.18.0"));
     assert!(v("0.9.0") < v("0.10.0"));
-    assert_eq!(v("1.2.3-beta.4").to_string(), "1.2.3-beta.4");
+    assert_eq!(v("1.2.3").to_string(), "1.2.3");
     for bad in [
         "",
         "1.2",
@@ -22,6 +20,8 @@ fn versions_parse_and_order_as_semver() {
         "1.2.x",
         "1.2.3-rc.1",
         "1.2.3-beta",
+        "1.2.3-beta.1",
+        "1.2.3-dev.1",
         "1.2.3+beef3d0",
         "v1.2.3",
     ] {

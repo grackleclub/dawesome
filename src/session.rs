@@ -6,7 +6,9 @@
 //! A view reads the model and sends messages, but never builds a session,
 //! so a second view can reuse this wiring unchanged.
 
+mod events;
 mod latency;
+mod mute;
 mod shown;
 mod source;
 
@@ -26,6 +28,7 @@ use crate::spec::{Config, Event, Key, Keymap, Severity, StreamName, TuiConfig};
 use crate::{input, output};
 
 pub(crate) use latency::{Latency, Spread, Window};
+pub(crate) use mute::{Mutes, OnMuted};
 pub(crate) use shown::Shown;
 pub(crate) use source::{Sources, Stream};
 
@@ -188,6 +191,9 @@ pub(crate) struct Model {
     pub(crate) shown: Shown,
     /// what each node shows before any toggle, so only toggles carry
     unset: Vec<[bool; 4]>,
+    /// for the rings and the audio callback
+    pub(crate) mutes: Mutes,
+    pub(crate) on_muted: OnMuted,
     pub(crate) topology: Topology,
     pub(crate) grid: Grid,
 }
@@ -236,7 +242,13 @@ impl Model {
         names: crate::spec::Names,
         page: i64,
         topology: Topology,
+        mutes: Mutes,
     ) -> Self {
+        let shown = Shown::new(topology.nodes.len());
+        for (at, node) in topology.nodes.iter().enumerate() {
+            // the audio input is not mixed in
+            shown.set_muted(at, node.role == Role::Through);
+        }
         Self {
             keyboard,
             freqs,
@@ -254,8 +266,10 @@ impl Model {
                 notice: None,
                 menu: Menu::default(),
             },
-            shown: Shown::new(topology.nodes.len()),
+            shown,
             unset: vec![[false; 4]; topology.nodes.len()],
+            mutes,
+            on_muted: OnMuted::Warn,
             grid: Grid::new(&topology),
             topology,
         }
@@ -266,6 +280,7 @@ impl Model {
     pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed = false;
+        self.on_muted = OnMuted::new(config.unmute_auto, config.unmute_warn);
         self.ui.verbosity = persisted.verbosity;
         self.ui.diagnostics = persisted.diagnostics;
         let show = &config.monitor_show;
@@ -437,12 +452,48 @@ impl Model {
         match self.topology.nodes[self.ui.node].role {
             role if plays(self.keyboard.keymap(), role) => {
                 self.ui.focus = Focus::Node;
-                self.ui.mode = Mode::Instrument;
+                if self.ui.mode != Mode::Instrument {
+                    self.ui.mode = Mode::Instrument;
+                    self.entered_muted();
+                }
             }
             Role::Instrument(_) => {
                 self.ui.notice = Some("the keyboard is not connected to this instrument");
             }
             _ => self.ui.notice = Some("only an instrument plays from the keyboard"),
+        }
+    }
+
+    /// Once per entry into `INSTRUMENT`, never per note.
+    fn entered_muted(&mut self) {
+        let node = self.ui.node;
+        if !self.shown.muted(node) {
+            return;
+        }
+        let voice = &self.topology.nodes[node].label;
+        match self.on_muted {
+            OnMuted::Unmute => {
+                events::unmuted(voice);
+                self.mute();
+            }
+            OnMuted::Warn => events::playing_muted(voice),
+            OnMuted::Nothing => {}
+        }
+    }
+
+    fn mute(&mut self) {
+        let node = self.ui.node;
+        let toggled = || {
+            let muted = !self.shown.muted(node);
+            self.shown.set_muted(node, muted);
+            muted
+        };
+        match self.topology.nodes[node].role {
+            Role::Instrument(instrument) => self.mutes.set_voice(instrument, toggled()),
+            Role::Output => self.mutes.set_out(toggled()),
+            // nothing routes the mic into the mix, so it stays muted
+            Role::Through => events::mic_stays_muted(),
+            _ => {}
         }
     }
 
@@ -461,7 +512,7 @@ impl Model {
             Action::Select if self.ui.focus == Focus::Scene => self.ui.toggle_menu(),
             Action::Select => self.play_focused(),
             // off the graph no node shows focus, so none is acted on
-            Action::Toggle(_) if self.ui.focus != Focus::Node => {}
+            Action::Toggle(_) | Action::Mute if self.ui.focus != Focus::Node => {}
             Action::Zoom if self.ui.focus != Focus::Node => self.ui.zoomed = false,
             Action::Toggle(monitor) => {
                 let node = self.ui.node;
@@ -481,6 +532,7 @@ impl Model {
             Action::Zoom => {
                 self.ui.zoomed = !self.ui.zoomed && zooms(&self.topology.nodes[self.ui.node]);
             }
+            Action::Mute => self.mute(),
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
                     Severity::Error => Severity::Warn,
@@ -1005,6 +1057,7 @@ impl Session {
         let (tee_tx, output_tee) = audio::tee(tee_frames(sample_rate), output.channels);
         let (pool_tees, pool_streams) = pools(&scene, sample_rate, tee_frames(sample_rate));
         let meter = meter_channel(config, output.input.as_ref().map(|c| c.channels))?;
+        let mutes = Mutes::new(scene.reports.len());
         let player = Player::new(
             Feed::Live {
                 instruments: std::mem::take(&mut scene.timeline.instruments),
@@ -1015,7 +1068,9 @@ impl Session {
         )
         .with_filter(scene.filter.take())
         .with_output_tee(tee_tx)
-        .with_pool_tees(pool_tees);
+        .with_pool_tees(pool_tees)
+        .with_mute(mutes.out(), config.mute_fade)
+        .with_voice_mutes(mutes.voices(), config.mute_fade);
 
         let (stamps, recorder, records) =
             audio::timing(rings, config.queue, config.tui.latency_records);
@@ -1089,6 +1144,7 @@ impl Session {
             scene.names,
             config.tui.log_rows.into(),
             topology,
+            mutes,
         );
         model.start(&config.tui, &persisted);
 

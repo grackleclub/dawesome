@@ -305,21 +305,14 @@ fn built_in(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
     Ok(base)
 }
 
-/// The `version` a checked table names, if any:
-/// MAJOR.MINOR.PATCH, or MAJOR.MINOR.PATCH-beta.N, the forms Cargo.toml's
-/// version takes; semver sorts a release after its betas.
+/// The `version` a checked table names, if any: MAJOR.MINOR.PATCH, a
+/// release's version.
 fn version(table: &mlua::Table, name: &str) -> Result<Option<semver::Version>, Error> {
     let Some(text) = table.get::<Option<String>>(field::VERSION)? else {
         return Ok(None);
     };
-    let beta = |pre: &semver::Prerelease| {
-        pre.is_empty()
-            || pre
-                .strip_prefix("beta.")
-                .is_some_and(|n| n.parse::<u64>().is_ok())
-    };
     match semver::Version::parse(&text) {
-        Ok(version) if version.build.is_empty() && beta(&version.pre) => Ok(Some(version)),
+        Ok(version) if version.build.is_empty() && version.pre.is_empty() => Ok(Some(version)),
         _ => Err(ErrorKind::ConfigVersion {
             name: name.to_string(),
             version: text,
@@ -653,6 +646,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             origin: BufferOrigin::Settings,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        mute_fade: within(&buffer, field::MUTE_FADE)?,
         instruments_warn: table
             .get::<mlua::Table>(field::INSTRUMENT)?
             .get(field::COUNT_WARN)?,
@@ -711,12 +705,15 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
+            unmute_auto: tui.get(field::UNMUTE_AUTO)?,
+            unmute_warn: tui.get(field::UNMUTE_WARN)?,
             colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
             colour_navigate: colour::named(&tui, field::NAVIGATE)?,
             colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
             colour_warn: colour::named(&tui, field::WARN)?,
             colour_error: colour::named(&tui, field::ERROR)?,
             colour_dim: colour::named(&tui, field::DIM)?,
+            colour_muted: colour::named(&tui, field::MUTED)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,

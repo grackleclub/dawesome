@@ -605,13 +605,13 @@ fn the_footers_diagnostics_key_is_plain_in_instrument() {
 }
 
 #[test]
-fn the_instrument_tab_names_the_voice_and_signs_any_octave_but_zero() {
+fn the_instrument_tab_names_the_voice_and_signs_its_octave() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for (octave, tab) in [
-        ((0, true), "─ INSTRUMENT · morph ─"),
-        ((1, false), "─ INSTRUMENT · morph oct +1 ─"),
-        ((-1, false), "─ INSTRUMENT · morph oct -1 ─"),
-        ((-2, false), "─ INSTRUMENT · morph oct -2 ─"),
+        ((0, true), "─ INSTRUMENT · morph +0 ─"),
+        ((1, false), "─ INSTRUMENT · morph +1 ─"),
+        ((-1, false), "─ INSTRUMENT · morph -1 ─"),
+        ((-2, false), "─ INSTRUMENT · morph -2 ─"),
     ] {
         let buffer = drawn_buffer(60, 1, |frame| {
             let footer = Footer {
@@ -641,15 +641,15 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
     // room for the tab, the counts, the key and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 63);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 66);
     assert_eq!(
-        cells(&buffer, 0, 0, 63),
-        "─ INSTRUMENT · morph ─ a message that…  ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 66),
+        "─ INSTRUMENT · morph +0 ─ a message that…  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 47);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
     assert_eq!(
-        cells(&buffer, 0, 0, 47),
-        "─ INSTRUMENT · morph ── ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 50),
+        "─ INSTRUMENT · morph +0 ── ⚠ 0  × 0  diagnostics ─"
     );
     let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
     assert_eq!(
@@ -716,6 +716,7 @@ fn screen_sized(
         scene.names,
         config.log_rows.into(),
         topology,
+        crate::session::Mutes::new(pools),
     );
     model.start(
         &config,
@@ -726,6 +727,8 @@ fn screen_sized(
     let glance = model.glance();
     let mut shown = Vec::new();
     model.shown.read(&mut shown);
+    let mut muted = Vec::new();
+    model.shown.read_muted(&mut muted);
     let mut taps = taps(&model.topology, &config);
     fed(&mut taps);
     let look = Look::new(&config);
@@ -762,6 +765,7 @@ fn screen_sized(
         topology: &model.topology,
         grid: &model.grid,
         shown: &shown,
+        muted: &muted,
         taps: &taps,
         boxes: &boxes,
         message: None,
@@ -1748,10 +1752,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     });
     let label = &model.topology.nodes[model.ui.node].label;
     let octave = model.glance().octave.0;
-    let tab = match octave {
-        0 => format!("└─ INSTRUMENT · {label} ─"),
-        octave => format!("└─ INSTRUMENT · {label} oct {octave:+} ─"),
-    };
+    let tab = format!("└─ INSTRUMENT · {label} {octave:+} ─");
     let width = tab.chars().count() as u16;
     assert_eq!(cells(&buffer, 59, 0, width), tab);
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -2248,7 +2249,7 @@ fn each_monitor_draws_from_its_own_slot() {
     let look = Look::new(&config);
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = vec![0.25; 8];
-    let tinies = super::draw::tinies(Some(&tap), &config, &look);
+    let tinies = super::draw::tinies(Some(&tap), &config, &look, false);
     assert_eq!(
         tinies[Monitor::Oscilloscope as usize],
         Tiny::Scope(&tap.wave)
@@ -2258,8 +2259,14 @@ fn each_monitor_draws_from_its_own_slot() {
         Tiny::Spectrum {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
+            colour: crate::view::widgets::spectrum::BARS,
         }
     );
+    let muted = super::draw::tinies(Some(&tap), &config, &look, true);
+    assert!(matches!(
+        muted[Monitor::Spectrograph as usize],
+        Tiny::Spectrum { colour, .. } if colour == look.muted
+    ));
     assert_eq!(
         tinies[Monitor::Gain as usize],
         Tiny::Gain {
@@ -2269,7 +2276,7 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
-    let idle = super::draw::tinies(None, &config, &look);
+    let idle = super::draw::tinies(None, &config, &look, false);
     assert_eq!(idle[Monitor::Oscilloscope as usize], Tiny::Scope(&[]));
     assert!(matches!(
         idle[Monitor::Gain as usize],
@@ -2515,7 +2522,7 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
 }
 
 #[test]
-fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_marks() {
+fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_edges() {
     for size in [(120, 40), (80, 24)] {
         let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
         let wire = |role| {
@@ -2524,7 +2531,7 @@ fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_marks() {
         };
         assert_eq!(wire(crate::graph::Role::Instrument(0)), " ─┬▶", "{size:?}");
         // the mic is heard through the mix muted
-        assert_eq!(wire(crate::graph::Role::Through), " x┘ ", "{size:?}");
+        assert_eq!(wire(crate::graph::Role::Through), " ╌┘ ", "{size:?}");
     }
 }
 
@@ -2535,4 +2542,77 @@ fn a_key_carries_how_many_scenes_the_menu_shows() {
     let page = Read::Key(KeyEvent::from(KeyCode::PageDown));
     let (_, glance) = glanced(Script(vec![Ok(vec![page])]), &hits);
     assert_eq!(glance.ui.menu.rows, 3);
+}
+
+/// The zoomed box's right border, top to bottom.
+fn zoomed_border(buffer: &Buffer) -> Vec<(String, Color)> {
+    let (x, top) = cell_of(buffer, " 1 morph ");
+    let right = (x..buffer.area.width)
+        .find(|&at| buffer[(at, top)].symbol() == "┐")
+        .expect("the zoomed box's corner");
+    (top..buffer.area.height)
+        .map(|y| {
+            let cell = &buffer[(right, y)];
+            (cell.symbol().to_string(), cell.fg)
+        })
+        .collect()
+}
+
+#[test]
+fn the_zoomed_window_shows_the_mute_key_on_its_right_border() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.shortcut)]);
+
+    let buffer = screen(DEFAULT_SCENE, false, |model| {
+        navigate(model);
+        model.ui.zoomed = true;
+        model.shown.set_muted(model.ui.node, true);
+    });
+    let marks: Vec<_> = zoomed_border(&buffer)
+        .into_iter()
+        .filter(|(symbol, _)| symbol == "m")
+        .collect();
+    assert_eq!(marks, [("m".to_string(), look.error)]);
+}
+
+#[test]
+fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
+    let (buffer, hits, model) =
+        screen_sized(DEFAULT_SCENE, false, true, (160, 40), navigate, |_| {});
+    let voice = hits.nodes[model.ui.node].rect();
+    let (x, y) = (voice.right() - 1, voice.y + 1);
+    assert_eq!(buffer[(x, y)].symbol(), "m");
+    assert_eq!(hits.target(x, y), Target::Word(Action::Mute));
+    // the mic's mark shows unfocused, but its key would act elsewhere
+    let through = role_of(&model, crate::graph::Role::Through);
+    let at = hits.nodes[through].rect();
+    let (x, y) = (at.right() - 1, at.y + 1);
+    assert_eq!(buffer[(x, y)].symbol(), "m");
+    assert_eq!(hits.target(x, y), Target::Node(through));
+}
+
+#[test]
+fn a_muted_voices_spectrograph_draws_in_the_muted_colour() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let bars = |muted: bool| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            navigate(model);
+            model.shown.set_muted(model.ui.node, muted);
+        });
+        let voice = hits.nodes[model.ui.node].rect();
+        let (x, y) = word_in(&buffer, voice, "spectrograph");
+        // the graph's first row, under its name
+        buffer[(x + 1, y + 1)].fg
+    };
+    assert_eq!(bars(true), look.muted);
+    assert_eq!(bars(true), Color::Magenta);
+    assert_eq!(bars(false), Color::Cyan);
 }
