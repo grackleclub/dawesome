@@ -265,12 +265,14 @@ fn hints(keymap: &Keymap, look: &Look) -> (Line<'static>, Line<'static>) {
     (close, hint("q".to_string(), " quit"))
 }
 
-/// Dims the whole frame under a popup, keeping each cell's colors.
-pub(super) fn dim(frame: &mut Frame) {
+/// Grays out the whole frame under a popup, keeping each cell's
+/// background.
+pub(super) fn dim(frame: &mut Frame, look: &Look) {
+    let gray = Style::new()
+        .fg(look.color.popup_under)
+        .add_modifier(Modifier::DIM);
     let whole = frame.area();
-    frame
-        .buffer_mut()
-        .set_style(whole, Style::new().add_modifier(Modifier::DIM));
+    frame.buffer_mut().set_style(whole, gray);
 }
 
 /// Where `help` drew its box and border hints, and what it shows.
@@ -291,7 +293,7 @@ pub(super) fn overlay(
     look: &Look,
     top: usize,
 ) -> Placed {
-    dim(frame);
+    dim(frame, look);
 
     let (close, quit) = hints(keymap, look);
     let room = main.inner(Margin::new(1, 1));

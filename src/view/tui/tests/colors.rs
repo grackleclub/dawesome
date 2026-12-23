@@ -275,24 +275,25 @@ fn the_quit_prompt_draws_keys_text_and_border() {
     assert_eq!(border.fg, Color::Magenta);
 }
 
-/// A frame filled in one test style, then dimmed and popped over by
+/// A frame filled in one test style, then grayed out and popped over by
 /// `pop`, which returns the box, border included.
-fn popped_over(pop: impl FnOnce(&mut ratatui::Frame) -> Rect) -> (Buffer, Rect) {
+fn popped_over(look: &Look, pop: impl FnOnce(&mut ratatui::Frame) -> Rect) -> (Buffer, Rect) {
     let mut placed = Rect::default();
     let buffer = drawn_buffer(80, 50, |frame| {
         let whole = frame.area();
         frame.buffer_mut().set_style(whole, UNDER);
-        super::super::help::dim(frame);
+        super::super::help::dim(frame, look);
         placed = pop(frame);
     });
     (buffer, placed)
 }
 
 const UNDER: Style = Style::new().fg(Color::Indexed(7)).bg(Color::Indexed(8));
+const GRAY: Color = Color::Indexed(9);
 
 #[test]
-fn outside_a_popups_border_only_the_dim_restyles_a_cell() {
-    let look = popped(|_| {});
+fn under_a_popup_every_cell_turns_one_faint_gray_and_keeps_its_background() {
+    let look = popped(|colors| colors.popup_under = GRAY);
     let quit = |frame: &mut ratatui::Frame| {
         let text = super::super::draw::popup(frame, " quit ", vec![Line::from("quit?")], "", &look);
         // the text sits inside a border and a cell of padding
@@ -302,20 +303,20 @@ fn outside_a_popups_border_only_the_dim_restyles_a_cell() {
         let area = frame.area();
         super::super::help::overlay(frame, area, &stock(), &look, 0).area
     };
-    for (buffer, placed) in [popped_over(quit), popped_over(help)] {
+    for (buffer, placed) in [popped_over(&look, quit), popped_over(&look, help)] {
         assert!(!placed.is_empty());
         let area = buffer.area;
         for y in area.top()..area.bottom() {
             for x in area.left()..area.right() {
-                if placed.contains(ratatui::layout::Position::new(x, y)) {
-                    continue;
-                }
                 let cell = &buffer[(x, y)];
-                assert_eq!(
-                    (Some(cell.fg), Some(cell.bg), cell.modifier),
-                    (UNDER.fg, UNDER.bg, Modifier::DIM),
-                    "{x} {y} {placed:?}"
-                );
+                let grayed = (Some(cell.fg), Some(cell.bg), cell.modifier)
+                    == (Some(GRAY), UNDER.bg, Modifier::DIM);
+                let inside = placed.contains(ratatui::layout::Position::new(x, y));
+                assert_eq!(grayed, !inside, "{x} {y} {placed:?}");
+                if inside {
+                    assert_ne!(cell.fg, GRAY, "{x} {y}");
+                    assert!(!cell.modifier.contains(Modifier::DIM), "{x} {y}");
+                }
             }
         }
     }

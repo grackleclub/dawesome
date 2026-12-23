@@ -65,6 +65,7 @@ return {
 		background = palette.surface.secondary, -- their fill
 		key = palette.primary, -- every key name in them
 		text = palette.text, -- what the keys do, headings, and the words
+		under = palette.neutral_dark, -- what they cover, grayed out
 	},
 	background = palette.surface.primary, -- the whole frame's fill; unset keeps the terminal's
 }

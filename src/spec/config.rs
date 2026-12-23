@@ -325,6 +325,8 @@ pub struct Colors {
     pub popup_key: ratatui::style::Color,
     /// what the keys do, headings, and the words
     pub popup_text: ratatui::style::Color,
+    /// what a popup covers, grayed out
+    pub popup_under: ratatui::style::Color,
 }
 
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.

@@ -44,6 +44,7 @@ pub(super) const ROLES: &[&[&str]] = &[
     &["popup", "background"],
     &["popup", "key"],
     &["popup", "text"],
+    &["popup", "under"],
 ];
 
 /// The stock theme every other falls back to.
@@ -200,6 +201,7 @@ pub(super) fn colors(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Colors, Error
         popup_background: need(&["popup", "background"])?,
         popup_key: need(&["popup", "key"])?,
         popup_text: need(&["popup", "text"])?,
+        popup_under: need(&["popup", "under"])?,
     })
 }
 

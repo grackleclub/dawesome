@@ -336,7 +336,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
                 Span::styled("n", key),
                 Span::raw(")"),
             ]);
-            super::help::dim(frame);
+            super::help::dim(frame, look);
             let text = popup(frame, " quit ", vec![answers.clone()], "", look);
             hits.key(Slot::Yes)
                 .set(spans_at(text, &answers.spans, 1..2));
