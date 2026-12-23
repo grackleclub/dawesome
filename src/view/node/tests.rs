@@ -45,6 +45,8 @@ const TINIES: Tinies<'static> = [
         clipped: false,
         quiet: Color::Blue,
         ink: Color::Green,
+        warn: Color::Yellow,
+        warn_at: 1.0,
         clip: Color::Red,
     },
     Tiny::Tuner(Some(Reading {

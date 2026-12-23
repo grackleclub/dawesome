@@ -231,6 +231,7 @@ return {
 						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
 					},
 					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
+					{ "gain_warn", -6, "number", "dBFS above which the gain bar turns yellow" },
 					{
 						"show",
 						{

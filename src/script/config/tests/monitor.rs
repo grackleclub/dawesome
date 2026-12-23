@@ -85,3 +85,30 @@ fn a_user_sets_the_blink() {
     let tui = user(&source).unwrap().tui;
     assert_eq!(tui.footer_blink, Duration::from_millis(250));
 }
+
+#[test]
+fn a_gain_warn_is_read_in_dbfs() {
+    let source = current("tui = { monitor = { gain_warn = -12 } }");
+    assert_eq!(user(&source).unwrap().tui.monitor_gain_warn_db, -12.0);
+}
+
+#[test]
+fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
+    for warn in ["-61", "1", "'loud'"] {
+        let source = current(&format!("tui = {{ monitor = {{ gain_warn = {warn} }} }}"));
+        let error = user(&source).unwrap_err();
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::OutOfRange { .. } | ErrorKind::WrongType { .. }
+            ),
+            "{warn}: {:?}",
+            error.kind()
+        );
+        assert_eq!(
+            error.path().last(),
+            Some(&PathSegment::Field("gain_warn".to_string())),
+            "{warn}"
+        );
+    }
+}

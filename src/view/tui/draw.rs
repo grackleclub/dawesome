@@ -472,15 +472,17 @@ pub(super) fn tinies<'a>(
             false => look.color.spectrum_active,
         },
     };
+    // muted is one color, whatever the level
+    let ink = |role: Color| if muted { look.color.gain_muted } else { role };
+    let warn_db = config.monitor_gain_warn_db;
     tinies[Monitor::Gain as usize] = Tiny::Gain {
         level: tap.map_or(0.0, |tap| tap.meter.level()),
         clipped: tap.is_some_and(|tap| tap.clipped),
-        quiet: look.color.gain_floor,
-        ink: match muted {
-            true => look.color.gain_muted,
-            false => look.color.gain_active,
-        },
-        clip: look.color.gain_clip,
+        quiet: ink(look.color.gain_floor),
+        ink: ink(look.color.gain_active),
+        warn: ink(look.color.gain_warn),
+        warn_at: meter::scale(10f32.powf(warn_db / 20.0), config.meter_floor_db),
+        clip: ink(look.color.gain_clip),
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies

@@ -708,6 +708,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
             monitor_tuner_range: monitor::tuner_range(&tui)?,
+            monitor_gain_warn_db: monitor::gain_warn(&tui)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,

@@ -26,14 +26,14 @@ return {
 	monitor = {
 		gain = {
 			active = palette.accent, -- the bar
-			warn = palette.warn, -- the bar near clipping
+			warn = palette.warn, -- the bar above tui.monitor.gain_warn
 			clip = palette.error, -- the bar, clipped, and the clip history
-			muted = palette.warn, -- the bar of a muted node
+			muted = palette.neutral_light, -- a muted node's bar, whatever its level
 			floor = palette.primary, -- the mark of a live tap below the meter floor
 		},
 		scope = {
 			active = palette.accent, -- the trace
-			muted = palette.warn, -- the trace of a muted node
+			muted = palette.neutral_light, -- the trace of a muted node
 			grid = palette.neutral_dark, -- the zero line
 		},
 		spectrum = {

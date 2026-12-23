@@ -251,6 +251,8 @@ pub struct TuiConfig {
     pub monitor_tuner_interval: Duration,
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
+    /// dBFS above which a gain bar draws in `monitor.gain.warn`.
+    pub monitor_gain_warn_db: f32,
     /// How long a warning or error stays in the footer.
     pub footer_fade: Duration,
     /// How long an alert flashes before it settles.

@@ -42,6 +42,9 @@ pub(crate) enum Tiny<'a> {
         /// the thin bar a level below its floor draws
         quiet: Color,
         ink: Color,
+        /// the bar's color above `warn_at` and not clipped
+        warn: Color,
+        warn_at: f32,
         clip: Color,
     },
     Tuner(Option<Reading>),
@@ -74,12 +77,16 @@ impl Widget for Tiny<'_> {
                 clipped,
                 quiet,
                 ink,
+                warn,
+                warn_at,
                 clip,
             } => Gain {
                 level,
                 clipped,
                 quiet,
                 ink,
+                warn,
+                warn_at,
                 clip,
             }
             .render(area, buf),
@@ -96,6 +103,9 @@ pub(crate) struct Gain {
     pub(crate) clipped: bool,
     pub(crate) quiet: Color,
     pub(crate) ink: Color,
+    /// the bar's color above `warn_at`, on the same scale as `level`
+    pub(crate) warn: Color,
+    pub(crate) warn_at: f32,
     /// the bar's color while clipped
     pub(crate) clip: Color,
 }
@@ -126,13 +136,19 @@ impl Widget for Gain {
             bar(buf, area.bottom() - 1, BARS[0], Style::new().fg(self.quiet));
             return;
         }
+        let ink = if self.clipped {
+            self.clip
+        } else if level > self.warn_at {
+            self.warn
+        } else {
+            self.ink
+        };
         for y in (area.y..area.bottom()).rev() {
             let glyph = match eighths {
                 0 => break,
                 1..=7 => BARS[eighths - 1],
                 _ => "█",
             };
-            let ink = if self.clipped { self.clip } else { self.ink };
             bar(buf, y, glyph, Style::new().fg(ink));
             eighths = eighths.saturating_sub(8);
         }

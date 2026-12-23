@@ -2312,6 +2312,11 @@ fn each_monitor_draws_from_its_own_slot() {
             clipped: tap.clipped,
             quiet: look.color.gain_floor,
             ink: look.color.gain_active,
+            warn: look.color.gain_warn,
+            warn_at: crate::view::meter::scale(
+                10f32.powf(config.monitor_gain_warn_db / 20.0),
+                config.meter_floor_db
+            ),
             clip: look.color.gain_clip,
         }
     );

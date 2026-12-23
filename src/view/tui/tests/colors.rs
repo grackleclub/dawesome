@@ -24,32 +24,61 @@ fn fgs(buffer: &Buffer) -> Vec<Color> {
     buffer.content.iter().map(|cell| cell.fg).collect()
 }
 
-#[test]
-fn gain_active_clip_and_floor_color_the_gain_bar() {
-    let (config, look) = look(|colors| {
-        colors.gain_active = Color::Magenta;
-        colors.gain_clip = Color::Cyan;
-        colors.gain_floor = Color::LightRed;
+/// The gain bar's ink with each gain role its own test color, warning
+/// above -30 dBFS on a -60 dBFS floor, halfway up: drawn at `level` (0.0 to 1.0 of the meter), clipped or
+/// not, muted or not.
+fn gain_ink(level: f32, clipped: bool, muted: bool) -> Color {
+    let (mut config, look) = look(|colors| {
+        colors.gain_active = Color::Indexed(1);
+        colors.gain_warn = Color::Indexed(2);
+        colors.gain_clip = Color::Indexed(3);
+        colors.gain_floor = Color::Indexed(4);
+        colors.gain_muted = Color::Indexed(5);
     });
-    let tinies = super::super::draw::tinies(None, &config, &look, false);
+    config.meter_floor_db = -60.0;
+    config.monitor_gain_warn_db = -30.0;
+    let tinies = super::super::draw::tinies(None, &config, &look, muted);
     let Tiny::Gain {
-        quiet, ink, clip, ..
+        quiet,
+        ink,
+        warn,
+        warn_at,
+        clip,
+        ..
     } = tinies[Monitor::Gain as usize]
     else {
         panic!("a gain");
     };
-    for (clipped, color) in [(false, Color::Magenta), (true, Color::Cyan)] {
-        let tiny = Tiny::Gain {
-            level: 1.0,
-            clipped,
-            quiet,
-            ink,
-            clip,
-        };
-        assert_eq!(rendered(tiny, 2, 2)[(0, 0)].fg, color);
+    let tiny = Tiny::Gain {
+        level,
+        clipped,
+        quiet,
+        ink,
+        warn,
+        warn_at,
+        clip,
+    };
+    // the bottom row: the floor mark when silent, else the bar
+    rendered(tiny, 2, 2)[(0, 1)].fg
+}
+
+#[test]
+fn the_gain_bar_takes_floor_active_warn_and_clip_by_level() {
+    assert_eq!(gain_ink(0.0, false, false), Color::Indexed(4));
+    assert_eq!(gain_ink(0.3, false, false), Color::Indexed(1));
+    assert_eq!(gain_ink(0.8, false, false), Color::Indexed(2));
+    assert_eq!(gain_ink(1.0, true, false), Color::Indexed(3));
+}
+
+#[test]
+fn a_muted_gain_bar_is_its_muted_color_at_every_level() {
+    for (level, clipped) in [(0.0, false), (0.3, false), (0.8, false), (1.0, true)] {
+        assert_eq!(
+            gain_ink(level, clipped, true),
+            Color::Indexed(5),
+            "{level} {clipped}"
+        );
     }
-    let silent = rendered(tinies[Monitor::Gain as usize], 2, 2);
-    assert_eq!(silent[(0, 1)].fg, Color::LightRed);
 }
 
 #[test]

@@ -402,6 +402,8 @@ pub(super) const CONFIG_MONITOR: Schema = Schema {
         // above 5000 a period spans too few samples at 44.1 kHz
         optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
         optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
+        // dBFS; below -60 is under any meter floor worth drawing
+        optional(field::GAIN_WARN, Ty::Number, Bound::Between(-60.0, 0.0)),
         optional(field::SHOW, Ty::Table, Bound::Any),
     ],
 };

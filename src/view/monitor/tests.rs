@@ -40,6 +40,8 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             clipped: false,
             quiet: Color::Blue,
             ink: Color::Green,
+            warn: Color::Yellow,
+            warn_at: 1.0,
             clip: Color::Red,
         },
         Monitor::Tuner => Tiny::Tuner(None),
@@ -58,6 +60,8 @@ fn drawn_gain(level: f32, clipped: bool) -> String {
         clipped,
         quiet: Color::Blue,
         ink: Color::Green,
+        warn: Color::Yellow,
+        warn_at: 1.0,
         clip: Color::Red,
     }
     .render(area, &mut buffer);
@@ -101,6 +105,8 @@ fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_color() {
         clipped: false,
         quiet: Color::Blue,
         ink: Color::Green,
+        warn: Color::Yellow,
+        warn_at: 1.0,
         clip: Color::Red,
     }
     .render(area, &mut buffer);
@@ -117,6 +123,8 @@ fn gain_clipped_is_red() {
         clipped: true,
         quiet: Color::Blue,
         ink: Color::Green,
+        warn: Color::Yellow,
+        warn_at: 1.0,
         clip: Color::Red,
     }
     .render(area, &mut buffer);
