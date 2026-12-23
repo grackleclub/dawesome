@@ -1,11 +1,10 @@
 name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
-# Its version is the latest release tag bumped by the merged PRs' labels
-# (major, minor, patch; none is patch), set in the build's tree and never
-# committed: the tag is the record. A push whose PRs are all labelled
-# `no release`, or that merged no PR, is an alpha, which sorts between
-# releases. See mise run release:part.
+# A merge labelled major, minor or patch releases the latest release tag
+# bumped by the highest such label since it, set in the build's tree and
+# never committed: the tag is the record. Anything else, unlabelled or no
+# PR, is an alpha, which sorts between releases. See mise run release:part.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:

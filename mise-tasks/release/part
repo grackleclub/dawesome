@@ -4,13 +4,12 @@
 # Reads GitHub's event, ref, sha and repository, and on a manual run PART
 # and REF (empty: main's tip).
 #
-# - a push to main releases. The part is the highest label (major, minor,
-#   patch) of the PRs merged since the latest release tag, no label being
-#   patch. A PR labelled `no release` counts for nothing, and a commit with
-#   no merged PR, such as bench.yml's results, counts for nothing either;
-#   when nothing counts, there is no release. Every merge since the tag is
-#   read, not only the pushed one, so a merge whose own run was replaced in
-#   the queue, or failed, is still released by the next one.
+# - a push to main releases only when a PR merged since the latest release
+#   tag is labelled major, minor or patch, bumping the highest of them.
+#   Anything else, an unlabelled PR or a commit no PR merged, such as
+#   bench.yml's results, builds an alpha. Every merge since the tag is read,
+#   not only the pushed one, so a labelled merge whose own run was replaced
+#   in the queue, or failed, is still released by the next one.
 # - a manual run on main releases REF as PART, only when the latest release
 #   tag is an ancestor of REF and REF is an ancestor of origin/main, so a
 #   release never goes backwards or comes from a branch.
@@ -78,23 +77,19 @@ if ! commits=$(git rev-list "v$release..$sha"); then
 fi
 rank=0
 for commit in $commits; do
-    # `merged` once per PR this commit merged, then each of its labels
-    if ! found=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
-        --jq ".[] | select(.merge_commit_sha == \"$commit\") | \"merged\", (.labels[].name | \"label:\" + .)"); then
+    # the labels of the PR this commit merged, if any
+    if ! labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
+        --jq ".[] | select(.merge_commit_sha == \"$commit\") | .labels[].name"); then
         fail "cannot read the PR that merged $commit"
     fi
-    if ! grep -qx merged <<<"$found"; then
-        continue
-    fi
-    if grep -qx 'label:no release' <<<"$found"; then
-        continue
-    fi
-    if grep -qx 'label:major' <<<"$found"; then
+    if grep -qx major <<<"$labels"; then
         at=3
-    elif grep -qx 'label:minor' <<<"$found"; then
+    elif grep -qx minor <<<"$labels"; then
         at=2
-    else
+    elif grep -qx patch <<<"$labels"; then
         at=1
+    else
+        at=0
     fi
     if [ "$at" -gt "$rank" ]; then rank=$at; fi
 done

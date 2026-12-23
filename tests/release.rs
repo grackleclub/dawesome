@@ -209,3 +209,58 @@ fn a_build_after_a_beta_names_the_beta() {
         format!("tag=v0.41.0-beta.1.1+{short}")
     );
 }
+
+/// Runs `release:part` for a push of HEAD, with a `gh` that answers each
+/// merge's labels from `labels`, by commit.
+fn pushed(dir: &Path, labels: &[(&str, &str)]) -> Vec<String> {
+    let bin = dir.join(".bin");
+    std::fs::create_dir(&bin).expect("make .bin");
+    // `gh api repos/<repo>/commits/<sha>/pulls --jq ...`
+    let mut gh = String::from("#!/usr/bin/env bash\ncase ${2#*/commits/} in\n");
+    for (sha, label) in labels {
+        gh.push_str(&format!("{sha}/pulls) echo {label} ;;\n"));
+    }
+    gh.push_str("esac\n");
+    let path = bin.join("gh");
+    std::fs::write(&path, gh).expect("write gh");
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod gh");
+    let search = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
+    let head = sha(dir, "HEAD");
+    task(
+        dir,
+        "release/part",
+        &[
+            ("PATH", &search),
+            ("GITHUB_REF", "refs/heads/main"),
+            ("GITHUB_EVENT_NAME", "push"),
+            ("GITHUB_SHA", &head),
+            ("GITHUB_REPOSITORY", "o/r"),
+        ],
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_push_releases_the_highest_label_since_the_latest_tag() {
+    let dir = tagged(&["v0.40.3"]);
+    let dir = dir.path();
+    commit(dir, "patched");
+    let patched = sha(dir, "HEAD");
+    commit(dir, "minor");
+    let minor = sha(dir, "HEAD");
+    commit(dir, "unlabelled");
+    let out = pushed(dir, &[(&patched, "patch"), (&minor, "minor")]);
+    assert_eq!(out[..2], ["release=true", "part=minor"]);
+}
+
+#[test]
+fn a_push_with_no_labelled_merge_is_an_alpha() {
+    let dir = tagged(&["v0.40.3"]);
+    let dir = dir.path();
+    commit(dir, "unlabelled");
+    let unlabelled = sha(dir, "HEAD");
+    commit(dir, "no pr");
+    let out = pushed(dir, &[(&unlabelled, "other")]);
+    assert_eq!(out[..2], ["release=false", "part="]);
+}
