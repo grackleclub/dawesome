@@ -9,7 +9,7 @@
 pub(crate) mod device;
 pub mod events;
 pub(crate) mod fault;
-mod fx;
+pub(crate) mod fx;
 pub(crate) mod mute;
 pub(crate) mod render;
 pub(crate) mod sample_type;

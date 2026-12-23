@@ -30,9 +30,10 @@ toml = "1.2.3"
 version = "4.6.6"
 features = ["derive"]
 
+# send: a Lua effect's state is built on one thread and run on the audio thread
 [dependencies.mlua]
 version = "0.12"
-features = ["luajit", "vendored", "serialize", "error-send"]
+features = ["luajit", "vendored", "serialize", "send"]
 
 [dependencies.serde]
 version = "1.0.229"

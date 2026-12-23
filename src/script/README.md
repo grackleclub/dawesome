@@ -23,6 +23,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
 | [`monitors.rs`](./monitors.rs) | `daw.monitor` values, revealed with `tui.monitor.show` |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
+| [`live.rs`](./live.rs) | a Lua effect called once per sample, in a Lua state of its own: JIT off, no allocation, a time budget; built in tests only, nothing plays one yet |
 
 ```mermaid
 flowchart TD

@@ -13,6 +13,8 @@ mod filter;
 mod folders;
 pub mod home;
 mod keymap;
+#[cfg(test)]
+mod live;
 pub mod log;
 mod midi;
 mod monitors;
