@@ -68,22 +68,27 @@ jobs:
 
       # the deploy key pushes past main's ruleset, and a push by it runs
       # workflows, hence [skip ci]; a main that moved since is no release,
-      # and a manual run retries it
+      # and a manual run retries it. A Cargo.toml bumped by hand may already
+      # name the version: then there is nothing to commit, and the release
+      # tags main's tip as it is.
       - name: Commit release v${{ steps.next.outputs.version }}
         id: commit
         if: steps.next.outputs.release == 'true'
         env:
           VERSION: ${{ steps.next.outputs.version }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git commit --quiet -m "release v$VERSION" -m "[skip ci]" -- Cargo.toml Cargo.lock lua/config/options.lua; then
-            echo "::error title=release::cannot commit release v$VERSION"
-            exit 1
-          fi
-          if ! git push origin HEAD:refs/heads/main; then
-            echo "::error title=release::main moved since this run began; run release.yml on main to retry"
-            exit 1
+          files=(Cargo.toml Cargo.lock lua/config/options.lua)
+          if ! git diff --quiet -- "${files[@]}"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if ! git commit --quiet -m "release v$VERSION" -m "[skip ci]" -- "${files[@]}"; then
+              echo "::error title=release::cannot commit release v$VERSION"
+              exit 1
+            fi
+            if ! git push origin HEAD:refs/heads/main; then
+              echo "::error title=release::main moved since this run began; run release.yml on main to retry"
+              exit 1
+            fi
           fi
           echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
