@@ -71,6 +71,7 @@ pub(crate) fn started(
         scene.names,
         4,
         topology,
+        Mutes::new(pools),
     );
     model.start(tui, &persisted);
     model

@@ -29,6 +29,7 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
         Monitor::Spectrograph => Tiny::Spectrum {
             amplitudes: samples,
             floor_db: -60.0,
+            colour: crate::view::widgets::spectrum::BARS,
         },
         Monitor::Gain => Tiny::Gain {
             level,

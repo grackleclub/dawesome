@@ -35,7 +35,7 @@ const MARGIN: usize = 3;
 const STRAIGHT: usize = 4;
 /// ` ──┬─▶ `
 const BENT: usize = 7;
-/// ` ─┬▶ `: a stub to the bus keeps a muted mark
+/// ` ─┬▶ `: a stub to the bus still shows a muted edge
 const TIGHT: usize = 5;
 const LABEL_MIN: usize = 3;
 
@@ -62,6 +62,9 @@ pub(crate) struct Graph<'a> {
     pub(crate) overflows: &'a [String],
     /// `None` while focus is off the graph
     pub(crate) words: Option<&'a Words<'a>>,
+    pub(crate) muted: &'a [bool],
+    /// one cell; empty when unbound
+    pub(crate) mute: &'a str,
 }
 
 struct Part<'a> {
@@ -327,6 +330,23 @@ fn put(buf: &mut Buffer, area: Rect, x: usize, y: usize, text: &str, style: Styl
 
 const NUMBERS: [&str; 9] = [" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8", " 9"];
 
+/// The mute key's style: red while muted, else `focused`.
+pub(crate) fn mute_style(muted: bool, focused: Option<Style>, look: &Look) -> Option<Style> {
+    match muted {
+        true => Some(Style::new().fg(look.error)),
+        false => focused,
+    }
+}
+
+/// A muted edge's glyph, dashed where it runs straight.
+fn dashed(sides: u8) -> char {
+    match sides {
+        s if s & (UP | DOWN) == 0 => '╌',
+        s if s & (LEFT | RIGHT) == 0 => '╎',
+        s => glyph(s),
+    }
+}
+
 impl Widget for Graph<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let laid = self.laid(area);
@@ -404,7 +424,52 @@ impl Graph<'_> {
                 placed = drawn;
             }
         }
+        placed.mute = self.mark_mutes(buf, area, parts, layout, wides);
         placed
+    }
+
+    fn muted(&self, node: usize) -> bool {
+        self.muted.get(node).copied().unwrap_or(false)
+    }
+
+    /// On the right border where the edge leaves, else halfway down. Says
+    /// where the focused node's went.
+    fn mark_mutes(
+        &self,
+        buf: &mut Buffer,
+        area: Rect,
+        parts: &[Part],
+        layout: &Layout,
+        wides: &[usize],
+    ) -> Rect {
+        let mut at = Rect::default();
+        if self.mute.is_empty() {
+            return at;
+        }
+        for (i, part) in parts.iter().enumerate() {
+            if !self.topology.nodes[i].role.mutable() {
+                continue;
+            }
+            let focused = self.focus == Some(i) && self.words.is_some();
+            let badge = focused.then(|| self.look.key(self.mode));
+            let Some(style) = mute_style(self.muted(i), badge, self.look) else {
+                continue;
+            };
+            let (x, y) = spot(part, layout);
+            let x = x + wides[i] - 1;
+            let leaves = self.topology.edges.iter().any(|edge| edge.from == i);
+            let y = match leaves {
+                true => y + 1,
+                false => y + usize::from(part.tall()) / 2,
+            };
+            put(buf, area, x, y, self.mute, style);
+            if focused {
+                if let Some((x, y)) = cell(area, x, y) {
+                    at = Rect::new(x, y, 1, 1).intersection(area);
+                }
+            }
+        }
+        at
     }
 
     /// Where each row number drew, by number from 1; empty for a row
@@ -424,8 +489,15 @@ impl Graph<'_> {
 
     fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {
         let mut wires = Wires::new(layout.width, layout.height);
-        let mut marks = Vec::new();
+        // dashed only where no live edge runs
+        let mut quiet = Wires::new(layout.width, layout.height);
+        let mut arrows = Vec::new();
         for edge in &self.topology.edges {
+            let muted = self.muted(edge.from);
+            let wires = match muted {
+                true => &mut quiet,
+                false => &mut wires,
+            };
             let (from, to) = (&parts[edge.from], &parts[edge.to]);
             let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
             let start = layout.bands[from.column] + wides[edge.from] + 1;
@@ -435,36 +507,30 @@ impl Graph<'_> {
                 BENT => target - gap + 3,
                 _ => target.saturating_sub(gap) + 2,
             };
-            let end = if fy == ty {
+            if fy == ty {
                 wires.across(start, arrow, fy);
-                arrow
             } else {
                 wires.across(start, bend, fy);
                 wires.down(bend, fy, ty);
                 wires.across(bend, arrow, ty);
-                bend
+            }
+            arrows.push((muted, arrow, ty));
+        }
+        let dim = Style::new().fg(self.look.dim);
+        for (i, (&live, &muted)) in wires.sides.iter().zip(&quiet.sides).enumerate() {
+            let (x, y) = (i % layout.width, i / layout.width);
+            let (glyph, style) = match (live, muted) {
+                (0, 0) => continue,
+                (0, muted) => (dashed(muted), dim),
+                (live, muted) => (glyph(live | muted), Style::new()),
             };
-            marks.push((arrow, ty, '▶'));
-            let middle = start.midpoint(end);
-            if edge.muted && middle < end {
-                marks.push((middle, fy, 'x'));
-            }
+            put(buf, area, x, y, glyph.encode_utf8(&mut [0; 4]), style);
         }
-        for (i, &sides) in wires.sides.iter().enumerate() {
-            if sides != 0 {
-                let (x, y) = (i % layout.width, i / layout.width);
-                put(
-                    buf,
-                    area,
-                    x,
-                    y,
-                    glyph(sides).encode_utf8(&mut [0; 4]),
-                    Style::new(),
-                );
-            }
-        }
-        for (x, y, mark) in marks {
-            put(buf, area, x, y, mark.encode_utf8(&mut [0; 4]), Style::new());
+        // muted first, so a live edge's arrow on the same cell wins
+        arrows.sort_by_key(|&(muted, ..)| !muted);
+        for (muted, x, y) in arrows {
+            let style = if muted { dim } else { Style::new() };
+            put(buf, area, x, y, "▶", style);
         }
     }
 }

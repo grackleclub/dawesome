@@ -302,6 +302,7 @@ struct Hits {
 enum Slot {
     Enter,
     Zoom,
+    Mute,
     Tab,
     Diagnostics,
     Verbosity,
@@ -323,7 +324,7 @@ enum Slot {
     HelpClose,
 }
 
-const SLOTS: usize = 19;
+const SLOTS: usize = 20;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -339,6 +340,7 @@ impl Slot {
         match self {
             Self::Enter | Self::Tab => Target::Mode,
             Self::Zoom => Target::Word(Action::Zoom),
+            Self::Mute => Target::Word(Action::Mute),
             Self::Diagnostics => Target::Word(Action::Diagnostics),
             Self::Verbosity => Target::Word(Action::Verbosity),
             Self::FooterWarn | Self::LogWarn | Self::WarnMessage => Target::Count(Severity::Warn),
@@ -360,6 +362,7 @@ impl Slot {
 const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Enter,
     Slot::Zoom,
+    Slot::Mute,
     Slot::Tab,
     Slot::Diagnostics,
     Slot::Verbosity,
@@ -592,6 +595,7 @@ struct Still {
     boxes: Boxes,
     topology: Topology,
     grid: Grid,
+    /// monitors and mutes, read each frame
     shown: Shown,
     scene: String,
     /// what the scene menu lists
@@ -648,6 +652,7 @@ fn drive(
     );
     let mut taps = taps(&still.topology, config);
     let mut shown = Vec::with_capacity(still.topology.nodes.len());
+    let mut muted = Vec::with_capacity(still.topology.nodes.len());
     let mut latest = Latest::new(config.footer_fade, config.footer_flash, config.footer_blink);
     let mut last = Instant::now();
     let mut glance = still.glance;
@@ -679,6 +684,7 @@ fn drive(
         }
         let counts = queue.as_ref().map_or(Counts::default(), Queue::counts);
         still.shown.read(&mut shown);
+        still.shown.read_muted(&mut muted);
         log.show(glance.ui.verbosity);
         scroll_log(log, &scrolled, &glance.ui.scroll);
         scrolled = glance.ui.scroll;
@@ -724,6 +730,7 @@ fn drive(
             topology: &still.topology,
             grid: &still.grid,
             shown: &shown,
+            muted: &muted,
             taps: &taps,
             boxes: &boxes,
             message: latest.at(now),

@@ -34,6 +34,7 @@ const TINIES: Tinies<'static> = [
     Tiny::Spectrum {
         amplitudes: &[1.0; 65],
         floor_db: -60.0,
+        colour: crate::view::widgets::spectrum::BARS,
     },
     Tiny::Gain {
         level: 1.0,

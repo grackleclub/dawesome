@@ -463,6 +463,7 @@ fn every_navigate_binding_is_what_its_key_does() {
         &mut navigate.diagnostics,
         &mut navigate.verbosity,
         &mut navigate.zoom,
+        &mut navigate.mute,
         &mut navigate.select,
         &mut navigate.next,
         &mut navigate.previous,
@@ -471,7 +472,7 @@ fn every_navigate_binding_is_what_its_key_does() {
         *field = vec![Key::Char(key)];
     }
     let table = bindings(&keyboard.keymap.navigate);
-    assert_eq!(table.len(), 15);
+    assert_eq!(table.len(), 16);
     for (action, keys) in table {
         let press = keyboard.navigate(stroke(keys[0], Kind::Press));
         assert_eq!(press, Some(action), "{keys:?}");

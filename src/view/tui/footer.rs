@@ -109,10 +109,7 @@ impl Footer<'_> {
         let text = match (self.mode, self.instrument) {
             (Mode::Instrument, Some(instrument)) if full => {
                 let (octave, _) = self.octave;
-                match octave {
-                    0 => format!(" {name} · {instrument} "),
-                    octave => format!(" {name} · {instrument} oct {octave:+} "),
-                }
+                format!(" {name} · {instrument} {octave:+} ")
             }
             _ => format!(" {name} "),
         };

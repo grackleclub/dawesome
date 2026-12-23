@@ -645,6 +645,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             origin: BufferOrigin::Settings,
         },
         queue: table.get::<mlua::Table>(field::INPUT)?.get(field::QUEUE)?,
+        mute_fade: within(&buffer, field::MUTE_FADE)?,
         instruments_warn: table
             .get::<mlua::Table>(field::INSTRUMENT)?
             .get(field::COUNT_WARN)?,
@@ -703,12 +704,15 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,
             diagnostics_visible: diagnostics.get(field::VISIBLE)?,
+            unmute_auto: tui.get(field::UNMUTE_AUTO)?,
+            unmute_warn: tui.get(field::UNMUTE_WARN)?,
             colour_shortcut: colour::named(&tui, field::SHORTCUT)?,
             colour_navigate: colour::named(&tui, field::NAVIGATE)?,
             colour_instrument: colour::named(&tui, field::INSTRUMENT)?,
             colour_warn: colour::named(&tui, field::WARN)?,
             colour_error: colour::named(&tui, field::ERROR)?,
             colour_dim: colour::named(&tui, field::DIM)?,
+            colour_muted: colour::named(&tui, field::MUTED)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,
