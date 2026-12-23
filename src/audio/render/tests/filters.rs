@@ -46,7 +46,7 @@ fn swept_filter(cycle: Vec<f32>, depth: f32, unit: Unit) -> (rtrb::Producer<Even
 }
 
 fn cutoff(player: &Player) -> f32 {
-    player.filter.as_ref().unwrap().cutoff()
+    player.post.filter().unwrap().cutoff()
 }
 
 #[test]
@@ -83,4 +83,30 @@ fn a_note_on_does_not_restart_the_cutoff_lfo() {
         played.next();
         assert_eq!(cutoff(&quiet), cutoff(&played), "sample {i}");
     }
+}
+
+#[test]
+fn muting_a_voice_holds_the_filter_and_unmuting_hands_it_back() {
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let lowpass = Filter {
+        kind: Kind::Lowpass,
+        cutoff: 1.0,
+        damping: core::f32::consts::SQRT_2,
+        root: 1.0,
+        cutoff_mod: None,
+        glide: std::time::Duration::from_millis(5),
+    };
+    // a second at 4 Hz is four frames
+    let mut player = player(flat_instrument())
+        .with_filter(Some(lowpass))
+        .with_voice_mutes(vec![Arc::clone(&flag)], std::time::Duration::from_secs(1));
+    let mut out = [0.0f32; 8];
+    fill(&mut out, 1, &mut player);
+    assert!(matches!(player.post, Post::Muting(Some(_))));
+    flag.store(false, std::sync::atomic::Ordering::Relaxed);
+    // the first buffer fades back in; the next finds the mute settled open
+    fill(&mut out, 1, &mut player);
+    assert!(matches!(player.post, Post::Muting(Some(_))));
+    fill(&mut out, 1, &mut player);
+    assert!(matches!(player.post, Post::Filter(_)));
 }
