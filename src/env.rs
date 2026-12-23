@@ -28,7 +28,7 @@ pub const TERM: &str = "TERM";
 /// `truecolor` or `24bit` when the terminal draws `#rrggbb` as given.
 pub const COLORTERM: &str = "COLORTERM";
 pub const TMUX: &str = "TMUX";
-/// Set and not empty: no colour.
+/// Set and not empty: no color.
 pub const NO_COLOR: &str = "NO_COLOR";
 /// What the log records, below `--log-level` and above `log.level`.
 pub const RUST_LOG: &str = "RUST_LOG";

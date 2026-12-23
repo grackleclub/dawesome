@@ -1,4 +1,4 @@
-//! How the TUI marks and colours what it draws, fixed for a session.
+//! How the TUI marks and colors what it draws, fixed for a session.
 
 use ratatui::style::{Color, Style};
 use ratatui::text::Span;
@@ -107,8 +107,8 @@ impl Look {
     }
 }
 
-/// Whether the terminal draws 24-bit colour, from `COLORTERM`'s value.
-/// When it does not and some colour is `#rrggbb`, says so once.
+/// Whether the terminal draws 24-bit color, from `COLORTERM`'s value.
+/// When it does not and some color is `#rrggbb`, says so once.
 pub(crate) fn depth(config: &TuiConfig, colorterm: Option<&str>) -> bool {
     let truecolor = matches!(colorterm, Some("truecolor" | "24bit"));
     let hex = Look::new(config).hex();
@@ -117,13 +117,13 @@ pub(crate) fn depth(config: &TuiConfig, colorterm: Option<&str>) -> bool {
             target: "tui",
             colorterm,
             hex,
-            "no 24-bit colour; hex colours approximated"
+            "no 24-bit color; hex colors approximated"
         );
     }
     truecolor
 }
 
-/// The xterm-256 index nearest `r g b`, from the 6×6×6 cube and the grey
+/// The xterm-256 index nearest `r g b`, from the 6×6×6 cube and the gray
 /// ramp; 0 to 15 are left out, since each terminal sets its own.
 fn nearest(r: u8, g: u8, b: u8) -> u8 {
     const LEVELS: [i32; 6] = [0, 95, 135, 175, 215, 255];
@@ -137,7 +137,7 @@ fn nearest(r: u8, g: u8, b: u8) -> u8 {
     };
     let (i, j, k) = (level(r), level(g), level(b));
     let cube = (16 + 36 * i + 6 * j + k, (LEVELS[i], LEVELS[j], LEVELS[k]));
-    let grey = (0..24)
+    let gray = (0..24)
         .map(|n| {
             (
                 232 + n,
@@ -146,15 +146,15 @@ fn nearest(r: u8, g: u8, b: u8) -> u8 {
         })
         .min_by_key(|&(_, rgb)| distance(rgb))
         .unwrap_or((232, (8, 8, 8)));
-    let (index, _) = [cube, grey]
+    let (index, _) = [cube, gray]
         .into_iter()
         .min_by_key(|&(_, rgb)| distance(rgb))
         .unwrap_or(cube);
     index as u8
 }
 
-/// Spans without a colour of their own draw in the terminal's ink, not a
-/// coloured border's.
+/// Spans without a color of their own draw in the terminal's ink, not a
+/// colored border's.
 pub(crate) fn own_ink<'s, 'a: 's>(spans: impl IntoIterator<Item = &'s mut Span<'a>>) {
     for span in spans {
         span.style.fg = span.style.fg.or(Some(Color::Reset));

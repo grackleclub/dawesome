@@ -34,7 +34,7 @@ impl TempDir {
     }
 }
 
-/// Named `dawesome-{name}-*` so leftovers from a killed run stay recognisable.
+/// Named `dawesome-{name}-*` so leftovers from a killed run stay recognizable.
 pub(crate) fn scratch(name: &str) -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix(&format!("dawesome-{name}-"))

@@ -36,8 +36,8 @@ pub fn padded(text: &str) -> String {
     format!("{text:<COLUMN$}")
 }
 
-/// What a piece of a drawn event is, which its drawer colours: stderr in
-/// fixed colours, the TUI in its settings.
+/// What a piece of a drawn event is, which its drawer colors: stderr in
+/// fixed colors, the TUI in its settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ink {
     /// time, keys, and an outside source
@@ -62,7 +62,7 @@ impl Ink {
     }
 
     /// As stderr and `dawesome log` draw it.
-    fn colour(self) -> Color {
+    fn color(self) -> Color {
         match self {
             Self::Dim => Color::DarkGrey,
             Self::Error => Color::Red,
@@ -80,7 +80,7 @@ pub type Piece = (String, Option<Ink>);
 impl Pretty<'_> {
     /// Time, level, message, then `key=value` fields, each after a space,
     /// or with `wrap` on its own line, indented under the message. The
-    /// level is coloured, and time and keys are dimmed.
+    /// level is colored, and time and keys are dimmed.
     pub fn pieces(&self, wrap: bool) -> Vec<Piece> {
         let dim = Some(Ink::Dim);
         let mut pieces = Vec::new();
@@ -139,7 +139,7 @@ pub fn local(time: i64, zone: &TimeZone) -> String {
 
 /// `entry` as `dawesome log` prints it on a terminal: its [`Entry::name`]
 /// padded to [`COLUMN`], its time in `zone`, and only dawesome's own fields,
-/// coloured.
+/// colored.
 pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     let time = local(entry.time, zone);
     let fields: Vec<(&str, String)> = match entry.source == read::DAWESOME {
@@ -163,13 +163,13 @@ pub fn line(entry: &Entry, zone: &TimeZone) -> String {
     painted(pretty.pieces(false), true)
 }
 
-/// `pieces` as one string, with `color` in their colours.
+/// `pieces` as one string, with `color` in their colors.
 pub fn painted(pieces: Vec<Piece>, color: bool) -> String {
     pieces
         .into_iter()
         .map(|(text, ink)| match ink.filter(|_| color) {
             // crossterm drops the escapes for NO_COLOR
-            Some(ink) => text.with(ink.colour()).to_string(),
+            Some(ink) => text.with(ink.color()).to_string(),
             None => text,
         })
         .collect()

@@ -89,7 +89,7 @@ pub(super) fn keymap(
     let layout = config.layout;
     let notes = notes(layout.notes)?;
 
-    // a binding is a character or a key name; an unrecognised name is an
+    // a binding is a character or a key name; an unrecognized name is an
     // error rather than a silently dead key
     let bindings = |list: Vec<String>, what: &str| -> Result<Vec<_>, Error> {
         list.into_iter()

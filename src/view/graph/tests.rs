@@ -245,7 +245,7 @@ fn a_row_number_sits_beside_its_voices_top_border() {
 }
 
 #[test]
-fn row_numbers_take_the_shortcut_colour_only_in_normal() {
+fn row_numbers_take_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
@@ -256,7 +256,7 @@ fn row_numbers_take_the_shortcut_colour_only_in_normal() {
 }
 
 #[test]
-fn a_name_takes_its_key_in_the_shortcut_colour_only_in_normal() {
+fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
@@ -340,12 +340,12 @@ fn a_label_truncates_only_when_that_makes_the_graph_fit() {
 }
 
 #[test]
-fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
+fn the_focused_nodes_border_and_reversed_label_take_the_modes_color() {
     let t = topology(DEFAULT_SCENE, false);
     let morph = node(&t, "morph");
     let look = look();
     let area = Rect::new(0, 0, 240, 20);
-    for (mode, colour) in [
+    for (mode, color) in [
         (Mode::Navigate, look.color.navigate),
         (Mode::Instrument, look.color.instrument),
     ] {
@@ -363,11 +363,11 @@ fn the_focused_nodes_border_and_reversed_label_take_the_modes_colour() {
             (right - 1, bottom),
             (right, bottom),
         ] {
-            assert_eq!(buffer[cell].fg, colour, "{mode:?} {cell:?}");
+            assert_eq!(buffer[cell].fg, color, "{mode:?} {cell:?}");
         }
         for x in at.x + 1..at.x + 8 {
             let label = &buffer[(x, at.y)];
-            assert_eq!(label.fg, colour, "{mode:?} {x}");
+            assert_eq!(label.fg, color, "{mode:?} {x}");
             assert!(label.modifier.contains(Modifier::REVERSED), "{mode:?} {x}");
         }
         assert_eq!(buffer[(at.x + 2, at.y)].symbol(), "m");

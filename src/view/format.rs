@@ -13,7 +13,7 @@ pub enum Format {
     Toml,
 }
 
-/// A result as people read it. With `color` it may be bold or coloured;
+/// A result as people read it. With `color` it may be bold or colored;
 /// the words are the same either way.
 pub trait Pretty {
     fn pretty(&self, color: bool) -> String;
@@ -32,7 +32,7 @@ pub fn render<T: Serialize + Pretty>(
     })
 }
 
-/// Prints `result` to stdout, in colour only for a terminal.
+/// Prints `result` to stdout, in color only for a terminal.
 pub fn print<T: Serialize + Pretty>(result: &T, format: Format) -> anyhow::Result<()> {
     let mut out = std::io::stdout().lock();
     let text = render(result, format, out.is_terminal())?;

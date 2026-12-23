@@ -17,8 +17,8 @@ Presentation only: draws data it is handed, does no work of its own.
 | [`diagnostics.rs`](./diagnostics.rs) | errors and warnings drawn under the line they name, grouped and counted; the one stderr writer |
 | [`table.rs`](./table.rs) | table formatting for reports |
 | [`prompt.rs`](./prompt.rs) | confirmation prompt questions |
-| [`log.rs`](./log.rs) | a log event as a coloured line; [`stderr`](./log/stderr.rs): log events with `-v` |
-| [`look.rs`](./look.rs) | the TUI's marks and colours for a session, its colours read from `settings.lua` |
+| [`log.rs`](./log.rs) | a log event as a colored line; [`stderr`](./log/stderr.rs): log events with `-v` |
+| [`look.rs`](./look.rs) | the TUI's marks and colors for a session, its colors read from `settings.lua` |
 
 ```mermaid
 flowchart LR

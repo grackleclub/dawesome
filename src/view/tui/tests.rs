@@ -137,7 +137,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
 }
 
 #[test]
-fn the_log_title_takes_the_normal_colour_while_the_log_has_focus() {
+fn the_log_title_takes_the_normal_color_while_the_log_has_focus() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let focused = |on_log| {
         let buffer = screen(DEFAULT_SCENE, true, |model| {
@@ -369,8 +369,8 @@ fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
 }
 
 #[test]
-fn the_log_borders_level_takes_its_rows_colour() {
-    for (level, colour) in [
+fn the_log_borders_level_takes_its_rows_color() {
+    for (level, color) in [
         (Severity::Error, Color::Red),
         (Severity::Warn, Color::Yellow),
         (Severity::Info, Color::Green),
@@ -382,14 +382,14 @@ fn the_log_borders_level_takes_its_rows_colour() {
         let buffer = section_buffer(&counted(level), 60, 2);
         assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
         for x in at..at + name.len() as u16 {
-            assert_eq!(buffer[(x, 1)].fg, colour, "{name}");
+            assert_eq!(buffer[(x, 1)].fg, color, "{name}");
         }
-        assert_ne!(buffer[(at - 1, 1)].fg, colour, "{name}");
+        assert_ne!(buffer[(at - 1, 1)].fg, color, "{name}");
     }
 }
 
 #[test]
-fn the_log_borders_verbosity_is_centred() {
+fn the_log_borders_verbosity_is_centered() {
     for width in [60_u16, 61, 90] {
         let buffer = section_buffer(&counted(Severity::Warn), width, 2);
         let border = cells(&buffer, 1, 0, width);
@@ -424,31 +424,31 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
 }
 
 #[test]
-fn a_row_is_coloured_as_dawesome_log_colours_it() {
+fn a_row_is_colored_as_dawesome_log_colors_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
     let row = &log_tail(&log, 1, &Look::new(&crate::script::config_defaults().tui))[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
-    let grey = Some(Color::DarkGray);
+    let gray = Some(Color::DarkGray);
     let yellow = Some(Color::Yellow);
-    assert_eq!(ink(0), ("03:58:48.805", grey));
+    assert_eq!(ink(0), ("03:58:48.805", gray));
     assert_eq!(ink(2), (" WARN", yellow));
     let source = format!(" {}", padded("output.audio"));
     let message = format!(" {}", padded("bright"));
     assert_eq!(ink(3), (source.as_str(), None));
     assert_eq!(ink(4), (message.as_str(), None));
-    assert_eq!(ink(6), ("device=", grey));
+    assert_eq!(ink(6), ("device=", gray));
     assert_eq!(ink(7), ("pads", None));
 }
 
 #[test]
-fn only_the_top_row_dims_and_keeps_its_colours() {
+fn only_the_top_row_dims_and_keeps_its_colors() {
     let mut log = Log::new(3, 100, Severity::Info);
     for text in ["one", "two", "three"] {
         log.push(stamped(Severity::Warn, text));
     }
     let yellow = Color::Yellow;
-    // the level, which has a colour of its own
+    // the level, which has a color of its own
     let levels: Vec<Style> = log_tail(&log, 3, &Look::new(&crate::script::config_defaults().tui))
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
@@ -910,7 +910,7 @@ fn a_message_shows_over_the_config_notice() {
 }
 
 #[test]
-fn a_message_takes_the_warn_or_error_colour_from_the_look() {
+fn a_message_takes_the_warn_or_error_color_from_the_look() {
     let mut config = crate::script::config_defaults().tui;
     config.colors.log_warn = Color::Magenta;
     config.colors.log_error = Color::LightRed;
@@ -940,7 +940,7 @@ fn a_message_takes_the_warn_or_error_colour_from_the_look() {
 }
 
 #[test]
-fn the_mode_tab_takes_its_modes_colour() {
+fn the_mode_tab_takes_its_modes_color() {
     let mut config = crate::script::config_defaults().tui;
     config.colors.navigate = Color::Magenta;
     config.colors.instrument = Color::LightCyan;
@@ -1178,7 +1178,7 @@ fn navigate(model: &mut crate::session::Model) {
 }
 
 #[test]
-fn the_diagnostics_title_is_only_its_word_its_key_coloured_in_navigate() {
+fn the_diagnostics_title_is_only_its_word_its_key_colored_in_navigate() {
     for (mode, key) in [
         (Mode::Navigate, shortcut()),
         (Mode::Instrument, Color::Reset),
@@ -1227,7 +1227,7 @@ fn a_key_takes_its_place_in_the_word_or_goes_before_it() {
 }
 
 #[test]
-fn a_zoomed_node_titles_its_monitors_by_key_coloured_in_navigate() {
+fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
     for (mode, key) in [
         (Mode::Navigate, shortcut()),
         (Mode::Instrument, Color::Reset),
@@ -1754,7 +1754,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
 }
 
 #[test]
-fn the_instrument_tab_sits_on_the_border_in_its_colour() {
+fn the_instrument_tab_sits_on_the_border_in_its_color() {
     let (buffer, _, model) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.mode = Mode::Instrument;
     });
@@ -1771,7 +1771,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
 }
 
 #[test]
-fn the_focused_scene_title_draws_in_the_selection_colour() {
+fn the_focused_scene_title_draws_in_the_selection_color() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for mode in [Mode::Navigate, Mode::Instrument] {
         let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
@@ -1794,7 +1794,7 @@ fn every_border_is_green_while_playing() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for diagnostics in [true, false] {
         for zoomed in [false, true] {
-            for (mode, colour) in [
+            for (mode, color) in [
                 (Mode::Instrument, look.color.instrument),
                 (Mode::Navigate, Color::Reset),
             ] {
@@ -1829,7 +1829,7 @@ fn every_border_is_green_while_playing() {
                     ]);
                 }
                 for cell in cells {
-                    assert_eq!(buffer[cell].fg, colour, "{at} {cell:?}");
+                    assert_eq!(buffer[cell].fg, color, "{at} {cell:?}");
                 }
                 if diagnostics {
                     // the words on its borders keep their own ink
@@ -1847,7 +1847,7 @@ fn every_border_is_green_while_playing() {
                     let x = u16::try_from(bottom[..byte].chars().count()).unwrap();
                     assert_eq!(buffer[(x, 59)].fg, Color::Reset, "{at} {word}");
                 }
-                assert_eq!(buffer[(118, 59)].fg, colour, "{at}");
+                assert_eq!(buffer[(118, 59)].fg, color, "{at}");
             }
         }
     }
@@ -1886,7 +1886,7 @@ fn the_focused_voice_says_its_words_on_its_bottom_border() {
         let (row, right, y) = bottom_of(&buffer, &hits, model.ui.node);
         assert!(row.starts_with(left), "{mode:?}: {row}");
         assert!(row.ends_with(" zoom ─┘"), "{mode:?}: {row}");
-        // its key coloured in NAVIGATE, the border still in the mode's
+        // its key colored in NAVIGATE, the border still in the mode's
         assert_eq!(buffer[(right - 7, y)].symbol(), "z");
         assert_eq!(buffer[(right - 7, y)].fg, key, "{mode:?}");
         assert_eq!(buffer[(right - 6, y)].fg, Color::Reset, "{mode:?}");

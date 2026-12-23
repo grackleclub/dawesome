@@ -64,7 +64,7 @@ pub(crate) struct Oscilloscope<'a> {
     pub(crate) grid: Color,
 }
 
-/// One dot column's samples: the first and last join its neighbours, the
+/// One dot column's samples: the first and last join its neighbors, the
 /// lowest and highest span it.
 #[derive(Clone, Copy)]
 struct Column {

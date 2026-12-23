@@ -48,7 +48,7 @@ const DOWN: u8 = 8;
 pub(crate) struct Graph<'a> {
     pub(crate) topology: &'a Topology,
     pub(crate) grid: &'a Grid,
-    /// the focused node, its whole border in the mode's colour and its label
+    /// the focused node, its whole border in the mode's color and its label
     /// reversed in it; `None` while focus is off the graph
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,

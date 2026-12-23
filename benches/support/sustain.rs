@@ -124,7 +124,7 @@ fn note(i: usize) -> u8 {
     LOWEST + (i % SPAN) as u8
 }
 
-/// Holds `voices` neighbouring notes and moves up one note a step.
+/// Holds `voices` neighboring notes and moves up one note a step.
 pub(crate) struct Keys {
     feed: rtrb::Producer<Event>,
     voices: usize,

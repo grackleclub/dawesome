@@ -12,11 +12,11 @@ pub(super) fn bar(
     danger: f32,
     look: &Look,
 ) -> Gauge<'static> {
-    let colour = look.health(value, warn, danger);
+    let color = look.health(value, warn, danger);
     Gauge::default()
         .label(label)
         // fg fills, bg is the empty track; one style covers both
-        .gauge_style(Style::new().fg(colour).bg(look.color.meter_inactive))
+        .gauge_style(Style::new().fg(color).bg(look.color.meter_inactive))
         // eighth-blocks, so a few percent is still a visible sliver
         // rather than rounding away to an empty bar
         .use_unicode(true)

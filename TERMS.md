@@ -31,7 +31,7 @@
 | nyquist | hz | half the sample rate; highest frequency representable |
 | aliasing | | harmonics above nyquist folding back as false low frequencies |
 | headroom | `0.0` - `1.0` | margin between peak and clipping at 1.0 |
-| dc offset | `-1.0` - `1.0` | oscillation mean; rests the speaker cone off-centre |
+| dc offset | `-1.0` - `1.0` | oscillation mean; rests the speaker cone off-center |
 | decibel | dB | `20 × log10` of an amplitude ratio; +6 dB is about double, -6 dB about half |
 
 ## filters
@@ -39,7 +39,7 @@
 | term | type | definition |
 | ---  | ---  | ---        |
 | filter | | processor that changes the level of some frequencies more than others |
-| cutoff | hz | where a filter acts: the -3 dB point of a lowpass or highpass, the centre of a bandpass, notch, or bell, the midpoint of a shelf |
+| cutoff | hz | where a filter acts: the -3 dB point of a lowpass or highpass, the center of a bandpass, notch, or bell, the midpoint of a shelf |
 | resonance | `0.0` - `1.0` | emphasis around the cutoff; 0 is flat, 1 rings hard without self-oscillating |
 | damping | `MIN_DAMPING` - `√2` | resonance as the filter computes it (`k`, or 1/Q); lower rings more |
 | gain | dB | boost (+) or cut (-) applied by a bell or shelf |

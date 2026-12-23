@@ -96,7 +96,7 @@ pub(crate) struct Gain {
     pub(crate) clipped: bool,
     pub(crate) quiet: Color,
     pub(crate) ink: Color,
-    /// the bar's colour while clipped
+    /// the bar's color while clipped
     pub(crate) clip: Color,
 }
 

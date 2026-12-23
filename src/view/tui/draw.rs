@@ -598,9 +598,9 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         keymap.navigate.diagnostics.first().copied(),
         style,
     );
-    // its top border may be coloured; the words keep the plain ink
+    // its top border may be colored; the words keep the plain ink
     own_ink(&mut title.spans);
-    // centred: the spectrum's axis labels sit on this row at either end
+    // centered: the spectrum's axis labels sit on this row at either end
     let mut stats_block = pane().title(title.centered());
     let border = match glance.ui.mode {
         Mode::Instrument => Style::new().fg(look.color.instrument),
@@ -653,15 +653,15 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
 
     frame.render_widget(
         Sparkline::default()
-            // height is the level, colour is whether that frame clipped:
+            // height is the level, color is whether that frame clipped:
             // one encoding, because clipping is a property of a loud frame
             .data(activity.history().map(|(level, clipped)| {
-                let colour = if clipped {
+                let color = if clipped {
                     look.color.gain_clip
                 } else {
                     look.color.gain_active
                 };
-                SparklineBar::from(level).style(Style::new().fg(colour))
+                SparklineBar::from(level).style(Style::new().fg(color))
             }))
             // absolute heights, so a quiet passage is not drawn as tall as
             // a loud one by scaling to whatever is in the window
@@ -728,7 +728,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
 
 /// A bordered section.
 ///
-/// `Spacing::Overlap(1)` shares the cell neighbouring borders land on, and
+/// `Spacing::Overlap(1)` shares the cell neighboring borders land on, and
 /// `MergeStrategy::Exact` joins them. Every pane keeps all four sides, so
 /// their outer edges are the frame. Paired so no pane forgets the strategy.
 pub(super) fn pane() -> Block<'static> {

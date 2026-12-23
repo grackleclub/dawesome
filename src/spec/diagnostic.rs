@@ -14,7 +14,7 @@ pub enum DiagnosticKind {
     )]
     Seam { wave: Option<usize>, seam: f32 },
     #[error(
-        "{}waveform is off-centre by {dc:.4} (should be 0); costs headroom, thumps on note start",
+        "{}waveform is off-center by {dc:.4} (should be 0); costs headroom, thumps on note start",
         waves(*.wave)
     )]
     DcOffset { wave: Option<usize>, dc: f32 },

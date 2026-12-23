@@ -43,7 +43,7 @@ pub fn require() -> io::Result<()> {
 
 /// Whether a termination signal has arrived, or a panic has restored the
 /// terminal under the view. False on a platform with no signal handler
-/// registered, which leaves the old behaviour untouched.
+/// registered, which leaves the old behavior untouched.
 pub(crate) fn interrupted() -> bool {
     PANICKED.load(Ordering::Relaxed)
         || INTERRUPTED

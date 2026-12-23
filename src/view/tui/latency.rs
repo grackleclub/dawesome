@@ -130,7 +130,7 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
     }
 }
 
-/// p50 as the fill, coloured by the stage's budget; then decade ticks on the
+/// p50 as the fill, colored by the stage's budget; then decade ticks on the
 /// empty track, a heavy p99 tick, and a light max marker, written over it
 /// the way `shadow` writes, with max winning where they share a cell.
 pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
@@ -163,10 +163,10 @@ pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, 
         ("┃", look.health(p99, warn, danger)),
         ("│", look.color.meter_max),
     ];
-    for ((symbol, colour), at) in marks.into_iter().zip([p99, scale.at(ms(spread.max))]) {
+    for ((symbol, color), at) in marks.into_iter().zip([p99, scale.at(ms(spread.max))]) {
         let x = area.left() + cell_at(at, area.width);
         if let Some(cell) = buffer.cell_mut((x, y)) {
-            cell.set_symbol(symbol).set_fg(colour);
+            cell.set_symbol(symbol).set_fg(color);
         }
     }
 }

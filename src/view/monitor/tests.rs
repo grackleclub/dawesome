@@ -90,7 +90,7 @@ fn gain_is_a_two_cell_bar_up_the_middle() {
 }
 
 #[test]
-fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_colour() {
+fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_color() {
     for level in [0.0, 0.01, f32::NAN] {
         assert_eq!(drawn_gain(level, false), "    \n ▁▁ ", "{level}");
     }

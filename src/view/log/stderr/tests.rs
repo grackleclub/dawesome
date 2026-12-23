@@ -47,7 +47,7 @@ fn a_notice_is_level_message_then_dimmed_keys() {
 }
 
 #[test]
-fn without_ansi_a_notice_is_its_pieces_uncoloured() {
+fn without_ansi_a_notice_is_its_pieces_uncolored() {
     let drawn = drawn(|| tracing::warn!(frames = 512, "underrun"));
     let pieces = drawn[0].clone();
     let text: String = pieces.iter().map(|(text, _)| text.as_str()).collect();

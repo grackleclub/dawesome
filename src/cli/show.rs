@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 #[error("--show needs a file: drop --out - or --follow")]
 pub(super) struct NoFile;
 
-/// Whether `--show` can be honoured: only a report written to a file.
+/// Whether `--show` can be honored: only a report written to a file.
 pub(super) fn check(show: bool, target: Option<&Path>) -> Result<(), NoFile> {
     match (show, target) {
         (true, None) => Err(NoFile),

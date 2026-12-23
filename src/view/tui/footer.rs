@@ -57,7 +57,7 @@ impl Latest {
 }
 
 /// The footer along the lowest pane's bottom border: a tab with the mode
-/// in its colour, and in `INSTRUMENT` the voice and its octave; the newest
+/// in its color, and in `INSTRUMENT` the voice and its octave; the newest
 /// notice, warning or error; then near the right corner the warn and error
 /// counts and the diagnostics key, always, so the pane can be found. Too
 /// narrow, the message is cut first, then the tab's voice and octave, then
@@ -78,11 +78,11 @@ pub(super) struct Footer<'a> {
     pub(super) look: &'a Look,
 }
 
-/// `⚠ 1  × 0 `, each coloured once it moves.
-fn count(mark: &str, count: u64, colour: Color) -> Span<'static> {
+/// `⚠ 1  × 0 `, each colored once it moves.
+fn count(mark: &str, count: u64, color: Color) -> Span<'static> {
     let style = match count {
         0 => Style::new(),
-        _ => Style::new().fg(colour),
+        _ => Style::new().fg(color),
     };
     Span::styled(format!("{mark} {count}"), style)
 }
@@ -102,7 +102,7 @@ const TAIL: usize = 1;
 
 impl Footer<'_> {
     fn tab(&self, full: bool) -> Span<'static> {
-        let (name, colour) = match self.mode {
+        let (name, color) = match self.mode {
             Mode::Navigate => ("NAVIGATE", self.look.color.navigate),
             Mode::Instrument => ("INSTRUMENT", self.look.color.instrument),
         };
@@ -116,7 +116,7 @@ impl Footer<'_> {
             }
             _ => format!(" {name} "),
         };
-        Span::styled(text, Style::new().fg(colour).reversed())
+        Span::styled(text, Style::new().fg(color).reversed())
     }
 
     /// The notice, else the message, else the config notice, with the
@@ -126,13 +126,13 @@ impl Footer<'_> {
         match (self.notice, self.message) {
             (Some(text), _) => Some((text, notice, None)),
             (None, Some((message, severity, reversed))) => {
-                let colour = match severity {
+                let color = match severity {
                     Severity::Error => self.look.color.log_error,
                     _ => self.look.color.log_warn,
                 };
                 let style = match reversed {
-                    true => Style::new().fg(colour).reversed(),
-                    false => Style::new().fg(colour),
+                    true => Style::new().fg(color).reversed(),
+                    false => Style::new().fg(color),
                 };
                 Some((message, style, Some(severity)))
             }
@@ -220,7 +220,7 @@ impl Footer<'_> {
         spans.push(Span::raw(line.repeat(room)));
         let counted = spans.len();
         spans.extend(counts.spans);
-        // the border under it may be coloured; only its dashes take that
+        // the border under it may be colored; only its dashes take that
         own_ink(spans.iter_mut().filter(|span| {
             !span
                 .content
