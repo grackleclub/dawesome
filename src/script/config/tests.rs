@@ -10,6 +10,7 @@ mod lsp;
 mod monitor;
 mod paths;
 mod rewrite;
+mod settings;
 mod streams;
 mod values;
 mod versions;

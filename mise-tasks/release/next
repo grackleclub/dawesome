@@ -104,10 +104,14 @@ fi
 # a user's settings.lua older than the built-in one is out of date, so the
 # file names the release that last changed it
 if [ "$release" = true ] && ! git diff --quiet "v$latest" HEAD -- "$options"; then
-    if ! sed -E -i "s/^(\s*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options"; then
+    stamped="$options.stamped"
+    if ! sed -E "s/^([[:space:]]*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options" >"$stamped"; then
         fail "cannot stamp $options"
     fi
-    if ! grep -qE "^\s*\{ \"version\", \"$version\"" "$options"; then
+    if ! mv "$stamped" "$options"; then
+        fail "cannot replace $options with $stamped"
+    fi
+    if ! grep -qE "^[[:space:]]*\{ \"version\", \"$version\"" "$options"; then
         fail "$options has no version line to stamp"
     fi
 fi

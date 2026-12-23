@@ -44,7 +44,10 @@ fn a_file_as_new_is_current_and_loads() {
     let current = format!("return {{ version = '{}' }}", built_in());
     assert!(!outdated_in(&current, "test", None).unwrap());
     let running = format!("return {{ version = '{}' }}", env!("CARGO_PKG_VERSION"));
-    assert_eq!(user(&running).unwrap(), resolve(None, None).unwrap());
+    assert_eq!(
+        unversioned(&user(&running).unwrap()),
+        unversioned(&resolve(None, None).unwrap())
+    );
 }
 
 /// A file from a release after this one, with a field this one rejects.

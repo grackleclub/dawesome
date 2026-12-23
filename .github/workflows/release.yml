@@ -102,11 +102,11 @@ jobs:
   # BENCH_TOKEN pushes the results commit past main's ruleset; main only
   bench:
     needs: version
-    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/bench.yml
     secrets: inherit
     with:
       accept_regression: ${{ inputs.accept_regression || false }}
+      run: ${{ github.ref == 'refs/heads/main' }}
 
   # one notices file covers every target: about.toml lists all three, so
   # each archive carries the licenses of everything any build links
@@ -131,10 +131,8 @@ jobs:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
 
-  # a skipped bench would skip every job after it
   build:
     needs: [version, test, bench, notices]
-    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: true
       matrix:
@@ -202,11 +200,8 @@ jobs:
           name: dawesome-${{ matrix.target }}
           path: dawesome-${{ matrix.target }}.tar.gz
 
-  # a cancelled build leg is no failure, so !failure() would publish
-  # without its archive
   release:
     needs: [version, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download builds
@@ -215,7 +210,8 @@ jobs:
           merge-multiple: true
           path: dist
 
-      # one call with every asset, so a release is never seen half uploaded
+      # one call with every asset, so a release is never seen half uploaded;
+      # named, since dist also holds the versioned manifest
       - name: Create release ${{ needs.version.outputs.tag }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -223,7 +219,7 @@ jobs:
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
           SHA: ${{ needs.version.outputs.sha }}
         run: |
-          gh release create "$TAG" dist/* \
+          gh release create "$TAG" dist/dawesome-*.tar.gz dist/THIRD-PARTY-NOTICES.txt \
             --target "$SHA" \
             --generate-notes \
             --prerelease="$PRERELEASE" \
@@ -233,7 +229,6 @@ jobs:
   # release page by its channel, downloads, verifies, and unpacks it
   verify:
     needs: [version, release]
-    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download the Linux build
@@ -268,7 +263,6 @@ jobs:
 
   prune:
     needs: verify
-    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out

@@ -22,7 +22,10 @@ fn the_users_values_are_kept_and_set() {
     let buffer: mlua::Table = new.get("buffer").unwrap();
     assert_eq!(buffer.get::<u32>("size").unwrap(), 128);
     assert_eq!(new.get::<String>("editor").unwrap(), "nvim");
-    assert_eq!(user(&text).unwrap(), user(source).unwrap());
+    assert_eq!(
+        unversioned(&user(&text).unwrap()),
+        unversioned(&user(source).unwrap())
+    );
 }
 
 #[test]

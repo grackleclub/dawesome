@@ -41,6 +41,15 @@ impl Args {
         self.command.as_ref().unwrap_or(&BARE)
     }
 
+    /// The scene the command plays or checks, as given.
+    pub(super) fn scene(&self) -> Option<&std::path::Path> {
+        match self.subcommand() {
+            Commands::Tui { path } | Commands::Check { path, .. } => path.as_deref(),
+            Commands::Play { path } => Some(path),
+            _ => None,
+        }
+    }
+
     pub(super) fn into_subcommand(self) -> Commands {
         self.command.unwrap_or(Commands::Tui { path: None })
     }

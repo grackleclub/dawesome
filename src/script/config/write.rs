@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::{field, Error, ErrorKind};
+use crate::spec::Setting;
 
 /// Every option, in the order the file presents them.
 const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
@@ -164,6 +165,44 @@ fn leaves(value: &mlua::Value, path: &str, out: &mut Vec<String>) -> mlua::Resul
             }
         }
         _ => out.push(path.to_string()),
+    }
+    Ok(())
+}
+
+/// Appends each option's path and its value in `table`, a complete
+/// settings table, typed by the option's own type.
+pub(super) fn effective(
+    literal: &mlua::Function,
+    options: &mlua::Table,
+    table: &mlua::Table,
+    prefix: &str,
+    out: &mut Vec<(String, Setting)>,
+) -> Result<(), Error> {
+    for option in options.sequence_values::<mlua::Table>() {
+        let option = option?;
+        let key: String = option.get(1)?;
+        let path = format!("{prefix}{key}");
+        if let Some(inner) = inner(&option)? {
+            let table: mlua::Table = table.get(key.as_str())?;
+            effective(literal, &inner, &table, &format!("{path}."), out)?;
+            continue;
+        }
+        let ty: String = option.get(3)?;
+        let key = key.as_str();
+        // an option with no default, as `tui.color`, is no setting until set
+        if table.get::<mlua::Value>(key)?.is_nil() && unset(&option)? {
+            continue;
+        }
+        let setting = match ty.as_str() {
+            "integer" => Setting::Integer(table.get(key)?),
+            "number" => Setting::Number(table.get(key)?),
+            "boolean" => Setting::Boolean(table.get(key)?),
+            _ => match table.get::<mlua::Value>(key)? {
+                mlua::Value::String(text) => Setting::Text(text.to_str()?.to_string()),
+                value => Setting::Text(written(literal, value, key)?),
+            },
+        };
+        out.push((path, setting));
     }
     Ok(())
 }

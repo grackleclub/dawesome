@@ -32,10 +32,14 @@ pub(crate) fn run() -> anyhow::Result<ExitCode> {
     let args =
         Args::from_arg_matches(&matches).unwrap_or_else(|e| e.format(&mut Args::command()).exit());
     let format = args.format.format();
-    let queue = logging::init(&args);
+    let (queue, settings) = logging::init(&args);
     // `log` only reads, so it records nothing
     if !matches!(args.subcommand(), Commands::Log(_)) {
         events::started(matches.subcommand_name().unwrap_or("tui"));
+    }
+    if let Some(settings) = &settings {
+        events::settings(&settings.settings);
+        events::paths(settings.custom.as_deref(), args.scene());
     }
     let verbose = args.verbose;
     let buffer = args.buffer;

@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{lacking, lua, older, resolve, run, since, write, Error, ErrorKind};
+use super::{lacking, lua, older, resolve, run, since, unversioned, write, Error, ErrorKind};
 
 /// What became of a user's settings.
 #[derive(Debug)]
@@ -162,11 +162,13 @@ pub(crate) fn verified(
     let (after, since) = after;
     let current = lacking(text, name, home).is_ok_and(|lacking| lacking.is_none())
         && older(&lua, since.as_ref()).is_ok_and(|older| !older);
-    Ok(match (after == before, current) {
-        (false, _) => Err(Refusal::Mismatch),
-        (true, false) => Err(Refusal::Incomplete),
-        (true, true) => Ok(()),
-    })
+    Ok(
+        match (unversioned(&after) == unversioned(&before), current) {
+            (false, _) => Err(Refusal::Mismatch),
+            (true, false) => Err(Refusal::Incomplete),
+            (true, true) => Ok(()),
+        },
+    )
 }
 
 /// Whether `old` and `new` set the same values, `version` aside: a group
