@@ -108,7 +108,7 @@ jobs:
       accept_regression: ${{ inputs.accept_regression || false }}
       run: ${{ github.ref == 'refs/heads/main' }}
 
-  # one notices file covers every target: about.toml lists all three, so
+  # one notices file covers every target: about.toml lists them all, so
   # each archive carries the licenses of everything any build links
   notices:
     needs: version
@@ -142,8 +142,9 @@ jobs:
           # 24.04 has glibc 2.39; ubuntu-latest moved to 26 (2.43), and its
           # binaries would fail on 24.04 with `GLIBC_2.43 not found`.
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu }
-          # the Intel pool, cross-building for Apple silicon
+          # the Intel pool, cross-building for Apple silicon and building Intel
           - { os: macos-15-intel, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
