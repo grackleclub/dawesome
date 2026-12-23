@@ -26,7 +26,8 @@ emit() {
 if ! tags=$(git tag --list 'v*'); then
     fail "cannot list tags"
 fi
-latest=$(sed 's/^v//' <<<"$tags" | { grep -E '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || true; } | sort -V | tail -1)
+latest=$({ grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<<"$tags" || true; } | sort -V | tail -1)
+latest=${latest#v}
 if [ -z "$latest" ]; then
     fail "no release tag vX.Y.Z to count from; fetch the tags"
 fi
