@@ -5,10 +5,7 @@
 #USAGE flag "--dry-run" help="print the version, and set nothing"
 #
 # Counts from the tags, not Cargo.toml, so release.yml and a person get the
-# same answer. major, minor and patch bump the latest stable release; beta
-# moves the latest beta to its next, or starts the next patch's betas.
-#
-# Prints version=X.Y.Z, and appends it to $GITHUB_OUTPUT inside Actions.
+# same answer.
 
 part=${usage_part:-}
 beta=${usage_beta:-false}

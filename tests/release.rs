@@ -31,7 +31,6 @@ fn commit(dir: &Path, message: &str) {
     );
 }
 
-/// A repository with one commit per tag, each tagged.
 fn tagged(tags: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("scratch folder");
     git(dir.path(), &["init", "--quiet", "--initial-branch", "main"]);
@@ -42,8 +41,6 @@ fn tagged(tags: &[&str]) -> tempfile::TempDir {
     dir
 }
 
-/// Runs `task` in `dir` with `env`; its `key=value` lines, or `None` when
-/// it fails.
 fn task(dir: &Path, task: &str, env: &[(&str, &str)]) -> Option<Vec<String>> {
     let path = format!("{}/mise-tasks/{task}", env!("CARGO_MANIFEST_DIR"));
     let out = Command::new("bash")
@@ -139,8 +136,6 @@ fn dispatch(dir: &Path, part: &str, at: &str, beta: &str) -> Option<Vec<String>>
     )
 }
 
-/// A main with an older commit and its tip past v0.40.3, and a side branch
-/// off v0.40.3; the shas of the older commit, the tip and the side.
 fn main_and_side(dir: &Path) -> (String, String, String) {
     commit(dir, "older");
     let older = sha(dir, "HEAD");
@@ -252,8 +247,7 @@ fn a_build_after_a_beta_names_the_beta() {
     );
 }
 
-/// Runs `release:part` for a push of HEAD, with a `gh` that answers each
-/// merge's labels from `labels`, by commit.
+/// A fake `gh` answers for the API, which a test cannot reach.
 fn pushed(dir: &Path, labels: &[(&str, &str)]) -> Vec<String> {
     let bin = dir.join(".bin");
     std::fs::create_dir(&bin).expect("make .bin");

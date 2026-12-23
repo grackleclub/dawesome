@@ -2,8 +2,7 @@
 #MISE description="name release.yml's build: tag, build, and prerelease"
 #
 # Reads RELEASE and VERSION from release:part and release:bump, and GitHub's
-# ref and sha. Anything but a release is an alpha counted from the latest
-# release tag, or a beta's build when that tag is a beta.
+# ref and sha.
 # update --alpha <sha> matches the sha right after the +.
 
 fail() {

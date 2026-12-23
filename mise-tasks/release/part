@@ -1,22 +1,9 @@
 #!/usr/bin/env bash
 #MISE description="decide whether release.yml releases, which part it bumps, and which commit"
 #
-# Reads GitHub's event, ref, sha and repository, and on a manual run PART
-# and REF (empty: main's tip).
-#
-# - a push to main releases only when a PR merged since the latest release
-#   tag is labelled major, minor or patch, bumping the highest of them.
-#   Anything else, an unlabelled PR or a commit no PR merged, such as
-#   bench.yml's results, builds an alpha. Every merge since the tag is read,
-#   not only the pushed one, so a labelled merge whose own run was replaced
-#   in the queue, or failed, is still released by the next one.
-# - a manual run on main releases REF as PART, only when the latest release
-#   tag is an ancestor of REF and REF is an ancestor of origin/main, so a
-#   release never goes backwards or comes from a branch.
-# - a run on any other branch builds an alpha, never a release.
-#
-# Prints release=true|false, part and sha, and appends them to
-# $GITHUB_OUTPUT inside Actions.
+# A push reads every merge since the latest tag, not only its own, so a
+# labelled merge whose run was replaced in the queue, or failed, is still
+# released by the next one.
 
 fail() {
     echo "::error title=release:part::$*"
@@ -79,7 +66,8 @@ if ! commits=$(git rev-list "v$release..$sha"); then
 fi
 rank=0
 for commit in $commits; do
-    # the labels of the PR this commit merged, if any
+    # a commit can sit in several PRs, as a stack's do; only the one that
+    # merged it counts
     if ! labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
         --jq ".[] | select(.merge_commit_sha == \"$commit\") | .labels[].name"); then
         fail "cannot read the PR that merged $commit"

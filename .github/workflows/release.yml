@@ -1,10 +1,8 @@
 name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
-# A merge labelled major, minor or patch releases the latest release tag
-# bumped by the highest such label since it, set in the build's tree and
-# never committed: the tag is the record. Anything else, unlabelled or no
-# PR, is an alpha, which sorts between releases. See mise run release:part.
+# The version is set in the build's tree, never committed: the tag is the
+# record, so open PRs never conflict on it. Alphas sort between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -12,8 +10,7 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # on main, releases `ref` as the latest tag bumped by `part`, which also
-  # retries a failed release; elsewhere, publishes an alpha
+  # on main, also the retry for a failed release
   workflow_dispatch:
     inputs:
       part:
@@ -50,7 +47,7 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-latest
-    # the merged PRs' labels
+    # to read the merged PRs' labels
     permissions:
       contents: read
       pull-requests: read
@@ -63,7 +60,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # main, the commits since the latest tag, and every tag
+          fetch-depth: 0 # every tag, and the commits since the latest
 
       - name: Install tools
         uses: jdx/mise-action@v5
@@ -94,7 +91,8 @@ jobs:
           VERSION: ${{ steps.bump.outputs.version }}
         run: mise run release:name
 
-      # an alpha's tree takes its full name, as a release's took its bump
+      # the settings check compares against CARGO_PKG_VERSION, so it must
+      # name the build
       - name: Set an alpha's version
         if: steps.part.outputs.release != 'true'
         run: mise exec cargo:cargo-edit@0.13 -- cargo set-version "${{ steps.name.outputs.build }}"
