@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+#MISE description="decide whether release.yml releases, which part it bumps, and which commit"
+#
+# Reads GitHub's event, ref, sha and repository, and on a manual run PART
+# and REF (empty: main's tip).
+#
+# - a push to main releases. The part is the highest label (major, minor,
+#   patch) of the PRs merged since the latest release tag, no label being
+#   patch. A PR labelled `no release` counts for nothing, and a commit with
+#   no merged PR, such as bench.yml's results, counts for nothing either;
+#   when nothing counts, there is no release. Every merge since the tag is
+#   read, not only the pushed one, so a merge whose own run was replaced in
+#   the queue, or failed, is still released by the next one.
+# - a manual run on main releases REF as PART, only when the latest release
+#   tag is an ancestor of REF and REF is an ancestor of origin/main, so a
+#   release never goes backwards or comes from a branch.
+# - a run on any other branch builds an alpha, never a release.
+#
+# Prints release=true|false, part and sha, and appends them to
+# $GITHUB_OUTPUT inside Actions.
+
+fail() {
+    echo "::error title=release:part::$*"
+    exit 1
+}
+emit() {
+    echo "$1"
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+        if ! echo "$1" >>"$GITHUB_OUTPUT"; then
+            fail "cannot write $GITHUB_OUTPUT"
+        fi
+    fi
+}
+
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/../lib/tags"; then
+    fail "cannot read lib/tags"
+fi
+
+if [ "$GITHUB_REF" != refs/heads/main ]; then
+    emit "release=false"
+    emit "part="
+    emit "sha=$GITHUB_SHA"
+    exit 0
+fi
+
+if ! release=$(latest_release); then
+    fail "cannot list tags"
+fi
+if [ -z "$release" ]; then
+    fail "no release tag vX.Y.Z to count from; fetch the tags"
+fi
+
+if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+    ref=${REF:-origin/main}
+    if ! sha=$(git rev-parse --verify --quiet "$ref^{commit}"); then
+        fail "'$ref' is not a commit; fetch it, or give a sha on main"
+    fi
+    if ! git merge-base --is-ancestor "v$release" "$sha"; then
+        fail "$ref does not contain the latest release v$release; a release never goes backwards"
+    fi
+    if ! git merge-base --is-ancestor "$sha" origin/main; then
+        fail "$ref is not on main; a branch builds an alpha with mise run release:deploy"
+    fi
+    case $PART in
+    patch | minor | major) ;;
+    *) fail "part '$PART' is not patch, minor or major" ;;
+    esac
+    emit "release=true"
+    emit "part=$PART"
+    emit "sha=$sha"
+    exit 0
+fi
+
+sha=$GITHUB_SHA
+if ! commits=$(git rev-list "v$release..$sha"); then
+    fail "cannot list the commits since v$release"
+fi
+rank=0
+for commit in $commits; do
+    # `merged` once per PR this commit merged, then each of its labels
+    if ! found=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
+        --jq ".[] | select(.merge_commit_sha == \"$commit\") | \"merged\", (.labels[].name | \"label:\" + .)"); then
+        fail "cannot read the PR that merged $commit"
+    fi
+    if ! grep -qx merged <<<"$found"; then
+        continue
+    fi
+    if grep -qx 'label:no release' <<<"$found"; then
+        continue
+    fi
+    if grep -qx 'label:major' <<<"$found"; then
+        at=3
+    elif grep -qx 'label:minor' <<<"$found"; then
+        at=2
+    else
+        at=1
+    fi
+    if [ "$at" -gt "$rank" ]; then rank=$at; fi
+done
+
+parts=("" patch minor major)
+emit "release=$([ "$rank" -gt 0 ] && echo true || echo false)"
+emit "part=${parts[$rank]}"
+emit "sha=$sha"

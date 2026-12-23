@@ -1,10 +1,11 @@
 name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
-# It is a prerelease unless the push bumps Cargo.toml to a stable X.Y.Z.
-# Versions are bumped only by PR (mise run release:bump <part>), where
-# test.yml checks them; the tag follows Cargo.toml. Any other push is an
-# alpha, which sorts between releases.
+# Its version is the latest release tag bumped by the merged PRs' labels
+# (major, minor, patch; none is patch), set in the build's tree and never
+# committed: the tag is the record. A push whose PRs are all labelled
+# `no release`, or that merged no PR, is an alpha, which sorts between
+# releases. See mise run release:part.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -12,9 +13,19 @@ on:
     branches: [main]
     # bench.yml's daily results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
-  # on main, retries a failed release; elsewhere, publishes an alpha
+  # on main, releases `ref` as the latest tag bumped by `part`, which also
+  # retries a failed release; elsewhere, publishes an alpha
   workflow_dispatch:
     inputs:
+      part:
+        description: on main, the part to bump from the latest release tag
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      ref:
+        description: on main, the commit to release (empty is main's tip)
+        type: string
+        default: ""
       accept_regression:
         description: release despite a bench regression
         type: boolean
@@ -36,7 +47,12 @@ concurrency:
 jobs:
   version:
     runs-on: ubuntu-latest
+    # the merged PRs' labels
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      sha: ${{ steps.part.outputs.sha }}
       tag: ${{ steps.name.outputs.tag }}
       build: ${{ steps.name.outputs.build }}
       prerelease: ${{ steps.name.outputs.prerelease }}
@@ -44,28 +60,46 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the parent commit and every tag
+          fetch-depth: 0 # main, the commits since the latest tag, and every tag
 
       - name: Install tools
         uses: jdx/mise-action@v5
 
-      # a push compares with the latest release; a manual retry has nothing
-      # to compare with, and releases the version as it stands.
-      # A branch only reads the version, which may already be tagged.
-      - name: Check version
-        id: check
+      - name: Pick the release
+        id: part
         env:
-          VERSION_BASE: >-
-            ${{ github.event_name == 'push' && 'latest'
-            || github.ref != 'refs/heads/main' && 'HEAD' || '' }}
-        run: mise run version
+          GH_TOKEN: ${{ github.token }}
+          PART: ${{ inputs.part }}
+          REF: ${{ inputs.ref }}
+        run: mise run release:part
+
+      - name: Check out ${{ steps.part.outputs.sha }}
+        run: git checkout --detach "${{ steps.part.outputs.sha }}"
+
+      - name: Bump ${{ steps.part.outputs.part }}
+        id: bump
+        if: steps.part.outputs.release == 'true'
+        run: mise run release:bump "${{ steps.part.outputs.part }}"
 
       - name: Name the build
         id: name
         env:
-          RELEASE: ${{ steps.check.outputs.release }}
-          VERSION: ${{ steps.check.outputs.version }}
+          RELEASE: ${{ steps.part.outputs.release }}
+          VERSION: ${{ steps.bump.outputs.version }}
         run: mise run release:name
+
+      # an alpha's tree takes its full name, as a release's took its bump
+      - name: Set an alpha's version
+        if: steps.part.outputs.release != 'true'
+        run: mise exec cargo:cargo-edit@0.13 -- cargo set-version "${{ steps.name.outputs.build }}"
+
+      - name: Upload the versioned manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: version
+          path: |
+            Cargo.toml
+            Cargo.lock
 
   test:
     needs: version
@@ -88,6 +122,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
 
       - name: Install tools
         uses: jdx/mise-action@v5
@@ -120,6 +156,13 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+
+      - name: Download the versioned manifest
+        uses: actions/download-artifact@v8
+        with:
+          name: version
 
       # cpal links the system audio API.
       # macOS and Windows ship their audio APIs;
@@ -184,9 +227,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
+          SHA: ${{ needs.version.outputs.sha }}
         run: |
           gh release create "$TAG" dist/* \
-            --target "$GITHUB_SHA" \
+            --target "$SHA" \
             --generate-notes \
             --prerelease="$PRERELEASE" \
             --repo "$GITHUB_REPOSITORY"

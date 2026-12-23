@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+#MISE description="set the crate version one bump past the latest release tag, and print it"
+#USAGE arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }
+#USAGE flag "--dry-run" help="print the version, and set nothing"
+#
+# Counts from the tags, not Cargo.toml, so release.yml and a person get the
+# same answer. major, minor and patch bump the latest stable release; beta
+# moves the latest beta to its next, or starts the next patch's betas.
+#
+# Prints version=X.Y.Z, and appends it to $GITHUB_OUTPUT inside Actions.
+
+part=${usage_part:-}
+dry_run=${usage_dry_run:-false}
+
+fail() {
+    echo "::error title=release:bump::$*"
+    exit 1
+}
+
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/../lib/tags"; then
+    fail "cannot read lib/tags"
+fi
+
+if ! release=$(latest_release); then
+    fail "cannot list tags"
+fi
+if [ -z "$release" ]; then
+    fail "no release tag vX.Y.Z to bump from; fetch the tags"
+fi
+IFS=. read -r major minor patch <<<"$release"
+case $part in
+major) next="$((major + 1)).0.0" ;;
+minor) next="$major.$((minor + 1)).0" ;;
+patch) next="$major.$minor.$((patch + 1))" ;;
+beta)
+    if ! newest=$(latest_tag); then
+        fail "cannot list tags"
+    fi
+    if [[ $newest == *-beta.* ]]; then
+        next="${newest%.*}.$((${newest##*.} + 1))"
+    else
+        next="$major.$minor.$((patch + 1))-beta.1"
+    fi
+    ;;
+*) fail "part '$part' is not major, minor, patch or beta" ;;
+esac
+
+if git rev-parse -q --verify "refs/tags/v$next" >/dev/null; then
+    fail "tag v$next already exists"
+fi
+
+echo "version=$next"
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    if ! echo "version=$next" >>"$GITHUB_OUTPUT"; then
+        fail "cannot write $GITHUB_OUTPUT"
+    fi
+fi
+if [ "$dry_run" = true ]; then
+    exit 0
+fi
+if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$next"; then
+    fail "cannot set the version to $next"
+fi

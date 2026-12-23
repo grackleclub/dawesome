@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #MISE description="name release.yml's build: tag, build, and prerelease"
 #
-# Reads RELEASE and VERSION from the version check, and GitHub's ref and sha.
+# Reads RELEASE and VERSION from release:part and release:bump, and GitHub's
+# ref and sha. Anything but a release is an alpha counted from the latest
+# release tag, or a beta's build when that tag is a beta.
 # update --alpha <sha> matches the sha right after the +.
 
 fail() {
@@ -14,30 +16,30 @@ emit() {
     fi
 }
 
+# shellcheck source=/dev/null
+if ! source "${BASH_SOURCE[0]%/*}/../lib/tags"; then
+    fail "cannot read lib/tags"
+fi
+
 if [ "$RELEASE" = true ] && [ "$GITHUB_REF" = refs/heads/main ]; then
     tag="v$VERSION"
 else
-    if git rev-parse --quiet --verify "refs/tags/v$VERSION" >/dev/null; then
-        if ! n=$(git rev-list --count "v$VERSION..HEAD"); then
-            fail "cannot count the commits since v$VERSION"
-        fi
-        case $VERSION in
-        *-beta.*) pre="$VERSION.$n" ;;
-        *)
-            IFS=. read -r major minor patch <<<"$VERSION"
-            pre="$major.$minor.$((patch + 1))-alpha.$n"
-            ;;
-        esac
-    else
-        # alpha sorts below beta.1, so a beta bump uses its core too
-        if ! base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*+*' HEAD); then
-            fail "v$VERSION is not tagged and no release tag is reachable from HEAD"
-        fi
-        if ! n=$(git rev-list --count "$base..HEAD"); then
-            fail "cannot count the commits since $base"
-        fi
-        pre="${VERSION%%-*}-alpha.$n"
+    if ! base=$(latest_tag); then
+        fail "cannot list tags"
     fi
+    if [ -z "$base" ]; then
+        fail "no release tag to count from; fetch the tags"
+    fi
+    if ! n=$(git rev-list --count "v$base..HEAD"); then
+        fail "cannot count the commits since v$base"
+    fi
+    case $base in
+    *-beta.*) pre="$base.$n" ;;
+    *)
+        IFS=. read -r major minor patch <<<"$base"
+        pre="$major.$minor.$((patch + 1))-alpha.$n"
+        ;;
+    esac
     meta=${GITHUB_SHA::7}
     if [ "$GITHUB_REF" != refs/heads/main ]; then
         meta="$meta.${GITHUB_REF_NAME//[^0-9A-Za-z-]/-}"
