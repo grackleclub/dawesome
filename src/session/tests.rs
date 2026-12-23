@@ -392,8 +392,8 @@ fn named(key: Key) -> Msg {
 fn the_wheel_moves_the_focused_log_a_line() {
     let mut model = model();
     send(&mut model, Msg::Click(Target::Log, read()));
-    send(&mut model, Msg::Scroll(3));
-    send(&mut model, Msg::Scroll(-1));
+    send(&mut model, Msg::Scroll(Target::Log, 3));
+    send(&mut model, Msg::Scroll(Target::Log, -1));
     assert_eq!(model.ui.scroll.lines, 2);
 }
 

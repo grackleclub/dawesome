@@ -579,18 +579,24 @@ fn i_from_the_log_plays_the_focused_voice() {
 }
 
 #[test]
-fn the_wheel_scrolls_only_while_the_log_has_focus() {
-    let mut model = launched(DEFAULT_SCENE);
-    assert!(send(&mut model, Msg::Scroll(2)).is_empty());
-    assert_eq!(model.ui.scroll, Scroll::default());
-    let mut model = on_the_log();
-    let before = (model.ui.node, model.ui.mode);
-    send(&mut model, Msg::Scroll(2));
-    assert_eq!(model.ui.scroll.lines, 2);
-    assert_eq!(
-        (model.ui.node, model.ui.mode, model.ui.focus),
-        (before.0, before.1, Focus::Log)
-    );
+fn the_wheel_scrolls_the_log_under_it_whatever_has_focus() {
+    for mut model in [launched(DEFAULT_SCENE), on_the_log()] {
+        let before = (model.ui.node, model.ui.mode, model.ui.focus);
+        assert!(send(&mut model, Msg::Scroll(Target::Log, 2)).is_empty());
+        assert_eq!(model.ui.scroll.lines, 2);
+        assert_eq!((model.ui.node, model.ui.mode, model.ui.focus), before);
+    }
+}
+
+#[test]
+fn the_wheel_off_the_log_changes_nothing() {
+    for mut model in [launched(DEFAULT_SCENE), on_the_log()] {
+        let before = model.glance();
+        for over in [Target::Graph, Target::Node(0), Target::Blank] {
+            assert!(send(&mut model, Msg::Scroll(over, 2)).is_empty());
+            assert_eq!(model.glance(), before, "{over:?}");
+        }
+    }
 }
 
 #[test]

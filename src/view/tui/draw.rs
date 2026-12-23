@@ -651,6 +651,15 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     );
     // its top border may be colored; the words keep the plain ink
     own_ink(&mut title.spans);
+    // where ratatui centers the title between the corners
+    let width = u16::try_from(title.width()).unwrap_or(u16::MAX);
+    let between = Rect::new(area.x + 1, area.y, area.width.saturating_sub(2), 1);
+    let start = Rect {
+        x: between.x + between.width.saturating_sub(width) / 2,
+        ..between
+    };
+    hits.key(Slot::DiagnosticsTitle)
+        .set(super::spans_at(start, &title.spans, 0..title.spans.len()).intersection(between));
     // centered: the spectrum's axis labels sit on this row at either end
     let mut stats_block = pane().title(title.centered());
     let border = match glance.ui.mode {

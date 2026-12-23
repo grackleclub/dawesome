@@ -200,23 +200,38 @@ fn the_area_holds_the_log_section_as_drawn() {
 }
 
 #[test]
-fn the_wheel_scrolls_only_the_focused_log() {
+fn the_wheel_scrolls_the_log_under_the_pointer_without_focus() {
     let hits = Hits::new(4);
     hits.log.set(Rect::new(0, 20, 40, 5));
-    let wheel = Read::Wheel { lines: 1 };
-    let click = Read::Click {
+    hits.graph.set(Rect::new(0, 0, 40, 20));
+    let wheel = |row| Read::Wheel {
+        lines: 1,
         column: 10,
-        row: 22,
+        row,
     };
-    let (_, glance) = glanced(Script(vec![Ok(vec![wheel])]), &hits);
-    assert_eq!(glance.ui.scroll.lines, 0);
-    let script = Script(vec![Ok(vec![click, wheel, wheel])]);
-    let (_, glance) = glanced(script, &hits);
+    let (_, before) = glanced(Script(vec![Ok(vec![])]), &hits);
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel(5), wheel(30)])]), &hits);
+    assert_eq!(glance.ui, before.ui);
+    let (_, glance) = glanced(Script(vec![Ok(vec![wheel(22), wheel(24)])]), &hits);
     assert_eq!(glance.ui.scroll.lines, 2);
     assert_eq!(
         (glance.ui.node, glance.ui.mode, glance.ui.focus),
-        (1, Mode::Navigate, Focus::Log)
+        (before.ui.node, before.ui.mode, before.ui.focus)
     );
+}
+
+#[test]
+fn the_wheel_finds_open_help_over_its_box_only() {
+    use crate::session::Target;
+    let hits = Hits::new(4);
+    hits.log.set(Rect::new(0, 20, 40, 5));
+    assert_eq!(hits.wheel(10, 22), Target::Log);
+    assert_eq!(hits.wheel(10, 5), Target::Blank);
+    hits.help.set(Rect::new(5, 10, 20, 12));
+    assert_eq!(hits.wheel(10, 12), Target::Help);
+    assert_eq!(hits.wheel(10, 21), Target::Help);
+    assert_eq!(hits.wheel(10, 23), Target::Off);
+    assert_eq!(hits.wheel(1, 12), Target::Off);
 }
 
 #[test]
@@ -2719,4 +2734,32 @@ fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
     };
     assert_eq!(bars(true), look.color.spectrum_muted);
     assert_eq!(bars(false), look.color.spectrum_active);
+}
+
+#[test]
+fn a_click_on_the_diagnostics_title_hides_the_pane() {
+    let navigating = |model: &mut crate::session::Model| model.ui.mode = Mode::Navigate;
+    let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, true, navigating);
+    assert!(model.ui.diagnostics);
+    let title = hits.key(Slot::DiagnosticsTitle).rect();
+    assert_eq!(title.height, 1);
+    assert!(title.width > 1);
+    let key: Vec<u16> = (title.x..title.right())
+        .filter(|&x| buffer[(x, title.y)].fg == shortcut())
+        .collect();
+    assert_eq!(key.len(), 1);
+    assert!(buffer[(key[0], title.y)].modifier.contains(Modifier::BOLD));
+    let first = &buffer[(title.x, title.y)];
+    assert_ne!(first.symbol(), "─");
+    assert_eq!(buffer[(title.x - 1, title.y)].symbol(), "─");
+    assert_eq!(buffer[(title.right(), title.y)].symbol(), "─");
+    for x in [title.x, key[0], title.right() - 1] {
+        let (_, hits, model) = screen_hits(DEFAULT_SCENE, true, navigating);
+        let click = Read::Click {
+            column: x,
+            row: title.y,
+        };
+        let (_, glance) = glanced_from(model, Script(vec![Ok(vec![click])]), &hits);
+        assert!(!glance.ui.diagnostics, "{x}");
+    }
 }

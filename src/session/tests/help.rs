@@ -43,11 +43,14 @@ fn help_scrolls_by_line_page_and_end() {
 fn the_wheel_scrolls_help_and_nothing_under_it() {
     let mut model = helped(5, 20);
     let log = model.ui.scroll;
-    send(&mut model, Msg::Scroll(-3));
+    send(&mut model, Msg::Scroll(Target::Help, -3));
     assert_eq!(model.ui.help.top, 3);
-    send(&mut model, Msg::Scroll(1));
+    send(&mut model, Msg::Scroll(Target::Help, 1));
     assert_eq!(model.ui.help.top, 2);
-    send(&mut model, Msg::Scroll(9));
+    send(&mut model, Msg::Scroll(Target::Help, 9));
+    assert_eq!(model.ui.help.top, 0);
+    // beside the box it scrolls neither help nor what lies under it
+    send(&mut model, Msg::Scroll(Target::Off, -3));
     assert_eq!(model.ui.help.top, 0);
     assert_eq!(model.ui.scroll, log);
 }

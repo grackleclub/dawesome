@@ -232,9 +232,11 @@ impl Screen {
 #[derive(Clone, Copy, Debug)]
 enum Read {
     Key(KeyEvent),
-    /// lines toward older log events
+    /// lines toward older log events, at the pointer's cell
     Wheel {
         lines: i64,
+        column: u16,
+        row: u16,
     },
     Click {
         column: u16,
@@ -332,9 +334,11 @@ enum Slot {
     HelpClose,
     /// help's quit hint
     HelpQuit,
+    /// the diagnostics pane's title
+    DiagnosticsTitle,
 }
 
-const SLOTS: usize = 21;
+const SLOTS: usize = 22;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -351,7 +355,7 @@ impl Slot {
             Self::Enter | Self::Tab => Target::Mode,
             Self::Zoom => Target::Word(Action::Zoom),
             Self::Mute => Target::Word(Action::Mute),
-            Self::Diagnostics => Target::Word(Action::Diagnostics),
+            Self::Diagnostics | Self::DiagnosticsTitle => Target::Word(Action::Diagnostics),
             Self::Verbosity => Target::Word(Action::Verbosity),
             Self::FooterWarn | Self::LogWarn | Self::WarnMessage => Target::Count(Severity::Warn),
             Self::FooterError | Self::LogError | Self::ErrorMessage => {
@@ -392,6 +396,7 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Help,
     Slot::HelpClose,
     Slot::HelpQuit,
+    Slot::DiagnosticsTitle,
 ];
 
 impl Hits {
@@ -424,6 +429,26 @@ impl Hits {
     fn clear_keys(&self) {
         for key in self.keys.iter().chain(&self.rows) {
             key.set(Rect::default());
+        }
+    }
+
+    /// What the wheel scrolls at a cell: open help (`Help` over its box,
+    /// `Off` beside it), else the log, else nothing (`Blank`).
+    fn wheel(&self, column: u16, row: u16) -> Target {
+        let at = ratatui::layout::Position::new(column, row);
+        let help = self.help.rect();
+        if !help.is_empty() {
+            return match help.contains(at) {
+                true => Target::Help,
+                false => Target::Off,
+            };
+        }
+        match (
+            self.menu.rect().contains(at),
+            self.log.contains(column, row),
+        ) {
+            (false, true) => Target::Log,
+            _ => Target::Blank,
         }
     }
 
@@ -514,7 +539,7 @@ impl Source for Console {
                         }
                         _ => continue,
                     };
-                    Read::Wheel { lines }
+                    Read::Wheel { lines, column, row }
                 }
                 _ => continue,
             };
@@ -577,7 +602,7 @@ fn read(
                     }
                     None => continue,
                 },
-                Read::Wheel { lines } => Msg::Scroll(lines),
+                Read::Wheel { lines, column, row } => Msg::Scroll(hits.wheel(column, row), lines),
                 Read::Click { column, row } => Msg::Click(hits.target(column, row), read),
             };
             if input.update(msg).is_break() {

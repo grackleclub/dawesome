@@ -43,8 +43,9 @@ pub(crate) enum Msg {
     Key(Stroke, Instant),
     /// Once per poll: ends every `Fixed` note whose time is up.
     Tick,
-    /// Wheel lines toward older log events; negative toward newer.
-    Scroll(i64),
+    /// Wheel lines over what the pointer is on: toward older log events,
+    /// or up help; negative the other way.
+    Scroll(Target, i64),
     Click(Target, Instant),
     /// how many scenes the open menu shows, for its page keys
     MenuRows(usize),
@@ -658,7 +659,7 @@ impl Model {
                 return ControlFlow::Continue(());
             }
             // the wheel scrolls toward older log lines, which are above
-            (Overlay::Help, Msg::Scroll(lines)) => {
+            (Overlay::Help, Msg::Scroll(Target::Help, lines)) => {
                 self.ui.help.by(-lines);
                 return ControlFlow::Continue(());
             }
@@ -701,12 +702,11 @@ impl Model {
                 return ControlFlow::Continue(());
             }
             // plays nothing, so there is no event to time
-            (_, Msg::Scroll(lines)) => {
-                if self.ui.focus == Focus::Log {
-                    self.ui.scroll.lines += lines;
-                }
+            (_, Msg::Scroll(Target::Log, lines)) => {
+                self.ui.scroll.lines += lines;
                 return ControlFlow::Continue(());
             }
+            (_, Msg::Scroll(..)) => return ControlFlow::Continue(()),
             (Overlay::None, Msg::Click(target, read)) => {
                 let outcome = self.click(target, events);
                 (self.outcome(outcome), Origin::Key { read })
