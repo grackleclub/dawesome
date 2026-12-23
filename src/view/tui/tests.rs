@@ -605,13 +605,13 @@ fn the_footers_diagnostics_key_is_plain_in_instrument() {
 }
 
 #[test]
-fn the_instrument_tab_names_the_voice_and_signs_any_octave_but_zero() {
+fn the_instrument_tab_names_the_voice_and_signs_its_octave() {
     let look = Look::new(&crate::script::config_defaults().tui);
     for (octave, tab) in [
-        ((0, true), "─ INSTRUMENT · morph ─"),
-        ((1, false), "─ INSTRUMENT · morph oct +1 ─"),
-        ((-1, false), "─ INSTRUMENT · morph oct -1 ─"),
-        ((-2, false), "─ INSTRUMENT · morph oct -2 ─"),
+        ((0, true), "─ INSTRUMENT · morph +0 ─"),
+        ((1, false), "─ INSTRUMENT · morph +1 ─"),
+        ((-1, false), "─ INSTRUMENT · morph -1 ─"),
+        ((-2, false), "─ INSTRUMENT · morph -2 ─"),
     ] {
         let buffer = drawn_buffer(60, 1, |frame| {
             let footer = Footer {
@@ -641,15 +641,15 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
     // room for the tab, the counts, the key and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 63);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 66);
     assert_eq!(
-        cells(&buffer, 0, 0, 63),
-        "─ INSTRUMENT · morph ─ a message that…  ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 66),
+        "─ INSTRUMENT · morph +0 ─ a message that…  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 47);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
     assert_eq!(
-        cells(&buffer, 0, 0, 47),
-        "─ INSTRUMENT · morph ── ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 50),
+        "─ INSTRUMENT · morph +0 ── ⚠ 0  × 0  diagnostics ─"
     );
     let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
     assert_eq!(
@@ -1752,10 +1752,7 @@ fn the_instrument_tab_sits_on_the_border_in_its_colour() {
     });
     let label = &model.topology.nodes[model.ui.node].label;
     let octave = model.glance().octave.0;
-    let tab = match octave {
-        0 => format!("└─ INSTRUMENT · {label} ─"),
-        octave => format!("└─ INSTRUMENT · {label} oct {octave:+} ─"),
-    };
+    let tab = format!("└─ INSTRUMENT · {label} {octave:+} ─");
     let width = tab.chars().count() as u16;
     assert_eq!(cells(&buffer, 59, 0, width), tab);
     let look = Look::new(&crate::script::config_defaults().tui);
