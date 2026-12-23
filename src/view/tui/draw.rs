@@ -120,7 +120,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     };
 
     let monitors: Vec<Tinies> = (0..topology.nodes.len())
-        .map(|i| tinies(taps.get(i).and_then(Option::as_ref), config, look))
+        .map(|i| {
+            let tap = taps.get(i).and_then(Option::as_ref);
+            tinies(tap, config, look, muted.get(i).copied().unwrap_or(false))
+        })
         .collect();
     let Boxes {
         bodies, overflows, ..
@@ -442,12 +445,21 @@ pub(super) fn scene_menu(
 }
 
 /// Without a tap, a node's monitors draw silence.
-pub(super) fn tinies<'a>(tap: Option<&'a Tap>, config: &TuiConfig, look: &Look) -> Tinies<'a> {
+pub(super) fn tinies<'a>(
+    tap: Option<&'a Tap>,
+    config: &TuiConfig,
+    look: &Look,
+    muted: bool,
+) -> Tinies<'a> {
     let mut tinies = [Tiny::Tuner(None); 4];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope(tap.map_or(&[], |tap| &tap.wave));
     tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
         amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
         floor_db: config.spectrum_floor_db,
+        colour: match muted {
+            true => look.muted,
+            false => crate::view::widgets::spectrum::BARS,
+        },
     };
     tinies[Monitor::Gain as usize] = Tiny::Gain {
         level: tap.map_or(0.0, |tap| tap.meter.level()),

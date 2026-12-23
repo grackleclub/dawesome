@@ -17,6 +17,8 @@ pub(crate) struct Look {
     pub(crate) error: Color,
     /// what recedes: a monitor's dots, a node with no tap
     pub(crate) dim: Color,
+    /// a muted node's spectrograph
+    pub(crate) muted: Color,
 }
 
 impl Look {
@@ -29,6 +31,7 @@ impl Look {
             warn: config.colour_warn,
             error: config.colour_error,
             dim: config.colour_dim,
+            muted: config.colour_muted,
         }
     }
 

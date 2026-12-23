@@ -567,6 +567,7 @@ mod field {
     pub(super) const NAVIGATE: &str = "navigate";
     pub(super) const ERROR: &str = "error";
     pub(super) const DIM: &str = "dim";
+    pub(super) const MUTED: &str = "muted";
     pub(super) const WINDOW: &str = "window";
     pub(super) const RECORDS: &str = "records";
     pub(super) const FLOOR: &str = "floor";

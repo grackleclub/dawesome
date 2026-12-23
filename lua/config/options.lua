@@ -296,6 +296,7 @@ return {
 					{ "warn", "yellow", "string", "a warning in the footer, and its count" },
 					{ "error", "red", "string", "an error in the footer, and its count" },
 					{ "dim", "dark_gray", "string", "what recedes: a monitor's dots, a node with no tap" },
+					{ "muted", "magenta", "string", "a muted node's spectrograph" },
 				},
 				comment = "colour names: black, red, green, yellow, blue, magenta, cyan, gray, dark_gray, light_red, light_green, light_yellow, light_blue, light_magenta, light_cyan, white, reset",
 			},

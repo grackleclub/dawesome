@@ -258,6 +258,8 @@ pub struct TuiConfig {
     pub colour_error: ratatui::style::Color,
     /// What recedes: a monitor's dots, a node with no tap.
     pub colour_dim: ratatui::style::Color,
+    /// A muted node's spectrograph.
+    pub colour_muted: ratatui::style::Color,
 }
 
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.

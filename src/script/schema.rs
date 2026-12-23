@@ -394,6 +394,7 @@ pub(super) const CONFIG_COLOUR: Schema = Schema {
         optional(field::WARN, Ty::Text, Bound::Any),
         optional(field::ERROR, Ty::Text, Bound::Any),
         optional(field::DIM, Ty::Text, Bound::Any),
+        optional(field::MUTED, Ty::Text, Bound::Any),
     ],
 };
 

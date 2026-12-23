@@ -710,6 +710,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             colour_warn: colour::named(&tui, field::WARN)?,
             colour_error: colour::named(&tui, field::ERROR)?,
             colour_dim: colour::named(&tui, field::DIM)?,
+            colour_muted: colour::named(&tui, field::MUTED)?,
         },
         log: LogConfig {
             level: level(lua, &log.get(field::LEVEL)?)?,

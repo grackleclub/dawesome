@@ -2252,7 +2252,7 @@ fn each_monitor_draws_from_its_own_slot() {
     let look = Look::new(&config);
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = vec![0.25; 8];
-    let tinies = super::draw::tinies(Some(&tap), &config, &look);
+    let tinies = super::draw::tinies(Some(&tap), &config, &look, false);
     assert_eq!(
         tinies[Monitor::Oscilloscope as usize],
         Tiny::Scope(&tap.wave)
@@ -2262,8 +2262,14 @@ fn each_monitor_draws_from_its_own_slot() {
         Tiny::Spectrum {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
+            colour: crate::view::widgets::spectrum::BARS,
         }
     );
+    let muted = super::draw::tinies(Some(&tap), &config, &look, true);
+    assert!(matches!(
+        muted[Monitor::Spectrograph as usize],
+        Tiny::Spectrum { colour, .. } if colour == look.muted
+    ));
     assert_eq!(
         tinies[Monitor::Gain as usize],
         Tiny::Gain {
@@ -2273,7 +2279,7 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
-    let idle = super::draw::tinies(None, &config, &look);
+    let idle = super::draw::tinies(None, &config, &look, false);
     assert_eq!(idle[Monitor::Oscilloscope as usize], Tiny::Scope(&[]));
     assert!(matches!(
         idle[Monitor::Gain as usize],
@@ -2594,4 +2600,22 @@ fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
     let (x, y) = (at.right() - 1, at.y + 1);
     assert_eq!(buffer[(x, y)].symbol(), "m");
     assert_eq!(hits.target(x, y), Target::Node(through));
+}
+
+#[test]
+fn a_muted_voices_spectrograph_draws_in_the_muted_colour() {
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let bars = |muted: bool| {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            navigate(model);
+            model.shown.set_muted(model.ui.node, muted);
+        });
+        let voice = hits.nodes[model.ui.node].rect();
+        let (x, y) = word_in(&buffer, voice, "spectrograph");
+        // the graph's first row, under its name
+        buffer[(x + 1, y + 1)].fg
+    };
+    assert_eq!(bars(true), look.muted);
+    assert_eq!(bars(true), Color::Magenta);
+    assert_eq!(bars(false), Color::Cyan);
 }
