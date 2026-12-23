@@ -98,24 +98,8 @@ emit "prerelease=$([ "$release" = true ] && echo false || echo true)"
 if [ "$dry_run" = true ]; then
     exit 0
 fi
-if [ "$release" = true ]; then
-    if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
-        fail "cannot set the version to $version"
-    fi
-else
-    # a dev build may sit below a Cargo.toml bumped by hand, which cargo set-version refuses
-    if ! sed -E -i "/^\[package\]$/,/^\[/ s/^version = \"[^\"]*\"/version = \"$version\"/" Cargo.toml; then
-        fail "cannot set Cargo.toml's version to $version"
-    fi
-    if ! sed -E -i "/^name = \"dawesome\"$/ { n; s/^version = \"[^\"]*\"/version = \"$version\"/ }" Cargo.lock; then
-        fail "cannot set Cargo.lock's version to $version"
-    fi
-    if ! sed -n '/^\[package\]$/,/^\[/ p' Cargo.toml | grep -qxF "version = \"$version\""; then
-        fail "Cargo.toml's [package] has no version line to set"
-    fi
-    if ! grep -A1 -xF 'name = "dawesome"' Cargo.lock | grep -qxF "version = \"$version\""; then
-        fail "Cargo.lock has no dawesome entry to set"
-    fi
+if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
+    fail "cannot set the version to $version"
 fi
 # a user's settings.lua older than the built-in one is out of date, so the
 # file names the release that last changed it
