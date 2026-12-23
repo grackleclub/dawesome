@@ -239,27 +239,23 @@ pub(super) struct ChannelArgs {
     /// highest stable release (default)
     #[arg(short, long)]
     stable: bool,
-    /// highest stable or beta release
-    #[arg(long)]
-    beta: bool,
-    /// highest build from main, or the alpha of a commit SHA or BRANCH
+    /// highest build from main, or the dev build of a commit SHA or BRANCH
     #[arg(
         short,
         long,
         value_name = "SHA|BRANCH",
         num_args = 0..=1,
-        default_missing_value = update::ALPHA_HIGHEST
+        default_missing_value = update::DEV_HIGHEST
     )]
-    alpha: Option<String>,
+    dev: Option<String>,
 }
 
 impl ChannelArgs {
     pub(super) fn channel(self) -> update::Channel {
-        match (self.beta, self.alpha) {
-            (true, _) => update::Channel::Beta,
-            (_, Some(of)) if of == update::ALPHA_HIGHEST => update::Channel::Alpha(None),
-            (_, Some(of)) => update::Channel::Alpha(Some(of)),
-            _ => update::Channel::Stable,
+        match self.dev {
+            Some(of) if of == update::DEV_HIGHEST => update::Channel::Dev(None),
+            Some(of) => update::Channel::Dev(Some(of)),
+            None => update::Channel::Stable,
         }
     }
 }
