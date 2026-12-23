@@ -25,6 +25,10 @@ on:
         description: on main, the commit to release (empty is main's tip)
         type: string
         default: ""
+      beta:
+        description: on main, cut the next beta of that part instead; ignored on a branch
+        type: boolean
+        default: false
       accept_regression:
         description: release despite a bench regression
         type: boolean
@@ -70,6 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PART: ${{ inputs.part }}
           REF: ${{ inputs.ref }}
+          BETA: ${{ inputs.beta }}
         run: mise run release:part
 
       - name: Check out ${{ steps.part.outputs.sha }}
@@ -78,7 +83,9 @@ jobs:
       - name: Bump ${{ steps.part.outputs.part }}
         id: bump
         if: steps.part.outputs.release == 'true'
-        run: mise run release:bump "${{ steps.part.outputs.part }}"
+        run: >-
+          mise run release:bump "${{ steps.part.outputs.part }}"
+          ${{ steps.part.outputs.beta == 'true' && '--beta' || '' }}
 
       - name: Name the build
         id: name

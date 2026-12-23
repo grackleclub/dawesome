@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="set the crate version one bump past the latest release tag, and print it"
-#USAGE arg "<part>" help="the part to bump" { choices "major" "minor" "patch" "beta"; }
+#USAGE arg "<part>" help="the part to bump" { choices "major" "minor" "patch"; }
+#USAGE flag "--beta" help="the next beta of that version, not the version"
 #USAGE flag "--dry-run" help="print the version, and set nothing"
 #
 # Counts from the tags, not Cargo.toml, so release.yml and a person get the
@@ -10,6 +11,7 @@
 # Prints version=X.Y.Z, and appends it to $GITHUB_OUTPUT inside Actions.
 
 part=${usage_part:-}
+beta=${usage_beta:-false}
 dry_run=${usage_dry_run:-false}
 
 fail() {
@@ -33,18 +35,19 @@ case $part in
 major) next="$((major + 1)).0.0" ;;
 minor) next="$major.$((minor + 1)).0" ;;
 patch) next="$major.$minor.$((patch + 1))" ;;
-beta)
-    if ! newest=$(latest_tag); then
+*) fail "part '$part' is not major, minor or patch" ;;
+esac
+if [ "$beta" = true ]; then
+    if ! betas=$(git tag --list "v$next-beta.*"); then
         fail "cannot list tags"
     fi
-    if [[ $newest == *-beta.* ]]; then
-        next="${newest%.*}.$((${newest##*.} + 1))"
-    else
-        next="$major.$minor.$((patch + 1))-beta.1"
-    fi
-    ;;
-*) fail "part '$part' is not major, minor, patch or beta" ;;
-esac
+    n=0
+    for tag in $betas; do
+        k=${tag##*.}
+        if [[ $k =~ ^[0-9]+$ ]] && [ "$k" -gt "$n" ]; then n=$k; fi
+    done
+    next="$next-beta.$((n + 1))"
+fi
 
 if git rev-parse -q --verify "refs/tags/v$next" >/dev/null; then
     fail "tag v$next already exists"

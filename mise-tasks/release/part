@@ -39,6 +39,7 @@ fi
 if [ "$GITHUB_REF" != refs/heads/main ]; then
     emit "release=false"
     emit "part="
+    emit "beta=false"
     emit "sha=$GITHUB_SHA"
     exit 0
 fi
@@ -67,6 +68,7 @@ if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
     esac
     emit "release=true"
     emit "part=$PART"
+    emit "beta=${BETA:-false}"
     emit "sha=$sha"
     exit 0
 fi
@@ -97,4 +99,5 @@ done
 parts=("" patch minor major)
 emit "release=$([ "$rank" -gt 0 ] && echo true || echo false)"
 emit "part=${parts[$rank]}"
+emit "beta=false"
 emit "sha=$sha"

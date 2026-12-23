@@ -62,11 +62,16 @@ fn task(dir: &Path, task: &str, env: &[(&str, &str)]) -> Option<Vec<String>> {
     })
 }
 
-fn bump(dir: &Path, part: &str) -> Option<Vec<String>> {
+fn bump(dir: &Path, part: &str, beta: bool) -> Option<Vec<String>> {
+    let beta = if beta { "true" } else { "false" };
     task(
         dir,
         "release/bump",
-        &[("usage_part", part), ("usage_dry_run", "true")],
+        &[
+            ("usage_part", part),
+            ("usage_beta", beta),
+            ("usage_dry_run", "true"),
+        ],
     )
 }
 
@@ -89,28 +94,38 @@ fn bump_counts_from_the_latest_release_tag_not_alphas() {
         "v0.40.3+def5678",
     ]);
     let dir = dir.path();
-    assert_eq!(bump(dir, "patch").unwrap(), ["version=0.40.4"]);
-    assert_eq!(bump(dir, "minor").unwrap(), ["version=0.41.0"]);
-    assert_eq!(bump(dir, "major").unwrap(), ["version=1.0.0"]);
-    assert_eq!(bump(dir, "beta").unwrap(), ["version=0.40.4-beta.1"]);
+    assert_eq!(bump(dir, "patch", false).unwrap(), ["version=0.40.4"]);
+    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
+    assert_eq!(bump(dir, "major", false).unwrap(), ["version=1.0.0"]);
 }
 
 #[test]
-fn a_beta_moves_to_its_next_and_a_patch_past_its_release() {
-    let dir = tagged(&["v0.40.3", "v0.41.0-beta.1"]);
+fn betas_count_up_until_the_release_promotes_them() {
+    let dir = tagged(&["v0.40.3"]);
     let dir = dir.path();
-    assert_eq!(bump(dir, "beta").unwrap(), ["version=0.41.0-beta.2"]);
-    assert_eq!(bump(dir, "minor").unwrap(), ["version=0.41.0"]);
-    assert_eq!(bump(dir, "patch").unwrap(), ["version=0.40.4"]);
+    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.1"]);
+    git(dir, &["tag", "v0.41.0-beta.1"]);
+    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.2"]);
+    git(dir, &["tag", "v0.41.0-beta.2"]);
+    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
+}
+
+#[test]
+fn a_release_passes_over_betas_of_a_lower_part() {
+    let dir = tagged(&["v0.40.3", "v0.40.4-beta.2"]);
+    let dir = dir.path();
+    assert_eq!(bump(dir, "minor", false).unwrap(), ["version=0.41.0"]);
+    assert_eq!(bump(dir, "minor", true).unwrap(), ["version=0.41.0-beta.1"]);
+    assert_eq!(bump(dir, "patch", false).unwrap(), ["version=0.40.4"]);
 }
 
 #[test]
 fn bump_needs_a_release_tag() {
     let dir = tagged(&["v0.1.0-alpha.1+aaaaaaa"]);
-    assert_eq!(bump(dir.path(), "patch"), None);
+    assert_eq!(bump(dir.path(), "patch", false), None);
 }
 
-fn dispatch(dir: &Path, part: &str, at: &str) -> Option<Vec<String>> {
+fn dispatch(dir: &Path, part: &str, at: &str, beta: &str) -> Option<Vec<String>> {
     task(
         dir,
         "release/part",
@@ -119,39 +134,62 @@ fn dispatch(dir: &Path, part: &str, at: &str) -> Option<Vec<String>> {
             ("GITHUB_EVENT_NAME", "workflow_dispatch"),
             ("PART", part),
             ("REF", at),
+            ("BETA", beta),
         ],
     )
 }
 
-#[test]
-fn a_dispatch_releases_a_main_commit_past_the_latest_tag_only() {
-    let dir = tagged(&["v0.40.2", "v0.40.3"]);
-    let dir = dir.path();
+/// A main with an older commit and its tip past v0.40.3, and a side branch
+/// off v0.40.3; the shas of the older commit, the tip and the side.
+fn main_and_side(dir: &Path) -> (String, String, String) {
     commit(dir, "older");
     let older = sha(dir, "HEAD");
     commit(dir, "tip");
     git(dir, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(dir, &["checkout", "--quiet", "-b", "side", "v0.40.3"]);
     commit(dir, "side");
-    let side = sha(dir, "HEAD");
-
-    let tip = sha(dir, "origin/main");
-    assert_eq!(
-        dispatch(dir, "minor", "").unwrap(),
-        ["release=true", "part=minor", &format!("sha={tip}")]
-    );
-    assert_eq!(
-        dispatch(dir, "patch", &older).unwrap(),
-        ["release=true", "part=patch", &format!("sha={older}")]
-    );
-    // before the latest tag, off main, or not a part a dispatch takes
-    assert_eq!(dispatch(dir, "patch", "v0.40.2"), None);
-    assert_eq!(dispatch(dir, "patch", &side), None);
-    assert_eq!(dispatch(dir, "beta", ""), None);
+    (older, sha(dir, "origin/main"), sha(dir, "HEAD"))
 }
 
 #[test]
-fn a_branch_never_releases() {
+fn a_dispatch_releases_a_main_commit_past_the_latest_tag_only() {
+    let dir = tagged(&["v0.40.2", "v0.40.3"]);
+    let dir = dir.path();
+    let (older, tip, side) = main_and_side(dir);
+    assert_eq!(
+        dispatch(dir, "minor", "", "false").unwrap(),
+        [
+            "release=true",
+            "part=minor",
+            "beta=false",
+            &format!("sha={tip}")
+        ]
+    );
+    assert_eq!(
+        dispatch(dir, "patch", &older, "true").unwrap(),
+        [
+            "release=true",
+            "part=patch",
+            "beta=true",
+            &format!("sha={older}")
+        ]
+    );
+    assert_eq!(dispatch(dir, "patch", "v0.40.2", "false"), None);
+    assert_eq!(dispatch(dir, "patch", &side, "false"), None);
+    assert_eq!(dispatch(dir, "beta", "", "false"), None);
+}
+
+#[test]
+fn a_beta_off_main_is_refused() {
+    let dir = tagged(&["v0.40.2", "v0.40.3"]);
+    let dir = dir.path();
+    let (_, _, side) = main_and_side(dir);
+    assert_eq!(dispatch(dir, "minor", &side, "true"), None);
+    assert_eq!(dispatch(dir, "minor", "v0.40.2", "true"), None);
+}
+
+#[test]
+fn a_branch_never_releases_beta_or_not() {
     let dir = tagged(&["v0.40.3"]);
     let out = task(
         dir.path(),
@@ -161,9 +199,13 @@ fn a_branch_never_releases() {
             ("GITHUB_EVENT_NAME", "workflow_dispatch"),
             ("GITHUB_SHA", "abc1234"),
             ("PART", "major"),
+            ("BETA", "true"),
         ],
     );
-    assert_eq!(out.unwrap(), ["release=false", "part=", "sha=abc1234"]);
+    assert_eq!(
+        out.unwrap(),
+        ["release=false", "part=", "beta=false", "sha=abc1234"]
+    );
 }
 
 fn name(dir: &Path, release: &str, version: &str, at: &str) -> Vec<String> {
