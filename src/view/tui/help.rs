@@ -307,9 +307,11 @@ pub(super) fn overlay(
     let [area] = Layout::horizontal([Constraint::Length(width)])
         .flex(Flex::Center)
         .areas(room);
-    let [area] = Layout::vertical([Constraint::Length(height)])
+    let [mut area] = Layout::vertical([Constraint::Length(height)])
         .flex(Flex::Center)
         .areas(area);
+    // a row above center, when there is one to take
+    area.y = area.y.saturating_sub(1).max(room.y);
 
     // ratatui only diffs what a widget touches, so the dim would show through
     frame.render_widget(Clear, area);

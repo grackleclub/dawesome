@@ -435,3 +435,23 @@ fn help_draws_its_keys_bold_and_their_words_plain() {
         .iter()
         .all(|cell| cell.modifier.contains(Modifier::BOLD)));
 }
+
+#[test]
+fn help_sits_one_row_above_center_unless_already_at_the_top() {
+    for height in [50, 41, 30, 16] {
+        let (_, placed) = placed(height, 0);
+        let area = placed.area;
+        let room = Rect::new(0, 0, 80, height).inner(ratatui::layout::Margin::new(1, 1));
+        use ratatui::layout::{Constraint, Flex, Layout};
+        let [center] = Layout::vertical([Constraint::Length(area.height)])
+            .flex(Flex::Center)
+            .areas(room);
+        let centered = center.y;
+        let want = match centered > room.y {
+            true => centered - 1,
+            false => room.y,
+        };
+        assert_eq!(area.y, want, "{height}");
+        assert!(area.bottom() <= room.bottom(), "{height}");
+    }
+}
