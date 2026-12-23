@@ -520,19 +520,20 @@ impl Graph<'_> {
             arrows.push((muted, arrow, ty));
         }
         let dim = Style::new().fg(self.look.color.graph_inactive);
+        let lit = Style::new().fg(self.look.color.graph_live);
         for (i, (&live, &muted)) in wires.sides.iter().zip(&quiet.sides).enumerate() {
             let (x, y) = (i % layout.width, i / layout.width);
             let (glyph, style) = match (live, muted) {
                 (0, 0) => continue,
                 (0, muted) => (dashed(muted), dim),
-                (live, muted) => (glyph(live | muted), Style::new()),
+                (live, muted) => (glyph(live | muted), lit),
             };
             put(buf, area, x, y, glyph.encode_utf8(&mut [0; 4]), style);
         }
         // muted first, so a live edge's arrow on the same cell wins
         arrows.sort_by_key(|&(muted, ..)| !muted);
         for (muted, x, y) in arrows {
-            let style = if muted { dim } else { Style::new() };
+            let style = if muted { dim } else { lit };
             put(buf, area, x, y, "▶", style);
         }
     }

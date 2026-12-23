@@ -301,6 +301,8 @@ pub struct Colors {
     pub spectrum_floor: ratatui::style::Color,
     /// a node with no tap, a row number with no key
     pub graph_inactive: ratatui::style::Color,
+    /// an unmuted edge and its arrow
+    pub graph_live: ratatui::style::Color,
     pub meter_ok: ratatui::style::Color,
     pub meter_warn: ratatui::style::Color,
     pub meter_danger: ratatui::style::Color,

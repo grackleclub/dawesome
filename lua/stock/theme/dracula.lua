@@ -43,6 +43,7 @@ return {
 	},
 	graph = {
 		inactive = palette.neutral_dark, -- a node with no tap; a row number in INSTRUMENT
+		live = palette.text, -- an unmuted edge and its arrow
 	},
 	meter = {
 		ok = palette.accent, -- fps, latency, or a level in health

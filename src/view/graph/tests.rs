@@ -113,10 +113,24 @@ fn drawn_muted(
     muted: &[bool],
     words: Option<&Words>,
 ) -> (Buffer, Vec<Rect>) {
+    drawn_in(&look(), t, focus, mode, area, bodies, muted, words)
+}
+
+/// [`drawn_muted`] in `look`.
+#[allow(clippy::too_many_arguments)]
+fn drawn_in(
+    look: &Look,
+    t: &Topology,
+    focus: usize,
+    mode: Mode,
+    area: Rect,
+    bodies: &[Vec<Row>],
+    muted: &[bool],
+    words: Option<&Words>,
+) -> (Buffer, Vec<Rect>) {
     let grid = Grid::new(t);
     let shown = shown(t);
     let monitors = vec![TINIES; t.nodes.len()];
-    let look = look();
     let graph = Graph {
         topology: t,
         grid: &grid,
@@ -124,7 +138,7 @@ fn drawn_muted(
         mode,
         shown: &shown,
         monitors: &monitors,
-        look: &look,
+        look,
         keys: &KEYS,
         bodies,
         words,
@@ -360,6 +374,11 @@ fn audio_in_draws_a_muted_through() {
 
 /// The default scene with audio in, focused on `focus`.
 fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
+    exits_in(&look(), muted, focus)
+}
+
+/// [`exits`] in `look`.
+fn exits_in(look: &Look, muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(DEFAULT_SCENE, true);
     let mut flags = vec![false; t.nodes.len()];
     for &(label, on) in muted {
@@ -370,7 +389,8 @@ fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
         right: Some([Line::from(""), Line::from("")]),
     };
     let area = Rect::new(0, 0, 240, 20);
-    let (buffer, areas) = drawn_muted(
+    let (buffer, areas) = drawn_in(
+        look,
         &t,
         node(&t, focus),
         Mode::Navigate,
@@ -442,15 +462,42 @@ fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
     assert_eq!((arrow.symbol(), arrow.fg), ("▶", dim));
 }
 
+const LIVE: Color = Color::Indexed(41);
+const DIM: Color = Color::Indexed(42);
+
+/// A look whose edge roles are test colors.
+fn wired() -> Look {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.graph_live = LIVE;
+    config.colors.graph_inactive = DIM;
+    Look::new(&config)
+}
+
 #[test]
-fn an_unmuted_voice_draws_its_edge_solid() {
-    let (t, areas, buffer) = exits(&[], "Σ");
+fn an_unmuted_voice_draws_its_edge_solid_and_its_arrow_live() {
+    let (t, areas, buffer) = exits_in(&wired(), &[], "Σ");
     let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
     let y = voice.y + 1;
     for x in voice.right() + 1..sum.x - 2 {
         let cell = &buffer[(x, y)];
-        assert_eq!(cell.fg, Color::Reset, "{x}");
+        assert_eq!(cell.fg, LIVE, "{x}");
         assert_ne!(cell.symbol(), "╌", "{x}");
+    }
+    let arrow = &buffer[(sum.x - 2, y)];
+    assert_eq!((arrow.symbol(), arrow.fg), ("▶", LIVE));
+}
+
+#[test]
+fn the_sums_arrow_is_live_while_any_edge_into_it_is() {
+    for (muted, color) in [
+        (&[("morph", true)][..], LIVE),
+        (&[("through", true)][..], LIVE),
+        (&[("morph", true), ("through", true)][..], DIM),
+    ] {
+        let (t, areas, buffer) = exits_in(&wired(), muted, "Σ");
+        let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
+        let arrow = &buffer[(sum.x - 2, voice.y + 1)];
+        assert_eq!((arrow.symbol(), arrow.fg), ("▶", color), "{muted:?}");
     }
 }
 
