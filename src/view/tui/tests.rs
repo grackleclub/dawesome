@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar, scene_menu,
-    status_rows, words, Boxes,
+    filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar, scene_menu, words,
+    Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -784,7 +784,6 @@ fn screen_in(
         requested: None,
         config: &config,
         notice: None,
-        midi: "",
         log: &log,
         look: &look,
         hits: &hits,

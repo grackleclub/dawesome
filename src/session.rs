@@ -1145,8 +1145,6 @@ pub struct Session {
     faults: Faults,
     /// The frames a view can read, off the audio thread.
     sources: Sources,
-    /// One per device the scene's MIDI inputs name: open, or why not.
-    pub(crate) midi: Vec<input::midi::Status>,
     /// Each MIDI input's opened devices, in the scene's order.
     pub(crate) listening: Vec<Vec<String>>,
     /// The notes each MIDI input holds, in the scene's order.
@@ -1329,7 +1327,6 @@ impl Session {
             stats,
             faults,
             sources: Sources::new(streams),
-            midi,
             listening,
             pressed,
             diagnostics,

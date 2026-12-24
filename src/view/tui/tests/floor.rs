@@ -29,12 +29,6 @@ fn the_floor_says_whether_its_buffer_was_the_default_or_asked_for() {
     assert!(!differs(0, Some(128)));
 }
 
-#[test]
-fn midi_takes_a_row_only_with_something_to_say() {
-    assert_eq!(status_rows(""), 0);
-    assert_eq!(status_rows("midi: KeyStep not found"), 1);
-}
-
 fn table(width: u16) -> Vec<String> {
     let scale = Scale {
         floor_ms: 0.01,
@@ -53,24 +47,41 @@ fn table(width: u16) -> Vec<String> {
 #[test]
 fn the_floor_and_cpu_rows_describe_their_bars() {
     let rows = table(100);
+    // descriptions in parentheses, lined up after the names
     assert!(
-        rows[1].starts_with("floor") && rows[1].contains("best possible"),
+        rows[1].starts_with("floor (system best possible)"),
         "{rows:?}"
     );
-    let label = "2.67ms = 128 (buffer.size, default) / 48000 Hz";
-    // left-aligned: a cell into the bar
+    assert!(rows[3].starts_with("cpu   (budget used)"), "{rows:?}");
+    // the floor's sum from its bar's left, a cell in
+    let label = "128 (buffer.size, default) / 48000 (sample rate, system) = 2.67ms";
     let start = rows[1].find(label).expect(label);
     let before: String = rows[1][..start].chars().filter(|&ch| ch != '█').collect();
-    assert_eq!(before.trim_end(), "floor   best possible", "{rows:?}");
-    assert!(rows[2].trim_end().ends_with("100%"), "{rows:?}");
-    assert!(
-        rows[3].starts_with("cpu") && rows[3].contains("budget used"),
+    assert_eq!(
+        before.trim_end(),
+        "floor (system best possible)",
         "{rows:?}"
     );
-    // left-aligned, like the floor's label
     let start = rows[3].find("25.0%").expect("25.0%");
     let before: String = rows[3][..start].chars().filter(|&ch| ch != '█').collect();
-    assert_eq!(before.trim_end(), "cpu     budget used", "{rows:?}");
+    assert_eq!(before.trim_end(), "cpu   (budget used)", "{rows:?}");
+}
+
+#[test]
+fn every_axis_label_carries_its_unit() {
+    let rows = table(100);
+    for label in ["0.01ms", "0.1ms", "1ms", "10ms", "100ms"] {
+        assert!(
+            rows[0].split_whitespace().any(|word| word == label),
+            "{label} {rows:?}"
+        );
+    }
+    for label in ["0%", "25%", "50%", "75%", "100%"] {
+        assert!(
+            rows[2].split_whitespace().any(|word| word == label),
+            "{label} {rows:?}"
+        );
+    }
 }
 
 #[test]
@@ -88,15 +99,19 @@ fn without_room_for_bars_the_floor_and_cpu_are_figures() {
 }
 
 #[test]
-fn cpu_is_ruled_at_its_half() {
+fn cpu_is_ruled_at_each_inner_quarter() {
     let rows = table(100);
     let axis: Vec<char> = rows[2].chars().collect();
     let cpu: Vec<char> = rows[3].chars().collect();
-    let half = rows[2].find("50").map(|at| rows[2][..at].chars().count());
-    let half = half.expect("50");
-    assert_eq!(axis[half], '5', "{rows:?}");
-    assert_eq!(cpu[half], '┼', "{rows:?}");
-    assert!(cpu[half + 1..].iter().all(|&ch| ch == '─'), "{rows:?}");
+    // 25% fills up to its own rule, so the 50% and 75% rules show
+    for label in ["50%", "75%"] {
+        let at = rows[2].find(label).map(|at| rows[2][..at].chars().count());
+        let at = at.expect(label);
+        assert_eq!(axis[at], label.chars().next().unwrap(), "{rows:?}");
+        assert_eq!(cpu[at], '┼', "{label} {rows:?}");
+    }
+    let rules = cpu.iter().filter(|&&ch| ch == '┼').count();
+    assert!((2..=3).contains(&rules), "{rows:?}");
 }
 
 #[test]

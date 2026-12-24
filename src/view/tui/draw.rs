@@ -26,7 +26,6 @@ pub(super) struct View<'a> {
     pub(super) config: &'a TuiConfig,
     /// about the config, in the footer when nothing newer is
     pub(super) notice: Option<&'static str>,
-    pub(super) midi: &'a str,
     pub(super) log: &'a Log,
     pub(super) look: &'a Look,
     pub(super) hits: &'a Hits,
@@ -134,9 +133,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     let mut rows = vec![Constraint::Min(0)];
     if glance.ui.diagnostics {
-        rows.push(Constraint::Length(
-            LATENCY_ROWS + status_rows(view.midi) + config.log_rows + 1 + 2,
-        ));
+        rows.push(Constraint::Length(LATENCY_ROWS + config.log_rows + 1 + 2));
     }
     let areas = Layout::vertical(rows)
         .spacing(Spacing::Overlap(1))
@@ -760,7 +757,6 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         latency,
         requested,
         config,
-        midi,
         log,
         look,
         hits,
@@ -800,9 +796,8 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     frame.render_widget(stats_block, area);
 
     // region order stacks them, not render order
-    let [latency_area, status_area, log_area] = Layout::vertical([
+    let [latency_area, log_area] = Layout::vertical([
         Constraint::Length(LATENCY_ROWS),
-        Constraint::Length(status_rows(midi)),
         Constraint::Length(log_rows),
     ])
     .areas(stats_inner);
@@ -836,12 +831,6 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         width: area.width,
         ..log_area
     });
-    frame.render_widget(Line::from(midi.to_string()), status_area);
-}
-
-/// MIDI's row, there only while MIDI has something to say.
-pub(super) fn status_rows(midi: &str) -> u16 {
-    u16::from(!midi.is_empty())
 }
 
 /// A bordered section.

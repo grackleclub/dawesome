@@ -142,12 +142,6 @@ impl Screen {
             names: model.names.clone(),
             glance: model.glance(),
             notice: self.notice,
-            midi: session
-                .midi
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("  "),
             look: match self.truecolor {
                 true => Look::new(config),
                 false => Look::new(config).approximated(),
@@ -646,8 +640,6 @@ struct Still {
     /// before the first key
     glance: Glance,
     notice: Option<&'static str>,
-    /// which MIDI ports play, or why a device does not; empty without MIDI
-    midi: String,
     look: Look,
     hits: Hits,
     boxes: Boxes,
@@ -787,7 +779,6 @@ fn drive(
             },
             config,
             notice: still.notice,
-            midi: &still.midi,
             log,
             look: &still.look,
             hits: &still.hits,
