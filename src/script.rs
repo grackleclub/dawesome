@@ -554,6 +554,7 @@ mod field {
     pub(super) const HEIGHT: &str = "height";
     pub(super) const ROWS: &str = "rows";
     pub(super) const NOTES: &str = "notes";
+    pub(super) const DEGREES: &str = "degrees";
     pub(super) const MONITOR: &str = "monitor";
     pub(super) const SHOW: &str = "show";
     pub(super) const VOICE: &str = "voice";
@@ -1107,10 +1108,11 @@ fn names(lua: &mlua::Lua, scene: &mlua::Table) -> Result<(crate::spec::Names, u8
         }
         None => 60,
     };
-    let names: Vec<String> = sandbox::chunk(lua, LUA_NAMES, NAMES)?
-        .call(key)
-        .map_err(Error::from)?;
-    Ok((crate::spec::Names::new(names), root))
+    let (names, letters, degrees): (Vec<String>, Vec<String>, Vec<String>) =
+        sandbox::chunk(lua, LUA_NAMES, NAMES)?
+            .call(key)
+            .map_err(Error::from)?;
+    Ok((crate::spec::Names::new(names, letters, degrees), root))
 }
 
 /// The chunk name of the Lua that names notes, as places name it.

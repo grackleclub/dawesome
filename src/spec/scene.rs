@@ -38,19 +38,38 @@ pub struct Scene {
     pub(crate) structure: Vec<Node>,
 }
 
-/// A name per MIDI note, as the scene's key spells it: `F♯4`.
+/// A name per MIDI note, as the scene's key spells it: `F♯4`, the same
+/// without its octave: `F♯`, and its scale degree: `3`.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Names(Vec<String>);
+pub struct Names {
+    names: Vec<String>,
+    letters: Vec<String>,
+    degrees: Vec<String>,
+}
 
 impl Names {
-    /// One per note from 0.
-    pub fn new(names: Vec<String>) -> Self {
-        Self(names)
+    /// One of each per note from 0.
+    pub fn new(names: Vec<String>, letters: Vec<String>, degrees: Vec<String>) -> Self {
+        Self {
+            names,
+            letters,
+            degrees,
+        }
+    }
+
+    /// The scale degree in the scene's key; `None` past the last note.
+    pub fn degree(&self, note: u8) -> Option<&str> {
+        self.degrees.get(usize::from(note)).map(String::as_str)
     }
 
     /// `None` past the last note named.
     pub fn name(&self, note: u8) -> Option<&str> {
-        self.0.get(usize::from(note)).map(String::as_str)
+        self.names.get(usize::from(note)).map(String::as_str)
+    }
+
+    /// The name without its octave; `None` past the last note named.
+    pub fn letter(&self, note: u8) -> Option<&str> {
+        self.letters.get(usize::from(note)).map(String::as_str)
     }
 }
 

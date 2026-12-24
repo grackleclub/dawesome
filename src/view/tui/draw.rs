@@ -1,6 +1,8 @@
 use ratatui::widgets::{List, ListItem, ListState};
 
 use super::*;
+use crate::input::keyboard::Held;
+use crate::input::midi::Pressed;
 use crate::view::node::Placed;
 
 /// Everything one frame is drawn from, gathered once per iteration.
@@ -133,10 +135,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let n = &keymap.navigate;
     let keys =
         [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
-    let focused = topology.nodes.get(glance.ui.node);
-    let voice = focused.is_some_and(|node| crate::session::plays(keymap, node.role))
-        || crate::session::instrument_of(topology, glance.ui.node).is_some();
-    let zooms = focused.is_some_and(crate::session::zooms);
+    let voice = crate::session::keyboard_of(topology, keymap, glance.ui.node).is_some();
+    let zoom = crate::session::monitor_of(topology, glance.ui.node);
+    let zooms = zoom.is_some();
     let words = words(keymap, glance.ui.mode, glance.ui.zoomed, voice, zooms, look);
     // one cell at a node's exit
     let mute = keymap
@@ -216,41 +217,40 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     // a click anywhere here hands focus back from the log
     hits.graph.set(main);
-    if let Some(node) = topology
-        .nodes
-        .get(glance.ui.node)
+    if let Some((at, node)) = crate::session::zoomed_on(topology, &glance.ui)
         .filter(|_| glance.ui.zoomed)
+        .and_then(|at| Some((at, topology.nodes.get(at)?)))
     {
         for at in &hits.nodes {
             at.set(Rect::default());
         }
-        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(glance.ui.node));
+        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(at));
         let row = row.map_or(String::new(), |n| format!("{n} "));
-        let shows = shown.get(glance.ui.node).copied().unwrap_or_default();
+        let shows = shown.get(at).copied().unwrap_or_default();
         let node = Node {
             title: &format!("{row}{}", node.label),
             cap: usize::MAX,
             focus: Style::new(),
             label: Style::new(),
-            body: &bodies[glance.ui.node],
+            body: &bodies[at],
             monitors: &crate::view::graph::monitors(node, shows),
             keys: &keys,
             badge: match on_graph {
                 true => look.key(glance.ui.mode),
                 false => Style::new(),
             },
-            tinies: &monitors[glance.ui.node],
+            tinies: &monitors[at],
             spectrum: config.spectrum_height.round() as u16,
             large: true,
             cut: Default::default(),
             words: on_graph.then_some(&words),
-            overflow: &overflows[glance.ui.node],
+            overflow: &overflows[at],
         };
         let mut placed = node.draw(main_inner, frame.buffer_mut());
         let focused = on_graph.then(|| look.key(glance.ui.mode));
-        let muted = muted.get(glance.ui.node).copied().unwrap_or(false);
+        let muted = muted.get(at).copied().unwrap_or(false);
         let style = crate::view::graph::mute_style(muted, focused, look)
-            .filter(|_| topology.nodes[glance.ui.node].role.mutable() && !mute.is_empty());
+            .filter(|_| topology.nodes[at].role.mutable() && !mute.is_empty());
         if let Some(style) = style.filter(|_| !main_inner.is_empty()) {
             let x = main_inner.right() - 1;
             let y = main_inner.y + main_inner.height / 2;
@@ -277,13 +277,10 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         None => hits.log.set(Rect::default()),
     }
 
-    let focused = topology.nodes.get(glance.ui.node);
+    let played = played(topology, keymap);
     let placed = Footer {
         mode: glance.ui.mode,
-        instrument: focused
-            .filter(|_| glance.ui.mode == Mode::Instrument)
-            .map(|node| node.label.as_str()),
-        octave: glance.octave,
+        instrument: Some(played.as_str()).filter(|played| !played.is_empty()),
         message: view.message,
         counts: view.counts,
         notice: glance.ui.notice,
@@ -344,6 +341,15 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         }
         Overlay::None | Overlay::Menu => {}
     }
+}
+
+/// The voices the keyboard plays, by label.
+fn played(topology: &Topology, keymap: &Keymap) -> String {
+    let labels: Vec<&str> = (topology.nodes.iter())
+        .filter(|node| crate::session::plays(keymap, node.role))
+        .map(|node| node.label.as_str())
+        .collect();
+    labels.join(", ")
 }
 
 /// The focused node's titles and border words take clicks only while
@@ -509,22 +515,33 @@ pub(super) fn first(cursor: usize, rows: u16) -> usize {
 #[derive(Clone)]
 pub(super) struct Boxes {
     pub(super) bodies: Vec<Vec<Row>>,
-    /// empty but for a keyboard with notes past its rows
+    /// empty but for a MIDI input with notes past its rows
     pub(super) overflows: Vec<String>,
     keyed: Option<Glance>,
+    midi: Vec<Midi>,
+}
+
+/// One MIDI input's box: its devices over the notes it holds.
+#[derive(Clone)]
+struct Midi {
+    node: usize,
+    devices: Vec<Row>,
+    /// note rows, at least one
+    rows: usize,
+    /// what the box shows; `None` until first drawn
+    held: Option<Held>,
 }
 
 impl Boxes {
-    /// Rows fixed for the session, built once; keyboards' wait for
-    /// [`Boxes::key`].
+    /// Rows fixed for the session, built once; inputs' wait for
+    /// [`Boxes::key`] and [`Boxes::press`].
     pub(super) fn new(topology: &Topology) -> Self {
         let bodies = topology
             .nodes
             .iter()
             .enumerate()
             .map(|(i, node)| match node.role {
-                Role::Keyboard => Vec::new(),
-                Role::Midi => midi_rows(&[], 1),
+                Role::Keyboard | Role::Midi => Vec::new(),
                 Role::Sum => {
                     let mixed = topology.edges.iter().filter(|edge| edge.to == i).count();
                     vec![Row::line(format!("{mixed} in"))]
@@ -535,35 +552,61 @@ impl Boxes {
                 },
             })
             .collect();
-        Self {
-            bodies,
-            overflows: vec![String::new(); topology.nodes.len()],
-            keyed: None,
-        }
-    }
-
-    /// Each MIDI input's opened `devices`, in the scene's order, at most
-    /// `rows` rows each.
-    pub(super) fn listen(&mut self, topology: &Topology, devices: &[Vec<String>], rows: usize) {
         let midi = topology
             .nodes
             .iter()
             .enumerate()
-            .filter(|(_, node)| node.role == Role::Midi);
-        for ((i, _), devices) in midi.zip(devices) {
-            self.bodies[i] = midi_rows(devices, rows);
+            .filter(|(_, node)| node.role == Role::Midi)
+            .map(|(node, _)| Midi {
+                node,
+                devices: midi_rows(&[], 1),
+                rows: 1,
+                held: None,
+            })
+            .collect();
+        Self {
+            bodies,
+            overflows: vec![String::new(); topology.nodes.len()],
+            keyed: None,
+            midi,
         }
     }
 
-    /// Rebuild the keyboards' rows unless they show `glance` already. A
-    /// keyboard gets a note row per voice of the instrument it plays with
-    /// the most, at most `notes` (`tui.keyboard.notes`).
+    /// Each MIDI input's opened `devices`, in the scene's order, at most
+    /// `notes` rows each, over a note row per voice of the instrument it
+    /// plays with the most, at most `notes` (`tui.midi.notes`).
+    pub(super) fn listen(&mut self, topology: &Topology, devices: &[Vec<String>], notes: usize) {
+        for (midi, devices) in self.midi.iter_mut().zip(devices) {
+            midi.devices = midi_rows(devices, notes);
+            midi.rows = topology.nodes[midi.node].voices.min(notes).max(1);
+            midi.held = None;
+        }
+    }
+
+    /// Rebuild each MIDI input's rows when what it holds has changed.
+    pub(super) fn press(&mut self, pressed: &Pressed, names: &Names) {
+        for (input, midi) in self.midi.iter_mut().enumerate() {
+            let held = pressed.held(input);
+            if midi.held == Some(held) {
+                continue;
+            }
+            midi.held = Some(held);
+            let mut body = midi.devices.clone();
+            body.extend(held_rows(&held, names, midi.rows));
+            self.bodies[midi.node] = body;
+            self.overflows[midi.node] = overflow(&held, midi.rows);
+        }
+    }
+
+    /// Rebuild the keyboards' rows unless they show `glance` already.
     pub(super) fn key(
         &mut self,
         topology: &Topology,
         glance: &Glance,
         names: &Names,
-        notes: usize,
+        keymap: &Keymap,
+        look: &Look,
+        degrees: bool,
     ) {
         if self.keyed == Some(*glance) {
             return;
@@ -571,9 +614,7 @@ impl Boxes {
         self.keyed = Some(*glance);
         for (i, node) in topology.nodes.iter().enumerate() {
             if node.role == Role::Keyboard {
-                let rows = node.voices.min(notes);
-                self.bodies[i] = keyboard_rows(glance, names, rows);
-                self.overflows[i] = overflow(glance, rows);
+                self.bodies[i] = keyboard_rows(glance, names, keymap, look, degrees);
             }
         }
     }
@@ -600,10 +641,65 @@ pub(super) fn midi_rows(devices: &[String], rows: usize) -> Vec<Row> {
     out
 }
 
-/// The keyboard's rows: the gating, the octave, then held notes, newest
-/// first. Silent rows pad it so the box keeps its height. The bottom row
-/// dims while every row holds a note and there is more than one.
-pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<Row> {
+/// Held notes, newest first. Silent rows pad it so the box keeps its
+/// height. The bottom row dims while every row holds a note and there is
+/// more than one.
+pub(super) fn held_rows(held: &Held, names: &Names, rows: usize) -> Vec<Row> {
+    let rows = rows.max(1);
+    let shown = rows.min(held.len);
+    let mut out = Vec::with_capacity(rows);
+    for (i, &(_, note)) in held.notes[..shown].iter().enumerate() {
+        let label = if i == 0 { "note" } else { "" };
+        out.push(Row::pair(label, name(names, note)));
+    }
+    if shown == 0 {
+        out.push(Row::pair("note", "—"));
+    }
+    if let Some(bottom) = out.last_mut().filter(|_| shown == rows && rows > 1) {
+        bottom.dim = true;
+    }
+    out.resize(rows, Row::default());
+    out
+}
+
+fn name(names: &Names, note: u8) -> String {
+    names
+        .name(note)
+        .map_or_else(|| note.to_string(), str::to_string)
+}
+
+/// What a held key shows, short enough for its cells: the note's scale
+/// degree, or its name without the octave.
+fn key_label(names: &Names, note: u8, degrees: bool) -> String {
+    let label = match degrees {
+        true => names.degree(note),
+        false => names.letter(note),
+    };
+    label.map_or_else(|| note.to_string(), str::to_string)
+}
+
+/// The held notes past `rows`: `+n more`, or nothing.
+pub(super) fn overflow(held: &Held, rows: usize) -> String {
+    match held.total.saturating_sub(rows.max(1)) {
+        0 => String::new(),
+        more => format!("+{more} more"),
+    }
+}
+
+/// Cells each key of the keyboard's layout takes across.
+const PITCH: usize = 3;
+
+/// The keyboard's rows: the gating, the octave, then its layout as help
+/// draws it, each key in the shortcut color until held, when its note
+/// shows in the instrument color: as a scale degree with `degrees`, else
+/// its name without the octave.
+pub(super) fn keyboard_rows(
+    glance: &Glance,
+    names: &Names,
+    keymap: &Keymap,
+    look: &Look,
+    degrees: bool,
+) -> Vec<Row> {
     let gate = match glance.gating {
         Gating::Held => "release",
         Gating::Fixed => "repeat",
@@ -612,32 +708,38 @@ pub(super) fn keyboard_rows(glance: &Glance, names: &Names, rows: usize) -> Vec<
         Row::pair("gate", gate),
         Row::pair("oct", format!("{:+}", glance.octave.0)),
     ];
-    let rows = rows.max(1);
-    let held = &glance.held;
-    let shown = rows.min(held.len);
-    for (i, &(key, note)) in held.notes[..shown].iter().enumerate() {
-        let label = if i == 0 { "note " } else { "     " };
-        let name = names
-            .name(note)
-            .map_or_else(|| note.to_string(), str::to_string);
-        out.push(Row::pair(format!("{label}{key}"), name));
+    let key = crate::view::look::shortcut(look.color.shortcut);
+    let played = crate::view::look::shortcut(look.color.instrument);
+    let held = &glance.held.notes[..glance.held.len];
+    // a shifted key lights its plain key
+    let note = |ch: char| {
+        held.iter()
+            .find(|&&(at, _)| at == ch || at.to_ascii_lowercase() == ch)
+            .map(|&(_, note)| note)
+    };
+    for row in super::help::layout(keymap) {
+        let last = row.iter().rposition(Option::is_some);
+        let Some(last) = last else {
+            continue;
+        };
+        let mut spans = Vec::new();
+        for (i, &ch) in row[..=last].iter().enumerate() {
+            let (text, style) = match ch {
+                None => (String::new(), Style::new()),
+                Some(ch) => match note(ch) {
+                    Some(note) => (key_label(names, note, degrees), played),
+                    None => (ch.to_string(), key),
+                },
+            };
+            let wide = text.chars().count();
+            spans.push(Span::styled(text, style));
+            if i < last {
+                spans.push(Span::raw(" ".repeat(PITCH.saturating_sub(wide).max(1))));
+            }
+        }
+        out.push(Row::styled(Line::from(spans)));
     }
-    if shown == 0 {
-        out.push(Row::pair("note", "—"));
-    }
-    if let Some(bottom) = out.last_mut().filter(|_| shown == rows && rows > 1) {
-        bottom.dim = true;
-    }
-    out.resize(rows + 2, Row::default());
     out
-}
-
-/// The held notes past the keyboard's rows: `+n more`, or nothing.
-pub(super) fn overflow(glance: &Glance, rows: usize) -> String {
-    match glance.held.total.saturating_sub(rows.max(1)) {
-        0 => String::new(),
-        more => format!("+{more} more"),
-    }
 }
 
 /// A filter's cutoff, then resonance and gain when it has them.

@@ -418,6 +418,9 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(keyboard) = tui.get::<Option<mlua::Table>>(field::KEYBOARD)? {
             super::schema::CONFIG_TUI_KEYBOARD.check(&keyboard, None)?;
         }
+        if let Some(midi) = tui.get::<Option<mlua::Table>>(field::MIDI)? {
+            super::schema::CONFIG_TUI_MIDI.check(&midi, None)?;
+        }
         monitor::check(&tui)?;
         if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
             super::schema::CONFIG_FOOTER.check(&footer, None)?;
@@ -702,7 +705,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
             spectrum_height: spectrum.get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
-            keyboard_notes: tui.get::<mlua::Table>(field::KEYBOARD)?.get(field::NOTES)?,
+            midi_notes: tui.get::<mlua::Table>(field::MIDI)?.get(field::NOTES)?,
+            keyboard_degrees: tui
+                .get::<mlua::Table>(field::KEYBOARD)?
+                .get(field::DEGREES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,

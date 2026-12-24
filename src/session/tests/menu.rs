@@ -255,10 +255,7 @@ fn a_switch_rebuilds_the_graph_for_the_new_scene() {
     let lines: Vec<usize> = (0..nodes).map(|node| after.grid.line(node)).collect();
     assert_eq!(lines.iter().max(), Some(&1));
     assert_eq!((after.ui.mode, after.ui.zoomed), (Mode::Instrument, false));
-    assert_eq!(
-        after.topology.nodes[after.ui.node].role,
-        Role::Instrument(0)
-    );
+    assert_eq!(after.topology.nodes[after.ui.node].role, Role::Keyboard);
     assert_eq!(after.ui.verbosity, Severity::Warn);
 }
 

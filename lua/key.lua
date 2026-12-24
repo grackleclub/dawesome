@@ -266,17 +266,23 @@ function Key:name(note)
 end
 
 -- Every MIDI note's name with its octave, as `:name` gives them, the
--- key's spelling worked out once: `[61]` is "C4", note 60.
----@return string[]
+-- key's spelling worked out once: `[61]` is "C4", note 60. Second, the
+-- same names without their octave: `[61]` is "C". Third, each note's
+-- scale degree as `:spell` gives it: "3", or "♭3" off the scale.
+---@return string[] names
+---@return string[] letters
+---@return string[] degrees
 function Key:names()
 	check(self)
 	local named = naming(self)
-	local out = {}
+	local out, letters, degrees = {}, {}, {}
 	for note = 0, 127 do
 		local letter, octave = name_in(self, named, note)
 		out[note + 1] = letter .. octave
+		letters[note + 1] = letter
+		degrees[note + 1] = self:spell(note)
 	end
-	return out
+	return out, letters, degrees
 end
 
 methods = Key

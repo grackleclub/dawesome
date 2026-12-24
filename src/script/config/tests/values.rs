@@ -47,7 +47,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.spectrum_floor_db, -60.0);
     assert_eq!(config.tui.spectrum_height, 50.0);
     assert_eq!(config.tui.log_rows, 4);
-    assert_eq!(config.tui.keyboard_notes, 4);
+    assert_eq!(config.tui.midi_notes, 4);
     assert_eq!(config.tui.log_queue, 256);
     assert_eq!(config.tui.log_history, 1000);
     assert_eq!(config.log.level, crate::spec::Severity::Debug);

@@ -129,9 +129,9 @@ fn steps_follow_edges_and_rows() {
 }
 
 #[test]
-fn a_midi_only_scene_has_no_keyboard_voice() {
+fn a_midi_only_scene_has_no_keyboard() {
     let t = topology(MIDI_ONLY, false);
-    assert_eq!(Grid::new(&t).first_voice_of_keyboard(&t), None);
+    assert!(t.nodes.iter().all(|n| n.role != Role::Keyboard));
 }
 
 #[test]

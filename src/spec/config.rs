@@ -238,8 +238,10 @@ pub struct TuiConfig {
     pub spectrum_height: f32,
     /// Events the log pane shows at once.
     pub log_rows: u16,
-    /// The most held notes the keyboard's box lists.
-    pub keyboard_notes: usize,
+    /// The most held notes a MIDI input's box lists.
+    pub midi_notes: usize,
+    /// Whether a held key shows its scale degree rather than its name.
+    pub keyboard_degrees: bool,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,

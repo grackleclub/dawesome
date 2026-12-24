@@ -124,13 +124,13 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "1 to 64" }"#,
         ),
         (
-            "return { tui = { keyboard = { notes = 0 } } }",
-            "tui.keyboard.notes",
+            "return { tui = { midi = { notes = 0 } } }",
+            "tui.midi.notes",
             r#"OutOfRange { value: 0.0, bound: "1 to 16" }"#,
         ),
         (
-            "return { tui = { keyboard = { notes = 17 } } }",
-            "tui.keyboard.notes",
+            "return { tui = { midi = { notes = 17 } } }",
+            "tui.midi.notes",
             r#"OutOfRange { value: 17.0, bound: "1 to 16" }"#,
         ),
         (

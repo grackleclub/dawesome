@@ -89,16 +89,6 @@ pub(crate) fn press(model: &mut Model, ch: char) -> Vec<Cmd> {
     send(model, key(ch, false))
 }
 
-/// As a terminal that reports releases sends it.
-pub(crate) fn release(model: &mut Model, ch: char) -> Vec<Cmd> {
-    let stroke = Stroke {
-        key: Key::Char(ch),
-        kind: Kind::Release,
-        ctrl: false,
-    };
-    send(model, Msg::Key(stroke, read()))
-}
-
 pub(crate) fn press_key(model: &mut Model, key: Key) -> Vec<Cmd> {
     send(model, named(key))
 }
@@ -114,11 +104,7 @@ fn role(model: &Model) -> Role {
 #[test]
 fn launch_plays_the_keyboards_voice_or_else_focuses_the_output() {
     for (source, audio_in, expected) in [
-        (
-            DEFAULT_SCENE,
-            false,
-            (Mode::Instrument, Role::Instrument(0)),
-        ),
+        (DEFAULT_SCENE, false, (Mode::Instrument, Role::Keyboard)),
         (MIDI_ONLY, false, (Mode::Navigate, Role::Output)),
         (MIDI_ONLY, true, (Mode::Navigate, Role::Output)),
     ] {
@@ -145,11 +131,11 @@ fn launch_shows_the_monitors_settings_name_by_role() {
 #[test]
 fn hjkl_play_in_instrument_and_move_in_normal() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
-    assert!(!press(&mut model, 'j').is_empty()); // a note
+    assert!(!press(&mut model, 'l').is_empty()); // a note
     press_key(&mut model, Key::Esc);
     assert_eq!(model.ui.mode, Mode::Navigate);
     let before = model.ui.node;
-    assert!(press(&mut model, 'j').is_empty()); // no note
+    assert!(press(&mut model, 'l').is_empty()); // no note
     assert_ne!(model.ui.node, before);
 }
 
@@ -230,41 +216,42 @@ fn on(model: &mut Model, role: Role) -> usize {
     node
 }
 
-fn instrument(model: &Model, i: usize) -> usize {
-    model
-        .topology
-        .nodes
-        .iter()
-        .position(|node| node.role == Role::Instrument(i))
-        .unwrap()
-}
-
 #[test]
-fn i_on_the_keyboard_plays_its_first_voice() {
+fn i_on_the_keyboard_plays_it() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
-    on(&mut model, Role::Keyboard);
+    let keyboard = on(&mut model, Role::Keyboard);
     press(&mut model, 'i');
-    assert_eq!(model.ui.node, instrument(&model, 0));
+    assert_eq!(model.ui.node, keyboard);
     assert_eq!(model.ui.mode, Mode::Instrument);
     assert_eq!(model.ui.notice, None);
 }
 
 #[test]
-fn a_click_on_the_keyboards_hint_plays_its_first_voice() {
+fn i_on_a_voice_the_keyboard_plays_hands_focus_to_the_keyboard() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
-    on(&mut model, Role::Keyboard);
+    let keyboard = node_of(&model, Role::Keyboard);
+    on(&mut model, Role::Instrument(1));
+    press(&mut model, 'i');
+    assert_eq!((model.ui.node, model.ui.mode), (keyboard, Mode::Instrument));
+    assert_eq!(model.ui.notice, None);
+}
+
+#[test]
+fn a_click_on_the_keyboards_hint_plays_it() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    let keyboard = on(&mut model, Role::Keyboard);
     send(&mut model, Msg::Click(Target::Mode, read()));
-    assert_eq!(model.ui.node, instrument(&model, 0));
+    assert_eq!(model.ui.node, keyboard);
     assert_eq!(model.ui.mode, Mode::Instrument);
 }
 
 #[test]
 fn i_on_a_pad_does_what_i_on_its_voice_would() {
     let mut model = launched(TWO_VOICES_KEYBOARD_ON_FIRST);
-    on(&mut model, Role::Midi);
+    let pad = on(&mut model, Role::Midi);
     press(&mut model, 'i');
     // the keyboard does not play the pad's voice
-    assert_eq!(model.ui.node, instrument(&model, 1));
+    assert_eq!(model.ui.node, pad);
     assert_eq!(model.ui.mode, Mode::Navigate);
     assert!(model.ui.notice.is_some());
 }
@@ -352,8 +339,7 @@ fn next_and_previous_step_through_tapped_nodes_and_wrap() {
     let [a, b, out] = tapped[..] else {
         panic!("{tapped:?}");
     };
-    assert_eq!(model.ui.node, a);
-    assert_eq!(landings(&mut model, Key::Tab, 3), [b, out, a]);
+    assert_eq!(landings(&mut model, Key::Tab, 4), [a, b, out, a]);
     assert_eq!(landings(&mut model, Key::BackTab, 3), [out, b, a]);
 }
 
@@ -380,19 +366,24 @@ fn next_and_previous_skip_a_node_without_monitors() {
 #[test]
 fn tab_in_normal_moves_off_a_mono_voice_to_the_next_tapped_node() {
     let mut model = launched(DEFAULT_SCENE);
-    press_key(&mut model, Key::Esc);
+    on(&mut model, Role::Instrument(0));
     assert!(press_key(&mut model, Key::Tab).is_empty());
     assert_eq!(role(&model), Role::Output);
     assert_eq!(model.ui.mode, Mode::Navigate);
 }
 
 #[test]
-fn tab_off_a_zoomed_node_unzooms_it() {
+fn tab_and_backtab_keep_a_zoom_on_the_node_they_land_on() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
-    press_key(&mut model, Key::Esc);
-    model.ui.zoomed = true;
-    press_key(&mut model, Key::Tab);
-    assert!(!model.ui.zoomed);
+    let [a, b, _] = tapped(&model)[..] else {
+        panic!("three tapped nodes");
+    };
+    on(&mut model, Role::Instrument(0));
+    press(&mut model, 'z');
+    assert_eq!(landings(&mut model, Key::Tab, 1), [b]);
+    assert!(model.ui.zoomed);
+    assert_eq!(landings(&mut model, Key::BackTab, 1), [a]);
+    assert!(model.ui.zoomed);
 }
 
 #[test]
@@ -419,6 +410,33 @@ fn tab_in_instrument_neither_moves_focus_nor_leaves() {
 }
 
 #[test]
+fn tab_in_instrument_while_zoomed_turns_through_the_monitors() {
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    let keyboard = model.ui.node;
+    let [a, b, out] = tapped(&model)[..] else {
+        panic!("three tapped nodes");
+    };
+    click(&mut model, Target::Word(Action::Zoom));
+    let shown = |model: &Model| crate::session::zoomed_on(&model.topology, &model.ui);
+    assert_eq!(shown(&model), Some(a));
+    for (key, want) in [
+        (Key::Tab, b),
+        (Key::Tab, out),
+        (Key::Tab, a),
+        (Key::BackTab, out),
+    ] {
+        assert!(press_key(&mut model, key).is_empty());
+        assert_eq!(shown(&model), Some(want), "{key:?}");
+        assert!(model.ui.zoomed);
+        assert_eq!((model.ui.node, model.ui.mode), (keyboard, Mode::Instrument));
+    }
+    // a new zoom starts from the keyboard's voice again
+    click(&mut model, Target::Word(Action::Zoom));
+    click(&mut model, Target::Word(Action::Zoom));
+    assert_eq!(shown(&model), Some(a));
+}
+
+#[test]
 fn the_quit_prompt_clears_the_notice() {
     let mut model = launched(MIDI_ONLY);
     model.ui.overlay = Overlay::Asking;
@@ -442,12 +460,15 @@ fn node_of(model: &Model, role: Role) -> usize {
 }
 
 #[test]
-fn a_click_on_a_voice_focuses_and_plays_it() {
+fn a_click_on_a_voice_focuses_it_and_one_on_the_keyboard_plays() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
     press_key(&mut model, Key::Esc);
     let second = model.grid.row_voice(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
-    assert_eq!((model.ui.node, model.ui.mode), (second, Mode::Instrument));
+    assert_eq!((model.ui.node, model.ui.mode), (second, Mode::Navigate));
+    let keyboard = node_of(&model, Role::Keyboard);
+    assert!(click(&mut model, Target::Node(keyboard)).is_empty());
+    assert_eq!((model.ui.node, model.ui.mode), (keyboard, Mode::Instrument));
 }
 
 #[test]
@@ -501,8 +522,7 @@ fn on_the_log() -> Model {
 #[test]
 fn j_at_the_graphs_bottom_stays_in_the_graph() {
     let mut model = launched(DEFAULT_SCENE);
-    press_key(&mut model, Key::Esc);
-    let voice = model.ui.node;
+    let voice = on(&mut model, Role::Instrument(0));
     press(&mut model, 'j');
     press_key(&mut model, Key::Down);
     assert_ne!(model.ui.focus, Focus::Log);
@@ -512,11 +532,12 @@ fn j_at_the_graphs_bottom_stays_in_the_graph() {
 
 #[test]
 fn the_down_arrow_at_the_graphs_bottom_stays_in_instrument() {
-    let mut model = launched(DEFAULT_SCENE);
-    let voice = model.ui.node;
+    // the keyboard is the only input, so nothing lies below it
+    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    let keyboard = model.ui.node;
     press_key(&mut model, Key::Down);
     assert_ne!(model.ui.focus, Focus::Log);
-    assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Instrument));
+    assert_eq!((model.ui.node, model.ui.mode), (keyboard, Mode::Instrument));
 }
 
 #[test]
@@ -644,6 +665,7 @@ fn z_plays_in_instrument_while_zoomed_and_unzooms_in_navigate_from_any_focus() {
     let voice = model.ui.node;
     press(&mut model, 'i');
     assert_eq!(model.ui.mode, Mode::Instrument);
+    assert_eq!(role(&model), Role::Keyboard);
     assert!(!press(&mut model, 'z').is_empty());
     assert!(model.ui.zoomed);
     let mut model = zoomed();
@@ -704,21 +726,33 @@ fn zoomed_on(role: Role) -> Model {
 }
 
 #[test]
-fn zoom_acts_only_on_a_node_with_a_tap() {
-    for (role, zooms) in [
-        (Role::Keyboard, false),
-        (Role::Midi, false),
-        (Role::Mic, false),
-        (Role::Sum, false),
-        (Role::Filter, false),
-        (Role::Instrument(0), true),
-        (Role::Through, true),
-        (Role::Output, true),
+fn zoom_flows_downstream_to_the_nearest_monitor_which_takes_focus() {
+    for (from, to) in [
+        (Role::Keyboard, Role::Instrument(0)),
+        (Role::Midi, Role::Instrument(0)),
+        (Role::Mic, Role::Through),
+        (Role::Sum, Role::Output),
+        (Role::Filter, Role::Output),
+        (Role::Instrument(0), Role::Instrument(0)),
+        (Role::Through, Role::Through),
+        (Role::Output, Role::Output),
     ] {
-        let model = zoomed_on(role);
-        assert_eq!(model.ui.mode, Mode::Navigate, "{role:?}");
-        assert_eq!(model.ui.zoomed, zooms, "{role:?}");
+        let model = zoomed_on(from);
+        assert_eq!(model.ui.mode, Mode::Navigate, "{from:?}");
+        assert!(model.ui.zoomed, "{from:?}");
+        assert_eq!(role(&model), to, "{from:?}");
     }
+}
+
+#[test]
+fn zoom_in_instrument_shows_the_voice_and_the_keyboard_keeps_focus() {
+    let mut model = launched(DEFAULT_SCENE);
+    let keyboard = model.ui.node;
+    click(&mut model, Target::Word(Action::Zoom));
+    assert!(model.ui.zoomed);
+    assert_eq!((model.ui.node, model.ui.mode), (keyboard, Mode::Instrument));
+    let voice = crate::session::monitor_of(&model.topology, keyboard).unwrap();
+    assert_eq!(model.topology.nodes[voice].role, Role::Instrument(0));
 }
 
 /// A second press of `msg`'s key at once, as OS autorepeat sends it.
