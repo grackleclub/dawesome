@@ -62,9 +62,9 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
-/// `{fps}fps`, colored by its fraction of the ideal rate `poll` allows.
+/// `{fps} fps`, colored by its fraction of the ideal rate `poll` allows.
 pub(super) fn fps_span(fps: usize, config: &TuiConfig, look: &Look) -> Span<'static> {
-    Span::styled(format!("{fps}fps"), fps_style(fps, config, look))
+    Span::styled(format!("{fps} fps"), fps_style(fps, config, look))
 }
 
 pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {

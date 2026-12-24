@@ -58,8 +58,8 @@ impl Latest {
 
 /// The footer along the lowest pane's bottom border: a tab with the mode
 /// in its color, and in `INSTRUMENT` the voices played; the newest
-/// notice, warning or error; then near the right corner the warn and error
-/// counts, the frame rate, and the diagnostics key, always, so the pane
+/// notice, warning or error; then near the right corner the frame rate,
+/// the warn and error counts, and the diagnostics key, always, so the pane
 /// can be found. Too
 /// narrow, the message is cut first, then the tab's voices, then the
 /// diagnostics key.
@@ -69,7 +69,7 @@ pub(super) struct Footer<'a> {
     pub(super) instrument: Option<&'a str>,
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
-    /// the view's frame rate, after the counts
+    /// the view's frame rate, before the counts
     pub(super) fps: Span<'static>,
     /// shown over `message`
     pub(super) notice: Option<&'a str>,
@@ -160,7 +160,7 @@ impl Footer<'_> {
         let width = usize::from(area.width);
         // with where its warn and error counts and diagnostics key went
         let right = |key: bool| {
-            let mut spans = vec![Span::raw(" ")];
+            let mut spans = vec![Span::raw(" "), self.fps.clone(), Span::raw("  ")];
             let warn = spans.len();
             spans.push(count(
                 &self.look.marks.warning,
@@ -174,9 +174,8 @@ impl Footer<'_> {
                 self.counts.error,
                 self.look.color.log_error,
             ));
-            spans.push(Span::raw("  "));
-            spans.push(self.fps.clone());
             spans.push(Span::raw(" "));
+
             let diagnostics = key.then(|| {
                 let start = spans.len();
                 let style = self.look.key(self.mode);

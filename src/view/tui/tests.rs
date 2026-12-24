@@ -598,7 +598,7 @@ fn footer_buffer(
             instrument: (mode == Mode::Instrument).then_some("morph"),
             message,
             counts,
-            fps: Span::raw("60fps"),
+            fps: Span::raw("60 fps"),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -622,8 +622,8 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     let message = Some(("underrun", Severity::Error, false));
     let buffer = footer_buffer(Mode::Navigate, message, counts, 60);
     let want = format!(
-        "─ NAVIGATE ─ underrun {} ⚠ 2  × 1  60fps  diagnostics ─",
-        dashes(60 - 53)
+        "─ NAVIGATE ─ underrun {} 60 fps  ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 54)
     );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -658,7 +658,7 @@ fn the_instrument_tab_names_the_voice_without_an_octave() {
             instrument: Some("morph"),
             message: None,
             counts: Counts::default(),
-            fps: Span::raw("60fps"),
+            fps: Span::raw("60 fps"),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -679,25 +679,28 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
     // room for the tab, the counts, the key and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 73);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 74);
     assert_eq!(
-        cells(&buffer, 0, 0, 73),
-        "─ INSTRUMENT · morph ─ a message that is…  ⚠ 0  × 0  60fps  diagnostics ─"
+        cells(&buffer, 0, 0, 74),
+        "─ INSTRUMENT · morph ─ a message that is…  60 fps  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 57);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 58);
     assert_eq!(
-        cells(&buffer, 0, 0, 57),
-        "─ INSTRUMENT · morph ─ a…  ⚠ 0  × 0  60fps  diagnostics ─"
+        cells(&buffer, 0, 0, 58),
+        "─ INSTRUMENT · morph ─ a…  60 fps  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 52);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 53);
     assert_eq!(
-        cells(&buffer, 0, 0, 52),
-        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  60fps  diagnostics ─", dashes(7))
+        cells(&buffer, 0, 0, 53),
+        format!(
+            "─ INSTRUMENT ─{} 60 fps  ⚠ 0  × 0  diagnostics ─",
+            dashes(7)
+        )
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 37);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 38);
     assert_eq!(
-        cells(&buffer, 0, 0, 37),
-        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  60fps ─", dashes(5))
+        cells(&buffer, 0, 0, 38),
+        format!("─ INSTRUMENT ─{} 60 fps  ⚠ 0  × 0 ─", dashes(5))
     );
 }
 
@@ -934,18 +937,19 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Navigate, message, counts, 70);
     assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
-    assert!(text.ends_with(" ⚠ 0  × 1  60fps  diagnostics ─"), "{text}");
+    assert!(text.ends_with(" 60 fps  ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
 fn with_config(message: Option<(&str, Severity, bool)>) -> String {
     let look = Look::new(&crate::script::config_defaults().tui);
-    drawn(70, 1, |frame| {
+    drawn(72, 1, |frame| {
         let footer = Footer {
             mode: Mode::Navigate,
             instrument: None,
             message,
+
             counts: Counts::default(),
-            fps: Span::raw("60fps"),
+            fps: Span::raw("60 fps"),
             notice: None,
             config: Some("settings.lua is outdated"),
             diagnostics: Some(Key::Char('d')),
@@ -973,13 +977,13 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
     config.colors.log_error = Color::LightRed;
     let look = Look::new(&config);
     let footer = |severity| {
-        drawn_buffer(47, 1, |frame| {
+        drawn_buffer(48, 1, |frame| {
             let footer = Footer {
                 mode: Mode::Navigate,
                 instrument: None,
                 message: Some(("x", severity, false)),
                 counts: Counts { warn: 1, error: 1 },
-                fps: Span::raw("60fps"),
+                fps: Span::raw("60 fps"),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -992,8 +996,8 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
     assert_eq!(footer(Severity::Warn)[(13, 0)].fg, Color::Magenta);
     assert_eq!(footer(Severity::Error)[(13, 0)].fg, Color::LightRed);
     let buffer = footer(Severity::Warn);
-    assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
-    assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
+    assert_eq!(buffer[(25, 0)].fg, Color::Magenta);
+    assert_eq!(buffer[(30, 0)].fg, Color::LightRed);
 }
 
 #[test]
@@ -1009,7 +1013,7 @@ fn the_mode_tab_takes_its_modes_color() {
                 instrument: Some("morph"),
                 message: None,
                 counts: Counts::default(),
-                fps: Span::raw("60fps"),
+                fps: Span::raw("60 fps"),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -1051,7 +1055,7 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         instrument: None,
         message: None,
         counts,
-        fps: Span::raw("60fps"),
+        fps: Span::raw("60 fps"),
         notice: None,
         config: None,
         diagnostics: Some(Key::Char('d')),
@@ -1844,7 +1848,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
         let bottom = cells(&buffer, 59, 0, 120);
         assert!(bottom.starts_with("└─ NAVIGATE ─"), "{at}: {bottom}");
         assert!(
-            bottom.ends_with(" ⚠ 0  × 0  60fps  diagnostics ─┘"),
+            bottom.ends_with(" 60 fps  ⚠ 0  × 0  diagnostics ─┘"),
             "{at}: {bottom}"
         );
         match diagnostics {
@@ -2448,7 +2452,7 @@ fn footer_placed(
         instrument: (mode == Mode::Instrument).then_some("morph"),
         message,
         counts: Counts { warn: 2, error: 1 },
-        fps: Span::raw("60fps"),
+        fps: Span::raw("60 fps"),
         notice,
         config: None,
         diagnostics: Some(Key::Char('d')),
@@ -2459,7 +2463,7 @@ fn footer_placed(
 
 #[test]
 fn the_footer_says_where_its_tab_message_counts_and_key_went() {
-    // `─ NAVIGATE ─ underrun ─…─ ⚠ 2  × 1  60fps  diagnostics ─`
+    // `─ NAVIGATE ─ underrun ─…─ 60 fps  ⚠ 2  × 1  diagnostics ─`
     let placed = footer_placed(
         Mode::Navigate,
         Some(("underrun", Severity::Error, false)),
@@ -2471,8 +2475,8 @@ fn the_footer_says_where_its_tab_message_counts_and_key_went() {
         super::footer::Placed {
             tab: row(1, 10),
             message: Some((row(13, 8), Severity::Error)),
-            warn: row(37, 3),
-            error: row(42, 3),
+            warn: row(44, 3),
+            error: row(49, 3),
             diagnostics: row(53, 13),
         }
     );
