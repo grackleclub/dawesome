@@ -53,19 +53,20 @@ impl Floor {
         (self.frames > 0 && self.rate > 0.0).then(|| self.frames as f32 / self.rate * 1e3)
     }
 
-    /// `2.67ms = 128 / 48000 (default)`, and whether the device gave a
-    /// buffer other than the one asked for.
+    /// `2.67ms = 128 (buffer.size, default) / 48000 Hz`, and whether the
+    /// device gave a buffer other than the one asked for.
     pub(super) fn label(&self) -> (String, bool) {
         let Some(ms) = self.ms() else {
             return ("—".to_string(), false);
         };
         let (frames, rate) = (self.frames, self.rate);
-        let (asked, differs) = match self.requested {
-            None => (" (default)".to_string(), false),
-            Some(asked) if asked == frames => (String::new(), false),
-            Some(asked) => (format!(" (asked {asked})"), true),
+        let (size, differs) = match self.requested {
+            None => ("buffer.size, default".to_string(), false),
+            Some(asked) if asked == frames => ("buffer.size".to_string(), false),
+            Some(asked) => (format!("buffer.size, asked {asked}"), true),
         };
-        (format!("{ms:.2}ms = {frames} / {rate:.0}{asked}"), differs)
+        let label = format!("{ms:.2}ms = {frames} ({size}) / {rate:.0} Hz");
+        (label, differs)
     }
 }
 
@@ -100,7 +101,12 @@ pub(super) fn latency_rows(
         frame.render_widget(right((*name).to_string()).style(dim), cell);
     }
     if has_bar {
-        axis(frame.buffer_mut(), cells[cells.len() - 1], dim, scale);
+        axis(
+            frame.buffer_mut(),
+            cells[cells.len() - 1],
+            Style::new(),
+            scale,
+        );
     }
 
     for (stage, row) in stages.iter().zip(rows.by_ref()) {
@@ -148,7 +154,9 @@ pub(super) fn latency_rows(
             false => Style::new(),
         };
         let at = ms.map_or(0.0, |ms| scale.at(ms));
-        frame.render_widget(bar(Span::styled(label, ink), at, warn, danger, look), track);
+        frame.render_widget(bar(Span::raw(""), at, warn, danger, look), track);
+        let fill = look.health(at, warn, danger);
+        left_label(frame.buffer_mut(), track, at, &label, ink, fill, look);
     }
 
     let Some(row) = rows.next() else {
@@ -156,7 +164,7 @@ pub(super) fn latency_rows(
     };
     if has_bar {
         let track = split(row)[columns.len() + 1];
-        cpu_axis(frame.buffer_mut(), track, dim);
+        cpu_axis(frame.buffer_mut(), track, Style::new());
     }
     let Some(row) = rows.next() else {
         return;
@@ -167,6 +175,31 @@ pub(super) fn latency_rows(
         // full scale is the deadline itself, so a healthy stream reads
         // nearly empty; that space is the headroom polyphony gets to spend
         frame.render_widget(bar(Span::raw(percent), load, 0.5, 0.9, look), track);
+    }
+}
+
+/// `label` from a bar's left edge, a cell in: on the fill it takes the
+/// fill's color as its background, as a gauge's centered label does.
+fn left_label(
+    buffer: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    ratio: f32,
+    label: &str,
+    ink: Style,
+    fill: Color,
+    look: &Look,
+) {
+    let filled = ratio.clamp(0.0, 1.0) * f32::from(area.width);
+    let track = look.color.meter_inactive;
+    let cells = (area.left() + 1..area.right()).zip(label.chars());
+    for (x, ch) in cells {
+        let style = match f32::from(x - area.left()) < filled {
+            true => Style::new().fg(track).bg(fill),
+            false => ink.bg(track),
+        };
+        if let Some(cell) = buffer.cell_mut((x, area.top())) {
+            cell.set_char(ch).set_style(style);
+        }
     }
 }
 
@@ -250,7 +283,7 @@ pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, 
             continue;
         }
         if let Some(cell) = buffer.cell_mut((area.left() + at, y)) {
-            cell.set_symbol("·");
+            cell.set_symbol("·").set_fg(Color::Reset);
         }
     }
 

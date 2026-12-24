@@ -55,7 +55,6 @@ const TINIES: Tinies<'static> = [
         frames: [&[], &[]],
         ink: Color::Green,
         clip: Color::Red,
-        track: Color::DarkGray,
     },
     Tiny::Tuner(Some(Reading {
         note: "A",
@@ -473,12 +472,13 @@ fn a_title_past_its_cap_cuts_to_one_fewer_and_a_mark() {
 fn small_names_the_peak_history_by_its_capital_key() {
     let buffer = small(&[Monitor::PeakHistory], &[]);
     assert_eq!(buffer.area.height, 5);
-    assert_eq!(row(&buffer, 1, 0, 14), "│ Peak history");
+    assert_eq!(row(&buffer, 1, 0, 16), "│ Peak (history)");
     assert_eq!(buffer[(2, 1)].fg, Color::Blue);
     assert_ne!(buffer[(3, 1)].fg, Color::Blue);
-    // two rows of track under the name
+    // two clear rows under the name, with no frames yet
     for y in [2, 3] {
-        assert_eq!(buffer[(2, y)].bg, Color::DarkGray, "{y}");
+        assert_eq!(row(&buffer, y, 1, 15), " ".repeat(14), "{y}");
+        assert_eq!(buffer[(2, y)].bg, Color::Reset, "{y}");
     }
 }
 
@@ -486,6 +486,6 @@ fn small_names_the_peak_history_by_its_capital_key() {
 fn large_boxes_the_peak_history_short_under_the_graphs() {
     let buffer = large(&[Monitor::Oscilloscope, Monitor::PeakHistory], 64, 17);
     assert_eq!(row(&buffer, 1, 1, 17), "┌ oscilloscope ─");
-    assert_eq!(row(&buffer, 12, 1, 17), "┌ Peak history ─");
+    assert_eq!(row(&buffer, 12, 1, 19), "┌ Peak (history) ─");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
 }

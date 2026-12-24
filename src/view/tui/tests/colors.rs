@@ -374,14 +374,12 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     // a meter's track keeps its own
     assert!(buffer.content.iter().any(|cell| cell.bg == Color::Blue));
     let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
-    // the MIDI box's strip and the peak history's track have backgrounds
-    // of their own
-    let own = [
-        Color::Reset,
-        config.colors.key_background,
-        crate::script::config_defaults().tui.colors.meter_inactive,
-    ];
-    assert!(plain.content.iter().all(|cell| own.contains(&cell.bg)));
+    // the MIDI box's strip has a background of its own
+    let strip = config.colors.key_background;
+    assert!(plain
+        .content
+        .iter()
+        .all(|cell| cell.bg == Color::Reset || cell.bg == strip));
 }
 
 /// The look settings.lua gives when it picks `theme`.

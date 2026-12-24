@@ -49,7 +49,6 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             frames: [&[], &[]],
             ink: Color::Green,
             clip: Color::Red,
-            track: Color::DarkGray,
         },
         Monitor::Tuner => Tiny::Tuner(None),
     }
@@ -169,14 +168,13 @@ fn peak_history_draws_the_newest_frame_at_the_right_in_the_clip_color_where_it_c
         frames: [frames, &[]],
         ink: Color::Green,
         clip: Color::Red,
-        track: Color::DarkGray,
     }
     .render(area, &mut buffer);
     assert_eq!(buffer[(3, 0)].symbol(), "█");
     assert_eq!(buffer[(3, 0)].fg, Color::Green);
     assert_eq!(buffer[(2, 0)].symbol(), "▄");
     assert_eq!(buffer[(2, 0)].fg, Color::Red);
-    // no frames yet: the track alone
+    // no frames yet: clear
     assert_eq!(buffer[(0, 0)].symbol(), " ");
-    assert_eq!(buffer[(0, 0)].bg, Color::DarkGray);
+    assert_eq!(buffer[(0, 0)].bg, Color::Reset);
 }

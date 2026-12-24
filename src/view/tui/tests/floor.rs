@@ -57,10 +57,11 @@ fn the_floor_and_cpu_rows_describe_their_bars() {
         rows[1].starts_with("floor") && rows[1].contains("best possible"),
         "{rows:?}"
     );
-    assert!(
-        rows[1].contains("2.67ms = 128 / 48000 (default)"),
-        "{rows:?}"
-    );
+    let label = "2.67ms = 128 (buffer.size, default) / 48000 Hz";
+    // left-aligned: a cell into the bar
+    let start = rows[1].find(label).expect(label);
+    let before: String = rows[1][..start].chars().filter(|&ch| ch != '█').collect();
+    assert_eq!(before.trim_end(), "floor   best possible", "{rows:?}");
     assert!(rows[2].trim_end().ends_with("100%"), "{rows:?}");
     assert!(
         rows[3].starts_with("cpu") && rows[3].contains("budget used"),

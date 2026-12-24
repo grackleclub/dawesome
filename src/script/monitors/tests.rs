@@ -72,6 +72,10 @@ fn each_name_indexes_its_monitors_flag() {
     for (i, monitor) in crate::graph::Monitor::ALL.into_iter().enumerate() {
         assert_eq!(monitor as usize, i);
         let word = crate::view::node::word(monitor).0;
-        assert_eq!(NAMES[i], word.to_lowercase().replace(' ', "_"));
+        let name: String = word
+            .to_lowercase()
+            .replace(' ', "_")
+            .replace(['(', ')'], "");
+        assert_eq!(NAMES[i], name);
     }
 }

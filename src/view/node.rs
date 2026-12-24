@@ -34,7 +34,7 @@ pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
         Monitor::Peak => ("peak", 0),
         Monitor::Oscilloscope => ("oscilloscope", 3),
         Monitor::Spectrum => ("spectrum", 3),
-        Monitor::PeakHistory => ("Peak history", 3),
+        Monitor::PeakHistory => ("Peak (history)", 3),
         Monitor::Tuner => ("tuner", 1),
     }
 }

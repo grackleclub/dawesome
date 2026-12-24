@@ -55,8 +55,6 @@ pub(crate) enum Tiny<'a> {
         frames: [&'a [(u64, bool)]; 2],
         ink: Color,
         clip: Color,
-        /// the track the bars sit in
-        track: Color,
     },
     Tuner(Option<Reading>),
 }
@@ -103,15 +101,7 @@ impl Widget for Tiny<'_> {
                 clip,
             }
             .render(area, buf),
-            Tiny::PeakHistory {
-                frames,
-                ink,
-                clip,
-                track,
-            } => {
-                // a zero bar is a space, and a new tap has no frames yet:
-                // the track shows the monitor is there before either draws
-                buf.set_style(area, Style::new().bg(track));
+            Tiny::PeakHistory { frames, ink, clip } => {
                 Sparkline::default()
                     // height is the level, color is whether that frame clipped:
                     // one encoding, because clipping is a property of a loud frame
@@ -125,7 +115,6 @@ impl Widget for Tiny<'_> {
                     // index 0 is the newest, so it belongs at the right edge;
                     // this also drops the oldest when the area is narrow
                     .direction(RenderDirection::RightToLeft)
-                    .style(Style::new().bg(track))
                     .render(area, buf);
             }
             Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
