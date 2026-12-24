@@ -89,6 +89,7 @@ depends = [
     "lint:licenses",
     "lint:ps1",
     "lint:shell",
+    "lint:version",
 ]
 description = "run all linters; any warning fails, except pedantic"
 
