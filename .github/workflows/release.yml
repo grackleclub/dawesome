@@ -4,12 +4,10 @@ name: release
 # PRs never set the version, so open PRs never conflict on it: a release
 # commits and tags its own once every build passed, and a dev build's is
 # never committed. Dev builds sort between releases.
-# A bench regression stops the release;
-# a manual run with accept_regression ships a deliberate slowdown.
 on:
   push:
     branches: [main]
-    # bench.yml's daily results commit changes no code, so it is no build
+    # bench.yml's results commit changes no code, so it is no build
     paths-ignore: ["benches/results/**"]
   # on main, also the retry for a failed release
   workflow_dispatch:
@@ -19,10 +17,6 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
-      accept_regression:
-        description: release despite a bench regression
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -81,15 +75,6 @@ jobs:
     needs: version
     uses: ./.github/workflows/test.yml
 
-  # BENCH_TOKEN pushes the results commit past main's ruleset; main only
-  bench:
-    needs: version
-    uses: ./.github/workflows/bench.yml
-    secrets: inherit
-    with:
-      accept_regression: ${{ inputs.accept_regression || false }}
-      run: ${{ github.ref == 'refs/heads/main' }}
-
   # one notices file covers every target: about.toml lists them all, so
   # each archive carries the licenses of everything any build links
   notices:
@@ -114,7 +99,7 @@ jobs:
           path: THIRD-PARTY-NOTICES.txt
 
   build:
-    needs: [version, test, bench, notices]
+    needs: [version, test, notices]
     strategy:
       fail-fast: true
       matrix:

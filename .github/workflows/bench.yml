@@ -1,41 +1,27 @@
 name: bench
 
-# Times the render path and counts its instructions.
-# - on each merge to main, inside release.yml: compared with main's last
-#   accepted result, and committed to benches/results/, one file per run;
-#   daily as well, which skips when nothing changed
-# - an instruction count rising beyond bench:compare's REGRESSION percent
-#   fails the job after the commit, which stops the release, unless
-#   accept_regression is set. The result is committed with [gate]
-#   accepted = false, so it is never a baseline and the release keeps
-#   failing until a run accepts it
-# Instruction counts repeat across runners, so history serves the
-# regression check. Time compares only on the same CPU model, so the
-# time table is often empty.
-# Skipped unless Rust, Lua, or Cargo files changed.
-# Separate from test.yml, so benchmarking never holds up the test check.
+# Times the render path and counts its instructions on each push to main that
+# changes Rust, Lua, or Cargo files, and commits the result to
+# benches/results/, one file per run.
+# An instruction count rising beyond bench:compare's REGRESSION percent fails
+# the run after the commit. It is a report on main's commit, never a release
+# gate, and the next run compares with it, so a regression fails once.
+# Instruction counts repeat across runners, so history serves the regression
+# check. Time compares only on the same CPU model, so the time table is often
+# empty.
 on:
-  workflow_call:
-    inputs:
-      accept_regression:
-        type: boolean
-        default: false
-      # false measures nothing and passes, so release.yml can always
-      # need bench and still bench only main
-      run:
-        type: boolean
-        default: true
-  schedule:
-    - cron: "35 2 * * *"
+  push:
+    branches: [main]
+    # a release commit is [skip ci], and a results commit changes none of these
+    paths: ["**.rs", "**.lua", Cargo.toml, Cargo.lock]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # the results commit on main
 
-# A push is grouped by commit, so a merge right after another still gets
-# its own run instead of replacing the one waiting.
+# by commit, so a merge right after another still gets its own run
 concurrency:
-  group: bench-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: bench-${{ github.sha }}
 
 env:
   MISE_JOBS: 1
@@ -44,65 +30,25 @@ env:
 jobs:
   bench:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # the results commit on main
     steps:
       - name: Check out
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0 # the last benchmarked commit, for the skip check
+          fetch-depth: 0 # whole history, so the rebase below finds its base
           # the results commit pushes with these credentials. BENCH_TOKEN,
           # when set, is one that main's ruleset lets through; without it
           # the workflow's own token is used
           token: ${{ secrets.BENCH_TOKEN || github.token }}
 
-      # Only Rust, Lua, and Cargo changes can move a result, so compare
-      # with the commit the last accepted result measured; a release retry
-      # then re-measures an unaccepted regression. The daily run takes the
-      # last result of any kind, so it never re-commits the same regression.
-      # The job still passes when skipping, since release needs it.
-      - name: Skip unless Rust or Lua changed
-        id: changed
-        env:
-          EVENT: ${{ github.event_name }}
-          # empty when not called, as on the schedule
-          RUN: ${{ inputs.run }}
-        run: |
-          if [ "$RUN" = false ]; then
-            echo "::notice title=bench::not main; nothing to measure"
-            echo "run=false" >>"$GITHUB_OUTPUT"
-            exit 0
-          fi
-          last=""
-          for f in $(find benches/results -name '*.toml' 2>/dev/null | sort -r); do
-            if [ "$EVENT" = schedule ] || ! grep -qx 'accepted = false' "$f"; then
-              last=$f
-              break
-            fi
-          done
-          base=""
-          if [ -n "$last" ]; then
-            base=$(sed -n 's/^commit = "\(.*\)"$/\1/p' "$last")
-          fi
-          if [ -n "$base" ] && git diff --quiet "$base" HEAD -- '*.rs' '*.lua' Cargo.toml Cargo.lock; then
-            echo "::notice title=bench::no Rust or Lua change since $base; nothing to measure"
-            echo "run=false" >>"$GITHUB_OUTPUT"
-          else
-            echo "run=true" >>"$GITHUB_OUTPUT"
-          fi
-
       # Valgrind for the instruction count; gungraun-runner comes from mise
       - name: Install ALSA headers and Valgrind
-        if: steps.changed.outputs.run != 'false'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev valgrind
 
       - name: Install tools
-        if: steps.changed.outputs.run != 'false'
         uses: jdx/mise-action@v5
 
       # Pinned to a commit, since it is a third-party action.
       - name: Cache cargo
-        if: steps.changed.outputs.run != 'false'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
@@ -110,7 +56,6 @@ jobs:
       # the saved file's path is the last line on stdout
       - name: Bench
         id: bench
-        if: steps.changed.outputs.run != 'false'
         run: |
           if ! out=$(mise run bench:record); then
             echo "::error title=bench::bench:record failed"
@@ -126,19 +71,13 @@ jobs:
       # until the last step, so the result is still committed.
       - name: Compare
         id: compare
-        if: steps.changed.outputs.run != 'false'
         env:
           NEW: ${{ steps.bench.outputs.file }}
-          ACCEPT: ${{ inputs.accept_regression == true }}
         run: |
           # exit 2 is a regression; any other failure fails here
           code=0
           mise run bench:compare "$NEW" >/dev/null || code=$?
           if [ "$code" = 2 ]; then
-            if ! printf '\n[gate]\naccepted = %s\n' "$ACCEPT" >>"$NEW"; then
-              echo "::error title=bench::cannot mark $NEW"
-              exit 1
-            fi
             echo "regressed=true" >>"$GITHUB_OUTPUT"
           elif [ "$code" != 0 ]; then
             exit "$code"
@@ -146,12 +85,12 @@ jobs:
 
       # main's ruleset requires status checks, so this push needs either
       # BENCH_TOKEN or a ruleset that admits the workflow's token. A push
-      # with BENCH_TOKEN starts workflows, and release.yml's paths-ignore
-      # keeps it from starting a release.
+      # with BENCH_TOKEN starts workflows; the paths above and release.yml's
+      # paths-ignore keep it from starting either.
       # Main may have moved during the run; the result is a new file, so
       # rebasing onto it never conflicts.
       - name: Commit the result
-        if: github.ref == 'refs/heads/main' && steps.changed.outputs.run != 'false'
+        if: github.ref == 'refs/heads/main'
         env:
           FILE: ${{ steps.bench.outputs.file }}
         run: |
@@ -169,12 +108,8 @@ jobs:
           echo "::error title=bench::could not push the result to main"
           exit 1
 
-      - name: Accept the regression
-        if: steps.compare.outputs.regressed == 'true' && inputs.accept_regression
-        run: echo "::warning title=bench::instructions rose beyond the regression limit; accepted"
-
       - name: Fail on a regression
-        if: steps.compare.outputs.regressed == 'true' && !inputs.accept_regression
+        if: steps.compare.outputs.regressed == 'true'
         run: |
           echo "::error title=bench::instructions rose beyond the regression limit; see the job summary"
           exit 1

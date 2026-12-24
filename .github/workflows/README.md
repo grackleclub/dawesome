@@ -4,7 +4,7 @@
 | --- | --- |
 | [`test.yml`](./test.yml) | Linux always, MacOS and Windows on release |
 | [`test-platform.yml`](./test-platform.yml) | Rust tests, update tests, and clippy; called by `test.yml` or dispatch |
-| [`bench.yml`](./bench.yml) | benchmark on main's changes to Rust, Lua, or Cargo, committing result to `benches/results/`; called by `release.yml` |
+| [`bench.yml`](./bench.yml) | benchmark on main's changes to Rust, Lua, or Cargo, committing result to `benches/results/`; a regression fails it once and never blocks a release |
 | [`project.yml`](./project.yml) | adds collaborator PRs to [project](https://github.com/orgs/grackleclub/projects/5) |
 | [`release.yml`](./release.yml) | releases every push to main, and any branch run by hand |
 
