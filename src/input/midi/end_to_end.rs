@@ -39,7 +39,7 @@ fn a_virtual_port_plays_note_on_and_off() {
         .into_iter()
         .map(|port| {
             let tx = tx.clone();
-            open(port, move |event, _| tx.send(event).unwrap()).unwrap()
+            open(port, move |_, event, _| tx.send(event).unwrap()).unwrap()
         })
         .collect();
 

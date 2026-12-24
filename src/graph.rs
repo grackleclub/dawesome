@@ -86,7 +86,7 @@ pub(crate) struct Node {
     pub(crate) show: Option<[bool; 4]>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
-    /// most notes a keyboard's instruments sound at once; 0 elsewhere
+    /// most notes an input's instruments sound at once; 0 elsewhere
     pub(crate) voices: usize,
 }
 
@@ -148,6 +148,12 @@ impl Topology {
             sources.push((nodes.len(), input.instruments.clone()));
             let mut midi = node(Column::In, Role::Midi, &label, None);
             midi.device = Some(device.to_string());
+            midi.voices = input
+                .instruments
+                .iter()
+                .filter_map(|&i| scene.voices.get(i).copied())
+                .max()
+                .unwrap_or(0);
             nodes.push(midi);
         }
         let mic = audio_in.then(|| {
@@ -349,14 +355,5 @@ impl Grid {
                     .min_by_key(|&i| (self.places[i].1.abs_diff(row), i))
             }
         }
-    }
-
-    pub(crate) fn first_voice_of_keyboard(&self, t: &Topology) -> Option<usize> {
-        let keys = t.nodes.iter().position(|n| n.role == Role::Keyboard)?;
-        self.edges
-            .iter()
-            .filter(|&&(from, _)| from == keys)
-            .map(|&(_, to)| to)
-            .min_by_key(|&to| self.places[to].1)
     }
 }

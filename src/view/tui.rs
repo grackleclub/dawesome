@@ -159,9 +159,10 @@ impl Screen {
             hits: Hits::new(model.topology.nodes.len()),
             boxes: {
                 let mut boxes = Boxes::new(&model.topology);
-                boxes.listen(&model.topology, &session.listening, config.keyboard_notes);
+                boxes.listen(&model.topology, &session.listening, config.midi_notes);
                 boxes
             },
+            pressed: std::sync::Arc::clone(&session.pressed),
             topology: model.topology.clone(),
             grid: model.grid.clone(),
             shown: model.shown.clone(),
@@ -650,6 +651,8 @@ struct Still {
     look: Look,
     hits: Hits,
     boxes: Boxes,
+    /// what each MIDI input holds, written by the ports' threads
+    pressed: std::sync::Arc<crate::input::midi::Pressed>,
     topology: Topology,
     grid: Grid,
     /// monitors and mutes, read each frame
@@ -762,8 +765,11 @@ fn drive(
             &still.topology,
             &glance,
             &still.names,
-            config.keyboard_notes,
+            &still.keymap,
+            &still.look,
+            config.keyboard_degrees,
         );
+        boxes.press(&still.pressed, &still.names);
         let view = View {
             keymap: &still.keymap,
             glance: &glance,

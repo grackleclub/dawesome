@@ -127,8 +127,8 @@ fn sections(keymap: &Keymap) -> [(&'static str, Vec<(String, &'static str)>); 4]
 }
 
 /// The note keys by row, top row first, each starting at the same column;
-/// a key the layout does not play leaves a gap.
-pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
+/// a key the layout does not play is `None`.
+pub(super) fn layout(keymap: &Keymap) -> Vec<Vec<Option<char>>> {
     // a scene with no keyboard keeps a layout's rows but plays none of them
     if keymap.notes.is_empty() {
         return Vec::new();
@@ -137,23 +137,28 @@ pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
         let mut played: Vec<(u8, char)> =
             keymap.notes.iter().map(|(&ch, &note)| (note, ch)).collect();
         played.sort_unstable();
-        if played.is_empty() {
-            return Vec::new();
-        }
-        let keys: Vec<String> = played.iter().map(|(_, ch)| ch.to_string()).collect();
-        return vec![keys.join(" ")];
+        return vec![played.into_iter().map(|(_, ch)| Some(ch)).collect()];
     }
     keymap
         .note_rows
         .iter()
         .rev()
         .map(|row| {
+            row.chars()
+                .map(|ch| keymap.notes.contains_key(&ch).then_some(ch))
+                .collect()
+        })
+        .collect()
+}
+
+/// The note keys by row as text, a gap where a key is not played.
+pub(super) fn notes(keymap: &Keymap) -> Vec<String> {
+    layout(keymap)
+        .into_iter()
+        .map(|row| {
             let keys: Vec<String> = row
-                .chars()
-                .map(|ch| match keymap.notes.contains_key(&ch) {
-                    true => ch.to_string(),
-                    false => " ".to_string(),
-                })
+                .into_iter()
+                .map(|ch| ch.map_or_else(|| " ".to_string(), String::from))
                 .collect();
             keys.join(" ").trim_end().to_string()
         })

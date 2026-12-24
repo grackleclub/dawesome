@@ -1,15 +1,18 @@
 use ratatui::buffer::Buffer;
 use ratatui::style::{Modifier, Style};
+use ratatui::text::Line;
 
 const GAP: usize = 2;
 
 /// `key` at the left, `value` right-aligned. Too narrow for both, the
-/// value is cut from its left, never the key.
+/// value is cut from its left, never the key. A `styled` row draws only
+/// its own spans, cut from the right.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Row {
     pub(crate) key: String,
     pub(crate) value: String,
     pub(crate) dim: bool,
+    pub(crate) styled: Option<Line<'static>>,
 }
 
 impl Row {
@@ -24,12 +27,22 @@ impl Row {
         Self {
             key: key.into(),
             value: value.into(),
-            dim: false,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn styled(line: Line<'static>) -> Self {
+        Self {
+            styled: Some(line),
+            ..Self::default()
         }
     }
 
     /// Cells it takes with nothing cut.
     pub(crate) fn width(&self) -> usize {
+        if let Some(line) = &self.styled {
+            return line.width();
+        }
         let (key, value) = (self.key.chars().count(), self.value.chars().count());
         match (key, value) {
             (0, value) => value,
@@ -39,6 +52,10 @@ impl Row {
     }
 
     pub(crate) fn draw(&self, x: u16, y: u16, width: u16, buf: &mut Buffer) {
+        if let Some(line) = &self.styled {
+            buf.set_line(x, y, line, width);
+            return;
+        }
         let style = match self.dim {
             true => Style::new().add_modifier(Modifier::DIM),
             false => Style::new(),

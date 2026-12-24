@@ -70,6 +70,29 @@ fn names_gives_every_note_as_name_does() {
 }
 
 #[test]
+fn names_also_gives_each_notes_scale_degree() {
+    let degrees: Vec<String> = eval("select(3, daw.scale.ionian:on(62):names())");
+    assert_eq!(degrees.len(), 128);
+    // D major: D is 1, F♯ is 3, and F, off the scale, is ♭3
+    assert_eq!(degrees[62], "1");
+    assert_eq!(degrees[66], "3");
+    assert_eq!(degrees[65], "♭3");
+    assert_eq!(degrees[74], "1");
+}
+
+#[test]
+fn names_also_gives_each_without_its_octave() {
+    let names: Vec<String> = eval("daw.scale.aeolian:on(61):names()");
+    let letters: Vec<String> = eval("select(2, daw.scale.aeolian:on(61):names())");
+    assert_eq!(letters.len(), 128);
+    assert_eq!(letters[61], "C♯");
+    for (name, letter) in names.iter().zip(&letters) {
+        let octave = name.strip_prefix(letter.as_str()).unwrap();
+        assert!(octave.parse::<i32>().is_ok(), "{name} {letter}");
+    }
+}
+
+#[test]
 fn spelled_overrides_the_tonic_letter() {
     assert_eq!(
         named("daw.scale.ionian:on(61, { spelled = daw.sharp })"),

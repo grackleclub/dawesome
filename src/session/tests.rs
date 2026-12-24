@@ -44,7 +44,7 @@ pub(crate) fn model() -> Model {
     let mut model = Model::new(
         Keyboard::new(keymap, Gating::Held),
         crate::spec::Freqs::unchecked([0.0; 128]),
-        crate::spec::Names::new(Vec::new()),
+        crate::spec::Names::new(Vec::new(), Vec::new(), Vec::new()),
         4,
         topology(),
         Mutes::new(1),

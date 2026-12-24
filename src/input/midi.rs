@@ -18,6 +18,8 @@ const NOTE_ON: u8 = 0x90;
 /// One input's filter and connections.
 #[derive(Clone, Debug, PartialEq)]
 struct Route {
+    /// the scene's input, by index in `scene.midi`
+    input: usize,
     /// 1 to 16; `None` takes every channel
     channel: Option<u8>,
     instruments: Vec<usize>,
@@ -28,10 +30,10 @@ struct Route {
 pub(crate) struct Routes(Vec<Route>);
 
 impl Routes {
-    /// Hands `play` the events `message` makes: one per instrument of each
-    /// input whose channel it is on. Anything but a note on or off makes
-    /// none.
-    pub(crate) fn events(&self, message: &[u8], mut play: impl FnMut(Event)) {
+    /// Hands `play` the events `message` makes, each with its input: one
+    /// per instrument of each input whose channel it is on. Anything but a
+    /// note on or off makes none.
+    pub(crate) fn events(&self, message: &[u8], mut play: impl FnMut(usize, Event)) {
         let &[status, note, velocity] = message else {
             return;
         };
@@ -51,16 +53,19 @@ impl Routes {
             .filter(|route| route.channel.is_none_or(|wanted| wanted == channel));
         for route in routes {
             for &instrument in &route.instruments {
-                play(if on {
-                    Event::NoteOn {
-                        instrument,
-                        note,
-                        velocity,
-                        root: None,
-                    }
-                } else {
-                    Event::NoteOff { instrument, note }
-                });
+                play(
+                    route.input,
+                    if on {
+                        Event::NoteOn {
+                            instrument,
+                            note,
+                            velocity,
+                            root: None,
+                        }
+                    } else {
+                        Event::NoteOff { instrument, note }
+                    },
+                );
             }
         }
     }
@@ -135,7 +140,7 @@ impl Plan {
             ports: Vec::new(),
             devices: Vec::new(),
         };
-        for input in inputs {
+        for (at, input) in inputs.iter().enumerate() {
             let ports = match plan
                 .devices
                 .iter()
@@ -150,6 +155,7 @@ impl Plan {
             };
             for port in ports.unwrap_or_default() {
                 plan.ports[port].routes.0.push(Route {
+                    input: at,
                     channel: input.channel,
                     instruments: input.instruments.clone(),
                 });
@@ -340,10 +346,10 @@ pub(crate) struct Connection {
 }
 
 /// Open `port` on the machine's MIDI, handing `sink` each event its
-/// routes make and when its message arrived.
+/// routes make, with its input and when its message arrived.
 pub(crate) fn open<F>(port: Port, sink: F) -> Result<Connection, String>
 where
-    F: FnMut(Event, Instant) + Send + 'static,
+    F: FnMut(usize, Event, Instant) + Send + 'static,
 {
     open_on(&Midir, port, sink)
 }
@@ -355,15 +361,19 @@ pub(crate) fn open_on<F>(
     mut sink: F,
 ) -> Result<Connection, String>
 where
-    F: FnMut(Event, Instant) + Send + 'static,
+    F: FnMut(usize, Event, Instant) + Send + 'static,
 {
     let routes = port.routes;
     let message = move |message: &[u8]| {
         let read = Instant::now();
-        routes.events(message, |event| sink(event, read));
+        routes.events(message, |input, event| sink(input, event, read));
     };
     system.connect(&port.name, Box::new(message))
 }
+
+mod pressed;
+
+pub(crate) use pressed::Pressed;
 
 #[cfg(test)]
 mod end_to_end;

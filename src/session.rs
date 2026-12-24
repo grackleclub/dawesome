@@ -185,8 +185,8 @@ pub(crate) enum Cmd {
     Play(Event, Origin),
 }
 
-/// In `INSTRUMENT` the keyboard plays the focused voice; in `NAVIGATE` it
-/// never plays.
+/// In `INSTRUMENT` the keyboard, which has focus, plays its voices; in
+/// `NAVIGATE` it never plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Mode {
     Navigate,
@@ -215,7 +215,10 @@ pub(crate) struct Ui {
     pub(crate) diagnostics: bool,
     /// the least severe event the log shows
     pub(crate) verbosity: Severity,
+    /// showing [`zoomed_on`] alone
     pub(crate) zoomed: bool,
+    /// the monitor Tab chose while playing; `None` follows focus
+    pub(crate) zoom: Option<usize>,
     /// what the last key could not do, for the footer
     pub(crate) notice: Option<&'static str>,
     pub(crate) menu: Menu,
@@ -309,6 +312,7 @@ impl Model {
                 diagnostics: false,
                 verbosity: Severity::Info,
                 zoomed: false,
+                zoom: None,
                 notice: None,
                 menu: Menu::default(),
                 help: HelpView::default(),
@@ -322,8 +326,8 @@ impl Model {
         }
     }
 
-    /// Takes the log and monitors from `persisted`, then plays the keyboard's
-    /// first voice, or navigates on the output when there is none.
+    /// Takes the log and monitors from `persisted`, then plays from the
+    /// keyboard, or navigates on the output when there is none.
     pub(crate) fn start(&mut self, config: &TuiConfig, persisted: &Persisted) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed = false;
@@ -347,9 +351,13 @@ impl Model {
             self.unset[i] = unset;
             self.shown.set(i, kept.unwrap_or(unset));
         }
-        if let Some(voice) = self.grid.first_voice_of_keyboard(&self.topology) {
+        let keymap = self.keyboard.keymap();
+        let keyboard = (self.topology.nodes.iter())
+            .position(|node| node.role == Role::Keyboard)
+            .and_then(|node| keyboard_of(&self.topology, keymap, node));
+        if let Some(keyboard) = keyboard {
             self.ui.mode = Mode::Instrument;
-            self.focus_on(voice);
+            self.focus_on(keyboard);
             return;
         }
         self.ui.mode = Mode::Navigate;
@@ -379,6 +387,9 @@ impl Model {
     fn focus_on(&mut self, node: usize) {
         self.ui.focus = Focus::Node;
         self.ui.zoomed &= node == self.ui.node;
+        if node != self.ui.node {
+            self.ui.zoom = None;
+        }
         self.ui.node = node;
     }
 
@@ -423,31 +434,48 @@ impl Model {
         }
     }
 
-    /// Focus the next tapped node, wrapping, or the one before.
+    /// Focus the next tapped node, wrapping, or the one before. A zoom
+    /// stays, on the node focused.
     fn next(&mut self, forward: bool, events: &mut Vec<Event>) {
-        let nodes = &self.topology.nodes;
-        let count = nodes.len();
-        let next = (1..=count)
-            .map(|i| match forward {
-                true => (self.ui.node + i) % count,
-                false => (self.ui.node + count - i) % count,
-            })
-            .find(|&i| nodes[i].stream.is_some());
-        match next {
+        let zoomed = self.ui.zoomed;
+        match self.tapped_after(self.ui.node, forward) {
             // takes focus back from the log or title
             Some(node) if node == self.ui.node => self.focus_on(node),
             next => self.move_to(next, events),
         }
+        self.ui.zoomed = zoomed;
+    }
+
+    /// While playing zoomed, show the next tapped node, wrapping, or the
+    /// one before; the keyboard keeps focus.
+    fn next_zoom(&mut self, forward: bool) {
+        let Some(shown) = zoomed_on(&self.topology, &self.ui) else {
+            return;
+        };
+        self.ui.zoom = self.tapped_after(shown, forward).or(self.ui.zoom);
+    }
+
+    /// The next node after `from` with a monitor tap, wrapping, or the one
+    /// before; `from` itself when it is the only one.
+    fn tapped_after(&self, from: usize, forward: bool) -> Option<usize> {
+        let nodes = &self.topology.nodes;
+        let count = nodes.len();
+        (1..=count)
+            .map(|i| match forward {
+                true => (from + i) % count,
+                false => (from + count - i) % count,
+            })
+            .find(|&i| nodes[i].stream.is_some())
     }
 
     /// A click focuses as a move there would, then acts as `select`.
     fn click(&mut self, target: Target, events: &mut Vec<Event>) -> Option<Outcome> {
         match target {
-            // as `select`, but a node that cannot play only takes focus
+            // as `select` on the keyboard; any other node only takes focus
             Target::Node(node) if node < self.topology.nodes.len() => {
                 self.move_to(Some(node), events);
                 self.ui.focus = Focus::Node;
-                if matches!(self.topology.nodes[node].role, Role::Instrument(_)) {
+                if self.topology.nodes[node].role == Role::Keyboard {
                     self.play_focused();
                 }
             }
@@ -481,15 +509,14 @@ impl Model {
         None
     }
 
-    /// In `INSTRUMENT` what `stop` does; in `NAVIGATE` on a played voice
-    /// what `navigate.instrument` does; elsewhere nothing.
+    /// In `INSTRUMENT` what `stop` does; in `NAVIGATE` on the keyboard or
+    /// what it plays, what `navigate.instrument` does; elsewhere nothing.
     fn mode_click(&mut self, events: &mut Vec<Event>) -> Option<Outcome> {
         match self.ui.mode {
             Mode::Instrument => Some(self.keyboard.silence(events)),
             Mode::Navigate => {
-                let role = self.topology.nodes[self.ui.node].role;
-                let input = instrument_of(&self.topology, self.ui.node).is_some();
-                if self.ui.focus != Focus::Scene && (input || plays(self.keyboard.keymap(), role)) {
+                let keyboard = keyboard_of(&self.topology, self.keyboard.keymap(), self.ui.node);
+                if self.ui.focus != Focus::Scene && keyboard.is_some() {
                     self.act(Action::Instrument, events);
                 }
                 None
@@ -497,45 +524,50 @@ impl Model {
         }
     }
 
-    /// On an input, plays the first instrument it is connected to.
+    /// Plays from the keyboard, which takes focus, when the focused node
+    /// is the keyboard or what it plays.
     fn play_focused(&mut self) {
-        if let Some(voice) = instrument_of(&self.topology, self.ui.node) {
-            self.focus_on(voice);
-        }
-        match self.topology.nodes[self.ui.node].role {
-            role if plays(self.keyboard.keymap(), role) => {
-                self.ui.focus = Focus::Node;
-                if self.ui.mode != Mode::Instrument {
-                    self.ui.mode = Mode::Instrument;
-                    self.entered_muted();
-                }
+        let keymap = self.keyboard.keymap();
+        if let Some(keyboard) = keyboard_of(&self.topology, keymap, self.ui.node) {
+            // a zoom stays: it shows what the keyboard plays
+            let zoomed = self.ui.zoomed;
+            self.focus_on(keyboard);
+            self.ui.zoomed = zoomed;
+            if self.ui.mode != Mode::Instrument {
+                self.ui.mode = Mode::Instrument;
+                self.entered_muted();
             }
-            Role::Instrument(_) => {
-                self.ui.notice = Some("the keyboard is not connected to this instrument");
-            }
-            _ => self.ui.notice = Some("only an instrument plays from the keyboard"),
-        }
-    }
-
-    /// Once per entry into `INSTRUMENT`, never per note.
-    fn entered_muted(&mut self) {
-        let node = self.ui.node;
-        if !self.shown.muted(node) {
             return;
         }
-        let voice = &self.topology.nodes[node].label;
-        match self.on_muted {
-            OnMuted::Unmute => {
-                events::unmuted(voice);
-                self.mute();
+        let voice = instrument_of(&self.topology, self.ui.node).unwrap_or(self.ui.node);
+        self.ui.notice = Some(match self.topology.nodes[voice].role {
+            Role::Instrument(_) => "the keyboard is not connected to this instrument",
+            _ => "only an instrument plays from the keyboard",
+        });
+    }
+
+    /// Once per entry into `INSTRUMENT`, never per note, for each voice
+    /// the keyboard plays.
+    fn entered_muted(&mut self) {
+        let keymap = self.keyboard.keymap();
+        let muted: Vec<usize> = (0..self.topology.nodes.len())
+            .filter(|&node| plays(keymap, self.topology.nodes[node].role))
+            .filter(|&node| self.shown.muted(node))
+            .collect();
+        for node in muted {
+            let voice = &self.topology.nodes[node].label;
+            match self.on_muted {
+                OnMuted::Unmute => {
+                    events::unmuted(voice);
+                    self.mute(node);
+                }
+                OnMuted::Warn => events::playing_muted(voice),
+                OnMuted::Nothing => {}
             }
-            OnMuted::Warn => events::playing_muted(voice),
-            OnMuted::Nothing => {}
         }
     }
 
-    fn mute(&mut self) {
-        let node = self.ui.node;
+    fn mute(&mut self, node: usize) {
         let toggled = || {
             let muted = !self.shown.muted(node);
             self.shown.set_muted(node, muted);
@@ -582,10 +614,19 @@ impl Model {
                     self.ui.focus = Focus::Node;
                 }
             }
-            Action::Zoom => {
-                self.ui.zoomed = !self.ui.zoomed && zooms(&self.topology.nodes[self.ui.node]);
-            }
-            Action::Mute => self.mute(),
+            // the nearest monitor downstream; in `NAVIGATE` it takes focus,
+            // in `INSTRUMENT` the keyboard keeps it
+            Action::Zoom => match monitor_of(&self.topology, self.ui.node) {
+                Some(monitor) if !self.ui.zoomed => {
+                    if self.ui.mode == Mode::Navigate {
+                        self.focus_on(monitor);
+                    }
+                    self.ui.zoom = None;
+                    self.ui.zoomed = true;
+                }
+                _ => self.ui.zoomed = false,
+            },
+            Action::Mute => self.mute(self.ui.node),
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
                     Severity::Error => Severity::Warn,
@@ -763,6 +804,13 @@ impl Model {
                 self.step(dir, events);
                 None
             }
+            // and zoomed, tabs turn through the monitors
+            (Mode::Instrument, Some(Action::Next(forward)))
+                if self.ui.zoomed && !matches!(stroke.key, Key::Char(_)) =>
+            {
+                self.next_zoom(forward);
+                None
+            }
             (Mode::Instrument, _) => Some(self.keyboard.handle(stroke, events)),
             (Mode::Navigate, Some(action)) => {
                 self.act(action, events);
@@ -798,9 +846,36 @@ pub(crate) struct Glance {
     pub(crate) octave: (i32, bool),
 }
 
-/// Only a node with a monitor tap has anything to enlarge.
-pub(crate) fn zooms(node: &crate::graph::Node) -> bool {
-    node.stream.is_some()
+/// What a zoom on `node` enlarges: `node` when it has a monitor tap, else
+/// the nearest one downstream.
+pub(crate) fn monitor_of(topology: &Topology, node: usize) -> Option<usize> {
+    let mut seen = vec![false; topology.nodes.len()];
+    let mut queue = std::collections::VecDeque::from([node]);
+    while let Some(at) = queue.pop_front() {
+        if std::mem::replace(seen.get_mut(at)?, true) {
+            continue;
+        }
+        if topology.nodes[at].stream.is_some() {
+            return Some(at);
+        }
+        let next = topology.edges.iter().filter(|edge| edge.from == at);
+        queue.extend(next.map(|edge| edge.to));
+    }
+    None
+}
+
+/// What a zoom shows: the monitor Tab chose while playing, else the one
+/// [`monitor_of`] the focused node.
+pub(crate) fn zoomed_on(topology: &Topology, ui: &Ui) -> Option<usize> {
+    ui.zoom.or_else(|| monitor_of(topology, ui.node))
+}
+
+/// The keyboard, when `node` is it, an instrument it plays, or an input
+/// connected first to one.
+pub(crate) fn keyboard_of(topology: &Topology, keymap: &Keymap, node: usize) -> Option<usize> {
+    let keyboard = (topology.nodes.iter()).position(|node| node.role == Role::Keyboard)?;
+    let voice = instrument_of(topology, node).unwrap_or(node);
+    plays(keymap, topology.nodes.get(voice)?.role).then_some(keyboard)
 }
 
 /// Whether the keyboard plays a node of `role`.
@@ -1073,6 +1148,8 @@ pub struct Session {
     pub(crate) midi: Vec<input::midi::Status>,
     /// Each MIDI input's opened devices, in the scene's order.
     pub(crate) listening: Vec<Vec<String>>,
+    /// The notes each MIDI input holds, in the scene's order.
+    pub(crate) pressed: Arc<input::midi::Pressed>,
     /// The scene's load diagnostics, in its report's order.
     pub(crate) diagnostics: Vec<(Severity, String)>,
     /// What the scene menu lists, and the scene playing.
@@ -1212,11 +1289,16 @@ impl Session {
             })
             .collect();
         let keys = rings.remove(0);
+        let pressed = Arc::new(input::midi::Pressed::new(scene.midi.len()));
         let mut connections = Vec::new();
         let mut opened = Vec::new();
         for (port, mut ring) in plan.ports.iter().cloned().zip(rings) {
             let name = port.name.clone();
-            let sink = move |event, read| ring.play(event, Origin::Midi { read });
+            let pressed = Arc::clone(&pressed);
+            let sink = move |input, event, read| {
+                ring.play(event, Origin::Midi { read });
+                pressed.note(input, event);
+            };
             opened.push(input::midi::open(port, sink).map(|connection| {
                 input::events::port_opened(&name);
                 connections.push(connection);
@@ -1248,6 +1330,7 @@ impl Session {
             sources: Sources::new(streams),
             midi,
             listening,
+            pressed,
             diagnostics,
             scenes: Scenes::default(),
             sample_rate: output.sample_rate,

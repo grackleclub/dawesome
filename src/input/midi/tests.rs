@@ -15,13 +15,14 @@ fn named(name: &str) -> Device {
 /// The events `message` makes over `routes`.
 fn events(routes: &Routes, message: &[u8]) -> Vec<Event> {
     let mut out = Vec::new();
-    routes.events(message, |event| out.push(event));
+    routes.events(message, |_, event| out.push(event));
     out
 }
 
 /// One input on every channel, connected to instrument 0.
 fn every_channel() -> Routes {
     Routes(vec![Route {
+        input: 0,
         channel: None,
         instruments: vec![0],
     }])
@@ -55,10 +56,12 @@ fn a_note_off_ends_the_note() {
 fn a_channel_takes_only_its_own_notes() {
     let routes = Routes(vec![
         Route {
+            input: 0,
             channel: Some(10),
             instruments: vec![1],
         },
         Route {
+            input: 1,
             channel: Some(1),
             instruments: vec![0],
         },
@@ -77,6 +80,7 @@ fn a_channel_takes_only_its_own_notes() {
 #[test]
 fn each_connected_instrument_plays_the_note() {
     let routes = Routes(vec![Route {
+        input: 0,
         channel: None,
         instruments: vec![2, 0],
     }]);
@@ -184,10 +188,12 @@ fn inputs_on_one_device_share_one_port() {
             name: "KeyStep:KeyStep MIDI 1 20:0".to_string(),
             routes: Routes(vec![
                 Route {
+                    input: 0,
                     channel: Some(2),
                     instruments: vec![0],
                 },
                 Route {
+                    input: 1,
                     channel: Some(10),
                     instruments: vec![1],
                 },
@@ -351,7 +357,7 @@ fn played(fake: &Fake, plan: Plan) -> (Vec<Connection>, std::sync::mpsc::Receive
         .into_iter()
         .map(|port| {
             let tx = tx.clone();
-            open_on(fake, port, move |event, _| tx.send(event).unwrap()).unwrap()
+            open_on(fake, port, move |_, event, _| tx.send(event).unwrap()).unwrap()
         })
         .collect();
     (connections, rx)

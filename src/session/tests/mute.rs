@@ -252,10 +252,11 @@ fn enter_and_a_click_on_a_muted_voice_warn_as_i_does() {
     let enter = |model: &mut Model| {
         super::mode::press_key(model, Key::Enter);
     };
+    // a click on the keyboard, which plays the voice
     let click = |model: &mut Model| {
-        let at = model.ui.node;
+        let keyboard = node(model, Role::Keyboard);
         let flow = model.update(
-            Msg::Click(Target::Node(at), read()),
+            Msg::Click(Target::Node(keyboard), read()),
             &mut Vec::new(),
             &mut Vec::new(),
         );
@@ -263,9 +264,10 @@ fn enter_and_a_click_on_a_muted_voice_warn_as_i_does() {
     };
     for enters in [enter, click] {
         let mut model = muted_voice(OnMuted::Warn);
+        let voice = model.ui.node;
         let events = entered(|| enters(&mut model));
         assert_eq!(model.ui.mode, Mode::Instrument);
-        assert!(model.shown.muted(model.ui.node));
+        assert!(model.shown.muted(voice));
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].0, Severity::Warn);
     }

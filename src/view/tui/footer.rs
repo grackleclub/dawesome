@@ -57,17 +57,15 @@ impl Latest {
 }
 
 /// The footer along the lowest pane's bottom border: a tab with the mode
-/// in its color, and in `INSTRUMENT` the voice and its octave; the newest
+/// in its color, and in `INSTRUMENT` the voices played; the newest
 /// notice, warning or error; then near the right corner the warn and error
 /// counts and the diagnostics key, always, so the pane can be found. Too
-/// narrow, the message is cut first, then the tab's voice and octave, then
-/// the diagnostics key.
+/// narrow, the message is cut first, then the tab's voices, then the
+/// diagnostics key.
 pub(super) struct Footer<'a> {
     pub(super) mode: Mode,
-    /// while the keyboard plays it
+    /// the voices the keyboard plays, shown in `INSTRUMENT`
     pub(super) instrument: Option<&'a str>,
-    /// the shift, and whether it is the starting one
-    pub(super) octave: (i32, bool),
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
     /// shown over `message`
@@ -108,8 +106,7 @@ impl Footer<'_> {
         };
         let text = match (self.mode, self.instrument) {
             (Mode::Instrument, Some(instrument)) if full => {
-                let (octave, _) = self.octave;
-                format!(" {name} · {instrument} {octave:+} ")
+                format!(" {name} · {instrument} ")
             }
             _ => format!(" {name} "),
         };
