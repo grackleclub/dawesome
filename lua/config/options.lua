@@ -188,7 +188,6 @@ return {
 				},
 				comment = "the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*",
 			},
-
 			{
 				"faults",
 				64,

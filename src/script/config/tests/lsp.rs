@@ -17,7 +17,6 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     at("---@field queue? integer events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port\n");
     at("---@field level? daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error the least severe event log.jsonl records; RUST_LOG and --log-level override it\n");
     at("---@field fps? daw.ConfigTuiFps the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*\n");
-
     at("---@field tui? daw.ConfigTui\n");
     at("---@field voice? daw.Monitor[] monitors each instrument shows at start, unless its scene's show names it\n");
     let template = template().unwrap();

@@ -65,7 +65,6 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.output_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.total_budget, budget(10.0, 20.0));
     assert_eq!((config.tui.fps.good, config.tui.fps.ok), (0.9, 0.6));
-
     let defaults = config.defaults;
     assert_eq!(defaults.bpm, 120.0);
     assert_eq!(defaults.voice_count, 32);

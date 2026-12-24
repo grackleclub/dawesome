@@ -546,7 +546,6 @@ mod field {
 
     pub(super) const GOOD: &str = "good";
     pub(super) const OK: &str = "ok";
-
     pub(super) const FAULTS: &str = "faults";
     pub(super) const SOURCE: &str = "source";
     pub(super) const CHANNEL: &str = "channel";
