@@ -1,12 +1,11 @@
-# dawesome
+<img src="logo.svg" alt="dawesome">
+
+---
+
 ![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
 [![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
-_Lua-defined, Rust-driven synthesizer and sequencer_
-
-## about
-
-A real-time Rust digital instrument and audio workstation configured and composed with Lua.
+_Lua-defined, Rust-driven digital audio platform_
 - Design principles: [`RULES.md`](RULES.md)
 - Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Dictionary: [`TERMS.md`](TERMS.md)
@@ -14,7 +13,7 @@ A real-time Rust digital instrument and audio workstation configured and compose
 
 ## installation
 
-Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
+Linux[^requires]/MacOS (Apple silicon and Intel) auto-install: [`install.sh`](./install.sh)
 ```sh
 curl -fsSL https://raw.githubusercontent.com/grackleclub/dawesome/main/install.sh | bash
 ```
