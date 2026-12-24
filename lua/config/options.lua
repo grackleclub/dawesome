@@ -331,6 +331,13 @@ return {
 						"integer",
 						"cells the in-tune color reaches past the note's name either side; 0 to 20",
 					},
+					{ "tick", 10, "integer", "cents between the meter's long ticks; 0: none; 0 to 50" },
+					{
+						"tick_minor",
+						5,
+						"integer",
+						"cents between its short ticks, where no long one falls; 0: none; 0 to 50",
+					},
 					{
 						"window",
 						85,

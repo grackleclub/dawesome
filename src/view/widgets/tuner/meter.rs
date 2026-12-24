@@ -1,6 +1,6 @@
 //! The tuner's gauge: a bar from a center dot toward the reading's cents, on
-//! a thin track from the note below to the note above, even throughout or
-//! logarithmic past a knee. In tune, the dot fills.
+//! a thin ticked track, even throughout or logarithmic past a knee. In
+//! tune, the dot fills.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -9,7 +9,7 @@ use ratatui::widgets::Widget;
 
 use super::Ink;
 use crate::approx;
-use crate::spec::Tolerances;
+use crate::spec::{Ticks, Tolerances};
 
 /// A bar from the center toward the reading on one row. Off pitch, the
 /// center is a dot cut from a cell of the band's color, so a reading too
@@ -22,8 +22,13 @@ pub(crate) struct Meter {
     /// cents within which the scale is even, logarithmic past them; 0 is
     /// even throughout
     pub(crate) knee: f32,
+    pub(crate) ticks: Ticks,
     pub(crate) ink: Ink,
 }
+
+/// A long tick, across the track, and a short one, above it.
+const MAJOR: &str = "┼";
+const MINOR: &str = "┴";
 
 /// Where `cents` sits from the center, -1 to 1 at `span`: even within
 /// `knee` cents, then logarithmic to the ends; a `knee` of 0 is even
@@ -98,6 +103,35 @@ impl Widget for Meter {
                 _ => ('─', Style::new().fg(self.ink.grid)),
             };
             buf[(area.x + i, area.y)].set_char(glyph).set_style(style);
+        }
+        self.tick(area, buf, self.ticks.minor, MINOR);
+        self.tick(area, buf, self.ticks.major, MAJOR);
+    }
+}
+
+impl Meter {
+    /// A tick every `every` cents either side, on the track only: the bar
+    /// and the center cover them.
+    fn tick(&self, area: Rect, buf: &mut Buffer, every: u16, glyph: &str) {
+        if every == 0 {
+            return;
+        }
+        let center = i32::from(Self::center(area.width));
+        let mut cents = every;
+        while f32::from(cents) <= self.span {
+            // the cell holding the tick's half cell
+            let away = (self.reach(f32::from(cents), area.width) + 1) / 2;
+            for x in [center - away, center + away] {
+                let Ok(x) = u16::try_from(x) else { continue };
+                if away == 0 || x >= area.width {
+                    continue;
+                }
+                let cell = &mut buf[(area.x + x, area.y)];
+                if matches!(cell.symbol(), "─" | MINOR) {
+                    cell.set_symbol(glyph);
+                }
+            }
+            cents = cents.saturating_add(every);
         }
     }
 }

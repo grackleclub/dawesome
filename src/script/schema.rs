@@ -423,6 +423,9 @@ pub(super) const CONFIG_TUNER: Schema = Schema {
         optional(field::KNEE, Ty::Number, Bound::Between(0.0, 100.0)),
         // cells; past 20 the color fills any meter worth drawing
         optional(field::PILL, Ty::Integer, Bound::Between(0.0, 20.0)),
+        // cents between ticks
+        optional(field::TICK, Ty::Integer, Bound::Between(0.0, 50.0)),
+        optional(field::TICK_MINOR, Ty::Integer, Bound::Between(0.0, 50.0)),
         // ms; past a second a reading lags any note worth tuning
         optional(field::WINDOW, Ty::Number, Bound::Between(10.0, 1000.0)),
         optional(field::CLARITY, Ty::Number, Bound::Between(0.0, 1.0)),

@@ -22,6 +22,7 @@ fn meter(cents: Option<f32>, knee: f32) -> Meter {
         tolerances: TOLERANCES,
         span: 50.0,
         knee,
+        ticks: Ticks { major: 0, minor: 0 },
         ink: INK,
     }
 }
@@ -134,4 +135,36 @@ fn the_bar_takes_its_band_color() {
 #[test]
 fn a_knee_moves_a_cent_further_than_even() {
     assert!(meter(None, 5.0).reach(1.0, 18) > meter(None, 0.0).reach(1.0, 18));
+}
+
+#[test]
+fn ticks_are_long_every_major_and_short_between_and_the_bar_covers_them() {
+    let ticks = Ticks {
+        major: 10,
+        minor: 5,
+    };
+    // 20 cells either side of 41: 2 cells for 5 cents, even throughout
+    let draw = |cents| {
+        let area = Rect::new(0, 0, 41, 1);
+        let mut drawn = Buffer::empty(area);
+        Meter {
+            cents,
+            ticks,
+            ..meter(None, 0.0)
+        }
+        .render(area, &mut drawn);
+        drawn
+    };
+    assert_eq!(
+        row(&draw(None)),
+        "┼─┴─┼─┴─┼─┴─┼─┴─┼─┴─○─┴─┼─┴─┼─┴─┼─┴─┼─┴─┼"
+    );
+    let barred = draw(Some(20.0));
+    assert_eq!(row(&barred), "┼─┴─┼─┴─┼─┴─┼─┴─┼─┴─●████████─┴─┼─┴─┼─┴─┼");
+    assert!(needle(&draw(None)).is_empty());
+}
+
+#[test]
+fn no_ticks_leave_the_track_plain() {
+    assert_eq!(row(&rendered(None, 9)), "────○────");
 }

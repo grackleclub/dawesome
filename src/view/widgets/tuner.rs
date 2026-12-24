@@ -11,7 +11,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 
-use crate::spec::Tolerances;
+use crate::spec::{Ticks, Tolerances};
 
 mod meter;
 
@@ -64,6 +64,7 @@ pub(crate) struct Tuner<'a> {
     pub(crate) knee: f32,
     /// cells of color either side of the note's name, in tune
     pub(crate) pill: u16,
+    pub(crate) ticks: Ticks,
     pub(crate) ink: Ink,
 }
 
@@ -81,6 +82,7 @@ impl Widget for Tuner<'_> {
             tolerances: self.tolerances,
             span: self.span,
             knee: self.knee,
+            ticks: self.ticks,
             ink: self.ink,
         };
         let below = Rect {

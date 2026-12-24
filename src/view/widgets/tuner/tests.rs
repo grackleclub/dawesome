@@ -32,6 +32,7 @@ fn rendered(reading: Option<Reading>, names: [Option<&str>; 3], width: u16, heig
         span: 50.0,
         knee: 0.0,
         pill: 3,
+        ticks: Ticks { major: 0, minor: 0 },
         ink: INK,
     }
     .render(area, &mut buffer);

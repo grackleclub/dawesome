@@ -150,12 +150,16 @@ fn a_tuner_knee_is_read_in_cents_and_zero_is_allowed() {
 #[test]
 fn the_tuners_scale_and_detection_are_read() {
     let source = current(
-        "monitor = { tuner = { span = 30, pill = 0, window = 200, \
+        "monitor = { tuner = { span = 30, pill = 0, tick = 20, tick_minor = 0, window = 200, \
          clarity = 0.7, harmonic = 0.95, floor = -45 } }",
     );
     let tui = user(&source).unwrap().tui;
     assert_eq!(tui.monitor_tuner_span, 30.0);
     assert_eq!(tui.monitor_tuner_pill, 0);
+    assert_eq!(
+        (tui.monitor_tuner_ticks.major, tui.monitor_tuner_ticks.minor),
+        (20, 0)
+    );
     assert_eq!(tui.monitor_tuner_window, Duration::from_millis(200));
     assert_eq!(tui.monitor_tuner_clarity, 0.7);
     assert_eq!(tui.monitor_tuner_harmonic, 0.95);
@@ -169,6 +173,8 @@ fn the_tuners_settings_out_of_bounds_are_an_error() {
         "span = 101",
         "pill = 21",
         "pill = 1.5",
+        "tick = 51",
+        "tick_minor = 2.5",
         "window = 5",
         "clarity = 1.1",
         "harmonic = -0.1",

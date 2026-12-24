@@ -38,6 +38,13 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.monitor_tuner_range, (25.0, 2000.0));
     assert_eq!(config.tui.monitor_tuner_span, 50.0);
     assert_eq!(config.tui.monitor_tuner_pill, 3);
+    assert_eq!(
+        (
+            config.tui.monitor_tuner_ticks.major,
+            config.tui.monitor_tuner_ticks.minor
+        ),
+        (10, 5)
+    );
     assert_eq!(config.tui.monitor_tuner_window, Duration::from_millis(85));
     assert_eq!(config.tui.monitor_tuner_clarity, 0.5);
     assert_eq!(config.tui.monitor_tuner_harmonic, 0.9);
