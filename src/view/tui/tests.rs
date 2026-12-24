@@ -1091,6 +1091,7 @@ fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
         show: None,
         stream: Some(stream),
         voices: 0,
+        octave: 0,
     };
     let topology = crate::graph::Topology {
         nodes: (0..count).map(node).collect(),

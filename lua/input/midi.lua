@@ -10,6 +10,7 @@ local stock = require("daw.stock")
 ---@field device? daw.Device default `daw.input.midi.device.auto`
 ---@field channel? integer 1 to 16; omitted takes every channel
 ---@field layout? daw.MidiLayout default layout/piano.lua: each key its own note
+---@field octave? integer -1 to 7, where its box's piano strip starts: 4 spans C4 to C6; default 4
 
 -- Which MIDI note each key plays: piano, as pressed, is the only one.
 ---@class daw.MidiLayout
@@ -40,7 +41,7 @@ device.auto = setmetatable({}, { kind = "device", at = "built in", constant = "d
 ---@overload fun(opts?: daw.MidiOpts): daw.Midi
 local midi = setmetatable({ device = device }, {
 	__call = function(_, opts)
-		local made = construct("midi", site(), opts, {})
+		local made = construct("midi", site(), opts, { octave = 4 })
 		-- set here, not as a default, which construct would copy: Rust
 		-- knows `auto` by identity
 		if made.device == nil then

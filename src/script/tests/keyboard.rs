@@ -83,16 +83,19 @@ fn midi_inputs_keep_their_device_channel_and_connections() {
                 device: Device::Named("KeyStep".to_string()),
                 channel: Some(2),
                 instruments: vec![1],
+                octave: 4,
             },
             MidiInput {
                 device: Device::Auto,
                 channel: Some(10),
                 instruments: vec![0, 1],
+                octave: 4,
             },
             MidiInput {
                 device: Device::Auto,
                 channel: None,
                 instruments: vec![1],
+                octave: 4,
             },
         ]
     );
@@ -752,6 +755,49 @@ fn the_normal_table_is_gone() {
         .expect("normal is no option");
     assert!(
         matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "normal"),
+        "{:?}",
+        error.kind()
+    );
+}
+
+/// The scene's one MIDI input, built from `midi`, a `daw.input.midi` call.
+fn midi_input(midi: &str) -> Result<crate::spec::MidiInput, crate::script::Error> {
+    let source = format!(
+        "local a = daw.instrument({{}}) local m = {midi} m:connect(a) \
+         return daw.scene({{ input = {{ m }} }})"
+    );
+    load_source(&source, "test", 48000).map(|scene| scene.midi[0].clone())
+}
+
+#[test]
+fn a_midi_input_takes_octave_4_unless_set() {
+    assert_eq!(midi_input("daw.input.midi()").unwrap().octave, 4);
+    assert_eq!(
+        midi_input("daw.input.midi({ octave = 2 })").unwrap().octave,
+        2
+    );
+}
+
+#[test]
+fn octave_bounds() {
+    for octave in [-1, 7] {
+        let midi = format!("daw.input.midi({{ octave = {octave} }})");
+        assert_eq!(midi_input(&midi).unwrap().octave, octave);
+    }
+    for (octave, value) in [("-2", -2.0), ("8", 8.0)] {
+        let midi = format!("daw.input.midi({{ octave = {octave} }})");
+        let error = midi_input(&midi).expect_err(octave);
+        assert!(
+            matches!(error.kind(), ErrorKind::OutOfRange { value: got, .. } if *got == value),
+            "{octave}: {:?}",
+            error.kind()
+        );
+    }
+    let error = midi_input("daw.input.midi({ octave = 2.5 })")
+        .err()
+        .unwrap();
+    assert!(
+        matches!(error.kind(), ErrorKind::WrongType { .. }),
         "{:?}",
         error.kind()
     );

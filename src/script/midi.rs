@@ -30,9 +30,12 @@ pub(super) fn input(lua: &mlua::Lua, table: &mlua::Table) -> Result<MidiInput, E
     let channel = table
         .get::<Option<f64>>(field::CHANNEL)?
         .map(|channel| channel as u8);
+    // checked a whole number -1 to 7 by the schema
+    let octave = table.get::<f64>(field::OCTAVE)? as i8;
     Ok(MidiInput {
         device,
         channel,
         instruments: Vec::new(),
+        octave,
     })
 }

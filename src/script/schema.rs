@@ -556,6 +556,8 @@ pub(super) const MIDI: Schema = Schema {
         optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
         // piano, every key as pressed; nothing in it is read
         field(field::LAYOUT, Ty::Table, Bound::Any),
+        // the box's strip spans two octaves up from here, all within MIDI
+        field(field::OCTAVE, Ty::Integer, Bound::Between(-1.0, 7.0)),
     ],
 };
 
