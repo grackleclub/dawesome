@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="bump Cargo.toml's version in a PR, so main releases it on merge"
+#USAGE arg "<part>" help="the part to bump" { choices "major" "minor" "patch"; }
+
+part=${usage_part:-}
+if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$part"; then
+    echo "release:bump: cannot bump the $part version" >&2
+    exit 1
+fi
