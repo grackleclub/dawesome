@@ -1,14 +1,11 @@
 <img src="logo.svg" alt="dawesome">
 
-# dawesome
+---
+
 ![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
 [![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
-_Lua-defined, Rust-driven synthesizer and sequencer_
-
-## about
-
-A real-time Rust digital instrument and audio workstation configured and composed with Lua.
+_Lua-defined, Rust-driven synthesizer, digital instrument._
 - Design principles: [`RULES.md`](RULES.md)
 - Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Dictionary: [`TERMS.md`](TERMS.md)
