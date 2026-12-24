@@ -482,8 +482,15 @@ pub(super) fn tinies<'a>(
     let reading = tap.and_then(Tap::reading);
     let tuner = Tiny::Tuner {
         reading,
-        name: reading.and_then(|r| names.name(r.note)),
+        names: reading.map_or([None; 3], |r| {
+            [
+                r.note.checked_sub(1).and_then(|n| names.name(n)),
+                names.name(r.note),
+                r.note.checked_add(1).and_then(|n| names.name(n)),
+            ]
+        }),
         tolerances: config.monitor_tuner_tolerances,
+        knee: config.monitor_tuner_knee,
         // muting changes what is heard, not what the tap reads: a muted
         // mic is the usual one to tune
         ink: Ink {

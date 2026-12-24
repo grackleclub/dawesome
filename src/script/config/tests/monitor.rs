@@ -131,3 +131,18 @@ fn tuner_tolerances_out_of_order_are_an_error() {
         );
     }
 }
+
+#[test]
+fn a_tuner_knee_is_read_in_cents_and_zero_is_allowed() {
+    for knee in [0.0, 12.0, 100.0] {
+        let source = current(&format!("monitor = {{ tuner = {{ knee = {knee} }} }}"));
+        assert_eq!(user(&source).unwrap().tui.monitor_tuner_knee, knee);
+    }
+    let source = current("monitor = { tuner = { knee = 101 } }");
+    let error = user(&source).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::OutOfRange { .. }),
+        "{:?}",
+        error.kind()
+    );
+}

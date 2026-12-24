@@ -539,6 +539,7 @@ mod field {
     pub(super) const EXACT: &str = "exact";
     pub(super) const NEAR: &str = "near";
     pub(super) const OFF: &str = "off";
+    pub(super) const KNEE: &str = "knee";
     pub(super) const LOW: &str = "low";
     pub(super) const HIGH: &str = "high";
     pub(super) const DETECT_INTERVAL: &str = "detect_interval";

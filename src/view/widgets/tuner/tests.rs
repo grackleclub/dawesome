@@ -20,13 +20,16 @@ const A4: Reading = Reading {
     hz: 440.76,
 };
 
-fn rendered(reading: Option<Reading>, name: Option<&str>, width: u16, height: u16) -> Buffer {
+const NAMES: [Option<&str>; 3] = [Some("G♯4"), Some("A4"), Some("A♯4")];
+
+fn rendered(reading: Option<Reading>, names: [Option<&str>; 3], width: u16, height: u16) -> Buffer {
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
     Tuner {
         reading,
-        name,
+        names,
         tolerances: TOLERANCES,
+        knee: 0.0,
         ink: INK,
     }
     .render(area, &mut buffer);
@@ -40,35 +43,38 @@ fn line(buffer: &Buffer, y: u16) -> String {
 }
 
 #[test]
-fn a_reading_draws_its_name_left_and_its_cents_and_hz_right() {
-    let drawn = rendered(Some(A4), Some("A4"), 20, 2);
-    assert_eq!(line(&drawn, 0), "A4      +3.0¢  440.8");
+fn the_note_sits_over_the_center_between_its_neighbors() {
+    let drawn = rendered(Some(A4), NAMES, 18, 2);
+    assert_eq!(line(&drawn, 0), "G♯4     A4     A♯4");
+    assert_eq!(drawn[(0, 0)].fg, INK.grid);
+    assert_eq!(drawn[(17, 0)].fg, INK.grid);
 }
 
 #[test]
-fn a_narrow_line_drops_the_hz_then_the_cents() {
-    let drawn = rendered(Some(A4), Some("A4"), 10, 1);
-    assert_eq!(line(&drawn, 0), "A4   +3.0¢");
-    let drawn = rendered(Some(A4), Some("A4"), 7, 1);
-    assert_eq!(line(&drawn, 0), "A4     ");
+fn neighbors_that_would_touch_the_note_are_left_off() {
+    let drawn = rendered(Some(A4), NAMES, 8, 1);
+    assert_eq!(line(&drawn, 0), "   A4   ");
 }
 
 #[test]
-fn a_note_without_a_name_draws_its_midi_number() {
-    let drawn = rendered(Some(A4), None, 20, 1);
-    assert!(line(&drawn, 0).starts_with("69 "));
+fn notes_without_names_draw_their_midi_numbers() {
+    let drawn = rendered(Some(A4), [None; 3], 18, 1);
+    assert_eq!(line(&drawn, 0), "68      69      70");
 }
 
 #[test]
-fn no_reading_draws_a_dash_and_no_needle() {
-    let drawn = rendered(None, None, 18, 2);
-    assert_eq!(line(&drawn, 0), format!("—{}", " ".repeat(17)));
-    assert_eq!(drawn[(0, 0)].fg, INK.none);
+fn no_reading_draws_a_centered_dash_and_no_needle() {
+    let drawn = rendered(None, NAMES, 18, 2);
+    assert_eq!(
+        line(&drawn, 0),
+        format!("{}—{}", " ".repeat(8), " ".repeat(9))
+    );
+    assert_eq!(drawn[(8, 0)].fg, INK.none);
     assert!((0..18).all(|x| drawn[(x, 1)].fg == INK.grid));
 }
 
 #[test]
-fn the_name_and_needle_take_the_color_of_their_band() {
+fn the_note_and_needle_take_the_color_of_their_band() {
     for (cents, color) in [
         (0.5, INK.exact),
         (-1.0, INK.exact),
@@ -77,14 +83,14 @@ fn the_name_and_needle_take_the_color_of_their_band() {
         (15.0, INK.off),
         (30.0, INK.none),
     ] {
-        let drawn = rendered(Some(Reading { cents, ..A4 }), Some("A4"), 18, 2);
-        assert_eq!(drawn[(0, 0)].fg, color, "{cents}");
+        let drawn = rendered(Some(Reading { cents, ..A4 }), NAMES, 18, 2);
+        assert_eq!(drawn[(8, 0)].fg, color, "{cents}");
         assert!((0..18).any(|x| drawn[(x, 1)].fg == color), "{cents}");
     }
 }
 
 #[test]
 fn an_empty_area_draws_nothing() {
-    let drawn = rendered(Some(A4), Some("A4"), 0, 0);
+    let drawn = rendered(Some(A4), NAMES, 0, 0);
     assert!(drawn.content.is_empty());
 }

@@ -23,8 +23,8 @@ const STACK: usize = 20;
 const GAIN_SMALL: usize = 5;
 /// Borders included.
 const GAIN: u16 = 8;
-/// Borders included: the reading, the meter, and its cents.
-const TUNER: u16 = 5;
+/// Borders included: the notes over the meter.
+const TUNER: u16 = 4;
 
 /// A monitor's name, and the rows it takes in a small node's stack.
 pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {

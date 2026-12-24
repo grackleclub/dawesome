@@ -716,6 +716,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_tuner_interval: monitor::tuner_interval(&monitors)?,
             monitor_tuner_range: monitor::tuner_range(&monitors)?,
             monitor_tuner_tolerances: monitor::tolerances(&monitors)?,
+            monitor_tuner_knee: monitor::knee(&monitors)?,
             monitor_gain_warn_db: monitor::gain_warn(&monitors)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,

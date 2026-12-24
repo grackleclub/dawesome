@@ -1,5 +1,5 @@
-//! Tuner: the nearest note, its cents and Hz on one line, over a needle
-//! meter of the cents; a dash and an idle meter without a pitch.
+//! Tuner: the nearest note between its neighbors, over a needle meter of
+//! its cents; a dash and an idle meter without a pitch.
 //!
 //! Only `core` and ratatui's no_std widgets, so it can draw on an embedded
 //! display.
@@ -50,18 +50,21 @@ impl Ink {
     }
 }
 
-/// `A4    +1.4¢  440.4` over the meter, and the meter's cents under it when
-/// there are three rows and room.
+/// The note's name over the meter's center, its neighbors' at the meter's
+/// ends, and the needle under them.
 pub(crate) struct Tuner<'a> {
     pub(crate) reading: Option<Reading>,
-    /// the note as the scene spells it, `F♯4`; none draws its MIDI number
-    pub(crate) name: Option<&'a str>,
+    /// the notes below, at, and above the reading's, as the scene spells
+    /// them, `F♯4`; none draws a note's MIDI number
+    pub(crate) names: [Option<&'a str>; 3],
     pub(crate) tolerances: Tolerances,
+    /// cents within which the meter's scale is even; 0 is even throughout
+    pub(crate) knee: f32,
     pub(crate) ink: Ink,
 }
 
-/// Longer than any cents and Hz: `+50.0¢  ` and an f32's Hz.
-const ROOM: usize = 64;
+/// Longer than any MIDI number.
+const ROOM: usize = 8;
 
 impl Widget for Tuner<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
@@ -72,6 +75,7 @@ impl Widget for Tuner<'_> {
         let meter = Meter {
             cents: self.reading.map(|r| r.cents),
             tolerances: self.tolerances,
+            knee: self.knee,
             ink: self.ink,
         };
         let below = Rect {
@@ -84,36 +88,55 @@ impl Widget for Tuner<'_> {
 }
 
 impl Tuner<'_> {
-    /// The name at the left, and at the right what fits of the cents and Hz.
+    /// The note centered, in its band's color, and its neighbors flush with
+    /// the ends when they clear it; a dash without a pitch.
     fn line(&self, area: Rect, buf: &mut Buffer) {
+        let centered = |buf: &mut Buffer, text: &str, style: Style| {
+            let wide = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
+            let x = area.x + area.width.saturating_sub(wide) / 2;
+            buf.set_stringn(x, area.y, text, usize::from(area.width), style);
+            (x, x.saturating_add(wide))
+        };
         let Some(reading) = self.reading else {
-            buf.set_stringn(area.x, area.y, "—", 1, Style::new().fg(self.ink.none));
+            centered(buf, "—", Style::new().fg(self.ink.none));
             return;
         };
+        let mut numbers = [Text::default(), Text::default(), Text::default()];
+        let notes = [
+            reading.note.checked_sub(1),
+            Some(reading.note),
+            reading.note.checked_add(1).filter(|&n| n < 128),
+        ];
+        let mut names: [Option<&str>; 3] = [None; 3];
+        for ((name, number), (given, note)) in names
+            .iter_mut()
+            .zip(numbers.iter_mut())
+            .zip(self.names.iter().zip(notes))
+        {
+            *name = match (given, note) {
+                (Some(given), _) => Some(given),
+                (None, Some(note)) => {
+                    let _ = write!(number, "{note}");
+                    Some(number.as_str())
+                }
+                (None, None) => None,
+            };
+        }
         let style = Style::new().fg(self.ink.of(reading.cents, self.tolerances));
-        let width = usize::from(area.width);
-        let mut number = Text::default();
-        let name = match self.name {
-            Some(name) => name,
-            None => {
-                let _ = write!(number, "{}", reading.note);
-                number.as_str()
+        let (from, to) = centered(buf, names[1].unwrap_or_default(), style);
+        let grid = Style::new().fg(self.ink.grid);
+        if let Some(below) = names[0] {
+            let wide = u16::try_from(below.chars().count()).unwrap_or(u16::MAX);
+            if area.x.saturating_add(wide) < from {
+                buf.set_stringn(area.x, area.y, below, usize::from(wide), grid);
             }
-        };
-        let (end, _) = buf.set_stringn(area.x, area.y, name, width, style);
-        // a space after the name, before what follows it
-        let room = usize::from(area.right().saturating_sub(end)).saturating_sub(1);
-        let mut full = Text::default();
-        let mut short = Text::default();
-        // a reading never fills `ROOM`; if one did, it would draw cut
-        let _ = write!(full, "{:+.1}¢  {:.1}", reading.cents, reading.hz);
-        let _ = write!(short, "{:+.1}¢", reading.cents);
-        let text = [full.as_str(), short.as_str()]
-            .into_iter()
-            .find(|text| text.chars().count() <= room);
-        if let Some(text) = text {
-            let x = area.right() - u16::try_from(text.chars().count()).unwrap_or(0);
-            buf.set_stringn(x, area.y, text, room, style);
+        }
+        if let Some(above) = names[2] {
+            let wide = u16::try_from(above.chars().count()).unwrap_or(u16::MAX);
+            let x = area.right().saturating_sub(wide);
+            if x > to {
+                buf.set_stringn(x, area.y, above, usize::from(wide), grid);
+            }
         }
     }
 }

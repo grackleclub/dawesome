@@ -418,6 +418,8 @@ pub(super) const CONFIG_TUNER: Schema = Schema {
         optional(field::EXACT, Ty::Number, Bound::Between(0.0, 50.0)),
         optional(field::NEAR, Ty::Number, Bound::Between(0.0, 50.0)),
         optional(field::OFF, Ty::Number, Bound::Between(0.0, 50.0)),
+        // cents; the meter spans a semitone either side
+        optional(field::KNEE, Ty::Number, Bound::Between(0.0, 100.0)),
         // Hz. Below 10 the window grows past what a frame can correlate;
         // above 5000 a period spans too few samples at 44.1 kHz
         optional(field::LOW, Ty::Number, Bound::Between(10.0, 5000.0)),

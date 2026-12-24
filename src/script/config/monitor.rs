@@ -68,6 +68,11 @@ pub(super) fn tolerances(monitor: &mlua::Table) -> Result<Tolerances, Error> {
     })
 }
 
+pub(super) fn knee(monitor: &mlua::Table) -> Result<f32, Error> {
+    let tuner: mlua::Table = monitor.get(field::TUNER)?;
+    Ok(tuner.get::<f64>(field::KNEE)? as f32)
+}
+
 pub(super) fn gain_warn(monitor: &mlua::Table) -> Result<f32, Error> {
     let gain: mlua::Table = monitor.get(field::GAIN)?;
     Ok(gain.get::<f64>(field::WARN)? as f32)

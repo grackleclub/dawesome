@@ -1,44 +1,49 @@
-//! The tuner's needle: cents across a braille track, even near the note
-//! and logarithmic out to half a semitone.
-
-use core::fmt::Write;
+//! The tuner's needle: cents across a braille track from the note below to
+//! the note above, even throughout or logarithmic past a knee.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
-use super::{Ink, Text};
+use super::Ink;
 use crate::approx;
 use crate::spec::Tolerances;
 
-/// Cents at either end; a reading past them clamps.
-const SPAN: f32 = 50.0;
-/// Width at which the cents of each tick fit under it.
-const LABELED: u16 = 30;
+/// Cents at either end, a semitone; a reading past them clamps.
+pub(crate) const SPAN: f32 = 100.0;
+/// Where a reading turns to the next note.
+const HALF: f32 = SPAN / 2.0;
 
 /// Dots of one braille column: the left, then the right.
 const FULL: [u8; 2] = [0x47, 0xB8];
 const TICK: [u8; 2] = [0x44, 0xA0];
 const TRACK: [u8; 2] = [0x40, 0x80];
 
-/// The needle on its first row, and the ticks' cents on a second when
-/// there is room.
+/// The needle on one row, over a track with ticks at the bands' edges, the
+/// turn to the next note, and the notes either side at its ends.
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
+    /// cents within which the scale is even, logarithmic past them; 0 is
+    /// even throughout
+    pub(crate) knee: f32,
     pub(crate) ink: Ink,
 }
 
 /// Where `cents` sits from the center, -1 to 1: even within `knee` cents,
-/// then logarithmic to the ends.
+/// then logarithmic to the ends; a `knee` of 0 is even throughout.
 pub(crate) fn scale(cents: f32, knee: f32) -> f32 {
     let far = if cents.abs() < SPAN {
         cents.abs()
     } else {
         SPAN
     };
-    let at = approx::log2(1.0 + far / knee) / approx::log2(1.0 + SPAN / knee);
+    let at = if knee > 0.0 {
+        approx::log2(1.0 + far / knee) / approx::log2(1.0 + SPAN / knee)
+    } else {
+        far / SPAN
+    };
     if cents < 0.0 {
         -at
     } else {
@@ -48,17 +53,23 @@ pub(crate) fn scale(cents: f32, knee: f32) -> f32 {
 
 impl Meter {
     /// The ticks' cents, left to right.
-    fn ticks(&self) -> [f32; 7] {
+    fn ticks(&self) -> [f32; 9] {
         let Tolerances { near, off, .. } = self.tolerances;
-        [-SPAN, -off, -near, 0.0, near, off, SPAN]
+        [-SPAN, -HALF, -off, -near, 0.0, near, off, HALF, SPAN]
     }
 
     /// The dot `cents` falls on: an odd count of them, so 0 has a center.
-    fn dot(&self, cents: f32, width: u16) -> usize {
-        let center = f32::from(width) - 1.0;
-        // half away from zero by hand: f32::round is not in core
-        let at = center + scale(cents, self.tolerances.near) * center + 0.5;
-        at as usize
+    pub(crate) fn dot(&self, cents: f32, width: u16) -> usize {
+        let center = usize::from(width).saturating_sub(1);
+        let from = scale(cents, self.knee) * center as f32;
+        // half away from zero by hand, so either side mirrors: f32::round
+        // is not in core
+        let far = (from.abs() + 0.5) as usize;
+        if from < 0.0 {
+            center - far
+        } else {
+            center + far
+        }
     }
 }
 
@@ -97,46 +108,6 @@ impl Widget for Meter {
             buf[(x, area.y)]
                 .set_char(glyph)
                 .set_style(Style::new().fg(color));
-        }
-        if area.height > 1 && width >= LABELED {
-            self.label(
-                Rect {
-                    y: area.y + 1,
-                    height: 1,
-                    ..area
-                },
-                buf,
-            );
-        }
-    }
-}
-
-impl Meter {
-    /// Each tick's cents under it, the ends flush with the meter's; one
-    /// that would touch the last drawn is left out.
-    fn label(&self, row: Rect, buf: &mut Buffer) {
-        let style = Style::new().fg(self.ink.grid);
-        let mut free = row.x;
-        let ticks = self.ticks();
-        for (i, cents) in ticks.into_iter().enumerate() {
-            let mut text = Text::default();
-            let _ = match cents == 0.0 {
-                true => text.write_str("0"),
-                false => write!(text, "{cents:+}"),
-            };
-            let text = text.as_str();
-            let wide = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
-            let at = row.x + u16::try_from(self.dot(cents, row.width) / 2).unwrap_or(0);
-            let x = match i {
-                0 => row.x,
-                _ if i == ticks.len() - 1 => row.right().saturating_sub(wide),
-                _ => at.saturating_sub(wide / 2),
-            };
-            if x < free || x + wide > row.right() {
-                continue;
-            }
-            buf.set_stringn(x, row.y, text, usize::from(wide), style);
-            free = x + wide + 1;
         }
     }
 }

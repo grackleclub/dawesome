@@ -2115,7 +2115,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         monitors: &[],
         keys: &[None; 4],
         badge: Style::new(),
-        tinies: &[crate::view::monitor::tuner_tiny(None, None); 4],
+        tinies: &[crate::view::monitor::tuner_tiny(None, [None; 3]); 4],
         spectrum: 0,
         large: false,
         cut: Default::default(),

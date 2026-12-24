@@ -254,6 +254,8 @@ pub struct TuiConfig {
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
     pub monitor_tuner_tolerances: Tolerances,
+    /// Cents within which the tuner's scale is even; 0 is even throughout.
+    pub monitor_tuner_knee: f32,
     /// dBFS above which a gain bar draws in `monitor.gain.warn`.
     pub monitor_gain_warn_db: f32,
     /// How long a warning or error stays in the footer.

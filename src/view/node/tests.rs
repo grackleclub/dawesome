@@ -56,7 +56,7 @@ const TINIES: Tinies<'static> = [
             cents: 3.0,
             hz: 440.0,
         }),
-        Some("A4"),
+        [Some("G♯4"), Some("A4"), Some("A♯4")],
     ),
 ];
 
@@ -177,9 +177,9 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     for y in [5, 6] {
         assert_eq!(buffer[(7, y)].symbol(), "█", "{y}");
     }
-    // named over its reading and meter, like the graphs
+    // named over its notes and meter, like the graphs
     assert_eq!(row(&buffer, 7, 0, 12), "│ ██ │ tuner");
-    assert_eq!(row(&buffer, 8, 7, 29), "A4      +3.0¢  440.0 │");
+    assert_eq!(row(&buffer, 8, 7, 29), "G♯4      A4      A♯4 │");
     assert!(braille(&buffer, 7, 9));
     assert_eq!(buffer[(28, 10)].symbol(), "┘");
 }
@@ -284,14 +284,14 @@ fn large_boxes_gain_left_and_stacks_the_rest() {
     assert_eq!(row(&buffer, 1, 9, 25), "┌ oscilloscope ─");
     assert_eq!(buffer[(62, 1)].symbol(), "┐");
     assert!(braille(&buffer, 10, 2));
-    assert_eq!(row(&buffer, 6, 9, 25), "┌ spectrograph ─");
+    assert_eq!(row(&buffer, 7, 9, 25), "┌ spectrograph ─");
     assert_eq!(buffer[(10, 8)].symbol(), "█");
-    // the tuner's box: reading, meter, and the meter's cents
-    assert_eq!(row(&buffer, 11, 9, 18), "┌ tuner ─");
-    assert_eq!(row(&buffer, 12, 10, 12), "A4");
-    assert_eq!(row(&buffer, 12, 50, 63), "+3.0¢  440.0│");
-    assert!(braille(&buffer, 10, 13));
-    assert_eq!(row(&buffer, 14, 10, 13), "-50");
+    // the tuner's box: the notes over the meter
+    assert_eq!(row(&buffer, 12, 9, 18), "┌ tuner ─");
+    assert_eq!(row(&buffer, 13, 10, 13), "G♯4");
+    assert_eq!(row(&buffer, 13, 35, 37), "A4");
+    assert_eq!(row(&buffer, 13, 59, 63), "A♯4│");
+    assert!(braille(&buffer, 10, 14));
     assert_eq!(buffer[(62, 15)].symbol(), "┘");
     assert_eq!(buffer[(63, 16)].symbol(), "┘");
 }
@@ -301,8 +301,8 @@ fn large_titles_highlight_each_key() {
     let buffer = large(&ALL, 64, 17);
     assert_eq!(buffer[(3, 1)].fg, Color::Blue);
     assert_eq!(buffer[(11, 1)].fg, Color::Blue);
-    assert_eq!(buffer[(11, 6)].fg, Color::Blue);
-    assert_eq!(buffer[(11, 11)].fg, Color::Blue);
+    assert_eq!(buffer[(11, 7)].fg, Color::Blue);
+    assert_eq!(buffer[(11, 12)].fg, Color::Blue);
 }
 
 #[test]
@@ -315,8 +315,8 @@ fn large_lets_the_rest_fill_a_missing_monitor() {
     assert_eq!(row(&buffer, 1, 9, 25), "┌ spectrograph ─");
     assert_eq!(buffer[(9, 15)].symbol(), "└");
     let buffer = large(&[Monitor::Oscilloscope, Monitor::Tuner], 64, 17);
-    assert_eq!(buffer[(1, 10)].symbol(), "└");
-    assert_eq!(row(&buffer, 11, 1, 10), "┌ tuner ─");
+    assert_eq!(buffer[(1, 11)].symbol(), "└");
+    assert_eq!(row(&buffer, 12, 1, 10), "┌ tuner ─");
 }
 
 #[test]

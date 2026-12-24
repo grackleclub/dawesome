@@ -315,9 +315,15 @@ return {
 						"near",
 						5,
 						"number",
-						"cents either side that read near; the meter's scale is even within it; below off",
+						"cents either side that read near; below off",
 					},
 					{ "off", 15, "number", "cents either side that read off; past it, noise; at most 50" },
+					{
+						"knee",
+						5,
+						"number",
+						"cents within which the meter's scale is even, logarithmic past them; 0: even throughout; 0 to 100",
+					},
 					{
 						"low",
 						25,
