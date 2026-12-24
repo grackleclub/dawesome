@@ -56,7 +56,9 @@ pub(crate) enum Tiny<'a> {
         /// spells them
         names: [Option<&'a str>; 3],
         tolerances: Tolerances,
+        span: f32,
         knee: f32,
+        pill: u16,
         ink: Ink,
     },
 }
@@ -70,7 +72,9 @@ pub(crate) const fn tuner_tiny(
     Tiny::Tuner {
         reading,
         names,
+        span: 50.0,
         knee: 5.0,
+        pill: 3,
         tolerances: Tolerances {
             exact: 1.0,
             near: 5.0,
@@ -132,13 +136,17 @@ impl Widget for Tiny<'_> {
                 reading,
                 names,
                 tolerances,
+                span,
                 knee,
+                pill,
                 ink,
             } => Tuner {
                 reading,
                 names,
                 tolerances,
+                span,
                 knee,
+                pill,
                 ink,
             }
             .render(area, buf),

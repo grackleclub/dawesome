@@ -20,6 +20,7 @@ fn meter(cents: Option<f32>, knee: f32) -> Meter {
     Meter {
         cents,
         tolerances: TOLERANCES,
+        span: 50.0,
         knee,
         ink: INK,
     }
@@ -48,27 +49,30 @@ fn needle(buffer: &Buffer) -> Vec<u16> {
 #[test]
 fn the_scale_runs_from_minus_one_to_one_and_clamps() {
     for knee in [0.0, 5.0] {
-        assert_eq!(scale(0.0, knee), 0.0);
-        assert!((scale(100.0, knee) - 1.0).abs() < 1e-5, "{knee}");
-        assert!((scale(-100.0, knee) + 1.0).abs() < 1e-5, "{knee}");
-        assert_eq!(scale(150.0, knee), scale(100.0, knee), "{knee}");
-        assert_eq!(scale(-3.0, knee), -scale(3.0, knee), "{knee}");
+        assert_eq!(scale(0.0, 50.0, knee), 0.0);
+        assert!((scale(50.0, 50.0, knee) - 1.0).abs() < 1e-5, "{knee}");
+        assert!((scale(-50.0, 50.0, knee) + 1.0).abs() < 1e-5, "{knee}");
+        assert_eq!(scale(80.0, 50.0, knee), scale(50.0, 50.0, knee), "{knee}");
+        assert_eq!(scale(-3.0, 50.0, knee), -scale(3.0, 50.0, knee), "{knee}");
     }
 }
 
 #[test]
 fn a_knee_of_zero_is_even_throughout() {
-    for cents in [1.0, 5.0, 25.0, 50.0, 75.0] {
-        assert!((scale(cents, 0.0) - cents / 100.0).abs() < 1e-6, "{cents}");
+    for cents in [1.0, 5.0, 25.0, 40.0] {
+        assert!(
+            (scale(cents, 50.0, 0.0) - cents / 50.0).abs() < 1e-6,
+            "{cents}"
+        );
     }
 }
 
 #[test]
 fn a_knee_spreads_the_cents_near_the_note() {
-    let inner = scale(1.0, 5.0) - scale(0.0, 5.0);
-    let outer = scale(81.0, 5.0) - scale(80.0, 5.0);
+    let inner = scale(1.0, 50.0, 5.0) - scale(0.0, 50.0, 5.0);
+    let outer = scale(41.0, 50.0, 5.0) - scale(40.0, 50.0, 5.0);
     assert!(inner > 5.0 * outer, "{inner} {outer}");
-    assert!(scale(5.0, 5.0) > scale(5.0, 0.0));
+    assert!(scale(5.0, 50.0, 5.0) > scale(5.0, 50.0, 0.0));
 }
 
 #[test]
@@ -97,14 +101,14 @@ fn in_tune_fills_only_the_center() {
 
 #[test]
 fn sharp_bars_right_and_flat_left_in_half_cells() {
-    // 4 cells either side of 9: 8 half cells over 100 cents
+    // 4 cells either side of 9: 8 half cells over 50 cents
     for (cents, want) in [
-        (12.5, "────●▌───"),
-        (25.0, "────●█───"),
-        (50.0, "────●██──"),
-        (100.0, "────●████"),
-        (-12.5, "───▐●────"),
-        (-50.0, "──██●────"),
+        (6.25, "────●▌───"),
+        (12.5, "────●█───"),
+        (25.0, "────●██──"),
+        (50.0, "────●████"),
+        (-6.25, "───▐●────"),
+        (-25.0, "──██●────"),
     ] {
         let area = Rect::new(0, 0, 9, 1);
         let mut drawn = Buffer::empty(area);

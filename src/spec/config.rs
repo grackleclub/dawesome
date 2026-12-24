@@ -254,8 +254,20 @@ pub struct TuiConfig {
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
     pub monitor_tuner_tolerances: Tolerances,
+    /// Cents at either end of the tuner's meter.
+    pub monitor_tuner_span: f32,
     /// Cents within which the tuner's scale is even; 0 is even throughout.
     pub monitor_tuner_knee: f32,
+    /// Cells the in-tune color reaches past the note's name either side.
+    pub monitor_tuner_pill: u16,
+    /// Sound each detection reads, unless the lowest pitch needs more.
+    pub monitor_tuner_window: Duration,
+    /// Correlation, 0 to 1, a period needs to read as a pitch.
+    pub monitor_tuner_clarity: f32,
+    /// A shorter period scoring within this share of the best wins.
+    pub monitor_tuner_harmonic: f32,
+    /// dBFS below which a tuner reads silence.
+    pub monitor_tuner_floor_db: f32,
     /// dBFS above which a gain bar draws in `monitor.gain.warn`.
     pub monitor_gain_warn_db: f32,
     /// How long a warning or error stays in the footer.

@@ -58,13 +58,14 @@ pub(crate) struct Tuner<'a> {
     /// them, `F♯4`; none draws a note's MIDI number
     pub(crate) names: [Option<&'a str>; 3],
     pub(crate) tolerances: Tolerances,
+    /// cents at the meter's ends
+    pub(crate) span: f32,
     /// cents within which the meter's scale is even; 0 is even throughout
     pub(crate) knee: f32,
+    /// cells of color either side of the note's name, in tune
+    pub(crate) pill: u16,
     pub(crate) ink: Ink,
 }
-
-/// Cells of color either side of the note's name, in tune.
-const LIT: u16 = 3;
 
 /// Longer than any MIDI number.
 const ROOM: usize = 8;
@@ -78,6 +79,7 @@ impl Widget for Tuner<'_> {
         let meter = Meter {
             cents: self.reading.map(|r| r.cents),
             tolerances: self.tolerances,
+            span: self.span,
             knee: self.knee,
             ink: self.ink,
         };
@@ -130,8 +132,8 @@ impl Tuner<'_> {
         // in tune, the note sits on a wide band of its color
         if reading.cents.abs() <= self.tolerances.exact {
             let lit = style.add_modifier(Modifier::REVERSED);
-            from = from.saturating_sub(LIT).max(area.x);
-            to = to.saturating_add(LIT).min(area.right());
+            from = from.saturating_sub(self.pill).max(area.x);
+            to = to.saturating_add(self.pill).min(area.right());
             for x in from..to {
                 buf[(x, area.y)].set_style(lit);
             }

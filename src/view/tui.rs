@@ -704,7 +704,7 @@ fn drive(
     let mut scope = Scope::new(config.scope_cycles);
     // one window for every tap: the scope's trigger, a transform, and the
     // tuner's lowest pitch all fit
-    let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
+    let tuner = super::pitch::window(rate, &taps::detect(config));
     sources.keep(
         (history.ceil() as usize)
             .max(config.spectrum_size)

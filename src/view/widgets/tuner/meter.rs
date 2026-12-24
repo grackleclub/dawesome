@@ -11,33 +11,33 @@ use super::Ink;
 use crate::approx;
 use crate::spec::Tolerances;
 
-/// Cents at either end, a semitone; a reading past them clamps.
-pub(crate) const SPAN: f32 = 100.0;
-
 /// A bar from the center toward the reading on one row. Off pitch, the
 /// center is a dot cut from a cell of the band's color, so a reading too
 /// small for a half cell shows; in tune, the dot itself is green.
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
+    /// cents at either end; a reading past them clamps
+    pub(crate) span: f32,
     /// cents within which the scale is even, logarithmic past them; 0 is
     /// even throughout
     pub(crate) knee: f32,
     pub(crate) ink: Ink,
 }
 
-/// Where `cents` sits from the center, -1 to 1: even within `knee` cents,
-/// then logarithmic to the ends; a `knee` of 0 is even throughout.
-pub(crate) fn scale(cents: f32, knee: f32) -> f32 {
-    let far = if cents.abs() < SPAN {
+/// Where `cents` sits from the center, -1 to 1 at `span`: even within
+/// `knee` cents, then logarithmic to the ends; a `knee` of 0 is even
+/// throughout.
+pub(crate) fn scale(cents: f32, span: f32, knee: f32) -> f32 {
+    let far = if cents.abs() < span {
         cents.abs()
     } else {
-        SPAN
+        span
     };
     let at = if knee > 0.0 {
-        approx::log2(1.0 + far / knee) / approx::log2(1.0 + SPAN / knee)
+        approx::log2(1.0 + far / knee) / approx::log2(1.0 + span / knee)
     } else {
-        far / SPAN
+        far / span
     };
     if cents < 0.0 {
         -at
@@ -57,7 +57,7 @@ impl Meter {
     /// side for the same cents.
     pub(crate) fn reach(&self, cents: f32, width: u16) -> i32 {
         let halves = f32::from(Self::center(width)) * 2.0;
-        let from = scale(cents, self.knee) * halves;
+        let from = scale(cents, self.span, self.knee) * halves;
         // half away from zero by hand, so either side mirrors: f32::round
         // is not in core
         let far = (from.abs() + 0.5) as i32;

@@ -418,8 +418,17 @@ pub(super) const CONFIG_TUNER: Schema = Schema {
         optional(field::EXACT, Ty::Number, Bound::Between(0.0, 50.0)),
         optional(field::NEAR, Ty::Number, Bound::Between(0.0, 50.0)),
         optional(field::OFF, Ty::Number, Bound::Between(0.0, 50.0)),
-        // cents; the meter spans a semitone either side
+        // cents; past 100 the meter's ends would pass the next notes
+        optional(field::SPAN, Ty::Number, Bound::Between(10.0, 100.0)),
         optional(field::KNEE, Ty::Number, Bound::Between(0.0, 100.0)),
+        // cells; past 20 the color fills any meter worth drawing
+        optional(field::PILL, Ty::Integer, Bound::Between(0.0, 20.0)),
+        // ms; past a second a reading lags any note worth tuning
+        optional(field::WINDOW, Ty::Number, Bound::Between(10.0, 1000.0)),
+        optional(field::CLARITY, Ty::Number, Bound::Between(0.0, 1.0)),
+        optional(field::HARMONIC, Ty::Number, Bound::Between(0.0, 1.0)),
+        // dBFS
+        optional(field::FLOOR, Ty::Number, Bound::Between(-120.0, 0.0)),
         // Hz. Below 10 the window grows past what a frame can correlate;
         // above 5000 a period spans too few samples at 44.1 kHz
         optional(field::LOW, Ty::Number, Bound::Between(10.0, 5000.0)),

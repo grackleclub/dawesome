@@ -318,12 +318,38 @@ return {
 						"cents either side that read near; below off",
 					},
 					{ "off", 15, "number", "cents either side that read off; past it, noise; at most 50" },
+					{ "span", 50, "number", "cents at either end of the meter; 10 to 100" },
 					{
 						"knee",
 						5,
 						"number",
 						"cents within which the meter's scale is even, logarithmic past them; 0: even throughout; 0 to 100",
 					},
+					{
+						"pill",
+						3,
+						"integer",
+						"cells the in-tune color reaches past the note's name either side; 0 to 20",
+					},
+					{
+						"window",
+						85,
+						"number",
+						"ms of sound each detection reads: longer is steadier, slower to follow; grows to fit two periods of low; 10 to 1000",
+					},
+					{
+						"clarity",
+						0.5,
+						"number",
+						"correlation a period needs to read as a pitch: higher ignores noise, drops weak notes; 0 to 1",
+					},
+					{
+						"harmonic",
+						0.9,
+						"number",
+						"a shorter period scoring this share of the best wins: raise if it reads a harmonic, lower if an octave low; 0 to 1",
+					},
+					{ "floor", -60, "number", "dBFS below which a tuner reads silence; -120 to 0" },
 					{
 						"low",
 						25,

@@ -20,14 +20,13 @@ pub(super) struct Tap {
     interval: Duration,
     /// the gain meter's, in dB
     floor_db: f32,
-    range: pitch::Range,
+    detect: pitch::Detect,
     scores: Vec<f32>,
 }
 
 pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> {
     let interval = config.monitor_tuner_interval;
-    let (low, high) = config.monitor_tuner_range;
-    let range = pitch::Range { low, high };
+    let detect = detect(config);
     let count = topology.nodes.iter().filter(|n| n.stream.is_some()).count();
     let mut tapped = 0u32;
     let plan = Plan::new(config.spectrum_size);
@@ -50,12 +49,25 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                     missed: false,
                     interval,
                     floor_db: config.meter_floor_db,
-                    range,
+                    detect,
                     scores: Vec::new(),
                 }
             })
         })
         .collect()
+}
+
+/// The tuner's settings as its detection reads them.
+pub(super) fn detect(config: &TuiConfig) -> pitch::Detect {
+    let (low, high) = config.monitor_tuner_range;
+    pitch::Detect {
+        low,
+        high,
+        window: config.monitor_tuner_window.as_secs_f32(),
+        clarity: config.monitor_tuner_clarity,
+        harmonic: config.monitor_tuner_harmonic,
+        floor: 10f32.powf(config.monitor_tuner_floor_db / 10.0),
+    }
 }
 
 impl Tap {
@@ -68,7 +80,7 @@ impl Tap {
             }
             self.since = Duration::ZERO;
         }
-        match pitch::detect(window, rate, self.range, &mut self.scores) {
+        match pitch::detect(window, rate, self.detect, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;
                 self.reading = pitch::nearest(hz, tuning);
