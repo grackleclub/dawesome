@@ -89,7 +89,7 @@ impl Widget for Tuner<'_> {
 }
 
 impl Tuner<'_> {
-    /// The note centered, in its band's color, and its cents flush with the
+    /// The note centered, bold, and its cents flush with the
     /// meter's end on the side it is off, when they clear it; a dash without
     /// a pitch.
     fn line(&self, area: Rect, buf: &mut Buffer) {
@@ -108,13 +108,12 @@ impl Tuner<'_> {
             let _ = write!(number, "{}", reading.note);
             number.as_str()
         });
-        let ink = self.ink.of(reading.cents, self.tolerances);
-        let style = Style::new().fg(ink).add_modifier(Modifier::BOLD);
+        let style = Style::new().add_modifier(Modifier::BOLD);
         let (mut from, mut to) = centered(buf, name, style);
-        // in tune, the note sits on a band of its color nearly as wide as
-        // the tuner
+        // in tune, the note sits on a band of exact's color nearly as wide
+        // as the tuner
         if reading.cents.abs() <= self.tolerances.exact {
-            let lit = style.add_modifier(Modifier::REVERSED);
+            let lit = style.fg(self.ink.exact).add_modifier(Modifier::REVERSED);
             from = from.min(area.x.saturating_add(self.pill_inset));
             to = to.max(area.right().saturating_sub(self.pill_inset));
             for x in from..to {
@@ -139,7 +138,7 @@ impl Tuner<'_> {
             (center + cells + 1).saturating_sub(wide)
         };
         if x.saturating_add(wide) < from || x > to {
-            buf.set_stringn(x, area.y, label, usize::from(wide), Style::new().fg(ink));
+            buf.set_stringn(x, area.y, label, usize::from(wide), Style::new());
         }
     }
 }

@@ -51,10 +51,10 @@ fn at(cents: f32) -> Option<Reading> {
 }
 
 #[test]
-fn sharp_the_cents_sit_at_the_right_end_in_the_bands_color() {
+fn sharp_the_cents_sit_at_the_right_end_uncolored() {
     let drawn = rendered(at(3.0), Some("A4"), 21, 2);
     assert_eq!(line(&drawn, 0), "         A4        3¢");
-    assert_eq!(drawn[(20, 0)].fg, INK.near);
+    assert_eq!(drawn[(20, 0)].fg, Color::Reset);
 }
 
 #[test]
@@ -97,7 +97,7 @@ fn no_reading_draws_a_centered_dash_and_an_idle_meter() {
 }
 
 #[test]
-fn the_note_and_needle_take_the_color_of_their_band() {
+fn the_needle_takes_its_bands_color_and_the_note_none() {
     for (cents, color) in [
         (0.5, INK.exact),
         (-1.0, INK.exact),
@@ -107,7 +107,9 @@ fn the_note_and_needle_take_the_color_of_their_band() {
         (30.0, INK.none),
     ] {
         let drawn = rendered(at(cents), Some("A4"), 21, 2);
-        assert_eq!(drawn[(10, 0)].fg, color, "{cents}");
+        if cents.abs() > TOLERANCES.exact {
+            assert_eq!(drawn[(10, 0)].fg, Color::Reset, "{cents}");
+        }
         assert_eq!(drawn[(10, 1)].fg, color, "{cents}");
     }
 }
