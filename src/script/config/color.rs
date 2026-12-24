@@ -197,7 +197,6 @@ pub(super) fn colors(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Colors, Error
         fps_ok: need(&["fps", "ok"])?,
         fps_bad: need(&["fps", "bad"])?,
         meter_ok: need(&["meter", "ok"])?,
-
         meter_warn: need(&["meter", "warn"])?,
         meter_danger: need(&["meter", "danger"])?,
         meter_inactive: need(&["meter", "inactive"])?,

@@ -183,7 +183,6 @@ impl Footer<'_> {
                 self.look.color.log_error,
             ));
             spans.push(Span::raw(" "));
-
             let diagnostics = key.then(|| {
                 let start = spans.len();
                 let style = self.look.key(self.mode);
@@ -239,7 +238,6 @@ impl Footer<'_> {
             message: message.map(|(i, severity)| (at(i..i + 1), severity)),
             warn: at(counted + warn..counted + warn + 2),
             error: at(counted + error..counted + error + 2),
-
             diagnostics: diagnostics.map_or(Rect::default(), |keyed| {
                 at(counted + keyed.start..counted + keyed.end)
             }),

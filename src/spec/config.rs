@@ -309,7 +309,6 @@ pub struct Colors {
     /// the frame rate below `Fps::ok`
     pub fps_bad: ratatui::style::Color,
     pub meter_ok: ratatui::style::Color,
-
     pub meter_warn: ratatui::style::Color,
     pub meter_danger: ratatui::style::Color,
     /// a meter's empty track and labels

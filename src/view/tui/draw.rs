@@ -285,7 +285,6 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         message: view.message,
         counts: view.counts,
         fps: (view.fps, fps_style(view.fps, config, look)),
-
         notice: glance.ui.notice,
         config: view.notice,
         diagnostics: keymap.navigate.diagnostics.first().copied(),

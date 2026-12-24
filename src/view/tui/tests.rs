@@ -952,7 +952,6 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
             mode: Mode::Navigate,
             instrument: None,
             message,
-
             counts: Counts::default(),
             fps: (60, Style::new()),
             notice: None,
