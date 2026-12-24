@@ -5,7 +5,7 @@
 ![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
 [![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
 
-_Lua-defined, Rust-driven synthesizer, digital instrument._
+_Lua-defined, Rust-driven digital audio platform_
 - Design principles: [`RULES.md`](RULES.md)
 - Development: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - Dictionary: [`TERMS.md`](TERMS.md)
