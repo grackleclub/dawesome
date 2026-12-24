@@ -88,6 +88,8 @@ pub(crate) struct Node {
     pub(crate) stream: Option<usize>,
     /// most notes an input's instruments sound at once; 0 elsewhere
     pub(crate) voices: usize,
+    /// a MIDI input's octave, where its strip starts; 0 elsewhere
+    pub(crate) octave: i8,
 }
 
 #[derive(Clone, Debug)]
@@ -148,6 +150,7 @@ impl Topology {
             sources.push((nodes.len(), input.instruments.clone()));
             let mut midi = node(Column::In, Role::Midi, &label, None);
             midi.device = Some(device.to_string());
+            midi.octave = input.octave;
             midi.voices = input
                 .instruments
                 .iter()
@@ -238,6 +241,7 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
         show: None,
         stream,
         voices: 0,
+        octave: 0,
     }
 }
 

@@ -25,4 +25,6 @@ pub(crate) struct MidiInput {
     pub channel: Option<u8>,
     /// every instrument it is connected to; each note plays them all
     pub instruments: Vec<usize>,
+    /// where its box's piano strip starts: 4 spans C4 to C6
+    pub octave: i8,
 }

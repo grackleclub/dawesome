@@ -112,7 +112,7 @@ fn a_midi_input_takes_no_key() {
     let source = "local d = daw.scale.dorian:on(daw.note.D4)\n\
         return daw.scene({ input = { daw.input.midi({ key = d }) } })";
     let error = load_source(source, "test", 48000).err().expect("fails");
-    let expected = ["device", "channel", "layout"];
+    let expected = ["device", "channel", "layout", "octave"];
     assert!(
         matches!(
             error.kind(),

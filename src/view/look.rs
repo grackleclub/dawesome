@@ -21,7 +21,7 @@ impl Look {
     }
 
     /// Each color, to read or replace them all.
-    fn colors(&mut self) -> [&mut Color; 35] {
+    fn colors(&mut self) -> [&mut Color; 41] {
         let c = &mut self.color;
         [
             &mut c.navigate,
@@ -59,6 +59,12 @@ impl Look {
             &mut c.popup_key,
             &mut c.popup_text,
             &mut c.popup_under,
+            &mut c.key_white,
+            &mut c.key_black,
+            &mut c.key_background,
+            &mut c.key_pressed,
+            &mut c.key_above,
+            &mut c.key_below,
         ]
     }
 

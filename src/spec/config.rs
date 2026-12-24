@@ -239,8 +239,8 @@ pub struct TuiConfig {
     pub log_rows: u16,
     /// The most held notes a MIDI input's box lists.
     pub midi_notes: usize,
-    /// Whether a held key shows its scale degree rather than its name.
-    pub keyboard_degrees: bool,
+    /// Whether held notes show their scale degree rather than their name.
+    pub notes_degrees: bool,
     /// Events queued for the view before it drains them; allocated once,
     /// when the TUI starts.
     pub log_queue: usize,
@@ -333,6 +333,18 @@ pub struct Colors {
     pub popup_text: ratatui::style::Color,
     /// what a popup covers, grayed out
     pub popup_under: ratatui::style::Color,
+    /// a white key of a MIDI box's strip
+    pub key_white: ratatui::style::Color,
+    /// a black key
+    pub key_black: ratatui::style::Color,
+    /// behind the keys
+    pub key_background: ratatui::style::Color,
+    /// a held key inside the strip
+    pub key_pressed: ratatui::style::Color,
+    /// a held note above the strip, folded in
+    pub key_above: ratatui::style::Color,
+    /// a held note below the strip, folded in
+    pub key_below: ratatui::style::Color,
 }
 
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.

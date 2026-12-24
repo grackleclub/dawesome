@@ -47,6 +47,12 @@ pub(super) const ROLES: &[&[&str]] = &[
     &["popup", "key"],
     &["popup", "text"],
     &["popup", "under"],
+    &["keyboard", "white"],
+    &["keyboard", "black"],
+    &["keyboard", "background"],
+    &["keyboard", "pressed"],
+    &["keyboard", "above"],
+    &["keyboard", "below"],
 ];
 
 /// The stock theme every other falls back to.
@@ -207,6 +213,12 @@ pub(super) fn colors(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Colors, Error
         popup_key: need(&["popup", "key"])?,
         popup_text: need(&["popup", "text"])?,
         popup_under: need(&["popup", "under"])?,
+        key_white: need(&["keyboard", "white"])?,
+        key_black: need(&["keyboard", "black"])?,
+        key_background: need(&["keyboard", "background"])?,
+        key_pressed: need(&["keyboard", "pressed"])?,
+        key_above: need(&["keyboard", "above"])?,
+        key_below: need(&["keyboard", "below"])?,
     })
 }
 
