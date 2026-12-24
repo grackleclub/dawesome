@@ -5,6 +5,7 @@ fn input(device: Device, channel: Option<u8>, instruments: &[usize]) -> MidiInpu
         device,
         channel,
         instruments: instruments.to_vec(),
+        octave: 4,
     }
 }
 

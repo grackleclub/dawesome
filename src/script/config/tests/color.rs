@@ -260,3 +260,14 @@ fn a_rewrite_keeps_the_theme_and_its_overrides() {
 fn a_file_without_a_background_is_not_out_of_date() {
     assert_eq!(lacking(&template().unwrap(), "test", None).unwrap(), None);
 }
+
+#[test]
+fn the_default_theme_colors_the_strip() {
+    let colors = crate::script::config_defaults().tui.colors;
+    assert_eq!(colors.key_white, Color::White);
+    assert_eq!(colors.key_black, Color::Black);
+    assert_eq!(colors.key_background, Color::Gray);
+    assert_eq!(colors.key_pressed, Color::Green);
+    assert_eq!(colors.key_above, Color::LightMagenta);
+    assert_eq!(colors.key_below, Color::Magenta);
+}

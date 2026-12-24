@@ -4,7 +4,7 @@
 -- its path: `tui.source` is daw.ConfigTuiSource.
 
 return {
-	{ "version", "0.45.0", "string", "the release that wrote this file" },
+	{ "version", "0.45.1", "string", "the release that wrote this file" },
 	{
 		"buffer",
 		{
@@ -201,13 +201,13 @@ return {
 				},
 			},
 			{
-				"keyboard",
+				"notes",
 				{
 					{
 						"degrees",
 						false,
 						"boolean",
-						"true: a held key shows its scale degree in the scene's key; false: its note name",
+						"true: held notes show their scale degree in the scene's key; false: their name",
 					},
 				},
 			},
