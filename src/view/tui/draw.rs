@@ -133,8 +133,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         bodies, overflows, ..
     } = view.boxes;
     let n = &keymap.navigate;
-    let keys =
-        [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys.first().copied());
+    let keys = [&n.oscilloscope, &n.spectrum, &n.peak, &n.tuner].map(|keys| keys.first().copied());
     let voice = crate::session::keyboard_of(topology, keymap, glance.ui.node).is_some();
     let zoom = crate::session::monitor_of(topology, glance.ui.node);
     let zooms = zoom.is_some();
@@ -479,7 +478,7 @@ pub(super) fn tinies<'a>(
         },
         grid: look.color.scope_grid,
     };
-    tinies[Monitor::Spectrograph as usize] = Tiny::Spectrum {
+    tinies[Monitor::Spectrum as usize] = Tiny::Spectrum {
         amplitudes: tap.map_or(&[], |tap| tap.transform.amplitudes()),
         floor_db: config.spectrum_floor_db,
         bars: match muted {
@@ -492,16 +491,16 @@ pub(super) fn tinies<'a>(
         },
     };
     // muted is one color, whatever the level
-    let ink = |role: Color| if muted { look.color.gain_muted } else { role };
-    let warn_db = config.monitor_gain_warn_db;
-    tinies[Monitor::Gain as usize] = Tiny::Gain {
+    let ink = |role: Color| if muted { look.color.peak_muted } else { role };
+    let warn_db = config.monitor_peak_warn_db;
+    tinies[Monitor::Peak as usize] = Tiny::Peak {
         level: tap.map_or(0.0, |tap| tap.meter.level()),
         clipped: tap.is_some_and(|tap| tap.clipped),
-        quiet: ink(look.color.gain_floor),
-        ink: ink(look.color.gain_active),
-        warn: ink(look.color.gain_warn),
+        quiet: ink(look.color.peak_floor),
+        ink: ink(look.color.peak_active),
+        warn: ink(look.color.peak_warn),
         warn_at: meter::scale(10f32.powf(warn_db / 20.0), config.meter_floor_db),
-        clip: ink(look.color.gain_clip),
+        clip: ink(look.color.peak_clip),
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies
@@ -869,9 +868,9 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
             // one encoding, because clipping is a property of a loud frame
             .data(activity.history().map(|(level, clipped)| {
                 let color = if clipped {
-                    look.color.gain_clip
+                    look.color.peak_clip
                 } else {
-                    look.color.gain_active
+                    look.color.peak_active
                 };
                 SparklineBar::from(level).style(Style::new().fg(color))
             }))

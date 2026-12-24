@@ -23,9 +23,9 @@ use crate::view::node::{self, Cut, Node, Placed, Row, Words};
 mod tests;
 
 const ORDER: [Monitor; 4] = [
-    Monitor::Gain,
+    Monitor::Peak,
     Monitor::Oscilloscope,
-    Monitor::Spectrograph,
+    Monitor::Spectrum,
     Monitor::Tuner,
 ];
 

@@ -481,7 +481,7 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let first = Persisted::first(&tui, Severity::Info);
     let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
     let morph = labelled(&model, Role::Instrument(0), "morph");
-    // oscilloscope, spectrograph, gain, tuner
+    // oscilloscope, spectrum, peak, tuner
     assert_eq!(model.shown.get(morph), [false, false, false, true]);
     let other = model
         .topology

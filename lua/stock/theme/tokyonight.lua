@@ -23,9 +23,9 @@ return {
 	},
 	shortcut = palette.primary, -- a shortcut key where it shows, in NAVIGATE
 	monitor = {
-		gain = {
+		peak = {
 			active = palette.accent, -- the bar
-			warn = palette.warn, -- the bar above tui.monitor.gain_warn
+			warn = palette.warn, -- the bar above tui.monitor.peak_warn
 			clip = palette.error, -- the bar, clipped, and the clip history
 			muted = palette.neutral_light, -- a muted node's bar, whatever its level
 			floor = palette.primary, -- the mark of a live tap below the meter floor

@@ -65,7 +65,7 @@ fn home_with_mine(test: &str) -> TempDir {
     crate::script::home::ready(&home).unwrap();
     std::fs::write(
         home.join("theme/mine.lua"),
-        "return { mode = { instrument = 'magenta' }, monitor = { gain = { active = 'magenta' } } }",
+        "return { mode = { instrument = 'magenta' }, monitor = { peak = { active = 'magenta' } } }",
     )
     .unwrap();
     home
@@ -81,7 +81,7 @@ fn a_theme_missing_a_role_takes_the_default_themes() {
         .colors;
     let mut expected = picked("default");
     expected.instrument = Color::Magenta;
-    expected.gain_active = Color::Magenta;
+    expected.peak_active = Color::Magenta;
     assert_eq!(colors, expected);
 }
 
@@ -98,10 +98,10 @@ fn a_setting_wins_over_the_theme_for_its_role_only() {
 #[test]
 fn a_color_is_a_name_an_index_or_hex() {
     let colors = colors_of(
-        r##"tui = { color = { mode = { navigate = "light_cyan" }, monitor = { gain = { active = 208 }, scope = { active = "#1e90ff" } }, background = "black" } }"##,
+        r##"tui = { color = { mode = { navigate = "light_cyan" }, monitor = { peak = { active = 208 }, scope = { active = "#1e90ff" } }, background = "black" } }"##,
     );
     assert_eq!(colors.navigate, Color::LightCyan);
-    assert_eq!(colors.gain_active, Color::Indexed(208));
+    assert_eq!(colors.peak_active, Color::Indexed(208));
     assert_eq!(colors.scope_active, Color::Rgb(0x1e, 0x90, 0xff));
     assert_eq!(colors.background, Some(Color::Black));
 }
@@ -224,7 +224,7 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     let log: mlua::Table = tui.get("log").unwrap();
     assert!(log.get::<mlua::Value>("color").unwrap().is_nil());
     let monitor: mlua::Table = tui.get("monitor").unwrap();
-    for group in ["gain", "scope", "spectrum"] {
+    for group in ["peak", "scope", "spectrum"] {
         assert!(
             monitor.get::<mlua::Value>(group).unwrap().is_nil(),
             "{group}"

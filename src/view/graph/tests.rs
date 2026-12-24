@@ -27,7 +27,7 @@ return daw.scene({ input = { keys } })
 const KEYS: [Option<Key>; 4] = [
     Some(Key::Char('o')),
     Some(Key::Char('s')),
-    Some(Key::Char('g')),
+    Some(Key::Char('p')),
     Some(Key::Char('t')),
 ];
 
@@ -76,7 +76,7 @@ const TINIES: Tinies<'static> = [
         bars: Color::Cyan,
         floor: Color::Cyan,
     },
-    Tiny::Gain {
+    Tiny::Peak {
         level: 0.5,
         clipped: false,
         quiet: Color::Blue,
@@ -197,7 +197,7 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // every monitor: two rows each for the scope and spectrograph, the
+    // every monitor: two rows each for the scope and spectrum, the
     // tuner's line, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
     assert_eq!(tall("morph"), 9);
@@ -235,12 +235,12 @@ fn the_default_graph_fits_120_columns_unclipped() {
 }
 
 #[test]
-fn a_voice_names_its_monitors_gain_first() {
+fn a_voice_names_its_monitors_peak_first() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
-    assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain over six rows: the lower three filled
+    assert_eq!(row(&buffer, y, x, x + 19), "│peak│ oscilloscope");
+    // half a peak over six rows: the lower three filled
     assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
     assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
     assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
@@ -308,7 +308,7 @@ fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
     assert!(!buffer[(x + 1, y)].modifier.contains(Modifier::BOLD));
     let buffer = render(&t, focus, Mode::Instrument, area);
-    assert_eq!(buffer[(x, y)].symbol(), "g");
+    assert_eq!(buffer[(x, y)].symbol(), "p");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
 }
 

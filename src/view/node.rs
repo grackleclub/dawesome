@@ -20,18 +20,18 @@ pub(crate) use row::Row;
 
 /// Cells a small node's stack takes across.
 const STACK: usize = 20;
-const GAIN_SMALL: usize = 5;
+const PEAK_SMALL: usize = 5;
 /// Borders included.
-const GAIN: u16 = 8;
+const PEAK: u16 = 8;
 /// Borders included.
 const TUNER: u16 = 3;
 
 /// A monitor's name, and the rows it takes in a small node's stack.
 pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
-        Monitor::Gain => ("gain", 0),
+        Monitor::Peak => ("peak", 0),
         Monitor::Oscilloscope => ("oscilloscope", 3),
-        Monitor::Spectrograph => ("spectrograph", 3),
+        Monitor::Spectrum => ("spectrum", 3),
         Monitor::Tuner => ("tuner", 1),
     }
 }
@@ -43,9 +43,9 @@ pub(crate) fn width(title: usize, body: &[Row], monitors: &[Monitor]) -> usize {
         n => n + 2,
     };
     let body = body.iter().map(Row::width);
-    let gain = monitors.contains(&Monitor::Gain);
-    let stack = monitors.iter().any(|&m| m != Monitor::Gain);
-    let monitors = usize::from(gain) * GAIN_SMALL + usize::from(stack) * STACK;
+    let peak = monitors.contains(&Monitor::Peak);
+    let stack = monitors.iter().any(|&m| m != Monitor::Peak);
+    let monitors = usize::from(peak) * PEAK_SMALL + usize::from(stack) * STACK;
     let parts = [text(title), body.max().unwrap_or(0), monitors];
     parts.into_iter().max().unwrap_or(0) + 4
 }
@@ -53,19 +53,19 @@ pub(crate) fn width(title: usize, body: &[Row], monitors: &[Monitor]) -> usize {
 /// Rows a small node takes down, at least one.
 pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
     let stack: u16 = monitors.iter().map(|&m| word(m).1).sum();
-    let gain = if monitors.contains(&Monitor::Gain) {
+    let peak = if monitors.contains(&Monitor::Peak) {
         3
     } else {
         0
     };
     let lines = match monitors {
         [] => u16::try_from(body.len()).unwrap_or(u16::MAX),
-        _ => stack.max(gain),
+        _ => stack.max(peak),
     };
     lines.max(1).saturating_add(2)
 }
 
-/// A node, drawn small in the graph or large when zoomed. Small, the gain's
+/// A node, drawn small in the graph or large when zoomed. Small, the peak's
 /// name sits over a bar down its left, and the other monitors stack to its
 /// right, each named over its graph, the tuner's name beside its reading.
 pub(crate) struct Node<'a> {
@@ -83,10 +83,10 @@ pub(crate) struct Node<'a> {
     pub(crate) badge: Style,
     /// by `Monitor as usize`
     pub(crate) tinies: &'a Tinies<'a>,
-    /// percent of a large node's graphs the spectrograph takes
+    /// percent of a large node's graphs the spectrum takes
     pub(crate) spectrum: u16,
-    /// each monitor in its own titled box: the gain down the left, the
-    /// oscilloscope over the spectrograph over a short tuner
+    /// each monitor in its own titled box: the peak down the left, the
+    /// oscilloscope over the spectrum over a short tuner
     pub(crate) large: bool,
     /// the sides an edge cut off, drawn open
     pub(crate) cut: Cut,
@@ -134,19 +134,19 @@ impl Node<'_> {
     fn draw_small(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
         let mut titles = [Rect::default(); 4];
         let mut stack = inner;
-        if self.has(Monitor::Gain) {
-            let [gain, rule, rest] = Layout::horizontal([
+        if self.has(Monitor::Peak) {
+            let [peak, rule, rest] = Layout::horizontal([
                 Constraint::Length(4),
                 Constraint::Length(1),
                 Constraint::Min(0),
             ])
             .areas(inner);
             let [name, bar] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(gain);
-            let named = self.named(Monitor::Gain);
-            titles[Monitor::Gain as usize] = title_at(name, &named);
+                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(peak);
+            let named = self.named(Monitor::Peak);
+            titles[Monitor::Peak as usize] = title_at(name, &named);
             named.render(name, buf);
-            self.tinies[Monitor::Gain as usize].render(bar, buf);
+            self.tinies[Monitor::Peak as usize].render(bar, buf);
             for y in rule.top()..rule.bottom() {
                 buf.set_stringn(rule.x, y, "│", 1, Style::new());
             }
@@ -161,7 +161,7 @@ impl Node<'_> {
             row.draw(stack.x, y, stack.width, buf);
         }
         let mut y = stack.y;
-        for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Gain) {
+        for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Peak) {
             let rows = word(monitor).1;
             let part = Rect {
                 y,
@@ -209,15 +209,15 @@ impl Node<'_> {
             block.render(area, buf);
             self.tinies[monitor as usize].render(inside, buf);
         };
-        let gain = if self.has(Monitor::Gain) { GAIN } else { 0 };
+        let peak = if self.has(Monitor::Peak) { PEAK } else { 0 };
         let [left, rest] =
-            Layout::horizontal([Constraint::Length(gain), Constraint::Min(0)]).areas(inner);
-        if self.has(Monitor::Gain) {
-            boxed(Monitor::Gain, left, buf);
+            Layout::horizontal([Constraint::Length(peak), Constraint::Min(0)]).areas(inner);
+        if self.has(Monitor::Peak) {
+            boxed(Monitor::Peak, left, buf);
         }
         let (scope, spectrum, tuner) = (
             self.has(Monitor::Oscilloscope),
-            self.has(Monitor::Spectrograph),
+            self.has(Monitor::Spectrum),
             self.has(Monitor::Tuner),
         );
         // the tuner's line takes a short box only under a graph
@@ -240,7 +240,7 @@ impl Node<'_> {
             boxed(Monitor::Oscilloscope, upper, buf);
         }
         if spectrum {
-            boxed(Monitor::Spectrograph, lower, buf);
+            boxed(Monitor::Spectrum, lower, buf);
         }
         if tuner {
             boxed(Monitor::Tuner, bottom, buf);

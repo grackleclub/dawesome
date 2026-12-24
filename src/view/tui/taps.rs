@@ -79,7 +79,7 @@ impl Tap {
         self.reading
     }
 
-    /// The gain always reads, so its ballistics stay current; the rest only
+    /// The peak always reads, so its ballistics stay current; the rest only
     /// while shown.
     pub(super) fn update(
         &mut self,
@@ -96,7 +96,7 @@ impl Tap {
             let wave = scope.window(window, rate).iter().copied().map(finite);
             self.wave.extend(wave);
         }
-        if shown[Monitor::Spectrograph as usize] {
+        if shown[Monitor::Spectrum as usize] {
             self.transform
                 .update(window)
                 .context("transforming a tap's spectrum")?;

@@ -268,16 +268,16 @@ return {
 						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
 					},
 					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
-					{ "gain_warn", -6, "number", "dBFS above which the gain bar turns yellow" },
+					{ "peak_warn", -6, "number", "dBFS above which the peak bar turns yellow" },
 					{
 						"show",
 						{
 							{
 								"voice",
 								{
-									daw.monitor.gain,
+									daw.monitor.peak,
 									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
+									daw.monitor.spectrum,
 									daw.monitor.tuner,
 								},
 								"daw.Monitor[]",
@@ -286,9 +286,9 @@ return {
 							{
 								"through",
 								{
-									daw.monitor.gain,
+									daw.monitor.peak,
 									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
+									daw.monitor.spectrum,
 									daw.monitor.tuner,
 								},
 								"daw.Monitor[]",
@@ -297,9 +297,9 @@ return {
 							{
 								"out",
 								{
-									daw.monitor.gain,
+									daw.monitor.peak,
 									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
+									daw.monitor.spectrum,
 									daw.monitor.tuner,
 								},
 								"daw.Monitor[]",

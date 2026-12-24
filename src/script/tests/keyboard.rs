@@ -467,7 +467,7 @@ fn qwerty_has_normal_defaults() {
     assert_eq!(keymap.navigate.mute, [Key::Char('m')]);
     assert_eq!(keymap.navigate.diagnostics, [Key::Char('d')]);
     assert_eq!(keymap.navigate.oscilloscope, [Key::Char('o')]);
-    assert_eq!(keymap.navigate.spectrograph, [Key::Char('s')]);
+    assert_eq!(keymap.navigate.spectrum, [Key::Char('s')]);
     assert_eq!(keymap.navigate.instrument, [Key::Char('i')]);
     assert_eq!(keymap.navigate.select, [Key::Enter]);
     assert_eq!(keymap.navigate.next, [Key::Tab]);
@@ -488,13 +488,13 @@ fn a_normal_key_may_also_be_a_note_key() {
 #[test]
 fn two_normal_controls_on_one_key_warn() {
     let (keymap, warnings) =
-        load_keyboard_with_warnings(r#"navigate = { oscilloscope = { "g" } }"#);
+        load_keyboard_with_warnings(r#"navigate = { oscilloscope = { "p" } }"#);
     assert!(warnings
         .iter()
         .any(|w| matches!(w.kind, DiagnosticKind::KeyTaken { .. })));
     assert!(
-        keymap.navigate.oscilloscope.contains(&Key::Char('g'))
-            ^ keymap.navigate.gain.contains(&Key::Char('g'))
+        keymap.navigate.oscilloscope.contains(&Key::Char('p'))
+            ^ keymap.navigate.peak.contains(&Key::Char('p'))
     );
 }
 
@@ -638,7 +638,7 @@ fn a_layout_has_no_scene_key() {
 
 #[test]
 fn a_row_that_loses_its_key_keeps_its_number() {
-    let (keymap, _) = load_keyboard_with_warnings(r#"navigate = { gain = { "5" } }"#);
+    let (keymap, _) = load_keyboard_with_warnings(r#"navigate = { peak = { "5" } }"#);
     let rows = &keymap.navigate.rows;
     assert_eq!(rows.len(), 9);
     assert_eq!(rows[3], Some(Key::Char('4')));
@@ -732,8 +732,8 @@ fn the_maximize_key_is_gone() {
 }
 
 #[test]
-fn the_normal_scope_and_spectrum_keys_are_gone() {
-    for old in ["scope", "spectrum"] {
+fn the_old_monitor_keys_are_gone() {
+    for old in ["scope", "spectrograph", "gain"] {
         let error = with_keyboard(&format!(
             r#"daw.input.keyboard({{ navigate = {{ {old} = {{ "o" }} }} }})"#
         ))

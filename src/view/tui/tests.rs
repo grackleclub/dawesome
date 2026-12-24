@@ -882,7 +882,7 @@ fn zooming_replaces_the_graph_with_the_focused_node() {
     });
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
-    assert_eq!(cell_of(&buffer, " gain "), (3, 3));
+    assert_eq!(cell_of(&buffer, " peak "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
     assert_eq!(hits.target(10, 5), Target::Graph);
@@ -1314,7 +1314,7 @@ fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
             model.ui.zoomed = true;
             model.shown.set(model.ui.node, [true; 4]);
         });
-        for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
+        for title in [" oscilloscope ", " spectrum ", " tuner ", " peak "] {
             let (x, y) = cell_of(&buffer, title);
             assert_eq!(buffer[(x + 1, y)].fg, key, "{mode:?} {title}");
             assert_eq!(buffer[(x + 3, y)].fg, Color::Reset, "{mode:?} {title}");
@@ -2459,7 +2459,7 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(
-        tinies[Monitor::Spectrograph as usize],
+        tinies[Monitor::Spectrum as usize],
         Tiny::Spectrum {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
@@ -2468,18 +2468,18 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(
-        tinies[Monitor::Gain as usize],
-        Tiny::Gain {
+        tinies[Monitor::Peak as usize],
+        Tiny::Peak {
             level: tap.meter.level(),
             clipped: tap.clipped,
-            quiet: look.color.gain_floor,
-            ink: look.color.gain_active,
-            warn: look.color.gain_warn,
+            quiet: look.color.peak_floor,
+            ink: look.color.peak_active,
+            warn: look.color.peak_warn,
             warn_at: crate::view::meter::scale(
-                10f32.powf(config.monitor_gain_warn_db / 20.0),
+                10f32.powf(config.monitor_peak_warn_db / 20.0),
                 config.meter_floor_db
             ),
-            clip: look.color.gain_clip,
+            clip: look.color.peak_clip,
         }
     );
     assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
@@ -2489,13 +2489,13 @@ fn each_monitor_draws_from_its_own_slot() {
         Tiny::Scope { trace, .. } if trace == look.color.scope_muted
     ));
     assert!(matches!(
-        muted[Monitor::Spectrograph as usize],
+        muted[Monitor::Spectrum as usize],
         Tiny::Spectrum { bars, floor, .. }
             if bars == look.color.spectrum_muted && floor == look.color.spectrum_muted
     ));
     assert!(matches!(
-        muted[Monitor::Gain as usize],
-        Tiny::Gain { ink, .. } if ink == look.color.gain_muted
+        muted[Monitor::Peak as usize],
+        Tiny::Peak { ink, .. } if ink == look.color.peak_muted
     ));
     let idle = super::draw::tinies(None, &config, &look, false);
     assert_eq!(
@@ -2507,8 +2507,8 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert!(matches!(
-        idle[Monitor::Gain as usize],
-        Tiny::Gain {
+        idle[Monitor::Peak as usize],
+        Tiny::Peak {
             level: 0.0,
             clipped: false,
             ..
@@ -2639,8 +2639,8 @@ fn a_zoomed_nodes_monitor_titles_toggle_their_monitors() {
     });
     for (name, monitor) in [
         ("oscilloscope", Monitor::Oscilloscope),
-        ("spectrograph", Monitor::Spectrograph),
-        ("gain", Monitor::Gain),
+        ("spectrum", Monitor::Spectrum),
+        ("peak", Monitor::Peak),
         ("tuner", Monitor::Tuner),
     ] {
         let (_, y) = cell_of(&buffer, name);
@@ -2715,10 +2715,10 @@ fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
         hits.target(x + 4, y),
         Target::Word(Action::Toggle(crate::graph::Monitor::Oscilloscope))
     );
-    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "gain");
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "peak");
     assert_eq!(
         hits.target(x, y),
-        Target::Word(Action::Toggle(crate::graph::Monitor::Gain))
+        Target::Word(Action::Toggle(crate::graph::Monitor::Peak))
     );
     let (x, y) = word_in(&buffer, hits.nodes[out].rect(), "oscilloscope");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
@@ -2830,7 +2830,7 @@ fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
 }
 
 #[test]
-fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
+fn a_muted_voices_spectrum_draws_in_its_muted_color() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let bars = |muted: bool| {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
@@ -2838,7 +2838,7 @@ fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
             model.shown.set_muted(model.ui.node, muted);
         });
         let voice = hits.nodes[model.ui.node].rect();
-        let (x, y) = word_in(&buffer, voice, "spectrograph");
+        let (x, y) = word_in(&buffer, voice, "spectrum");
         // the graph's first row, under its name
         buffer[(x + 1, y + 1)].fg
     };

@@ -30,12 +30,12 @@ fn each_monitor_is_a_value_of_its_own() {
 #[test]
 fn a_list_of_monitors_reads_as_shown_flags_by_monitor() {
     let lua = lua();
-    let list = eval(&lua, "return { daw.monitor.gain, daw.monitor.tuner }");
-    // oscilloscope, spectrograph, gain, tuner
+    let list = eval(&lua, "return { daw.monitor.peak, daw.monitor.tuner }");
+    // oscilloscope, spectrum, peak, tuner
     assert_eq!(shown(&lua, &list).unwrap(), Ok([false, false, true, true]));
     let every = eval(
         &lua,
-        "return { daw.monitor.tuner, daw.monitor.oscilloscope, daw.monitor.spectrograph, daw.monitor.gain }",
+        "return { daw.monitor.tuner, daw.monitor.oscilloscope, daw.monitor.spectrum, daw.monitor.peak }",
     );
     assert_eq!(shown(&lua, &every).unwrap(), Ok([true; 4]));
     let none = eval(&lua, "return {}");
@@ -49,10 +49,10 @@ fn anything_but_a_list_of_monitors_is_named() {
         (r#"return { "g" }"#, r#""g""#),
         (r#"return "og""#, r#""og""#),
         (
-            "return { daw.monitor.gain, daw.output.audio }",
+            "return { daw.monitor.peak, daw.output.audio }",
             "daw.output.audio",
         ),
-        ("return { gain = daw.monitor.gain }", "a table"),
+        ("return { gain = daw.monitor.peak }", "a table"),
     ] {
         let value = eval(&lua, source);
         assert_eq!(

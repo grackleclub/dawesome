@@ -32,8 +32,8 @@ fn no_show_names_no_instrument() {
 
 #[test]
 fn show_names_an_instrument_by_its_value() {
-    let scene = with_show("{ [morph] = { daw.monitor.tuner, daw.monitor.gain } }").unwrap();
-    // oscilloscope, spectrograph, gain, tuner
+    let scene = with_show("{ [morph] = { daw.monitor.tuner, daw.monitor.peak } }").unwrap();
+    // oscilloscope, spectrum, peak, tuner
     assert_eq!(
         scene.show,
         [(index(&scene, "morph"), [false, false, true, true])]
@@ -50,12 +50,12 @@ fn an_empty_list_shows_nothing() {
 #[test]
 fn a_key_that_is_not_an_instrument_of_the_scene_fails() {
     for key in [
-        "daw.monitor.gain",
+        "daw.monitor.peak",
         r#""morph""#,
         // built, but never played
         "daw.instrument({})",
     ] {
-        let error = with_show(&format!("{{ [{key}] = {{ daw.monitor.gain }} }}"))
+        let error = with_show(&format!("{{ [{key}] = {{ daw.monitor.peak }} }}"))
             .err()
             .expect(key);
         assert!(
@@ -70,8 +70,8 @@ fn a_key_that_is_not_an_instrument_of_the_scene_fails() {
 fn a_value_that_is_not_a_list_of_monitors_fails() {
     for (value, got) in [
         (r#"{ "t" }"#, r#""t""#),
-        ("{ daw.monitor.gain, daw.output.audio }", "daw.output.audio"),
-        ("daw.monitor.gain", "daw.monitor.gain"),
+        ("{ daw.monitor.peak, daw.output.audio }", "daw.output.audio"),
+        ("daw.monitor.peak", "daw.monitor.peak"),
     ] {
         let error = with_show(&format!("{{ [morph] = {value} }}"))
             .err()

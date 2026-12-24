@@ -18,7 +18,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and monitors |
-| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's gain, oscilloscope, spectrograph, tuner |
+| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's peak, oscilloscope, spectrum, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
@@ -38,13 +38,13 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 ## monitors
 
-The TUI's graph shows each tapped node through monitors: `daw.monitor.gain`, `daw.monitor.oscilloscope`, `daw.monitor.spectrograph` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
+The TUI's graph shows each tapped node through monitors: `daw.monitor.peak`, `daw.monitor.oscilloscope`, `daw.monitor.spectrum` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
 
 ```lua
 tui = { monitor = { show = {
-	voice = { daw.monitor.gain, daw.monitor.oscilloscope },
-	through = { daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.tuner },
-	out = { daw.monitor.gain, daw.monitor.oscilloscope, daw.monitor.spectrograph },
+	voice = { daw.monitor.peak, daw.monitor.oscilloscope },
+	through = { daw.monitor.peak, daw.monitor.oscilloscope, daw.monitor.tuner },
+	out = { daw.monitor.peak, daw.monitor.oscilloscope, daw.monitor.spectrum },
 } } }
 ```
 
@@ -54,7 +54,7 @@ A scene names its own for an instrument, keyed by the instrument itself:
 local lead = daw.instrument.morph
 return daw.scene({
 	input = { keys },
-	show = { [lead] = { daw.monitor.gain, daw.monitor.tuner } },
+	show = { [lead] = { daw.monitor.peak, daw.monitor.tuner } },
 })
 ```
 

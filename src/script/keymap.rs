@@ -58,8 +58,8 @@ struct NavigateLayout {
     right: Vec<String>,
     instrument: Vec<String>,
     oscilloscope: Vec<String>,
-    spectrograph: Vec<String>,
-    gain: Vec<String>,
+    spectrum: Vec<String>,
+    peak: Vec<String>,
     tuner: Vec<String>,
     diagnostics: Vec<String>,
     verbosity: Vec<String>,
@@ -168,12 +168,12 @@ pub(super) fn keymap(
             bindings(navigate.oscilloscope, "layout.navigate.oscilloscope")?,
         ),
         (
-            "navigate.spectrograph",
-            bindings(navigate.spectrograph, "layout.navigate.spectrograph")?,
+            "navigate.spectrum",
+            bindings(navigate.spectrum, "layout.navigate.spectrum")?,
         ),
         (
-            "navigate.gain",
-            bindings(navigate.gain, "layout.navigate.gain")?,
+            "navigate.peak",
+            bindings(navigate.peak, "layout.navigate.peak")?,
         ),
         (
             "navigate.tuner",
@@ -222,7 +222,7 @@ pub(super) fn keymap(
         warning.at = super::structure::made_at(table)?;
         warnings.push(warning);
     }
-    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrograph), (_, gain), (_, tuner), (_, diagnostics), (_, verbosity), (_, zoom), (_, mute), (_, select), (_, next), (_, previous), (_, kept), (_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
+    let [(_, left), (_, down), (_, up), (_, right), (_, instrument), (_, oscilloscope), (_, spectrum), (_, peak), (_, tuner), (_, diagnostics), (_, verbosity), (_, zoom), (_, mute), (_, select), (_, next), (_, previous), (_, kept), (_, stop), (_, page_up), (_, page_down), (_, scroll_top), (_, scroll_end), (_, quit), (_, quit_now), (_, help)] =
         group;
     // a row that lost its key keeps its slot, so row n stays row n
     let rows = numbered
@@ -290,8 +290,8 @@ pub(super) fn keymap(
             right,
             instrument,
             oscilloscope,
-            spectrograph,
-            gain,
+            spectrum,
+            peak,
             tuner,
             diagnostics,
             verbosity,

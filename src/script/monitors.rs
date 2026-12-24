@@ -3,7 +3,7 @@
 use mlua::{Lua, Table, Value};
 
 /// In the order the shown flags index them.
-pub(super) const NAMES: [&str; 4] = ["oscilloscope", "spectrograph", "gain", "tuner"];
+pub(super) const NAMES: [&str; 4] = ["oscilloscope", "spectrum", "peak", "tuner"];
 
 const CONSTANT: &str = "constant";
 

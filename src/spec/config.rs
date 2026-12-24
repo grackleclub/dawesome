@@ -257,8 +257,8 @@ pub struct TuiConfig {
     pub monitor_tuner_interval: Duration,
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
-    /// dBFS above which a gain bar draws in `monitor.gain.warn`.
-    pub monitor_gain_warn_db: f32,
+    /// dBFS above which a peak bar draws in `monitor.peak.warn`.
+    pub monitor_peak_warn_db: f32,
     /// How long a warning or error stays in the footer.
     pub footer_fade: Duration,
     /// How long an alert flashes before it settles.
@@ -277,7 +277,7 @@ pub struct TuiConfig {
 }
 
 /// The TUI's colors, each named for its role's path in a theme, as
-/// `gain_clip` for `monitor.gain.clip`.
+/// `peak_clip` for `monitor.peak.clip`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Colors {
@@ -289,12 +289,12 @@ pub struct Colors {
     pub instrument: ratatui::style::Color,
     /// a shortcut key where it shows, in `NAVIGATE`
     pub shortcut: ratatui::style::Color,
-    pub gain_active: ratatui::style::Color,
-    pub gain_warn: ratatui::style::Color,
-    pub gain_clip: ratatui::style::Color,
-    pub gain_muted: ratatui::style::Color,
+    pub peak_active: ratatui::style::Color,
+    pub peak_warn: ratatui::style::Color,
+    pub peak_clip: ratatui::style::Color,
+    pub peak_muted: ratatui::style::Color,
     /// a live tap below the meter floor
-    pub gain_floor: ratatui::style::Color,
+    pub peak_floor: ratatui::style::Color,
     pub scope_active: ratatui::style::Color,
     pub scope_muted: ratatui::style::Color,
     /// the scope's zero line

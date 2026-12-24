@@ -38,7 +38,7 @@ pub(crate) enum Tiny<'a> {
         /// the mark of a column below `floor_db`
         floor: Color,
     },
-    Gain {
+    Peak {
         level: f32,
         clipped: bool,
         /// the thin bar a level below its floor draws
@@ -76,7 +76,7 @@ impl Widget for Tiny<'_> {
                 floor,
             }
             .render(area, buf),
-            Tiny::Gain {
+            Tiny::Peak {
                 level,
                 clipped,
                 quiet,
@@ -84,7 +84,7 @@ impl Widget for Tiny<'_> {
                 warn,
                 warn_at,
                 clip,
-            } => Gain {
+            } => Peak {
                 level,
                 clipped,
                 quiet,
@@ -101,7 +101,7 @@ impl Widget for Tiny<'_> {
 
 /// A level as a bar in eighths of a row. Below its floor a thin bar in
 /// `quiet` shows that a silent tap is live.
-pub(crate) struct Gain {
+pub(crate) struct Peak {
     /// 0.0..1.0; clamped, and NaN reads as 0.0
     pub(crate) level: f32,
     pub(crate) clipped: bool,
@@ -116,7 +116,7 @@ pub(crate) struct Gain {
 
 const BAR: u16 = 2;
 
-impl Widget for Gain {
+impl Widget for Peak {
     fn render(self, area: Rect, buf: &mut Buffer) {
         const BARS: [&str; 7] = ["▁", "▂", "▃", "▄", "▅", "▆", "▇"];
         if area.is_empty() {

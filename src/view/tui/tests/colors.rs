@@ -24,32 +24,32 @@ fn fgs(buffer: &Buffer) -> Vec<Color> {
     buffer.content.iter().map(|cell| cell.fg).collect()
 }
 
-/// The gain bar's ink with each gain role its own test color, warning
+/// The peak bar's ink with each peak role its own test color, warning
 /// above -30 dBFS on a -60 dBFS floor, halfway up: drawn at `level` (0.0 to 1.0 of the meter), clipped or
 /// not, muted or not.
 fn gain_ink(level: f32, clipped: bool, muted: bool) -> Color {
     let (mut config, look) = look(|colors| {
-        colors.gain_active = Color::Indexed(1);
-        colors.gain_warn = Color::Indexed(2);
-        colors.gain_clip = Color::Indexed(3);
-        colors.gain_floor = Color::Indexed(4);
-        colors.gain_muted = Color::Indexed(5);
+        colors.peak_active = Color::Indexed(1);
+        colors.peak_warn = Color::Indexed(2);
+        colors.peak_clip = Color::Indexed(3);
+        colors.peak_floor = Color::Indexed(4);
+        colors.peak_muted = Color::Indexed(5);
     });
     config.meter_floor_db = -60.0;
-    config.monitor_gain_warn_db = -30.0;
+    config.monitor_peak_warn_db = -30.0;
     let tinies = super::super::draw::tinies(None, &config, &look, muted);
-    let Tiny::Gain {
+    let Tiny::Peak {
         quiet,
         ink,
         warn,
         warn_at,
         clip,
         ..
-    } = tinies[Monitor::Gain as usize]
+    } = tinies[Monitor::Peak as usize]
     else {
-        panic!("a gain");
+        panic!("a peak");
     };
-    let tiny = Tiny::Gain {
+    let tiny = Tiny::Peak {
         level,
         clipped,
         quiet,
@@ -135,7 +135,7 @@ fn a_silent_spectrum_marks_its_floor_and_muted_wins() {
     });
     for (muted, color) in [(false, Color::Indexed(2)), (true, Color::Indexed(3))] {
         let tinies = super::super::draw::tinies(None, &config, &look, muted);
-        let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
+        let drawn = rendered(tinies[Monitor::Spectrum as usize], 8, 2);
         assert!((0..8).all(|x| drawn[(x, 1)].fg == color), "{muted}");
         assert!((0..8).all(|x| drawn[(x, 0)].symbol() == " "), "{muted}");
     }

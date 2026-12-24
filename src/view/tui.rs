@@ -330,8 +330,8 @@ enum Slot {
     LogError,
     /// by `Monitor as usize`
     Oscilloscope,
-    Spectrograph,
-    Gain,
+    Spectrum,
+    Peak,
     Tuner,
     Yes,
     No,
@@ -350,8 +350,8 @@ impl Slot {
     fn title(monitor: Monitor) -> Self {
         match monitor {
             Monitor::Oscilloscope => Self::Oscilloscope,
-            Monitor::Spectrograph => Self::Spectrograph,
-            Monitor::Gain => Self::Gain,
+            Monitor::Spectrum => Self::Spectrum,
+            Monitor::Peak => Self::Peak,
             Monitor::Tuner => Self::Tuner,
         }
     }
@@ -368,8 +368,8 @@ impl Slot {
                 Target::Count(Severity::Error)
             }
             Self::Oscilloscope => Target::Word(Action::Toggle(Monitor::Oscilloscope)),
-            Self::Spectrograph => Target::Word(Action::Toggle(Monitor::Spectrograph)),
-            Self::Gain => Target::Word(Action::Toggle(Monitor::Gain)),
+            Self::Spectrum => Target::Word(Action::Toggle(Monitor::Spectrum)),
+            Self::Peak => Target::Word(Action::Toggle(Monitor::Peak)),
             Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
@@ -394,8 +394,8 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::LogWarn,
     Slot::LogError,
     Slot::Oscilloscope,
-    Slot::Spectrograph,
-    Slot::Gain,
+    Slot::Spectrum,
+    Slot::Peak,
     Slot::Tuner,
     Slot::Yes,
     Slot::No,

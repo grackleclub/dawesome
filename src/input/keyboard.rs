@@ -100,11 +100,8 @@ pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 16] {
             Action::Toggle(Monitor::Oscilloscope),
             &navigate.oscilloscope,
         ),
-        (
-            Action::Toggle(Monitor::Spectrograph),
-            &navigate.spectrograph,
-        ),
-        (Action::Toggle(Monitor::Gain), &navigate.gain),
+        (Action::Toggle(Monitor::Spectrum), &navigate.spectrum),
+        (Action::Toggle(Monitor::Peak), &navigate.peak),
         (Action::Toggle(Monitor::Tuner), &navigate.tuner),
         (Action::Diagnostics, &navigate.diagnostics),
         (Action::Verbosity, &navigate.verbosity),

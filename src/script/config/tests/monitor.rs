@@ -14,11 +14,10 @@ fn monitor_and_footer_defaults() {
 
 #[test]
 fn a_user_sets_a_show_by_monitor_values() {
-    let source = current(
-        "tui = { monitor = { show = { out = { daw.monitor.spectrograph }, voice = {} } } }",
-    );
+    let source =
+        current("tui = { monitor = { show = { out = { daw.monitor.spectrum }, voice = {} } } }");
     let tui = user(&source).unwrap().tui;
-    // oscilloscope, spectrograph, gain, tuner
+    // oscilloscope, spectrum, peak, tuner
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
     assert_eq!(tui.monitor_show.voice, [false; 4]);
     assert_eq!(tui.monitor_show.through, [true; 4]);
@@ -64,7 +63,7 @@ fn a_show_of_anything_but_monitor_values_is_an_error() {
     );
     for (show, value) in [
         (r#"{ "o", "g" }"#, r#""o""#),
-        ("{ daw.monitor.gain, daw.output.audio }", "daw.output.audio"),
+        ("{ daw.monitor.peak, daw.output.audio }", "daw.output.audio"),
     ] {
         let source = current(&format!(
             "tui = {{ monitor = {{ show = {{ voice = {show} }} }} }}"
@@ -88,14 +87,14 @@ fn a_user_sets_the_blink() {
 
 #[test]
 fn a_gain_warn_is_read_in_dbfs() {
-    let source = current("tui = { monitor = { gain_warn = -12 } }");
-    assert_eq!(user(&source).unwrap().tui.monitor_gain_warn_db, -12.0);
+    let source = current("tui = { monitor = { peak_warn = -12 } }");
+    assert_eq!(user(&source).unwrap().tui.monitor_peak_warn_db, -12.0);
 }
 
 #[test]
 fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
     for warn in ["-61", "1", "'loud'"] {
-        let source = current(&format!("tui = {{ monitor = {{ gain_warn = {warn} }} }}"));
+        let source = current(&format!("tui = {{ monitor = {{ peak_warn = {warn} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(
             matches!(
@@ -107,7 +106,7 @@ fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
         );
         assert_eq!(
             error.path().last(),
-            Some(&PathSegment::Field("gain_warn".to_string())),
+            Some(&PathSegment::Field("peak_warn".to_string())),
             "{warn}"
         );
     }
