@@ -201,13 +201,13 @@ return {
 				},
 			},
 			{
-				"keyboard",
+				"notes",
 				{
 					{
 						"degrees",
 						false,
 						"boolean",
-						"true: a held key shows its scale degree in the scene's key; false: its note name",
+						"true: held notes show their scale degree in the scene's key; false: their name",
 					},
 				},
 			},
