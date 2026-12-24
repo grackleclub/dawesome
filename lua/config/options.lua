@@ -361,7 +361,12 @@ return {
 						"number",
 						"a shorter period scoring this share of the best wins: raise if it reads a harmonic, lower if an octave low; 0 to 1",
 					},
-					{ "floor", -60, "number", "dBFS below which a tuner reads silence; -120 to 0" },
+					{
+						"floor",
+						-50,
+						"number",
+						"dBFS below which a tuner reads silence: above the meters' floors, since a note too quiet to tune can still be heard; -120 to 0",
+					},
 					{
 						"low",
 						25,
