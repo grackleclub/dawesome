@@ -63,6 +63,9 @@ pub(crate) struct Tuner<'a> {
     pub(crate) ink: Ink,
 }
 
+/// Cells of color either side of the note's name, in tune.
+const LIT: u16 = 3;
+
 /// Longer than any MIDI number.
 const ROOM: usize = 8;
 
@@ -123,12 +126,13 @@ impl Tuner<'_> {
             };
         }
         let style = Style::new().fg(self.ink.of(reading.cents, self.tolerances));
-        let (from, to) = centered(buf, names[1].unwrap_or_default(), style);
-        // in tune, the note sits on its color, a space of it either side
+        let (mut from, mut to) = centered(buf, names[1].unwrap_or_default(), style);
+        // in tune, the note sits on a wide band of its color
         if reading.cents.abs() <= self.tolerances.exact {
             let lit = style.add_modifier(Modifier::REVERSED);
-            let (from, to) = (from.saturating_sub(1).max(area.x), to.min(area.right() - 1));
-            for x in from..=to {
+            from = from.saturating_sub(LIT).max(area.x);
+            to = to.saturating_add(LIT).min(area.right());
+            for x in from..to {
                 buf[(x, area.y)].set_style(lit);
             }
         }

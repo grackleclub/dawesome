@@ -1,6 +1,6 @@
-//! The tuner's gauge: a heavy bar from a center mark toward the reading's
-//! cents, on a thin track from the note below to the note above, even
-//! throughout or logarithmic past a knee.
+//! The tuner's gauge: a bar from a center dot toward the reading's cents, on
+//! a thin track from the note below to the note above, even throughout or
+//! logarithmic past a knee. In tune, the dot fills.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -14,8 +14,9 @@ use crate::spec::Tolerances;
 /// Cents at either end, a semitone; a reading past them clamps.
 pub(crate) const SPAN: f32 = 100.0;
 
-/// A bar from the center toward the reading on one row; the center takes
-/// the band's color too, so a reading too small for a half cell shows.
+/// A bar from the center toward the reading on one row. The center is a
+/// hollow dot on the band's color, so a reading too small for a half cell
+/// shows; in tune it fills.
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
@@ -76,24 +77,26 @@ impl Widget for Meter {
         let center = Self::center(area.width);
         let reach = self.cents.map_or(0, |c| self.reach(c, area.width));
         let ink = self.cents.map(|c| self.ink.of(c, self.tolerances));
+        let exact = self.cents.is_some_and(|c| c.abs() <= self.tolerances.exact);
         for i in 0..area.width {
-            // half cells this cell covers, the nearer first
+            // the cell's place from the center; its half cells, the nearer
+            // first
             let away = i32::from(i) - i32::from(center);
-            let glyph = match (away, reach) {
-                (0, _) => '┼',
-                (a, r) if a > 0 && r >= 2 * a => '━',
-                (a, r) if a > 0 && r == 2 * a - 1 => '╸',
-                (a, r) if a < 0 && r <= 2 * a => '━',
-                (a, r) if a < 0 && r == 2 * a + 1 => '╺',
-                _ => '─',
+            let bar = match (away, reach) {
+                (a, r) if a > 0 && r >= 2 * a => Some('█'),
+                (a, r) if a > 0 && r == 2 * a - 1 => Some('▌'),
+                (a, r) if a < 0 && r <= 2 * a => Some('█'),
+                (a, r) if a < 0 && r == 2 * a + 1 => Some('▐'),
+                _ => None,
             };
-            let fg = match (glyph, ink) {
-                ('─', _) | (_, None) => self.ink.grid,
-                (_, Some(ink)) => ink,
+            let (glyph, style) = match (away, ink, bar) {
+                (0, None, _) => ('○', Style::new().fg(self.ink.grid)),
+                (0, Some(_), _) if exact => ('●', Style::new().fg(self.ink.exact)),
+                (0, Some(ink), _) => ('○', Style::new().bg(ink)),
+                (_, Some(ink), Some(bar)) => (bar, Style::new().fg(ink)),
+                _ => ('─', Style::new().fg(self.ink.grid)),
             };
-            buf[(area.x + i, area.y)]
-                .set_char(glyph)
-                .set_style(Style::new().fg(fg));
+            buf[(area.x + i, area.y)].set_char(glyph).set_style(style);
         }
     }
 }

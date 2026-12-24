@@ -85,7 +85,8 @@ fn the_note_and_needle_take_the_color_of_their_band() {
     ] {
         let drawn = rendered(Some(Reading { cents, ..A4 }), NAMES, 18, 2);
         assert_eq!(drawn[(8, 0)].fg, color, "{cents}");
-        assert!((0..18).any(|x| drawn[(x, 1)].fg == color), "{cents}");
+        let center = &drawn[(8, 1)];
+        assert!(center.fg == color || center.bg == color, "{cents}");
     }
 }
 
@@ -98,11 +99,14 @@ fn an_empty_area_draws_nothing() {
 #[test]
 fn in_tune_the_note_sits_on_its_color() {
     let lit = rendered(Some(Reading { cents: 0.5, ..A4 }), NAMES, 18, 2);
-    for x in 7..=10 {
+    // A4 at 8 and 9, and three cells either side
+    for x in 5..=12 {
         assert!(lit[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
         assert_eq!(lit[(x, 0)].fg, INK.exact, "{x}");
     }
-    assert!(!lit[(6, 0)].modifier.contains(Modifier::REVERSED));
+    assert!(!lit[(4, 0)].modifier.contains(Modifier::REVERSED));
+    assert!(!lit[(13, 0)].modifier.contains(Modifier::REVERSED));
+    assert_eq!(line(&lit, 0), "G♯4     A4     A♯4");
     let near = rendered(Some(Reading { cents: 3.0, ..A4 }), NAMES, 18, 2);
     assert!((0..18).all(|x| !near[(x, 0)].modifier.contains(Modifier::REVERSED)));
 }

@@ -72,30 +72,37 @@ fn a_knee_spreads_the_cents_near_the_note() {
 }
 
 #[test]
-fn no_reading_draws_the_track_and_its_center() {
+fn no_reading_draws_the_track_and_a_hollow_center() {
     let drawn = rendered(None, 9);
-    assert_eq!(row(&drawn), "────┼────");
+    assert_eq!(row(&drawn), "────○────");
     assert!(needle(&drawn).is_empty());
 }
 
 #[test]
-fn in_tune_colors_only_the_center() {
-    let drawn = rendered(Some(0.0), 9);
-    assert_eq!(row(&drawn), "────┼────");
-    assert_eq!(needle(&drawn), [4]);
+fn off_pitch_sits_the_hollow_center_on_its_band() {
+    let drawn = rendered(Some(3.0), 9);
+    assert_eq!(drawn[(4, 0)].symbol(), "○");
+    assert_eq!(drawn[(4, 0)].bg, INK.near);
+}
+
+#[test]
+fn in_tune_fills_only_the_center() {
+    let drawn = rendered(Some(0.5), 11);
+    assert_eq!(row(&drawn), "─────●─────");
+    assert_eq!(drawn[(5, 0)].fg, INK.exact);
+    assert_eq!(drawn[(5, 0)].bg, Color::Reset);
 }
 
 #[test]
 fn sharp_bars_right_and_flat_left_in_half_cells() {
-    let m = meter(None, 0.0);
     // 4 cells either side of 9: 8 half cells over 100 cents
     for (cents, want) in [
-        (12.5, "────┼╸───"),
-        (25.0, "────┼━───"),
-        (50.0, "────┼━━──"),
-        (100.0, "────┼━━━━"),
-        (-12.5, "───╺┼────"),
-        (-50.0, "──━━┼────"),
+        (12.5, "────○▌───"),
+        (25.0, "────○█───"),
+        (50.0, "────○██──"),
+        (100.0, "────○████"),
+        (-12.5, "───▐○────"),
+        (-50.0, "──██○────"),
     ] {
         let area = Rect::new(0, 0, 9, 1);
         let mut drawn = Buffer::empty(area);
@@ -106,14 +113,15 @@ fn sharp_bars_right_and_flat_left_in_half_cells() {
         .render(area, &mut drawn);
         assert_eq!(row(&drawn), want, "{cents}");
     }
+    let m = meter(None, 0.0);
     assert_eq!(m.reach(30.0, 9), -m.reach(-30.0, 9));
 }
 
 #[test]
 fn the_bar_takes_its_band_color() {
     let drawn = rendered(Some(30.0), 18);
-    let bar = needle(&drawn);
-    assert!(bar.len() > 1);
+    let bar: Vec<u16> = (9..18).filter(|&x| drawn[(x, 0)].symbol() != "─").collect();
+    assert!(!bar.is_empty());
     assert!(bar.iter().all(|&x| drawn[(x, 0)].fg == INK.none));
 }
 
