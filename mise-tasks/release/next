@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="name release.yml's build, a release or a dev build, and set its version in the tree"
+#MISE description="name release.yml's build, a release or a dev build, and set a release's version in the tree"
 #USAGE flag "--dry-run" help="print what it would build, and set nothing"
 #
 # Counts from the tags, not Cargo.toml, so release.yml and a person get the
@@ -95,7 +95,9 @@ emit "version=$version"
 emit "sha=$sha"
 emit "prerelease=$([ "$release" = true ] && echo false || echo true)"
 
-if [ "$dry_run" = true ]; then
+# a dev build names itself through DAWESOME_VERSION alone; Cargo.toml keeps
+# the release it builds on, which may be ahead of the latest tag
+if [ "$dry_run" = true ] || [ "$release" != true ]; then
     exit 0
 fi
 if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
@@ -103,7 +105,7 @@ if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
 fi
 # a user's settings.lua older than the built-in one is out of date, so the
 # file names the release that last changed it
-if [ "$release" = true ] && ! git diff --quiet "v$latest" HEAD -- "$options"; then
+if ! git diff --quiet "v$latest" HEAD -- "$options"; then
     stamped="$options.stamped"
     if ! sed -E "s/^([[:space:]]*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options" >"$stamped"; then
         fail "cannot stamp $options"
