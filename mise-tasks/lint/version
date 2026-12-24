@@ -29,17 +29,21 @@ fi
 if ! tags=$(git tag --list 'v*'); then
     fail "cannot list tags"
 fi
-latest=$({ grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<<"$tags" || true; } | sort -V | tail -1)
+latest=$({ grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<<"$tags" || true; } | sort -V | tail -1)
 latest=${latest#v}
 [ -n "$latest" ] || fail "no release tag vX.Y.Z; fetch the tags"
 
+# kept, or one bump from the latest release that never goes below the base
 IFS=. read -r major minor patch <<<"$latest"
-allowed=("$was" "$latest" "$major.$minor.$((patch + 1))" "$major.$((minor + 1)).0" "$((major + 1)).0.0")
 ok=false
-for v in "${allowed[@]}"; do
-    if [ "$version" = "$v" ]; then ok=true; fi
-done
-$ok || fail "version $version is neither $base's $was nor one bump from v$latest"
+if [ "$version" = "$was" ]; then
+    ok=true
+elif [ "$(printf '%s\n' "$was" "$version" | sort -V | head -1)" = "$was" ]; then
+    for v in "$major.$minor.$((patch + 1))" "$major.$((minor + 1)).0" "$((major + 1)).0.0"; do
+        if [ "$version" = "$v" ]; then ok=true; fi
+    done
+fi
+$ok || fail "version $version is neither $base's $was nor one bump from v$latest above it"
 
 if ! fork=$(git merge-base "$base" HEAD); then
     fail "cannot find where HEAD left $base"
@@ -48,6 +52,9 @@ if git diff --quiet "$fork" -- "$options"; then
     exit 0
 fi
 stamp=$(grep -oE '^\s*\{ "version", "[^"]*"' "$options" | grep -oE '"[^"]*"$' | tr -d '"')
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+    fail "$options changed since $base, but v$version is released; run mise run release:bump patch"
+fi
 if [ "$stamp" != "$version" ]; then
     fail "$options changed since $base, so its version must be $version, not '${stamp:-none}'"
 fi

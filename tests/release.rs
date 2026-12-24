@@ -135,6 +135,19 @@ fn a_branch_is_a_dev_build_even_with_a_bump() {
 }
 
 #[test]
+fn a_branch_at_a_released_version_is_a_dev_build_of_the_next() {
+    let dir = released();
+    commit(dir.path(), "0.40.3", "0.40.3");
+    let short = &sha(dir.path())[..7];
+    let branch = [
+        ("GITHUB_REF", "refs/heads/turk/x"),
+        ("GITHUB_REF_NAME", "turk/x"),
+    ];
+    let out = next(dir.path(), &branch).unwrap();
+    assert_eq!(out[1], format!("version=0.40.4-dev.2+{short}.turk-x"));
+}
+
+#[test]
 fn a_version_that_is_not_major_minor_patch_is_no_build() {
     let dir = released();
     commit(dir.path(), "0.41.0-beta.1", "0.40.3");
@@ -143,7 +156,11 @@ fn a_version_that_is_not_major_minor_patch_is_no_build() {
 
 /// `lint:version` on a branch off `main` at `version` and `stamp`.
 fn lint(version: &str, stamp: &str) -> bool {
-    let dir = released();
+    lint_on(released(), version, stamp)
+}
+
+/// `lint:version` on a branch off `dir`'s main at `version` and `stamp`.
+fn lint_on(dir: tempfile::TempDir, version: &str, stamp: &str) -> bool {
     git(dir.path(), &["checkout", "--quiet", "-b", "pr"]);
     commit(dir.path(), version, stamp);
     task(dir.path(), "lint/version", &[("VERSION_BASE", "main")])
@@ -159,6 +176,28 @@ fn a_version_is_kept_or_bumped_once() {
     assert!(lint("1.0.0", "0.40.3"));
     assert!(!lint("0.40.30", "0.40.3"));
     assert!(!lint("0.42.0", "0.40.3"));
+}
+
+/// Main at a bump that never released, as after a failed release.
+fn pending() -> tempfile::TempDir {
+    let dir = released();
+    commit(dir.path(), "0.41.0", "0.41.0");
+    dir
+}
+
+#[test]
+fn a_pending_release_is_kept_or_passed_never_undone() {
+    assert!(lint_on(pending(), "0.41.0", "0.41.0"));
+    assert!(lint_on(pending(), "1.0.0", "0.41.0"));
+    assert!(!lint_on(pending(), "0.40.4", "0.41.0"));
+    assert!(!lint_on(pending(), "0.40.3", "0.41.0"));
+}
+
+/// The options would ship in the next release under the last one's stamp.
+#[test]
+fn changed_options_need_an_unreleased_version() {
+    assert!(!lint("0.40.3", "0.40.3-changed"));
+    assert!(lint("0.40.4", "0.40.4"));
 }
 
 #[test]

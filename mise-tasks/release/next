@@ -54,6 +54,11 @@ else
     fi
 fi
 
+# a second run at the same commit would fail late, at gh release create
+if git rev-parse -q --verify "refs/tags/v$build" >/dev/null; then
+    fail "tag v$build already exists"
+fi
+
 emit "release=$release"
 emit "version=$build"
 emit "sha=$sha"
