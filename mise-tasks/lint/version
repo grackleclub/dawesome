@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#MISE description="Cargo.toml's version is the base branch's or one bump from the latest tag, and options.lua names it"
+#
+# A typo such as 0.1.0 to 0.10.0 would become a permanent tag on merge.
+# options.lua names the release it ships in, which a user's settings.lua
+# is compared with. VERSION_BASE is the base branch, origin/main by default.
+
+base=${VERSION_BASE:-origin/main}
+options=lua/config/options.lua
+
+fail() {
+    echo "::error title=lint:version::$*"
+    exit 1
+}
+version_of() {
+    yq -p toml -oy -r '.package.version' "$@"
+}
+
+if ! version=$(version_of Cargo.toml); then
+    fail "cannot read the version from Cargo.toml"
+fi
+if ! toml=$(git show "$base:Cargo.toml"); then
+    fail "cannot read Cargo.toml at $base; fetch it, or set VERSION_BASE"
+fi
+if ! was=$(version_of - <<<"$toml"); then
+    fail "cannot read the version at $base"
+fi
+if ! tags=$(git tag --list 'v*'); then
+    fail "cannot list tags"
+fi
+latest=$({ grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<<"$tags" || true; } | sort -V | tail -1)
+latest=${latest#v}
+[ -n "$latest" ] || fail "no release tag vX.Y.Z; fetch the tags"
+
+# kept, or one bump from the latest release that never goes below the base
+IFS=. read -r major minor patch <<<"$latest"
+ok=false
+if [ "$version" = "$was" ]; then
+    ok=true
+elif [ "$(printf '%s\n' "$was" "$version" | sort -V | head -1)" = "$was" ]; then
+    for v in "$major.$minor.$((patch + 1))" "$major.$((minor + 1)).0" "$((major + 1)).0.0"; do
+        if [ "$version" = "$v" ]; then ok=true; fi
+    done
+fi
+$ok || fail "version $version is neither $base's $was nor one bump from v$latest above it"
+
+stamp=$(grep -oE '^\s*\{ "version", "[^"]*"' "$options" | grep -oE '"[^"]*"$' | tr -d '"')
+if [ "$stamp" != "$version" ]; then
+    fail "$options names '${stamp:-none}', not Cargo.toml's $version; mise run release:bump sets both"
+fi

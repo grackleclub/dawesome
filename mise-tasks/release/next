@@ -1,14 +1,10 @@
 #!/usr/bin/env bash
-#MISE description="name release.yml's build, a release or a dev build, and set its version in the tree"
-#USAGE flag "--dry-run" help="print what it would build, and set nothing"
+#MISE description="name release.yml's build: Cargo.toml's version on main until it is tagged, else a dev build"
 #
-# Counts from the tags, not Cargo.toml, so release.yml and a person get the
-# same answer. A push reads every merge since the latest release, not only
-# its own, so a labelled merge whose run was replaced in the queue, or
-# failed, is still released by the next one.
-
-dry_run=${usage_dry_run:-false}
-options=lua/config/options.lua
+# A PR bumps Cargo.toml (mise run release:bump). On main, a version with no
+# tag yet is a release, so a failed release is retried by the next push or a
+# manual run. Anything else is a dev build, which DAWESOME_VERSION names;
+# nothing is committed.
 
 fail() {
     echo "::error title=release:next::$*"
@@ -23,95 +19,47 @@ emit() {
     fi
 }
 
-if ! tags=$(git tag --list 'v*'); then
-    fail "cannot list tags"
+if ! version=$(yq -p toml -oy -r '.package.version' Cargo.toml); then
+    fail "cannot read the version from Cargo.toml"
 fi
-latest=$({ grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' <<<"$tags" || true; } | sort -V | tail -1)
-latest=${latest#v}
-if [ -z "$latest" ]; then
-    fail "no release tag vX.Y.Z to count from; fetch the tags"
+if [[ ! $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    fail "Cargo.toml version '$version' is not MAJOR.MINOR.PATCH"
 fi
 if ! sha=$(git rev-parse HEAD); then
     fail "cannot read HEAD"
 fi
-
-part=""
-if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
-    if [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
-        case ${PART:-} in
-        patch | minor | major) part=$PART ;;
-        *) fail "part '${PART:-}' is not patch, minor or major" ;;
-        esac
-    else
-        if ! commits=$(git rev-list "v$latest..HEAD"); then
-            fail "cannot list the commits since v$latest"
-        fi
-        rank=0
-        for commit in $commits; do
-            # a commit can sit in several PRs, as a stack's do; only the one
-            # that merged it counts
-            if ! labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
-                --jq ".[] | select(.merge_commit_sha == \"$commit\") | .labels[].name"); then
-                fail "cannot read the PR that merged $commit"
-            fi
-            at=0
-            if grep -qxF v.major <<<"$labels"; then
-                at=3
-            elif grep -qxF v.minor <<<"$labels"; then
-                at=2
-            elif grep -qxF v.patch <<<"$labels"; then
-                at=1
-            fi
-            if [ "$at" -gt "$rank" ]; then rank=$at; fi
-        done
-        parts=("" patch minor major)
-        part=${parts[$rank]}
-    fi
+tagged=false
+if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+    tagged=true
 fi
 
-IFS=. read -r major minor patch <<<"$latest"
-case $part in
-major) version="$((major + 1)).0.0" ;;
-minor) version="$major.$((minor + 1)).0" ;;
-patch) version="$major.$minor.$((patch + 1))" ;;
-*)
-    if ! n=$(git rev-list --count "v$latest..HEAD"); then
-        fail "cannot count the commits since v$latest"
+release=false
+if [ "${GITHUB_REF:-}" = refs/heads/main ] && [ "$tagged" = false ]; then
+    release=true
+    build=$version
+else
+    # below the release it leads to; the commit count orders main's builds
+    base=$version
+    if [ "$tagged" = true ]; then
+        IFS=. read -r major minor patch <<<"$version"
+        base="$major.$minor.$((patch + 1))"
     fi
-    version="$major.$minor.$((patch + 1))-dev.$n+${sha::7}"
+    if ! n=$(git rev-list --count HEAD); then
+        fail "cannot count the commits"
+    fi
+    build="$base-dev.$n+${sha::7}"
     if [ "${GITHUB_REF:-}" != refs/heads/main ]; then
         branch=${GITHUB_REF_NAME:-$(git branch --show-current)}
-        version="$version.${branch//[^0-9A-Za-z-]/-}"
+        build="$build.${branch//[^0-9A-Za-z-]/-}"
     fi
-    ;;
-esac
-if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-    fail "tag v$version already exists"
 fi
 
-release=$([ -n "$part" ] && echo true || echo false)
+# a second run at the same commit would fail late, at gh release create
+if git rev-parse -q --verify "refs/tags/v$build" >/dev/null; then
+    fail "tag v$build already exists"
+fi
+
 emit "release=$release"
-emit "version=$version"
+emit "version=$build"
 emit "sha=$sha"
 emit "prerelease=$([ "$release" = true ] && echo false || echo true)"
-
-if [ "$dry_run" = true ]; then
-    exit 0
-fi
-if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version "$version"; then
-    fail "cannot set the version to $version"
-fi
-# a user's settings.lua older than the built-in one is out of date, so the
-# file names the release that last changed it
-if [ "$release" = true ] && ! git diff --quiet "v$latest" HEAD -- "$options"; then
-    stamped="$options.stamped"
-    if ! sed -E "s/^([[:space:]]*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options" >"$stamped"; then
-        fail "cannot stamp $options"
-    fi
-    if ! mv "$stamped" "$options"; then
-        fail "cannot replace $options with $stamped"
-    fi
-    if ! grep -qE "^[[:space:]]*\{ \"version\", \"$version\"" "$options"; then
-        fail "$options has no version line to stamp"
-    fi
-fi

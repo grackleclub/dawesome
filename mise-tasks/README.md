@@ -20,10 +20,12 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:ps1`](./lint/ps1) | PSScriptAnalyzer on `install.ps1` and `tests/winstall.ps1`; skipped without `pwsh`, except in CI |
 | [`test:winstall`](./test/winstall) | `install.ps1` from the latest release under Windows PowerShell and PowerShell 7: install, `--version`, `update --dev`, `update` back to stable, uninstall, nothing left; Windows only, run by `release.yml` |
 | [`lint:shell`](./lint/shell) | shellcheck on every shell file task |
+| [`lint:version`](./lint/version) | Cargo.toml's version is the base branch's or one bump from the latest tag, and `lua/config/options.lua` names it; `VERSION_BASE` sets the base, `origin/main` by default |
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`notices`](./notices) | writes third-party license notices for a release |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
-| [`release:next`](./release/next) | names `release.yml`'s build from the tags and the merged PRs' labels or a manual run's `part`: a release, or a dev build `X.Y.(Z+1)-dev.N+sha[.branch]`; sets the version in the tree, and on a release stamps `lua/config/options.lua` when it changed since the last; `--dry-run` only prints; run by `release.yml` |
+| [`release:bump`](./release/bump) | bumps Cargo.toml's `major`, `minor` or `patch` in a PR, so main releases it on merge, and stamps `lua/config/options.lua` with it |
+| [`release:next`](./release/next) | names `release.yml`'s build: on main, Cargo.toml's version while it has no tag; else a dev build `X.Y.Z-dev.N+sha[.branch]`, N the commit count; changes nothing; run by `release.yml` |
 | [`release:prune`](./release/prune) | deletes dev builds whose branch is gone or older than `PRUNE_DAYS` (30), keeping releases and main's highest dev build; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |
