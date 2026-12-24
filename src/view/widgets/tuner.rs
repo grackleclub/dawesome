@@ -1,5 +1,5 @@
-//! Tuner: the nearest note between its neighbors, over a needle meter of
-//! its cents; a dash and an idle meter without a pitch.
+//! Tuner: the nearest note and its cents, over a meter of them; a dash
+//! and an idle meter without a pitch.
 //!
 //! Only `core` and ratatui's no_std widgets, so it can draw on an embedded
 //! display.
@@ -50,13 +50,13 @@ impl Ink {
     }
 }
 
-/// The note's name over the meter's center, its neighbors' at the meter's
-/// ends, and the needle under them.
+/// The note's name over the meter's center, its cents at the end it is
+/// off toward, and the meter under them.
 pub(crate) struct Tuner<'a> {
     pub(crate) reading: Option<Reading>,
-    /// the notes below, at, and above the reading's, as the scene spells
-    /// them, `F♯4`; none draws a note's MIDI number
-    pub(crate) names: [Option<&'a str>; 3],
+    /// the reading's note as the scene spells it, `F♯4`; none draws its
+    /// MIDI number
+    pub(crate) name: Option<&'a str>,
     pub(crate) tolerances: Tolerances,
     pub(crate) scale: Scale,
     /// cells the in-tune band stops short of either end
@@ -89,8 +89,9 @@ impl Widget for Tuner<'_> {
 }
 
 impl Tuner<'_> {
-    /// The note centered, in its band's color, and its neighbors flush with
-    /// the ends when they clear it; a dash without a pitch.
+    /// The note centered, in its band's color, and its cents flush with the
+    /// meter's end on the side it is off, when they clear it; a dash without
+    /// a pitch.
     fn line(&self, area: Rect, buf: &mut Buffer) {
         let centered = |buf: &mut Buffer, text: &str, style: Style| {
             let wide = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
@@ -102,31 +103,14 @@ impl Tuner<'_> {
             centered(buf, "—", Style::new().fg(self.ink.none));
             return;
         };
-        let mut numbers = [Text::default(), Text::default(), Text::default()];
-        let notes = [
-            reading.note.checked_sub(1),
-            Some(reading.note),
-            reading.note.checked_add(1).filter(|&n| n < 128),
-        ];
-        let mut names: [Option<&str>; 3] = [None; 3];
-        for ((name, number), (given, note)) in names
-            .iter_mut()
-            .zip(numbers.iter_mut())
-            .zip(self.names.iter().zip(notes))
-        {
-            *name = match (given, note) {
-                (Some(given), _) => Some(given),
-                (None, Some(note)) => {
-                    let _ = write!(number, "{note}");
-                    Some(number.as_str())
-                }
-                (None, None) => None,
-            };
-        }
-        let style = Style::new()
-            .fg(self.ink.of(reading.cents, self.tolerances))
-            .add_modifier(Modifier::BOLD);
-        let (mut from, mut to) = centered(buf, names[1].unwrap_or_default(), style);
+        let mut number = Text::default();
+        let name = self.name.unwrap_or_else(|| {
+            let _ = write!(number, "{}", reading.note);
+            number.as_str()
+        });
+        let ink = self.ink.of(reading.cents, self.tolerances);
+        let style = Style::new().fg(ink).add_modifier(Modifier::BOLD);
+        let (mut from, mut to) = centered(buf, name, style);
         // in tune, the note sits on a band of its color nearly as wide as
         // the tuner
         if reading.cents.abs() <= self.tolerances.exact {
@@ -137,23 +121,25 @@ impl Tuner<'_> {
                 buf[(x, area.y)].set_style(lit);
             }
         }
-        let grid = Style::new().fg(self.ink.grid);
+        // whole cents, half away from zero: f32::round is not in core
+        let whole = (reading.cents.abs() + 0.5) as u32;
+        if whole == 0 {
+            return;
+        }
+        let mut cents = Text::default();
+        let _ = write!(cents, "{whole:>2}¢");
+        let label = cents.as_str();
+        let wide = u16::try_from(label.chars().count()).unwrap_or(u16::MAX);
         // flush with the meter's ends, which may stop short of the area's
         let center = area.x + Meter::center(area.width);
         let cells = meter::Fit::new(self.scale, area.width).cells();
-        let (left, right) = (center - cells, center + cells + 1);
-        if let Some(below) = names[0] {
-            let wide = u16::try_from(below.chars().count()).unwrap_or(u16::MAX);
-            if left.saturating_add(wide) < from {
-                buf.set_stringn(left, area.y, below, usize::from(wide), grid);
-            }
-        }
-        if let Some(above) = names[2] {
-            let wide = u16::try_from(above.chars().count()).unwrap_or(u16::MAX);
-            let x = right.saturating_sub(wide);
-            if x > to {
-                buf.set_stringn(x, area.y, above, usize::from(wide), grid);
-            }
+        let x = if reading.cents < 0.0 {
+            center.saturating_sub(cells)
+        } else {
+            (center + cells + 1).saturating_sub(wide)
+        };
+        if x.saturating_add(wide) < from || x > to {
+            buf.set_stringn(x, area.y, label, usize::from(wide), Style::new().fg(ink));
         }
     }
 }

@@ -52,9 +52,8 @@ pub(crate) enum Tiny<'a> {
     },
     Tuner {
         reading: Option<Reading>,
-        /// the notes below, at, and above the reading's, as the scene
-        /// spells them
-        names: [Option<&'a str>; 3],
+        /// the reading's note as the scene spells it
+        name: Option<&'a str>,
         tolerances: Tolerances,
         scale: Scale,
         pill_inset: u16,
@@ -66,15 +65,16 @@ pub(crate) enum Tiny<'a> {
 #[cfg(test)]
 pub(crate) const fn tuner_tiny(
     reading: Option<Reading>,
-    names: [Option<&'static str>; 3],
+    name: Option<&'static str>,
 ) -> Tiny<'static> {
     Tiny::Tuner {
         reading,
-        names,
+        name,
         scale: Scale {
             span: 50,
             tick: 10,
             fine: 5,
+            zoom: 2,
         },
         pill_inset: 1,
         tolerances: Tolerances {
@@ -136,14 +136,14 @@ impl Widget for Tiny<'_> {
             .render(area, buf),
             Tiny::Tuner {
                 reading,
-                names,
+                name,
                 tolerances,
                 scale,
                 pill_inset,
                 ink,
             } => Tuner {
                 reading,
-                names,
+                name,
                 tolerances,
                 scale,
                 pill_inset,

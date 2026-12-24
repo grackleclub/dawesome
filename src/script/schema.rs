@@ -423,6 +423,8 @@ pub(super) const CONFIG_TUNER: Schema = Schema {
         optional(field::FINE, Ty::Integer, Bound::Between(0.0, 50.0)),
         optional(field::TICK, Ty::Integer, Bound::Between(1.0, 50.0)),
         optional(field::SPAN, Ty::Integer, Bound::Between(10.0, 100.0)),
+        // cells a cent; past 4 even a full-screen meter cannot spread so far
+        optional(field::ZOOM, Ty::Integer, Bound::Between(1.0, 4.0)),
         // cells; past 20 the color fills any meter worth drawing
         optional(field::PILL_INSET, Ty::Integer, Bound::Between(0.0, 20.0)),
         // ms; past a second a reading lags any note worth tuning

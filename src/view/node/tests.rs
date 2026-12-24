@@ -56,7 +56,7 @@ const TINIES: Tinies<'static> = [
             cents: 3.0,
             hz: 440.0,
         }),
-        [Some("G♯4"), Some("A4"), Some("A♯4")],
+        Some("A4"),
     ),
 ];
 
@@ -164,11 +164,11 @@ fn braille(buffer: &Buffer, x: u16, y: u16) -> bool {
 #[test]
 fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     let buffer = small(&ALL, &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 29, 11));
+    assert_eq!(buffer.area, Rect::new(0, 0, 30, 11));
     assert_eq!(row(&buffer, 0, 0, 8), "┌ morph ");
-    assert_eq!(buffer[(28, 0)].symbol(), "┐");
+    assert_eq!(buffer[(29, 0)].symbol(), "┐");
     assert_eq!(row(&buffer, 1, 0, 19), "│gain│ oscilloscope");
-    assert_eq!(buffer[(28, 1)].symbol(), "│");
+    assert_eq!(buffer[(29, 1)].symbol(), "│");
     for y in [2, 3] {
         assert_eq!(row(&buffer, y, 0, 7), "│ ██ │ ", "{y}");
         assert!(braille(&buffer, 7, y), "{y}");
@@ -177,11 +177,11 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     for y in [5, 6] {
         assert_eq!(buffer[(7, y)].symbol(), "█", "{y}");
     }
-    // named over its notes and meter, like the graphs
+    // named over its note and meter, like the graphs; 21 wide, ticked
     assert_eq!(row(&buffer, 7, 0, 12), "│ ██ │ tuner");
-    assert_eq!(row(&buffer, 8, 7, 29), "G♯4      A4     A♯4  │");
-    assert_eq!(buffer[(7, 9)].symbol(), "─");
-    assert_eq!(buffer[(28, 10)].symbol(), "┘");
+    assert_eq!(row(&buffer, 8, 7, 30), "         A4        3¢ │");
+    assert_eq!(row(&buffer, 9, 7, 28), "┼┼┼┼┼┴┴┴┴┴●███┴┴┼┼┼┼┼");
+    assert_eq!(buffer[(29, 10)].symbol(), "┘");
 }
 
 #[test]
@@ -198,11 +198,11 @@ fn a_small_name_highlights_its_key() {
 #[test]
 fn small_grows_only_by_the_monitors_shown() {
     let buffer = small(&[Monitor::Oscilloscope], &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 24, 5));
+    assert_eq!(buffer.area, Rect::new(0, 0, 25, 5));
     assert_eq!(row(&buffer, 1, 0, 14), "│ oscilloscope");
     assert_eq!(buffer[(0, 4)].symbol(), "└");
     let buffer = small(&[Monitor::Gain, Monitor::Tuner], &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 29, 5));
+    assert_eq!(buffer.area, Rect::new(0, 0, 30, 5));
     assert_eq!(row(&buffer, 1, 0, 12), "│gain│ tuner");
     assert_eq!(row(&buffer, 3, 0, 6), "│ ██ │");
 }
@@ -264,8 +264,8 @@ fn small_size_fits_its_parts() {
     let body = [Row::line("minilogue")];
     assert_eq!(width(4, &body, &[]), 13);
     assert_eq!(width(0, &[Row::pair("gate", "release")], &[]), 17);
-    assert_eq!(width(4, &[], &ALL), 29);
-    assert_eq!(width(4, &[], &[Monitor::Oscilloscope]), 24);
+    assert_eq!(width(4, &[], &ALL), 30);
+    assert_eq!(width(4, &[], &[Monitor::Oscilloscope]), 25);
     assert_eq!(height(&body, &[]), 3);
     assert_eq!(height(&[], &[]), 3);
     assert_eq!(height(&[], &ALL), 11);
@@ -288,11 +288,10 @@ fn large_boxes_gain_left_and_stacks_the_rest() {
     assert_eq!(buffer[(10, 8)].symbol(), "█");
     // the tuner's box: the notes over the meter
     assert_eq!(row(&buffer, 12, 9, 18), "┌ tuner ─");
-    // 52 wide: 23 of its 25 cells either side, 4 per long tick
-    assert_eq!(row(&buffer, 13, 10, 15), "  G♯4");
+    // 52 wide: 24 of its 25 cells either side, 2 a fine cent
     assert_eq!(row(&buffer, 13, 35, 37), "A4");
-    assert_eq!(row(&buffer, 13, 56, 63), "A♯4   │");
-    assert_eq!(row(&buffer, 14, 10, 18), "  ┼───┼─");
+    assert_eq!(row(&buffer, 13, 57, 63), " 3¢  │");
+    assert_eq!(row(&buffer, 14, 10, 18), " ┼──┼──┼");
     assert_eq!(buffer[(62, 15)].symbol(), "┘");
     assert_eq!(buffer[(63, 16)].symbol(), "┘");
 }

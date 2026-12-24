@@ -372,15 +372,16 @@ pub struct Tolerances {
     pub off: f32,
 }
 
-/// The tuner meter's scale, in cents either side of the center: a cell
-/// and a short tick per cent to `fine`, long ticks every `tick`, ends at
-/// `span`. Each below the next.
+/// The tuner meter's scale, in cents either side of the center: a short
+/// tick per cent to `fine`, long ticks every `tick`, ends at `span`, each
+/// below the next; at most `zoom` cells a cent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Scale {
     pub span: u16,
     pub tick: u16,
     pub fine: u16,
+    pub zoom: u16,
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

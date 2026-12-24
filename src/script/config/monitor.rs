@@ -76,6 +76,7 @@ pub(super) fn scale(monitor: &mlua::Table) -> Result<Scale, Error> {
         span: span as u16,
         tick: tick as u16,
         fine: fine as u16,
+        zoom: tuner.get(field::ZOOM)?,
     })
 }
 

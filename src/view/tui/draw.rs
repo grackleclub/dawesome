@@ -482,13 +482,7 @@ pub(super) fn tinies<'a>(
     let reading = tap.and_then(Tap::reading);
     let tuner = Tiny::Tuner {
         reading,
-        names: reading.map_or([None; 3], |r| {
-            [
-                r.note.checked_sub(1).and_then(|n| names.name(n)),
-                names.name(r.note),
-                r.note.checked_add(1).and_then(|n| names.name(n)),
-            ]
-        }),
+        name: reading.and_then(|r| names.name(r.note)),
         tolerances: config.monitor_tuner_tolerances,
         scale: config.monitor_tuner_scale,
         pill_inset: config.monitor_tuner_pill_inset,

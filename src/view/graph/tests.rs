@@ -85,7 +85,7 @@ const TINIES: Tinies<'static> = [
         warn_at: 1.0,
         clip: Color::Red,
     },
-    crate::view::monitor::tuner_tiny(None, [None; 3]),
+    crate::view::monitor::tuner_tiny(None, None),
 ];
 
 fn drawn_with(

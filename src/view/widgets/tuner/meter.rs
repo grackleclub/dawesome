@@ -1,7 +1,7 @@
 //! The tuner's gauge: a bar from a center dot toward the reading's cents,
-//! on a ticked track. The `fine` cents nearest the note take a cell each;
-//! past them, each long tick's step takes as many cells as the width
-//! allows, up to a cent a cell. In tune, the dot fills.
+//! on a ticked track. The `fine` cents nearest the note take a cell or
+//! more each; past them, each long tick's step takes as many cells as the
+//! width allows. In tune, the dot fills.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -28,23 +28,43 @@ const MINOR: char = '┴';
 /// How one side of the meter spends its cells.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Fit {
-    /// A cell per fine cent, `first` cells on to the first long tick, then
-    /// `step` cells per long tick; `cells` in all.
-    Ticked { first: u16, step: u16, cells: u16 },
+    /// `per` cells a fine cent, `first` cells on to the first long tick,
+    /// then `step` cells per long tick; `cells` in all.
+    Ticked {
+        per: u16,
+        first: u16,
+        step: u16,
+        cells: u16,
+    },
     /// Too narrow for ticks: `cells` cells, even over the span.
     Even { cells: u16 },
 }
 
 impl Fit {
-    /// The widest fit for a meter `width` cells wide.
+    /// The most cells a fine cent that fits a meter `width` cells wide,
+    /// with at least as many cells a long tick, then the widest long
+    /// ticks.
     pub(crate) fn new(scale: Scale, width: u16) -> Self {
         let side = Meter::center(width);
-        let Scale { span, tick, fine } = scale;
-        for step in (1..=tick).rev() {
-            let first = (step * (tick - fine)).div_ceil(tick).max(1);
-            let cells = fine + first + (step * (span - tick)).div_ceil(tick);
-            if cells <= side {
-                return Fit::Ticked { first, step, cells };
+        let Scale {
+            span,
+            tick,
+            fine,
+            zoom,
+        } = scale;
+        for per in (1..=zoom.max(1)).rev() {
+            // far cents never wider than fine ones
+            for step in (per..=per * tick).rev() {
+                let first = (step * (tick - fine)).div_ceil(tick).max(1);
+                let cells = per * fine + first + (step * (span - tick)).div_ceil(tick);
+                if cells <= side {
+                    return Fit::Ticked {
+                        per,
+                        first,
+                        step,
+                        cells,
+                    };
+                }
             }
         }
         Fit::Even { cells: side }
@@ -67,13 +87,13 @@ impl Fit {
         let (tick, fine) = (f32::from(scale.tick), f32::from(scale.fine));
         match self {
             Fit::Even { cells } => c / span * f32::from(cells),
-            Fit::Ticked { .. } if c <= fine => c,
-            Fit::Ticked { first, .. } if c <= tick => {
-                fine + f32::from(first) * (c - fine) / (tick - fine)
+            Fit::Ticked { per, .. } if c <= fine => c * f32::from(per),
+            Fit::Ticked { per, first, .. } if c <= tick => {
+                fine * f32::from(per) + f32::from(first) * (c - fine) / (tick - fine)
             }
-            Fit::Ticked { first, step, .. } => {
-                fine + f32::from(first) + f32::from(step) * (c - tick) / tick
-            }
+            Fit::Ticked {
+                per, first, step, ..
+            } => fine * f32::from(per) + f32::from(first) + f32::from(step) * (c - tick) / tick,
         }
     }
 }
@@ -101,19 +121,27 @@ impl Meter {
 
     /// The tick on the track's cell `away` from the center, if any.
     fn tick(&self, fit: Fit, away: u16) -> Option<char> {
-        let Fit::Ticked { first, step, cells } = fit else {
+        let Fit::Ticked {
+            per,
+            first,
+            step,
+            cells,
+        } = fit
+        else {
             return None;
         };
-        let Scale { span, tick, fine } = self.scale;
-        if away <= fine {
-            return Some(MINOR);
+        let Scale {
+            span, tick, fine, ..
+        } = self.scale;
+        if away <= per * fine {
+            return away.is_multiple_of(per).then_some(MINOR);
         }
         // the span's end, when no long tick falls on it
         if away == cells {
             return Some(MAJOR);
         }
-        let past = away.checked_sub(fine + first)?;
-        (past % step == 0 && tick + past / step * tick <= span).then_some(MAJOR)
+        let past = away.checked_sub(per * fine + first)?;
+        (past.is_multiple_of(step) && tick + past / step * tick <= span).then_some(MAJOR)
     }
 }
 

@@ -540,6 +540,7 @@ mod field {
     pub(super) const NEAR: &str = "near";
     pub(super) const OFF: &str = "off";
     pub(super) const FINE: &str = "fine";
+    pub(super) const ZOOM: &str = "zoom";
     pub(super) const SPAN: &str = "span";
     pub(super) const PILL_INSET: &str = "pill_inset";
     pub(super) const TICK: &str = "tick";

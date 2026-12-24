@@ -19,7 +19,7 @@ mod tests;
 pub(crate) use row::Row;
 
 /// Cells a small node's stack takes across.
-const STACK: usize = 20;
+const STACK: usize = 21;
 const GAIN_SMALL: usize = 5;
 /// Borders included.
 const GAIN: u16 = 8;

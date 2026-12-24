@@ -20,6 +20,7 @@ const SCALE: Scale = Scale {
     span: 50,
     tick: 10,
     fine: 5,
+    zoom: 2,
 };
 
 fn rendered(cents: Option<f32>, width: u16) -> Buffer {
@@ -47,6 +48,7 @@ fn at_21_a_cell_per_fine_cent_then_one_per_long_tick() {
     assert_eq!(
         Fit::new(SCALE, 21),
         Fit::Ticked {
+            per: 1,
             first: 1,
             step: 1,
             cells: 10
@@ -55,18 +57,23 @@ fn at_21_a_cell_per_fine_cent_then_one_per_long_tick() {
 }
 
 #[test]
-fn wider_the_long_ticks_spread_up_to_a_cent_a_cell() {
+fn wider_the_long_ticks_spread_then_the_fine_cents_zoom() {
     assert_eq!(row(&rendered(None, 29)), "┼─┼─┼─┼─┼┴┴┴┴┴○┴┴┴┴┴┼─┼─┼─┼─┼");
     assert_eq!(
-        Fit::new(SCALE, 101),
+        row(&rendered(None, 41)),
+        " ┼─┼─┼─┼─┼┴─┴─┴─┴─┴─○─┴─┴─┴─┴─┴┼─┼─┼─┼─┼ "
+    );
+    assert_eq!(
+        Fit::new(SCALE, 201),
         Fit::Ticked {
-            first: 5,
-            step: 10,
-            cells: 50
+            per: 2,
+            first: 10,
+            step: 20,
+            cells: 100
         }
     );
-    // past a cent a cell, the rest is blank
-    assert_eq!(Fit::new(SCALE, 200).cells(), 50);
+    // past zoom's cells a cent, the rest is blank
+    assert_eq!(Fit::new(SCALE, 300).cells(), 100);
 }
 
 #[test]

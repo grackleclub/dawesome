@@ -322,15 +322,21 @@ return {
 						"fine",
 						5,
 						"integer",
-						"cents either side of the center drawn a cell and a short tick each; below tick",
+						"cents either side of the center with a short tick each, a cell apart or more; below tick",
 					},
 					{
 						"tick",
 						10,
 						"integer",
-						"cents between long ticks, spaced as wide as the meter allows, up to a cent a cell; below span",
+						"cents between long ticks, spaced as wide as the meter allows; below span",
 					},
 					{ "span", 50, "integer", "cents at either end of the meter; 10 to 100" },
+					{
+						"zoom",
+						2,
+						"integer",
+						"most cells a cent takes when the meter has room; 1 to 4",
+					},
 					{
 						"pill_inset",
 						1,

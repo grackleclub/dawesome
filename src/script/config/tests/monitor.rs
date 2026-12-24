@@ -151,12 +151,15 @@ fn a_tuners_scale_out_of_order_is_an_error() {
 #[test]
 fn the_tuners_scale_and_detection_are_read() {
     let source = current(
-        "monitor = { tuner = { span = 30, pill_inset = 0, tick = 20, fine = 0, window = 200, \
+        "monitor = { tuner = { span = 30, zoom = 3, pill_inset = 0, tick = 20, fine = 0, window = 200, \
          clarity = 0.7, harmonic = 0.95, floor = -45 } }",
     );
     let tui = user(&source).unwrap().tui;
     let scale = tui.monitor_tuner_scale;
-    assert_eq!((scale.fine, scale.tick, scale.span), (0, 20, 30));
+    assert_eq!(
+        (scale.fine, scale.tick, scale.span, scale.zoom),
+        (0, 20, 30, 3)
+    );
     assert_eq!(tui.monitor_tuner_pill_inset, 0);
     assert_eq!(tui.monitor_tuner_window, Duration::from_millis(200));
     assert_eq!(tui.monitor_tuner_clarity, 0.7);
@@ -174,6 +177,8 @@ fn the_tuners_settings_out_of_bounds_are_an_error() {
         "tick = 0",
         "fine = 2.5",
         "span = 45.5",
+        "zoom = 0",
+        "zoom = 5",
         "window = 5",
         "clarity = 1.1",
         "harmonic = -0.1",
