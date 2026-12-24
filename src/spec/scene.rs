@@ -1,4 +1,5 @@
 use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity, Timeline};
+use crate::graph::Monitor;
 
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
@@ -33,7 +34,7 @@ pub struct Scene {
     /// the stock files a built-in copy stood in for
     pub fallbacks: Vec<String>,
     /// by instrument index, then `Monitor as usize`
-    pub(crate) show: Vec<(usize, [bool; 4])>,
+    pub(crate) show: Vec<(usize, [bool; Monitor::COUNT])>,
     /// every table a constructor built, by where it sits in the scene
     pub(crate) structure: Vec<Node>,
 }

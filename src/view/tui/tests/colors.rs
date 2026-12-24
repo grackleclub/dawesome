@@ -154,7 +154,7 @@ fn the_meter_colors_reach_bars_and_their_track() {
         (0.6, Color::Cyan),
         (0.95, Color::LightRed),
     ] {
-        let bar = super::super::meters::bar(String::new(), value, 0.5, 0.9, &look);
+        let bar = super::super::meters::bar(Span::raw(""), value, 0.5, 0.9, &look);
         let drawn = rendered(bar, 20, 1);
         assert_eq!(drawn[(0, 0)].fg, color, "{value}");
         assert_eq!(drawn[(19, 0)].bg, Color::Blue, "{value}");
@@ -374,12 +374,14 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     // a meter's track keeps its own
     assert!(buffer.content.iter().any(|cell| cell.bg == Color::Blue));
     let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
-    // the MIDI box's strip has a background of its own
-    let strip = config.colors.key_background;
-    assert!(plain
-        .content
-        .iter()
-        .all(|cell| cell.bg == Color::Reset || cell.bg == strip));
+    // the MIDI box's strip and the peak history's track have backgrounds
+    // of their own
+    let own = [
+        Color::Reset,
+        config.colors.key_background,
+        crate::script::config_defaults().tui.colors.meter_inactive,
+    ];
+    assert!(plain.content.iter().all(|cell| own.contains(&cell.bg)));
 }
 
 /// The look settings.lua gives when it picks `theme`.

@@ -34,6 +34,7 @@ local navigate_defaults = {
 	oscilloscope = { "o" },
 	spectrum = { "s" },
 	peak = { "p" },
+	peak_history = { "P" },
 	tuner = { "t" },
 	diagnostics = { "d" },
 	verbosity = { "v" },
@@ -123,6 +124,7 @@ local keyboard = setmetatable({}, {
 ---@field oscilloscope? string[]
 ---@field spectrum? string[]
 ---@field peak? string[]
+---@field peak_history? string[]
 ---@field tuner? string[]
 ---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level

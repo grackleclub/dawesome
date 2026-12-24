@@ -1,4 +1,5 @@
 use super::*;
+use crate::graph::Monitor;
 
 fn lua() -> mlua::Lua {
     let lua = mlua::Lua::new();
@@ -31,15 +32,18 @@ fn each_monitor_is_a_value_of_its_own() {
 fn a_list_of_monitors_reads_as_shown_flags_by_monitor() {
     let lua = lua();
     let list = eval(&lua, "return { daw.monitor.peak, daw.monitor.tuner }");
-    // oscilloscope, spectrum, peak, tuner
-    assert_eq!(shown(&lua, &list).unwrap(), Ok([false, false, true, true]));
+    // oscilloscope, spectrum, peak, peak_history, tuner
+    assert_eq!(
+        shown(&lua, &list).unwrap(),
+        Ok([false, false, true, false, true])
+    );
     let every = eval(
         &lua,
-        "return { daw.monitor.tuner, daw.monitor.oscilloscope, daw.monitor.spectrum, daw.monitor.peak }",
+        "return { daw.monitor.tuner, daw.monitor.oscilloscope, daw.monitor.spectrum, daw.monitor.peak, daw.monitor.peak_history }",
     );
-    assert_eq!(shown(&lua, &every).unwrap(), Ok([true; 4]));
+    assert_eq!(shown(&lua, &every).unwrap(), Ok([true; Monitor::COUNT]));
     let none = eval(&lua, "return {}");
-    assert_eq!(shown(&lua, &none).unwrap(), Ok([false; 4]));
+    assert_eq!(shown(&lua, &none).unwrap(), Ok([false; Monitor::COUNT]));
 }
 
 #[test]
@@ -67,6 +71,7 @@ fn anything_but_a_list_of_monitors_is_named() {
 fn each_name_indexes_its_monitors_flag() {
     for (i, monitor) in crate::graph::Monitor::ALL.into_iter().enumerate() {
         assert_eq!(monitor as usize, i);
-        assert_eq!(NAMES[i], crate::view::node::word(monitor).0);
+        let word = crate::view::node::word(monitor).0;
+        assert_eq!(NAMES[i], word.to_lowercase().replace(' ', "_"));
     }
 }

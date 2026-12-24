@@ -12,6 +12,7 @@ pub(super) struct Tap {
     pub(super) transform: Transform,
     pub(super) meter: Meter,
     pub(super) clipped: bool,
+    pub(super) history: PeakHistory,
     reading: Option<Reading>,
     since: Duration,
     /// spreads the taps' first runs across one interval
@@ -40,8 +41,9 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                     stream,
                     wave: Vec::new(),
                     transform: Transform::new(&plan),
-                    meter: Meter::new(config.meter_hold, config.meter_fall),
+                    meter: Meter::new(config.meter_fall),
                     clipped: false,
+                    history: PeakHistory::default(),
                     reading: None,
                     since: start,
                     start,
@@ -79,11 +81,11 @@ impl Tap {
         self.reading
     }
 
-    /// The peak always reads, so its ballistics stay current; the rest only
+    /// The peak and its history always read, so its ballistics stay current; the rest only
     /// while shown.
     pub(super) fn update(
         &mut self,
-        shown: [bool; 4],
+        shown: [bool; Monitor::COUNT],
         window: &[f32],
         rate: f32,
         scope: &Scope,
@@ -113,6 +115,8 @@ impl Tap {
         let peak = peak(&window[window.len().saturating_sub(fresh)..]);
         self.meter.update(meter::scale(peak, floor_db), dt);
         self.clipped = peak >= 1.0;
+        self.history
+            .push(meter::scale(peak, floor_db), self.clipped);
         Ok(())
     }
 }

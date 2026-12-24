@@ -12,9 +12,7 @@ use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Clear, Gauge, Padding, Paragraph, RenderDirection, Sparkline, SparklineBar,
-};
+use ratatui::widgets::{Block, Clear, Gauge, Padding, Paragraph};
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
@@ -33,7 +31,7 @@ use self::log::Log;
 use super::fft::{Plan, Transform};
 use super::graph::Graph;
 use super::look::{own_ink, Look};
-use super::meter::{self, Activity, Meter};
+use super::meter::{self, Meter, PeakHistory};
 use super::monitor::{finite, Tinies, Tiny};
 use super::node::{Node, Row, Words};
 use super::widgets::scope::Scope;
@@ -52,17 +50,14 @@ mod title;
 use self::draw::{draw, pane, Boxes, View};
 use self::footer::{Footer, Latest};
 use self::keys::stroke;
-use self::latency::{latency_rows, stages, Scale, Stage};
+use self::latency::{latency_rows, stages, Floor, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
-use self::meters::{bar, level_label, peak};
+use self::meters::{bar, peak};
 use self::taps::{taps, Tap};
 use self::title::keyed;
 
-const SPARK_ROWS: u16 = 2;
-const METER_ROWS: u16 = 3 + SPARK_ROWS;
-/// the header and five stages
-const LATENCY_ROWS: u16 = 6;
-const STATS_ROWS: u16 = METER_ROWS + LATENCY_ROWS;
+/// the header, five stages, the floor, and cpu's axis and bar
+const LATENCY_ROWS: u16 = 9;
 const STAGE_WIDTH: u16 = 7;
 const NUMBER_WIDTH: u16 = 7;
 /// Below this the bar keeps only the p99 column; below the next, only
@@ -332,6 +327,7 @@ enum Slot {
     Oscilloscope,
     Spectrum,
     Peak,
+    PeakHistory,
     Tuner,
     Yes,
     No,
@@ -344,7 +340,7 @@ enum Slot {
     DiagnosticsTitle,
 }
 
-const SLOTS: usize = 22;
+const SLOTS: usize = 23;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
@@ -352,6 +348,7 @@ impl Slot {
             Monitor::Oscilloscope => Self::Oscilloscope,
             Monitor::Spectrum => Self::Spectrum,
             Monitor::Peak => Self::Peak,
+            Monitor::PeakHistory => Self::PeakHistory,
             Monitor::Tuner => Self::Tuner,
         }
     }
@@ -370,6 +367,7 @@ impl Slot {
             Self::Oscilloscope => Target::Word(Action::Toggle(Monitor::Oscilloscope)),
             Self::Spectrum => Target::Word(Action::Toggle(Monitor::Spectrum)),
             Self::Peak => Target::Word(Action::Toggle(Monitor::Peak)),
+            Self::PeakHistory => Target::Word(Action::Toggle(Monitor::PeakHistory)),
             Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
@@ -396,6 +394,7 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::Oscilloscope,
     Slot::Spectrum,
     Slot::Peak,
+    Slot::PeakHistory,
     Slot::Tuner,
     Slot::Yes,
     Slot::No,
@@ -692,11 +691,11 @@ fn drive(
         log,
         queue,
     } = lent;
-    // ballistics are the view's, not the device's: the callback has no
-    // business knowing the frame rate a bar falls at
-    let mut heard = Meter::new(config.meter_hold, config.meter_fall);
-    let hearing = sources.is_open(StreamName::InputAudio.name());
-    let mut activity = Activity::default();
+    let output_rate = sources
+        .rate_of(StreamName::OutputAudio.name())
+        .unwrap_or(0.0);
+    // the clip count the last frame saw, to log only what is new
+    let mut clips = 0;
     let rate = (0..sources.len())
         .map(|i| sources.rate(i))
         .fold(0.0, f32::max);
@@ -727,11 +726,9 @@ fn drive(
         let now = Instant::now();
         let dt = now - last;
         last = now;
-        heard.update(
-            meter::scale(snap.input_audio_peak, config.meter_floor_db),
-            dt,
-        );
-        let clipped = activity.update(meter::scale(snap.peak, config.meter_floor_db), snap.clipped);
+        // saturating, so a counter that somehow went backwards reads clean
+        let clipped = snap.clipped.saturating_sub(clips);
+        clips = snap.clipped;
         if clipped > 0 {
             crate::audio::events::clipped(config.clip_level, clipped, snap.clipped);
         }
@@ -781,9 +778,7 @@ fn drive(
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-            heard: hearing.then_some(&heard),
-            activity: &activity,
-            floor_db: config.meter_floor_db,
+            rate: output_rate,
             latency: &latency,
             fps,
             requested: match snap.asked_frames {

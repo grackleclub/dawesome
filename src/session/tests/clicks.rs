@@ -7,7 +7,7 @@ use crate::input::keyboard::Action;
 
 /// The view's state, each node's monitors, what it asked to play, and
 /// whether it quit.
-fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; 4]>, Vec<Cmd>, bool) {
+fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; Monitor::COUNT]>, Vec<Cmd>, bool) {
     let mut cmds = Vec::new();
     let flow = model.update(msg, &mut Vec::new(), &mut cmds);
     let shown = (0..model.topology.nodes.len())

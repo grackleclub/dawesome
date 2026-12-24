@@ -1,6 +1,7 @@
 //! A scene's `show`, over the settings' default for voices.
 
 use super::*;
+use crate::graph::Monitor;
 
 fn with_show(show: &str) -> Result<Scene, Error> {
     let source = format!(
@@ -33,10 +34,10 @@ fn no_show_names_no_instrument() {
 #[test]
 fn show_names_an_instrument_by_its_value() {
     let scene = with_show("{ [morph] = { daw.monitor.tuner, daw.monitor.peak } }").unwrap();
-    // oscilloscope, spectrum, peak, tuner
+    // oscilloscope, spectrum, peak, peak_history, tuner
     assert_eq!(
         scene.show,
-        [(index(&scene, "morph"), [false, false, true, true])]
+        [(index(&scene, "morph"), [false, false, true, false, true])]
     );
 }
 
@@ -44,7 +45,7 @@ fn show_names_an_instrument_by_its_value() {
 fn an_empty_list_shows_nothing() {
     let scene = with_show("{ [other] = {} }").unwrap();
     assert_eq!(scene.show.len(), 1);
-    assert_eq!(scene.show[0].1, [false; 4]);
+    assert_eq!(scene.show[0].1, [false; Monitor::COUNT]);
 }
 
 #[test]

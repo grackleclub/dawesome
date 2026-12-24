@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar,
-    scene_menu, status, words, Boxes,
+    filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar, scene_menu,
+    status_rows, words, Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -13,6 +13,7 @@ use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
 
 mod colors;
+mod floor;
 mod help;
 mod log_fit;
 
@@ -37,19 +38,6 @@ fn every_key_survives_the_terminal_and_back() {
     ];
     for k in keys {
         assert_eq!(key(code(k)), Some(k));
-    }
-}
-
-#[test]
-fn the_buffer_reads_as_the_default_as_asked_or_both_with_a_warning() {
-    for (asked, got, want) in [
-        (None, 256, ("buffer 256 (default)", false)),
-        (None, 0, ("buffer — (default)", false)),
-        (Some(256), 256, ("buffer 256", false)),
-        (Some(256), 0, ("buffer 256", false)),
-        (Some(128), 512, ("buffer 512 (asked 128)", true)),
-    ] {
-        assert_eq!(buffer(asked, got), (want.0.to_string(), want.1));
     }
 }
 
@@ -258,16 +246,6 @@ fn a_key_no_binding_names_is_dropped() {
     assert_eq!(stroke(KeyEvent::from(KeyCode::F(1))), None);
 }
 
-#[test]
-fn a_level_meter_names_a_stream_that_is_not_open() {
-    let meter = Meter::new(Duration::ZERO, Duration::from_millis(1));
-    assert_eq!(level_label("input.audio", None, -60.0), "input.audio none");
-    assert_eq!(
-        level_label("input.audio", Some(&meter), -60.0),
-        "input.audio    -∞ dB  hold    -∞ dB"
-    );
-}
-
 fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
@@ -302,20 +280,6 @@ fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
         }
     }
     panic!("{needle:?} not drawn in\n{text}");
-}
-
-#[test]
-fn the_status_line_says_which_midi_ports_play() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot::default();
-    let look = Look::new(&config);
-    let line = status(&snap, None, "midi: KeyStep not found", &look).to_string();
-    assert!(
-        line.ends_with(" (default)  midi: KeyStep not found"),
-        "{line}"
-    );
-    let line = status(&snap, None, "", &look).to_string();
-    assert!(line.ends_with(" (default)"), "{line}");
 }
 
 /// `log` as the bottom of a stats block `width` wide, with `rows` rows.
@@ -796,7 +760,6 @@ fn screen_in(
     let look = Look::new(&config);
     let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
     let snap = Snapshot::default();
-    let activity = Activity::default();
     let hits = Hits::new(model.topology.nodes.len());
     let scenes = ["default", "lick"].map(String::from);
     let mut boxes = Boxes::new(&model.topology);
@@ -825,9 +788,7 @@ fn screen_in(
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
-        heard: None,
-        activity: &activity,
-        floor_db: config.meter_floor_db,
+        rate: 48_000.0,
         latency: &[],
         fps: 60,
         requested: None,
@@ -893,7 +854,9 @@ fn a_zoomed_node_draws_its_own_taps_wave() {
     let zoom = |model: &mut crate::session::Model| {
         navigate(model);
         model.ui.zoomed = true;
-        model.shown.set(model.ui.node, [true, false, false, false]);
+        model
+            .shown
+            .set(model.ui.node, [true, false, false, false, false]);
     };
     let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
     let focus = model.ui.node;
@@ -1101,14 +1064,14 @@ fn a_tap_updates_only_the_monitors_shown() {
     let mut scope = Scope::new(1.0);
     scope.tune(Some(1000.0));
     let window = tone(1000.0);
-    let gain_only = [false, false, true, false];
+    let peak_only = [false, false, true, false, false];
     let dt = Duration::from_millis(20);
-    tap.update(gain_only, &window, 48000.0, &scope, dt, -60.0)
+    tap.update(peak_only, &window, 48000.0, &scope, dt, -60.0)
         .unwrap();
     assert!(tap.wave.is_empty());
     assert!(tap.transform.amplitudes().iter().all(|&a| a == 0.0));
     assert!(tap.meter.level() > 0.0);
-    let every = [true; 4];
+    let every = [true; Monitor::COUNT];
     tap.update(every, &window, 48000.0, &scope, dt, -60.0)
         .unwrap();
     assert_eq!(tap.wave.len(), 48);
@@ -1146,7 +1109,7 @@ fn tone(hz: f32) -> Vec<f32> {
 
 fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
     tap.update(
-        [false, false, false, shown],
+        [false, false, false, false, shown],
         window,
         48000.0,
         &Scope::new(1.0),
@@ -1168,7 +1131,7 @@ fn a_tap_reads_non_finite_samples_as_silence() {
     let mut scope = Scope::new(1.0);
     scope.tune(Some(440.0));
     tap.update(
-        [true, true, false, false],
+        [true, true, false, false, false],
         &window,
         48000.0,
         &scope,
@@ -1312,7 +1275,7 @@ fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
-            model.shown.set(model.ui.node, [true; 4]);
+            model.shown.set(model.ui.node, [true; Monitor::COUNT]);
         });
         for title in [" oscilloscope ", " spectrum ", " tuner ", " peak "] {
             let (x, y) = cell_of(&buffer, title);
@@ -2196,9 +2159,9 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         label: Style::new(),
         body: &[],
         monitors: &[],
-        keys: &[None; 4],
+        keys: &[None; Monitor::COUNT],
         badge: Style::new(),
-        tinies: &[Tiny::Tuner(None); 4],
+        tinies: &[Tiny::Tuner(None); Monitor::COUNT],
         spectrum: 0,
         large: false,
         cut: Default::default(),
@@ -2369,7 +2332,7 @@ fn taps_first_tune_on_staggered_frames() {
     let frame = |taps: &mut Vec<Tap>, dt: Duration| {
         for tap in taps.iter_mut() {
             tap.update(
-                [false, false, false, true],
+                [false, false, false, false, true],
                 &a4,
                 48000.0,
                 &Scope::new(1.0),

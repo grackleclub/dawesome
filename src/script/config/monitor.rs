@@ -1,5 +1,6 @@
 //! The monitor settings under `tui.monitor`.
 
+use crate::graph::Monitor;
 use std::time::Duration;
 
 use super::{field, Error, ErrorKind};
@@ -47,7 +48,7 @@ pub(super) fn peak_warn(tui: &mlua::Table) -> Result<f32, Error> {
 
 const MONITOR: &str = "settings.lua tui monitor";
 
-fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; 4], Error> {
+fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; Monitor::COUNT], Error> {
     let value: mlua::Value = show.get(key)?;
     crate::script::monitors::shown(lua, &value)?.map_err(|got| {
         ErrorKind::MonitorShow {

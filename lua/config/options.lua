@@ -103,7 +103,6 @@ return {
 		"tui",
 		{
 			{ "poll", 16, "number", "ms between redraws and key reads" },
-			{ "meter_hold", 560, "number", "ms a peak holds before it falls" },
 			{ "meter_fall", 280, "number", "ms to fall across the whole meter" },
 			{
 				"meter",
@@ -300,6 +299,7 @@ return {
 									daw.monitor.peak,
 									daw.monitor.oscilloscope,
 									daw.monitor.spectrum,
+									daw.monitor.peak_history,
 									daw.monitor.tuner,
 								},
 								"daw.Monitor[]",

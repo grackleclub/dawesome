@@ -6,7 +6,7 @@ use super::*;
 /// bar is clamped while the caller's label keeps the true figure: an
 /// excursion reads past full instead of disappearing.
 pub(super) fn bar(
-    label: String,
+    label: Span<'static>,
     value: f32,
     warn: f32,
     danger: f32,
@@ -21,19 +21,6 @@ pub(super) fn bar(
         // rather than rounding away to an empty bar
         .use_unicode(true)
         .ratio(value.clamp(0.0, 1.0) as f64)
-}
-
-/// A level meter's label: its level and hold, or that its stream is not
-/// open.
-pub(super) fn level_label(name: &str, meter: Option<&Meter>, floor_db: f32) -> String {
-    match meter {
-        Some(meter) => format!(
-            "{name} {} dB  hold {} dB",
-            meter::db_label(meter.level(), floor_db),
-            meter::db_label(meter.hold(), floor_db),
-        ),
-        None => format!("{name} none"),
-    }
 }
 
 /// As an amplitude; non-finite, as a raw tee can carry, reads as silence.

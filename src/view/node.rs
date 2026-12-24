@@ -25,6 +25,8 @@ const PEAK_SMALL: usize = 5;
 const PEAK: u16 = 8;
 /// Borders included.
 const TUNER: u16 = 3;
+/// Borders included.
+const HISTORY: u16 = 4;
 
 /// A monitor's name, and the rows it takes in a small node's stack.
 pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
@@ -32,6 +34,7 @@ pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
         Monitor::Peak => ("peak", 0),
         Monitor::Oscilloscope => ("oscilloscope", 3),
         Monitor::Spectrum => ("spectrum", 3),
+        Monitor::PeakHistory => ("Peak history", 3),
         Monitor::Tuner => ("tuner", 1),
     }
 }
@@ -79,14 +82,15 @@ pub(crate) struct Node<'a> {
     /// in drawing order
     pub(crate) monitors: &'a [Monitor],
     /// by `Monitor as usize`
-    pub(crate) keys: &'a [Option<Key>; 4],
+    pub(crate) keys: &'a [Option<Key>; Monitor::COUNT],
     pub(crate) badge: Style,
     /// by `Monitor as usize`
     pub(crate) tinies: &'a Tinies<'a>,
     /// percent of a large node's graphs the spectrum takes
     pub(crate) spectrum: u16,
     /// each monitor in its own titled box: the peak down the left, the
-    /// oscilloscope over the spectrum over a short tuner
+    /// oscilloscope over the spectrum over a short peak history over a
+    /// short tuner
     pub(crate) large: bool,
     /// the sides an edge cut off, drawn open
     pub(crate) cut: Cut,
@@ -131,8 +135,8 @@ impl Node<'_> {
     }
 
     /// Where each title went, by `Monitor as usize`.
-    fn draw_small(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
-        let mut titles = [Rect::default(); 4];
+    fn draw_small(&self, inner: Rect, buf: &mut Buffer) -> [Rect; Monitor::COUNT] {
+        let mut titles = [Rect::default(); Monitor::COUNT];
         let mut stack = inner;
         if self.has(Monitor::Peak) {
             let [peak, rule, rest] = Layout::horizontal([
@@ -193,8 +197,8 @@ impl Node<'_> {
     }
 
     /// Where each title went, by `Monitor as usize`.
-    fn draw_large(&self, inner: Rect, buf: &mut Buffer) -> [Rect; 4] {
-        let mut titles = [Rect::default(); 4];
+    fn draw_large(&self, inner: Rect, buf: &mut Buffer) -> [Rect; Monitor::COUNT] {
+        let mut titles = [Rect::default(); Monitor::COUNT];
         let mut boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
             let mut title = self.named(monitor);
             title.spans.insert(0, Span::raw(" "));
@@ -215,24 +219,35 @@ impl Node<'_> {
         if self.has(Monitor::Peak) {
             boxed(Monitor::Peak, left, buf);
         }
-        let (scope, spectrum, tuner) = (
+        let (scope, spectrum, history, tuner) = (
             self.has(Monitor::Oscilloscope),
             self.has(Monitor::Spectrum),
+            self.has(Monitor::PeakHistory),
             self.has(Monitor::Tuner),
         );
-        // the tuner's line takes a short box only under a graph
-        let tuner_rows = match (tuner, scope || spectrum) {
+        // the tuner's line takes a short box only under another monitor
+        let tuner_rows = match (tuner, scope || spectrum || history) {
             (false, _) => 0,
             (true, true) => TUNER,
             (true, false) => rest.height,
+        };
+        // the history takes a short box under a graph, else what is left
+        let history_rows = match (history, scope || spectrum) {
+            (false, _) => 0,
+            (true, true) => HISTORY,
+            (true, false) => rest.height.saturating_sub(tuner_rows),
         };
         let share = match (scope, spectrum) {
             (true, true) => self.spectrum.min(100),
             (false, _) => 100,
             (true, false) => 0,
         };
-        let [graphs, bottom] =
-            Layout::vertical([Constraint::Min(0), Constraint::Length(tuner_rows)]).areas(rest);
+        let [graphs, middle, bottom] = Layout::vertical([
+            Constraint::Min(0),
+            Constraint::Length(history_rows),
+            Constraint::Length(tuner_rows),
+        ])
+        .areas(rest);
         let [upper, lower] =
             Layout::vertical([Constraint::Percentage(100 - share), Constraint::Min(0)])
                 .areas(graphs);
@@ -241,6 +256,9 @@ impl Node<'_> {
         }
         if spectrum {
             boxed(Monitor::Spectrum, lower, buf);
+        }
+        if history {
+            boxed(Monitor::PeakHistory, middle, buf);
         }
         if tuner {
             boxed(Monitor::Tuner, bottom, buf);
@@ -254,7 +272,7 @@ impl Node<'_> {
 pub(crate) struct Placed {
     pub(crate) left: Rect,
     pub(crate) right: Rect,
-    pub(crate) titles: [Rect; 4],
+    pub(crate) titles: [Rect; Monitor::COUNT],
     pub(crate) mute: Rect,
 }
 

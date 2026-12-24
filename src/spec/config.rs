@@ -1,3 +1,4 @@
+use crate::graph::Monitor;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -198,8 +199,6 @@ pub struct LogConfig {
 pub struct TuiConfig {
     /// Time between redraws, and the longest a key read waits.
     pub poll: Duration,
-    /// How long a peak marker holds before it falls.
-    pub meter_hold: Duration,
     /// How long a fall across the whole meter takes.
     pub meter_fall: Duration,
     /// The quietest level the meter shows, in dB below full scale.
@@ -355,10 +354,10 @@ pub struct Colors {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Show {
-    pub voice: [bool; 4],
+    pub voice: [bool; Monitor::COUNT],
     /// the audio input heard through the mix
-    pub through: [bool; 4],
-    pub out: [bool; 4],
+    pub through: [bool; Monitor::COUNT],
+    pub out: [bool; Monitor::COUNT],
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

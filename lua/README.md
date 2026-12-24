@@ -18,7 +18,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
 | [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and monitors |
-| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's peak, oscilloscope, spectrum, tuner |
+| [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's peak, peak history, oscilloscope, spectrum, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
 | [`input/connect.lua`](./input/connect.lua) | the `:connect` method: as `keys:connect(lead)` and `midi:connect(lead)` |
@@ -38,7 +38,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 
 ## monitors
 
-The TUI's graph shows each tapped node through monitors: `daw.monitor.peak`, `daw.monitor.oscilloscope`, `daw.monitor.spectrum` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
+The TUI's graph shows each tapped node through monitors: `daw.monitor.peak`, `daw.monitor.peak_history`, `daw.monitor.oscilloscope`, `daw.monitor.spectrum` and `daw.monitor.tuner`. `tui.monitor.show` in `settings.lua` lists the ones each kind of node starts with:
 
 ```lua
 tui = { monitor = { show = {

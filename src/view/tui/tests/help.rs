@@ -175,7 +175,14 @@ fn help_lists_one_monitor_per_line_by_its_own_key() {
             .iter()
             .map(|line| line.split_whitespace().next().unwrap().to_string())
             .collect();
-        let bound = [&n.oscilloscope, &n.spectrum, &n.peak, &n.tuner].map(|keys| keys[0].name());
+        let bound = [
+            &n.oscilloscope,
+            &n.spectrum,
+            &n.peak,
+            &n.peak_history,
+            &n.tuner,
+        ]
+        .map(|keys| keys[0].name());
         assert_eq!(keys, bound, "{name}");
     }
 }

@@ -33,7 +33,7 @@ fn a_file_changes_only_what_it_sets() {
     assert_eq!(config.tui.meter_floor_db, -90.0);
     // the rest of `tui` is merged, not replaced
     assert_eq!(config.tui.poll, defaults.tui.poll);
-    assert_eq!(config.tui.meter_hold, defaults.tui.meter_hold);
+    assert_eq!(config.tui.meter_fall, defaults.tui.meter_fall);
     assert_eq!(config.buffer, defaults.buffer);
 }
 

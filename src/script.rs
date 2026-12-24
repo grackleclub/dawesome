@@ -24,6 +24,7 @@ mod structure;
 pub mod sync;
 mod tuning;
 
+use crate::graph::Monitor;
 pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
@@ -533,7 +534,6 @@ mod field {
     pub(super) const AGE: &str = "age";
     pub(super) const STRICT: &str = "strict";
     pub(super) const POLL: &str = "poll";
-    pub(super) const METER_HOLD: &str = "meter_hold";
     pub(super) const METER_FALL: &str = "meter_fall";
     pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
     pub(super) const TUNER_LOW: &str = "tuner_low";
@@ -912,7 +912,7 @@ fn show(
     lua: &mlua::Lua,
     scene: &mlua::Table,
     played: &Played,
-) -> Result<Vec<(usize, [bool; 4])>, Error> {
+) -> Result<Vec<(usize, [bool; Monitor::COUNT])>, Error> {
     let Some(show) = scene.get::<Option<mlua::Table>>(field::SHOW)? else {
         return Ok(Vec::new());
     };

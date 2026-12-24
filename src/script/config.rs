@@ -711,7 +711,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         },
         tui: TuiConfig {
             poll: ms(field::POLL)?,
-            meter_hold: ms(field::METER_HOLD)?,
             meter_fall: ms(field::METER_FALL)?,
             meter_floor_db: meter.get(field::FLOOR)?,
             latency_window: Duration::from_secs_f64(latency.get::<f64>(field::WINDOW)? / 1000.0),

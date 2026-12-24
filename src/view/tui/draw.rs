@@ -15,11 +15,8 @@ pub(super) struct View<'a> {
     pub(super) keymap: &'a Keymap,
     pub(super) glance: &'a Glance,
     pub(super) snap: &'a Snapshot,
-    /// input.audio's level; `None` when the device has none open
-    pub(super) heard: Option<&'a Meter>,
-    pub(super) activity: &'a Activity,
-    /// the meter's floor, from `settings.lua`
-    pub(super) floor_db: f32,
+    /// output.audio's sample rate in Hz; 0 when unknown
+    pub(super) rate: f32,
     pub(super) latency: &'a [Stage],
     /// frames drawn in the last second
     pub(super) fps: usize,
@@ -36,7 +33,7 @@ pub(super) struct View<'a> {
     pub(super) topology: &'a Topology,
     pub(super) grid: &'a Grid,
     /// indexed by `Monitor as usize`
-    pub(super) shown: &'a [[bool; 4]],
+    pub(super) shown: &'a [[bool; Monitor::COUNT]],
     pub(super) muted: &'a [bool],
     pub(super) taps: &'a [Option<Tap>],
     pub(super) boxes: &'a Boxes,
@@ -45,20 +42,6 @@ pub(super) struct View<'a> {
     pub(super) scene: &'a str,
     /// what the scene menu lists
     pub(super) scenes: &'a [String],
-}
-
-/// The buffer the device gave, and whether it differs from the one asked
-/// for. `got` is 0 before the first callback.
-pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
-    let shown = match got {
-        0 => "—".to_string(),
-        frames => frames.to_string(),
-    };
-    match requested {
-        None => (format!("buffer {shown} (default)"), false),
-        Some(asked) if got == 0 || got == asked => (format!("buffer {asked}"), false),
-        Some(asked) => (format!("buffer {shown} (asked {asked})"), true),
-    }
 }
 
 /// The frame rate's style, by its fraction of the ideal rate `poll` allows:
@@ -71,27 +54,6 @@ pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
         ratio if ratio >= config.fps.ok => Style::new().fg(look.color.fps_ok),
         _ => Style::new().fg(look.color.fps_bad),
     }
-}
-
-/// Faults are counted in the footer, since every fault logs.
-pub(super) fn status(
-    snap: &Snapshot,
-    requested: Option<u32>,
-    midi: &str,
-    look: &Look,
-) -> Line<'static> {
-    let (buffer, differs) = buffer(requested, snap.buffer_frames);
-    let buffer_style = match differs {
-        true => Style::new().fg(look.color.meter_warn),
-        false => Style::new(),
-    };
-    Line::from(vec![
-        Span::styled(buffer, buffer_style),
-        Span::raw(match midi {
-            "" => String::new(),
-            midi => format!("  {midi}"),
-        }),
-    ])
 }
 
 /// The footer lies along the lowest pane's bottom border.
@@ -133,7 +95,14 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         bodies, overflows, ..
     } = view.boxes;
     let n = &keymap.navigate;
-    let keys = [&n.oscilloscope, &n.spectrum, &n.peak, &n.tuner].map(|keys| keys.first().copied());
+    let keys = [
+        &n.oscilloscope,
+        &n.spectrum,
+        &n.peak,
+        &n.peak_history,
+        &n.tuner,
+    ]
+    .map(|keys| keys.first().copied());
     let voice = crate::session::keyboard_of(topology, keymap, glance.ui.node).is_some();
     let zoom = crate::session::monitor_of(topology, glance.ui.node);
     let zooms = zoom.is_some();
@@ -165,7 +134,9 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
 
     let mut rows = vec![Constraint::Min(0)];
     if glance.ui.diagnostics {
-        rows.push(Constraint::Length(STATS_ROWS + config.log_rows + 1 + 2));
+        rows.push(Constraint::Length(
+            LATENCY_ROWS + status_rows(view.midi) + config.log_rows + 1 + 2,
+        ));
     }
     let areas = Layout::vertical(rows)
         .spacing(Spacing::Overlap(1))
@@ -468,7 +439,7 @@ pub(super) fn tinies<'a>(
     look: &Look,
     muted: bool,
 ) -> Tinies<'a> {
-    let mut tinies = [Tiny::Tuner(None); 4];
+    let mut tinies = [Tiny::Tuner(None); Monitor::COUNT];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
         wave: tap.map_or(&[], |tap| &tap.wave),
         trace: match (muted, tap) {
@@ -501,6 +472,12 @@ pub(super) fn tinies<'a>(
         warn: ink(look.color.peak_warn),
         warn_at: meter::scale(10f32.powf(warn_db / 20.0), config.meter_floor_db),
         clip: ink(look.color.peak_clip),
+    };
+    tinies[Monitor::PeakHistory as usize] = Tiny::PeakHistory {
+        frames: tap.map_or([&[], &[]], |tap| tap.history.parts()),
+        ink: ink(look.color.peak_active),
+        clip: ink(look.color.peak_clip),
+        track: look.color.meter_inactive,
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies
@@ -779,9 +756,7 @@ pub(super) fn filter_rows(filter: &FilterReport) -> Vec<Row> {
 fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     let View {
         snap,
-        heard,
-        activity,
-        floor_db,
+        rate,
         latency,
         requested,
         config,
@@ -825,21 +800,22 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     frame.render_widget(stats_block, area);
 
     // region order stacks them, not render order
-    let [latency_area, clip_area, heard_area, load_area, status_area, log_area] =
-        Layout::vertical([
-            Constraint::Length(LATENCY_ROWS),
-            Constraint::Length(SPARK_ROWS),
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(1),
-            Constraint::Length(log_rows),
-        ])
-        .areas(stats_inner);
+    let [latency_area, status_area, log_area] = Layout::vertical([
+        Constraint::Length(LATENCY_ROWS),
+        Constraint::Length(status_rows(midi)),
+        Constraint::Length(log_rows),
+    ])
+    .areas(stats_inner);
     let scale = Scale {
         floor_ms: config.latency_floor_ms,
         ceil_ms: config.latency_ceil_ms,
     };
-    latency_rows(frame, latency_area, latency, scale, look);
+    let floor = Floor {
+        frames: snap.buffer_frames,
+        requested,
+        rate,
+    };
+    latency_rows(frame, latency_area, latency, &floor, snap.load, scale, look);
     let placed = log_section(
         frame,
         area,
@@ -860,58 +836,12 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         width: area.width,
         ..log_area
     });
-    frame.render_widget(status(snap, requested, midi, look), status_area);
+    frame.render_widget(Line::from(midi.to_string()), status_area);
+}
 
-    frame.render_widget(
-        Sparkline::default()
-            // height is the level, color is whether that frame clipped:
-            // one encoding, because clipping is a property of a loud frame
-            .data(activity.history().map(|(level, clipped)| {
-                let color = if clipped {
-                    look.color.peak_clip
-                } else {
-                    look.color.peak_active
-                };
-                SparklineBar::from(level).style(Style::new().fg(color))
-            }))
-            // absolute heights, so a quiet passage is not drawn as tall as
-            // a loud one by scaling to whatever is in the window
-            .max(meter::STEPS)
-            // index 0 is the newest sample, so it belongs at the right
-            // edge; this also drops the oldest when the row is narrow
-            .direction(RenderDirection::RightToLeft)
-            // a zero bar is a space, so without a background a silent
-            // stream draws nothing at all. bg paints every rendered cell,
-            // which turns the row into a track the bars sit in.
-            .style(Style::new().bg(look.color.meter_inactive)),
-        clip_area,
-    );
-
-    // load's full scale is the deadline itself, so a healthy stream reads
-    // nearly empty; that space is the headroom polyphony gets to spend.
-    frame.render_widget(
-        bar(
-            format!("cpu {:>6.1}%", snap.load * 100.0),
-            snap.load,
-            0.5,
-            0.9,
-            look,
-        ),
-        load_area,
-    );
-    // peak is logarithmic, so the thresholds are dB, placed on whatever
-    // floor the scale has
-    let at = |db: f32| meter::scale(10f32.powf(db / 20.0), floor_db);
-    let level = |name, meter: Option<&Meter>| {
-        bar(
-            level_label(name, meter, floor_db),
-            meter.map_or(0.0, Meter::level),
-            at(-12.0),
-            at(-0.6),
-            look,
-        )
-    };
-    frame.render_widget(level("input.audio", heard), heard_area);
+/// MIDI's row, there only while MIDI has something to say.
+pub(super) fn status_rows(midi: &str) -> u16 {
+    u16::from(!midi.is_empty())
 }
 
 /// A bordered section.

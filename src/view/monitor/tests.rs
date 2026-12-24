@@ -45,6 +45,12 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             warn_at: 1.0,
             clip: Color::Red,
         },
+        Monitor::PeakHistory => Tiny::PeakHistory {
+            frames: [&[], &[]],
+            ink: Color::Green,
+            clip: Color::Red,
+            track: Color::DarkGray,
+        },
         Monitor::Tuner => Tiny::Tuner(None),
     }
 }
@@ -152,4 +158,25 @@ fn non_finite_samples_never_panic() {
     }
     // read as silence: the floor bar
     assert_eq!(drawn_peak(f32::NAN, false), "    \n ▁▁ ");
+}
+
+#[test]
+fn peak_history_draws_the_newest_frame_at_the_right_in_the_clip_color_where_it_clipped() {
+    let area = Rect::new(0, 0, 4, 1);
+    let mut buffer = Buffer::empty(area);
+    let frames: &[(u64, bool)] = &[(100, false), (50, true)];
+    Tiny::PeakHistory {
+        frames: [frames, &[]],
+        ink: Color::Green,
+        clip: Color::Red,
+        track: Color::DarkGray,
+    }
+    .render(area, &mut buffer);
+    assert_eq!(buffer[(3, 0)].symbol(), "█");
+    assert_eq!(buffer[(3, 0)].fg, Color::Green);
+    assert_eq!(buffer[(2, 0)].symbol(), "▄");
+    assert_eq!(buffer[(2, 0)].fg, Color::Red);
+    // no frames yet: the track alone
+    assert_eq!(buffer[(0, 0)].symbol(), " ");
+    assert_eq!(buffer[(0, 0)].bg, Color::DarkGray);
 }

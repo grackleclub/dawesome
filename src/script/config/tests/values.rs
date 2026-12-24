@@ -30,7 +30,6 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.queue, 256);
     assert_eq!(config.instruments_warn, 1024);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
-    assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
     assert_eq!(config.tui.meter_floor_db, -60.0);
     assert_eq!(config.tui.monitor_tuner_interval, Duration::ZERO);

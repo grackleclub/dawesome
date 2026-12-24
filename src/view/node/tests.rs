@@ -5,10 +5,11 @@ use crate::view::monitor::{Tinies, Tiny};
 use crate::view::widgets::tuner::Reading;
 
 const BADGE: Style = Style::new().fg(Color::Blue);
-const KEYS: [Option<Key>; 4] = [
+const KEYS: [Option<Key>; Monitor::COUNT] = [
     Some(Key::Char('o')),
     Some(Key::Char('s')),
     Some(Key::Char('p')),
+    Some(Key::Char('P')),
     Some(Key::Char('t')),
 ];
 const ALL: [Monitor; 4] = [
@@ -49,6 +50,12 @@ const TINIES: Tinies<'static> = [
         warn: Color::Yellow,
         warn_at: 1.0,
         clip: Color::Red,
+    },
+    Tiny::PeakHistory {
+        frames: [&[], &[]],
+        ink: Color::Green,
+        clip: Color::Red,
+        track: Color::DarkGray,
     },
     Tiny::Tuner(Some(Reading {
         note: "A",
@@ -460,4 +467,25 @@ fn a_title_past_its_cap_cuts_to_one_fewer_and_a_mark() {
         }
         assert_ne!(buffer[(w - 1, 0)].fg, Color::Green, "{cap} {w}");
     }
+}
+
+#[test]
+fn small_names_the_peak_history_by_its_capital_key() {
+    let buffer = small(&[Monitor::PeakHistory], &[]);
+    assert_eq!(buffer.area.height, 5);
+    assert_eq!(row(&buffer, 1, 0, 14), "│ Peak history");
+    assert_eq!(buffer[(2, 1)].fg, Color::Blue);
+    assert_ne!(buffer[(3, 1)].fg, Color::Blue);
+    // two rows of track under the name
+    for y in [2, 3] {
+        assert_eq!(buffer[(2, y)].bg, Color::DarkGray, "{y}");
+    }
+}
+
+#[test]
+fn large_boxes_the_peak_history_short_under_the_graphs() {
+    let buffer = large(&[Monitor::Oscilloscope, Monitor::PeakHistory], 64, 17);
+    assert_eq!(row(&buffer, 1, 1, 17), "┌ oscilloscope ─");
+    assert_eq!(row(&buffer, 12, 1, 17), "┌ Peak history ─");
+    assert_eq!(buffer[(1, 15)].symbol(), "└");
 }

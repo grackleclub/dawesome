@@ -63,6 +63,7 @@ pub(crate) struct Navigate {
     pub oscilloscope: Vec<Key>,
     pub spectrum: Vec<Key>,
     pub peak: Vec<Key>,
+    pub peak_history: Vec<Key>,
     pub tuner: Vec<Key>,
     pub diagnostics: Vec<Key>,
     pub verbosity: Vec<Key>,

@@ -1,0 +1,84 @@
+use super::*;
+use crate::view::tui::latency::{latency_rows, Floor, Scale};
+
+fn floor(frames: u32, requested: Option<u32>) -> Floor {
+    Floor {
+        frames,
+        requested,
+        rate: 48_000.0,
+    }
+}
+
+#[test]
+fn the_floor_is_one_buffer_at_the_rate() {
+    assert_eq!(floor(128, None).ms(), Some(128.0 / 48.0));
+    assert_eq!(floor(0, None).ms(), None);
+    let unknown = Floor {
+        rate: 0.0,
+        ..floor(128, None)
+    };
+    assert_eq!(unknown.ms(), None);
+}
+
+#[test]
+fn the_floor_says_whether_its_buffer_was_the_default_or_asked_for() {
+    let differs = |frames, requested| floor(frames, requested).label().1;
+    assert!(!differs(256, None));
+    assert!(!differs(256, Some(256)));
+    assert!(differs(512, Some(128)));
+    assert!(!differs(0, Some(128)));
+}
+
+#[test]
+fn midi_takes_a_row_only_with_something_to_say() {
+    assert_eq!(status_rows(""), 0);
+    assert_eq!(status_rows("midi: KeyStep not found"), 1);
+}
+
+fn table(width: u16) -> Vec<String> {
+    let scale = Scale {
+        floor_ms: 0.01,
+        ceil_ms: 100.0,
+    };
+    let look = Look::new(&crate::script::config_defaults().tui);
+    drawn(width, 4, |frame| {
+        let area = frame.area();
+        latency_rows(frame, area, &[], &floor(128, None), 0.25, scale, &look);
+    })
+    .lines()
+    .map(str::to_string)
+    .collect()
+}
+
+#[test]
+fn the_floor_and_cpu_rows_describe_their_bars() {
+    let rows = table(100);
+    assert!(
+        rows[1].starts_with("floor") && rows[1].contains("best possible"),
+        "{rows:?}"
+    );
+    assert!(
+        rows[1].contains("2.67ms = 128 / 48000 (default)"),
+        "{rows:?}"
+    );
+    assert!(rows[2].trim_end().ends_with("100%"), "{rows:?}");
+    assert!(
+        rows[3].starts_with("cpu") && rows[3].contains("budget used"),
+        "{rows:?}"
+    );
+    assert!(rows[3].contains("25.0%"), "{rows:?}");
+}
+
+#[test]
+fn without_room_for_bars_the_floor_and_cpu_are_figures() {
+    let rows = table(30);
+    assert!(
+        rows[1].starts_with("floor") && rows[1].contains("2.67"),
+        "{rows:?}"
+    );
+    assert!(!rows[1].contains("best possible"), "{rows:?}");
+    assert!(
+        rows[3].starts_with("cpu") && rows[3].contains("25.0%"),
+        "{rows:?}"
+    );
+}

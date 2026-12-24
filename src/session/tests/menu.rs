@@ -481,8 +481,8 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
     let first = Persisted::first(&tui, Severity::Info);
     let model = mode::started(MORPH_SHOWS_ITS_TUNER, false, Gating::Held, &tui, first);
     let morph = labelled(&model, Role::Instrument(0), "morph");
-    // oscilloscope, spectrum, peak, tuner
-    assert_eq!(model.shown.get(morph), [false, false, false, true]);
+    // oscilloscope, spectrum, peak, peak_history, tuner
+    assert_eq!(model.shown.get(morph), [false, false, false, false, true]);
     let other = model
         .topology
         .nodes
@@ -530,7 +530,7 @@ fn a_scenes_show_beats_monitors_left_as_they_started() {
         before.persisted(),
     );
     let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.shown.get(morph), [false, false, false, true]);
+    assert_eq!(after.shown.get(morph), [false, false, false, false, true]);
 }
 
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {

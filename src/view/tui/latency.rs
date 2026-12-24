@@ -38,12 +38,47 @@ pub(super) fn latency_columns(width: u16) -> (&'static [Column], bool) {
     }
 }
 
+/// The output's least latency: one buffer at the device's rate.
+pub(super) struct Floor {
+    /// frames the last callback was handed; 0 before the first
+    pub(super) frames: u32,
+    /// frames asked of the device; `None` left it to the platform
+    pub(super) requested: Option<u32>,
+    /// Hz; 0 when unknown
+    pub(super) rate: f32,
+}
+
+impl Floor {
+    pub(super) fn ms(&self) -> Option<f32> {
+        (self.frames > 0 && self.rate > 0.0).then(|| self.frames as f32 / self.rate * 1e3)
+    }
+
+    /// `2.67ms = 128 / 48000 (default)`, and whether the device gave a
+    /// buffer other than the one asked for.
+    pub(super) fn label(&self) -> (String, bool) {
+        let Some(ms) = self.ms() else {
+            return ("—".to_string(), false);
+        };
+        let (frames, rate) = (self.frames, self.rate);
+        let (asked, differs) = match self.requested {
+            None => (" (default)".to_string(), false),
+            Some(asked) if asked == frames => (String::new(), false),
+            Some(asked) => (format!(" (asked {asked})"), true),
+        };
+        (format!("{ms:.2}ms = {frames} / {rate:.0}{asked}"), differs)
+    }
+}
+
 /// The header, then one row per stage: label, numbers in ms, and a bar on
-/// one log scale shared by every row, so bars compare across rows.
+/// one log scale shared by every row, so bars compare across rows. Under
+/// them, the floor on the same scale, then cpu on its own.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn latency_rows(
     frame: &mut Frame,
     area: Rect,
     stages: &[Stage],
+    floor: &Floor,
+    load: f32,
     scale: Scale,
     look: &Look,
 ) {
@@ -68,7 +103,7 @@ pub(super) fn latency_rows(
         axis(frame.buffer_mut(), cells[cells.len() - 1], dim, scale);
     }
 
-    for (stage, row) in stages.iter().zip(rows) {
+    for (stage, row) in stages.iter().zip(rows.by_ref()) {
         let cells = split(row);
         frame.render_widget(Line::from(stage.name).style(dim), cells[0]);
         for ((_, pick), &cell) in columns.iter().zip(&cells[1..]) {
@@ -80,6 +115,70 @@ pub(super) fn latency_rows(
         }
         if has_bar {
             range(frame, cells[cells.len() - 1], stage, scale, look);
+        }
+    }
+
+    let summary = |frame: &mut Frame, row: Rect, [name, what]: [&'static str; 2], short: String| {
+        let cells = split(row);
+        let numbers = cells[1].union(cells[columns.len()]);
+        frame.render_widget(Line::from(name).style(dim), cells[0]);
+        // a description across the number columns, or the figure when no
+        // bar fits beside them
+        match has_bar {
+            true => frame.render_widget(Line::from(what).style(dim), numbers),
+            false => frame.render_widget(right(short), numbers),
+        }
+        cells[cells.len() - 1]
+    };
+    let Some(row) = rows.next() else {
+        return;
+    };
+    let ms = floor.ms();
+    let short = ms.map_or("—".to_string(), |ms| format!("{ms:.2}"));
+    let track = summary(frame, row, ["floor", "best possible"], short);
+    if has_bar {
+        // a buffer alone past the total's budget leaves no room for the rest
+        let total = stages.last().map(|stage| stage.budget);
+        let (warn, danger) = total.map_or((1.0, 1.0), |budget| {
+            (scale.at(budget.warn), scale.at(budget.danger))
+        });
+        let (label, differs) = floor.label();
+        let ink = match differs {
+            true => Style::new().fg(look.color.meter_warn),
+            false => Style::new(),
+        };
+        let at = ms.map_or(0.0, |ms| scale.at(ms));
+        frame.render_widget(bar(Span::styled(label, ink), at, warn, danger, look), track);
+    }
+
+    let Some(row) = rows.next() else {
+        return;
+    };
+    if has_bar {
+        let track = split(row)[columns.len() + 1];
+        cpu_axis(frame.buffer_mut(), track, dim);
+    }
+    let Some(row) = rows.next() else {
+        return;
+    };
+    let percent = format!("{:.1}%", load * 100.0);
+    let track = summary(frame, row, ["cpu", "budget used"], percent.clone());
+    if has_bar {
+        // full scale is the deadline itself, so a healthy stream reads
+        // nearly empty; that space is the headroom polyphony gets to spend
+        frame.render_widget(bar(Span::raw(percent), load, 0.5, 0.9, look), track);
+    }
+}
+
+/// `0`, `50` and `100%` across cpu's bar.
+fn cpu_axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Style) {
+    let mut free = area.left();
+    for (at, label) in [(0.0, "0"), (0.5, "50"), (1.0, "100%")] {
+        let width = label.chars().count() as u16;
+        let x = (area.left() + cell_at(at, area.width)).min(area.right().saturating_sub(width));
+        if x >= free && x + width <= area.right() {
+            buffer.set_string(x, area.top(), label, style);
+            free = x + width + 1;
         }
     }
 }
@@ -136,7 +235,7 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
 pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
     let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
     let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));
-    frame.render_widget(bar(String::new(), p50, warn, danger, look), area);
+    frame.render_widget(bar(Span::raw(""), p50, warn, danger, look), area);
 
     let buffer = frame.buffer_mut();
     let y = area.top();

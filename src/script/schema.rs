@@ -364,7 +364,6 @@ pub(super) const CONFIG_TUI: Schema = Schema {
     fields: &[
         // ms; 0 would spin, and a second between key reads is unusable
         optional(field::POLL, Ty::Number, Bound::Between(1.0, 1000.0)),
-        optional(field::METER_HOLD, Ty::Number, Bound::AtLeast(0.0)),
         // the fall rate divides by it
         optional(field::METER_FALL, Ty::Number, Bound::Above(0.0)),
         optional(field::METER, Ty::Table, Bound::Any),

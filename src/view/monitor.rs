@@ -3,10 +3,11 @@
 //! Only `core`, `alloc` and ratatui's no_std widgets, so it can draw on an
 //! embedded display. Callers map raw tee samples through `finite` first.
 
+use crate::graph::Monitor;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
-use ratatui::widgets::Widget;
+use ratatui::widgets::{RenderDirection, Sparkline, SparklineBar, Widget};
 
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
@@ -49,11 +50,19 @@ pub(crate) enum Tiny<'a> {
         warn_at: f32,
         clip: Color,
     },
+    PeakHistory {
+        /// newest first, as (height of `STEPS`, clipped), in two parts
+        frames: [&'a [(u64, bool)]; 2],
+        ink: Color,
+        clip: Color,
+        /// the track the bars sit in
+        track: Color,
+    },
     Tuner(Option<Reading>),
 }
 
 /// By `Monitor as usize`.
-pub(crate) type Tinies<'a> = [Tiny<'a>; 4];
+pub(crate) type Tinies<'a> = [Tiny<'a>; Monitor::COUNT];
 
 impl Widget for Tiny<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
@@ -94,6 +103,31 @@ impl Widget for Tiny<'_> {
                 clip,
             }
             .render(area, buf),
+            Tiny::PeakHistory {
+                frames,
+                ink,
+                clip,
+                track,
+            } => {
+                // a zero bar is a space, and a new tap has no frames yet:
+                // the track shows the monitor is there before either draws
+                buf.set_style(area, Style::new().bg(track));
+                Sparkline::default()
+                    // height is the level, color is whether that frame clipped:
+                    // one encoding, because clipping is a property of a loud frame
+                    .data(frames.into_iter().flatten().map(|&(level, clipped)| {
+                        let color = if clipped { clip } else { ink };
+                        SparklineBar::from(level).style(Style::new().fg(color))
+                    }))
+                    // absolute heights, so a quiet passage is not drawn as tall
+                    // as a loud one by scaling to whatever is in the window
+                    .max(crate::view::meter::STEPS)
+                    // index 0 is the newest, so it belongs at the right edge;
+                    // this also drops the oldest when the area is narrow
+                    .direction(RenderDirection::RightToLeft)
+                    .style(Style::new().bg(track))
+                    .render(area, buf);
+            }
             Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
         }
     }

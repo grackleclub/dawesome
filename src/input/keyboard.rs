@@ -89,7 +89,7 @@ pub(crate) enum Action {
 
 /// Every `NAVIGATE` action but the rows, with its keys: the one table
 /// that [`Keyboard::navigate`] and help read.
-pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 16] {
+pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 17] {
     [
         (Action::Move(Dir::Left), &navigate.left),
         (Action::Move(Dir::Down), &navigate.down),
@@ -102,6 +102,7 @@ pub(crate) fn bindings(navigate: &Navigate) -> [(Action, &[Key]); 16] {
         ),
         (Action::Toggle(Monitor::Spectrum), &navigate.spectrum),
         (Action::Toggle(Monitor::Peak), &navigate.peak),
+        (Action::Toggle(Monitor::PeakHistory), &navigate.peak_history),
         (Action::Toggle(Monitor::Tuner), &navigate.tuner),
         (Action::Diagnostics, &navigate.diagnostics),
         (Action::Verbosity, &navigate.verbosity),
