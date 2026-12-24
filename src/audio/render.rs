@@ -571,6 +571,7 @@ impl Player {
 
     /// Run the summed output through `effects` in order, after the filter.
     /// One callback's calls share `budget`, all effects together.
+    #[must_use]
     pub fn with_effects(mut self, effects: Vec<Box<dyn Effect>>, budget: Duration) -> Self {
         self.effects = Chain::new(effects, budget, self.sample_rate);
         self
