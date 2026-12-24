@@ -154,7 +154,7 @@ pub(super) fn latency_rows(
             false => Style::new(),
         };
         let at = ms.map_or(0.0, |ms| scale.at(ms));
-        frame.render_widget(bar(Span::raw(""), at, warn, danger, look), track);
+        bar(frame.buffer_mut(), track, at, warn, danger, look);
         let fill = look.health(at, warn, danger);
         left_label(frame.buffer_mut(), track, at, &label, ink, fill, look);
     }
@@ -174,7 +174,16 @@ pub(super) fn latency_rows(
     if has_bar {
         // full scale is the deadline itself, so a healthy stream reads
         // nearly empty; that space is the headroom polyphony gets to spend
-        frame.render_widget(bar(Span::raw(""), load, 0.5, 0.9, look), track);
+        bar(frame.buffer_mut(), track, load, 0.5, 0.9, look);
+        let half = cell_at(0.5, track.width);
+        if f32::from(half) >= load * f32::from(track.width) {
+            if let Some(cell) = frame
+                .buffer_mut()
+                .cell_mut((track.left() + half, track.top()))
+            {
+                cell.set_symbol("┼").set_fg(Color::Reset);
+            }
+        }
         let fill = look.health(load, 0.5, 0.9);
         left_label(
             frame.buffer_mut(),
@@ -205,7 +214,7 @@ fn left_label(
     for (x, ch) in cells {
         let style = match f32::from(x - area.left()) < filled {
             true => Style::new().fg(track).bg(fill),
-            false => ink.bg(track),
+            false => ink,
         };
         if let Some(cell) = buffer.cell_mut((x, area.top())) {
             cell.set_char(ch).set_style(style);
@@ -278,7 +287,7 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
 pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
     let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
     let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));
-    frame.render_widget(bar(Span::raw(""), p50, warn, danger, look), area);
+    bar(frame.buffer_mut(), area, p50, warn, danger, look);
 
     let buffer = frame.buffer_mut();
     let y = area.top();
@@ -293,7 +302,7 @@ pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, 
             continue;
         }
         if let Some(cell) = buffer.cell_mut((area.left() + at, y)) {
-            cell.set_symbol("·").set_fg(Color::Reset);
+            cell.set_symbol("┼").set_fg(Color::Reset);
         }
     }
 

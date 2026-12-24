@@ -1,5 +1,5 @@
 use super::*;
-use crate::view::tui::latency::{latency_rows, Floor, Scale};
+use crate::view::tui::latency::{latency_rows, Floor, Scale, Stage};
 
 fn floor(frames: u32, requested: Option<u32>) -> Floor {
     Floor {
@@ -85,4 +85,47 @@ fn without_room_for_bars_the_floor_and_cpu_are_figures() {
         rows[3].starts_with("cpu") && rows[3].contains("25.0%"),
         "{rows:?}"
     );
+}
+
+#[test]
+fn cpu_is_ruled_at_its_half() {
+    let rows = table(100);
+    let axis: Vec<char> = rows[2].chars().collect();
+    let cpu: Vec<char> = rows[3].chars().collect();
+    let half = rows[2].find("50").map(|at| rows[2][..at].chars().count());
+    let half = half.expect("50");
+    assert_eq!(axis[half], '5', "{rows:?}");
+    assert_eq!(cpu[half], '┼', "{rows:?}");
+    assert!(cpu[half + 1..].iter().all(|&ch| ch == '─'), "{rows:?}");
+}
+
+#[test]
+fn a_stage_is_ruled_at_each_inner_decade() {
+    let scale = Scale {
+        floor_ms: 0.01,
+        ceil_ms: 100.0,
+    };
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let stage = Stage {
+        name: "input",
+        spread: None,
+        budget: crate::spec::Budget {
+            warn: 1.0,
+            danger: 2.0,
+        },
+    };
+    let rows: Vec<String> = drawn(100, 2, |frame| {
+        let area = frame.area();
+        latency_rows(frame, area, &[stage], &floor(128, None), 0.0, scale, &look);
+    })
+    .lines()
+    .map(str::to_string)
+    .collect();
+    let track: String = rows[1]
+        .chars()
+        .skip_while(|&ch| ch != '─' && ch != '┼')
+        .collect();
+    // 0.1, 1 and 10 inside 0.01 to 100, on a line
+    assert_eq!(track.matches('┼').count(), 3, "{rows:?}");
+    assert!(track.chars().all(|ch| ch == '─' || ch == '┼'), "{rows:?}");
 }

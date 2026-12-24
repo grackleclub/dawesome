@@ -154,10 +154,14 @@ fn the_meter_colors_reach_bars_and_their_track() {
         (0.6, Color::Cyan),
         (0.95, Color::LightRed),
     ] {
-        let bar = super::super::meters::bar(Span::raw(""), value, 0.5, 0.9, &look);
-        let drawn = rendered(bar, 20, 1);
+        let area = Rect::new(0, 0, 20, 1);
+        let mut drawn = Buffer::empty(area);
+        super::super::meters::bar(&mut drawn, area, value, 0.5, 0.9, &look);
         assert_eq!(drawn[(0, 0)].fg, color, "{value}");
-        assert_eq!(drawn[(19, 0)].bg, Color::Blue, "{value}");
+        // the track is a line in its color, over no background of its own
+        assert_eq!(drawn[(19, 0)].symbol(), "─", "{value}");
+        assert_eq!(drawn[(19, 0)].fg, Color::Blue, "{value}");
+        assert_eq!(drawn[(19, 0)].bg, Color::Reset, "{value}");
     }
 }
 
@@ -371,8 +375,12 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     for cell in [(60, 3), (0, 1)] {
         assert_eq!(buffer[cell].bg, Color::Rgb(0x28, 0x2a, 0x36), "{cell:?}");
     }
-    // a meter's track keeps its own
-    assert!(buffer.content.iter().any(|cell| cell.bg == Color::Blue));
+    // a meter's track is a line over it
+    assert!(buffer
+        .content
+        .iter()
+        .any(|cell| (cell.symbol(), cell.fg, cell.bg)
+            == ("─", Color::Blue, Color::Rgb(0x28, 0x2a, 0x36))));
     let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
     // the MIDI box's strip has a background of its own
     let strip = config.colors.key_background;
