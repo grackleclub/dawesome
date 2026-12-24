@@ -23,6 +23,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`lint:version`](./lint/version) | Cargo.toml's version is the base branch's or one bump from the latest tag, and `lua/config/options.lua` names it; `VERSION_BASE` sets the base, `origin/main` by default |
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`notices`](./notices) | writes third-party license notices for a release |
+| [`logo`](./logo) | prints the dawesome logo, or with `--svg` an SVG of it for the README: DAW in `COLOR_A` (default yellow), ESOME in `COLOR_B` (default magenta), as SGR parameters; plain off a terminal or with `NO_COLOR` |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
 | [`release:bump`](./release/bump) | bumps Cargo.toml's `major`, `minor` or `patch` in a PR, so main releases it on merge, and stamps `lua/config/options.lua` with it |
 | [`release:next`](./release/next) | names `release.yml`'s build: on main, Cargo.toml's version while it has no tag; else a dev build `X.Y.Z-dev.N+sha[.branch]`, N the commit count; changes nothing; run by `release.yml` |
