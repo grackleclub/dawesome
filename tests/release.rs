@@ -45,6 +45,16 @@ fn tagged(tags: &[&str]) -> tempfile::TempDir {
 /// labels from `labels`, by commit, and a `mise` that sets nothing, stand in
 /// for the network and the crate.
 fn next(dir: &Path, env: &[(&str, &str)], labels: &[(&str, &str)]) -> Option<Vec<String>> {
+    next_with(dir, env, labels, "#!/usr/bin/env bash\n")
+}
+
+/// [`next`] with `mise` as the stand-in for the crate's version setter.
+fn next_with(
+    dir: &Path,
+    env: &[(&str, &str)],
+    labels: &[(&str, &str)],
+    mise: &str,
+) -> Option<Vec<String>> {
     let bin = tempfile::tempdir().expect("scratch folder");
     // `gh api repos/<repo>/commits/<sha>/pulls --jq ...`
     let mut gh = String::from("#!/usr/bin/env bash\ncase ${2#*/commits/} in\n");
@@ -52,7 +62,7 @@ fn next(dir: &Path, env: &[(&str, &str)], labels: &[(&str, &str)]) -> Option<Vec
         gh.push_str(&format!("{sha}/pulls) echo {label} ;;\n"));
     }
     gh.push_str("esac\n");
-    for (name, body) in [("gh", gh.as_str()), ("mise", "#!/usr/bin/env bash\n")] {
+    for (name, body) in [("gh", gh.as_str()), ("mise", mise)] {
         let path = bin.path().join(name);
         std::fs::write(&path, body).expect("write a stand-in");
         use std::os::unix::fs::PermissionsExt;
@@ -404,4 +414,21 @@ fn main_moved_by_bench_results_is_still_the_build() {
     assert!(tag(&work, "0.42.0", &built));
     assert_eq!(sha(&origin, "v0.42.0"), sha(&origin, "main"));
     assert_eq!(sha(&origin, "main^"), benched);
+}
+
+/// Cargo.toml may be ahead of the latest tag, as when a release committed
+/// its version and never tagged it, and cargo set-version refuses to go
+/// back; a dev build never asks it.
+#[test]
+fn a_dev_build_never_sets_the_version() {
+    let dir = with_options(true);
+    let refuses = "#!/usr/bin/env bash\nexit 1\n";
+    assert!(next_with(dir.path(), &[MAIN, PUSH], &[], refuses).is_some());
+    assert!(next_with(
+        dir.path(),
+        &[MAIN, DISPATCH, ("PART", "patch")],
+        &[],
+        refuses
+    )
+    .is_none());
 }
