@@ -94,3 +94,15 @@ fn an_empty_area_draws_nothing() {
     let drawn = rendered(Some(A4), NAMES, 0, 0);
     assert!(drawn.content.is_empty());
 }
+
+#[test]
+fn in_tune_the_note_sits_on_its_color() {
+    let lit = rendered(Some(Reading { cents: 0.5, ..A4 }), NAMES, 18, 2);
+    for x in 7..=10 {
+        assert!(lit[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
+        assert_eq!(lit[(x, 0)].fg, INK.exact, "{x}");
+    }
+    assert!(!lit[(6, 0)].modifier.contains(Modifier::REVERSED));
+    let near = rendered(Some(Reading { cents: 3.0, ..A4 }), NAMES, 18, 2);
+    assert!((0..18).all(|x| !near[(x, 0)].modifier.contains(Modifier::REVERSED)));
+}

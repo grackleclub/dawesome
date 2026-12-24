@@ -8,7 +8,7 @@ use core::fmt::{self, Write};
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 
 use crate::spec::Tolerances;
@@ -124,6 +124,14 @@ impl Tuner<'_> {
         }
         let style = Style::new().fg(self.ink.of(reading.cents, self.tolerances));
         let (from, to) = centered(buf, names[1].unwrap_or_default(), style);
+        // in tune, the note sits on its color, a space of it either side
+        if reading.cents.abs() <= self.tolerances.exact {
+            let lit = style.add_modifier(Modifier::REVERSED);
+            let (from, to) = (from.saturating_sub(1).max(area.x), to.min(area.right() - 1));
+            for x in from..=to {
+                buf[(x, area.y)].set_style(lit);
+            }
+        }
         let grid = Style::new().fg(self.ink.grid);
         if let Some(below) = names[0] {
             let wide = u16::try_from(below.chars().count()).unwrap_or(u16::MAX);

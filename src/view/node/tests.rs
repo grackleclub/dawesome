@@ -180,7 +180,7 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     // named over its notes and meter, like the graphs
     assert_eq!(row(&buffer, 7, 0, 12), "│ ██ │ tuner");
     assert_eq!(row(&buffer, 8, 7, 29), "G♯4      A4      A♯4 │");
-    assert!(braille(&buffer, 7, 9));
+    assert_eq!(buffer[(7, 9)].symbol(), "─");
     assert_eq!(buffer[(28, 10)].symbol(), "┘");
 }
 
@@ -291,7 +291,7 @@ fn large_boxes_gain_left_and_stacks_the_rest() {
     assert_eq!(row(&buffer, 13, 10, 13), "G♯4");
     assert_eq!(row(&buffer, 13, 35, 37), "A4");
     assert_eq!(row(&buffer, 13, 59, 63), "A♯4│");
-    assert!(braille(&buffer, 10, 14));
+    assert_eq!(buffer[(10, 14)].symbol(), "─");
     assert_eq!(buffer[(62, 15)].symbol(), "┘");
     assert_eq!(buffer[(63, 16)].symbol(), "┘");
 }
