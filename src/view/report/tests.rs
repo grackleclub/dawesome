@@ -225,7 +225,7 @@ fn config_names_follow_settings_lua() {
     assert!(pretty.starts_with("settings\n"), "{pretty}");
     assert!(pretty.contains("no DAWESOME_HOME, XDG_DATA_HOME, or HOME (defaults)"));
     assert_eq!(json["editor"], "");
-    assert_eq!(json["tui"]["meter_latency"]["input"]["warn"], 1.0);
+    assert_eq!(json["tui"]["meter"]["latency"]["input"]["warn"], 1.0);
     assert_eq!(json["file"], serde_json::Value::Null);
     assert!(toml["log"]["size_kb"].as_integer().is_some());
     assert!(toml["log"]["level"].as_str().is_some());

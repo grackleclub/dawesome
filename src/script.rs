@@ -539,8 +539,8 @@ mod field {
     pub(super) const TUNER_LOW: &str = "tuner_low";
     pub(super) const TUNER_HIGH: &str = "tuner_high";
     pub(super) const GAIN_WARN: &str = "gain_warn";
-    pub(super) const METER_FLOOR: &str = "meter_floor";
-    pub(super) const METER_LATENCY: &str = "meter_latency";
+    pub(super) const METER: &str = "meter";
+    pub(super) const LATENCY: &str = "latency";
     pub(super) const FPS: &str = "fps";
     pub(super) const CLIP: &str = "clip";
     pub(super) const GOOD: &str = "good";

@@ -105,58 +105,63 @@ return {
 			{ "poll", 16, "number", "ms between redraws and key reads" },
 			{ "meter_hold", 560, "number", "ms a peak holds before it falls" },
 			{ "meter_fall", 280, "number", "ms to fall across the whole meter" },
-			{ "meter_floor", -60, "number", "dB, the quietest level the meter shows" },
 			{
-				"meter_latency",
+				"meter",
 				{
-					{ "window", 5000, "number", "ms of readings each row keeps" },
+					{ "floor", -60, "number", "dB, the quietest level the meter shows" },
 					{
-						"records",
-						1024,
-						"integer",
-						"timing records queued for the view, allocated once at start",
-					},
-					{ "floor", 0.01, "number", "ms, left end of the scale" },
-					{ "ceil", 100, "number", "ms, right end of the scale" },
-					{
-						"input",
+						"latency",
 						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
+							{ "window", 5000, "number", "ms of readings each row keeps" },
+							{
+								"records",
+								1024,
+								"integer",
+								"timing records queued for the view, allocated once at start",
+							},
+							{ "floor", 0.01, "number", "ms, left end of the scale" },
+							{ "ceil", 100, "number", "ms, right end of the scale" },
+							{
+								"input",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, key read until pushed",
+							},
+							{
+								"midi",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, MIDI message arrived until pushed",
+							},
+							{
+								"render",
+								{
+									{ "warn", 5, "number", "where a reading turns yellow" },
+									{ "danger", 10, "number", "where it turns red" },
+								},
+								comment = "ms, pushed until the callback applied it",
+							},
+							{
+								"output",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, the driver's playback - callback",
+							},
+							{
+								"total",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, input or midi + render + output per note",
+							},
 						},
-						comment = "ms, key read until pushed",
-					},
-					{
-						"midi",
-						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
-						},
-						comment = "ms, MIDI message arrived until pushed",
-					},
-					{
-						"render",
-						{
-							{ "warn", 5, "number", "where a reading turns yellow" },
-							{ "danger", 10, "number", "where it turns red" },
-						},
-						comment = "ms, pushed until the callback applied it",
-					},
-					{
-						"output",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, the driver's playback - callback",
-					},
-					{
-						"total",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, input or midi + render + output per note",
 					},
 				},
 			},

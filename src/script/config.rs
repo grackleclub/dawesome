@@ -392,11 +392,14 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     check_defaults(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
-        if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
-            super::schema::CONFIG_LATENCY.check(&latency, Some(LATENCY))?;
-            for stage in STAGES {
-                if let Some(budget) = latency.get::<Option<mlua::Table>>(stage)? {
-                    super::schema::CONFIG_BUDGET.check(&budget, Some(&stage_name(stage)))?;
+        if let Some(meter) = tui.get::<Option<mlua::Table>>(field::METER)? {
+            super::schema::CONFIG_METER.check(&meter, Some(METER))?;
+            if let Some(latency) = meter.get::<Option<mlua::Table>>(field::LATENCY)? {
+                super::schema::CONFIG_LATENCY.check(&latency, Some(LATENCY))?;
+                for stage in STAGES {
+                    if let Some(budget) = latency.get::<Option<mlua::Table>>(stage)? {
+                        super::schema::CONFIG_BUDGET.check(&budget, Some(&stage_name(stage)))?;
+                    }
                 }
             }
         }
@@ -558,7 +561,8 @@ pub(super) fn ordered(
 }
 
 /// The tables under `tui` and their names, for checks and errors.
-const LATENCY: &str = "settings.lua tui meter_latency";
+const METER: &str = "settings.lua tui meter";
+const LATENCY: &str = "settings.lua tui meter latency";
 const FPS: &str = "settings.lua tui fps";
 const STAGES: [&str; 5] = [
     field::INPUT,
@@ -640,7 +644,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let ms = |key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(tui.get::<f64>(key)? / 1000.0))
     };
-    let latency: mlua::Table = tui.get(field::METER_LATENCY)?;
+    let meter: mlua::Table = tui.get(field::METER)?;
+    let latency: mlua::Table = meter.get(field::LATENCY)?;
     let (floor, ceil) = ordered(&latency, LATENCY, field::FLOOR, field::CEIL)?;
     let fps: mlua::Table = tui.get(field::FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
@@ -708,7 +713,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             poll: ms(field::POLL)?,
             meter_hold: ms(field::METER_HOLD)?,
             meter_fall: ms(field::METER_FALL)?,
-            meter_floor_db: tui.get(field::METER_FLOOR)?,
+            meter_floor_db: meter.get(field::FLOOR)?,
             latency_window: Duration::from_secs_f64(latency.get::<f64>(field::WINDOW)? / 1000.0),
             latency_records: latency.get(field::RECORDS)?,
             latency_floor_ms: floor as f32,

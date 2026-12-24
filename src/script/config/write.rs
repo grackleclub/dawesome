@@ -304,7 +304,7 @@ fn class(
     Ok(())
 }
 
-/// `meter_latency` as `MeterLatency`.
+/// `meter_hold` as `MeterHold`.
 fn pascal(key: &str) -> String {
     key.split('_')
         .map(|word| {

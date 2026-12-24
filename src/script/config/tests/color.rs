@@ -214,8 +214,12 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     let theme: mlua::Table = tui.get("theme").unwrap();
     let meta = theme.metatable().expect("a theme");
     assert_eq!(meta.get::<String>("constant").unwrap(), "daw.theme.default");
-    for group in ["mode", "shortcut", "graph", "meter", "popup"] {
+    for group in ["mode", "shortcut", "graph", "popup"] {
         assert!(tui.get::<mlua::Value>(group).unwrap().is_nil(), "{group}");
+    }
+    let meter: mlua::Table = tui.get("meter").unwrap();
+    for role in ["ok", "warn", "danger", "inactive", "max"] {
+        assert!(meter.get::<mlua::Value>(role).unwrap().is_nil(), "{role}");
     }
     let log: mlua::Table = tui.get("log").unwrap();
     assert!(log.get::<mlua::Value>("color").unwrap().is_nil());

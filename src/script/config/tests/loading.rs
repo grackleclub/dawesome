@@ -25,7 +25,8 @@ fn the_tuner_interval_is_set_in_ms() {
 
 #[test]
 fn a_file_changes_only_what_it_sets() {
-    let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
+    let config =
+        user("return { input = { queue = 512 }, tui = { meter = { floor = -90 } } }").unwrap();
     let defaults = resolve(None, None).unwrap();
 
     assert_eq!(config.queue, 512);
@@ -38,7 +39,8 @@ fn a_file_changes_only_what_it_sets() {
 
 #[test]
 fn a_nested_budget_changes_only_what_it_sets() {
-    let config = user("return { tui = { meter_latency = { render = { warn = 6 } } } }").unwrap();
+    let config =
+        user("return { tui = { meter = { latency = { render = { warn = 6 } } } } }").unwrap();
     let defaults = resolve(None, None).unwrap();
     assert_eq!(config.tui.render_budget.warn, 6.0);
     assert_eq!(

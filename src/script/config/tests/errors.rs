@@ -84,18 +84,18 @@ fn a_bad_value_is_named() {
             r#"ConfigOrder { low: "tuner_low", low_value: 2000.0, high: "tuner_high", high_value: 2000.0 }"#,
         ),
         (
-            "return { tui = { meter_floor = 0 } }",
-            "tui.meter_floor",
+            "return { tui = { meter = { floor = 0 } } }",
+            "tui.meter.floor",
             r#"OutOfRange { value: 0.0, bound: "below 0" }"#,
         ),
         (
-            "return { tui = { meter_latency = { window = 0 } } }",
-            "tui.meter_latency.window",
+            "return { tui = { meter = { latency = { window = 0 } } } }",
+            "tui.meter.latency.window",
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
-            "return { tui = { meter_latency = { records = 0 } } }",
-            "tui.meter_latency.records",
+            "return { tui = { meter = { latency = { records = 0 } } } }",
+            "tui.meter.latency.records",
             r#"OutOfRange { value: 0.0, bound: "1 to 65536" }"#,
         ),
         (
@@ -279,28 +279,28 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 100.0, bound: "1 to 99" }"#,
         ),
         (
-            "return { tui = { meter_latency = { records = 1.5 } } }",
-            "tui.meter_latency.records",
+            "return { tui = { meter = { latency = { records = 1.5 } } } }",
+            "tui.meter.latency.records",
             r#"WrongType { expected: "a whole number", got: "1.5" }"#,
         ),
         (
-            "return { tui = { meter_latency = { floor = 0 } } }",
-            "tui.meter_latency.floor",
+            "return { tui = { meter = { latency = { floor = 0 } } } }",
+            "tui.meter.latency.floor",
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
-            "return { tui = { meter_latency = { floor = 100 } } }",
-            "tui.meter_latency",
+            "return { tui = { meter = { latency = { floor = 100 } } } }",
+            "tui.meter.latency",
             r#"ConfigOrder { low: "floor", low_value: 100.0, high: "ceil", high_value: 100.0 }"#,
         ),
         (
-            "return { tui = { meter_latency = { render = { warn = 10 } } } }",
-            "tui.meter_latency.render",
+            "return { tui = { meter = { latency = { render = { warn = 10 } } } } }",
+            "tui.meter.latency.render",
             r#"ConfigOrder { low: "warn", low_value: 10.0, high: "danger", high_value: 10.0 }"#,
         ),
         (
-            "return { tui = { meter_latency = { input = { wran = 1 } } } }",
-            "tui.meter_latency.input",
+            "return { tui = { meter = { latency = { input = { wran = 1 } } } } }",
+            "tui.meter.latency.input",
             r#"UnknownField { field: "wran", .. }"#,
         ),
         (
@@ -314,8 +314,8 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 1.5, bound: "0 to 1" }"#,
         ),
         (
-            "return { tui = { meter_latency = { windw = 1 } } }",
-            "tui.meter_latency",
+            "return { tui = { meter = { latency = { windw = 1 } } } }",
+            "tui.meter.latency",
             r#"UnknownField { field: "windw", .. }"#,
         ),
         (

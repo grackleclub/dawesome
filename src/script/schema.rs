@@ -367,9 +367,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::METER_HOLD, Ty::Number, Bound::AtLeast(0.0)),
         // the fall rate divides by it
         optional(field::METER_FALL, Ty::Number, Bound::Above(0.0)),
-        // the meter's scale divides by it, and 0 dB is full scale
-        optional(field::METER_FLOOR, Ty::Number, Bound::Below(0.0)),
-        optional(field::METER_LATENCY, Ty::Table, Bound::Any),
+        optional(field::METER, Ty::Table, Bound::Any),
         optional(field::FPS, Ty::Table, Bound::Any),
         // one ring per producing thread, allocated when the stream opens;
         // a full ring loses the record, never the count
@@ -493,8 +491,17 @@ pub(super) const CONFIG_SPECTRUM: Schema = Schema {
     ],
 };
 
+pub(super) const CONFIG_METER: Schema = Schema {
+    what: "settings.lua tui meter",
+    fields: &[
+        // the meter's scale divides by it, and 0 dB is full scale
+        optional(field::FLOOR, Ty::Number, Bound::Below(0.0)),
+        optional(field::LATENCY, Ty::Table, Bound::Any),
+    ],
+};
+
 pub(super) const CONFIG_LATENCY: Schema = Schema {
-    what: "settings.lua tui meter_latency",
+    what: "settings.lua tui meter latency",
     fields: &[
         optional(field::WINDOW, Ty::Number, Bound::Above(0.0)),
         // one ring, allocated when the session opens; the view drains it

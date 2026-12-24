@@ -40,8 +40,7 @@ pub struct TuiReport {
     pub poll: f64,
     pub meter_hold: f64,
     pub meter_fall: f64,
-    pub meter_floor: f32,
-    pub meter_latency: LatencyReport,
+    pub meter: MeterReport,
     pub fps: FpsReport,
     pub faults: usize,
 }
@@ -51,6 +50,12 @@ pub struct TuiReport {
 pub struct FpsReport {
     pub good: f32,
     pub ok: f32,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct MeterReport {
+    pub floor: f32,
+    pub latency: LatencyReport,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -115,17 +120,19 @@ impl ConfigReport {
                 poll: ms(tui.poll),
                 meter_hold: ms(tui.meter_hold),
                 meter_fall: ms(tui.meter_fall),
-                meter_floor: tui.meter_floor_db,
-                meter_latency: LatencyReport {
-                    window: ms(tui.latency_window),
-                    records: tui.latency_records,
-                    floor: tui.latency_floor_ms,
-                    ceil: tui.latency_ceil_ms,
-                    input: limits(tui.input_budget),
-                    midi: limits(tui.midi_budget),
-                    render: limits(tui.render_budget),
-                    output: limits(tui.output_budget),
-                    total: limits(tui.total_budget),
+                meter: MeterReport {
+                    floor: tui.meter_floor_db,
+                    latency: LatencyReport {
+                        window: ms(tui.latency_window),
+                        records: tui.latency_records,
+                        floor: tui.latency_floor_ms,
+                        ceil: tui.latency_ceil_ms,
+                        input: limits(tui.input_budget),
+                        midi: limits(tui.midi_budget),
+                        render: limits(tui.render_budget),
+                        output: limits(tui.output_budget),
+                        total: limits(tui.total_budget),
+                    },
                 },
                 fps: FpsReport {
                     good: tui.fps.good,
@@ -158,7 +165,7 @@ impl Pretty for ConfigReport {
         let ms = |ms: f64| format!("{ms} ms");
         let budget = |b: &Limits| format!("warn {} ms, red {} ms", b.warn, b.danger);
         let tui = &self.tui;
-        let latency = &tui.meter_latency;
+        let latency = &tui.meter.latency;
         table::pairs(
             "settings",
             &[
@@ -183,7 +190,7 @@ impl Pretty for ConfigReport {
                 ("tui poll", ms(tui.poll)),
                 ("meter hold", ms(tui.meter_hold)),
                 ("meter fall", ms(tui.meter_fall)),
-                ("meter floor", format!("{} dB", tui.meter_floor)),
+                ("meter floor", format!("{} dB", tui.meter.floor)),
                 ("latency window", ms(latency.window)),
                 ("latency records", latency.records.to_string()),
                 (
