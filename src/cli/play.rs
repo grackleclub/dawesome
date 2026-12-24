@@ -36,7 +36,7 @@ fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Resu
         sample_rate as f32,
     )
     .with_effects(
-        scene.filter.into_iter().map(audio::Link::Filter).collect(),
+        script::links(scene.effects, sample_rate as f32)?,
         audio::BUDGET,
     );
     let length = Duration::from_secs_f64(player.total_samples() as f64 / sample_rate as f64);

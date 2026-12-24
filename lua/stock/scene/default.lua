@@ -13,7 +13,7 @@ midi:connect(morph)
 return daw.scene({
 	tuning = daw.tuning.equal_a440,
 	input = { keys, midi },
-	filter = daw.filter.lowpass({
+	effects = { daw.filter.lowpass({
 		cutoff = 1000,
-	}),
+	}) },
 })

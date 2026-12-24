@@ -17,6 +17,6 @@ return function(voices)
 	return daw.scene({
 		bpm = 600,
 		play = { chord },
-		filter = daw.filter.lowpass({ cutoff = 2000, resonance = 0.3 }),
+		effects = { daw.filter.lowpass({ cutoff = 2000, resonance = 0.3 }) },
 	})
 end

@@ -1067,12 +1067,7 @@ impl Session {
             sample_rate,
         )
         .with_effects(
-            scene
-                .filter
-                .take()
-                .into_iter()
-                .map(audio::Link::Filter)
-                .collect(),
+            script::links(std::mem::take(&mut scene.effects), sample_rate)?,
             audio::BUDGET,
         )
         .with_output_tee(tee_tx)
@@ -1315,6 +1310,10 @@ pub enum Error {
 
     #[error(transparent)]
     Scene(#[from] script::Error),
+
+    /// a file `check` built failed to build again for the player
+    #[error(transparent)]
+    Effect(#[from] script::BuildError),
 
     #[error("settings.lua input.audio: channel {channel}, but input.audio has {channels}")]
     MeterChannel { channel: usize, channels: usize },

@@ -31,7 +31,7 @@ fn constructors_fill_in_the_settings_defaults() {
     assert_eq!(instrument.voice_count(), 3);
     let lfo = instrument.wave().position_mod.as_ref().unwrap();
     assert_eq!((lfo.rate, lfo.depth), (5.0, 0.5));
-    let report = scene.filter_report.as_ref().unwrap();
+    let report = scene.filter_report().unwrap();
     assert_eq!((report.resonance, report.gain), (Some(0.75), Some(6.0)));
     let sequence = &scene.sequences[0];
     assert_eq!((sequence.division, sequence.loops), (4.0, 2));
@@ -81,6 +81,6 @@ fn the_bake_settings_reach_the_scene() {
         instrument.steal_glide(),
         std::time::Duration::from_millis(9)
     );
-    let filter = scene.filter.as_ref().unwrap();
+    let filter = scene.filter().unwrap();
     assert_eq!(filter.glide, std::time::Duration::from_millis(20));
 }

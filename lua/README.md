@@ -17,7 +17,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`key.lua`](./key.lua) | keys: a scale on a tonic |
 | [`chord.lua`](./chord.lua) | chords: numerals and inversions |
 | [`names.lua`](./names.lua) | note names for the TUI |
-| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, filter, and monitors |
+| [`scene.lua`](./scene.lua) | `daw.scene`: a complete scene: tempo, sequences, input, tuning, key, effects, and monitors |
 | [`monitor.lua`](./monitor.lua) | `daw.monitor`: a node's gain, oscilloscope, spectrograph, tuner |
 | [`instrument.lua`](./instrument.lua) | `daw.instrument` and notes: `lead:note(60)`, `lead:notes({…})` |
 | [`input.lua`](./input.lua) | `daw.input`: keyboard, midi, and audio |
@@ -28,6 +28,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`input/audio.lua`](./input/audio.lua) | `daw.input.audio`: hardware device input |
 | [`output.lua`](./output.lua) | `daw.output`: outputs: audio |
 | [`output/audio.lua`](./output/audio.lua) | `daw.output.audio`: hardware device output |
+| [`dsp.lua`](./dsp.lua) | `daw.dsp`: an effect written in Lua, called once per sample on the audio thread |
 | [`filter.lua`](./filter.lua) | filters for the summed output |
 | [`sequence.lua`](./sequence.lua) | `daw.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |

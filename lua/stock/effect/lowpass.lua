@@ -1,5 +1,5 @@
 -- An effect. A scene uses it with
---   return daw.scene({ filter = daw.effect.lowpass })
+--   return daw.scene({ effects = { daw.effect.lowpass } })
 
 return daw.filter.lowpass({
 	cutoff = 1200, -- Hz

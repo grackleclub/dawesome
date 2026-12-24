@@ -66,6 +66,6 @@ keys:connect(tri) -- connect again to layer another instrument
 return daw.scene({
 	bpm = 140,
 	play = { lead },
-	filter = daw.filter.lowpass({ cutoff = 2000, resonance = 0.3 }), -- on the summed output
+	effects = { daw.filter.lowpass({ cutoff = 2000, resonance = 0.3 }) }, -- on the summed output
 	input = { keys },
 })

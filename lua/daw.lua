@@ -16,6 +16,7 @@ end
 ---@class daw
 local daw = {
 	chord = require("daw.chord"),
+	dsp = require("daw.dsp"),
 	envelope = require("daw.envelope"),
 	filter = require("daw.filter"),
 	input = require("daw.input"),

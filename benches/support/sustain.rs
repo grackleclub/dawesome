@@ -37,9 +37,10 @@ fn fixture(voices: usize) -> Scene {
 
 pub(crate) fn player(voices: usize, filtered: bool) -> Player {
     let scene = fixture(voices);
-    let filter = if filtered { scene.filter } else { None };
+    let effects = if filtered { scene.effects } else { Vec::new() };
+    let effects = script::links(effects, RATE_HZ).expect("bench effects build");
     let mut player = Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ)
-        .with_effects(filter.into_iter().map(Link::Filter).collect(), UNBOUNDED);
+        .with_effects(effects, UNBOUNDED);
 
     let mut out = buffer();
     for _ in 0..WARM_UP {

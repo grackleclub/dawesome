@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Table, Value, VmState};
 
-use crate::audio::{Effect, Stopped};
+use crate::audio::{Effect, Link, Stopped};
 
 /// Instructions between two looks at the clock.
 const HOOK_EVERY: u32 = 1000;
@@ -158,7 +158,25 @@ impl Effect for Live {
 /// The effect the file `source` returns, ready for the audio callback.
 /// `name` is what Lua calls the file in its errors.
 pub fn effect(source: &str, name: &str, rate: f32) -> Result<Box<dyn Effect>, BuildError> {
+    effect_of(source, name, rate)
+}
+
+// `links` has a local named `effect`
+fn effect_of(source: &str, name: &str, rate: f32) -> Result<Box<dyn Effect>, BuildError> {
     Ok(Box::new(Live::build(source, name, rate)?))
+}
+
+/// A scene's effects, built for the audio callback at `rate`.
+pub fn links(effects: Vec<crate::spec::Effect>, rate: f32) -> Result<Vec<Link>, BuildError> {
+    effects
+        .into_iter()
+        .map(|effect| match effect {
+            crate::spec::Effect::Filter(filter) => Ok(Link::Filter(filter)),
+            crate::spec::Effect::Script(script) => {
+                effect_of(&script.source, &script.name, rate).map(Link::Custom)
+            }
+        })
+        .collect()
 }
 
 /// The per-sample function of the effect `source` returns, with fresh

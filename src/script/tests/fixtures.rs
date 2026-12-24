@@ -72,9 +72,9 @@ fn every_warned_scene_raises_exactly_its_expected_diagnostics() {
             .iter()
             .flat_map(|(_, report)| &report.diagnostics);
         let filter = scene
-            .filter_report
+            .effect_reports
             .iter()
-            .flat_map(|report| &report.diagnostics);
+            .flat_map(crate::spec::EffectReport::diagnostics);
         let found: Vec<_> = scene
             .tuning_diagnostics
             .iter()

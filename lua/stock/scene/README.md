@@ -12,7 +12,7 @@ dawesome check        # every file in DAWESOME_HOME
 dawesome play lick    # ./lick if it exists, else scene/lick.lua
 ```
 
-A scene file returns `daw.scene({…})`: tempo, sequences (`play`), `input`, `tuning`, and `filter`.
+A scene file returns `daw.scene({…})`: tempo, sequences (`play`), `input`, `tuning`, and `effects`.
 
 An input plays nothing until connected:
 

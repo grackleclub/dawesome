@@ -38,7 +38,9 @@ pub(super) fn scene(
         Value::Table(table) => structure::kind(table)?.unwrap_or_else(|| "table".to_string()),
         other => other.type_name().to_string(),
     };
-    if got != expected {
+    // an effect is a filter or a Lua one
+    let fits = got == expected || (folder == "effect" && got == "dsp");
+    if !fits {
         return Err(Error::from(ErrorKind::FileKind {
             folder,
             expected,
@@ -81,9 +83,9 @@ fn relocate(scene: &mut Scene, file: &str) {
         .iter_mut()
         .flat_map(|(_, report)| report.diagnostics.iter_mut());
     let filter = scene
-        .filter_report
+        .effect_reports
         .iter_mut()
-        .flat_map(|report| report.diagnostics.iter_mut());
+        .flat_map(|report| report.diagnostics_mut().iter_mut());
     let all = reports
         .chain(filter)
         .chain(&mut scene.tuning_diagnostics)
