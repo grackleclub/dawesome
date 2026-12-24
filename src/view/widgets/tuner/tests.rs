@@ -29,10 +29,12 @@ fn rendered(reading: Option<Reading>, names: [Option<&str>; 3], width: u16, heig
         reading,
         names,
         tolerances: TOLERANCES,
-        span: 50.0,
-        knee: 0.0,
+        scale: Scale {
+            span: 50,
+            tick: 10,
+            fine: 5,
+        },
         pill_inset: 1,
-        ticks: Ticks { major: 0, inner: 0 },
         ink: INK,
     }
     .render(area, &mut buffer);
@@ -48,9 +50,9 @@ fn line(buffer: &Buffer, y: u16) -> String {
 #[test]
 fn the_note_sits_over_the_center_between_its_neighbors() {
     let drawn = rendered(Some(A4), NAMES, 18, 2);
-    assert_eq!(line(&drawn, 0), "G♯4     A4     A♯4");
+    assert_eq!(line(&drawn, 0), "G♯4     A4    A♯4 ");
     assert_eq!(drawn[(0, 0)].fg, INK.grid);
-    assert_eq!(drawn[(17, 0)].fg, INK.grid);
+    assert_eq!(drawn[(16, 0)].fg, INK.grid);
 }
 
 #[test]
@@ -62,7 +64,7 @@ fn neighbors_that_would_touch_the_note_are_left_off() {
 #[test]
 fn notes_without_names_draw_their_midi_numbers() {
     let drawn = rendered(Some(A4), [None; 3], 18, 1);
-    assert_eq!(line(&drawn, 0), "68      69      70");
+    assert_eq!(line(&drawn, 0), "68      69     70 ");
 }
 
 #[test]

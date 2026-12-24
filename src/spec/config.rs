@@ -254,14 +254,10 @@ pub struct TuiConfig {
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
     pub monitor_tuner_tolerances: Tolerances,
-    /// Cents at either end of the tuner's meter.
-    pub monitor_tuner_span: f32,
-    /// Cents within which the tuner's scale is even; 0 is even throughout.
-    pub monitor_tuner_knee: f32,
+    pub monitor_tuner_scale: Scale,
     /// Cells the in-tune band behind the note's name stops short of either
     /// end.
     pub monitor_tuner_pill_inset: u16,
-    pub monitor_tuner_ticks: Ticks,
     /// Sound each detection reads, unless the lowest pitch needs more.
     pub monitor_tuner_window: Duration,
     /// Correlation, 0 to 1, a period needs to read as a pitch.
@@ -376,13 +372,15 @@ pub struct Tolerances {
     pub off: f32,
 }
 
-/// The tuner meter's ticks: long every `major` cents, and one short tick
-/// `inner` cents either side of the center; 0 draws none.
+/// The tuner meter's scale, in cents either side of the center: a cell
+/// and a short tick per cent to `fine`, long ticks every `tick`, ends at
+/// `span`. Each below the next.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
-pub struct Ticks {
-    pub major: u16,
-    pub inner: u16,
+pub struct Scale {
+    pub span: u16,
+    pub tick: u16,
+    pub fine: u16,
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

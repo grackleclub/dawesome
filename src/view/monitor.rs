@@ -8,7 +8,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
-use crate::spec::{Ticks, Tolerances};
+use crate::spec::{Scale, Tolerances};
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
 use crate::view::widgets::tuner::{Ink, Reading, Tuner};
@@ -56,10 +56,8 @@ pub(crate) enum Tiny<'a> {
         /// spells them
         names: [Option<&'a str>; 3],
         tolerances: Tolerances,
-        span: f32,
-        knee: f32,
+        scale: Scale,
         pill_inset: u16,
-        ticks: Ticks,
         ink: Ink,
     },
 }
@@ -73,10 +71,12 @@ pub(crate) const fn tuner_tiny(
     Tiny::Tuner {
         reading,
         names,
-        span: 50.0,
-        knee: 5.0,
+        scale: Scale {
+            span: 50,
+            tick: 10,
+            fine: 5,
+        },
         pill_inset: 1,
-        ticks: Ticks { major: 0, inner: 0 },
         tolerances: Tolerances {
             exact: 1.0,
             near: 5.0,
@@ -138,19 +138,15 @@ impl Widget for Tiny<'_> {
                 reading,
                 names,
                 tolerances,
-                span,
-                knee,
+                scale,
                 pill_inset,
-                ticks,
                 ink,
             } => Tuner {
                 reading,
                 names,
                 tolerances,
-                span,
-                knee,
+                scale,
                 pill_inset,
-                ticks,
                 ink,
             }
             .render(area, buf),

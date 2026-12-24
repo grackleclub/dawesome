@@ -11,7 +11,7 @@ use super::{Error, ErrorKind, PathSegment};
 use super::field;
 use crate::spec::{
     BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
-    InputConfig, KeyboardDefaults, LogConfig, Ticks, TuiConfig, WatchdogConfig,
+    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -716,13 +716,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_tuner_interval: monitor::tuner_interval(&monitors)?,
             monitor_tuner_range: monitor::tuner_range(&monitors)?,
             monitor_tuner_tolerances: monitor::tolerances(&monitors)?,
-            monitor_tuner_span: monitor::tuner(&monitors, field::SPAN)?,
-            monitor_tuner_knee: monitor::tuner(&monitors, field::KNEE)?,
+            monitor_tuner_scale: monitor::scale(&monitors)?,
             monitor_tuner_pill_inset: monitor::tuner(&monitors, field::PILL_INSET)? as u16,
-            monitor_tuner_ticks: Ticks {
-                major: monitor::tuner(&monitors, field::TICK)? as u16,
-                inner: monitor::tuner(&monitors, field::TICK_INNER)? as u16,
-            },
             monitor_tuner_window: Duration::from_secs_f64(
                 f64::from(monitor::tuner(&monitors, field::WINDOW)?) / 1000.0,
             ),

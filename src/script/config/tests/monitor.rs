@@ -133,33 +133,31 @@ fn tuner_tolerances_out_of_order_are_an_error() {
 }
 
 #[test]
-fn a_tuner_knee_is_read_in_cents_and_zero_is_allowed() {
-    for knee in [0.0, 12.0, 100.0] {
-        let source = current(&format!("monitor = {{ tuner = {{ knee = {knee} }} }}"));
-        assert_eq!(user(&source).unwrap().tui.monitor_tuner_knee, knee);
+fn a_tuners_scale_out_of_order_is_an_error() {
+    for tuner in ["fine = 10", "tick = 50", "fine = 0, tick = 60, span = 60"] {
+        let source = current(&format!("monitor = {{ tuner = {{ {tuner} }} }}"));
+        let error = user(&source).unwrap_err();
+        assert!(
+            matches!(
+                error.kind(),
+                ErrorKind::ConfigOrder { .. } | ErrorKind::OutOfRange { .. }
+            ),
+            "{tuner}: {:?}",
+            error.kind()
+        );
     }
-    let source = current("monitor = { tuner = { knee = 101 } }");
-    let error = user(&source).unwrap_err();
-    assert!(
-        matches!(error.kind(), ErrorKind::OutOfRange { .. }),
-        "{:?}",
-        error.kind()
-    );
 }
 
 #[test]
 fn the_tuners_scale_and_detection_are_read() {
     let source = current(
-        "monitor = { tuner = { span = 30, pill_inset = 0, tick = 20, tick_inner = 0, window = 200, \
+        "monitor = { tuner = { span = 30, pill_inset = 0, tick = 20, fine = 0, window = 200, \
          clarity = 0.7, harmonic = 0.95, floor = -45 } }",
     );
     let tui = user(&source).unwrap().tui;
-    assert_eq!(tui.monitor_tuner_span, 30.0);
+    let scale = tui.monitor_tuner_scale;
+    assert_eq!((scale.fine, scale.tick, scale.span), (0, 20, 30));
     assert_eq!(tui.monitor_tuner_pill_inset, 0);
-    assert_eq!(
-        (tui.monitor_tuner_ticks.major, tui.monitor_tuner_ticks.inner),
-        (20, 0)
-    );
     assert_eq!(tui.monitor_tuner_window, Duration::from_millis(200));
     assert_eq!(tui.monitor_tuner_clarity, 0.7);
     assert_eq!(tui.monitor_tuner_harmonic, 0.95);
@@ -173,8 +171,9 @@ fn the_tuners_settings_out_of_bounds_are_an_error() {
         "span = 101",
         "pill_inset = 21",
         "pill_inset = 1.5",
-        "tick = 51",
-        "tick_inner = 2.5",
+        "tick = 0",
+        "fine = 2.5",
+        "span = 45.5",
         "window = 5",
         "clarity = 1.1",
         "harmonic = -0.1",

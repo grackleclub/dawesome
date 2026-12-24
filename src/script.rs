@@ -539,11 +539,10 @@ mod field {
     pub(super) const EXACT: &str = "exact";
     pub(super) const NEAR: &str = "near";
     pub(super) const OFF: &str = "off";
-    pub(super) const KNEE: &str = "knee";
+    pub(super) const FINE: &str = "fine";
     pub(super) const SPAN: &str = "span";
     pub(super) const PILL_INSET: &str = "pill_inset";
     pub(super) const TICK: &str = "tick";
-    pub(super) const TICK_INNER: &str = "tick_inner";
     pub(super) const CLARITY: &str = "clarity";
     pub(super) const HARMONIC: &str = "harmonic";
     pub(super) const LOW: &str = "low";

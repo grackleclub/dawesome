@@ -179,7 +179,7 @@ fn small_stacks_gain_beside_scope_spectrograph_and_tuner() {
     }
     // named over its notes and meter, like the graphs
     assert_eq!(row(&buffer, 7, 0, 12), "│ ██ │ tuner");
-    assert_eq!(row(&buffer, 8, 7, 29), "G♯4      A4      A♯4 │");
+    assert_eq!(row(&buffer, 8, 7, 29), "G♯4      A4     A♯4  │");
     assert_eq!(buffer[(7, 9)].symbol(), "─");
     assert_eq!(buffer[(28, 10)].symbol(), "┘");
 }
@@ -288,10 +288,11 @@ fn large_boxes_gain_left_and_stacks_the_rest() {
     assert_eq!(buffer[(10, 8)].symbol(), "█");
     // the tuner's box: the notes over the meter
     assert_eq!(row(&buffer, 12, 9, 18), "┌ tuner ─");
-    assert_eq!(row(&buffer, 13, 10, 13), "G♯4");
+    // 52 wide: 23 of its 25 cells either side, 4 per long tick
+    assert_eq!(row(&buffer, 13, 10, 15), "  G♯4");
     assert_eq!(row(&buffer, 13, 35, 37), "A4");
-    assert_eq!(row(&buffer, 13, 59, 63), "A♯4│");
-    assert_eq!(buffer[(10, 14)].symbol(), "─");
+    assert_eq!(row(&buffer, 13, 56, 63), "A♯4   │");
+    assert_eq!(row(&buffer, 14, 10, 18), "  ┼───┼─");
     assert_eq!(buffer[(62, 15)].symbol(), "┘");
     assert_eq!(buffer[(63, 16)].symbol(), "┘");
 }

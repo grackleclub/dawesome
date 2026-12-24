@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use super::{field, Error, ErrorKind};
-use crate::spec::{Show, Tolerances};
+use crate::spec::{Scale, Show, Tolerances};
 
 /// `table` is the user's file, not yet complete.
 pub(super) fn check(table: &mlua::Table) -> Result<(), Error> {
@@ -65,6 +65,17 @@ pub(super) fn tolerances(monitor: &mlua::Table) -> Result<Tolerances, Error> {
         exact: exact as f32,
         near: near as f32,
         off: off as f32,
+    })
+}
+
+pub(super) fn scale(monitor: &mlua::Table) -> Result<Scale, Error> {
+    let tuner: mlua::Table = monitor.get(field::TUNER)?;
+    let (fine, _) = super::ordered(&tuner, TUNER, field::FINE, field::TICK)?;
+    let (tick, span) = super::ordered(&tuner, TUNER, field::TICK, field::SPAN)?;
+    Ok(Scale {
+        span: span as u16,
+        tick: tick as u16,
+        fine: fine as u16,
     })
 }
 

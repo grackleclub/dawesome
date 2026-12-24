@@ -36,15 +36,9 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.monitor_tuner_interval, Duration::ZERO);
     // a five-string bass's low B, 30.87 Hz, is in range
     assert_eq!(config.tui.monitor_tuner_range, (25.0, 2000.0));
-    assert_eq!(config.tui.monitor_tuner_span, 50.0);
+    let scale = config.tui.monitor_tuner_scale;
+    assert_eq!((scale.fine, scale.tick, scale.span), (5, 10, 50));
     assert_eq!(config.tui.monitor_tuner_pill_inset, 1);
-    assert_eq!(
-        (
-            config.tui.monitor_tuner_ticks.major,
-            config.tui.monitor_tuner_ticks.inner
-        ),
-        (10, 5)
-    );
     assert_eq!(config.tui.monitor_tuner_window, Duration::from_millis(85));
     assert_eq!(config.tui.monitor_tuner_clarity, 0.5);
     assert_eq!(config.tui.monitor_tuner_harmonic, 0.9);

@@ -11,7 +11,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 
-use crate::spec::{Ticks, Tolerances};
+use crate::spec::{Scale, Tolerances};
 
 mod meter;
 
@@ -58,13 +58,9 @@ pub(crate) struct Tuner<'a> {
     /// them, `F♯4`; none draws a note's MIDI number
     pub(crate) names: [Option<&'a str>; 3],
     pub(crate) tolerances: Tolerances,
-    /// cents at the meter's ends
-    pub(crate) span: f32,
-    /// cents within which the meter's scale is even; 0 is even throughout
-    pub(crate) knee: f32,
+    pub(crate) scale: Scale,
     /// cells the in-tune band stops short of either end
     pub(crate) pill_inset: u16,
-    pub(crate) ticks: Ticks,
     pub(crate) ink: Ink,
 }
 
@@ -80,9 +76,7 @@ impl Widget for Tuner<'_> {
         let meter = Meter {
             cents: self.reading.map(|r| r.cents),
             tolerances: self.tolerances,
-            span: self.span,
-            knee: self.knee,
-            ticks: self.ticks,
+            scale: self.scale,
             ink: self.ink,
         };
         let below = Rect {
@@ -144,15 +138,19 @@ impl Tuner<'_> {
             }
         }
         let grid = Style::new().fg(self.ink.grid);
+        // flush with the meter's ends, which may stop short of the area's
+        let center = area.x + Meter::center(area.width);
+        let cells = meter::Fit::new(self.scale, area.width).cells();
+        let (left, right) = (center - cells, center + cells + 1);
         if let Some(below) = names[0] {
             let wide = u16::try_from(below.chars().count()).unwrap_or(u16::MAX);
-            if area.x.saturating_add(wide) < from {
-                buf.set_stringn(area.x, area.y, below, usize::from(wide), grid);
+            if left.saturating_add(wide) < from {
+                buf.set_stringn(left, area.y, below, usize::from(wide), grid);
             }
         }
         if let Some(above) = names[2] {
             let wide = u16::try_from(above.chars().count()).unwrap_or(u16::MAX);
-            let x = area.right().saturating_sub(wide);
+            let x = right.saturating_sub(wide);
             if x > to {
                 buf.set_stringn(x, area.y, above, usize::from(wide), grid);
             }

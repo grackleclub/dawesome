@@ -1,6 +1,7 @@
-//! The tuner's gauge: a bar from a center dot toward the reading's cents, on
-//! a thin ticked track, even throughout or logarithmic past a knee. In
-//! tune, the dot fills.
+//! The tuner's gauge: a bar from a center dot toward the reading's cents,
+//! on a ticked track. The `fine` cents nearest the note take a cell each;
+//! past them, each long tick's step takes as many cells as the width
+//! allows, up to a cent a cell. In tune, the dot fills.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -8,8 +9,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
 use super::Ink;
-use crate::approx;
-use crate::spec::{Ticks, Tolerances};
+use crate::spec::{Scale, Tolerances};
 
 /// A bar from the center toward the reading on one row. Off pitch, the
 /// center is a dot cut from a cell of the band's color, so a reading too
@@ -17,37 +17,64 @@ use crate::spec::{Ticks, Tolerances};
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
-    /// cents at either end; a reading past them clamps
-    pub(crate) span: f32,
-    /// cents within which the scale is even, logarithmic past them; 0 is
-    /// even throughout
-    pub(crate) knee: f32,
-    pub(crate) ticks: Ticks,
+    pub(crate) scale: Scale,
     pub(crate) ink: Ink,
 }
 
 /// A long tick, across the track, and a short one, above it.
-const MAJOR: &str = "┼";
-const MINOR: &str = "┴";
+const MAJOR: char = '┼';
+const MINOR: char = '┴';
 
-/// Where `cents` sits from the center, -1 to 1 at `span`: even within
-/// `knee` cents, then logarithmic to the ends; a `knee` of 0 is even
-/// throughout.
-pub(crate) fn scale(cents: f32, span: f32, knee: f32) -> f32 {
-    let far = if cents.abs() < span {
-        cents.abs()
-    } else {
-        span
-    };
-    let at = if knee > 0.0 {
-        approx::log2(1.0 + far / knee) / approx::log2(1.0 + span / knee)
-    } else {
-        far / span
-    };
-    if cents < 0.0 {
-        -at
-    } else {
-        at
+/// How one side of the meter spends its cells.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Fit {
+    /// A cell per fine cent, `first` cells on to the first long tick, then
+    /// `step` cells per long tick; `cells` in all.
+    Ticked { first: u16, step: u16, cells: u16 },
+    /// Too narrow for ticks: `cells` cells, even over the span.
+    Even { cells: u16 },
+}
+
+impl Fit {
+    /// The widest fit for a meter `width` cells wide.
+    pub(crate) fn new(scale: Scale, width: u16) -> Self {
+        let side = Meter::center(width);
+        let Scale { span, tick, fine } = scale;
+        for step in (1..=tick).rev() {
+            let first = (step * (tick - fine)).div_ceil(tick).max(1);
+            let cells = fine + first + (step * (span - tick)).div_ceil(tick);
+            if cells <= side {
+                return Fit::Ticked { first, step, cells };
+            }
+        }
+        Fit::Even { cells: side }
+    }
+
+    pub(crate) fn cells(self) -> u16 {
+        match self {
+            Fit::Ticked { cells, .. } | Fit::Even { cells } => cells,
+        }
+    }
+
+    /// Cells from the center for `cents`, unsigned, at most the side's.
+    fn at(self, scale: Scale, cents: f32) -> f32 {
+        let span = f32::from(scale.span);
+        let c = if cents.abs() < span {
+            cents.abs()
+        } else {
+            span
+        };
+        let (tick, fine) = (f32::from(scale.tick), f32::from(scale.fine));
+        match self {
+            Fit::Even { cells } => c / span * f32::from(cells),
+            Fit::Ticked { .. } if c <= fine => c,
+            Fit::Ticked { first, .. } if c <= tick => {
+                fine + f32::from(first) * (c - fine) / (tick - fine)
+            }
+            Fit::Ticked { first, step, .. } => {
+                fine + f32::from(first) + f32::from(step) * (c - tick) / tick
+            }
+        }
     }
 }
 
@@ -61,16 +88,32 @@ impl Meter {
     /// Half cells from the center the bar reaches, signed: as many either
     /// side for the same cents.
     pub(crate) fn reach(&self, cents: f32, width: u16) -> i32 {
-        let halves = f32::from(Self::center(width)) * 2.0;
-        let from = scale(cents, self.span, self.knee) * halves;
+        let halves = Fit::new(self.scale, width).at(self.scale, cents) * 2.0;
         // half away from zero by hand, so either side mirrors: f32::round
         // is not in core
-        let far = (from.abs() + 0.5) as i32;
-        if from < 0.0 {
+        let far = (halves + 0.5) as i32;
+        if cents < 0.0 {
             -far
         } else {
             far
         }
+    }
+
+    /// The tick on the track's cell `away` from the center, if any.
+    fn tick(&self, fit: Fit, away: u16) -> Option<char> {
+        let Fit::Ticked { first, step, cells } = fit else {
+            return None;
+        };
+        let Scale { span, tick, fine } = self.scale;
+        if away <= fine {
+            return Some(MINOR);
+        }
+        // the span's end, when no long tick falls on it
+        if away == cells {
+            return Some(MAJOR);
+        }
+        let past = away.checked_sub(fine + first)?;
+        (past % step == 0 && tick + past / step * tick <= span).then_some(MAJOR)
     }
 }
 
@@ -80,13 +123,16 @@ impl Widget for Meter {
             return;
         }
         let center = Self::center(area.width);
+        let fit = Fit::new(self.scale, area.width);
         let reach = self.cents.map_or(0, |c| self.reach(c, area.width));
         let ink = self.cents.map(|c| self.ink.of(c, self.tolerances));
         let exact = self.cents.is_some_and(|c| c.abs() <= self.tolerances.exact);
+        let grid = Style::new().fg(self.ink.grid);
         for i in 0..area.width {
             // the cell's place from the center; its half cells, the nearer
             // first
             let away = i32::from(i) - i32::from(center);
+            let far = u16::try_from(away.unsigned_abs()).unwrap_or(u16::MAX);
             let bar = match (away, reach) {
                 (a, r) if a > 0 && r >= 2 * a => Some('█'),
                 (a, r) if a > 0 && r == 2 * a - 1 => Some('▌'),
@@ -100,40 +146,10 @@ impl Widget for Meter {
                 // the dot in the background's color, its cell in the band's
                 (0, Some(ink), _) => ('●', Style::new().fg(ink).add_modifier(Modifier::REVERSED)),
                 (_, Some(ink), Some(bar)) => (bar, Style::new().fg(ink)),
-                _ => ('─', Style::new().fg(self.ink.grid)),
+                _ if far > fit.cells() => (' ', grid),
+                _ => (self.tick(fit, far).unwrap_or('─'), grid),
             };
             buf[(area.x + i, area.y)].set_char(glyph).set_style(style);
-        }
-        if self.ticks.inner > 0 {
-            self.tick(area, buf, self.ticks.inner, MINOR);
-        }
-        let mut cents = self.ticks.major;
-        while cents > 0 && f32::from(cents) <= self.span {
-            self.tick(area, buf, cents, MAJOR);
-            cents = cents.saturating_add(self.ticks.major);
-        }
-    }
-}
-
-impl Meter {
-    /// A tick `cents` either side, on the track only: the bar and the
-    /// center cover it.
-    fn tick(&self, area: Rect, buf: &mut Buffer, cents: u16, glyph: &str) {
-        if f32::from(cents) > self.span {
-            return;
-        }
-        let center = i32::from(Self::center(area.width));
-        // the cell holding the tick's half cell
-        let away = (self.reach(f32::from(cents), area.width) + 1) / 2;
-        for x in [center - away, center + away] {
-            let Ok(x) = u16::try_from(x) else { continue };
-            if away == 0 || x >= area.width {
-                continue;
-            }
-            let cell = &mut buf[(area.x + x, area.y)];
-            if matches!(cell.symbol(), "─" | MINOR) {
-                cell.set_symbol(glyph);
-            }
         }
     }
 }
