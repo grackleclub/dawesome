@@ -325,7 +325,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ log · ⚠ 0  × 0 ─ verbosity · info ─────────────┤",
+            "├ log · › 0  ✓ 0  ⚠ 0  × 0 ─ verbosity · info ───┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -342,17 +342,18 @@ fn counted(level: Severity) -> Log {
 }
 
 #[test]
-fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
+fn the_log_border_shows_every_count_then_verbosity() {
+    // every level counts, whichever shows
     for (level, border, key) in [
         (
             Severity::Warn,
-            "├ log · ⚠ 1  × 1 ──── verbosity · warn ────────────────────┤",
-            22,
+            "├ log · › 0  ✓ 0  ⚠ 1  × 1 ─ verbosity · warn ─────────────┤",
+            29,
         ),
         (
             Severity::Error,
-            "├ log · × 1 ──────── verbosity · error ────────────────────┤",
-            21,
+            "├ log · › 0  ✓ 0  ⚠ 1  × 1 ─ verbosity · error ────────────┤",
+            29,
         ),
     ] {
         let buffer = section_buffer(&counted(level), 60, 2);
@@ -374,8 +375,8 @@ fn the_log_borders_level_takes_its_rows_color() {
     ] {
         let name = level.name();
         let wide = 13 + name.len() as u16 + 1;
-        let at = (60 - wide) / 2 + 13;
-        let buffer = section_buffer(&counted(level), 60, 2);
+        let at = (90 - wide) / 2 + 13;
+        let buffer = section_buffer(&counted(level), 90, 2);
         assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
         for x in at..at + name.len() as u16 {
             assert_eq!(buffer[(x, 1)].fg, color, "{name}");
@@ -386,7 +387,7 @@ fn the_log_borders_level_takes_its_rows_color() {
 
 #[test]
 fn the_log_borders_verbosity_is_centered() {
-    for width in [60_u16, 61, 90] {
+    for width in [80_u16, 81, 90] {
         let buffer = section_buffer(&counted(Severity::Warn), width, 2);
         let border = cells(&buffer, 1, 0, width);
         let at = border.chars().position(|c| c == 'v').unwrap();
@@ -411,7 +412,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 1  × 1 ───────── verbosity · info ─────────────────────────┤",
+            "├ log · › 0  ✓ 1  ⚠ 1  × 1 ─ verbosity · info ───────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -471,7 +472,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
+            "├ log · › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -480,7 +481,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     log.follow();
     assert_eq!(
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
-        " log · ⚠ 4  × 0 "
+        " log · › 0  ✓ 1  ⚠ 4  × 0 "
     );
 }
 
@@ -1022,18 +1023,15 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         Fault::InputKeyboard(std::io::ErrorKind::UnexpectedEof),
     ]);
     let look = Look::new(&crate::script::config_defaults().tui);
-    let footer = Footer {
-        mode: Mode::Navigate,
-        instrument: None,
-        message: None,
-        counts,
-        fps: (60, Style::new()),
-        notice: None,
-        config: None,
-        diagnostics: Some(Key::Char('d')),
-        look: &look,
-    };
-    let spans = super::footer::counts(footer.look, footer.counts, true);
+    let marks = &look.marks;
+    let spans: Vec<Span> = super::footer::count(&marks.warning, counts.warn, look.color.log_warn)
+        .into_iter()
+        .chain(super::footer::count(
+            &marks.error,
+            counts.error,
+            look.color.log_error,
+        ))
+        .collect();
     let span = |mark: &str| {
         spans
             .iter()
@@ -2895,4 +2893,19 @@ return daw.scene({ input = { pads } })
     assert!(drawn[1..]
         .iter()
         .all(|cell| !cell.modifier.contains(Modifier::DIM)));
+}
+
+#[test]
+fn every_counts_mark_keeps_its_levels_color_at_zero() {
+    let log = Log::new(2, 100, Severity::Info);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let title = log_title(&log, &look);
+    let color = |mark: &str| {
+        let span = title.spans.iter().find(|span| span.content == mark);
+        span.and_then(|span| span.style.fg)
+    };
+    assert_eq!(color("›"), Some(look.color.log_debug));
+    assert_eq!(color("✓"), Some(look.color.log_info));
+    assert_eq!(color("⚠"), Some(look.color.log_warn));
+    assert_eq!(color("×"), Some(look.color.log_error));
 }

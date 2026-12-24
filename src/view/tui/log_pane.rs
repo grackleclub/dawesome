@@ -1,5 +1,8 @@
 use super::*;
 
+const INFO: &str = "✓";
+const DEBUG: &str = "›";
+
 /// The log section: a divider titled with the counts and the level,
 /// centered, then the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
@@ -33,7 +36,6 @@ pub(super) fn log_section(
         divider,
     );
     let mut title = log_title(log, look);
-    let warned = log.level() <= Severity::Warn;
     if let Some(name) = title.spans.first_mut().filter(|_| focused) {
         name.style = Style::new().reversed().fg(look.color.navigate);
     }
@@ -64,15 +66,11 @@ pub(super) fn log_section(
     };
     // the words keep their own ink over a colored line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
-    // each count is its mark and its number
-    let error = if warned { 5 } else { 2 };
+    // each count is its mark and its number, after the name and the dot
     let placed = LogPlaced {
         verbosity: spans_at(at, &level.spans, 0..level.spans.len()),
-        warn: match warned {
-            true => spans_at(after, &title.spans, 2..4),
-            false => Rect::default(),
-        },
-        error: spans_at(after, &title.spans, error..error + 2),
+        warn: spans_at(after, &title.spans, 8..10),
+        error: spans_at(after, &title.spans, 11..13),
     };
     frame.render_widget(level, at);
     frame.render_widget(title, after);
@@ -84,21 +82,35 @@ pub(super) fn log_section(
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct LogPlaced {
     pub(super) verbosity: Rect,
-    /// empty while warnings are not shown
     pub(super) warn: Rect,
     pub(super) error: Rect,
 }
 
-/// ` log · ⚠ 1  × 0 `, then events waiting below a held view, and any
-/// lost to a full queue.
+/// ` log · › 3  ✓ 9  ⚠ 1  × 0 `, each mark always in its level's color,
+/// then events waiting below a held view, and any lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
-    let (error, warn) = log.counts();
-    let counts = crate::log::queue::Counts { warn, error };
-    let shown = super::footer::counts(look, counts, log.level() <= Severity::Warn);
+    let marks = [
+        (Severity::Debug, DEBUG, look.color.log_debug),
+        (Severity::Info, INFO, look.color.log_info),
+        (
+            Severity::Warn,
+            look.marks.warning.as_str(),
+            look.color.log_warn,
+        ),
+        (
+            Severity::Error,
+            look.marks.error.as_str(),
+            look.color.log_error,
+        ),
+    ];
     let mut title = vec![Span::raw(" log"), Span::raw(" · ")];
-    title.extend(shown);
-    // the counts' trailing pad goes last
-    title.pop();
+    for (n, (severity, mark, color)) in marks.into_iter().enumerate() {
+        if n > 0 {
+            title.push(Span::raw("  "));
+        }
+        title.push(Span::styled(mark.to_string(), Style::new().fg(color)));
+        title.push(Span::raw(format!(" {}", log.count(severity))));
+    }
     if let newer @ 1.. = log.newer() {
         title.push(Span::raw(format!("  ↓ {newer} newer")));
     }

@@ -80,7 +80,7 @@ pub(super) struct Footer<'a> {
 }
 
 /// A count's mark, colored once it moves, then its number, plain.
-fn count(mark: &str, count: u64, color: Color) -> [Span<'static>; 2] {
+pub(super) fn count(mark: &str, count: u64, color: Color) -> [Span<'static>; 2] {
     let style = match count {
         0 => Style::new(),
         _ => Style::new().fg(color),
@@ -89,17 +89,6 @@ fn count(mark: &str, count: u64, color: Color) -> [Span<'static>; 2] {
         Span::styled(mark.to_string(), style),
         Span::raw(format!(" {count}")),
     ]
-}
-
-pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
-    let mut spans = Vec::new();
-    if warnings {
-        spans.extend(count(&look.marks.warning, counts.warn, look.color.log_warn));
-        spans.push(Span::raw("  "));
-    }
-    spans.extend(count(&look.marks.error, counts.error, look.color.log_error));
-    spans.push(Span::raw(" "));
-    spans
 }
 
 const TAIL: usize = 1;
