@@ -154,11 +154,6 @@ fn a_version_that_is_not_major_minor_patch_is_no_build() {
     assert_eq!(next(dir.path(), &[MAIN]), None);
 }
 
-/// `lint:version` on a branch off `main` at `version` and `stamp`.
-fn lint(version: &str, stamp: &str) -> bool {
-    lint_on(released(), version, stamp)
-}
-
 /// `lint:version` on a branch off `dir`'s main at `version` and `stamp`.
 fn lint_on(dir: tempfile::TempDir, version: &str, stamp: &str) -> bool {
     git(dir.path(), &["checkout", "--quiet", "-b", "pr"]);
@@ -168,14 +163,19 @@ fn lint_on(dir: tempfile::TempDir, version: &str, stamp: &str) -> bool {
         .success()
 }
 
+/// `lint:version` on a branch off released main at `version`, stamped.
+fn lint(version: &str) -> bool {
+    lint_on(released(), version, version)
+}
+
 #[test]
 fn a_version_is_kept_or_bumped_once() {
-    assert!(lint("0.40.3", "0.40.3"));
-    assert!(lint("0.40.4", "0.40.3"));
-    assert!(lint("0.41.0", "0.40.3"));
-    assert!(lint("1.0.0", "0.40.3"));
-    assert!(!lint("0.40.30", "0.40.3"));
-    assert!(!lint("0.42.0", "0.40.3"));
+    assert!(lint("0.40.3"));
+    assert!(lint("0.40.4"));
+    assert!(lint("0.41.0"));
+    assert!(lint("1.0.0"));
+    assert!(!lint("0.40.30"));
+    assert!(!lint("0.42.0"));
 }
 
 /// Main at a bump that never released, as after a failed release.
@@ -188,31 +188,22 @@ fn pending() -> tempfile::TempDir {
 #[test]
 fn a_pending_release_is_kept_or_passed_never_undone() {
     assert!(lint_on(pending(), "0.41.0", "0.41.0"));
-    assert!(lint_on(pending(), "1.0.0", "0.41.0"));
-    assert!(!lint_on(pending(), "0.40.4", "0.41.0"));
-    assert!(!lint_on(pending(), "0.40.3", "0.41.0"));
-}
-
-/// The options would ship in the next release under the last one's stamp.
-#[test]
-fn changed_options_need_an_unreleased_version() {
-    assert!(!lint("0.40.3", "0.40.3-changed"));
-    assert!(lint("0.40.4", "0.40.4"));
+    assert!(lint_on(pending(), "1.0.0", "1.0.0"));
+    assert!(!lint_on(pending(), "0.40.4", "0.40.4"));
+    assert!(!lint_on(pending(), "0.40.3", "0.40.3"));
 }
 
 #[test]
-fn changed_options_name_the_version() {
-    assert!(lint("0.41.0", "0.41.0"));
-    assert!(!lint("0.41.0", "0.40.9"));
+fn options_name_the_version() {
+    assert!(!lint_on(released(), "0.41.0", "0.40.3"));
+    assert!(!lint_on(released(), "0.40.3", "0.40.2"));
 }
 
 /// `release:bump` on a branch off main, with a `mise` that sets Cargo.toml
 /// to `to` as cargo set-version would; options.lua's stamp after it.
-fn bump(stamp: &str, to: &str) -> String {
+fn bump(to: &str) -> String {
     let dir = released();
     let path = dir.path();
-    git(path, &["checkout", "--quiet", "-b", "pr"]);
-    commit(path, "0.40.3", stamp);
     let bin = tempfile::tempdir().expect("scratch folder");
     let mise = bin.path().join("mise");
     std::fs::write(
@@ -233,11 +224,7 @@ fn bump(stamp: &str, to: &str) -> String {
     let out = task(
         path,
         "release/bump",
-        &[
-            ("VERSION_BASE", "main"),
-            ("usage_part", "minor"),
-            ("PATH", &search),
-        ],
+        &[("usage_part", "minor"), ("PATH", &search)],
     );
     assert!(
         out.status.success(),
@@ -249,7 +236,6 @@ fn bump(stamp: &str, to: &str) -> String {
 }
 
 #[test]
-fn a_bump_stamps_options_only_when_the_branch_changed_them() {
-    assert!(bump("0.40.3-changed", "0.41.0").contains("\"0.41.0\""));
-    assert!(bump("0.40.3", "0.41.0").contains("\"0.40.3\""));
+fn a_bump_stamps_options() {
+    assert!(bump("0.41.0").contains("\"0.41.0\""));
 }

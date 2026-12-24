@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Cargo.toml's version is the base branch's or one bump from the latest tag, and a changed options.lua names it"
+#MISE description="Cargo.toml's version is the base branch's or one bump from the latest tag, and options.lua names it"
 #
 # A typo such as 0.1.0 to 0.10.0 would become a permanent tag on merge.
-# A user's settings.lua older than the built-in one is out of date, so a
-# change to the built-in options carries the release it ships in.
-# VERSION_BASE is the base branch, origin/main by default.
+# options.lua names the release it ships in, which a user's settings.lua
+# is compared with. VERSION_BASE is the base branch, origin/main by default.
 
 base=${VERSION_BASE:-origin/main}
 options=lua/config/options.lua
@@ -45,16 +44,7 @@ elif [ "$(printf '%s\n' "$was" "$version" | sort -V | head -1)" = "$was" ]; then
 fi
 $ok || fail "version $version is neither $base's $was nor one bump from v$latest above it"
 
-if ! fork=$(git merge-base "$base" HEAD); then
-    fail "cannot find where HEAD left $base"
-fi
-if git diff --quiet "$fork" -- "$options"; then
-    exit 0
-fi
 stamp=$(grep -oE '^\s*\{ "version", "[^"]*"' "$options" | grep -oE '"[^"]*"$' | tr -d '"')
-if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-    fail "$options changed since $base, but v$version is released; run mise run release:bump patch"
-fi
 if [ "$stamp" != "$version" ]; then
-    fail "$options changed since $base, so its version must be $version, not '${stamp:-none}'"
+    fail "$options names '${stamp:-none}', not Cargo.toml's $version; mise run release:bump sets both"
 fi
