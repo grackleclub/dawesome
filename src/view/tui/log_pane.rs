@@ -63,14 +63,15 @@ pub(super) fn log_section(
     };
     // the words keep their own ink over a colored line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
-    let error = if warned { 4 } else { 2 };
+    // each count is its mark and its number
+    let error = if warned { 5 } else { 2 };
     let placed = LogPlaced {
         verbosity: spans_at(at, &level.spans, 0..level.spans.len()),
         warn: match warned {
-            true => spans_at(after, &title.spans, 2..3),
+            true => spans_at(after, &title.spans, 2..4),
             false => Rect::default(),
         },
-        error: spans_at(after, &title.spans, error..error + 1),
+        error: spans_at(after, &title.spans, error..error + 2),
     };
     frame.render_widget(level, at);
     frame.render_widget(title, after);

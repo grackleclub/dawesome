@@ -598,7 +598,7 @@ fn footer_buffer(
             instrument: (mode == Mode::Instrument).then_some("morph"),
             message,
             counts,
-            fps: Span::raw("60 fps"),
+            fps: (60, Style::new()),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -658,7 +658,7 @@ fn the_instrument_tab_names_the_voice_without_an_octave() {
             instrument: Some("morph"),
             message: None,
             counts: Counts::default(),
-            fps: Span::raw("60 fps"),
+            fps: (60, Style::new()),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -949,7 +949,7 @@ fn with_config(message: Option<(&str, Severity, bool)>) -> String {
             message,
 
             counts: Counts::default(),
-            fps: Span::raw("60 fps"),
+            fps: (60, Style::new()),
             notice: None,
             config: Some("settings.lua is outdated"),
             diagnostics: Some(Key::Char('d')),
@@ -983,7 +983,7 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
                 instrument: None,
                 message: Some(("x", severity, false)),
                 counts: Counts { warn: 1, error: 1 },
-                fps: Span::raw("60 fps"),
+                fps: (60, Style::new()),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -1001,6 +1001,36 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
 }
 
 #[test]
+fn only_the_fps_number_and_a_moved_counts_mark_take_color() {
+    let mut config = crate::script::config_defaults().tui;
+    config.colors.log_warn = Color::Magenta;
+    config.colors.log_error = Color::LightRed;
+    let look = Look::new(&config);
+    // `─ NAVIGATE ─…─ 60 fps  ⚠ 1  × 0  diagnostics ─`
+    let buffer = drawn_buffer(48, 1, |frame| {
+        let footer = Footer {
+            mode: Mode::Navigate,
+            instrument: None,
+            message: None,
+            counts: Counts { warn: 1, error: 0 },
+            fps: (60, Style::new().fg(Color::Cyan)),
+            notice: None,
+            config: None,
+            diagnostics: Some(Key::Char('d')),
+            look: &look,
+        };
+        frame.render_widget(footer, frame.area());
+    });
+    assert_eq!(cells(&buffer, 0, 17, 33), "60 fps  ⚠ 1  × 0");
+    let fg = |x| buffer[(x, 0)].fg;
+    assert_eq!((fg(17), fg(18)), (Color::Cyan, Color::Cyan));
+    assert!((19..23).all(|x| fg(x) == Color::Reset));
+    assert_eq!(fg(25), Color::Magenta);
+    assert_eq!(fg(27), Color::Reset);
+    assert_eq!((fg(30), fg(32)), (Color::Reset, Color::Reset));
+}
+
+#[test]
 fn the_mode_tab_takes_its_modes_color() {
     let mut config = crate::script::config_defaults().tui;
     config.colors.navigate = Color::Magenta;
@@ -1013,7 +1043,7 @@ fn the_mode_tab_takes_its_modes_color() {
                 instrument: Some("morph"),
                 message: None,
                 counts: Counts::default(),
-                fps: Span::raw("60 fps"),
+                fps: (60, Style::new()),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -1055,7 +1085,7 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         instrument: None,
         message: None,
         counts,
-        fps: Span::raw("60 fps"),
+        fps: (60, Style::new()),
         notice: None,
         config: None,
         diagnostics: Some(Key::Char('d')),
@@ -1069,10 +1099,14 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
             .unwrap()
             .clone()
     };
-    assert_eq!(span("⚠").content, "⚠ 2");
+    let after = |mark: &str| {
+        let i = spans.iter().position(|s| s.content == mark).unwrap();
+        spans[i + 1].clone()
+    };
     assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
-    assert_eq!(span("×").content, "× 0");
+    assert_eq!(after("⚠"), Span::raw(" 2"));
     assert_eq!(span("×").style, Style::new());
+    assert_eq!(after("×"), Span::raw(" 0"));
 }
 
 #[test]
@@ -2452,7 +2486,7 @@ fn footer_placed(
         instrument: (mode == Mode::Instrument).then_some("morph"),
         message,
         counts: Counts { warn: 2, error: 1 },
-        fps: Span::raw("60 fps"),
+        fps: (60, Style::new()),
         notice,
         config: None,
         diagnostics: Some(Key::Char('d')),

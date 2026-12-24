@@ -62,11 +62,7 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
-/// `{fps} fps`, colored by its fraction of the ideal rate `poll` allows.
-pub(super) fn fps_span(fps: usize, config: &TuiConfig, look: &Look) -> Span<'static> {
-    Span::styled(format!("{fps} fps"), fps_style(fps, config, look))
-}
-
+/// The frame rate's color, by its fraction of the ideal rate `poll` allows.
 pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
     // settings keep poll at 1 ms or more
     let ideal = 1.0 / config.poll.as_secs_f32();
@@ -288,7 +284,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         instrument: Some(played.as_str()).filter(|played| !played.is_empty()),
         message: view.message,
         counts: view.counts,
-        fps: fps_span(view.fps, config, look),
+        fps: (view.fps, fps_style(view.fps, config, look)),
 
         notice: glance.ui.notice,
         config: view.notice,
