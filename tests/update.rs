@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use dawesome::update::{Outcome, Sync, Updated};
+use dawesome::update::{Channel, Error, Outcome, Sync, Updated};
 
 /// `exe {args}` in `dir`'s XDG folders; its stdout, once it succeeds.
 fn dawesome(exe: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
@@ -31,6 +31,20 @@ fn update(exe: &Path, dir: &Path, args: &[&str]) -> Updated {
     serde_json::from_slice(&out).expect("update --json")
 }
 
+/// Whether no release on `channel` carries this platform's archive yet,
+/// as before a new platform's first release.
+#[allow(clippy::print_stderr)]
+fn unreleased(channel: &Channel) -> bool {
+    let none = matches!(
+        dawesome::update::run(channel, true),
+        Err(Error::NoRelease { .. })
+    );
+    if none {
+        eprintln!("update test skipped, no {channel:?} release has this platform's archive");
+    }
+    none
+}
+
 /// A copy of the test binary in `dir/bin`, as an install would place it.
 fn installed(dir: &Path) -> PathBuf {
     let bin = dir.join("bin");
@@ -45,6 +59,9 @@ fn installed(dir: &Path) -> PathBuf {
 #[test]
 #[ignore = "network: GitHub releases"]
 fn update_dry_run() {
+    if unreleased(&Channel::Stable) {
+        return;
+    }
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     let updated = update(&exe, dir.path(), &["--dry-run"]);
@@ -70,6 +87,9 @@ fn update_dry_run() {
 #[ignore = "network: GitHub releases"]
 #[allow(clippy::print_stderr)]
 fn update_replaces_itself() {
+    if unreleased(&Channel::Dev(None)) {
+        return;
+    }
     let dir = tempfile::tempdir().expect("scratch folder");
     let exe = installed(dir.path());
     dawesome(&exe, dir.path(), &["edit", "--sync"]);

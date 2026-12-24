@@ -13,7 +13,7 @@ _Lua-defined, Rust-driven digital audio platform_
 
 ## installation
 
-Linux[^requires]/MacOS auto-install: [`install.sh`](./install.sh)
+Linux[^requires]/MacOS (Apple silicon and Intel) auto-install: [`install.sh`](./install.sh)
 ```sh
 curl -fsSL https://raw.githubusercontent.com/grackleclub/dawesome/main/install.sh | bash
 ```
