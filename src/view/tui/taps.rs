@@ -18,6 +18,8 @@ pub(super) struct Tap {
     start: Duration,
     missed: bool,
     interval: Duration,
+    /// the gain meter's, in dB
+    floor_db: f32,
     range: pitch::Range,
     scores: Vec<f32>,
 }
@@ -47,6 +49,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                     start,
                     missed: false,
                     interval,
+                    floor_db: config.meter_floor_db,
                     range,
                     scores: Vec::new(),
                 }
@@ -57,7 +60,7 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
 
 impl Tap {
     /// A miss keeps the last reading; a second in a row clears it.
-    fn tune(&mut self, window: &[f32], rate: f32, dt: Duration) {
+    fn tune(&mut self, window: &[f32], rate: f32, tuning: &[f32], dt: Duration) {
         if !self.interval.is_zero() {
             self.since += dt;
             if self.since < self.interval {
@@ -68,7 +71,7 @@ impl Tap {
         match pitch::detect(window, rate, self.range, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;
-                self.reading = Some(pitch::name(hz));
+                self.reading = pitch::nearest(hz, tuning);
             }
             None if self.missed => self.reading = None,
             None => self.missed = true,
@@ -87,8 +90,9 @@ impl Tap {
         window: &[f32],
         rate: f32,
         scope: &Scope,
+        // Hz by MIDI note, the scene's tuning from its root
+        tuning: &[f32],
         dt: Duration,
-        floor_db: f32,
     ) -> anyhow::Result<()> {
         if shown[Monitor::Oscilloscope as usize] {
             self.wave.clear();
@@ -102,7 +106,7 @@ impl Tap {
                 .context("transforming a tap's spectrum")?;
         }
         if shown[Monitor::Tuner as usize] {
-            self.tune(window, rate, dt);
+            self.tune(window, rate, tuning, dt);
         } else {
             self.reading = None;
             self.since = self.start;
@@ -111,7 +115,7 @@ impl Tap {
         // near enough
         let fresh = (rate * dt.as_secs_f32()).ceil() as usize;
         let peak = peak(&window[window.len().saturating_sub(fresh)..]);
-        self.meter.update(meter::scale(peak, floor_db), dt);
+        self.meter.update(meter::scale(peak, self.floor_db), dt);
         self.clipped = peak >= 1.0;
         Ok(())
     }

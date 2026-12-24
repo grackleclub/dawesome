@@ -20,10 +20,6 @@ const MIN_POWER: f32 = 1e-6;
 /// is not taken for its multiple. Squared, so 0.9.
 const SHARE: f32 = 0.81;
 
-const NOTES: [&str; 12] = [
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-];
-
 /// In hz, from `tui.monitor.tuner_low` and `tuner_high`: 25 to 2000 by
 /// default.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,23 +122,20 @@ fn cross(head: &[f32], tail: &[f32]) -> f32 {
     lanes.iter().sum::<f32>() + rest
 }
 
-/// The note nearest `hz`, a positive finite pitch.
-pub(crate) fn name(hz: f32) -> Reading {
-    let cents = round(1200.0 * approx::log2(hz / 440.0));
-    // counted from A4, MIDI 69
-    let semitones = (cents + 50).div_euclid(100);
-    let midi = 69 + semitones;
-    Reading {
-        note: NOTES[midi.rem_euclid(12) as usize],
-        octave: midi.div_euclid(12) - 1,
-        cents: cents - semitones * 100,
+/// The note of `tuning`, Hz by MIDI note, nearest `hz`, a positive
+/// finite pitch; `None` when `tuning` is empty.
+pub(crate) fn nearest(hz: f32, tuning: &[f32]) -> Option<Reading> {
+    // the ratio either way, so no log until the winner
+    let apart = |note: f32| if hz > note { hz / note } else { note / hz };
+    let (note, at) = tuning
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| apart(**a).total_cmp(&apart(**b)))?;
+    Some(Reading {
+        note: u8::try_from(note).unwrap_or(u8::MAX),
+        cents: 1200.0 * approx::log2(hz / at),
         hz,
-    }
-}
-
-/// Halves round up.
-fn round(x: f32) -> i32 {
-    -(approx::ceil(-x - 0.5) as i32)
+    })
 }
 
 #[cfg(test)]

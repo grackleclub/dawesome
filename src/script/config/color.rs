@@ -188,7 +188,6 @@ pub(super) fn colors(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Colors, Error
         tuner_near: need(&["monitor", "tuner", "near"])?,
         tuner_off: need(&["monitor", "tuner", "off"])?,
         tuner_none: need(&["monitor", "tuner", "none"])?,
-        tuner_muted: need(&["monitor", "tuner", "muted"])?,
         tuner_grid: need(&["monitor", "tuner", "grid"])?,
         graph_inactive: need(&["graph", "inactive"])?,
         graph_live: need(&["graph", "live"])?,

@@ -308,7 +308,6 @@ pub struct Colors {
     pub tuner_off: ratatui::style::Color,
     /// the needle past `monitor.tuner.off`, and the reading of no pitch
     pub tuner_none: ratatui::style::Color,
-    pub tuner_muted: ratatui::style::Color,
     /// the meter's ticks and center
     pub tuner_grid: ratatui::style::Color,
     /// a node with no tap, a row number with no key

@@ -23,8 +23,8 @@ const STACK: usize = 20;
 const GAIN_SMALL: usize = 5;
 /// Borders included.
 const GAIN: u16 = 8;
-/// Borders included.
-const TUNER: u16 = 3;
+/// Borders included: the reading, the meter, and its cents.
+const TUNER: u16 = 5;
 
 /// A monitor's name, and the rows it takes in a small node's stack.
 pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
@@ -32,7 +32,7 @@ pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
         Monitor::Gain => ("gain", 0),
         Monitor::Oscilloscope => ("oscilloscope", 3),
         Monitor::Spectrograph => ("spectrograph", 3),
-        Monitor::Tuner => ("tuner", 1),
+        Monitor::Tuner => ("tuner", 3),
     }
 }
 
@@ -67,7 +67,7 @@ pub(crate) fn height(body: &[Row], monitors: &[Monitor]) -> u16 {
 
 /// A node, drawn small in the graph or large when zoomed. Small, the gain's
 /// name sits over a bar down its left, and the other monitors stack to its
-/// right, each named over its graph, the tuner's name beside its reading.
+/// right, each named over its graph.
 pub(crate) struct Node<'a> {
     pub(crate) title: &'a str,
     /// past it, `title` is cut to one fewer and `…`
@@ -174,17 +174,8 @@ impl Node<'_> {
                 break;
             }
             let named = self.named(monitor);
-            let graph = match monitor {
-                Monitor::Tuner => {
-                    let wide = u16::try_from(named.width()).unwrap_or(u16::MAX);
-                    let [_, reading] =
-                        Layout::horizontal([Constraint::Length(wide), Constraint::Min(0)])
-                            .areas(part);
-                    reading
-                }
-                _ => Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas::<2>(part)
-                    [1],
-            };
+            let [_, graph] =
+                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(part);
             titles[monitor as usize] = title_at(part, &named);
             named.render(part, buf);
             self.tinies[monitor as usize].render(graph, buf);
@@ -220,7 +211,7 @@ impl Node<'_> {
             self.has(Monitor::Spectrograph),
             self.has(Monitor::Tuner),
         );
-        // the tuner's line takes a short box only under a graph
+        // the tuner takes a short box only under a graph
         let tuner_rows = match (tuner, scope || spectrum) {
             (false, _) => 0,
             (true, true) => TUNER,

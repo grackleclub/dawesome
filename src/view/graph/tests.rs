@@ -85,7 +85,7 @@ const TINIES: Tinies<'static> = [
         warn_at: 1.0,
         clip: Color::Red,
     },
-    Tiny::Tuner(None),
+    crate::view::monitor::tuner_tiny(None, None),
 ];
 
 fn drawn_with(
@@ -197,12 +197,12 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // every monitor: two rows each for the scope and spectrograph, the
-    // tuner's line, and borders; no monitors, a line
+    // every monitor: a name over two rows each for the scope, spectrograph
+    // and tuner, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
-    assert_eq!(tall("morph"), 9);
-    assert_eq!(tall("through"), 9);
-    assert_eq!(tall("test device"), 9);
+    assert_eq!(tall("morph"), 11);
+    assert_eq!(tall("through"), 11);
+    assert_eq!(tall("test device"), 11);
     assert_eq!(tall("qwerty"), 3);
 }
 
@@ -240,10 +240,10 @@ fn a_voice_names_its_monitors_gain_first() {
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain over six rows: the lower three filled
-    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
-    assert_eq!(row(&buffer, y + 4, x + 1, x + 5), " ██ ");
-    assert_eq!(buffer[(x + 2, y + 3)].symbol(), " ");
+    // half a gain over eight rows: the lower four filled
+    assert_eq!(row(&buffer, y + 8, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 5, x + 1, x + 5), " ██ ");
+    assert_eq!(buffer[(x + 2, y + 4)].symbol(), " ");
     assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 
@@ -345,7 +345,7 @@ fn an_empty_column_takes_no_room() {
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_graph(DEFAULT_SCENE, false, 120, 12);
+    let text = drawn_graph(DEFAULT_SCENE, false, 120, 14);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
     assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
@@ -353,7 +353,7 @@ fn a_source_joining_from_below_bends_up() {
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 12);
+    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 14);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
 }

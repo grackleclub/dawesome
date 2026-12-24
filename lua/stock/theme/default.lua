@@ -47,7 +47,6 @@ return {
 			near = palette.primary, -- within monitor.tuner.near
 			off = palette.warn, -- within monitor.tuner.off
 			none = palette.neutral_light, -- past monitor.tuner.off, and the dash of no pitch
-			muted = palette.neutral_light, -- the needle and note of a muted node
 			grid = palette.neutral_dark, -- the meter's ticks and center
 		},
 	},

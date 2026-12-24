@@ -759,7 +759,8 @@ fn drive(
             };
             let rate = sources.rate(tap.stream);
             let window = sources.window(tap.stream);
-            tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
+            let tuning = still.freqs.row(i32::from(still.freqs.root()));
+            tap.update(shown, window, rate, &scope, tuning, dt)?;
         }
         boxes.key(
             &still.topology,
@@ -795,6 +796,7 @@ fn drive(
             shown: &shown,
             muted: &muted,
             taps: &taps,
+            names: &still.names,
             boxes: &boxes,
             message: latest.at(now),
             counts,

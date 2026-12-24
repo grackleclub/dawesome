@@ -5,6 +5,17 @@ const RANGE: Range = Range {
     high: 2000.0,
 };
 
+/// Twelve-tone equal temperament from A440.
+fn equal() -> Vec<f32> {
+    (0..128)
+        .map(|note| 440.0 * 2f32.powf((note as f32 - 69.0) / 12.0))
+        .collect()
+}
+
+fn near(got: f32, want: f32) -> bool {
+    (got - want).abs() < 0.01
+}
+
 fn sine(hz: f32, sample_rate: f32, len: usize) -> Vec<f32> {
     (0..len)
         .map(|i| (std::f32::consts::TAU * hz * i as f32 / sample_rate).sin())
@@ -16,27 +27,49 @@ fn a_sine_at_440_reads_a4() {
     let wave = sine(440.0, 48_000.0, 4096);
     let hz = detect(&wave, 48_000.0, RANGE, &mut Vec::new()).unwrap();
     assert!((hz - 440.0).abs() < 1.0);
-    let reading = name(hz);
-    assert_eq!(reading.note, "A");
-    assert_eq!(reading.octave, 4);
-    assert_eq!(reading.cents, 0);
+    let reading = nearest(hz, &equal()).unwrap();
+    assert_eq!(reading.note, 69);
+    assert!(reading.cents.abs() < 0.1, "{}", reading.cents);
 }
 
 #[test]
 fn twenty_cents_sharp_reads_as_such() {
-    let reading = name(440.0 * 2f32.powf(20.0 / 1200.0));
-    assert_eq!(reading.note, "A");
-    assert_eq!(reading.octave, 4);
-    assert_eq!(reading.cents, 20);
+    let reading = nearest(440.0 * 2f32.powf(20.0 / 1200.0), &equal()).unwrap();
+    assert_eq!(reading.note, 69);
+    assert!(near(reading.cents, 20.0), "{}", reading.cents);
 }
 
 #[test]
-fn flat_of_a_note_rounds_to_the_nearest() {
+fn flat_of_a_note_reads_against_the_nearest() {
     // 12 cents under C#3
-    let reading = name(138.59 * 2f32.powf(-12.0 / 1200.0));
-    assert_eq!(reading.note, "C#");
-    assert_eq!(reading.octave, 3);
-    assert_eq!(reading.cents, -12);
+    let c3 = equal()[49];
+    let reading = nearest(c3 * 2f32.powf(-12.0 / 1200.0), &equal()).unwrap();
+    assert_eq!(reading.note, 49);
+    assert!(near(reading.cents, -12.0), "{}", reading.cents);
+}
+
+#[test]
+fn a_tenth_of_a_cent_reads() {
+    let reading = nearest(440.0 * 2f32.powf(0.1 / 1200.0), &equal()).unwrap();
+    assert!(near(reading.cents, 0.1), "{}", reading.cents);
+}
+
+#[test]
+fn a_just_third_reads_exact_in_a_just_tuning() {
+    // C4 to E4 at 5/4: 14 cents under equal temperament's
+    let mut just = equal();
+    let e4 = just[60] * 5.0 / 4.0;
+    just[64] = e4;
+    let reading = nearest(e4, &just).unwrap();
+    assert_eq!(reading.note, 64);
+    assert!(near(reading.cents, 0.0), "{}", reading.cents);
+    let equal = nearest(e4, &equal()).unwrap();
+    assert!(near(equal.cents, -13.69), "{}", equal.cents);
+}
+
+#[test]
+fn no_tuning_reads_nothing() {
+    assert_eq!(nearest(440.0, &[]), None);
 }
 
 #[test]
@@ -158,7 +191,8 @@ fn a_five_string_basss_low_b_reads_with_the_range_down_to_25_hz() {
         let wave = sine(b0, rate, window(rate, wide.low));
         let got = detect(&wave, rate, wide, &mut Vec::new()).unwrap();
         assert!((got - b0).abs() < b0 * 0.01, "{rate}: read {got}");
-        assert_eq!(name(got).octave, 0, "{rate}");
+        // B0, MIDI 23
+        assert_eq!(nearest(got, &equal()).unwrap().note, 23, "{rate}");
         // a floor of 40 hz misses it
         let missed = detect(&wave, rate, RANGE, &mut Vec::new());
         assert!(
