@@ -1066,7 +1066,15 @@ impl Session {
             freqs,
             sample_rate,
         )
-        .with_filter(scene.filter.take())
+        .with_effects(
+            scene
+                .filter
+                .take()
+                .into_iter()
+                .map(audio::Link::Filter)
+                .collect(),
+            audio::BUDGET,
+        )
         .with_output_tee(tee_tx)
         .with_pool_tees(pool_tees)
         .with_mute(mutes.out(), config.mute_fade)

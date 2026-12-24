@@ -2,10 +2,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::effect::{Chain, Effect, Stopped};
-use super::fx::{Lfo, Svf};
+use super::effect::{Chain, Link, Stopped};
+use super::fx::Lfo;
 use super::mute::Mute;
-use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
+use crate::spec::{Event, Freqs, Instrument, Timeline};
 
 enum Stage {
     Attack,
@@ -382,12 +382,10 @@ pub struct Player {
     sample_rate: f32,
     clock: u64,
     total_samples: u64,
-    /// runs on the sum of every voice
-    post: Post,
-    /// after `post`, on each buffer `fill` has rendered
+    /// what the sum of every voice goes through, in order
     effects: Chain,
-    /// moves the filter's cutoff each sample
-    sweep: Option<Sweep>,
+    /// any voice mute is shut or fading this buffer
+    muting: bool,
     /// receives every output frame, for a reader off the audio thread
     output_tee: Option<rtrb::Producer<f32>>,
     /// in pool order; a pool past the end is untapped
@@ -402,64 +400,6 @@ pub struct Player {
     /// one per pool, or none; on each voice's send into the sum, after its
     /// tee, so its monitors still read
     voice_mutes: Vec<Mute>,
-}
-
-/// What the sum of every voice goes through. Muting is a state of this
-/// rather than a flag of its own, so the one match each frame already makes
-/// on the filter tells the plain sum from the muted one.
-enum Post {
-    Dry,
-    Filter(Svf),
-    /// any voice mute is shut or fading this buffer; holds the filter
-    Muting(Option<Svf>),
-}
-
-impl Post {
-    #[cfg(test)]
-    fn filter(&self) -> Option<&Svf> {
-        match self {
-            Self::Dry | Self::Muting(None) => None,
-            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
-        }
-    }
-
-    fn filter_mut(&mut self) -> Option<&mut Svf> {
-        match self {
-            Self::Dry | Self::Muting(None) => None,
-            Self::Filter(filter) | Self::Muting(Some(filter)) => Some(filter),
-        }
-    }
-
-    /// Once per buffer; moves the filter only when muting starts or ends.
-    fn set_muting(&mut self, muting: bool) {
-        if matches!(self, Self::Muting(_)) == muting {
-            return;
-        }
-        *self = match std::mem::replace(self, Self::Dry) {
-            Self::Muting(filter) => filter.map_or(Self::Dry, Self::Filter),
-            Self::Dry => Self::Muting(None),
-            Self::Filter(filter) => Self::Muting(Some(filter)),
-        };
-    }
-}
-
-/// One LFO moving the shared filter's cutoff from `base`. Never restarted,
-/// since no single note owns a filter every voice runs through.
-struct Sweep {
-    lfo: Lfo,
-    spec: CutoffMod,
-    /// Hz, as the scene wrote it
-    base: f32,
-}
-
-impl Sweep {
-    fn drive(&mut self, filter: &mut Svf) {
-        let along = self.spec.lfo.depth * self.lfo.next(&self.spec.lfo.cycle);
-        match self.spec.unit {
-            Unit::Hz => filter.set_cutoff(self.base + along),
-            Unit::Octaves => filter.set_cutoff_octaves(self.base, along),
-        }
-    }
 }
 
 impl Player {
@@ -492,9 +432,8 @@ impl Player {
             sample_rate,
             clock: 0,
             total_samples,
-            post: Post::Dry,
             effects: Chain::new(Vec::new(), Duration::ZERO, sample_rate),
-            sweep: None,
+            muting: false,
             output_tee: None,
             pool_tees: Vec::new(),
             pool_frames: Vec::new(),
@@ -551,28 +490,11 @@ impl Player {
         self
     }
 
-    /// Run the summed output through `filter`. Built here, at load, so
-    /// the audio callback never allocates one.
+    /// Run the summed output through `effects` in order. Built here, at
+    /// load, so the audio callback never allocates one. One callback's
+    /// calls into the custom ones share `budget`.
     #[must_use]
-    pub fn with_filter(mut self, filter: Option<Filter>) -> Self {
-        let Some(mut filter) = filter else {
-            self.post = Post::Dry;
-            self.sweep = None;
-            return self;
-        };
-        self.sweep = filter.cutoff_mod.take().map(|spec| Sweep {
-            lfo: Lfo::new(spec.lfo.rate, self.sample_rate),
-            spec,
-            base: filter.cutoff,
-        });
-        self.post = Post::Filter(Svf::new(filter, self.sample_rate));
-        self
-    }
-
-    /// Run the summed output through `effects` in order, after the filter.
-    /// One callback's calls share `budget`, all effects together.
-    #[must_use]
-    pub fn with_effects(mut self, effects: Vec<Box<dyn Effect>>, budget: Duration) -> Self {
+    pub fn with_effects(mut self, effects: Vec<Link>, budget: Duration) -> Self {
         self.effects = Chain::new(effects, budget, self.sample_rate);
         self
     }
@@ -713,29 +635,10 @@ impl Player {
     fn render(&mut self) -> f32 {
         self.clock += 1;
         let mut sum: f32 = self.pools.iter_mut().map(Pool::next).sum();
-        let filter = match &mut self.post {
-            Post::Dry => return sum,
-            Post::Filter(filter) => filter,
-            Post::Muting(filter) => {
-                sum = muted_sum(&self.pools, &mut self.voice_mutes);
-                match filter {
-                    Some(filter) => filter,
-                    None => return sum,
-                }
-            }
-        };
-        if let Some(sweep) = &mut self.sweep {
-            sweep.drive(filter);
+        if self.muting {
+            sum = muted_sum(&self.pools, &mut self.voice_mutes);
         }
-        filter.next(sum)
-    }
-
-    // the filter is the only state that feeds a sample back into the next,
-    // so it is the only place a NaN can persist
-    fn reset_filter(&mut self) {
-        if let Some(filter) = self.post.filter_mut() {
-            filter.reset();
-        }
+        self.effects.next(sum)
     }
 }
 
@@ -782,7 +685,7 @@ pub(crate) const CLIP: f32 = 1.0;
 ///
 /// This is the last step before the device, so it bounds what goes out. A
 /// sample beyond full scale is clamped to it. A NaN or infinity is written
-/// as silence and resets the filter, whose state would otherwise carry the
+/// as silence and resets every filter, whose state would otherwise carry the
 /// NaN into every sample after it.
 ///
 /// The feed is read where an event can land: once at the start, which
@@ -794,9 +697,9 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
         mute.read();
         muting |= !mute.settled_open();
     }
-    player.post.set_muting(muting);
+    player.muting = muting;
+    player.effects.arm();
     let mut tally = render(out, channels, player);
-    player.effects.apply(out, channels, &mut tally);
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
     }
@@ -882,7 +785,7 @@ fn write(frame: &mut [f32], player: &mut Player, tally: &mut Tally) {
         raw.clamp(-CLIP, CLIP)
     } else {
         tally.non_finite += 1;
-        player.reset_filter();
+        player.effects.reset();
         0.0
     };
     tally.frames += 1;

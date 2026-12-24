@@ -35,7 +35,10 @@ fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Resu
         scene.freqs,
         sample_rate as f32,
     )
-    .with_filter(scene.filter);
+    .with_effects(
+        scene.filter.into_iter().map(audio::Link::Filter).collect(),
+        audio::BUDGET,
+    );
     let length = Duration::from_secs_f64(player.total_samples() as f64 / sample_rate as f64);
 
     let stats = Arc::new(audio::Stats::default());

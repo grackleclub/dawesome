@@ -1,16 +1,21 @@
-//! A per-sample processor built outside `audio`, and the summed output's
-//! chain of them.
+//! The chain of effects on the summed output: the engine's filters and
+//! per-sample processors built outside `audio`, in the order the scene
+//! lists them.
 //!
-//! An effect may stop: a Lua one that ran past its budget, say. The chain
-//! then passes its input on unchanged, and what the effect last added
-//! fades out rather than stepping away.
+//! A processor may stop: a Lua one that ran past its budget, say. The chain
+//! then passes its input on unchanged, and what it last added fades out
+//! rather than stepping away.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use super::render::{Tally, CLIP};
+use super::fx::{Lfo, Svf};
+use crate::spec::{CutoffMod, Filter, Unit};
 
 /// How long the last difference between wet and dry takes to fade.
 const FADE: Duration = Duration::from_millis(5);
+
+/// What one callback's custom effects may take, all together.
+pub const BUDGET: Duration = Duration::from_millis(1);
 
 pub trait Effect: Send {
     /// Starts a callback: the calls it makes share `budget`.
@@ -33,42 +38,142 @@ pub enum Stopped {
     NonFinite,
 }
 
+/// One effect of a chain, as the player takes it.
+pub enum Link {
+    Filter(Filter),
+    Custom(Box<dyn Effect>),
+}
+
 /// The effects on the summed output, each fed the one before it.
 pub(crate) struct Chain {
-    slots: Vec<Slot>,
+    stages: Vec<Stage>,
     /// what one callback's calls may take, all effects together
     budget: Duration,
 }
 
+enum Stage {
+    Filter(Swept),
+    Custom(Slot),
+}
+
 impl Chain {
-    pub(crate) fn new(effects: Vec<Box<dyn Effect>>, budget: Duration, sample_rate: f32) -> Self {
-        let slots = effects
+    pub(crate) fn new(links: Vec<Link>, budget: Duration, sample_rate: f32) -> Self {
+        let stages = links
             .into_iter()
-            .map(|effect| Slot::new(effect, sample_rate))
+            .map(|link| match link {
+                Link::Filter(filter) => Stage::Filter(Swept::new(filter, sample_rate)),
+                Link::Custom(effect) => Stage::Custom(Slot::new(effect, sample_rate)),
+            })
             .collect();
-        Self { slots, budget }
+        Self { stages, budget }
     }
 
-    /// Why each effect stopped, in chain order; `None` for one still running.
+    /// Why each effect stopped, in chain order; `None` for one still
+    /// running. A filter never stops.
     pub(crate) fn stopped(&self) -> impl Iterator<Item = Option<Stopped>> + '_ {
-        self.slots.iter().map(Slot::stopped)
+        self.stages.iter().map(|stage| match stage {
+            Stage::Filter(_) => None,
+            Stage::Custom(slot) => slot.stopped,
+        })
     }
 
-    /// Runs `out` through every effect in turn. An effect is cut when the
-    /// budget runs out during its pass, whichever effect spent it.
-    pub(crate) fn apply(&mut self, out: &mut [f32], channels: usize, tally: &mut Tally) {
-        if self.slots.is_empty() {
-            return;
+    /// Once per callback. Every running effect gets the same budget, so
+    /// the one running when it is spent is cut, and so is each after it.
+    pub(crate) fn arm(&mut self) {
+        for stage in &mut self.stages {
+            if let Stage::Custom(slot) = stage {
+                if slot.stopped.is_none() {
+                    slot.effect.arm(self.budget);
+                }
+            }
         }
-        let start = Instant::now();
-        for slot in &mut self.slots {
-            let left = self.budget.saturating_sub(start.elapsed());
-            slot.apply(out, channels, tally, left);
+    }
+
+    /// One sample through every effect in turn.
+    #[inline]
+    pub(crate) fn next(&mut self, x: f32) -> f32 {
+        match self.stages.as_mut_slice() {
+            [] => x,
+            // the common scene: one filter, kept in the voice loop
+            [Stage::Filter(swept)] => swept.next(x),
+            _ => self.run(x),
         }
+    }
+
+    // out of line, so the two short cases keep the voice loop as it was
+    #[inline(never)]
+    fn run(&mut self, mut x: f32) -> f32 {
+        for stage in &mut self.stages {
+            x = match stage {
+                Stage::Filter(swept) => swept.next(x),
+                Stage::Custom(slot) => slot.next(x),
+            };
+        }
+        x
+    }
+
+    // a filter feeds each sample back into the next,
+    // so it is where a NaN can persist
+    #[cold]
+    pub(crate) fn reset(&mut self) {
+        for stage in &mut self.stages {
+            if let Stage::Filter(swept) = stage {
+                swept.filter.reset();
+            }
+        }
+    }
+
+    /// The cutoff of the first filter.
+    #[cfg(test)]
+    pub(crate) fn cutoff(&self) -> Option<f32> {
+        self.stages.iter().find_map(|stage| match stage {
+            Stage::Filter(swept) => Some(swept.filter.cutoff()),
+            Stage::Custom(_) => None,
+        })
     }
 }
 
-/// One effect of the chain.
+/// A filter and the LFO moving its cutoff. The LFO is never restarted,
+/// since no single note owns a filter every voice runs through.
+struct Swept {
+    filter: Svf,
+    sweep: Option<Sweep>,
+}
+
+struct Sweep {
+    lfo: Lfo,
+    spec: CutoffMod,
+    /// Hz, as the scene wrote it
+    base: f32,
+}
+
+impl Swept {
+    fn new(mut filter: Filter, sample_rate: f32) -> Self {
+        let sweep = filter.cutoff_mod.take().map(|spec| Sweep {
+            lfo: Lfo::new(spec.lfo.rate, sample_rate),
+            spec,
+            base: filter.cutoff,
+        });
+        Self {
+            filter: Svf::new(filter, sample_rate),
+            sweep,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: f32) -> f32 {
+        if let Some(sweep) = &mut self.sweep {
+            let along = sweep.spec.lfo.depth * sweep.lfo.next(&sweep.spec.lfo.cycle);
+            match sweep.spec.unit {
+                Unit::Hz => self.filter.set_cutoff(sweep.base + along),
+                Unit::Octaves => self.filter.set_cutoff_octaves(sweep.base, along),
+            }
+        }
+        self.filter.next(x)
+    }
+}
+
+/// A processor built outside `audio`, and how it leaves once it stops.
 pub(crate) struct Slot {
     effect: Box<dyn Effect>,
     stopped: Option<Stopped>,
@@ -91,43 +196,24 @@ impl Slot {
         }
     }
 
-    pub(crate) fn stopped(&self) -> Option<Stopped> {
-        self.stopped
-    }
-
-    /// Runs `out`'s frames through the effect within `budget`, bounded as
-    /// `fill` bounds them. `out` holds one sample laid across each frame's
-    /// channels.
-    pub(crate) fn apply(
-        &mut self,
-        out: &mut [f32],
-        channels: usize,
-        tally: &mut Tally,
-        budget: Duration,
-    ) {
-        if self.stopped.is_some() && self.gain <= 0.0 {
-            return;
-        }
+    pub(crate) fn next(&mut self, dry: f32) -> f32 {
         if self.stopped.is_none() {
-            self.effect.arm(budget);
-        }
-        for frame in out.chunks_mut(channels) {
-            let dry = frame[0];
-            if self.stopped.is_none() {
-                match self.effect.next(dry) {
-                    Ok(wet) => self.offset = wet - dry,
-                    Err(stopped) => self.stopped = Some(stopped),
+            // not the effect's doing, so it is not the effect that stops
+            if !dry.is_finite() {
+                return dry;
+            }
+            match self.effect.next(dry) {
+                Ok(wet) => {
+                    self.offset = wet - dry;
+                    return wet;
                 }
+                Err(stopped) => self.stopped = Some(stopped),
             }
-            if self.stopped.is_some() {
-                self.gain = (self.gain - self.step).max(0.0);
-            }
-            let raw = dry + self.offset * self.gain;
-            if raw.abs() > CLIP {
-                tally.clipped += 1;
-            }
-            tally.peak = tally.peak.max(raw.abs());
-            frame.fill(raw.clamp(-CLIP, CLIP));
         }
+        if self.gain <= 0.0 {
+            return dry;
+        }
+        self.gain = (self.gain - self.step).max(0.0);
+        dry + self.offset * self.gain
     }
 }

@@ -8,7 +8,7 @@
 | [`watchdog.rs`](./watchdog.rs) | reopens output.audio or input.audio when its callback stops without an error; two failures at a size step both up |
 | [`events.rs`](./events.rs) | what `output.audio` and `input.audio` log |
 | [`fx`](./fx) | per-sample processors, `core` only |
-| [`effect.rs`](./effect.rs) | `Effect`: a per-sample processor built outside `audio`, such as a Lua one from [`script`](../script); a chain of them runs on the summed output after the filter, sharing one budget per callback, and one that stops passes its input on, with what it last added faded out |
+| [`effect.rs`](./effect.rs) | the chain of effects on the summed output, in scene order: the engine's filters, and `Effect`, a per-sample processor built outside `audio`, such as a Lua one from [`script`](../script); it runs before the clamp, the custom ones share one budget per callback, and one that stops passes its input on, with what it last added faded out |
 
 ```mermaid
 sequenceDiagram

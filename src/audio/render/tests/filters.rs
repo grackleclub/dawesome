@@ -5,7 +5,8 @@ use super::*;
 #[test]
 fn filter_shapes_player_output() {
     let level = |filter: Option<Filter>| {
-        let mut player = player(flat_instrument()).with_filter(filter);
+        let mut player = player(flat_instrument())
+            .with_effects(filter.into_iter().map(Link::Filter).collect(), BUDGET);
         let out: Vec<f32> = (0..64).map(|_| player.next()).collect();
         out[32..].iter().map(|y| y.abs()).sum::<f32>()
     };
@@ -40,13 +41,13 @@ fn swept_filter(cycle: Vec<f32>, depth: f32, unit: Unit) -> (rtrb::Producer<Even
         }),
         glide: std::time::Duration::from_millis(5),
     };
-    let player =
-        Player::new(live(vec![flat_instrument()], rx), freqs(), 48000.0).with_filter(Some(lowpass));
+    let player = Player::new(live(vec![flat_instrument()], rx), freqs(), 48000.0)
+        .with_effects(vec![Link::Filter(lowpass)], BUDGET);
     (tx, player)
 }
 
 fn cutoff(player: &Player) -> f32 {
-    player.post.filter().unwrap().cutoff()
+    player.effects.cutoff().unwrap()
 }
 
 #[test]
@@ -86,7 +87,7 @@ fn a_note_on_does_not_restart_the_cutoff_lfo() {
 }
 
 #[test]
-fn muting_a_voice_holds_the_filter_and_unmuting_hands_it_back() {
+fn muting_a_voice_lasts_until_its_mute_settles_open() {
     let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let lowpass = Filter {
         kind: Kind::Lowpass,
@@ -98,15 +99,15 @@ fn muting_a_voice_holds_the_filter_and_unmuting_hands_it_back() {
     };
     // a second at 4 Hz is four frames
     let mut player = player(flat_instrument())
-        .with_filter(Some(lowpass))
+        .with_effects(vec![Link::Filter(lowpass)], BUDGET)
         .with_voice_mutes(vec![Arc::clone(&flag)], std::time::Duration::from_secs(1));
     let mut out = [0.0f32; 8];
     fill(&mut out, 1, &mut player);
-    assert!(matches!(player.post, Post::Muting(Some(_))));
+    assert!(player.muting);
     flag.store(false, std::sync::atomic::Ordering::Relaxed);
     // the first buffer fades back in; the next finds the mute settled open
     fill(&mut out, 1, &mut player);
-    assert!(matches!(player.post, Post::Muting(Some(_))));
+    assert!(player.muting);
     fill(&mut out, 1, &mut player);
-    assert!(matches!(player.post, Post::Filter(_)));
+    assert!(!player.muting);
 }

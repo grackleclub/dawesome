@@ -12,7 +12,7 @@
 use std::path::Path;
 
 use dawesome::audio::bench::{fill, live as live_player};
-use dawesome::audio::{tee, Feed, Player, Tee};
+use dawesome::audio::{tee, Feed, Link, Player, Tee};
 use dawesome::script;
 use dawesome::spec::{Event, Scene};
 
@@ -38,8 +38,8 @@ fn fixture(voices: usize) -> Scene {
 pub(crate) fn player(voices: usize, filtered: bool) -> Player {
     let scene = fixture(voices);
     let filter = if filtered { scene.filter } else { None };
-    let mut player =
-        Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ).with_filter(filter);
+    let mut player = Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ)
+        .with_effects(filter.into_iter().map(Link::Filter).collect(), UNBOUNDED);
 
     let mut out = buffer();
     for _ in 0..WARM_UP {
@@ -55,7 +55,7 @@ pub(crate) fn effected(voices: usize, name: &str) -> Player {
     let source = std::fs::read_to_string(&path).expect("bench effect reads");
     let effect = script::effect(&source, name, RATE_HZ).expect("bench effect builds");
     let mut player = Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ)
-        .with_effects(vec![effect], UNBOUNDED);
+        .with_effects(vec![Link::Custom(effect)], UNBOUNDED);
 
     let mut out = buffer();
     for _ in 0..WARM_UP {
