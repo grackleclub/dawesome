@@ -31,7 +31,7 @@ fn rendered(reading: Option<Reading>, names: [Option<&str>; 3], width: u16, heig
         tolerances: TOLERANCES,
         span: 50.0,
         knee: 0.0,
-        pill: 3,
+        pill_inset: 1,
         ticks: Ticks { major: 0, inner: 0 },
         ink: INK,
     }
@@ -102,14 +102,23 @@ fn an_empty_area_draws_nothing() {
 #[test]
 fn in_tune_the_note_sits_on_its_color() {
     let lit = rendered(Some(Reading { cents: 0.5, ..A4 }), NAMES, 18, 2);
-    // A4 at 8 and 9, and three cells either side
-    for x in 5..=12 {
+    // all but a cell at either end; the neighbors give way
+    for x in 1..=16 {
         assert!(lit[(x, 0)].modifier.contains(Modifier::REVERSED), "{x}");
         assert_eq!(lit[(x, 0)].fg, INK.exact, "{x}");
     }
-    assert!(!lit[(4, 0)].modifier.contains(Modifier::REVERSED));
-    assert!(!lit[(13, 0)].modifier.contains(Modifier::REVERSED));
-    assert_eq!(line(&lit, 0), "G♯4     A4     A♯4");
+    assert!(!lit[(0, 0)].modifier.contains(Modifier::REVERSED));
+    assert!(!lit[(17, 0)].modifier.contains(Modifier::REVERSED));
+    assert_eq!(line(&lit, 0), "        A4        ");
     let near = rendered(Some(Reading { cents: 3.0, ..A4 }), NAMES, 18, 2);
     assert!((0..18).all(|x| !near[(x, 0)].modifier.contains(Modifier::REVERSED)));
+}
+
+#[test]
+fn the_note_is_always_bold() {
+    for cents in [0.5, 3.0, 10.0, 30.0] {
+        let drawn = rendered(Some(Reading { cents, ..A4 }), NAMES, 18, 2);
+        assert!(drawn[(8, 0)].modifier.contains(Modifier::BOLD), "{cents}");
+        assert!(!drawn[(0, 0)].modifier.contains(Modifier::BOLD), "{cents}");
+    }
 }

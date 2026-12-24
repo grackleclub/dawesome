@@ -718,7 +718,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_tuner_tolerances: monitor::tolerances(&monitors)?,
             monitor_tuner_span: monitor::tuner(&monitors, field::SPAN)?,
             monitor_tuner_knee: monitor::tuner(&monitors, field::KNEE)?,
-            monitor_tuner_pill: monitor::tuner(&monitors, field::PILL)? as u16,
+            monitor_tuner_pill_inset: monitor::tuner(&monitors, field::PILL_INSET)? as u16,
             monitor_tuner_ticks: Ticks {
                 major: monitor::tuner(&monitors, field::TICK)? as u16,
                 inner: monitor::tuner(&monitors, field::TICK_INNER)? as u16,

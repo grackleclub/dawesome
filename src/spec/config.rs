@@ -258,8 +258,9 @@ pub struct TuiConfig {
     pub monitor_tuner_span: f32,
     /// Cents within which the tuner's scale is even; 0 is even throughout.
     pub monitor_tuner_knee: f32,
-    /// Cells the in-tune color reaches past the note's name either side.
-    pub monitor_tuner_pill: u16,
+    /// Cells the in-tune band behind the note's name stops short of either
+    /// end.
+    pub monitor_tuner_pill_inset: u16,
     pub monitor_tuner_ticks: Ticks,
     /// Sound each detection reads, unless the lowest pitch needs more.
     pub monitor_tuner_window: Duration,

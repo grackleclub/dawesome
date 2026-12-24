@@ -37,7 +37,7 @@ fn the_defaults_are_the_built_in_file() {
     // a five-string bass's low B, 30.87 Hz, is in range
     assert_eq!(config.tui.monitor_tuner_range, (25.0, 2000.0));
     assert_eq!(config.tui.monitor_tuner_span, 50.0);
-    assert_eq!(config.tui.monitor_tuner_pill, 3);
+    assert_eq!(config.tui.monitor_tuner_pill_inset, 1);
     assert_eq!(
         (
             config.tui.monitor_tuner_ticks.major,

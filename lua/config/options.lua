@@ -326,10 +326,10 @@ return {
 						"cents within which the meter's scale is even, logarithmic past them; 0: even throughout; 0 to 100",
 					},
 					{
-						"pill",
-						3,
+						"pill_inset",
+						1,
 						"integer",
-						"cells the in-tune color reaches past the note's name either side; 0 to 20",
+						"cells the in-tune band behind the note's name stops short of either end; 0 to 20",
 					},
 					{ "tick", 10, "integer", "cents between the meter's long ticks; 0: none; 0 to 50" },
 					{

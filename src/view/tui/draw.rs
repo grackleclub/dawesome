@@ -492,7 +492,7 @@ pub(super) fn tinies<'a>(
         tolerances: config.monitor_tuner_tolerances,
         span: config.monitor_tuner_span,
         knee: config.monitor_tuner_knee,
-        pill: config.monitor_tuner_pill,
+        pill_inset: config.monitor_tuner_pill_inset,
         ticks: config.monitor_tuner_ticks,
         // muting changes what is heard, not what the tap reads: a muted
         // mic is the usual one to tune

@@ -62,8 +62,8 @@ pub(crate) struct Tuner<'a> {
     pub(crate) span: f32,
     /// cents within which the meter's scale is even; 0 is even throughout
     pub(crate) knee: f32,
-    /// cells of color either side of the note's name, in tune
-    pub(crate) pill: u16,
+    /// cells the in-tune band stops short of either end
+    pub(crate) pill_inset: u16,
     pub(crate) ticks: Ticks,
     pub(crate) ink: Ink,
 }
@@ -129,13 +129,16 @@ impl Tuner<'_> {
                 (None, None) => None,
             };
         }
-        let style = Style::new().fg(self.ink.of(reading.cents, self.tolerances));
+        let style = Style::new()
+            .fg(self.ink.of(reading.cents, self.tolerances))
+            .add_modifier(Modifier::BOLD);
         let (mut from, mut to) = centered(buf, names[1].unwrap_or_default(), style);
-        // in tune, the note sits on a wide band of its color
+        // in tune, the note sits on a band of its color nearly as wide as
+        // the tuner
         if reading.cents.abs() <= self.tolerances.exact {
             let lit = style.add_modifier(Modifier::REVERSED);
-            from = from.saturating_sub(self.pill).max(area.x);
-            to = to.saturating_add(self.pill).min(area.right());
+            from = from.min(area.x.saturating_add(self.pill_inset));
+            to = to.max(area.right().saturating_sub(self.pill_inset));
             for x in from..to {
                 buf[(x, area.y)].set_style(lit);
             }

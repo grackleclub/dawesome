@@ -422,7 +422,7 @@ pub(super) const CONFIG_TUNER: Schema = Schema {
         optional(field::SPAN, Ty::Number, Bound::Between(10.0, 100.0)),
         optional(field::KNEE, Ty::Number, Bound::Between(0.0, 100.0)),
         // cells; past 20 the color fills any meter worth drawing
-        optional(field::PILL, Ty::Integer, Bound::Between(0.0, 20.0)),
+        optional(field::PILL_INSET, Ty::Integer, Bound::Between(0.0, 20.0)),
         // cents between ticks
         optional(field::TICK, Ty::Integer, Bound::Between(0.0, 50.0)),
         optional(field::TICK_INNER, Ty::Integer, Bound::Between(0.0, 50.0)),

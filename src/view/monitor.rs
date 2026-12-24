@@ -58,7 +58,7 @@ pub(crate) enum Tiny<'a> {
         tolerances: Tolerances,
         span: f32,
         knee: f32,
-        pill: u16,
+        pill_inset: u16,
         ticks: Ticks,
         ink: Ink,
     },
@@ -75,7 +75,7 @@ pub(crate) const fn tuner_tiny(
         names,
         span: 50.0,
         knee: 5.0,
-        pill: 3,
+        pill_inset: 1,
         ticks: Ticks { major: 0, inner: 0 },
         tolerances: Tolerances {
             exact: 1.0,
@@ -140,7 +140,7 @@ impl Widget for Tiny<'_> {
                 tolerances,
                 span,
                 knee,
-                pill,
+                pill_inset,
                 ticks,
                 ink,
             } => Tuner {
@@ -149,7 +149,7 @@ impl Widget for Tiny<'_> {
                 tolerances,
                 span,
                 knee,
-                pill,
+                pill_inset,
                 ticks,
                 ink,
             }
