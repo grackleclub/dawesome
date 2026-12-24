@@ -2,7 +2,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
-use super::effect::{Effect, Slot, Stopped};
+use super::effect::{Chain, Effect, Stopped};
 use super::fx::{Lfo, Svf};
 use super::mute::Mute;
 use crate::spec::{CutoffMod, Event, Filter, Freqs, Instrument, Timeline, Unit};
@@ -385,7 +385,7 @@ pub struct Player {
     /// runs on the sum of every voice
     post: Post,
     /// after `post`, on each buffer `fill` has rendered
-    effect: Option<Slot>,
+    effects: Chain,
     /// moves the filter's cutoff each sample
     sweep: Option<Sweep>,
     /// receives every output frame, for a reader off the audio thread
@@ -493,7 +493,7 @@ impl Player {
             clock: 0,
             total_samples,
             post: Post::Dry,
-            effect: None,
+            effects: Chain::new(Vec::new(), Duration::ZERO, sample_rate),
             sweep: None,
             output_tee: None,
             pool_tees: Vec::new(),
@@ -569,17 +569,16 @@ impl Player {
         self
     }
 
-    /// Run the summed output through `effect`, after the filter. Each
-    /// callback gives it `budget`; once it stops, the output plays dry.
-    #[must_use]
-    pub fn with_effect(mut self, effect: Box<dyn Effect>, budget: Duration) -> Self {
-        self.effect = Some(Slot::new(effect, budget, self.sample_rate));
+    /// Run the summed output through `effects` in order, after the filter.
+    /// One callback's calls share `budget`, all effects together.
+    pub fn with_effects(mut self, effects: Vec<Box<dyn Effect>>, budget: Duration) -> Self {
+        self.effects = Chain::new(effects, budget, self.sample_rate);
         self
     }
 
-    /// Why the effect stopped, once it has.
-    pub fn effect_stopped(&self) -> Option<Stopped> {
-        self.effect.as_ref().and_then(Slot::stopped)
+    /// Why each effect stopped, in order; `None` for one still running.
+    pub fn effects_stopped(&self) -> impl Iterator<Item = Option<Stopped>> + '_ {
+        self.effects.stopped()
     }
 
     pub fn total_samples(&self) -> u64 {
@@ -796,9 +795,7 @@ pub(crate) fn fill(out: &mut [f32], channels: usize, player: &mut Player) -> Tal
     }
     player.post.set_muting(muting);
     let mut tally = render(out, channels, player);
-    if let Some(effect) = &mut player.effect {
-        effect.apply(out, channels, &mut tally);
-    }
+    player.effects.apply(out, channels, &mut tally);
     if let Some(output_tee) = &mut player.output_tee {
         tally.output_tee_dropped += push(output_tee, out.iter().copied(), channels);
     }

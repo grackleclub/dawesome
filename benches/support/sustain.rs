@@ -55,7 +55,7 @@ pub(crate) fn effected(voices: usize, name: &str) -> Player {
     let source = std::fs::read_to_string(&path).expect("bench effect reads");
     let effect = script::effect(&source, name, RATE_HZ).expect("bench effect builds");
     let mut player = Player::new(Feed::Timeline(scene.timeline), scene.freqs, RATE_HZ)
-        .with_effect(effect, UNBOUNDED);
+        .with_effects(vec![effect], UNBOUNDED);
 
     let mut out = buffer();
     for _ in 0..WARM_UP {

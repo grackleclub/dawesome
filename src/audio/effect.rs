@@ -1,11 +1,11 @@
 //! A per-sample processor built outside `audio`, and the summed output's
-//! place for one.
+//! chain of them.
 //!
-//! An effect may stop: a Lua one that ran past its budget, say. The output
-//! then plays dry, and what the effect last added fades out rather than
-//! stepping away.
+//! An effect may stop: a Lua one that ran past its budget, say. The chain
+//! then passes its input on unchanged, and what the effect last added
+//! fades out rather than stepping away.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::render::{Tally, CLIP};
 
@@ -33,10 +33,44 @@ pub enum Stopped {
     NonFinite,
 }
 
-/// The effect on the summed output.
+/// The effects on the summed output, each fed the one before it.
+pub(crate) struct Chain {
+    slots: Vec<Slot>,
+    /// what one callback's calls may take, all effects together
+    budget: Duration,
+}
+
+impl Chain {
+    pub(crate) fn new(effects: Vec<Box<dyn Effect>>, budget: Duration, sample_rate: f32) -> Self {
+        let slots = effects
+            .into_iter()
+            .map(|effect| Slot::new(effect, sample_rate))
+            .collect();
+        Self { slots, budget }
+    }
+
+    /// Why each effect stopped, in chain order; `None` for one still running.
+    pub(crate) fn stopped(&self) -> impl Iterator<Item = Option<Stopped>> + '_ {
+        self.slots.iter().map(Slot::stopped)
+    }
+
+    /// Runs `out` through every effect in turn. An effect is cut when the
+    /// budget runs out during its pass, whichever effect spent it.
+    pub(crate) fn apply(&mut self, out: &mut [f32], channels: usize, tally: &mut Tally) {
+        if self.slots.is_empty() {
+            return;
+        }
+        let start = Instant::now();
+        for slot in &mut self.slots {
+            let left = self.budget.saturating_sub(start.elapsed());
+            slot.apply(out, channels, tally, left);
+        }
+    }
+}
+
+/// One effect of the chain.
 pub(crate) struct Slot {
     effect: Box<dyn Effect>,
-    budget: Duration,
     stopped: Option<Stopped>,
     /// wet minus dry at the last sample the effect returned
     offset: f32,
@@ -47,10 +81,9 @@ pub(crate) struct Slot {
 }
 
 impl Slot {
-    pub(crate) fn new(effect: Box<dyn Effect>, budget: Duration, sample_rate: f32) -> Self {
+    pub(crate) fn new(effect: Box<dyn Effect>, sample_rate: f32) -> Self {
         Self {
             effect,
-            budget,
             stopped: None,
             offset: 0.0,
             gain: 1.0,
@@ -62,14 +95,21 @@ impl Slot {
         self.stopped
     }
 
-    /// Runs `out`'s frames through the effect, bounded as `fill` bounds
-    /// them. `out` holds one sample laid across each frame's channels.
-    pub(crate) fn apply(&mut self, out: &mut [f32], channels: usize, tally: &mut Tally) {
+    /// Runs `out`'s frames through the effect within `budget`, bounded as
+    /// `fill` bounds them. `out` holds one sample laid across each frame's
+    /// channels.
+    pub(crate) fn apply(
+        &mut self,
+        out: &mut [f32],
+        channels: usize,
+        tally: &mut Tally,
+        budget: Duration,
+    ) {
         if self.stopped.is_some() && self.gain <= 0.0 {
             return;
         }
         if self.stopped.is_none() {
-            self.effect.arm(self.budget);
+            self.effect.arm(budget);
         }
         for frame in out.chunks_mut(channels) {
             let dry = frame[0];
