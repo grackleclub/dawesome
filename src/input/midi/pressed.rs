@@ -41,6 +41,16 @@ impl Pressed {
         }
     }
 
+    /// Every note `input` holds: bit `n` set while note `n` is down.
+    pub(crate) fn down(&self, input: usize) -> u128 {
+        let Some(notes) = self.inputs.get(input) else {
+            return 0;
+        };
+        let held = notes.iter().enumerate();
+        held.filter(|(_, stamp)| stamp.load(Ordering::Relaxed) != 0)
+            .fold(0, |down, (note, _)| down | 1 << note)
+    }
+
     /// What `input` holds, newest first, with no key.
     pub(crate) fn held(&self, input: usize) -> Held {
         let mut held = Held::default();

@@ -378,7 +378,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
-        optional(field::KEYBOARD, Ty::Table, Bound::Any),
+        optional(field::NOTES, Ty::Table, Bound::Any),
         optional(field::MIDI, Ty::Table, Bound::Any),
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
@@ -436,8 +436,8 @@ pub(super) const CONFIG_DIAGNOSTICS: Schema = Schema {
     fields: &[optional(field::VISIBLE, Ty::Boolean, Bound::Any)],
 };
 
-pub(super) const CONFIG_TUI_KEYBOARD: Schema = Schema {
-    what: "settings.lua tui keyboard",
+pub(super) const CONFIG_TUI_NOTES: Schema = Schema {
+    what: "settings.lua tui notes",
     fields: &[optional(field::DEGREES, Ty::Boolean, Bound::Any)],
 };
 
@@ -572,6 +572,8 @@ pub(super) const MIDI: Schema = Schema {
         optional(field::CHANNEL, Ty::Integer, Bound::Between(1.0, 16.0)),
         // piano, every key as pressed; nothing in it is read
         field(field::LAYOUT, Ty::Table, Bound::Any),
+        // the box's strip spans two octaves up from here, all within MIDI
+        field(field::OCTAVE, Ty::Integer, Bound::Between(-1.0, 7.0)),
     ],
 };
 
