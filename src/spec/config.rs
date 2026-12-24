@@ -218,9 +218,8 @@ pub struct TuiConfig {
     pub render_budget: Budget,
     pub output_budget: Budget,
     pub total_budget: Budget,
-    /// Frames per second below which the view's rate turns yellow, then
-    /// red; `danger` is below `warn`, since a higher rate is better.
-    pub fps: Budget,
+    /// Where the view's frame rate turns from good to ok to bad.
+    pub fps: Fps,
     /// Faults each producing thread can push before the view drains them;
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
@@ -305,7 +304,14 @@ pub struct Colors {
     pub graph_inactive: ratatui::style::Color,
     /// an unmuted edge and its arrow
     pub graph_live: ratatui::style::Color,
+    /// the frame rate at or above `Fps::good`
+    pub fps_good: ratatui::style::Color,
+    /// the frame rate at or above `Fps::ok`
+    pub fps_ok: ratatui::style::Color,
+    /// the frame rate below `Fps::ok`
+    pub fps_bad: ratatui::style::Color,
     pub meter_ok: ratatui::style::Color,
+
     pub meter_warn: ratatui::style::Color,
     pub meter_danger: ratatui::style::Color,
     /// a meter's empty track and labels
@@ -360,8 +366,16 @@ impl StreamName {
     }
 }
 
-/// Where a reading turns yellow, then red: ms for a latency stage, where
-/// `warn` is below `danger`, or frames per second for the view.
+/// The least frame rate each level holds, as a fraction of the ideal
+/// rate `poll` allows; `ok` is below `good`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Fps {
+    pub good: f32,
+    pub ok: f32,
+}
+
+/// Where a latency stage's reading, in ms, turns yellow, then red.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Budget {

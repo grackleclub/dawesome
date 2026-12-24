@@ -62,21 +62,27 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
+/// `{fps}fps`, colored by its fraction of the ideal rate `poll` allows.
+pub(super) fn fps_span(fps: usize, config: &TuiConfig, look: &Look) -> Span<'static> {
+    Span::styled(format!("{fps}fps"), fps_style(fps, config, look))
+}
+
 pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
-    match fps {
-        fps if (fps as f32) < config.fps.danger => Style::new().fg(look.color.meter_danger),
-        fps if (fps as f32) < config.fps.warn => Style::new().fg(look.color.meter_warn),
-        _ => Style::new(),
-    }
+    // settings keep poll at 1 ms or more
+    let ideal = 1.0 / config.poll.as_secs_f32();
+    let color = match fps as f32 / ideal {
+        ratio if ratio >= config.fps.good => look.color.fps_good,
+        ratio if ratio >= config.fps.ok => look.color.fps_ok,
+        _ => look.color.fps_bad,
+    };
+    Style::new().fg(color)
 }
 
 /// Faults are counted in the footer, since every fault logs.
 pub(super) fn status(
     snap: &Snapshot,
     requested: Option<u32>,
-    fps: usize,
     midi: &str,
-    config: &TuiConfig,
     look: &Look,
 ) -> Line<'static> {
     let (buffer, differs) = buffer(requested, snap.buffer_frames);
@@ -86,7 +92,6 @@ pub(super) fn status(
     };
     Line::from(vec![
         Span::styled(buffer, buffer_style),
-        Span::styled(format!("  view {fps} fps"), fps_style(fps, config, look)),
         Span::raw(match midi {
             "" => String::new(),
             midi => format!("  {midi}"),
@@ -283,6 +288,8 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         instrument: Some(played.as_str()).filter(|played| !played.is_empty()),
         message: view.message,
         counts: view.counts,
+        fps: fps_span(view.fps, config, look),
+
         notice: glance.ui.notice,
         config: view.notice,
         diagnostics: keymap.navigate.diagnostics.first().copied(),
@@ -770,7 +777,6 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         activity,
         floor_db,
         latency,
-        fps,
         requested,
         config,
         midi,
@@ -848,10 +854,7 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         width: area.width,
         ..log_area
     });
-    frame.render_widget(
-        status(snap, requested, fps, midi, config, look),
-        status_area,
-    );
+    frame.render_widget(status(snap, requested, midi, look), status_area);
 
     frame.render_widget(
         Sparkline::default()

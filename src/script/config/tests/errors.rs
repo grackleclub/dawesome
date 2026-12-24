@@ -304,9 +304,14 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "wran", .. }"#,
         ),
         (
-            "return { tui = { meter_fps = { danger = 30 } } }",
-            "tui.meter_fps",
-            r#"ConfigOrder { low: "danger", low_value: 30.0, high: "warn", high_value: 30.0 }"#,
+            "return { tui = { fps = { ok = { floor = 0.9 } } } }",
+            "tui.fps",
+            r#"ConfigOrder { low: "ok", low_value: 0.9, high: "good", high_value: 0.9 }"#,
+        ),
+        (
+            "return { tui = { fps = { good = { floor = 1.5 } } } }",
+            "tui.fps.good.floor",
+            r#"OutOfRange { value: 1.5, bound: "0 to 1" }"#,
         ),
         (
             "return { tui = { meter_latency = { windw = 1 } } }",

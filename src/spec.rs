@@ -15,7 +15,7 @@ mod midi;
 mod scene;
 
 pub use config::{
-    BakeConfig, Budget, BufferConfig, BufferOrigin, Colors, Config, DefaultsConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Colors, Config, DefaultsConfig, Fps,
     InputAudioConfig, InputConfig, KeyboardDefaults, LogConfig, Setting, Show, StreamName,
     TuiConfig, WatchdogConfig,
 };

@@ -45,8 +45,13 @@ return {
 		inactive = palette.neutral_dark, -- a node with no tap; a row number in INSTRUMENT
 		live = palette.text, -- an unmuted edge and its arrow
 	},
+	fps = {
+		good = palette.primary, -- the footer's frame rate at or above tui.fps.good.floor
+		ok = palette.warn, -- at or above tui.fps.ok.floor
+		bad = palette.error, -- below it
+	},
 	meter = {
-		ok = palette.accent, -- fps, latency, or a level in health
+		ok = palette.accent, -- latency or a level in health
 		warn = palette.warn, -- past its warn
 		danger = palette.error, -- past its danger
 		inactive = palette.neutral_dark, -- a meter's empty track and dim labels

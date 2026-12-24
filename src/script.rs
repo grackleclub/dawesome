@@ -541,7 +541,10 @@ mod field {
     pub(super) const GAIN_WARN: &str = "gain_warn";
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
-    pub(super) const METER_FPS: &str = "meter_fps";
+    pub(super) const FPS: &str = "fps";
+    pub(super) const GOOD: &str = "good";
+    pub(super) const OK: &str = "ok";
+
     pub(super) const FAULTS: &str = "faults";
     pub(super) const SOURCE: &str = "source";
     pub(super) const CHANNEL: &str = "channel";

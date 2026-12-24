@@ -42,8 +42,15 @@ pub struct TuiReport {
     pub meter_fall: f64,
     pub meter_floor: f32,
     pub meter_latency: LatencyReport,
-    pub meter_fps: Limits,
+    pub fps: FpsReport,
     pub faults: usize,
+}
+
+/// Each frame rate level's floor, a fraction of the ideal rate.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FpsReport {
+    pub good: f32,
+    pub ok: f32,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -118,7 +125,10 @@ impl ConfigReport {
                     output: limits(tui.output_budget),
                     total: limits(tui.total_budget),
                 },
-                meter_fps: limits(tui.fps),
+                fps: FpsReport {
+                    good: tui.fps.good,
+                    ok: tui.fps.ok,
+                },
                 faults: tui.faults,
             },
             log: LogReport {
@@ -185,8 +195,8 @@ impl Pretty for ConfigReport {
                 (
                     "fps",
                     format!(
-                        "warn below {}, red below {}",
-                        tui.meter_fps.warn, tui.meter_fps.danger
+                        "good from {}, ok from {} of ideal",
+                        tui.fps.good, tui.fps.ok
                     ),
                 ),
                 ("faults", tui.faults.to_string()),

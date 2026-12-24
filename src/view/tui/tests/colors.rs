@@ -142,8 +142,8 @@ fn a_silent_spectrum_marks_its_floor_and_muted_wins() {
 }
 
 #[test]
-fn the_meter_colors_reach_fps_bars_and_their_track() {
-    let (config, look) = look(|colors| {
+fn the_meter_colors_reach_bars_and_their_track() {
+    let (_, look) = look(|colors| {
         colors.meter_ok = Color::Magenta;
         colors.meter_warn = Color::Cyan;
         colors.meter_danger = Color::LightRed;
@@ -159,9 +159,22 @@ fn the_meter_colors_reach_fps_bars_and_their_track() {
         assert_eq!(drawn[(0, 0)].fg, color, "{value}");
         assert_eq!(drawn[(19, 0)].bg, Color::Blue, "{value}");
     }
-    assert_eq!(fps_style(1, &config, &look).fg, Some(Color::LightRed));
-    let warned = config.fps.danger as usize + 1;
-    assert_eq!(fps_style(warned, &config, &look).fg, Some(Color::Cyan));
+}
+
+#[test]
+fn the_fps_colors_reach_the_frame_rate() {
+    let (config, look) = look(|colors| {
+        colors.fps_good = Color::Magenta;
+        colors.fps_ok = Color::Cyan;
+        colors.fps_bad = Color::LightRed;
+    });
+    for (fps, color) in [
+        (60, Color::Magenta),
+        (40, Color::Cyan),
+        (1, Color::LightRed),
+    ] {
+        assert_eq!(fps_style(fps, &config, &look).fg, Some(color), "{fps}");
+    }
 }
 
 #[test]

@@ -369,7 +369,7 @@ pub(super) const CONFIG_TUI: Schema = Schema {
         // the meter's scale divides by it, and 0 dB is full scale
         optional(field::METER_FLOOR, Ty::Number, Bound::Below(0.0)),
         optional(field::METER_LATENCY, Ty::Table, Bound::Any),
-        optional(field::METER_FPS, Ty::Table, Bound::Any),
+        optional(field::FPS, Ty::Table, Bound::Any),
         // one ring per producing thread, allocated when the stream opens;
         // a full ring loses the record, never the count
         optional(field::FAULTS, Ty::Integer, Bound::Between(1.0, 65536.0)),
@@ -513,6 +513,21 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
 
 /// A stage's budget in ms, or the view's frame rate thresholds. Their
 /// order is checked once both are known, since it differs between them.
+pub(super) const CONFIG_FPS: Schema = Schema {
+    what: "settings.lua tui fps",
+    fields: &[
+        optional(field::GOOD, Ty::Table, Bound::Any),
+        optional(field::OK, Ty::Table, Bound::Any),
+    ],
+};
+
+/// A frame rate level; its order against the others is checked once all
+/// are known.
+pub(super) const CONFIG_FPS_LEVEL: Schema = Schema {
+    what: "settings.lua tui fps level",
+    fields: &[optional(field::FLOOR, Ty::Number, Bound::Between(0.0, 1.0))],
+};
+
 pub(super) const CONFIG_BUDGET: Schema = Schema {
     what: "settings.lua budget",
     fields: &[

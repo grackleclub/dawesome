@@ -161,13 +161,27 @@ return {
 				},
 			},
 			{
-				"meter_fps",
+				"fps",
 				{
-					{ "warn", 30, "number", "where a reading turns yellow" },
-					{ "danger", 24, "number", "where it turns red" },
+					{
+						"good",
+						{ { "floor", 0.9, "number", "the least fraction of the ideal rate that is good" } },
+					},
+					{
+						"ok",
+						{
+							{
+								"floor",
+								0.6,
+								"number",
+								"the least fraction of the ideal rate that is ok; below it is bad",
+							},
+						},
+					},
 				},
-				comment = "frames per second; the view warns below these",
+				comment = "the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*",
 			},
+
 			{
 				"faults",
 				64,
