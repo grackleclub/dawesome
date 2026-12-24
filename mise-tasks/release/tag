@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+#MISE description="commit release.yml's version on main once the builds pass, tag it, and push both at once"
+#
+# Runs in a checkout of main that holds the version files release:next set
+# for the build of $SHA. The tag names a commit whose only change from $SHA
+# is the version, so it holds what was built. Bench results committed to
+# main during the run are no code, so they never count as main moving.
+
+files=(Cargo.toml Cargo.lock lua/config/options.lua)
+# all that was built: everything but bench results
+sources=(. ':(exclude)benches/results')
+
+fail() {
+    echo "::error title=release:tag::$*"
+    exit 1
+}
+
+# true when there is no difference, false when there is one
+same() {
+    local code=0
+    git diff --quiet "$@" || code=$?
+    if [ "$code" -gt 1 ]; then
+        fail "cannot compare $*"
+    fi
+    [ "$code" = 0 ]
+}
+
+version=${VERSION:-}
+built=${SHA:-}
+[ -n "$version" ] || fail "VERSION is not set"
+[ -n "$built" ] || fail "SHA is not set"
+tag=v$version
+
+# a re-run after the push, when creating the release failed
+if tagged=$(git rev-parse -q --verify "refs/tags/$tag^{commit}"); then
+    if ! same "$tagged" -- "${sources[@]}"; then
+        fail "$tag exists at $tagged, which is not this build"
+    fi
+    echo "$tag already names this build at $tagged"
+    exit 0
+fi
+
+if ! git merge-base --is-ancestor "$built" HEAD; then
+    fail "main no longer holds $built; run release.yml on main to retry"
+fi
+if ! same "$built" HEAD -- "${sources[@]}"; then
+    fail "main moved since $built; run release.yml on main to retry"
+fi
+
+# main may hold the version already, from a release that never tagged
+if ! same HEAD -- "${files[@]}"; then
+    if ! git commit --quiet -m "release $tag" -m "[skip ci]" -- "${files[@]}"; then
+        fail "cannot commit release $tag"
+    fi
+fi
+if ! git tag "$tag"; then
+    fail "cannot tag $tag"
+fi
+if ! git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"; then
+    fail "cannot push release $tag; main may have moved, so run release.yml on main to retry"
+fi

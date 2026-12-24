@@ -24,6 +24,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`notices`](./notices) | writes third-party license notices for a release |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
 | [`release:next`](./release/next) | names `release.yml`'s build from the tags and the merged PRs' labels or a manual run's `part`: a release, or a dev build `X.Y.(Z+1)-dev.N+sha[.branch]`; sets the version in the tree, and on a release stamps `lua/config/options.lua` when it changed since the last; `--dry-run` only prints; run by `release.yml` |
+| [`release:tag`](./release/tag) | once every build passed, commits the version `release:next` set on main if it changed, tags it, and pushes both at once; fails if main moved since the built sha beyond bench results; a tag already naming this build is left as is; run by `release.yml` |
 | [`release:prune`](./release/prune) | deletes dev builds whose branch is gone or older than `PRUNE_DAYS` (30), keeping releases and main's highest dev build; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |
 | [`bench:record`](./bench/record) | times and counts instructions for the render path and writes `benches/results/<stamp>.toml` |

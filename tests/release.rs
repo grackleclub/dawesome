@@ -264,3 +264,144 @@ fn a_dry_run_stamps_nothing() {
     next(dir, &[MAIN, DISPATCH, ("PART", "patch"), DRY], &[]).unwrap();
     assert!(named(dir).contains("\"0.40.0\""), "{}", named(dir));
 }
+
+/// `origin`, a bare repository whose main holds the version files, Cargo.toml
+/// at 0.41.0, and
+/// `work`, a clone of it, as release.yml checks out main.
+fn published() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("scratch folder");
+    let path = dir.path();
+    git(
+        path,
+        &[
+            "init",
+            "--quiet",
+            "--bare",
+            "--initial-branch",
+            "main",
+            "origin",
+        ],
+    );
+    git(path, &["clone", "--quiet", "origin", "work"]);
+    let work = path.join("work");
+    set_version(&work, "0.41.0");
+    std::fs::write(work.join("Cargo.lock"), "").unwrap();
+    std::fs::create_dir_all(work.join("lua/config")).unwrap();
+    std::fs::write(work.join(OPTIONS), "").unwrap();
+    git(&work, &["add", "Cargo.toml", "Cargo.lock", OPTIONS]);
+    commit(&work, "work");
+    git(
+        &work,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/main"],
+    );
+    dir
+}
+
+/// Cargo.toml at `version` in the tree, as release:next sets it.
+fn set_version(dir: &Path, version: &str) {
+    std::fs::write(dir.join("Cargo.toml"), format!("version = \"{version}\"\n"))
+        .expect("write Cargo.toml");
+}
+
+/// A run of `release:tag` in `dir` for `version`, built from `built`;
+/// whether it succeeded.
+fn tag(dir: &Path, version: &str, built: &str) -> bool {
+    let task = concat!(env!("CARGO_MANIFEST_DIR"), "/mise-tasks/release/tag");
+    Command::new("bash")
+        .arg(task)
+        .current_dir(dir)
+        .env("VERSION", version)
+        .env("SHA", built)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "test")
+        .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+        .env("GIT_COMMITTER_NAME", "test")
+        .env("GIT_COMMITTER_EMAIL", "test@example.invalid")
+        .output()
+        .expect("run release:tag")
+        .status
+        .success()
+}
+
+#[test]
+fn a_release_commits_its_version_on_the_build_and_tags_that() {
+    let dir = published();
+    let (origin, work) = (dir.path().join("origin"), dir.path().join("work"));
+    let built = sha(&work, "HEAD");
+    set_version(&work, "0.42.0");
+    assert!(tag(&work, "0.42.0", &built));
+    assert_eq!(sha(&origin, "v0.42.0"), sha(&origin, "main"));
+    assert_eq!(sha(&origin, "main^"), built);
+}
+
+/// As when a run committed the version and failed before tagging.
+#[test]
+fn a_tree_already_at_the_version_tags_the_build_itself() {
+    let dir = published();
+    let (origin, work) = (dir.path().join("origin"), dir.path().join("work"));
+    let built = sha(&work, "HEAD");
+    assert!(tag(&work, "0.41.0", &built));
+    assert_eq!(sha(&origin, "v0.41.0"), built);
+    assert_eq!(sha(&origin, "main"), built);
+}
+
+/// A re-run after the push, in a fresh checkout of the released main.
+#[test]
+fn a_tag_already_naming_this_build_is_left_as_is() {
+    let dir = published();
+    let (origin, work) = (dir.path().join("origin"), dir.path().join("work"));
+    let built = sha(&work, "HEAD");
+    set_version(&work, "0.42.0");
+    assert!(tag(&work, "0.42.0", &built));
+    let released = sha(&origin, "main");
+
+    git(dir.path(), &["clone", "--quiet", "origin", "rerun"]);
+    let rerun = dir.path().join("rerun");
+    set_version(&rerun, "0.42.0");
+    assert!(tag(&rerun, "0.42.0", &built));
+    assert_eq!(sha(&origin, "main"), released);
+    assert_eq!(sha(&origin, "v0.42.0"), released);
+}
+
+#[test]
+fn a_tag_naming_another_commit_is_no_release() {
+    let dir = published();
+    let work = dir.path().join("work");
+    let built = sha(&work, "HEAD");
+    commit(&work, "other");
+    git(&work, &["tag", "v0.42.0"]);
+    git(&work, &["reset", "--quiet", "--hard", &built]);
+    set_version(&work, "0.42.0");
+    assert!(!tag(&work, "0.42.0", &built));
+}
+
+#[test]
+fn main_moved_by_code_is_no_release() {
+    let dir = published();
+    let (origin, work) = (dir.path().join("origin"), dir.path().join("work"));
+    let built = sha(&work, "HEAD");
+    std::fs::write(work.join("main.rs"), "fn main() {}\n").unwrap();
+    git(&work, &["add", "main.rs"]);
+    commit(&work, "moved");
+    set_version(&work, "0.42.0");
+    assert!(!tag(&work, "0.42.0", &built));
+    assert_eq!(sha(&origin, "main"), built);
+}
+
+/// bench.yml commits its results to main while the release builds.
+#[test]
+fn main_moved_by_bench_results_is_still_the_build() {
+    let dir = published();
+    let (origin, work) = (dir.path().join("origin"), dir.path().join("work"));
+    let built = sha(&work, "HEAD");
+    std::fs::create_dir_all(work.join("benches/results")).unwrap();
+    std::fs::write(work.join("benches/results/1.toml"), "").unwrap();
+    git(&work, &["add", "benches"]);
+    commit(&work, "bench");
+    let benched = sha(&work, "HEAD");
+    set_version(&work, "0.42.0");
+    assert!(tag(&work, "0.42.0", &built));
+    assert_eq!(sha(&origin, "v0.42.0"), sha(&origin, "main"));
+    assert_eq!(sha(&origin, "main^"), benched);
+}
