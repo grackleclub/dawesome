@@ -1,3 +1,5 @@
+<img src="logo.svg" alt="dawesome">
+
 # dawesome
 ![GitHub Release](https://img.shields.io/github/v/release/grackleclub/dawesome)
 [![ci](https://github.com/grackleclub/dawesome/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/grackleclub/dawesome/actions/workflows/release.yml)
