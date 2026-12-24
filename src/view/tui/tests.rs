@@ -795,6 +795,7 @@ fn screen_in(
     );
     boxes.press(
         &crate::input::midi::Pressed::new(0),
+        0,
         &model.names,
         &Look::new(&crate::script::config_defaults().tui),
         false,
@@ -1522,7 +1523,7 @@ fn a_midi_box_shows_what_its_input_holds_under_its_devices() {
         );
     }
     let look = Look::new(&crate::script::config_defaults().tui);
-    boxes.press(&pressed, names, &look, false);
+    boxes.press(&pressed, 0, names, &look, false);
     let strip = super::strip::rows(1 << 60 | 1 << 64, 4, &look).to_vec();
     assert_eq!(
         boxes.bodies[midi],
@@ -1538,11 +1539,32 @@ fn a_midi_box_shows_what_its_input_holds_under_its_devices() {
     boxes.bodies[midi] = vec![Row::line("marked")];
     boxes.press(
         &pressed,
+        0,
         names,
         &Look::new(&crate::script::config_defaults().tui),
         false,
     );
     assert_eq!(boxes.bodies[midi], [Row::line("marked")]);
+}
+
+#[test]
+fn a_midi_boxs_strip_follows_the_octave_keys() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let midi = role_of(&model, crate::graph::Role::Midi);
+    let mut boxes = Boxes::new(&model.topology);
+    boxes.listen(&model.topology, &[vec!["KeyStep".to_string()]], 1);
+    let pressed = crate::input::midi::Pressed::new(1);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    boxes.press(&pressed, 0, &model.names, &look, false);
+    let unmoved = boxes.bodies[midi].clone();
+    boxes.press(&pressed, 1, &model.names, &look, false);
+    let strip = super::strip::rows(0, 5, &look).to_vec();
+    assert_eq!(
+        boxes.bodies[midi][..5],
+        [vec![Row::line("KeyStep"), pair("oct", "5")], strip].concat()
+    );
+    boxes.press(&pressed, 0, &model.names, &look, false);
+    assert_eq!(boxes.bodies[midi], unmoved);
 }
 
 fn midi_voiced(voices: usize) -> String {
@@ -2372,6 +2394,7 @@ fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<V
     boxes.listen(&model.topology, &vec![Vec::new(); inputs.count()], notes);
     boxes.press(
         &crate::input::midi::Pressed::new(0),
+        0,
         &model.names,
         &Look::new(&crate::script::config_defaults().tui),
         false,

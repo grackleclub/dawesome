@@ -24,6 +24,18 @@ pub(super) enum Lit {
     Below,
 }
 
+/// The lowest and highest octave a strip may start at, so its two octaves
+/// stay within MIDI's notes.
+const REACH: (i8, i8) = (-1, 7);
+
+/// Where a strip set to start at `octave` starts once the keyboard's octave
+/// keys have moved `shift` octaves from where they began.
+pub(super) fn shifted(octave: i8, shift: i32) -> i8 {
+    let (low, high) = REACH;
+    let at = (i32::from(octave) + shift).clamp(low.into(), high.into());
+    i8::try_from(at).unwrap_or(octave)
+}
+
 /// The note the strip's first key plays: octave 4 starts at C4, 60.
 fn start(octave: i8) -> i32 {
     OCTAVE as i32 * (i32::from(octave) + 1)

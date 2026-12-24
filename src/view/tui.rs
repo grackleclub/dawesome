@@ -772,6 +772,7 @@ fn drive(
         );
         boxes.press(
             &still.pressed,
+            glance.octave.0 - still.keymap.octave,
             &still.names,
             &still.look,
             config.notes_degrees,
