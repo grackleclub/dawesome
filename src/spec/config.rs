@@ -248,6 +248,9 @@ pub struct TuiConfig {
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
+    /// Whether a long event wraps onto more log rows rather than ending
+    /// in `…`.
+    pub log_wrap: bool,
     /// The monitors each kind of node shows at start.
     pub monitor_show: Show,
     /// Time between a tuner's detections; it holds its reading between.

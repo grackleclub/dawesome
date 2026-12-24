@@ -456,6 +456,7 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
         optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
         // kept to scroll back through, allocated as it fills
         optional(field::HISTORY, Ty::Integer, Bound::Between(1.0, 65536.0)),
+        optional(field::WRAP, Ty::Boolean, Bound::Any),
     ],
 };
 

@@ -737,6 +737,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             notes_degrees: tui.get::<mlua::Table>(field::NOTES)?.get(field::DEGREES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
+            log_wrap: pane.get(field::WRAP)?,
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&tui)?,
             monitor_tuner_range: monitor::tuner_range(&tui)?,

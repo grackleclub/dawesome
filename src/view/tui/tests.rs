@@ -14,6 +14,7 @@ use crate::view::log::{padded, COLUMN};
 
 mod colors;
 mod help;
+mod log_fit;
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -332,6 +333,7 @@ fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
             block,
             inner,
             log,
+            false,
             &Look::new(&crate::script::config_defaults().tui),
             false,
             Some(Key::Char('v')),
@@ -458,7 +460,7 @@ fn a_row_is_colored_as_dawesome_log_colors_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
     let look = Look::new(&crate::script::config_defaults().tui);
-    let row = &log_tail(&log, 1, &look)[0];
+    let row = &log_tail(&log, Rect::new(0, 0, 200, 1), false, &look)[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
     let gray = Some(look.color.log_inactive);
     let yellow = Some(look.color.log_warn);
@@ -481,7 +483,7 @@ fn only_the_top_row_dims_and_keeps_its_colors() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let yellow = look.color.log_warn;
     // the level, which has a color of its own
-    let levels: Vec<Style> = log_tail(&log, 3, &look)
+    let levels: Vec<Style> = log_tail(&log, Rect::new(0, 0, 200, 3), false, &look)
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
         .collect();
@@ -550,15 +552,20 @@ fn the_target_column_has_a_fixed_width() {
     home.target = "home".to_string();
     log.push(home);
     log.push(stamped(Severity::Warn, "stalled"));
-    let rows: Vec<String> = log_tail(&log, 2, &Look::new(&crate::script::config_defaults().tui))
-        .iter()
-        .map(|line| {
-            line.spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        })
-        .collect();
+    let rows: Vec<String> = log_tail(
+        &log,
+        Rect::new(0, 0, 200, 2),
+        false,
+        &Look::new(&crate::script::config_defaults().tui),
+    )
+    .iter()
+    .map(|line| {
+        line.spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect()
+    })
+    .collect();
     // time, level, then the source and message columns, each after a space
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));

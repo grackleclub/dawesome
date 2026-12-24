@@ -556,6 +556,7 @@ mod field {
     pub(super) const SIZE: &str = "size";
     pub(super) const HEIGHT: &str = "height";
     pub(super) const ROWS: &str = "rows";
+    pub(super) const WRAP: &str = "wrap";
     pub(super) const NOTES: &str = "notes";
     pub(super) const DEGREES: &str = "degrees";
     pub(super) const MONITOR: &str = "monitor";

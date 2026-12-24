@@ -50,6 +50,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.midi_notes, 4);
     assert_eq!(config.tui.log_queue, 256);
     assert_eq!(config.tui.log_history, 1000);
+    assert!(!config.tui.log_wrap);
     assert_eq!(config.log.level, crate::spec::Severity::Debug);
     assert_eq!(config.tui.clip_level, crate::spec::Severity::Warn);
     assert_eq!(config.log.age_hours, 24);

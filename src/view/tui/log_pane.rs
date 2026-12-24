@@ -8,6 +8,7 @@ pub(super) fn log_section(
     block: Rect,
     area: Rect,
     log: &Log,
+    wrap: bool,
     look: &Look,
     focused: bool,
     key: Option<Key>,
@@ -76,7 +77,7 @@ pub(super) fn log_section(
     frame.render_widget(level, at);
     frame.render_widget(title, after);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
-    frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
+    frame.render_widget(Paragraph::new(log_tail(log, tail, wrap, look)), tail);
     placed
 }
 
@@ -111,16 +112,14 @@ pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     Line::from(title)
 }
 
-/// `rows` rows with the newest event at the bottom and the top row dimmed,
-/// its colors kept.
-pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
-    let rows = usize::from(rows);
+/// `area`'s rows with the newest event at the bottom and the top row dimmed,
+/// its colors kept. An event wider than `area` wraps onto more rows, or ends
+/// in `…` when not `wrap`.
+pub(super) fn log_tail(log: &Log, area: Rect, wrap: bool, look: &Look) -> Vec<Line<'static>> {
+    let (rows, width) = (usize::from(area.height), usize::from(area.width));
     let shown = log.shown();
-    let (blank, scrolled) = (
-        rows.saturating_sub(shown.len()),
-        shown.len().saturating_sub(rows),
-    );
-    let events = shown.into_iter().skip(scrolled).map(|event| {
+    let scrolled = shown.len().saturating_sub(rows);
+    let events = shown.into_iter().skip(scrolled).flat_map(|event| {
         let pretty = crate::view::log::Pretty {
             time: Some(crate::view::log::clock(&event.timestamp)),
             level: event.severity.label(),
@@ -139,9 +138,12 @@ pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> 
             let style = ink.map_or(Style::new(), |ink| Style::new().fg(look.ink(ink)));
             Span::styled(text, style)
         });
-        Line::from(spans.collect::<Vec<_>>())
+        fit(Line::from(spans.collect::<Vec<_>>()), width, wrap)
     });
-    let body = std::iter::repeat_n(Line::default(), blank).chain(events);
+    let events: Vec<_> = events.collect();
+    let blank = rows.saturating_sub(events.len());
+    let newest = events.into_iter().rev().take(rows).rev();
+    let body = std::iter::repeat_n(Line::default(), blank).chain(newest);
     // the newest row never fades
     let fading = usize::from(rows > 1);
     body.enumerate()
@@ -150,6 +152,63 @@ pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> 
             false => line,
         })
         .collect()
+}
+
+/// `line` as rows at most `width` wide: broken across them when `wrap`,
+/// else one row ending in `…`.
+fn fit(line: Line<'static>, width: usize, wrap: bool) -> Vec<Line<'static>> {
+    // narrower than an ellipsis and a column: the pane clips it
+    if line.width() <= width || width < 2 {
+        return vec![line];
+    }
+    let line = trimmed(line);
+    match (line.width() <= width, wrap) {
+        (true, _) => vec![line],
+        (false, true) => broken(&line, width),
+        (false, false) => {
+            let mut head = broken(&line, width - 1).swap_remove(0);
+            head.spans.push(Span::raw("…"));
+            vec![head]
+        }
+    }
+}
+
+/// `line` without its trailing blanks, so column padding never overflows.
+fn trimmed(mut line: Line<'static>) -> Line<'static> {
+    while let Some(last) = line.spans.last_mut() {
+        let kept = last.content.trim_end().len();
+        if kept > 0 {
+            last.content.to_mut().truncate(kept);
+            break;
+        }
+        line.spans.pop();
+    }
+    line
+}
+
+/// `line` broken into rows at most `width` wide, each span keeping its style.
+fn broken(line: &Line<'static>, width: usize) -> Vec<Line<'static>> {
+    let (mut rows, mut row, mut used) = (Vec::new(), Vec::new(), 0);
+    for span in &line.spans {
+        let mut piece = String::new();
+        for grapheme in span.styled_graphemes(Style::new()) {
+            let wide = Span::raw(grapheme.symbol).width();
+            if used + wide > width && used > 0 {
+                if !piece.is_empty() {
+                    row.push(Span::styled(std::mem::take(&mut piece), span.style));
+                }
+                rows.push(Line::from(std::mem::take(&mut row)));
+                used = 0;
+            }
+            piece.push_str(grapheme.symbol);
+            used += wide;
+        }
+        if !piece.is_empty() {
+            row.push(Span::styled(piece, span.style));
+        }
+    }
+    rows.push(Line::from(row));
+    rows
 }
 
 /// Move `log` as asked between the glances `seen` and `now`: any jump to

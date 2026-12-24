@@ -217,7 +217,7 @@ fn each_level_colors_its_rows_in_the_log_pane() {
     ] {
         let mut log = Log::new(1, 10, Severity::Debug);
         log.push(stamped(severity, "row"));
-        let row = &log_tail(&log, 1, &look)[0];
+        let row = &log_tail(&log, Rect::new(0, 0, 200, 1), false, &look)[0];
         assert_eq!(
             row.spans[0].style.fg,
             Some(Color::Indexed(6)),

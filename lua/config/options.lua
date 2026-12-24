@@ -248,8 +248,9 @@ return {
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
+					{ "wrap", false, "boolean", "true: a long event wraps onto more rows; false: it ends in …" },
 				},
-				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
+				comment = "the diagnostics pane's log: dawesome's events and the scene's diagnostics",
 			},
 			{
 				"monitor",
