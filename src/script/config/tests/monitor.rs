@@ -14,9 +14,7 @@ fn monitor_and_footer_defaults() {
 
 #[test]
 fn a_user_sets_a_show_by_monitor_values() {
-    let source = current(
-        "tui = { monitor = { show = { out = { daw.monitor.spectrograph }, voice = {} } } }",
-    );
+    let source = current("tui = { show = { out = { daw.monitor.spectrograph }, voice = {} } }");
     let tui = user(&source).unwrap().tui;
     // oscilloscope, spectrograph, gain, tuner
     assert_eq!(tui.monitor_show.out, [false, true, false, false]);
@@ -43,7 +41,7 @@ fn the_debug_pane_setting_is_gone() {
 
 #[test]
 fn a_monitor_floor_is_no_setting() {
-    let source = current("tui = { monitor = { floor = { tuner = { 9, 3 } } } }");
+    let source = current("monitor = { floor = { tuner = { 9, 3 } } }");
     let error = user(&source).unwrap_err();
     assert!(
         matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "floor"),
@@ -54,7 +52,7 @@ fn a_monitor_floor_is_no_setting() {
 
 #[test]
 fn a_show_of_anything_but_monitor_values_is_an_error() {
-    let source = current(r#"tui = { monitor = { show = { voice = "og" } } }"#);
+    let source = current(r#"tui = { show = { voice = "og" } }"#);
     let error = user(&source).unwrap_err();
     assert!(
         matches!(error.kind(), ErrorKind::WrongType { expected: "a table", got }
@@ -66,13 +64,11 @@ fn a_show_of_anything_but_monitor_values_is_an_error() {
         (r#"{ "o", "g" }"#, r#""o""#),
         ("{ daw.monitor.gain, daw.output.audio }", "daw.output.audio"),
     ] {
-        let source = current(&format!(
-            "tui = {{ monitor = {{ show = {{ voice = {show} }} }} }}"
-        ));
+        let source = current(&format!("tui = {{ show = {{ voice = {show} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(
             matches!(error.kind(), ErrorKind::MonitorShow { field, got }
-                if field == "tui.monitor.show.voice" && got == value),
+                if field == "tui.show.voice" && got == value),
             "{show}: {:?}",
             error.kind()
         );
@@ -88,14 +84,14 @@ fn a_user_sets_the_blink() {
 
 #[test]
 fn a_gain_warn_is_read_in_dbfs() {
-    let source = current("tui = { monitor = { gain_warn = -12 } }");
+    let source = current("monitor = { gain = { warn = -12 } }");
     assert_eq!(user(&source).unwrap().tui.monitor_gain_warn_db, -12.0);
 }
 
 #[test]
 fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
     for warn in ["-61", "1", "'loud'"] {
-        let source = current(&format!("tui = {{ monitor = {{ gain_warn = {warn} }} }}"));
+        let source = current(&format!("monitor = {{ gain = {{ warn = {warn} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(
             matches!(
@@ -107,8 +103,31 @@ fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
         );
         assert_eq!(
             error.path().last(),
-            Some(&PathSegment::Field("gain_warn".to_string())),
+            Some(&PathSegment::Field("warn".to_string())),
             "{warn}"
+        );
+    }
+}
+
+#[test]
+fn tuner_tolerances_are_read_in_cents() {
+    let source = current("monitor = { tuner = { exact = 0.5, near = 3, off = 20 } }");
+    let tolerances = user(&source).unwrap().tui.monitor_tuner_tolerances;
+    assert_eq!(
+        (tolerances.exact, tolerances.near, tolerances.off),
+        (0.5, 3.0, 20.0)
+    );
+}
+
+#[test]
+fn tuner_tolerances_out_of_order_are_an_error() {
+    for tuner in ["exact = 5, near = 5", "near = 20, off = 15", "exact = 6"] {
+        let source = current(&format!("monitor = {{ tuner = {{ {tuner} }} }}"));
+        let error = user(&source).unwrap_err();
+        assert!(
+            matches!(error.kind(), ErrorKind::ConfigOrder { .. }),
+            "{tuner}: {:?}",
+            error.kind()
         );
     }
 }

@@ -390,6 +390,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
     check_defaults(table)?;
+    monitor::check(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
         if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
@@ -406,11 +407,8 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(source) = tui.get::<Option<mlua::Table>>(field::SOURCE)? {
             super::schema::CONFIG_SOURCE.check(&source, None)?;
         }
-        if let Some(scope) = tui.get::<Option<mlua::Table>>(field::SCOPE)? {
-            super::schema::CONFIG_SCOPE.check(&scope, None)?;
-        }
         if let Some(spectrum) = tui.get::<Option<mlua::Table>>(field::SPECTRUM)? {
-            super::schema::CONFIG_SPECTRUM.check(&spectrum, None)?;
+            super::schema::CONFIG_TUI_SPECTRUM.check(&spectrum, None)?;
         }
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
@@ -421,7 +419,7 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(midi) = tui.get::<Option<mlua::Table>>(field::MIDI)? {
             super::schema::CONFIG_TUI_MIDI.check(&midi, None)?;
         }
-        monitor::check(&tui)?;
+        monitor::check_show(&tui)?;
         if let Some(footer) = tui.get::<Option<mlua::Table>>(field::FOOTER)? {
             super::schema::CONFIG_FOOTER.check(&footer, None)?;
         }
@@ -633,8 +631,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         .into());
     }
     let source: mlua::Table = tui.get(field::SOURCE)?;
-    let scope: mlua::Table = tui.get(field::SCOPE)?;
-    let spectrum: mlua::Table = tui.get(field::SPECTRUM)?;
+    let monitors: mlua::Table = table.get(field::MONITOR)?;
+    let scope: mlua::Table = monitors.get(field::SCOPE)?;
+    let spectrum: mlua::Table = monitors.get(field::SPECTRUM)?;
     let pane: mlua::Table = tui.get(field::LOG)?;
     let footer: mlua::Table = tui.get(field::FOOTER)?;
     let diagnostics: mlua::Table = tui.get(field::DIAGNOSTICS)?;
@@ -703,7 +702,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             scope_cycles: scope.get(field::CYCLES)?,
             spectrum_size: size,
             spectrum_floor_db: spectrum.get(field::FLOOR)?,
-            spectrum_height: spectrum.get(field::HEIGHT)?,
+            spectrum_height: tui
+                .get::<mlua::Table>(field::SPECTRUM)?
+                .get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
             midi_notes: tui.get::<mlua::Table>(field::MIDI)?.get(field::NOTES)?,
             keyboard_degrees: tui
@@ -712,9 +713,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,
-            monitor_tuner_interval: monitor::tuner_interval(&tui)?,
-            monitor_tuner_range: monitor::tuner_range(&tui)?,
-            monitor_gain_warn_db: monitor::gain_warn(&tui)?,
+            monitor_tuner_interval: monitor::tuner_interval(&monitors)?,
+            monitor_tuner_range: monitor::tuner_range(&monitors)?,
+            monitor_tuner_tolerances: monitor::tolerances(&monitors)?,
+            monitor_gain_warn_db: monitor::gain_warn(&monitors)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,

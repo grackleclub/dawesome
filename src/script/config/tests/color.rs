@@ -219,13 +219,7 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     }
     let log: mlua::Table = tui.get("log").unwrap();
     assert!(log.get::<mlua::Value>("color").unwrap().is_nil());
-    let monitor: mlua::Table = tui.get("monitor").unwrap();
-    for group in ["gain", "scope", "spectrum"] {
-        assert!(
-            monitor.get::<mlua::Value>(group).unwrap().is_nil(),
-            "{group}"
-        );
-    }
+    assert!(tui.get::<mlua::Value>("monitor").unwrap().is_nil());
     assert!(!template.contains("palette"));
 }
 
