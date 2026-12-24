@@ -85,8 +85,7 @@ fn the_note_and_needle_take_the_color_of_their_band() {
     ] {
         let drawn = rendered(Some(Reading { cents, ..A4 }), NAMES, 18, 2);
         assert_eq!(drawn[(8, 0)].fg, color, "{cents}");
-        let center = &drawn[(8, 1)];
-        assert!(center.fg == color || center.bg == color, "{cents}");
+        assert_eq!(drawn[(8, 1)].fg, color, "{cents}");
     }
 }
 

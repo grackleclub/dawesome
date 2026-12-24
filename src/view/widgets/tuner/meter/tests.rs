@@ -79,10 +79,12 @@ fn no_reading_draws_the_track_and_a_hollow_center() {
 }
 
 #[test]
-fn off_pitch_sits_the_hollow_center_on_its_band() {
+fn off_pitch_cuts_the_center_dot_from_its_band() {
     let drawn = rendered(Some(3.0), 9);
-    assert_eq!(drawn[(4, 0)].symbol(), "○");
-    assert_eq!(drawn[(4, 0)].bg, INK.near);
+    let center = &drawn[(4, 0)];
+    assert_eq!(center.symbol(), "●");
+    assert_eq!(center.fg, INK.near);
+    assert!(center.modifier.contains(Modifier::REVERSED));
 }
 
 #[test]
@@ -97,12 +99,12 @@ fn in_tune_fills_only_the_center() {
 fn sharp_bars_right_and_flat_left_in_half_cells() {
     // 4 cells either side of 9: 8 half cells over 100 cents
     for (cents, want) in [
-        (12.5, "────○▌───"),
-        (25.0, "────○█───"),
-        (50.0, "────○██──"),
-        (100.0, "────○████"),
-        (-12.5, "───▐○────"),
-        (-50.0, "──██○────"),
+        (12.5, "────●▌───"),
+        (25.0, "────●█───"),
+        (50.0, "────●██──"),
+        (100.0, "────●████"),
+        (-12.5, "───▐●────"),
+        (-50.0, "──██●────"),
     ] {
         let area = Rect::new(0, 0, 9, 1);
         let mut drawn = Buffer::empty(area);

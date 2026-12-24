@@ -4,7 +4,7 @@
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
 use super::Ink;
@@ -14,9 +14,9 @@ use crate::spec::Tolerances;
 /// Cents at either end, a semitone; a reading past them clamps.
 pub(crate) const SPAN: f32 = 100.0;
 
-/// A bar from the center toward the reading on one row. The center is a
-/// hollow dot on the band's color, so a reading too small for a half cell
-/// shows; in tune it fills.
+/// A bar from the center toward the reading on one row. Off pitch, the
+/// center is a dot cut from a cell of the band's color, so a reading too
+/// small for a half cell shows; in tune, the dot itself is green.
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
@@ -92,7 +92,8 @@ impl Widget for Meter {
             let (glyph, style) = match (away, ink, bar) {
                 (0, None, _) => ('○', Style::new().fg(self.ink.grid)),
                 (0, Some(_), _) if exact => ('●', Style::new().fg(self.ink.exact)),
-                (0, Some(ink), _) => ('○', Style::new().bg(ink)),
+                // the dot in the background's color, its cell in the band's
+                (0, Some(ink), _) => ('●', Style::new().fg(ink).add_modifier(Modifier::REVERSED)),
                 (_, Some(ink), Some(bar)) => (bar, Style::new().fg(ink)),
                 _ => ('─', Style::new().fg(self.ink.grid)),
             };
