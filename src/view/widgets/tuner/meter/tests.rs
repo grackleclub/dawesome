@@ -22,7 +22,7 @@ fn meter(cents: Option<f32>, knee: f32) -> Meter {
         tolerances: TOLERANCES,
         span: 50.0,
         knee,
-        ticks: Ticks { major: 0, minor: 0 },
+        ticks: Ticks { major: 0, inner: 0 },
         ink: INK,
     }
 }
@@ -80,7 +80,9 @@ fn a_knee_spreads_the_cents_near_the_note() {
 fn no_reading_draws_the_track_and_a_hollow_center() {
     let drawn = rendered(None, 9);
     assert_eq!(row(&drawn), "────○────");
-    assert!(needle(&drawn).is_empty());
+    // at rest, the center in the near band's color
+    assert_eq!(needle(&drawn), [4]);
+    assert_eq!(drawn[(4, 0)].fg, INK.near);
 }
 
 #[test]
@@ -138,10 +140,10 @@ fn a_knee_moves_a_cent_further_than_even() {
 }
 
 #[test]
-fn ticks_are_long_every_major_and_short_between_and_the_bar_covers_them() {
+fn long_ticks_every_major_one_short_inside_and_the_bar_covers_them() {
     let ticks = Ticks {
         major: 10,
-        minor: 5,
+        inner: 5,
     };
     // 20 cells either side of 41: 2 cells for 5 cents, even throughout
     let draw = |cents| {
@@ -157,11 +159,11 @@ fn ticks_are_long_every_major_and_short_between_and_the_bar_covers_them() {
     };
     assert_eq!(
         row(&draw(None)),
-        "┼─┴─┼─┴─┼─┴─┼─┴─┼─┴─○─┴─┼─┴─┼─┴─┼─┴─┼─┴─┼"
+        "┼───┼───┼───┼───┼─┴─○─┴─┼───┼───┼───┼───┼"
     );
     let barred = draw(Some(20.0));
-    assert_eq!(row(&barred), "┼─┴─┼─┴─┼─┴─┼─┴─┼─┴─●████████─┴─┼─┴─┼─┴─┼");
-    assert!(needle(&draw(None)).is_empty());
+    assert_eq!(row(&barred), "┼───┼───┼───┼───┼─┴─●████████───┼───┼───┼");
+    assert_eq!(needle(&draw(None)), [20]);
 }
 
 #[test]

@@ -375,13 +375,13 @@ pub struct Tolerances {
     pub off: f32,
 }
 
-/// Cents between the tuner meter's ticks: long every `major`, short every
-/// `minor` where no long one falls; 0 draws none.
+/// The tuner meter's ticks: long every `major` cents, and one short tick
+/// `inner` cents either side of the center; 0 draws none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Ticks {
     pub major: u16,
-    pub minor: u16,
+    pub inner: u16,
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

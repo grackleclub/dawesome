@@ -41,7 +41,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(
         (
             config.tui.monitor_tuner_ticks.major,
-            config.tui.monitor_tuner_ticks.minor
+            config.tui.monitor_tuner_ticks.inner
         ),
         (10, 5)
     );

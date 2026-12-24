@@ -32,7 +32,7 @@ fn rendered(reading: Option<Reading>, names: [Option<&str>; 3], width: u16, heig
         span: 50.0,
         knee: 0.0,
         pill: 3,
-        ticks: Ticks { major: 0, minor: 0 },
+        ticks: Ticks { major: 0, inner: 0 },
         ink: INK,
     }
     .render(area, &mut buffer);
@@ -73,7 +73,8 @@ fn no_reading_draws_a_centered_dash_and_no_needle() {
         format!("{}—{}", " ".repeat(8), " ".repeat(9))
     );
     assert_eq!(drawn[(8, 0)].fg, INK.none);
-    assert!((0..18).all(|x| drawn[(x, 1)].fg == INK.grid));
+    assert!((0..18).all(|x| x == 8 || drawn[(x, 1)].fg == INK.grid));
+    assert_eq!(drawn[(8, 1)].fg, INK.near);
 }
 
 #[test]

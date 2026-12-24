@@ -76,7 +76,7 @@ pub(crate) const fn tuner_tiny(
         span: 50.0,
         knee: 5.0,
         pill: 3,
-        ticks: Ticks { major: 0, minor: 0 },
+        ticks: Ticks { major: 0, inner: 0 },
         tolerances: Tolerances {
             exact: 1.0,
             near: 5.0,

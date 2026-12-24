@@ -721,7 +721,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_tuner_pill: monitor::tuner(&monitors, field::PILL)? as u16,
             monitor_tuner_ticks: Ticks {
                 major: monitor::tuner(&monitors, field::TICK)? as u16,
-                minor: monitor::tuner(&monitors, field::TICK_MINOR)? as u16,
+                inner: monitor::tuner(&monitors, field::TICK_INNER)? as u16,
             },
             monitor_tuner_window: Duration::from_secs_f64(
                 f64::from(monitor::tuner(&monitors, field::WINDOW)?) / 1000.0,

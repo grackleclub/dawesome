@@ -95,7 +95,7 @@ impl Widget for Meter {
                 _ => None,
             };
             let (glyph, style) = match (away, ink, bar) {
-                (0, None, _) => ('○', Style::new().fg(self.ink.grid)),
+                (0, None, _) => ('○', Style::new().fg(self.ink.near)),
                 (0, Some(_), _) if exact => ('●', Style::new().fg(self.ink.exact)),
                 // the dot in the background's color, its cell in the band's
                 (0, Some(ink), _) => ('●', Style::new().fg(ink).add_modifier(Modifier::REVERSED)),
@@ -104,34 +104,36 @@ impl Widget for Meter {
             };
             buf[(area.x + i, area.y)].set_char(glyph).set_style(style);
         }
-        self.tick(area, buf, self.ticks.minor, MINOR);
-        self.tick(area, buf, self.ticks.major, MAJOR);
+        if self.ticks.inner > 0 {
+            self.tick(area, buf, self.ticks.inner, MINOR);
+        }
+        let mut cents = self.ticks.major;
+        while cents > 0 && f32::from(cents) <= self.span {
+            self.tick(area, buf, cents, MAJOR);
+            cents = cents.saturating_add(self.ticks.major);
+        }
     }
 }
 
 impl Meter {
-    /// A tick every `every` cents either side, on the track only: the bar
-    /// and the center cover them.
-    fn tick(&self, area: Rect, buf: &mut Buffer, every: u16, glyph: &str) {
-        if every == 0 {
+    /// A tick `cents` either side, on the track only: the bar and the
+    /// center cover it.
+    fn tick(&self, area: Rect, buf: &mut Buffer, cents: u16, glyph: &str) {
+        if f32::from(cents) > self.span {
             return;
         }
         let center = i32::from(Self::center(area.width));
-        let mut cents = every;
-        while f32::from(cents) <= self.span {
-            // the cell holding the tick's half cell
-            let away = (self.reach(f32::from(cents), area.width) + 1) / 2;
-            for x in [center - away, center + away] {
-                let Ok(x) = u16::try_from(x) else { continue };
-                if away == 0 || x >= area.width {
-                    continue;
-                }
-                let cell = &mut buf[(area.x + x, area.y)];
-                if matches!(cell.symbol(), "─" | MINOR) {
-                    cell.set_symbol(glyph);
-                }
+        // the cell holding the tick's half cell
+        let away = (self.reach(f32::from(cents), area.width) + 1) / 2;
+        for x in [center - away, center + away] {
+            let Ok(x) = u16::try_from(x) else { continue };
+            if away == 0 || x >= area.width {
+                continue;
             }
-            cents = cents.saturating_add(every);
+            let cell = &mut buf[(area.x + x, area.y)];
+            if matches!(cell.symbol(), "─" | MINOR) {
+                cell.set_symbol(glyph);
+            }
         }
     }
 }
