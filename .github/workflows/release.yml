@@ -2,8 +2,8 @@ name: release
 
 # Every push to main publishes a GitHub release, created once with every asset.
 # PRs never set the version, so open PRs never conflict on it: a release
-# commits its own, and a dev build's is never committed. Dev builds sort
-# between releases.
+# commits and tags its own once every build passed, and a dev build's is
+# never committed. Dev builds sort between releases.
 # A bench regression stops the release;
 # a manual run with accept_regression ships a deliberate slowdown.
 on:
@@ -45,7 +45,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      sha: ${{ steps.commit.outputs.sha || steps.next.outputs.sha }}
+      sha: ${{ steps.next.outputs.sha }}
+      release: ${{ steps.next.outputs.release }}
       tag: v${{ steps.next.outputs.version }}
       build: ${{ steps.next.outputs.version }}
       prerelease: ${{ steps.next.outputs.prerelease }}
@@ -54,38 +55,18 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0 # every tag, and the commits since the latest
-          ssh-key: ${{ secrets.RELEASE_KEY }}
 
       - name: Install tools
         uses: jdx/mise-action@v5
 
+      # sets the version in the tree the builds use; the release job
+      # commits it once they pass
       - name: Name the build
         id: next
         env:
           GH_TOKEN: ${{ github.token }}
           PART: ${{ inputs.part }}
         run: mise run release:next
-
-      # the deploy key pushes past main's ruleset, and a push by it runs
-      # workflows, hence [skip ci]; a main that moved since is no release,
-      # and a manual run retries it
-      - name: Commit release v${{ steps.next.outputs.version }}
-        id: commit
-        if: steps.next.outputs.release == 'true'
-        env:
-          VERSION: ${{ steps.next.outputs.version }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git commit --quiet -m "release v$VERSION" -m "[skip ci]" -- Cargo.toml Cargo.lock lua/config/options.lua; then
-            echo "::error title=release::cannot commit release v$VERSION"
-            exit 1
-          fi
-          if ! git push origin HEAD:refs/heads/main; then
-            echo "::error title=release::main moved since this run began; run release.yml on main to retry"
-            exit 1
-          fi
-          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
 
       - name: Upload the versioned manifest
         uses: actions/upload-artifact@v7
@@ -94,6 +75,7 @@ jobs:
           path: |
             Cargo.toml
             Cargo.lock
+            lua/config/options.lua
 
   test:
     needs: version
@@ -211,6 +193,37 @@ jobs:
     needs: [version, build]
     runs-on: ubuntu-latest
     steps:
+      # main's tip, with every tag; the deploy key pushes past main's
+      # ruleset, and a push by it runs workflows, hence [skip ci]
+      - name: Check out main
+        if: needs.version.outputs.release == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_KEY }}
+
+      - name: Download the versioned manifest
+        if: needs.version.outputs.release == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: version
+
+      - name: Install tools
+        if: needs.version.outputs.release == 'true'
+        uses: jdx/mise-action@v5
+
+      # only now that every build passed: a failed run leaves main untouched
+      - name: Commit and tag release ${{ needs.version.outputs.tag }}
+        if: needs.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ needs.version.outputs.build }}
+          SHA: ${{ needs.version.outputs.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mise run release:tag
+
       - name: Download builds
         uses: actions/download-artifact@v8
         with:
@@ -225,9 +238,16 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
           SHA: ${{ needs.version.outputs.sha }}
+          RELEASE: ${{ needs.version.outputs.release }}
         run: |
+          # a release's tag is pushed above; a dev build's is made here
+          if [ "$RELEASE" = true ]; then
+            at=(--verify-tag)
+          else
+            at=(--target "$SHA")
+          fi
           gh release create "$TAG" dist/dawesome-*.tar.gz dist/THIRD-PARTY-NOTICES.txt \
-            --target "$SHA" \
+            "${at[@]}" \
             --generate-notes \
             --prerelease="$PRERELEASE" \
             --repo "$GITHUB_REPOSITORY"
