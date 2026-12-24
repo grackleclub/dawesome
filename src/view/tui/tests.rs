@@ -142,7 +142,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
 }
 
 #[test]
-fn the_log_title_takes_the_normal_color_while_the_log_has_focus() {
+fn the_verbosity_takes_the_normal_color_while_the_log_has_focus() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let focused = |on_log| {
         let buffer = screen(DEFAULT_SCENE, true, |model| {
@@ -150,8 +150,9 @@ fn the_log_title_takes_the_normal_color_while_the_log_has_focus() {
                 model.ui.focus = Focus::Log;
             }
         });
-        let (column, row) = cell_of(&buffer, " log ");
-        buffer[(column + 1, row)].style()
+        // past the key's own letter
+        let (column, row) = cell_of(&buffer, " verbosity ");
+        buffer[(column + 2, row)].style()
     };
     let style = focused(true);
     assert_eq!(style.fg, Some(look.color.navigate));
@@ -325,7 +326,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ log · › 0  ✓ 0  ⚠ 0  × 0 ─ verbosity · info ───┤",
+            "├ verbosity · info ─ › 0  ✓ 0  ⚠ 0  × 0 ─────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -342,18 +343,18 @@ fn counted(level: Severity) -> Log {
 }
 
 #[test]
-fn the_log_border_shows_every_count_then_verbosity() {
+fn the_log_border_shows_verbosity_then_every_count() {
     // every level counts, whichever shows
     for (level, border, key) in [
         (
             Severity::Warn,
-            "├ log · › 0  ✓ 0  ⚠ 1  × 1 ─ verbosity · warn ─────────────┤",
-            29,
+            "├ verbosity · warn ─ › 0  ✓ 0  ⚠ 1  × 1 ───────────────────┤",
+            2,
         ),
         (
             Severity::Error,
-            "├ log · › 0  ✓ 0  ⚠ 1  × 1 ─ verbosity · error ────────────┤",
-            29,
+            "├ verbosity · error ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
+            2,
         ),
     ] {
         let buffer = section_buffer(&counted(level), 60, 2);
@@ -374,26 +375,14 @@ fn the_log_borders_level_takes_its_rows_color() {
         (Severity::Debug, colors.log_debug),
     ] {
         let name = level.name();
-        let wide = 13 + name.len() as u16 + 1;
-        let at = (90 - wide) / 2 + 13;
+        // after `├ verbosity · `
+        let at = 14;
         let buffer = section_buffer(&counted(level), 90, 2);
         assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
         for x in at..at + name.len() as u16 {
             assert_eq!(buffer[(x, 1)].fg, color, "{name}");
         }
         assert_ne!(buffer[(at - 1, 1)].fg, color, "{name}");
-    }
-}
-
-#[test]
-fn the_log_borders_verbosity_is_centered() {
-    for width in [80_u16, 81, 90] {
-        let buffer = section_buffer(&counted(Severity::Warn), width, 2);
-        let border = cells(&buffer, 1, 0, width);
-        let at = border.chars().position(|c| c == 'v').unwrap();
-        // ` verbosity · warn `: eighteen cells
-        let after = usize::from(width) - (at - 1 + 18);
-        assert!((at - 1).abs_diff(after) <= 1, "{border}");
     }
 }
 
@@ -412,7 +401,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · › 0  ✓ 1  ⚠ 1  × 1 ─ verbosity · info ───────────────────────┤",
+            "├ verbosity · info ─ › 0  ✓ 1  ⚠ 1  × 1 ─────────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -472,7 +461,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ────────────┤",
+            "├ verbosity · info ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ──────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -481,7 +470,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     log.follow();
     assert_eq!(
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
-        " log · › 0  ✓ 1  ⚠ 4  × 0 "
+        " › 0  ✓ 1  ⚠ 4  × 0 "
     );
 }
 
@@ -1971,8 +1960,8 @@ fn every_border_is_green_while_playing() {
                     let log = hits.log.rect().y;
                     let (x, y) = cell_of(&buffer, " diagnostics ─");
                     assert_ne!(buffer[(x + 2, y)].fg, look.color.instrument, "{at}");
-                    assert_eq!(buffer[(2, log)].symbol(), "l", "{at}");
-                    assert_eq!(buffer[(2, log)].fg, Color::Reset, "{at}");
+                    assert_eq!(buffer[(3, log)].symbol(), "e", "{at}");
+                    assert_eq!(buffer[(3, log)].fg, Color::Reset, "{at}");
                     let (x, y) = cell_of(&buffer, "verbosity");
                     assert_ne!(buffer[(x + 1, y)].fg, look.color.instrument, "{at}");
                 }

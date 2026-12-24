@@ -3,8 +3,8 @@ use super::*;
 const INFO: &str = "✓";
 const DEBUG: &str = "›";
 
-/// The log section: a divider titled with the counts and the level,
-/// centered, then the tail. Returns where the level and the counts went.
+/// The log section: a divider titled with the level, then the counts,
+/// then the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
@@ -36,9 +36,6 @@ pub(super) fn log_section(
         divider,
     );
     let mut title = log_title(log, look);
-    if let Some(name) = title.spans.first_mut().filter(|_| focused) {
-        name.style = Style::new().reversed().fg(look.color.navigate);
-    }
     let after = Rect {
         x: divider.x.saturating_add(1).min(divider.right()),
         width: divider.width.saturating_sub(2),
@@ -53,27 +50,36 @@ pub(super) fn log_section(
         .spans
         .push(Span::styled(shown.name(), Style::new().fg(ink)));
     level.spans.push(Span::raw(" "));
-    // centered, unless that runs into the title
+    if focused {
+        for span in &mut level.spans {
+            if span.style.fg.is_none() {
+                span.style = span.style.fg(look.color.navigate);
+            }
+            span.style = span.style.reversed();
+        }
+    }
+    // the counts after the level, a line's cell between them
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
-    let centered = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
-    let x = centered
-        .max(after.x.saturating_add(wide(&title)).saturating_add(1))
+    let x = after
+        .x
+        .saturating_add(wide(&level))
+        .saturating_add(1)
         .min(after.right());
-    let at = Rect {
+    let counts = Rect {
         x,
         width: after.right() - x,
         ..divider
     };
     // the words keep their own ink over a colored line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
-    // each count is its mark and its number, after the name and the dot
+    // each count is its mark and its number, after the leading pad
     let placed = LogPlaced {
-        verbosity: spans_at(at, &level.spans, 0..level.spans.len()),
-        warn: spans_at(after, &title.spans, 8..10),
-        error: spans_at(after, &title.spans, 11..13),
+        verbosity: spans_at(after, &level.spans, 0..level.spans.len()),
+        warn: spans_at(counts, &title.spans, 7..9),
+        error: spans_at(counts, &title.spans, 10..12),
     };
-    frame.render_widget(level, at);
-    frame.render_widget(title, after);
+    frame.render_widget(level, after);
+    frame.render_widget(title, counts);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
     frame.render_widget(Paragraph::new(log_tail(log, tail, wrap, look)), tail);
     placed
@@ -86,7 +92,7 @@ pub(super) struct LogPlaced {
     pub(super) error: Rect,
 }
 
-/// ` log · › 3  ✓ 9  ⚠ 1  × 0 `, each mark always in its level's color,
+/// ` › 3  ✓ 9  ⚠ 1  × 0 `, each mark always in its level's color,
 /// then events waiting below a held view, and any lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     let marks = [
@@ -103,7 +109,7 @@ pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
             look.color.log_error,
         ),
     ];
-    let mut title = vec![Span::raw(" log"), Span::raw(" · ")];
+    let mut title = vec![Span::raw(" ")];
     for (n, (severity, mark, color)) in marks.into_iter().enumerate() {
         if n > 0 {
             title.push(Span::raw("  "));
