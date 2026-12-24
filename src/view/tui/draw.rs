@@ -62,16 +62,16 @@ pub(super) fn buffer(requested: Option<u32>, got: u32) -> (String, bool) {
     }
 }
 
-/// The frame rate's color, by its fraction of the ideal rate `poll` allows.
+/// The frame rate's style, by its fraction of the ideal rate `poll` allows:
+/// plain while good.
 pub(super) fn fps_style(fps: usize, config: &TuiConfig, look: &Look) -> Style {
     // settings keep poll at 1 ms or more
     let ideal = 1.0 / config.poll.as_secs_f32();
-    let color = match fps as f32 / ideal {
-        ratio if ratio >= config.fps.good => look.color.fps_good,
-        ratio if ratio >= config.fps.ok => look.color.fps_ok,
-        _ => look.color.fps_bad,
-    };
-    Style::new().fg(color)
+    match fps as f32 / ideal {
+        ratio if ratio >= config.fps.good => Style::new(),
+        ratio if ratio >= config.fps.ok => Style::new().fg(look.color.fps_ok),
+        _ => Style::new().fg(look.color.fps_bad),
+    }
 }
 
 /// Faults are counted in the footer, since every fault logs.

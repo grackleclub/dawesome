@@ -60,14 +60,14 @@ fn the_frame_rate_is_good_then_ok_then_bad_against_the_ideal() {
     let color = |fps| fps_style(fps, &config, &look).fg;
     let c = &look.color;
     for (fps, want) in [
-        (62, c.fps_good),
-        (57, c.fps_good),
-        (56, c.fps_ok),
-        (38, c.fps_ok),
-        (37, c.fps_bad),
-        (0, c.fps_bad),
+        (62, None),
+        (57, None),
+        (56, Some(c.fps_ok)),
+        (38, Some(c.fps_ok)),
+        (37, Some(c.fps_bad)),
+        (0, Some(c.fps_bad)),
     ] {
-        assert_eq!(color(fps), Some(want), "{fps}");
+        assert_eq!(color(fps), want, "{fps}");
     }
 }
 
@@ -76,7 +76,7 @@ fn a_slower_poll_lowers_the_ideal() {
     let mut config = crate::script::config_defaults().tui;
     config.poll = Duration::from_millis(40);
     let look = Look::new(&config);
-    assert_eq!(fps_style(23, &config, &look).fg, Some(look.color.fps_good));
+    assert_eq!(fps_style(23, &config, &look).fg, None);
 }
 
 /// Hands out each scripted result in turn, then fails.

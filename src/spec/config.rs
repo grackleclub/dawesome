@@ -304,9 +304,7 @@ pub struct Colors {
     pub graph_inactive: ratatui::style::Color,
     /// an unmuted edge and its arrow
     pub graph_live: ratatui::style::Color,
-    /// the frame rate at or above `Fps::good`
-    pub fps_good: ratatui::style::Color,
-    /// the frame rate at or above `Fps::ok`
+    /// the frame rate below `Fps::good`, at or above `Fps::ok`
     pub fps_ok: ratatui::style::Color,
     /// the frame rate below `Fps::ok`
     pub fps_bad: ratatui::style::Color,

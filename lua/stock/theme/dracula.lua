@@ -46,9 +46,8 @@ return {
 		live = palette.text, -- an unmuted edge and its arrow
 	},
 	fps = {
-		good = palette.primary, -- the footer's frame rate at or above tui.fps.good.floor
-		ok = palette.warn, -- at or above tui.fps.ok.floor
-		bad = palette.error, -- below it
+		ok = palette.warn, -- the footer's frame rate below tui.fps.good.floor; plain above it
+		bad = palette.error, -- below tui.fps.ok.floor
 	},
 	meter = {
 		ok = palette.accent, -- latency or a level in health

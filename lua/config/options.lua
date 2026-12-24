@@ -165,7 +165,14 @@ return {
 				{
 					{
 						"good",
-						{ { "floor", 0.9, "number", "the least fraction of the ideal rate that is good" } },
+						{
+							{
+								"floor",
+								0.9,
+								"number",
+								"the least fraction of the ideal rate that is good, drawn plain",
+							},
+						},
 					},
 					{
 						"ok",

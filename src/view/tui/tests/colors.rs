@@ -164,15 +164,10 @@ fn the_meter_colors_reach_bars_and_their_track() {
 #[test]
 fn the_fps_colors_reach_the_frame_rate() {
     let (config, look) = look(|colors| {
-        colors.fps_good = Color::Magenta;
         colors.fps_ok = Color::Cyan;
         colors.fps_bad = Color::LightRed;
     });
-    for (fps, color) in [
-        (60, Color::Magenta),
-        (40, Color::Cyan),
-        (1, Color::LightRed),
-    ] {
+    for (fps, color) in [(40, Color::Cyan), (1, Color::LightRed)] {
         assert_eq!(fps_style(fps, &config, &look).fg, Some(color), "{fps}");
     }
 }
