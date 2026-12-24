@@ -97,17 +97,13 @@ pub(super) fn latency_rows(
         return;
     };
     let cells = split(header);
-    frame.render_widget(Line::from("latency"), cells[0]);
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    frame.render_widget(Line::from("latency").style(bold), cells[0]);
     for ((name, _), &cell) in columns.iter().zip(&cells[1..]) {
-        frame.render_widget(right((*name).to_string()), cell);
+        frame.render_widget(right((*name).to_string()).style(bold), cell);
     }
     if has_bar {
-        axis(
-            frame.buffer_mut(),
-            cells[cells.len() - 1],
-            Style::new(),
-            scale,
-        );
+        axis(frame.buffer_mut(), cells[cells.len() - 1], bold, scale);
     }
 
     for (stage, row) in stages.iter().zip(rows.by_ref()) {
@@ -128,21 +124,15 @@ pub(super) fn latency_rows(
     let summary = |frame: &mut Frame, row: Rect, [name, what]: [&'static str; 2], short: String| {
         let cells = split(row);
         let numbers = cells[1].union(cells[columns.len()]);
-        // the description runs from the name across the number columns, or
-        // the figure stands there when no bar fits beside them
+        frame.render_widget(Line::from(name), cells[0]);
+        // the description ends where the numbers do, or the figure stands
+        // there when no bar fits beside them
         match has_bar {
             true => {
-                let line = Line::from(vec![
-                    // padded to "floor", so the descriptions line up
-                    Span::raw(format!("{name:<5} ")),
-                    Span::styled(format!("({what})"), dim),
-                ]);
-                frame.render_widget(line, cells[0].union(numbers));
+                let what = right(format!("({what})")).style(dim);
+                frame.render_widget(what, cells[0].union(numbers));
             }
-            false => {
-                frame.render_widget(Line::from(name), cells[0]);
-                frame.render_widget(right(short), numbers);
-            }
+            false => frame.render_widget(right(short), numbers),
         }
         cells[cells.len() - 1]
     };

@@ -47,24 +47,46 @@ fn table(width: u16) -> Vec<String> {
 #[test]
 fn the_floor_and_cpu_rows_describe_their_bars() {
     let rows = table(100);
-    // descriptions in parentheses, lined up after the names
-    assert!(
-        rows[1].starts_with("floor (system best possible)"),
-        "{rows:?}"
-    );
-    assert!(rows[3].starts_with("cpu   (budget used)"), "{rows:?}");
-    // the floor's sum from its bar's left, a cell in
+    // names on the left, descriptions ending where the numbers do
+    let end = |row: &str, what: &str| row.find(what).map(|at| at + what.len());
+    let numbers = end(&rows[0], "max");
+    assert!(rows[1].starts_with("floor "), "{rows:?}");
+    assert_eq!(end(&rows[1], "(system best possible)"), numbers, "{rows:?}");
+    assert!(rows[3].starts_with("cpu "), "{rows:?}");
+    assert_eq!(end(&rows[3], "(budget used)"), numbers, "{rows:?}");
+    // each figure from its bar's left, a cell in
     let label = "128 (buffer.size, default) / 48000 (sample rate, system) = 2.67ms";
-    let start = rows[1].find(label).expect(label);
-    let before: String = rows[1][..start].chars().filter(|&ch| ch != '█').collect();
-    assert_eq!(
-        before.trim_end(),
-        "floor (system best possible)",
-        "{rows:?}"
-    );
-    let start = rows[3].find("25.0%").expect("25.0%");
-    let before: String = rows[3][..start].chars().filter(|&ch| ch != '█').collect();
-    assert_eq!(before.trim_end(), "cpu   (budget used)", "{rows:?}");
+    for (row, figure) in [(&rows[1], label), (&rows[3], "25.0%")] {
+        let start = row.find(figure).expect(figure);
+        let before: String = row[..start].chars().filter(|&ch| ch != '█').collect();
+        assert_eq!(before.len(), before.trim_end().len() + 1, "{rows:?}");
+    }
+}
+
+#[test]
+fn the_latency_header_is_bold() {
+    let scale = Scale {
+        floor_ms: 0.01,
+        ceil_ms: 100.0,
+    };
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 1)).unwrap();
+    let drawn = terminal
+        .draw(|frame| {
+            let area = frame.area();
+            latency_rows(frame, area, &[], &floor(128, None), 0.0, scale, &look);
+        })
+        .unwrap();
+    let inked: Vec<_> = drawn
+        .buffer
+        .content
+        .iter()
+        .filter(|cell| cell.symbol() != " ")
+        .collect();
+    assert!(!inked.is_empty());
+    assert!(inked
+        .iter()
+        .all(|cell| cell.modifier.contains(Modifier::BOLD)));
 }
 
 #[test]
