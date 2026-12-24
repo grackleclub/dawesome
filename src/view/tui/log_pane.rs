@@ -46,9 +46,10 @@ pub(super) fn log_section(
     // in the color its rows take below
     let shown = log.level();
     let ink = look.ink(crate::view::log::Ink::level(shown.label()));
-    level
-        .spans
-        .push(Span::styled(shown.name(), Style::new().fg(ink)));
+    level.spans.push(Span::styled(
+        shown.name().to_uppercase(),
+        Style::new().fg(ink),
+    ));
     // padded to the widest level, so the counts hold still as it cycles
     let widest = [
         Severity::Debug,

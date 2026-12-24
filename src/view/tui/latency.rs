@@ -129,7 +129,9 @@ pub(super) fn latency_rows(
         // there when no bar fits beside them
         match has_bar {
             true => {
-                let what = right(format!("({what})")).style(dim);
+                // dim on the span alone: a line's style covers its whole
+                // area, the name's cells too
+                let what = Line::from(Span::styled(format!("({what})"), dim)).right_aligned();
                 frame.render_widget(what, cells[0].union(numbers));
             }
             false => frame.render_widget(right(short), numbers),

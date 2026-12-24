@@ -326,7 +326,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ verbosity · info  ─ › 0  ✓ 0  ⚠ 0  × 0 ────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 0  ⚠ 0  × 0 ────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -348,12 +348,12 @@ fn the_log_border_shows_verbosity_then_every_count() {
     for (level, border, key) in [
         (
             Severity::Warn,
-            "├ verbosity · warn  ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
+            "├ verbosity · WARN  ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
             2,
         ),
         (
             Severity::Error,
-            "├ verbosity · error ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
+            "├ verbosity · ERROR ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
             2,
         ),
     ] {
@@ -374,7 +374,7 @@ fn the_log_borders_level_takes_its_rows_color() {
         (Severity::Info, colors.log_info),
         (Severity::Debug, colors.log_debug),
     ] {
-        let name = level.name();
+        let name = level.name().to_uppercase();
         // after `├ verbosity · `
         let at = 14;
         let buffer = section_buffer(&counted(level), 90, 2);
@@ -401,7 +401,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ verbosity · info  ─ › 0  ✓ 1  ⚠ 1  × 1 ────────────────────────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 1  ⚠ 1  × 1 ────────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -461,7 +461,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ verbosity · info  ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─────────────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",

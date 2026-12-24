@@ -166,3 +166,24 @@ fn a_stage_is_ruled_at_each_inner_decade() {
     assert_eq!(track.matches('┼').count(), 3, "{rows:?}");
     assert!(track.chars().all(|ch| ch == '─' || ch == '┼'), "{rows:?}");
 }
+
+#[test]
+fn the_floor_and_cpu_names_keep_the_default_ink() {
+    let scale = Scale {
+        floor_ms: 0.01,
+        ceil_ms: 100.0,
+    };
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 4)).unwrap();
+    let drawn = terminal
+        .draw(|frame| {
+            let area = frame.area();
+            latency_rows(frame, area, &[], &floor(128, None), 0.25, scale, &look);
+        })
+        .unwrap();
+    for (y, name) in [(1, "floor"), (3, "cpu")] {
+        for x in 0..name.len() as u16 {
+            assert_eq!(drawn.buffer[(x, y)].fg, Color::Reset, "{name}");
+        }
+    }
+}
