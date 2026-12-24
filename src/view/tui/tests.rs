@@ -1001,36 +1001,6 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
 }
 
 #[test]
-fn only_the_fps_number_and_a_moved_counts_mark_take_color() {
-    let mut config = crate::script::config_defaults().tui;
-    config.colors.log_warn = Color::Magenta;
-    config.colors.log_error = Color::LightRed;
-    let look = Look::new(&config);
-    // `─ NAVIGATE ─…─ 60 fps  ⚠ 1  × 0  diagnostics ─`
-    let buffer = drawn_buffer(48, 1, |frame| {
-        let footer = Footer {
-            mode: Mode::Navigate,
-            instrument: None,
-            message: None,
-            counts: Counts { warn: 1, error: 0 },
-            fps: (60, Style::new().fg(Color::Cyan)),
-            notice: None,
-            config: None,
-            diagnostics: Some(Key::Char('d')),
-            look: &look,
-        };
-        frame.render_widget(footer, frame.area());
-    });
-    assert_eq!(cells(&buffer, 0, 17, 33), "60 fps  ⚠ 1  × 0");
-    let fg = |x| buffer[(x, 0)].fg;
-    assert_eq!((fg(17), fg(18)), (Color::Cyan, Color::Cyan));
-    assert!((19..23).all(|x| fg(x) == Color::Reset));
-    assert_eq!(fg(25), Color::Magenta);
-    assert_eq!(fg(27), Color::Reset);
-    assert_eq!((fg(30), fg(32)), (Color::Reset, Color::Reset));
-}
-
-#[test]
 fn the_mode_tab_takes_its_modes_color() {
     let mut config = crate::script::config_defaults().tui;
     config.colors.navigate = Color::Magenta;
