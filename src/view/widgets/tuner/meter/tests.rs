@@ -88,16 +88,41 @@ fn the_needle_mirrors_about_the_center_and_the_ends_are_neighbors() {
 }
 
 #[test]
-fn sharp_draws_right_of_center_and_flat_left() {
-    assert!(needle(&rendered(Some(10.0), 18))[0] > 8);
-    assert!(needle(&rendered(Some(-10.0), 18))[0] < 8);
+fn sharp_bars_right_of_center_and_flat_left() {
+    let sharp = needle(&rendered(Some(30.0), 18));
+    assert_eq!(sharp[0], 8);
+    assert!(*sharp.last().unwrap() > 8);
+    let flat = needle(&rendered(Some(-30.0), 18));
+    assert_eq!(*flat.last().unwrap(), 8);
+    assert!(flat[0] < 8);
 }
 
 #[test]
-fn every_cell_draws_braille() {
-    let drawn = rendered(Some(3.0), 18);
+fn the_bar_grows_with_the_cents() {
+    let long = |cents| needle(&rendered(Some(cents), 18)).len();
+    assert!(long(10.0) <= long(30.0));
+    assert!(long(30.0) < long(90.0));
+}
+
+#[test]
+fn the_bar_draws_blocks_and_the_rest_braille() {
+    let drawn = rendered(Some(60.0), 18);
+    let bar = needle(&drawn);
     for x in 0..18 {
         let ch = drawn[(x, 0)].symbol().chars().next().unwrap();
-        assert!(('\u{2801}'..='\u{28ff}').contains(&ch), "{x}: {ch:?}");
+        match bar.contains(&x) {
+            true => assert!("█▌▐".contains(ch), "{x}: {ch:?}"),
+            false => assert!(('\u{2801}'..='\u{28ff}').contains(&ch), "{x}: {ch:?}"),
+        }
+    }
+}
+
+#[test]
+fn in_tune_lights_the_whole_row() {
+    let lit = rendered(Some(0.5), 18);
+    assert!((0..18).all(|x| lit[(x, 0)].bg == INK.exact));
+    for cents in [Some(3.0), Some(-30.0), None] {
+        let drawn = rendered(cents, 18);
+        assert!((0..18).all(|x| drawn[(x, 0)].bg != INK.exact), "{cents:?}");
     }
 }

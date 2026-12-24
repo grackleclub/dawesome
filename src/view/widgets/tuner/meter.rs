@@ -1,5 +1,6 @@
-//! The tuner's needle: cents across a braille track from the note below to
-//! the note above, even throughout or logarithmic past a knee.
+//! The tuner's meter: a bar from the note to the reading's cents, across a
+//! braille track from the note below to the note above, even throughout or
+//! logarithmic past a knee. In tune, the whole row lights.
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -20,8 +21,9 @@ const FULL: [u8; 2] = [0x47, 0xB8];
 const TICK: [u8; 2] = [0x44, 0xA0];
 const TRACK: [u8; 2] = [0x40, 0x80];
 
-/// The needle on one row, over a track with ticks at the bands' edges, the
-/// turn to the next note, and the notes either side at its ends.
+/// A bar from the center to the reading on one row, over a track with
+/// ticks at the bands' edges, the turn to the next note, and the notes
+/// either side at its ends.
 pub(crate) struct Meter {
     pub(crate) cents: Option<f32>,
     pub(crate) tolerances: Tolerances,
@@ -93,21 +95,36 @@ impl Widget for Meter {
         for cents in self.ticks() {
             mark(self.dot(cents, width), TICK);
         }
-        mark(self.dot(0.0, width), FULL);
-        let needle = self.cents.map(|cents| self.dot(cents, width));
-        if let Some(dot) = needle {
-            mark(dot, FULL);
-        }
+        let center = self.dot(0.0, width);
+        mark(center, FULL);
+        // the dots from the center to the needle, both included
+        let bar = self.cents.map(|cents| {
+            let needle = self.dot(cents, width);
+            (needle.min(center), needle.max(center))
+        });
         let ink = self.cents.map(|c| self.ink.of(c, self.tolerances));
-        for (x, &bits) in (area.x..).zip(cells.iter()) {
-            let glyph = char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' ');
-            let color = match (needle, ink) {
-                (Some(dot), Some(ink)) if usize::from(x - area.x) == dot / 2 => ink,
-                _ => self.ink.grid,
+        // in tune, the whole row lights
+        let lit = self
+            .cents
+            .filter(|c| c.abs() <= self.tolerances.exact)
+            .map(|_| self.ink.exact);
+        for (i, &bits) in cells.iter().enumerate() {
+            let within = |dot: usize| bar.is_some_and(|(from, to)| (from..=to).contains(&dot));
+            let (glyph, fg) = match (within(2 * i), within(2 * i + 1), ink) {
+                (true, true, Some(ink)) => ('█', ink),
+                (true, false, Some(ink)) => ('▌', ink),
+                (false, true, Some(ink)) => ('▐', ink),
+                _ => (
+                    char::from_u32(0x2800 + u32::from(bits)).unwrap_or(' '),
+                    self.ink.grid,
+                ),
             };
-            buf[(x, area.y)]
-                .set_char(glyph)
-                .set_style(Style::new().fg(color));
+            let mut style = Style::new().fg(fg);
+            if let Some(lit) = lit {
+                style = style.bg(lit);
+            }
+            let x = area.x + u16::try_from(i).unwrap_or(u16::MAX);
+            buf[(x, area.y)].set_char(glyph).set_style(style);
         }
     }
 }
