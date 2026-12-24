@@ -326,7 +326,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ verbosity · info ─ › 0  ✓ 0  ⚠ 0  × 0 ─────────┤",
+            "├ verbosity · info  ─ › 0  ✓ 0  ⚠ 0  × 0 ────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -348,7 +348,7 @@ fn the_log_border_shows_verbosity_then_every_count() {
     for (level, border, key) in [
         (
             Severity::Warn,
-            "├ verbosity · warn ─ › 0  ✓ 0  ⚠ 1  × 1 ───────────────────┤",
+            "├ verbosity · warn  ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
             2,
         ),
         (
@@ -401,7 +401,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ verbosity · info ─ › 0  ✓ 1  ⚠ 1  × 1 ─────────────────────────────┤",
+            "├ verbosity · info  ─ › 0  ✓ 1  ⚠ 1  × 1 ────────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -461,7 +461,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ verbosity · info ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ──────────────────┤",
+            "├ verbosity · info  ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -2897,4 +2897,16 @@ fn every_counts_mark_keeps_its_levels_color_at_zero() {
     assert_eq!(color("✓"), Some(look.color.log_info));
     assert_eq!(color("⚠"), Some(look.color.log_warn));
     assert_eq!(color("×"), Some(look.color.log_error));
+}
+
+#[test]
+fn the_counts_hold_still_as_verbosity_cycles() {
+    let at = |level| {
+        let buffer = section_buffer(&counted(level), 60, 2);
+        cells(&buffer, 1, 0, 60).chars().position(|c| c == '›')
+    };
+    let first = at(Severity::Debug);
+    for level in [Severity::Info, Severity::Warn, Severity::Error] {
+        assert_eq!(at(level), first, "{level:?}");
+    }
 }

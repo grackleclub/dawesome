@@ -55,6 +55,8 @@ pub(crate) enum Tiny<'a> {
         frames: [&'a [(u64, bool)]; 2],
         ink: Color,
         clip: Color,
+        /// the bottom row's mark where a frame was silent, or not yet read
+        quiet: Color,
     },
     Tuner(Option<Reading>),
 }
@@ -101,7 +103,12 @@ impl Widget for Tiny<'_> {
                 clip,
             }
             .render(area, buf),
-            Tiny::PeakHistory { frames, ink, clip } => {
+            Tiny::PeakHistory {
+                frames,
+                ink,
+                clip,
+                quiet,
+            } => {
                 Sparkline::default()
                     // height is the level, color is whether that frame clipped:
                     // one encoding, because clipping is a property of a loud frame
@@ -116,6 +123,15 @@ impl Widget for Tiny<'_> {
                     // this also drops the oldest when the area is narrow
                     .direction(RenderDirection::RightToLeft)
                     .render(area, buf);
+                // a zero bar is a space: a thin mark keeps a silent tap live
+                let bottom = area.bottom() - 1;
+                for x in area.left()..area.right() {
+                    if let Some(cell) = buf.cell_mut((x, bottom)) {
+                        if cell.symbol() == " " {
+                            cell.set_symbol("▁").set_fg(quiet);
+                        }
+                    }
+                }
             }
             Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
         }

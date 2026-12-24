@@ -67,7 +67,10 @@ fn the_floor_and_cpu_rows_describe_their_bars() {
         rows[3].starts_with("cpu") && rows[3].contains("budget used"),
         "{rows:?}"
     );
-    assert!(rows[3].contains("25.0%"), "{rows:?}");
+    // left-aligned, like the floor's label
+    let start = rows[3].find("25.0%").expect("25.0%");
+    let before: String = rows[3][..start].chars().filter(|&ch| ch != '█').collect();
+    assert_eq!(before.trim_end(), "cpu     budget used", "{rows:?}");
 }
 
 #[test]

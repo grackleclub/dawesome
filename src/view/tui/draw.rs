@@ -477,6 +477,7 @@ pub(super) fn tinies<'a>(
         frames: tap.map_or([&[], &[]], |tap| tap.history.parts()),
         ink: ink(look.color.peak_active),
         clip: ink(look.color.peak_clip),
+        quiet: ink(look.color.peak_floor),
     };
     tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies

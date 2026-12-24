@@ -55,6 +55,7 @@ const TINIES: Tinies<'static> = [
         frames: [&[], &[]],
         ink: Color::Green,
         clip: Color::Red,
+        quiet: Color::Blue,
     },
     Tiny::Tuner(Some(Reading {
         note: "A",
@@ -475,11 +476,12 @@ fn small_names_the_peak_history_by_its_capital_key() {
     assert_eq!(row(&buffer, 1, 0, 16), "│ Peak (history)");
     assert_eq!(buffer[(2, 1)].fg, Color::Blue);
     assert_ne!(buffer[(3, 1)].fg, Color::Blue);
-    // two clear rows under the name, with no frames yet
-    for y in [2, 3] {
-        assert_eq!(row(&buffer, y, 1, 15), " ".repeat(14), "{y}");
-        assert_eq!(buffer[(2, y)].bg, Color::Reset, "{y}");
-    }
+    // two clear rows under the name, with no frames yet: the quiet mark
+    // along the bottom
+    assert_eq!(row(&buffer, 2, 2, 15), " ".repeat(13));
+    assert_eq!(row(&buffer, 3, 2, 15), "▁".repeat(13));
+    assert_eq!(buffer[(2, 3)].fg, Color::Blue);
+    assert_eq!(buffer[(2, 3)].bg, Color::Reset);
 }
 
 #[test]

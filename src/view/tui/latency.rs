@@ -96,9 +96,9 @@ pub(super) fn latency_rows(
         return;
     };
     let cells = split(header);
-    frame.render_widget(Line::from("latency").style(dim), cells[0]);
+    frame.render_widget(Line::from("latency"), cells[0]);
     for ((name, _), &cell) in columns.iter().zip(&cells[1..]) {
-        frame.render_widget(right((*name).to_string()).style(dim), cell);
+        frame.render_widget(right((*name).to_string()), cell);
     }
     if has_bar {
         axis(
@@ -111,7 +111,7 @@ pub(super) fn latency_rows(
 
     for (stage, row) in stages.iter().zip(rows.by_ref()) {
         let cells = split(row);
-        frame.render_widget(Line::from(stage.name).style(dim), cells[0]);
+        frame.render_widget(Line::from(stage.name), cells[0]);
         for ((_, pick), &cell) in columns.iter().zip(&cells[1..]) {
             let text = match &stage.spread {
                 Some(spread) => format!("{:.2}", ms(pick(spread))),
@@ -127,7 +127,7 @@ pub(super) fn latency_rows(
     let summary = |frame: &mut Frame, row: Rect, [name, what]: [&'static str; 2], short: String| {
         let cells = split(row);
         let numbers = cells[1].union(cells[columns.len()]);
-        frame.render_widget(Line::from(name).style(dim), cells[0]);
+        frame.render_widget(Line::from(name), cells[0]);
         // a description across the number columns, or the figure when no
         // bar fits beside them
         match has_bar {
@@ -174,7 +174,17 @@ pub(super) fn latency_rows(
     if has_bar {
         // full scale is the deadline itself, so a healthy stream reads
         // nearly empty; that space is the headroom polyphony gets to spend
-        frame.render_widget(bar(Span::raw(percent), load, 0.5, 0.9, look), track);
+        frame.render_widget(bar(Span::raw(""), load, 0.5, 0.9, look), track);
+        let fill = look.health(load, 0.5, 0.9);
+        left_label(
+            frame.buffer_mut(),
+            track,
+            load,
+            &percent,
+            Style::new(),
+            fill,
+            look,
+        );
     }
 }
 

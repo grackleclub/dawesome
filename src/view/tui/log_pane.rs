@@ -49,7 +49,19 @@ pub(super) fn log_section(
     level
         .spans
         .push(Span::styled(shown.name(), Style::new().fg(ink)));
-    level.spans.push(Span::raw(" "));
+    // padded to the widest level, so the counts hold still as it cycles
+    let widest = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ]
+    .map(|severity| severity.name().len())
+    .into_iter()
+    .max()
+    .unwrap_or(0);
+    let pad = widest - shown.name().len();
+    level.spans.push(Span::raw(" ".repeat(pad + 1)));
     if focused {
         for span in &mut level.spans {
             if span.style.fg.is_none() {

@@ -90,6 +90,7 @@ const TINIES: Tinies<'static> = [
         frames: [&[], &[]],
         ink: Color::Green,
         clip: Color::Red,
+        quiet: Color::Blue,
     },
     Tiny::Tuner(None),
 ];
