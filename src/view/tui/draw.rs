@@ -15,7 +15,7 @@ pub(super) struct View<'a> {
     pub(super) keymap: &'a Keymap,
     pub(super) glance: &'a Glance,
     pub(super) snap: &'a Snapshot,
-    pub(super) peak: &'a Meter,
+
     /// input.audio's level; `None` when the device has none open
     pub(super) heard: Option<&'a Meter>,
     pub(super) activity: &'a Activity,
@@ -768,7 +768,6 @@ pub(super) fn filter_rows(filter: &FilterReport) -> Vec<Row> {
 fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     let View {
         snap,
-        peak,
         heard,
         activity,
         floor_db,
@@ -815,11 +814,10 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
     frame.render_widget(stats_block, area);
 
     // region order stacks them, not render order
-    let [latency_area, clip_area, heard_area, peak_area, load_area, status_area, log_area] =
+    let [latency_area, clip_area, heard_area, load_area, status_area, log_area] =
         Layout::vertical([
             Constraint::Length(LATENCY_ROWS),
             Constraint::Length(SPARK_ROWS),
-            Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Length(1),
@@ -902,29 +900,6 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         )
     };
     frame.render_widget(level("input.audio", heard), heard_area);
-    frame.render_widget(level("output.audio", Some(peak)), peak_area);
-
-    // drawn after the spark, so these land on top of it. the left end is
-    // the oldest history, which is the cheapest part of the row to cover:
-    // Sparkline has no read-through-the-label trick, so the cells under
-    // text are overwritten rather than composited.
-    let [peak_row, clip_row] =
-        Layout::vertical([Constraint::Length(1), Constraint::Length(1)]).areas(clip_area);
-    let over = Style::new().bg(look.color.meter_inactive);
-    frame.render_widget(
-        // the newest bar, not the ballistic meter, so the number describes
-        // the bar it sits next to rather than the gauge above
-        Line::from(format!(
-            " peak {} dB ",
-            meter::db_label(meter::scale(snap.peak, floor_db), floor_db)
-        ))
-        .style(over),
-        peak_row,
-    );
-    frame.render_widget(
-        Line::from(format!(" clipped {} ", activity.clipped())).style(over),
-        clip_row,
-    );
 }
 
 /// A bordered section.

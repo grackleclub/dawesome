@@ -82,10 +82,11 @@ fn scale_clamps_below_the_floor() {
 #[test]
 fn a_rising_clip_count_marks_only_the_frames_it_rose_in() {
     let mut activity = Activity::default();
-    for total in [0, 0, 3, 3, 10] {
-        activity.update(0.0, total);
-    }
-    assert_eq!(activity.clipped(), 10);
+    let rose: Vec<u64> = [0, 0, 3, 3, 10]
+        .into_iter()
+        .map(|total| activity.update(0.0, total))
+        .collect();
+    assert_eq!(rose, vec![0, 0, 3, 0, 7]);
     // newest first: rose to 10, flat, rose to 3, flat, flat
     let marks: Vec<bool> = activity.history().map(|(_, clipped)| clipped).collect();
     assert_eq!(marks, vec![true, false, true, false, false]);
@@ -114,9 +115,8 @@ fn activity_history_is_bounded() {
 fn a_counter_going_backwards_reads_clean() {
     let mut activity = Activity::default();
     activity.update(0.0, 50);
-    activity.update(0.0, 10);
+    assert_eq!(activity.update(0.0, 10), 0);
     assert_eq!(activity.history().next(), Some((0, false)));
-    assert_eq!(activity.clipped(), 10);
 }
 
 #[test]

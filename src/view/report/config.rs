@@ -77,6 +77,8 @@ pub struct Limits {
 pub struct LogReport {
     /// the least severe event recorded
     pub level: Severity,
+    /// the level clipped output logs at
+    pub clip: Severity,
     /// hours of rotated files kept
     pub age_hours: u64,
     /// KiB of log kept
@@ -133,6 +135,7 @@ impl ConfigReport {
             },
             log: LogReport {
                 level: config.log.level,
+                clip: config.tui.clip_level,
                 age_hours: config.log.age_hours,
                 size_kb: config.log.size_kb,
                 strict: config.log.strict,
@@ -201,6 +204,7 @@ impl Pretty for ConfigReport {
                 ),
                 ("faults", tui.faults.to_string()),
                 ("log level", self.log.level.label().to_string()),
+                ("log clip", self.log.clip.label().to_string()),
                 (
                     "log pruned",
                     format!(

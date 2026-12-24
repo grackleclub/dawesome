@@ -350,6 +350,7 @@ pub(super) const CONFIG_LOG: Schema = Schema {
     what: "settings.lua log",
     fields: &[
         optional(field::LEVEL, Ty::Constant, Bound::Any),
+        optional(field::CLIP, Ty::Constant, Bound::Any),
         // a year
         optional(field::AGE, Ty::Integer, Bound::Between(0.0, 8_760.0)),
         // KiB; 1 GiB

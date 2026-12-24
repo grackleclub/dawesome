@@ -58,7 +58,8 @@ use self::taps::{taps, Tap};
 use self::title::keyed;
 
 const SPARK_ROWS: u16 = 2;
-const METER_ROWS: u16 = 4 + SPARK_ROWS;
+const METER_ROWS: u16 = 3 + SPARK_ROWS;
+
 /// the header and five stages
 const LATENCY_ROWS: u16 = 6;
 const STATS_ROWS: u16 = METER_ROWS + LATENCY_ROWS;
@@ -693,7 +694,6 @@ fn drive(
     } = lent;
     // ballistics are the view's, not the device's: the callback has no
     // business knowing the frame rate a bar falls at
-    let mut peak = Meter::new(config.meter_hold, config.meter_fall);
     let mut heard = Meter::new(config.meter_hold, config.meter_fall);
     let hearing = sources.is_open(StreamName::InputAudio.name());
     let mut activity = Activity::default();
@@ -727,12 +727,15 @@ fn drive(
         let now = Instant::now();
         let dt = now - last;
         last = now;
-        peak.update(meter::scale(snap.peak, config.meter_floor_db), dt);
+
         heard.update(
             meter::scale(snap.input_audio_peak, config.meter_floor_db),
             dt,
         );
-        activity.update(meter::scale(snap.peak, config.meter_floor_db), snap.clipped);
+        let clipped = activity.update(meter::scale(snap.peak, config.meter_floor_db), snap.clipped);
+        if clipped > 0 {
+            crate::audio::events::clipped(config.clip_level, clipped, snap.clipped);
+        }
 
         // spread sorts each window, so it is taken before the draw it
         // would otherwise be counted in
@@ -774,7 +777,7 @@ fn drive(
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-            peak: &peak,
+
             heard: hearing.then_some(&heard),
             activity: &activity,
             floor_db: config.meter_floor_db,

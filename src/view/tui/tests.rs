@@ -789,7 +789,6 @@ fn screen_in(
     let look = Look::new(&config);
     let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
     let snap = Snapshot::default();
-    let peak = Meter::new(config.meter_hold, config.meter_fall);
     let activity = Activity::default();
     let hits = Hits::new(model.topology.nodes.len());
     let scenes = ["default", "lick"].map(String::from);
@@ -814,7 +813,6 @@ fn screen_in(
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
-        peak: &peak,
         heard: None,
         activity: &activity,
         floor_db: config.meter_floor_db,

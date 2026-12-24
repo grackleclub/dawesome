@@ -89,20 +89,17 @@ pub(crate) struct Activity {
 
 impl Activity {
     /// Fold in one frame: a scale position, and the cumulative clip count.
-    pub(crate) fn update(&mut self, scaled: f32, total: u64) {
+    /// Returns the samples clipped since the last frame.
+    pub(crate) fn update(&mut self, scaled: f32, total: u64) -> u64 {
         // saturating, so a counter that somehow went backwards reads as a
         // clean frame rather than wrapping to a vast spike
-        let clipped = total.saturating_sub(self.seen) > 0;
+        let clipped = total.saturating_sub(self.seen);
         self.seen = total;
 
         let level = (scaled.clamp(0.0, 1.0) * STEPS as f32).round() as u64;
-        self.history.push_front((level, clipped));
+        self.history.push_front((level, clipped > 0));
         self.history.truncate(HISTORY);
-    }
-
-    /// Clipped samples since the stream started.
-    pub(crate) fn clipped(&self) -> u64 {
-        self.seen
+        clipped
     }
 
     /// Newest first, as (height, clipped) pairs. Deliberately not a

@@ -542,6 +542,8 @@ mod field {
     pub(super) const METER_FLOOR: &str = "meter_floor";
     pub(super) const METER_LATENCY: &str = "meter_latency";
     pub(super) const FPS: &str = "fps";
+    pub(super) const CLIP: &str = "clip";
+
     pub(super) const GOOD: &str = "good";
     pub(super) const OK: &str = "ok";
 

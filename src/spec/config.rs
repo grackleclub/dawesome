@@ -220,7 +220,10 @@ pub struct TuiConfig {
     pub total_budget: Budget,
     /// Where the view's frame rate turns from good to ok to bad.
     pub fps: Fps,
+    /// The level clipped output logs at, from `log.clip`.
+    pub clip_level: super::Severity,
     /// Faults each producing thread can push before the view drains them;
+
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
     /// How much of each stream its tee holds for the view to drain.
