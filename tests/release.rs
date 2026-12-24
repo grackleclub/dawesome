@@ -205,3 +205,51 @@ fn changed_options_name_the_version() {
     assert!(lint("0.41.0", "0.41.0"));
     assert!(!lint("0.41.0", "0.40.9"));
 }
+
+/// `release:bump` on a branch off main, with a `mise` that sets Cargo.toml
+/// to `to` as cargo set-version would; options.lua's stamp after it.
+fn bump(stamp: &str, to: &str) -> String {
+    let dir = released();
+    let path = dir.path();
+    git(path, &["checkout", "--quiet", "-b", "pr"]);
+    commit(path, "0.40.3", stamp);
+    let bin = tempfile::tempdir().expect("scratch folder");
+    let mise = bin.path().join("mise");
+    std::fs::write(
+        &mise,
+        format!(
+            "#!/usr/bin/env bash\nprintf '[package]\\nname = \"x\"\\nversion = \"{to}\"\\n' >Cargo.toml\n"
+        ),
+    )
+    .expect("write a stand-in");
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&mise, std::fs::Permissions::from_mode(0o755))
+        .expect("make it runnable");
+    let search = format!(
+        "{}:{}",
+        bin.path().display(),
+        std::env::var("PATH").unwrap()
+    );
+    let out = task(
+        path,
+        "release/bump",
+        &[
+            ("VERSION_BASE", "main"),
+            ("usage_part", "minor"),
+            ("PATH", &search),
+        ],
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let options = std::fs::read_to_string(path.join(OPTIONS)).unwrap();
+    options.lines().nth(1).unwrap().to_string()
+}
+
+#[test]
+fn a_bump_stamps_options_only_when_the_branch_changed_them() {
+    assert!(bump("0.40.3-changed", "0.41.0").contains("\"0.41.0\""));
+    assert!(bump("0.40.3", "0.41.0").contains("\"0.40.3\""));
+}

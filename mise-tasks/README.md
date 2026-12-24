@@ -24,7 +24,7 @@ Tasks long enough for their own file. Shorter ones live in [`mise.toml`](../mise
 | [`project:update`](./project/update) | sets a PR's or issue's place on the project board after a GitHub event, looking up its item with [`item.graphql`](./project/item.graphql); run by [`project.yml`](../.github/workflows/project.yml) |
 | [`notices`](./notices) | writes third-party license notices for a release |
 | [`release:deploy`](./release/deploy) | starts `release.yml` on this branch, once it is pushed, to publish a dev build for testers; prints the `dawesome update --dev <sha7>` that installs it |
-| [`release:bump`](./release/bump) | bumps Cargo.toml's `major`, `minor` or `patch` in a PR, so main releases it on merge |
+| [`release:bump`](./release/bump) | bumps Cargo.toml's `major`, `minor` or `patch` in a PR, so main releases it on merge, and stamps `lua/config/options.lua` when the branch changed it |
 | [`release:next`](./release/next) | names `release.yml`'s build: on main, Cargo.toml's version while it has no tag; else a dev build `X.Y.Z-dev.N+sha[.branch]`, N the commit count; changes nothing; run by `release.yml` |
 | [`release:prune`](./release/prune) | deletes dev builds whose branch is gone or older than `PRUNE_DAYS` (30), keeping releases and main's highest dev build; `--dry-run` only prints; run by `release.yml` |
 | [`bench:run`](./bench/run), alias `bench` | `bench:record`, then `bench:compare` on the result it saved |

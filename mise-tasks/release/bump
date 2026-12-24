@@ -1,9 +1,40 @@
 #!/usr/bin/env bash
-#MISE description="bump Cargo.toml's version in a PR, so main releases it on merge"
+#MISE description="bump Cargo.toml's version in a PR, so main releases it on merge; stamps options.lua when the branch changed it"
 #USAGE arg "<part>" help="the part to bump" { choices "major" "minor" "patch"; }
+#
+# options.lua names the release that last changed it, which lint:version
+# checks against VERSION_BASE, origin/main by default.
 
 part=${usage_part:-}
-if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$part"; then
-    echo "release:bump: cannot bump the $part version" >&2
+base=${VERSION_BASE:-origin/main}
+options=lua/config/options.lua
+
+fail() {
+    echo "release:bump: $*" >&2
     exit 1
+}
+
+if ! mise exec cargo:cargo-edit@0.13 -- cargo set-version --bump "$part"; then
+    fail "cannot bump the $part version"
 fi
+if ! fork=$(git merge-base "$base" HEAD); then
+    fail "cannot find where HEAD left $base; fetch it, or set VERSION_BASE"
+fi
+if git diff --quiet "$fork" -- "$options"; then
+    exit 0
+fi
+if ! version=$(yq -p toml -oy -r '.package.version' Cargo.toml); then
+    fail "cannot read the version from Cargo.toml"
+fi
+# -E and a temporary file read the same on macOS and Linux
+stamped="$options.stamped"
+if ! sed -E "s/^([[:space:]]*\{ \"version\", \")[^\"]*\"/\1$version\"/" "$options" >"$stamped"; then
+    fail "cannot stamp $options"
+fi
+if ! mv "$stamped" "$options"; then
+    fail "cannot replace $options with $stamped"
+fi
+if ! grep -qE "^[[:space:]]*\{ \"version\", \"$version\"" "$options"; then
+    fail "$options has no version line to stamp"
+fi
+echo "stamped $options with $version"
