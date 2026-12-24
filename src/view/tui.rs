@@ -60,7 +60,6 @@ use self::title::keyed;
 
 const SPARK_ROWS: u16 = 2;
 const METER_ROWS: u16 = 3 + SPARK_ROWS;
-
 /// the header and five stages
 const LATENCY_ROWS: u16 = 6;
 const STATS_ROWS: u16 = METER_ROWS + LATENCY_ROWS;
@@ -728,7 +727,6 @@ fn drive(
         let now = Instant::now();
         let dt = now - last;
         last = now;
-
         heard.update(
             meter::scale(snap.input_audio_peak, config.meter_floor_db),
             dt,
@@ -783,7 +781,6 @@ fn drive(
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-
             heard: hearing.then_some(&heard),
             activity: &activity,
             floor_db: config.meter_floor_db,

@@ -347,7 +347,6 @@ return {
 				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
 				"the level clipped output logs at, once per frame it clips",
 			},
-
 			{ "age", 24, "integer", "hours of rotated log kept" },
 			{ "size", 1024, "integer", "KiB of log kept; log.jsonl rotates once it alone reaches this" },
 			{

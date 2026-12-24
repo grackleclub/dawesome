@@ -721,7 +721,6 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             fps,
             clip_level: level(lua, &log.get(field::CLIP)?)?,
             faults: tui.get(field::FAULTS)?,
-
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
             scope_cycles: scope.get(field::CYCLES)?,
