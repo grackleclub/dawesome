@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
-use crate::graph::{Grid, Monitor, Topology};
+use crate::graph::{Column, Grid, Monitor, Topology};
 use crate::session::Mode;
 use crate::spec::Key;
 use crate::view::look::Look;
@@ -75,6 +75,8 @@ struct Part<'a> {
     chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
+    /// nothing shares its lines, so it may run on under the next column
+    alone: bool,
 }
 
 impl Part<'_> {
@@ -160,6 +162,7 @@ impl<'a> Graph<'a> {
                     chars: node.label.chars().count(),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
+                    alone: self.grid.alone(i),
                 }
             })
             .collect()
@@ -195,7 +198,7 @@ impl<'a> Graph<'a> {
 fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     // an empty band takes only the gaps either side of it
     let mut widths = [0; 5];
-    for part in parts {
+    for part in parts.iter().filter(|part| !part.alone) {
         widths[part.column] = widths[part.column].max(part.wide(cap));
     }
     let mut bands = [0; 5];
@@ -211,6 +214,14 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
             x += gaps[c];
         }
         bands[c] = x;
+        if c == Column::Voice as usize {
+            // the voices' band ends past a source that runs on under it
+            let reach = (parts.iter().filter(|part| part.alone))
+                .map(|part| bands[part.column] + part.wide(cap))
+                .max()
+                .unwrap_or(0);
+            widths[c] = widths[c].max(reach.saturating_sub(x));
+        }
         x += widths[c];
     }
 

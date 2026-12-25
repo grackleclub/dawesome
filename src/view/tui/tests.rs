@@ -1819,7 +1819,7 @@ fn the_sum_counts_what_it_mixes() {
         .iter()
         .position(|node| node.role == crate::graph::Role::Sum)
         .unwrap();
-    assert_eq!(bodies[sum], [Row::line("1 in")]);
+    assert_eq!(bodies[sum], [Row::line("2 in")]);
 }
 
 #[test]

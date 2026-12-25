@@ -67,15 +67,42 @@ fn the_default_scene_is_one_row_into_the_filter() {
 }
 
 #[test]
-fn audio_in_takes_a_row_and_connects_to_nothing() {
+fn audio_in_is_a_source_wired_to_the_sum() {
     let t = topology(DEFAULT_SCENE, true);
+    let role = |role| t.nodes.iter().position(|n| n.role == role).unwrap();
+    let (input, sum) = (role(Role::AudioIn), role(Role::Sum));
+    assert_eq!(t.nodes[input].column, Column::In);
+    let from: Vec<_> = t.edges.iter().filter(|e| e.from == input).collect();
+    assert_eq!(from.len(), 1);
+    assert_eq!(from[0].to, sum);
+    assert_eq!(Grid::new(&t).row_voice(2), None);
+}
+
+#[test]
+fn a_source_that_feeds_no_voice_sits_below_every_other_and_every_voice() {
+    let t = topology(TWO_VOICES_ONE_KEYBOARD, true);
+    let grid = Grid::new(&t);
     let input = t
         .nodes
         .iter()
         .position(|n| n.role == Role::AudioIn)
         .unwrap();
-    assert!(t.edges.iter().all(|e| e.from != input && e.to != input));
-    assert_eq!(Grid::new(&t).row_voice(2), Some(input));
+    for (other, node) in t.nodes.iter().enumerate() {
+        if matches!(node.column, Column::In | Column::Voice) && other != input {
+            assert!(grid.line(other) < grid.line(input), "{}", node.label);
+        }
+    }
+}
+
+#[test]
+fn steps_follow_an_edge_that_passes_over_a_column() {
+    let t = topology(TWO_VOICES_ONE_KEYBOARD, true);
+    let grid = Grid::new(&t);
+    let role = |role| t.nodes.iter().position(|n| n.role == role).unwrap();
+    let (input, sum) = (role(Role::AudioIn), role(Role::Sum));
+    assert_eq!(grid.step(input, Dir::Right), Some(sum));
+    // the nearer column wins on the way back
+    assert_eq!(grid.step(sum, Dir::Left), grid.row_voice(1));
 }
 
 #[test]
@@ -123,7 +150,7 @@ fn steps_follow_edges_and_rows() {
         t.nodes[grid.step(first, Dir::Right).unwrap()].role,
         Role::Sum
     );
-    assert_eq!(grid.step(grid.row_voice(3).unwrap(), Dir::Down), None);
+    assert_eq!(grid.step(grid.row_voice(2).unwrap(), Dir::Down), None);
 }
 
 #[test]
@@ -133,7 +160,7 @@ fn a_midi_only_scene_has_no_keyboard() {
 }
 
 #[test]
-fn taps_sit_on_voices_audio_in_and_the_output() {
+fn taps_sit_on_audio_in_voices_and_the_output() {
     let t = topology(DEFAULT_SCENE, true);
     let tapped: Vec<_> = t
         .nodes
@@ -141,7 +168,7 @@ fn taps_sit_on_voices_audio_in_and_the_output() {
         .filter(|n| n.stream.is_some())
         .map(|n| n.role)
         .collect();
-    assert_eq!(tapped, [Role::Instrument(0), Role::AudioIn, Role::Output]);
+    assert_eq!(tapped, [Role::AudioIn, Role::Instrument(0), Role::Output]);
     let input = t.nodes.iter().find(|n| n.role == Role::AudioIn).unwrap();
     assert_eq!(input.stream, Some(1));
 }

@@ -30,10 +30,10 @@ impl Column {
 pub(crate) enum Role {
     Keyboard,
     Midi,
+    /// `input.audio`: tapped, and its edge into the sum stays muted
+    AudioIn,
     /// the scene's instrument at this index
     Instrument(usize),
-    /// `input.audio`: tapped, and mixed into nothing
-    AudioIn,
     Sum,
     Filter,
     Output,
@@ -42,7 +42,7 @@ pub(crate) enum Role {
 impl Role {
     /// Whether mute acts on it: a tapped node with a signal in and out.
     pub(crate) fn mutable(self) -> bool {
-        matches!(self, Role::Instrument(_) | Role::Output)
+        matches!(self, Role::AudioIn | Role::Instrument(_) | Role::Output)
     }
 }
 
@@ -158,6 +158,11 @@ impl Topology {
                 .unwrap_or(0);
             nodes.push(midi);
         }
+        let audio = audio_in.then(|| {
+            let stream = streams.input;
+            nodes.push(node(Column::In, Role::AudioIn, "input.audio", stream));
+            nodes.len() - 1
+        });
 
         let first_voice = nodes.len();
         for (i, (label, _)) in scene.reports.iter().enumerate() {
@@ -169,12 +174,6 @@ impl Topology {
                 .find(|&&(at, _)| at == i)
                 .map(|&(_, shown)| shown);
             nodes.push(voice);
-        }
-        let mixed = nodes.len();
-        // a signal, so it sits with the voices; it has no events to send
-        if audio_in {
-            let stream = streams.input;
-            nodes.push(node(Column::Voice, Role::AudioIn, "input.audio", stream));
         }
 
         for (from, instruments) in sources {
@@ -188,11 +187,8 @@ impl Topology {
 
         let sum = nodes.len();
         nodes.push(node(Column::Sum, Role::Sum, "Σ", None));
-        for voice in first_voice..mixed {
-            edges.push(Edge {
-                from: voice,
-                to: sum,
-            });
+        for from in (first_voice..sum).chain(audio) {
+            edges.push(Edge { from, to: sum });
         }
         let mut last = sum;
         if let Some(report) = &scene.filter_report {
@@ -237,7 +233,8 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
 }
 
 /// Where each node sits. Row 0 holds the sum, filter and output; each
-/// voice has a row, and a source sits on the first voice it feeds.
+/// voice has a row, and a source sits on the first voice it feeds, or on
+/// a row after the voices when it feeds none.
 #[derive(Clone)]
 pub(crate) struct Grid {
     places: Vec<(Column, usize)>,
@@ -264,15 +261,18 @@ impl Grid {
                         .iter()
                         .filter(|e| e.from == i)
                         .filter_map(|e| voices.iter().position(|&v| v == e.to))
-                        .min(),
+                        .min()
+                        // one that feeds no voice has the row after them
+                        .or(Some(voices.len().max(1))),
                     _ => None,
                 };
                 (n.column, row.unwrap_or(0))
             })
             .collect();
+        let rows = places.iter().map(|&(_, row)| row + 1).max().unwrap_or(1);
         // a row is as tall as the sources stacked on it
-        let mut height = vec![1; voices.len().max(1)];
-        let mut stacked = vec![0; voices.len().max(1)];
+        let mut height = vec![1; rows];
+        let mut stacked = vec![0; rows];
         let mut offset = vec![0; places.len()];
         for (i, &(column, row)) in places.iter().enumerate() {
             if column == Column::In {
@@ -299,6 +299,12 @@ impl Grid {
             voices,
             edges,
         }
+    }
+
+    /// Whether `node` is a source that feeds no voice, so nothing shares
+    /// its lines.
+    pub(crate) fn alone(&self, node: usize) -> bool {
+        self.places[node] == (Column::In, self.voices.len().max(1))
     }
 
     /// Unique within its column: sources on one voice row stack in node
@@ -332,13 +338,9 @@ impl Grid {
             }
             Dir::Left | Dir::Right => {
                 let right = dir == Dir::Right;
-                let occupied = |c: Column| self.places.iter().any(|p| p.0 == c);
-                let at = Column::ALL.iter().position(|&c| c == column)?;
-                let next = if right {
-                    Column::ALL[at + 1..].iter().find(|&&c| occupied(c))
-                } else {
-                    Column::ALL[..at].iter().rev().find(|&&c| occupied(c))
-                }?;
+                let at = |c: Column| Column::ALL.iter().position(|&other| other == c);
+                let here = at(column)?;
+                // the nearest column first: an edge may pass over one
                 self.edges
                     .iter()
                     .filter_map(|&(a, b)| match right {
@@ -346,8 +348,9 @@ impl Grid {
                         false if b == from => Some(a),
                         _ => None,
                     })
-                    .filter(|&i| self.places[i].0 == *next)
-                    .min_by_key(|&i| (self.places[i].1.abs_diff(row), i))
+                    .filter_map(|i| Some((at(self.places[i].0)?.abs_diff(here), i)))
+                    .min_by_key(|&(far, i)| (far, self.places[i].1.abs_diff(row), i))
+                    .map(|(_, i)| i)
             }
         }
     }

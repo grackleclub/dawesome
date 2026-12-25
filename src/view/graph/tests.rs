@@ -106,9 +106,9 @@ fn drawn_with(
     drawn_muted(t, focus, mode, area, bodies, &launched(t), None)
 }
 
-/// Nothing starts muted.
+/// Only the audio input starts muted.
 fn launched(t: &Topology) -> Vec<bool> {
-    vec![false; t.nodes.len()]
+    t.nodes.iter().map(|n| n.role == Role::AudioIn).collect()
 }
 
 /// [`drawn_with`] with `muted` and `words`.
@@ -367,13 +367,32 @@ fn a_fork_branches_down_to_the_second_voice() {
 }
 
 #[test]
-fn audio_in_draws_no_edge_and_no_mute_key() {
+fn audio_in_runs_on_under_the_voices_and_moves_none() {
+    let (without, bare, _) = boxes(DEFAULT_SCENE, false, 240, 40);
+    let (with, areas, _) = boxes(DEFAULT_SCENE, true, 240, 40);
+    let (input, morph) = (
+        areas[node(&with, "input.audio")],
+        areas[node(&with, "morph")],
+    );
+    assert_eq!(morph, bare[node(&without, "morph")]);
+    assert!(input.right() > morph.x);
+    assert!(input.y >= morph.bottom());
+}
+
+#[test]
+fn audio_in_draws_a_muted_edge() {
     let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 40);
     let input = areas[node(&t, "input.audio")];
-    for y in input.top()..input.bottom() {
-        let border = &buffer[(input.right() - 1, y)];
-        assert_ne!(border.symbol(), "m", "{y}");
-        assert_eq!(buffer[(input.right() + 1, y)].symbol(), " ", "{y}");
+    let y = input.y + 1;
+    let exit = &buffer[(input.right() - 1, y)];
+    assert_eq!(exit.symbol(), "m");
+    assert_eq!(exit.fg, look().color.log_error);
+    // dashed from past its border, under the voices, to the sum's bend
+    let sum = areas[node(&t, "Σ")];
+    for x in input.right() + 1..sum.x - 4 {
+        let cell = &buffer[(x, y)];
+        assert_eq!(cell.symbol(), "╌", "{x}");
+        assert_eq!(cell.fg, look().color.graph_inactive, "{x}");
     }
 }
 
@@ -385,7 +404,7 @@ fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
 /// [`exits`] in `look`.
 fn exits_in(look: &Look, muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
     let t = topology(MORPH_AND_LEAD, true);
-    let mut flags = vec![false; t.nodes.len()];
+    let mut flags = launched(&t);
     for &(label, on) in muted {
         flags[node(&t, label)] = on;
     }
