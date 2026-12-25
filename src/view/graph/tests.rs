@@ -17,13 +17,7 @@ keys:connect(b)
 return daw.scene({ input = { keys } })
 ";
 
-const MORPH_AND_LEAD: &str = r"
-local morph, lead = daw.instrument.morph, daw.instrument({ name = 'lead' })
-local keys = daw.input.keyboard({ layout = daw.keyboard.qwerty })
-keys:connect(morph)
-keys:connect(lead)
-return daw.scene({ input = { keys } })
-";
+const MORPH_AND_LEAD: &str = include_str!("../../../tests/lua/cases/morph_and_lead.lua");
 
 const NO_FILTER: &str = r"
 local a = daw.instrument({})

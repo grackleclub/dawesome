@@ -524,19 +524,7 @@ fn the_target_column_has_a_fixed_width() {
 
 const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
-/// The default scene with a second instrument.
-const MORPH_AND_LEAD: &str = r"
-local morph, lead = daw.instrument.morph, daw.instrument({ name = 'lead' })
-local keys = daw.input.keyboard({ layout = daw.keyboard.qwerty })
-keys:connect(morph)
-keys:connect(lead)
-local midi = daw.input.midi()
-midi:connect(morph)
-return daw.scene({
-	input = { keys, midi },
-	filter = daw.filter.lowpass({ cutoff = 1000 }),
-})
-";
+const MORPH_AND_LEAD: &str = include_str!("../../../tests/lua/cases/morph_and_lead.lua");
 
 fn event(severity: Severity, message: &str, alert: bool) -> Event {
     let mut event = stamped(severity, message);
