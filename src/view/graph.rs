@@ -19,8 +19,11 @@ use crate::view::look::Look;
 use crate::view::monitor::Tinies;
 use crate::view::node::{self, Cut, Node, Placed, Row, Words};
 
+mod route;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use route::Route;
 
 const ORDER: [Monitor; Monitor::COUNT] = [
     Monitor::Peak,
@@ -121,12 +124,26 @@ pub(crate) struct Laid<'a> {
     wides: Vec<usize>,
     /// empty when clipped out
     boxes: Vec<Rect>,
+    routes: Vec<Route>,
+    /// each mutable node's mute mark, in cells from the area's corner
+    marks: Vec<Option<(usize, usize)>>,
 }
 
 impl Laid<'_> {
     /// Each node's box as drawn; empty when clipped out.
     pub(crate) fn areas(&self) -> &[Rect] {
         &self.boxes
+    }
+
+    /// Each edge's path, in the topology's order.
+    pub(crate) fn routes(&self) -> &[Route] {
+        &self.routes
+    }
+
+    /// Where `node`'s mute mark goes, in cells from the area's corner;
+    /// `None` for a node mute does not act on.
+    pub(crate) fn mark(&self, node: usize) -> Option<(usize, usize)> {
+        self.marks.get(node).copied().flatten()
     }
 }
 
@@ -147,12 +164,25 @@ impl<'a> Graph<'a> {
                 Rect::new(cx, cy, size, part.tall()).intersection(area)
             })
             .collect();
+        let edges: Vec<(usize, usize)> = (self.topology.edges.iter())
+            .map(|edge| (edge.from, edge.to))
+            .collect();
+        let routes = route::routes(&edges, &parts, &layout, &wides, |node| self.muted(node));
+        let marks = (parts.iter().enumerate())
+            .map(|(i, part)| {
+                let leaves = edges.iter().any(|&(from, _)| from == i);
+                (self.topology.nodes[i].role.mutable())
+                    .then(|| route::mark(part, &layout, wides[i], leaves))
+            })
+            .collect();
         Laid {
             area,
             parts,
             layout,
             wides,
             boxes,
+            routes,
+            marks,
         }
     }
 
@@ -415,12 +445,13 @@ impl Graph<'_> {
             ref layout,
             ref wides,
             ref boxes,
+            ..
         } = *laid;
         let mut placed = Placed::default();
         if area.is_empty() {
             return placed;
         }
-        self.wire(buf, area, parts, layout, wides);
+        self.wire(buf, laid);
 
         let shortcut = match self.mode {
             Mode::Navigate => self.look.key(Mode::Navigate),
@@ -476,7 +507,7 @@ impl Graph<'_> {
                 placed = drawn;
             }
         }
-        placed.mute = self.mark_mutes(buf, area, parts, layout, wides);
+        placed.mute = self.mark_mutes(buf, laid);
         placed
     }
 
@@ -484,35 +515,22 @@ impl Graph<'_> {
         self.muted.get(node).copied().unwrap_or(false)
     }
 
-    /// On the right border where the edge leaves, else halfway down. Says
-    /// where the focused node's went.
-    fn mark_mutes(
-        &self,
-        buf: &mut Buffer,
-        area: Rect,
-        parts: &[Part],
-        layout: &Layout,
-        wides: &[usize],
-    ) -> Rect {
+    /// Draws each mute mark that shows. Says where the focused node's
+    /// went.
+    fn mark_mutes(&self, buf: &mut Buffer, laid: &Laid) -> Rect {
+        let area = laid.area;
         let mut at = Rect::default();
         if self.mute.is_empty() {
             return at;
         }
-        for (i, part) in parts.iter().enumerate() {
-            if !self.topology.nodes[i].role.mutable() {
+        for i in 0..laid.parts.len() {
+            let Some((x, y)) = laid.mark(i) else {
                 continue;
-            }
+            };
             let focused = self.focus == Some(i) && self.words.is_some();
             let badge = focused.then(|| self.look.key(self.mode));
             let Some(style) = mute_style(self.muted(i), badge, self.look) else {
                 continue;
-            };
-            let (x, y) = spot(part, layout);
-            let x = x + wides[i] - 1;
-            let leaves = self.topology.edges.iter().any(|edge| edge.from == i);
-            let y = match leaves {
-                true => y + 1,
-                false => y + usize::from(part.tall()) / 2,
             };
             put(buf, area, x, y, self.mute, style);
             if focused {
@@ -539,34 +557,27 @@ impl Graph<'_> {
         at
     }
 
-    fn wire(&self, buf: &mut Buffer, area: Rect, parts: &[Part], layout: &Layout, wides: &[usize]) {
+    /// Draws each route: live ones joined where they meet, muted ones
+    /// dashed where no live one runs.
+    fn wire(&self, buf: &mut Buffer, laid: &Laid) {
+        let (area, layout) = (laid.area, &laid.layout);
         let mut wires = Wires::new(layout.width, layout.height);
-        // dashed only where no live edge runs
         let mut quiet = Wires::new(layout.width, layout.height);
         let mut arrows = Vec::new();
-        for edge in &self.topology.edges {
-            let muted = self.muted(edge.from);
-            let wires = match muted {
+        for route in laid.routes() {
+            let wires = match route.muted {
                 true => &mut quiet,
                 false => &mut wires,
             };
-            let (from, to) = (&parts[edge.from], &parts[edge.to]);
-            let (fy, ty) = (layout.rows[from.line] + 1, layout.rows[to.line] + 1);
-            let start = layout.bands[from.column] + wides[edge.from] + 1;
-            let (target, gap) = (layout.bands[to.column], layout.gaps[to.column]);
-            let arrow = target.saturating_sub(2);
-            let bend = match gap {
-                BENT => target - gap + 3,
-                _ => target.saturating_sub(gap) + 2,
-            };
-            if fy == ty {
-                wires.across(start, arrow, fy);
-            } else {
-                wires.across(start, bend, fy);
-                wires.down(bend, fy, ty);
-                wires.across(bend, arrow, ty);
+            match route.bend {
+                None => wires.across(route.start, route.arrow, route.leave),
+                Some(bend) => {
+                    wires.across(route.start, bend, route.leave);
+                    wires.down(bend, route.leave, route.arrive);
+                    wires.across(bend, route.arrow, route.arrive);
+                }
             }
-            arrows.push((muted, arrow, ty));
+            arrows.push((route.muted, route.arrow, route.arrive));
         }
         let dim = Style::new().fg(self.look.color.graph_inactive);
         let lit = Style::new().fg(self.look.color.graph_live);
