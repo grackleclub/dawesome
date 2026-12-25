@@ -1,0 +1,13 @@
+---
+source: src/view/graph/tests/drawn.rs
+expression: "text(&case, 44, 9)"
+---
+ 1 ┌ qwerty ──┐     ┌ voice ───────────────›
+   │          │ ─┬▶ │peak│ oscilloscope
+   └──────────┘  │  │    │
+                 │  │ ██ │ ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉
+ 2 ┌ midi ──┐    │  └───────────────────────
+   │        │ ───┘
+   └────────┘
+
+ 3 ┌ input.audio ───────────────┐
