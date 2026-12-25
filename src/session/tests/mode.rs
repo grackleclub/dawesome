@@ -120,7 +120,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
     for (i, node) in model.topology.nodes.iter().enumerate() {
         let expected = match node.role {
             Role::Instrument(_) => tui.monitor_show.voice,
-            Role::Through => tui.monitor_show.through,
+            Role::AudioIn => tui.monitor_show.input,
             Role::Output => tui.monitor_show.out,
             _ => [false; Monitor::COUNT],
         };
@@ -730,11 +730,10 @@ fn zoom_flows_downstream_to_the_nearest_monitor_which_takes_focus() {
     for (from, to) in [
         (Role::Keyboard, Role::Instrument(0)),
         (Role::Midi, Role::Instrument(0)),
-        (Role::Mic, Role::Through),
         (Role::Sum, Role::Output),
         (Role::Filter, Role::Output),
         (Role::Instrument(0), Role::Instrument(0)),
-        (Role::Through, Role::Through),
+        (Role::AudioIn, Role::AudioIn),
         (Role::Output, Role::Output),
     ] {
         let model = zoomed_on(from);

@@ -1,7 +1,7 @@
 //! The graph: a scene's signal path left to right in five column bands.
 //!
-//! An empty band takes only its gaps, and each line is as tall as its
-//! tallest node.
+//! An empty band takes only its gaps. Sources stack by their own heights
+//! with a blank row between, and a row is as tall as its tallest node.
 //!
 //! Too narrow, labels truncate down to three cells, then bends tighten. A
 //! graph that still cannot fit keeps its labels whole and is clipped; a box
@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::Widget;
 
-use crate::graph::{Grid, Monitor, Topology};
+use crate::graph::{Column, Grid, Monitor, Topology};
 use crate::session::Mode;
 use crate::spec::Key;
 use crate::view::look::Look;
@@ -76,6 +76,10 @@ struct Part<'a> {
     chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
+    /// nothing shares its lines, so it may run on under the next column
+    alone: bool,
+    /// lines it covers, from `line` down
+    span: usize,
 }
 
 impl Part<'_> {
@@ -161,6 +165,8 @@ impl<'a> Graph<'a> {
                     chars: node.label.chars().count(),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
+                    alone: self.grid.alone(i),
+                    span: self.grid.span(i),
                 }
             })
             .collect()
@@ -196,7 +202,7 @@ impl<'a> Graph<'a> {
 fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
     // an empty band takes only the gaps either side of it
     let mut widths = [0; 5];
-    for part in parts {
+    for part in parts.iter().filter(|part| !part.alone) {
         widths[part.column] = widths[part.column].max(part.wide(cap));
     }
     let mut bands = [0; 5];
@@ -212,13 +218,36 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
             x += gaps[c];
         }
         bands[c] = x;
+        if c == Column::Voice as usize {
+            // the voices' band ends past a source that runs on under it
+            let reach = (parts.iter().filter(|part| part.alone))
+                .map(|part| bands[part.column] + part.wide(cap))
+                .max()
+                .unwrap_or(0);
+            widths[c] = widths[c].max(reach.saturating_sub(x));
+        }
         x += widths[c];
     }
 
     let lines = parts.iter().map(|p| p.line + 1).max().unwrap_or(0);
+    // sources stack by their own heights, a blank row between two; a node
+    // across a row's lines adds what it still lacks to the last of them
+    let source = |part: &&Part| part.column == Column::In as usize;
+    let below = |line| {
+        parts
+            .iter()
+            .filter(source)
+            .any(|part| part.line == line + 1)
+    };
     let mut talls = vec![0; lines];
-    for part in parts {
-        talls[part.line] = talls[part.line].max(usize::from(part.tall()));
+    for part in parts.iter().filter(source) {
+        let tall = usize::from(part.tall()) + usize::from(below(part.line));
+        talls[part.line] = talls[part.line].max(tall);
+    }
+    for part in parts.iter().filter(|part| !source(part)) {
+        let last = (part.line + part.span.max(1)).min(lines) - 1;
+        let covered: usize = talls[part.line..=last].iter().sum();
+        talls[last] += usize::from(part.tall()).saturating_sub(covered);
     }
     let mut rows = Vec::with_capacity(lines);
     let mut y = 0;

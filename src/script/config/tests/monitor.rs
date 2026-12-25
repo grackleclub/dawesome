@@ -7,7 +7,7 @@ fn monitor_and_footer_defaults() {
     // all but the peak history, which only the output shows
     let most = [true, true, true, false, true];
     assert_eq!(tui.monitor_show.voice, most);
-    assert_eq!(tui.monitor_show.through, most);
+    assert_eq!(tui.monitor_show.input, most);
     assert_eq!(tui.monitor_show.out, [true; Monitor::COUNT]);
     assert_eq!(tui.footer_fade, Duration::from_millis(4000));
     assert_eq!(tui.footer_flash, Duration::from_millis(600));
@@ -22,7 +22,7 @@ fn a_user_sets_a_show_by_monitor_values() {
     // oscilloscope, spectrum, peak, peak_history, tuner
     assert_eq!(tui.monitor_show.out, [false, true, false, false, false]);
     assert_eq!(tui.monitor_show.voice, [false; Monitor::COUNT]);
-    assert_eq!(tui.monitor_show.through, [true, true, true, false, true]);
+    assert_eq!(tui.monitor_show.input, [true, true, true, false, true]);
 }
 
 #[test]

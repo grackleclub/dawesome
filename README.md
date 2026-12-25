@@ -106,7 +106,7 @@ flowchart LR
         lua[(lua)]
         keys([keyboard])
         midi([MIDI])
-        mic([audio in])
+        audio_in([audio in])
     end
     subgraph rust
         subgraph load
@@ -128,7 +128,7 @@ flowchart LR
     lua --> script
     keys --> view
     midi -->|rtrb| feed
-    mic -->|tee| session
+    audio_in -->|tee| session
     spec -->|keymap, config| session
     spec -->|timeline| feed
     session -->|rtrb| feed
