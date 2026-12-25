@@ -3,6 +3,8 @@
 use std::path::Path;
 
 use super::*;
+use crate::graph::Monitor;
+use crate::input::keyboard::Action;
 
 /// `navigate.up` and `navigate.down` rebound to `p` and `n`, away from the
 /// defaults, which the menu also moves by.
@@ -380,8 +382,9 @@ fn select_off_the_title_opens_nothing() {
     let mut model = on_top();
     model.ui.mode = Mode::Navigate;
     // the sum neither plays nor opens anything
-    model.ui.node = labelled(&model, Role::Sum, "Σ");
-    mode::press_key(&mut model, Key::Enter);
+    model.ui.node = mode::node_of(&model, Role::Sum);
+    let select = mode::bound(&model, Action::Select);
+    mode::press_key(&mut model, select);
     assert_ne!(model.ui.overlay, Overlay::Menu);
     assert_eq!(model.ui.mode, Mode::Navigate);
 }
@@ -412,12 +415,34 @@ fn a_click_on_the_log_takes_focus_off_the_title() {
     assert_eq!(model.ui.focus, Focus::Log);
 }
 
-const MORPH_AND_ANOTHER: &str = r"
-local keys = daw.input.keyboard({})
-keys:connect(daw.instrument.morph)
-keys:connect(daw.instrument({}))
-return daw.scene({ input = { keys } })
-";
+/// The name the `a_named_voice*` scenes give the voice they share.
+const SHARED: &str = "shared";
+const NAMED_VOICE: &str = include_str!("../../../tests/lua/cases/a_named_voice.lua");
+const NAMED_VOICE_AND_ANOTHER: &str =
+    include_str!("../../../tests/lua/cases/a_named_voice_and_another.lua");
+const NAMED_VOICE_SHOWS_ITS_TUNER: &str =
+    include_str!("../../../tests/lua/cases/a_named_voice_shows_its_tuner.lua");
+
+/// `NAMED_VOICE` in `NAVIGATE` with the shared voice focused.
+fn on_the_shared_voice(tui: &crate::spec::TuiConfig) -> Model {
+    let first = Persisted::first(tui, Severity::Info);
+    let mut model = mode::started(NAMED_VOICE, false, Gating::Held, tui, first);
+    model.ui.mode = Mode::Navigate;
+    model.ui.node = labelled(&model, Role::Instrument(0), SHARED);
+    model
+}
+
+/// Presses the key the model's keymap binds to `monitor`.
+fn toggle(model: &mut Model, monitor: Monitor) {
+    let key = mode::bound(model, Action::Toggle(monitor));
+    mode::press_key(model, key);
+}
+
+fn only(monitor: Monitor) -> [bool; Monitor::COUNT] {
+    let mut shown = [false; Monitor::COUNT];
+    shown[monitor as usize] = true;
+    shown
+}
 
 fn labelled(model: &Model, role: Role, label: &str) -> usize {
     model
@@ -434,35 +459,32 @@ fn labelled(model: &Model, role: Role, label: &str) -> usize {
 #[test]
 fn monitor_toggles_stay_on_a_node_the_next_scene_shares() {
     let tui = mode::tui();
-    let first = Persisted::first(&tui, Severity::Info);
-    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
-    before.ui.mode = Mode::Navigate;
-    before.ui.node = labelled(&before, Role::Instrument(0), "morph");
-    mode::press(&mut before, 's');
-    mode::press(&mut before, 'g');
-    let morph = before.shown.get(before.ui.node);
-    assert_ne!(morph, tui.monitor_show.voice);
-    before.ui.node = labelled(&before, Role::Output, "test device");
-    mode::press(&mut before, 't');
+    let mut before = on_the_shared_voice(&tui);
+    toggle(&mut before, Monitor::Spectrum);
+    toggle(&mut before, Monitor::Peak);
+    let voice = before.shown.get(before.ui.node);
+    assert_ne!(voice, tui.monitor_show.voice);
+    before.ui.node = mode::node_of(&before, Role::Output);
+    toggle(&mut before, Monitor::Tuner);
     let out = before.shown.get(before.ui.node);
     assert_ne!(out, tui.monitor_show.out);
 
     let after = mode::started(
-        MORPH_AND_ANOTHER,
+        NAMED_VOICE_AND_ANOTHER,
         false,
         Gating::Held,
         &tui,
         before.persisted(),
     );
-    let at = |role, label| after.shown.get(labelled(&after, role, label));
-    assert_eq!(at(Role::Instrument(0), "morph"), morph);
-    assert_eq!(at(Role::Output, "test device"), out);
+    let shared = labelled(&after, Role::Instrument(0), SHARED);
+    assert_eq!(after.shown.get(shared), voice);
+    assert_eq!(after.shown.get(mode::node_of(&after, Role::Output)), out);
     // the voice it did not have starts from the settings
     let other = after
         .topology
         .nodes
         .iter()
-        .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != "morph")
+        .position(|node| matches!(node.role, Role::Instrument(_)) && node.label != SHARED)
         .unwrap();
     assert_eq!(after.shown.get(other), tui.monitor_show.voice);
 }
@@ -492,45 +514,51 @@ fn a_scenes_show_beats_the_settings_for_its_instrument() {
     assert_eq!(model.shown.get(other), tui.monitor_show.voice);
 }
 
+/// Settings under which a voice starts with every monitor but the one
+/// `NAMED_VOICE_SHOWS_ITS_TUNER` shows, so the two never read alike.
+fn tui_unlike_the_scenes_show() -> crate::spec::TuiConfig {
+    let mut tui = mode::tui();
+    tui.monitor_show.voice = only(Monitor::Tuner).map(|on| !on);
+    tui
+}
+
 #[test]
 fn toggles_carried_across_a_switch_beat_a_scenes_show() {
-    let tui = mode::tui();
-    let first = Persisted::first(&tui, Severity::Info);
-    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
-    before.ui.mode = Mode::Navigate;
-    before.ui.node = labelled(&before, Role::Instrument(0), "morph");
-    mode::press(&mut before, 's');
+    let tui = tui_unlike_the_scenes_show();
+    let mut before = on_the_shared_voice(&tui);
+    toggle(&mut before, Monitor::Spectrum);
     let toggled = before.shown.get(before.ui.node);
+    assert_ne!(toggled, tui.monitor_show.voice);
+    assert_ne!(toggled, only(Monitor::Tuner));
     let after = mode::started(
-        MORPH_SHOWS_ITS_TUNER,
+        NAMED_VOICE_SHOWS_ITS_TUNER,
         false,
         Gating::Held,
         &tui,
         before.persisted(),
     );
-    let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.shown.get(morph), toggled);
+    let shared = labelled(&after, Role::Instrument(0), SHARED);
+    assert_eq!(after.shown.get(shared), toggled);
 }
 
 #[test]
 fn a_scenes_show_beats_monitors_left_as_they_started() {
-    let tui = mode::tui();
-    let first = Persisted::first(&tui, Severity::Info);
-    let mut before = mode::started(mode::DEFAULT_SCENE, false, Gating::Held, &tui, first);
+    let tui = tui_unlike_the_scenes_show();
+    let mut before = on_the_shared_voice(&tui);
     // toggled and back counts as untouched
-    before.ui.mode = Mode::Navigate;
-    before.ui.node = labelled(&before, Role::Instrument(0), "morph");
-    mode::press(&mut before, 's');
-    mode::press(&mut before, 's');
+    toggle(&mut before, Monitor::Spectrum);
+    assert_ne!(before.shown.get(before.ui.node), tui.monitor_show.voice);
+    toggle(&mut before, Monitor::Spectrum);
+    assert_eq!(before.shown.get(before.ui.node), tui.monitor_show.voice);
     let after = mode::started(
-        MORPH_SHOWS_ITS_TUNER,
+        NAMED_VOICE_SHOWS_ITS_TUNER,
         false,
         Gating::Held,
         &tui,
         before.persisted(),
     );
-    let morph = labelled(&after, Role::Instrument(0), "morph");
-    assert_eq!(after.shown.get(morph), [false, false, false, false, true]);
+    let shared = labelled(&after, Role::Instrument(0), SHARED);
+    assert_eq!(after.shown.get(shared), only(Monitor::Tuner));
 }
 
 fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
@@ -540,7 +568,7 @@ fn click(model: &mut Model, node: usize) -> Vec<Cmd> {
 #[test]
 fn a_click_on_the_sum_only_focuses_it() {
     let mut model = on_top();
-    let sum = labelled(&model, Role::Sum, "Σ");
+    let sum = mode::node_of(&model, Role::Sum);
     assert_eq!(model.ui.mode, Mode::Instrument);
     click(&mut model, sum);
     assert_eq!((model.ui.node, model.ui.mode), (sum, Mode::Navigate));

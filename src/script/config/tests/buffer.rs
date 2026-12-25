@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn zero_leaves_the_buffer_to_the_platform() {
-    let config = user("return { buffer = { size = 0 } }").unwrap();
+    let config = user("return { buffer = { size = 0, max = 1024, fallback_factor = 2 } }").unwrap();
     assert_eq!(config.buffer.size, None);
     // the platform's size steps from whatever it turns out to be
     assert_eq!(config.buffer.ladder(256), [256, 512, 1024]);
@@ -11,7 +11,7 @@ fn zero_leaves_the_buffer_to_the_platform() {
 #[test]
 fn the_buffer_size_is_read() {
     assert_eq!(
-        user("return { buffer = { size = 128 } }")
+        user("return { buffer = { size = 128, max = 1024 } }")
             .unwrap()
             .buffer
             .size,
@@ -21,9 +21,10 @@ fn the_buffer_size_is_read() {
 
 #[test]
 fn the_ladder_doubles_from_the_size_up_to_max() {
-    let config = user("return { buffer = { size = 48 } }").unwrap();
+    let config =
+        user("return { buffer = { size = 48, max = 1024, fallback_factor = 2 } }").unwrap();
     assert_eq!(config.buffer.ladder(48), [48, 96, 192, 384, 768]);
-    let config = user("return { buffer = { size = 64, max = 512 } }").unwrap();
+    let config = user("return { buffer = { size = 64, max = 512, fallback_factor = 2 } }").unwrap();
     assert_eq!(config.buffer.ladder(64), [64, 128, 256, 512]);
 }
 
@@ -63,7 +64,7 @@ fn a_fractional_fallback_factor_is_the_wrong_type() {
 
 #[test]
 fn a_size_past_max_fails_the_load() {
-    let error = inner(user("return { buffer = { size = 2048 } }").unwrap_err());
+    let error = inner(user("return { buffer = { size = 2048, max = 1024 } }").unwrap_err());
     assert!(
         matches!(
             error.kind(),
@@ -79,7 +80,9 @@ fn a_size_past_max_fails_the_load() {
 
 #[test]
 fn the_flag_wins_over_the_env_over_settings_over_the_default() {
-    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let set = user("return { buffer = { size = 128, max = 1024 } }")
+        .unwrap()
+        .buffer;
     let size = |flag, env| buffer(set.clone(), flag, env).unwrap().size;
     assert_eq!(size(Some(64), Some("256")), Some(64));
     assert_eq!(size(None, Some("256")), Some(256));
@@ -92,13 +95,17 @@ fn the_flag_wins_over_the_env_over_settings_over_the_default() {
 
 #[test]
 fn zero_from_the_flag_leaves_the_buffer_to_the_platform() {
-    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let set = user("return { buffer = { size = 128, max = 1024 } }")
+        .unwrap()
+        .buffer;
     assert_eq!(buffer(set, Some(0), None).unwrap().size, None);
 }
 
 #[test]
 fn an_empty_env_is_unset() {
-    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let set = user("return { buffer = { size = 128, max = 1024 } }")
+        .unwrap()
+        .buffer;
     assert_eq!(buffer(set, None, Some("")).unwrap().size, Some(128));
 }
 
@@ -136,7 +143,9 @@ fn an_env_that_is_not_frames_fails() {
 
 #[test]
 fn the_source_is_where_the_size_came_from() {
-    let set = user("return { buffer = { size = 128 } }").unwrap().buffer;
+    let set = user("return { buffer = { size = 128, max = 1024 } }")
+        .unwrap()
+        .buffer;
     let source = |flag, env| buffer(set.clone(), flag, env).unwrap().origin;
     assert_eq!(source(Some(64), Some("256")), BufferOrigin::Flag);
     assert_eq!(source(None, Some("256")), BufferOrigin::Env);

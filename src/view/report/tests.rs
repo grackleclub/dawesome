@@ -219,13 +219,15 @@ fn uninstall_says_what_went() {
 
 #[test]
 fn config_names_follow_settings_lua() {
-    let config = crate::script::config_defaults();
+    let mut config = crate::script::config_defaults();
+    config.editor = vec!["nvim".into(), "--wait".into()];
+    config.tui.input_budget.warn = 3.0;
     let report = ConfigReport::new(None, &config);
     let (pretty, json, toml) = formats(&report);
     assert!(pretty.starts_with("settings\n"), "{pretty}");
     assert!(pretty.contains("no DAWESOME_HOME, XDG_DATA_HOME, or HOME (defaults)"));
-    assert_eq!(json["editor"], "");
-    assert_eq!(json["tui"]["meter"]["latency"]["input"]["warn"], 1.0);
+    assert_eq!(json["editor"], "nvim --wait");
+    assert_eq!(json["tui"]["meter"]["latency"]["input"]["warn"], 3.0);
     assert_eq!(json["file"], serde_json::Value::Null);
     assert!(toml["log"]["size_kb"].as_integer().is_some());
     assert!(toml["log"]["level"].as_str().is_some());

@@ -395,18 +395,34 @@ fn under_help_a_click_closes_on_its_hints_or_off_its_box() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         model.ui.overlay = crate::session::Overlay::Help;
     });
-    let (x, y) = cell_of(&buffer, "? / close");
-    assert_eq!(hits.target(x, y), Target::Help);
-    assert_eq!(hits.target(x + 8, y), Target::Help);
-    let (x, y) = cell_of(&buffer, "q quit");
-    assert_eq!(hits.target(x, y), Target::Quit);
-    assert_eq!(hits.target(x + 5, y), Target::Quit);
-    assert_eq!(hits.target(x + 6, y), Target::Blank);
-    let (x, y) = cell_of(&buffer, "NAVIGATE");
-    assert_eq!(hits.target(x, y), Target::Blank);
-    let top = buffer.area.width - 8;
-    assert_eq!(hits.target(top, 0), Target::Help);
-    assert_eq!(hits.target(1, 3), Target::Off);
+    let help = hits.help.rect();
+    let hint = |slot: Slot| hits.key(slot).rect();
+    let (close, quit, offer) = (
+        hint(Slot::HelpClose),
+        hint(Slot::HelpQuit),
+        hint(Slot::Help),
+    );
+    // its own hints on its bottom border, apart; the pane's off its box
+    for at in [close, quit] {
+        assert!(!at.is_empty());
+        assert_eq!(help.intersection(at), at);
+        assert_eq!(at.y, help.bottom() - 1);
+    }
+    assert!(close.intersection(quit).is_empty());
+    assert!(!offer.is_empty());
+    assert!(help.intersection(offer).is_empty());
+    let within = |at: Rect, x, y| at.contains(ratatui::layout::Position::new(x, y));
+    for y in buffer.area.top()..buffer.area.bottom() {
+        for x in buffer.area.left()..buffer.area.right() {
+            let want = match (x, y) {
+                (x, y) if within(close, x, y) || within(offer, x, y) => Target::Help,
+                (x, y) if within(quit, x, y) => Target::Quit,
+                (x, y) if within(help, x, y) => Target::Blank,
+                _ => Target::Off,
+            };
+            assert_eq!(hits.target(x, y), want, "{x} {y}");
+        }
+    }
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use super::*;
 use crate::graph::{Monitor, Role, Streams, Topology};
+use crate::input::keyboard::{bindings, Action};
 use crate::spec::TuiConfig;
 
 pub(crate) const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
@@ -61,6 +62,9 @@ pub(crate) fn started(
     let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
     // a zero gate is due at the next tick
     scene.keymap.gate = Duration::ZERO;
+    // long enough that presses sent back to back fall inside both
+    scene.keymap.autorepeat = Duration::from_secs(1);
+    scene.keymap.doubletap = Duration::from_secs(1);
     let pools = scene.reports.len();
     let streams = Streams {
         output: 0,
@@ -102,6 +106,15 @@ fn tick_after_gate(model: &mut Model) -> Vec<Cmd> {
 
 fn role(model: &Model) -> Role {
     model.topology.nodes[model.ui.node].role
+}
+
+/// The first key the model's keymap binds to `action`.
+pub(crate) fn bound(model: &Model, action: Action) -> Key {
+    bindings(&model.keyboard.keymap().navigate)
+        .into_iter()
+        .find(|&(bound, _)| bound == action)
+        .and_then(|(_, keys)| keys.first().copied())
+        .unwrap()
 }
 
 #[test]
@@ -453,7 +466,7 @@ fn click(model: &mut Model, target: Target) -> Vec<Cmd> {
     send(model, Msg::Click(target, read()))
 }
 
-fn node_of(model: &Model, role: Role) -> usize {
+pub(crate) fn node_of(model: &Model, role: Role) -> usize {
     model
         .topology
         .nodes
@@ -655,25 +668,56 @@ fn zoomed() -> Model {
     model
 }
 
+const ZOOM: char = 'z';
+const INSTRUMENT: char = 'i';
+
+/// One voice under a keyboard whose zoom key is also a note.
+fn zoom_key_plays() -> Model {
+    let mut model = launched(ONE_VOICE_ONE_KEYBOARD);
+    let mut keymap = model.keyboard.keymap().clone();
+    keymap.notes.insert(ZOOM, 60);
+    keymap.navigate = crate::spec::Navigate {
+        zoom: vec![Key::Char(ZOOM)],
+        instrument: vec![Key::Char(INSTRUMENT)],
+        ..Default::default()
+    };
+    keymap.stop = vec![Key::Esc];
+    model.keyboard = Keyboard::new(keymap, Gating::Held);
+    model
+}
+
+fn note_on(cmds: &[Cmd]) -> bool {
+    cmds.iter()
+        .any(|c| matches!(c, Cmd::Play(Event::NoteOn { .. }, _)))
+}
+
 #[test]
 fn z_in_instrument_plays_and_zooms_nothing() {
-    let mut model = launched(DEFAULT_SCENE);
-    assert!(!press(&mut model, 'z').is_empty());
+    let mut model = zoom_key_plays();
+    assert_eq!(model.ui.mode, Mode::Instrument);
+    assert!(note_on(&press(&mut model, ZOOM)));
     assert!(!model.ui.zoomed);
 }
 
 #[test]
 fn z_plays_in_instrument_while_zoomed_and_unzooms_in_navigate_from_any_focus() {
+    let zoomed = || {
+        let mut model = zoom_key_plays();
+        press_key(&mut model, Key::Esc);
+        assert!(press(&mut model, ZOOM).is_empty());
+        assert!(model.ui.zoomed);
+        model
+    };
     let mut model = zoomed();
     let voice = model.ui.node;
-    press(&mut model, 'i');
+    press(&mut model, INSTRUMENT);
     assert_eq!(model.ui.mode, Mode::Instrument);
     assert_eq!(role(&model), Role::Keyboard);
-    assert!(!press(&mut model, 'z').is_empty());
+    assert!(note_on(&press(&mut model, ZOOM)));
     assert!(model.ui.zoomed);
     let mut model = zoomed();
     click(&mut model, Target::Log);
-    press(&mut model, 'z');
+    press(&mut model, ZOOM);
     assert!(!model.ui.zoomed);
     assert_eq!(model.ui.node, voice);
 }

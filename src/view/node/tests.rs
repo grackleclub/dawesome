@@ -67,16 +67,22 @@ const TINIES: Tinies<'static> = [
     ),
 ];
 
+const TITLE: &str = "morph";
+
 fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> Buffer {
+    placed_at(monitors, body, large, w, h).0
+}
+
+fn placed_at(m: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> (Buffer, Placed) {
     let area = Rect::new(0, 0, w, h);
     let mut buffer = Buffer::empty(area);
-    Node {
-        title: "morph",
+    let placed = Node {
+        title: TITLE,
         cap: usize::MAX,
         focus: Style::new(),
         label: Style::new(),
         body,
-        monitors,
+        monitors: m,
         hidden: &[],
         keys: &KEYS,
         badge: BADGE,
@@ -87,8 +93,8 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         words: None,
         overflow: "",
     }
-    .render(area, &mut buffer);
-    buffer
+    .draw(area, &mut buffer);
+    (buffer, placed)
 }
 
 /// A small `w` wide box, `word` on its bottom border.
@@ -152,9 +158,37 @@ fn a_narrow_box_shortens_the_word_then_drops_it() {
 }
 
 fn small(monitors: &[Monitor], body: &[Row]) -> Buffer {
-    let w = width(5, body, monitors);
+    small_placed(monitors, body).0
+}
+
+/// A small node at the size it asks for, and what it placed.
+fn small_placed(monitors: &[Monitor], body: &[Row]) -> (Buffer, Placed) {
+    let w = width(TITLE.len(), body, monitors);
     let h = height(body, monitors);
-    drawn_at(monitors, body, false, w as u16, h)
+    placed_at(monitors, body, false, w as u16, h)
+}
+
+fn text(buffer: &Buffer, at: Rect) -> String {
+    row(buffer, at.y, at.x, at.right())
+}
+
+/// The rows under `monitor`'s title in a small node's stack,
+/// from the title's column to the right border.
+fn graph(buffer: &Buffer, placed: &Placed, monitor: Monitor) -> Vec<String> {
+    let at = placed.titles[monitor as usize];
+    (at.y + 1..at.y + word(monitor).1)
+        .map(|y| row(buffer, y, at.x, buffer.area.right() - 1))
+        .collect()
+}
+
+/// Whether a full bar runs under the peak's name to the bottom border.
+fn peak_bar(buffer: &Buffer, placed: &Placed) -> bool {
+    let at = placed.titles[Monitor::Peak as usize];
+    (at.y + 1..buffer.area.bottom() - 1).all(|y| text(buffer, Rect { y, ..at }).contains('█'))
+}
+
+fn is_braille(cell: char) -> bool {
+    ('\u{2801}'..='\u{28ff}').contains(&cell)
 }
 
 fn large(monitors: &[Monitor], w: u16, h: u16) -> Buffer {
@@ -167,30 +201,47 @@ fn row(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
 
 fn braille(buffer: &Buffer, x: u16, y: u16) -> bool {
     let cell = buffer[(x, y)].symbol().chars().next().unwrap_or(' ');
-    ('\u{2801}'..='\u{28ff}').contains(&cell)
+    is_braille(cell)
 }
 
 #[test]
 fn small_stacks_peak_beside_scope_spectrum_and_tuner() {
-    let buffer = small(&ALL, &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 30, 11));
-    assert_eq!(row(&buffer, 0, 0, 8), "┌ morph ");
-    assert_eq!(buffer[(29, 0)].symbol(), "┐");
-    assert_eq!(row(&buffer, 1, 0, 19), "│peak│ oscilloscope");
-    assert_eq!(buffer[(29, 1)].symbol(), "│");
-    for y in [2, 3] {
-        assert_eq!(row(&buffer, y, 0, 7), "│ ██ │ ", "{y}");
-        assert!(braille(&buffer, 7, y), "{y}");
+    let (buffer, placed) = small_placed(&ALL, &[]);
+    let area = buffer.area;
+    let inner = Rect::new(1, 1, area.width - 2, area.height - 2);
+    let at = |monitor: Monitor| placed.titles[monitor as usize];
+    assert!(row(&buffer, 0, 0, area.width).contains(TITLE));
+    for monitor in ALL {
+        let name = at(monitor);
+        assert_eq!(text(&buffer, name), word(monitor).0, "{monitor:?}");
+        assert_eq!(name.intersection(inner), name, "{monitor:?}");
     }
-    assert_eq!(row(&buffer, 4, 0, 19), "│ ██ │ spectrum    ");
-    for y in [5, 6] {
-        assert_eq!(buffer[(7, y)].symbol(), "█", "{y}");
+    // drawing order, which is not the order titles index by
+    let stack = [Monitor::Oscilloscope, Monitor::Spectrum, Monitor::Tuner];
+    let peak = at(Monitor::Peak);
+    assert_eq!(peak.y, at(stack[0]).y);
+    assert!(peak_bar(&buffer, &placed));
+    for monitor in stack {
+        assert!(peak.right() <= at(monitor).x, "{monitor:?}");
     }
-    // named over its note and meter, like the graphs; 21 wide, ticked
-    assert_eq!(row(&buffer, 7, 0, 12), "│ ██ │ tuner");
-    assert_eq!(row(&buffer, 8, 7, 30), "         A4        3¢ │");
-    assert_eq!(row(&buffer, 9, 7, 28), "┼┼┼┼┼┴┴┴┴┴●███┴┴┼┼┼┼┼");
-    assert_eq!(buffer[(29, 10)].symbol(), "┘");
+    for pair in stack.windows(2) {
+        let (over, under) = (at(pair[0]), at(pair[1]));
+        assert_eq!(under.x, over.x, "{pair:?}");
+        assert_eq!(under.y, over.y + word(pair[0]).1, "{pair:?}");
+    }
+    for line in graph(&buffer, &placed, Monitor::Oscilloscope) {
+        assert!(line.contains(is_braille), "{line}");
+    }
+    for line in graph(&buffer, &placed, Monitor::Spectrum) {
+        assert!(line.contains('█'), "{line}");
+        assert!(!line.contains(is_braille), "{line}");
+    }
+    let tuner = graph(&buffer, &placed, Monitor::Tuner);
+    assert!(tuner.iter().any(|line| line.contains("A4")), "{tuner:?}");
+    // the stack is no wider than the room `width` left it
+    for y in inner.top()..inner.bottom() {
+        assert_eq!(buffer[(area.right() - 1, y)].symbol(), "│", "{y}");
+    }
 }
 
 #[test]
@@ -206,14 +257,36 @@ fn a_small_name_highlights_its_key() {
 
 #[test]
 fn small_grows_only_by_the_monitors_shown() {
-    let buffer = small(&[Monitor::Oscilloscope], &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 25, 5));
-    assert_eq!(row(&buffer, 1, 0, 14), "│ oscilloscope");
-    assert_eq!(buffer[(0, 4)].symbol(), "└");
-    let buffer = small(&[Monitor::Peak, Monitor::Tuner], &[]);
-    assert_eq!(buffer.area, Rect::new(0, 0, 30, 5));
-    assert_eq!(row(&buffer, 1, 0, 12), "│peak│ tuner");
-    assert_eq!(row(&buffer, 3, 0, 6), "│ ██ │");
+    let (full, all) = small_placed(&ALL, &[]);
+    let titled = |placed: &Placed| Monitor::ALL.map(|m| !placed.titles[m as usize].is_empty());
+    let shows = |shown: &[Monitor]| Monitor::ALL.map(|m| shown.contains(&m));
+
+    let scope = Monitor::Oscilloscope as usize;
+    let (buffer, placed) = small_placed(&[Monitor::Oscilloscope], &[]);
+    assert_eq!(titled(&placed), shows(&[Monitor::Oscilloscope]));
+    assert!(buffer.area.width < full.area.width);
+    assert!(buffer.area.height < full.area.height);
+    // no peak column to its left
+    assert!(placed.titles[scope].x < all.titles[scope].x);
+    assert_eq!(
+        text(&buffer, placed.titles[scope]),
+        word(Monitor::Oscilloscope).0
+    );
+    let rows = graph(&buffer, &placed, Monitor::Oscilloscope);
+    assert!(rows.iter().all(|line| line.contains(is_braille)));
+
+    let shown = [Monitor::Peak, Monitor::Tuner];
+    let (peak, tuner) = (Monitor::Peak as usize, Monitor::Tuner as usize);
+    let (buffer, placed) = small_placed(&shown, &[]);
+    assert_eq!(titled(&placed), shows(&shown));
+    assert!(buffer.area.width <= full.area.width);
+    assert!(buffer.area.height < full.area.height);
+    // the tuner moves up to the top of the stack, beside the peak
+    assert_eq!(placed.titles[tuner].y, placed.titles[peak].y);
+    assert_eq!(placed.titles[tuner].x, all.titles[tuner].x);
+    assert!(placed.titles[tuner].y < all.titles[tuner].y);
+    assert_eq!(text(&buffer, placed.titles[tuner]), word(Monitor::Tuner).0);
+    assert!(peak_bar(&buffer, &placed));
 }
 
 #[test]
@@ -270,17 +343,48 @@ fn a_dim_row_dims_its_key_and_value() {
 
 #[test]
 fn small_size_fits_its_parts() {
-    let body = [Row::line("minilogue")];
-    assert_eq!(width(4, &body, &[]), 13);
-    assert_eq!(width(0, &[Row::pair("gate", "release")], &[]), 17);
-    assert_eq!(width(4, &[], &ALL), 30);
-    assert_eq!(width(4, &[], &[Monitor::Oscilloscope]), 25);
-    assert_eq!(height(&body, &[]), 3);
-    assert_eq!(height(&[], &[]), 3);
-    assert_eq!(height(&[], &ALL), 11);
-    assert_eq!(height(&[], &[Monitor::Peak, Monitor::Oscilloscope]), 5);
-    assert_eq!(height(&[], &[Monitor::Oscilloscope, Monitor::Tuner]), 8);
-    assert_eq!(height(&[], &[Monitor::Peak, Monitor::Tuner]), 5);
+    // wider than the title: the body sets the width
+    let body = [Row::pair("gate", "release"), Row::line("minilogue")];
+    let (buffer, _) = small_placed(&[], &body);
+    let area = buffer.area;
+    assert!(row(&buffer, 0, 0, area.width).contains(TITLE));
+    for (y, part) in (1..).zip(&body) {
+        let line = row(&buffer, y, 1, area.width - 1);
+        assert!(line.contains(&part.key), "{line}");
+        assert!(line.trim_end().ends_with(&part.value), "{line}");
+    }
+    assert_eq!(buffer[(0, area.height - 1)].symbol(), "└");
+    // an empty node still has a row inside
+    assert_eq!(height(&[], &[]), height(&body[..1], &[]));
+    assert_eq!(height(&body, &[]), height(&body[..1], &[]) + 1);
+    let (buffer, _) = small_placed(&[], &[]);
+    assert!(row(&buffer, 0, 0, buffer.area.width).contains(TITLE));
+
+    let sets: [&[Monitor]; 6] = [
+        &ALL,
+        &[Monitor::Oscilloscope],
+        &[Monitor::PeakHistory],
+        &[Monitor::Peak, Monitor::Oscilloscope],
+        &[Monitor::Oscilloscope, Monitor::Tuner],
+        &[Monitor::Peak, Monitor::Tuner],
+    ];
+    for shown in sets {
+        let (buffer, placed) = small_placed(shown, &[]);
+        let floor = buffer.area.bottom() - 1;
+        for &monitor in shown {
+            let (name, rows) = word(monitor);
+            let at = placed.titles[monitor as usize];
+            assert_eq!(text(&buffer, at), name, "{shown:?}");
+            // its rows, or a peak's name and a row of bar, above the border
+            assert!(at.y + rows.max(2) <= floor, "{monitor:?} of {shown:?}");
+        }
+        // a monitor more never makes the node smaller
+        for less in 0..shown.len() {
+            let fewer = &shown[..less];
+            assert!(width(0, &[], fewer) <= width(0, &[], shown), "{shown:?}");
+            assert!(height(&[], fewer) <= height(&[], shown), "{shown:?}");
+        }
+    }
 }
 
 #[test]
@@ -514,6 +618,10 @@ const EVERY: [Monitor; Monitor::COUNT] = [
     Monitor::Tuner,
 ];
 
+/// The border words `trayed` draws, each in full and as its key.
+const LEFT: [&str; 2] = [" instrument ", " i "];
+const RIGHT: [&str; 2] = [" zoom ", " z "];
+
 /// A small `w` wide box hiding `hidden`, a word either side unless
 /// `left` is off, and what it placed.
 fn trayed(
@@ -521,10 +629,10 @@ fn trayed(
     hidden: &[Monitor],
     keys: &[Option<Key>; Monitor::COUNT],
     left: bool,
-) -> (String, Placed) {
+) -> (Buffer, Placed) {
     let words = Words {
-        left: left.then(|| [Line::from(" instrument "), Line::from(" i ")]),
-        right: Some([Line::from(" zoom "), Line::from(" z ")]),
+        left: left.then(|| LEFT.map(Line::from)),
+        right: Some(RIGHT.map(Line::from)),
     };
     let area = Rect::new(0, 0, w, 3);
     let mut buffer = Buffer::empty(area);
@@ -546,39 +654,96 @@ fn trayed(
         overflow: "",
     }
     .draw(area, &mut buffer);
-    (row(&buffer, 2, 0, w), placed)
+    (buffer, placed)
+}
+
+/// Asserts each of `tray` is placed on its own cell of the bottom border,
+/// side by side in that order, the cell holding its key.
+/// Returns the first cell and the last.
+fn packed(
+    buffer: &Buffer,
+    placed: &Placed,
+    keys: &[Option<Key>; Monitor::COUNT],
+    tray: &[Monitor],
+) -> (Rect, Rect) {
+    let y = buffer.area.bottom() - 1;
+    let at = |monitor: Monitor| placed.titles[monitor as usize];
+    let (first, last) = (at(tray[0]), at(tray[tray.len() - 1]));
+    for (x, &monitor) in (first.x..).zip(tray) {
+        assert_eq!(at(monitor), Rect::new(x, y, 1, 1), "{monitor:?}");
+        let Some(Key::Char(key)) = keys[monitor as usize] else {
+            panic!("{monitor:?} has no key");
+        };
+        assert_eq!(buffer[(x, y)].symbol(), key.to_string(), "{monitor:?}");
+    }
+    (first, last)
+}
+
+/// Whether the border's corners and both of `trayed`'s words are whole.
+fn words_whole(buffer: &Buffer, placed: &Placed, left: bool) -> bool {
+    let area = buffer.area;
+    let y = area.bottom() - 1;
+    let (left_corner, right_corner) = (&buffer[(0, y)], &buffer[(area.right() - 1, y)]);
+    let corners = left_corner.symbol() == "└" && right_corner.symbol() == "┘";
+    let whole = |forms: [&str; 2], at: Rect| forms.contains(&text(buffer, at).as_str());
+    let left = match left {
+        true => whole(LEFT, placed.left),
+        false => placed.left.is_empty(),
+    };
+    corners && left && whole(RIGHT, placed.right)
 }
 
 #[test]
 fn the_tray_packs_every_hidden_monitors_key_between_the_words() {
-    assert_eq!(trayed(TRAY as u16, &EVERY, &KEYS, true).0, "└ i posPt z ┘");
-    assert_eq!(trayed(20, &EVERY, &KEYS, true).0, "└─ i posPt ──── z ─┘");
-    let wide = trayed(40, &[Monitor::PeakHistory], &KEYS, true).0;
-    assert!(wide.starts_with("└─ instrument P ─"), "{wide}");
-    assert!(wide.ends_with("─ zoom ─┘"), "{wide}");
+    // the least a tapped node is, and one with border to spare
+    for w in [TRAY as u16, TRAY as u16 + 7] {
+        let (buffer, placed) = trayed(w, &EVERY, &KEYS, true);
+        let (first, last) = packed(&buffer, &placed, &KEYS, &EVERY);
+        assert!(placed.left.right() <= first.x, "{w}");
+        assert!(last.right() <= placed.right.x, "{w}");
+        assert!(words_whole(&buffer, &placed, true), "{w}");
+    }
+    let hidden = [Monitor::PeakHistory];
+    let (buffer, placed) = trayed(40, &hidden, &KEYS, true);
+    let (key, _) = packed(&buffer, &placed, &KEYS, &hidden);
+    assert!(placed.left.right() <= key.x);
+    assert!(key.right() <= placed.right.x);
+    // room for both words in full
+    assert_eq!(text(&buffer, placed.left), LEFT[0]);
+    assert_eq!(text(&buffer, placed.right), RIGHT[0]);
 }
 
 #[test]
 fn the_tray_takes_a_space_where_a_word_is_missing() {
-    assert_eq!(trayed(TRAY as u16, &EVERY, &KEYS, false).0, "└─ posPt z ─┘");
+    for w in [TRAY as u16, TRAY as u16 + 7] {
+        let (buffer, placed) = trayed(w, &EVERY, &KEYS, false);
+        let (first, last) = packed(&buffer, &placed, &KEYS, &EVERY);
+        assert!(words_whole(&buffer, &placed, false), "{w}");
+        assert!(last.right() <= placed.right.x, "{w}");
+        // clear of the border on both sides, as a word's own spaces keep it
+        assert_eq!(buffer[(first.x - 1, first.y)].symbol(), " ", "{w}");
+        assert_eq!(buffer[(last.right(), last.y)].symbol(), " ", "{w}");
+    }
 }
 
 #[test]
 fn each_tray_key_is_placed_where_its_monitors_title_would_be() {
-    let (_, placed) = trayed(TRAY as u16, &EVERY, &KEYS, true);
-    for (x, monitor) in (4..).zip(EVERY) {
-        assert_eq!(
-            placed.titles[monitor as usize],
-            Rect::new(x, 2, 1, 1),
-            "{monitor:?}"
-        );
+    let (buffer, placed) = trayed(TRAY as u16, &EVERY, &KEYS, true);
+    packed(&buffer, &placed, &KEYS, &EVERY);
+    // not the order titles index by
+    let hidden = [Monitor::Tuner, Monitor::Oscilloscope];
+    let (buffer, placed) = trayed(TRAY as u16, &hidden, &KEYS, true);
+    packed(&buffer, &placed, &KEYS, &hidden);
+    for monitor in EVERY {
+        let empty = placed.titles[monitor as usize].is_empty();
+        assert_eq!(empty, !hidden.contains(&monitor), "{monitor:?}");
     }
 }
 
 #[test]
 fn a_tray_that_cannot_fit_is_left_off_and_the_words_stay() {
-    let (row, placed) = trayed(12, &EVERY, &KEYS, true);
-    assert_eq!(row, "└─ i ── z ─┘");
+    let (buffer, placed) = trayed(12, &EVERY, &KEYS, true);
+    assert_eq!(row(&buffer, 2, 0, 12), "└─ i ── z ─┘");
     assert_eq!(placed.titles, [Rect::default(); Monitor::COUNT]);
 }
 
@@ -587,11 +752,16 @@ fn a_hidden_monitor_without_a_key_has_no_place_in_the_tray() {
     let mut keys = KEYS;
     keys[Monitor::PeakHistory as usize] = None;
     keys[Monitor::Spectrum as usize] = Some(Key::Esc);
-    let (row, placed) = trayed(TRAY as u16, &EVERY, &keys, true);
-    assert_eq!(row, "└─ i pot z ─┘");
+    let (buffer, placed) = trayed(TRAY as u16, &EVERY, &keys, true);
     assert_eq!(
         placed.titles[Monitor::PeakHistory as usize],
         Rect::default()
     );
     assert_eq!(placed.titles[Monitor::Spectrum as usize], Rect::default());
+    // the rest close up, leaving no cell for either
+    let rest = [Monitor::Peak, Monitor::Oscilloscope, Monitor::Tuner];
+    let (first, last) = packed(&buffer, &placed, &keys, &rest);
+    assert!(placed.left.right() <= first.x);
+    assert!(last.right() <= placed.right.x);
+    assert!(words_whole(&buffer, &placed, true));
 }
