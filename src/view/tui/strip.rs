@@ -3,6 +3,7 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 
+use crate::spec::Names;
 use crate::view::look::Look;
 use crate::view::node::Row;
 
@@ -22,6 +23,18 @@ pub(super) enum Lit {
     Above,
     /// a held note below the strip, folded up onto its bottom octave
     Below,
+}
+
+/// The lowest and highest octave a strip may start at, so its two octaves
+/// stay within MIDI's notes.
+const REACH: (i8, i8) = (-1, 7);
+
+/// Where a strip set to start at `octave` starts once the keyboard's octave
+/// keys have moved `shift` octaves from where they began.
+pub(super) fn shifted(octave: i8, shift: i32) -> i8 {
+    let (low, high) = REACH;
+    let at = (i32::from(octave) + shift).clamp(low.into(), high.into());
+    i8::try_from(at).unwrap_or(octave)
 }
 
 /// The note the strip's first key plays: octave 4 starts at C4, 60.
@@ -81,6 +94,22 @@ pub(super) fn rows(down: u128, octave: i8, look: &Look) -> [Row; 3] {
         Row::styled(Line::from(spans).style(Style::new().bg(c.key_background)))
     };
     [row(false), row(false), row(true)]
+}
+
+/// The row over the strip naming its first two Cs, each over its key.
+pub(super) fn labels(octave: i8, names: &Names) -> Row {
+    let name = |note: i32| {
+        u8::try_from(note)
+            .ok()
+            .and_then(|note| names.name(note))
+            .map_or_else(|| note.to_string(), str::to_string)
+    };
+    let low = start(octave);
+    Row::line(format!(
+        "{:<OCTAVE$}{}",
+        name(low),
+        name(low + OCTAVE as i32)
+    ))
 }
 
 #[cfg(test)]

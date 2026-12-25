@@ -555,10 +555,11 @@ struct Midi {
     devices: Vec<Row>,
     /// note rows, at least one
     rows: usize,
-    /// where its strip starts
+    /// where its strip starts before the octave keys move it
     octave: i8,
-    /// what the box shows, listed and lit; `None` until first drawn
-    held: Option<(Held, u128)>,
+    /// what the box shows, listed and lit, and the keyboard's octave shift;
+    /// `None` until first drawn
+    held: Option<(Held, u128, i32)>,
 }
 
 impl Boxes {
@@ -613,20 +614,30 @@ impl Boxes {
         }
     }
 
-    /// Rebuild each MIDI input's rows when what it holds has changed: its
-    /// devices, its octave, its strip, then the notes it holds, named or,
-    /// with `degrees`, as scale degrees.
-    pub(super) fn press(&mut self, pressed: &Pressed, names: &Names, look: &Look, degrees: bool) {
+    /// Rebuild each MIDI input's rows when what it holds or `shift` has
+    /// changed: its devices, its first two Cs named over its strip, then
+    /// the notes it holds, named or, with `degrees`, as scale degrees. `shift` is how
+    /// far the keyboard's octave keys have moved from where they began;
+    /// the strip moves with them.
+    pub(super) fn press(
+        &mut self,
+        pressed: &Pressed,
+        shift: i32,
+        names: &Names,
+        look: &Look,
+        degrees: bool,
+    ) {
         for (input, midi) in self.midi.iter_mut().enumerate() {
             let held = pressed.held(input);
             let down = pressed.down(input);
-            if midi.held == Some((held, down)) {
+            if midi.held == Some((held, down, shift)) {
                 continue;
             }
-            midi.held = Some((held, down));
+            midi.held = Some((held, down, shift));
+            let octave = super::strip::shifted(midi.octave, shift);
             let mut body = midi.devices.clone();
-            body.push(Row::pair("oct", midi.octave.to_string()));
-            body.extend(super::strip::rows(down, midi.octave, look));
+            body.push(super::strip::labels(octave, names));
+            body.extend(super::strip::rows(down, octave, look));
             body.extend(held_rows(&held, names, midi.rows, degrees));
             self.bodies[midi.node] = body;
             self.overflows[midi.node] = overflow(&held, midi.rows);
