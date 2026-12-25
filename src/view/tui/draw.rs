@@ -4,7 +4,7 @@ use super::*;
 use crate::input::keyboard::Held;
 use crate::input::midi::Pressed;
 use crate::view::node::Placed;
-use crate::view::widgets::tuner::{self, Ink};
+use crate::view::widgets::tuner::Ink;
 
 /// Everything one frame is drawn from, gathered once per iteration.
 ///
@@ -483,18 +483,8 @@ pub(super) fn tinies<'a>(
     let tuner = Tiny::Tuner {
         reading,
         name: reading.and_then(|r| names.name(r.note)),
-        // the widget's own copies, so it names nothing of the crate
-        tolerances: tuner::Tolerances {
-            exact: config.monitor_tuner_tolerances.exact,
-            near: config.monitor_tuner_tolerances.near,
-            off: config.monitor_tuner_tolerances.off,
-        },
-        scale: tuner::Scale {
-            span: config.monitor_tuner_scale.span,
-            tick: config.monitor_tuner_scale.tick,
-            fine: config.monitor_tuner_scale.fine,
-            zoom: config.monitor_tuner_scale.zoom,
-        },
+        tolerances: config.monitor_tuner_tolerances.into(),
+        scale: config.monitor_tuner_scale.into(),
         pill_inset: config.monitor_tuner_pill_inset,
         // muting changes what is heard, not what the tap reads: a muted
         // mic is the usual one to tune

@@ -48,6 +48,7 @@ mod meters;
 mod strip;
 mod taps;
 mod title;
+mod tuner;
 
 use self::draw::{draw, pane, Boxes, View};
 use self::footer::{Footer, Latest};
