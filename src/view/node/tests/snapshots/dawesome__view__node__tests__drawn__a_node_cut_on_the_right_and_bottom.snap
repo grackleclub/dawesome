@@ -1,0 +1,12 @@
+---
+source: src/view/node/tests/drawn.rs
+expression: "text(&node, area)"
+---
+┌ a voice nam… ─────›
+│peak│ oscilloscope
+│ ██ │ ⡇⣿⢸⡇⡇⣿⢸⢸⡇⣿⢸⢸⡇
+│ ██ │ ⢸⡇⡇⣿⢸⡇⡇⣿⢸⢸⡇⣿⢸
+│ ██ │ spectrum
+│ ██ │ █████████████
+│ ██ │ █████████████
+│ ██ │ Peak (history
