@@ -302,10 +302,14 @@ fn popped_over(look: &Look, pop: impl FnOnce(&mut ratatui::Frame) -> Rect) -> (B
 
 const UNDER: Style = Style::new().fg(Color::Indexed(7)).bg(Color::Indexed(8));
 const GRAY: Color = Color::Indexed(9);
+const PAPER: Color = Color::Indexed(10);
 
 #[test]
-fn under_a_popup_every_cell_turns_one_faint_gray_and_keeps_its_background() {
-    let look = popped(|colors| colors.popup_under = GRAY);
+fn under_a_popup_every_cell_turns_one_faint_gray_on_the_themes_background() {
+    let look = popped(|colors| {
+        colors.popup_under = GRAY;
+        colors.background = Some(PAPER);
+    });
     let quit = |frame: &mut ratatui::Frame| {
         let text = super::super::draw::popup(frame, " quit ", vec![Line::from("quit?")], "", &look);
         // the text sits inside a border and a cell of padding
@@ -322,7 +326,7 @@ fn under_a_popup_every_cell_turns_one_faint_gray_and_keeps_its_background() {
             for x in area.left()..area.right() {
                 let cell = &buffer[(x, y)];
                 let grayed = (Some(cell.fg), Some(cell.bg), cell.modifier)
-                    == (Some(GRAY), UNDER.bg, Modifier::DIM);
+                    == (Some(GRAY), Some(PAPER), Modifier::DIM);
                 let inside = placed.contains(ratatui::layout::Position::new(x, y));
                 assert_eq!(grayed, !inside, "{x} {y} {placed:?}");
                 if inside {

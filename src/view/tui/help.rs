@@ -1,7 +1,7 @@
 //! The help overlay, read off the keymap so it shows the layout's own keys.
 
 use ratatui::layout::{Constraint, Flex, Layout, Margin, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Padding, Paragraph};
 use ratatui::Frame;
@@ -270,11 +270,12 @@ fn hints(keymap: &Keymap, look: &Look) -> (Line<'static>, Line<'static>) {
     (close, hint("q".to_string(), " quit"))
 }
 
-/// Grays out the whole frame under a popup, keeping each cell's
-/// background.
+/// Grays out the whole frame under a popup. A background of a cell's own,
+/// as the MIDI strip's, gives way to the theme's, or it would stay lit.
 pub(super) fn dim(frame: &mut Frame, look: &Look) {
     let gray = Style::new()
         .fg(look.color.popup_under)
+        .bg(look.color.background.unwrap_or(Color::Reset))
         .add_modifier(Modifier::DIM);
     let whole = frame.area();
     frame.buffer_mut().set_style(whole, gray);
