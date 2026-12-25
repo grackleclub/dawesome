@@ -4,6 +4,7 @@ use super::*;
 use crate::input::keyboard::Held;
 use crate::input::midi::Pressed;
 use crate::view::node::Placed;
+use crate::view::widgets::tuner::Ink;
 
 /// Everything one frame is drawn from, gathered once per iteration.
 ///
@@ -40,6 +41,8 @@ pub(super) struct View<'a> {
     pub(super) shown: &'a [[bool; 4]],
     pub(super) muted: &'a [bool],
     pub(super) taps: &'a [Option<Tap>],
+    /// each note as the scene spells it, for the tuner
+    pub(super) names: &'a Names,
     pub(super) boxes: &'a Boxes,
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
@@ -107,6 +110,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         shown,
         muted,
         taps,
+        names,
         scene,
         scenes,
         ..
@@ -126,7 +130,13 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
     let monitors: Vec<Tinies> = (0..topology.nodes.len())
         .map(|i| {
             let tap = taps.get(i).and_then(Option::as_ref);
-            tinies(tap, config, look, muted.get(i).copied().unwrap_or(false))
+            tinies(
+                tap,
+                names,
+                config,
+                look,
+                muted.get(i).copied().unwrap_or(false),
+            )
         })
         .collect();
     let Boxes {
@@ -464,11 +474,29 @@ pub(super) fn scene_menu(
 /// Without a tap, a node's monitors draw silence.
 pub(super) fn tinies<'a>(
     tap: Option<&'a Tap>,
+    names: &'a Names,
     config: &TuiConfig,
     look: &Look,
     muted: bool,
 ) -> Tinies<'a> {
-    let mut tinies = [Tiny::Tuner(None); 4];
+    let reading = tap.and_then(Tap::reading);
+    let tuner = Tiny::Tuner {
+        reading,
+        name: reading.and_then(|r| names.name(r.note)),
+        tolerances: config.monitor_tuner_tolerances.into(),
+        scale: config.monitor_tuner_scale.into(),
+        pill_inset: config.monitor_tuner_pill_inset,
+        // muting changes what is heard, not what the tap reads: a muted
+        // mic is the usual one to tune
+        ink: Ink {
+            exact: look.color.tuner_exact,
+            near: look.color.tuner_near,
+            off: look.color.tuner_off,
+            none: look.color.tuner_none,
+            grid: look.color.tuner_grid,
+        },
+    };
+    let mut tinies = [tuner; 4];
     tinies[Monitor::Oscilloscope as usize] = Tiny::Scope {
         wave: tap.map_or(&[], |tap| &tap.wave),
         trace: match (muted, tap) {
@@ -502,7 +530,6 @@ pub(super) fn tinies<'a>(
         warn_at: meter::scale(10f32.powf(warn_db / 20.0), config.meter_floor_db),
         clip: ink(look.color.gain_clip),
     };
-    tinies[Monitor::Tuner as usize] = Tiny::Tuner(tap.and_then(Tap::reading));
     tinies
 }
 

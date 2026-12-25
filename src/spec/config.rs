@@ -253,6 +253,19 @@ pub struct TuiConfig {
     pub monitor_tuner_interval: Duration,
     /// The tuner's lowest and highest pitch, in Hz.
     pub monitor_tuner_range: (f32, f32),
+    pub monitor_tuner_tolerances: Tolerances,
+    pub monitor_tuner_scale: Scale,
+    /// Cells the in-tune band behind the note's name stops short of either
+    /// end.
+    pub monitor_tuner_pill_inset: u16,
+    /// Sound each detection reads, unless the lowest pitch needs more.
+    pub monitor_tuner_window: Duration,
+    /// Correlation, 0 to 1, a period needs to read as a pitch.
+    pub monitor_tuner_clarity: f32,
+    /// A shorter period scoring within this share of the best wins.
+    pub monitor_tuner_harmonic: f32,
+    /// dBFS below which a tuner reads silence.
+    pub monitor_tuner_floor_db: f32,
     /// dBFS above which a gain bar draws in `monitor.gain.warn`.
     pub monitor_gain_warn_db: f32,
     /// How long a warning or error stays in the footer.
@@ -301,6 +314,14 @@ pub struct Colors {
     pub spectrum_muted: ratatui::style::Color,
     /// the mark of a column below the spectrum floor
     pub spectrum_floor: ratatui::style::Color,
+    /// the needle and note within `monitor.tuner.exact`
+    pub tuner_exact: ratatui::style::Color,
+    pub tuner_near: ratatui::style::Color,
+    pub tuner_off: ratatui::style::Color,
+    /// the needle past `monitor.tuner.off`, and the reading of no pitch
+    pub tuner_none: ratatui::style::Color,
+    /// the meter's ticks and center
+    pub tuner_grid: ratatui::style::Color,
     /// a node with no tap, a row number with no key
     pub graph_inactive: ratatui::style::Color,
     /// an unmuted edge and its arrow
@@ -351,6 +372,28 @@ pub struct Show {
     /// the audio input heard through the mix
     pub through: [bool; 4],
     pub out: [bool; 4],
+}
+
+/// Cents either side of a note within which a tuner's reading is exact,
+/// near, or off; past `off` it is noise. Each below the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Tolerances {
+    pub exact: f32,
+    pub near: f32,
+    pub off: f32,
+}
+
+/// The tuner meter's scale, in cents either side of the center: a short
+/// tick per cent to `fine`, long ticks every `tick`, ends at `span`, each
+/// below the next; at most `zoom` cells a cent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Scale {
+    pub span: u16,
+    pub tick: u16,
+    pub fine: u16,
+    pub zoom: u16,
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.

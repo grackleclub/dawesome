@@ -801,6 +801,7 @@ fn screen_in(
         false,
     );
     let view = View {
+        names: &model.names,
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
@@ -1075,13 +1076,13 @@ fn a_tap_updates_only_the_monitors_shown() {
     let window = tone(1000.0);
     let gain_only = [false, false, true, false];
     let dt = Duration::from_millis(20);
-    tap.update(gain_only, &window, 48000.0, &scope, dt, -60.0)
+    tap.update(gain_only, &window, 48000.0, &scope, &equal(), dt)
         .unwrap();
     assert!(tap.wave.is_empty());
     assert!(tap.transform.amplitudes().iter().all(|&a| a == 0.0));
     assert!(tap.meter.level() > 0.0);
     let every = [true; 4];
-    tap.update(every, &window, 48000.0, &scope, dt, -60.0)
+    tap.update(every, &window, 48000.0, &scope, &equal(), dt)
         .unwrap();
     assert_eq!(tap.wave.len(), 48);
     assert!(tap.transform.amplitudes().iter().any(|&a| a > 0.0));
@@ -1116,14 +1117,22 @@ fn tone(hz: f32) -> Vec<f32> {
         .collect()
 }
 
+/// No note named, so a tuner draws MIDI numbers.
+static NO_NAMES: Names = Names::new(Vec::new(), Vec::new(), Vec::new());
+
+/// Twelve-tone equal temperament from A440.
+fn equal() -> [f32; 128] {
+    core::array::from_fn(|note| 440.0 * 2f32.powf((note as f32 - 69.0) / 12.0))
+}
+
 fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
     tap.update(
         [false, false, false, shown],
         window,
         48000.0,
         &Scope::new(1.0),
+        &equal(),
         Duration::from_millis(dt_ms),
-        -60.0,
     )
     .unwrap();
 }
@@ -1144,8 +1153,8 @@ fn a_tap_reads_non_finite_samples_as_silence() {
         &window,
         48000.0,
         &scope,
+        &equal(),
         Duration::from_millis(20),
-        -60.0,
     )
     .unwrap();
     assert!(!tap.wave.is_empty());
@@ -1161,7 +1170,8 @@ fn a_tap_reads_pitch_only_while_the_tuner_shows() {
     assert_eq!(tap.reading(), None);
     tune(&mut tap, true, &tone(440.0), 20);
     let reading = tap.reading().unwrap();
-    assert_eq!((reading.note, reading.octave, reading.cents), ("A", 4, 0));
+    assert_eq!(reading.note, 69);
+    assert!(reading.cents.abs() < 0.5, "{}", reading.cents);
     assert!((reading.hz - 440.0).abs() < 1.0, "{}", reading.hz);
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
@@ -2209,7 +2219,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         monitors: &[],
         keys: &[None; 4],
         badge: Style::new(),
-        tinies: &[Tiny::Tuner(None); 4],
+        tinies: &[crate::view::monitor::tuner_tiny(None, None); 4],
         spectrum: 0,
         large: false,
         cut: Default::default(),
@@ -2384,8 +2394,8 @@ fn taps_first_tune_on_staggered_frames() {
                 &a4,
                 48000.0,
                 &Scope::new(1.0),
+                &equal(),
                 dt,
-                -60.0,
             )
             .unwrap();
         }
@@ -2461,7 +2471,7 @@ fn each_monitor_draws_from_its_own_slot() {
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = vec![0.25; 8];
     tap.meter.update(0.5, Duration::ZERO);
-    let tinies = super::draw::tinies(Some(&tap), &config, &look, false);
+    let tinies = super::draw::tinies(Some(&tap), &NO_NAMES, &config, &look, false);
     assert_eq!(
         tinies[Monitor::Oscilloscope as usize],
         Tiny::Scope {
@@ -2494,8 +2504,11 @@ fn each_monitor_draws_from_its_own_slot() {
             clip: look.color.gain_clip,
         }
     );
-    assert_eq!(tinies[Monitor::Tuner as usize], Tiny::Tuner(None));
-    let muted = super::draw::tinies(Some(&tap), &config, &look, true);
+    assert!(matches!(
+        tinies[Monitor::Tuner as usize],
+        Tiny::Tuner { reading: None, .. }
+    ));
+    let muted = super::draw::tinies(Some(&tap), &NO_NAMES, &config, &look, true);
     assert!(matches!(
         muted[Monitor::Oscilloscope as usize],
         Tiny::Scope { trace, .. } if trace == look.color.scope_muted
@@ -2509,7 +2522,7 @@ fn each_monitor_draws_from_its_own_slot() {
         muted[Monitor::Gain as usize],
         Tiny::Gain { ink, .. } if ink == look.color.gain_muted
     ));
-    let idle = super::draw::tinies(None, &config, &look, false);
+    let idle = super::draw::tinies(None, &NO_NAMES, &config, &look, false);
     assert_eq!(
         idle[Monitor::Oscilloscope as usize],
         Tiny::Scope {

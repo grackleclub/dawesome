@@ -219,13 +219,7 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     }
     let log: mlua::Table = tui.get("log").unwrap();
     assert!(log.get::<mlua::Value>("color").unwrap().is_nil());
-    let monitor: mlua::Table = tui.get("monitor").unwrap();
-    for group in ["gain", "scope", "spectrum"] {
-        assert!(
-            monitor.get::<mlua::Value>(group).unwrap().is_nil(),
-            "{group}"
-        );
-    }
+    assert!(tui.get::<mlua::Value>("monitor").unwrap().is_nil());
     assert!(!template.contains("palette"));
 }
 
@@ -259,6 +253,14 @@ fn a_rewrite_keeps_the_theme_and_its_overrides() {
 #[test]
 fn a_file_without_a_background_is_not_out_of_date() {
     assert_eq!(lacking(&template().unwrap(), "test", None).unwrap(), None);
+}
+
+#[test]
+fn a_setting_overrides_a_tuner_role() {
+    let colors =
+        colors_of("tui = { color = { monitor = { tuner = { exact = 'red', grid = 240 } } } }");
+    assert_eq!(colors.tuner_exact, Color::Red);
+    assert_eq!(colors.tuner_grid, Color::Indexed(240));
 }
 
 #[test]

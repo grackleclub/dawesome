@@ -48,6 +48,7 @@ mod meters;
 mod strip;
 mod taps;
 mod title;
+mod tuner;
 
 use self::draw::{draw, pane, Boxes, View};
 use self::footer::{Footer, Latest};
@@ -705,7 +706,7 @@ fn drive(
     let mut scope = Scope::new(config.scope_cycles);
     // one window for every tap: the scope's trigger, a transform, and the
     // tuner's lowest pitch all fit
-    let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
+    let tuner = super::pitch::window(rate, &taps::detect(config));
     sources.keep(
         (history.ceil() as usize)
             .max(config.spectrum_size)
@@ -760,7 +761,8 @@ fn drive(
             };
             let rate = sources.rate(tap.stream);
             let window = sources.window(tap.stream);
-            tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
+            let tuning = still.freqs.row(i32::from(still.freqs.root()));
+            tap.update(shown, window, rate, &scope, tuning, dt)?;
         }
         boxes.key(
             &still.topology,
@@ -802,6 +804,7 @@ fn drive(
             shown: &shown,
             muted: &muted,
             taps: &taps,
+            names: &still.names,
             boxes: &boxes,
             message: latest.at(now),
             counts,

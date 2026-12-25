@@ -9,64 +9,61 @@ use alloc::vec::Vec;
 use crate::approx;
 use crate::view::widgets::tuner::Reading;
 
-/// The fewest samples read; more costs frame time for no accuracy, unless
-/// the lowest pitch needs them.
-const WINDOW: usize = 4096;
-/// Squared, so 0.5 correlation.
-const MIN_SCORE: f32 = 0.25;
-/// Squared RMS of silence, -60 dBFS.
-const MIN_POWER: f32 = 1e-6;
-/// A shorter period within this share of the best wins, so a fundamental
-/// is not taken for its multiple. Squared, so 0.9.
-const SHARE: f32 = 0.81;
-
-const NOTES: [&str; 12] = [
-    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-];
-
-/// In hz, from `tui.monitor.tuner_low` and `tuner_high`: 25 to 2000 by
-/// default.
+/// From `monitor.tuner`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Range {
+pub(crate) struct Detect {
+    /// Hz
     pub(crate) low: f32,
+    /// Hz
     pub(crate) high: f32,
+    /// Seconds read, unless two of `low`'s periods need more.
+    pub(crate) window: f32,
+    /// The correlation, 0 to 1, a period needs to read as a pitch.
+    pub(crate) clarity: f32,
+    /// A shorter period within this share of the best wins, so a
+    /// fundamental is not taken for its multiple.
+    pub(crate) harmonic: f32,
+    /// Mean squared sample of silence.
+    pub(crate) floor: f32,
 }
 
 /// The longest period read, in samples: at a high rate a low bound past
 /// it reads nothing rather than costing more each frame.
 const LONGEST: usize = 4096;
 
-/// Samples `detect` reads: 4096, or two of `low`'s periods and a little
-/// when longer, so its period fits twice.
-pub(crate) fn window(sample_rate: f32, low: f32) -> usize {
-    WINDOW.max(2 * longest(sample_rate, low) + 4)
+/// Samples `detect` reads: its window, or two of `low`'s periods and a
+/// little when longer, so its period fits twice.
+pub(crate) fn window(sample_rate: f32, detect: &Detect) -> usize {
+    let fewest = (detect.window * sample_rate) as usize;
+    fewest.max(2 * longest(sample_rate, detect.low) + 4)
 }
 
 fn longest(sample_rate: f32, low: f32) -> usize {
     ((sample_rate / low) as usize).min(LONGEST)
 }
 
-/// The pitch of `samples` in hz within `range`; `None` for silence, noise
-/// or a non-finite sample. `scores` is scratch, so calls do not allocate.
+/// The pitch of `samples` in hz within `detect`'s range; `None` for
+/// silence, noise or a non-finite sample. `scores` is scratch, so calls
+/// do not allocate.
 pub(crate) fn detect(
     samples: &[f32],
     sample_rate: f32,
-    range: Range,
+    detect: Detect,
     scores: &mut Vec<f32>,
 ) -> Option<f32> {
-    let newest = window(sample_rate, range.low);
+    let newest = window(sample_rate, &detect);
     let window = &samples[samples.len().saturating_sub(newest)..];
     if window.iter().any(|sample| !sample.is_finite()) {
         return None;
     }
     let power = window.iter().map(|s| s * s).sum::<f32>() / window.len().max(1) as f32;
-    if power < MIN_POWER {
+    if power < detect.floor {
         return None;
     }
 
     // one lag past each end, so a period at the limit can be a peak
-    let shortest = (approx::ceil(sample_rate / range.high) as usize).saturating_sub(1);
-    let longest = (longest(sample_rate, range.low) + 1).min(window.len() / 2);
+    let shortest = (approx::ceil(sample_rate / detect.high) as usize).saturating_sub(1);
+    let longest = (longest(sample_rate, detect.low) + 1).min(window.len() / 2);
     if shortest < 1 || longest < shortest + 2 {
         return None;
     }
@@ -88,10 +85,12 @@ pub(crate) fn detect(
             .filter(|&at| scores[at] > scores[at - 1] && scores[at] >= scores[at + 1])
     };
     let best = peaks().map(|at| scores[at]).fold(0.0, f32::max);
-    if best < MIN_SCORE {
+    // scores are squared correlations
+    if best < detect.clarity * detect.clarity {
         return None;
     }
-    let at = peaks().find(|&at| scores[at] >= best * SHARE)?;
+    let share = detect.harmonic * detect.harmonic;
+    let at = peaks().find(|&at| scores[at] >= best * share)?;
 
     let (before, here, after) = (scores[at - 1], scores[at], scores[at + 1]);
     let bend = before - 2.0 * here + after;
@@ -126,23 +125,20 @@ fn cross(head: &[f32], tail: &[f32]) -> f32 {
     lanes.iter().sum::<f32>() + rest
 }
 
-/// The note nearest `hz`, a positive finite pitch.
-pub(crate) fn name(hz: f32) -> Reading {
-    let cents = round(1200.0 * approx::log2(hz / 440.0));
-    // counted from A4, MIDI 69
-    let semitones = (cents + 50).div_euclid(100);
-    let midi = 69 + semitones;
-    Reading {
-        note: NOTES[midi.rem_euclid(12) as usize],
-        octave: midi.div_euclid(12) - 1,
-        cents: cents - semitones * 100,
+/// The note of `tuning`, Hz by MIDI note, nearest `hz`, a positive
+/// finite pitch; `None` when `tuning` is empty.
+pub(crate) fn nearest(hz: f32, tuning: &[f32]) -> Option<Reading> {
+    // the ratio either way, so no log until the winner
+    let apart = |note: f32| if hz > note { hz / note } else { note / hz };
+    let (note, at) = tuning
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| apart(**a).total_cmp(&apart(**b)))?;
+    Some(Reading {
+        note: u8::try_from(note).unwrap_or(u8::MAX),
+        cents: 1200.0 * approx::log2(hz / at),
         hz,
-    }
-}
-
-/// Halves round up.
-fn round(x: f32) -> i32 {
-    -(approx::ceil(-x - 0.5) as i32)
+    })
 }
 
 #[cfg(test)]

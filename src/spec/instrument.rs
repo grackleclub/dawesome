@@ -516,9 +516,13 @@ impl Freqs {
     /// Hz of `note` counted from `root`, which may lie outside MIDI's
     /// range once transposed; `None` above note 127.
     pub fn hz_at(&self, note: u8, root: i32) -> Option<f32> {
+        self.row(root).get(usize::from(note)).copied()
+    }
+
+    /// Hz by note, counted from `root`.
+    pub fn row(&self, root: i32) -> &[f32; 128] {
         // `rooted` refuses no rows, so the length is at least 1
-        let row = root.rem_euclid(self.rows.len() as i32) as usize;
-        self.rows[row].get(usize::from(note)).copied()
+        &self.rows[root.rem_euclid(self.rows.len() as i32) as usize]
     }
 
     /// Every row, for warnings about the whole table.
