@@ -201,7 +201,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
         for at in &hits.nodes {
             at.set(Rect::default());
         }
-        let row = (1..=9).find(|&n| grid.row_voice(n) == Some(at));
+        let row = (1..=9).find(|&n| grid.row(n) == Some(at));
         let row = row.map_or(String::new(), |n| format!("{n} "));
         let shows = shown.get(at).copied().unwrap_or_default();
         let node = Node {
