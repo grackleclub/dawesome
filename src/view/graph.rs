@@ -145,6 +145,15 @@ impl Laid<'_> {
     pub(crate) fn mark(&self, node: usize) -> Option<(usize, usize)> {
         self.marks.get(node).copied().flatten()
     }
+
+    /// The sides of `node`'s box the area's edge cuts off.
+    fn cut(&self, node: usize) -> Cut {
+        let at = self.boxes[node];
+        Cut {
+            right: usize::from(at.width) < self.wides[node],
+            bottom: at.height < self.parts[node].tall(),
+        }
+    }
 }
 
 impl<'a> Graph<'a> {
@@ -443,7 +452,6 @@ impl Graph<'_> {
             area,
             ref parts,
             ref layout,
-            ref wides,
             ref boxes,
             ..
         } = *laid;
@@ -495,10 +503,7 @@ impl Graph<'_> {
                 tinies: &self.monitors[i],
                 spectrum: 0,
                 large: false,
-                cut: Cut {
-                    right: usize::from(at.width) < wides[i],
-                    bottom: at.height < part.tall(),
-                },
+                cut: laid.cut(i),
                 words: self.words.filter(|_| focused),
                 overflow: self.overflows.get(i).map_or("", String::as_str),
             }
