@@ -31,7 +31,7 @@ fn baked(ctor: &str, ms: u32) -> (Vec<f32>, Vec<f32>) {
         }})
         "#
     );
-    let scene = load_source(&source, "test", 1000).unwrap();
+    let scene = load_fixed(&source, "test", 1000).unwrap();
     let instrument = &scene.timeline.instruments[0];
     (
         levels(instrument.attack(), 1000.0, 0.0, 1.0),
@@ -85,7 +85,7 @@ fn any_function_of_t_is_a_curve() {
 
 #[test]
 fn a_curve_outside_0_to_1_is_clamped_and_named() {
-    let scene = load_source(
+    let scene = load_fixed(
         &case("a_curve_outside_0_to_1_is_clamped_and_named"),
         "test",
         1000,
@@ -98,7 +98,7 @@ fn a_curve_outside_0_to_1_is_clamped_and_named() {
         report.diagnostics.iter().any(|d| d.kind
             == DiagnosticKind::CurveClamped {
                 field: "attack_curve",
-                points: 1025,
+                points: CURVE_POINTS + 1,
             }),
         "{:?}",
         report.diagnostics
@@ -119,9 +119,15 @@ fn bakes_the_triangle_landmarks() {
     // one waveform is a table of one frame, until wavetables add more
     assert_eq!(table.frame_count(), 1);
     let wave = table.frame(0);
-    assert_eq!(wave.len(), 2048);
+    assert_eq!(wave.len(), TABLE_SIZE);
 
-    for (index, expected) in [(0, 0.0), (512, 1.0), (1024, 0.0), (1536, -1.0)] {
+    let quarter = TABLE_SIZE / 4;
+    for (index, expected) in [
+        (0, 0.0),
+        (quarter, 1.0),
+        (2 * quarter, 0.0),
+        (3 * quarter, -1.0),
+    ] {
         assert!(
             (wave[index] - expected).abs() < 1e-4,
             "wave[{index}] = {} want {expected}",
@@ -135,7 +141,7 @@ fn bakes_the_triangle_landmarks() {
 #[test]
 fn a_stretched_curve_matches_the_curve() {
     let rate = 96000.0;
-    let scene = load_source(
+    let scene = load_fixed(
         &case("a_stretched_curve_matches_the_curve"),
         "test",
         rate as u32,
@@ -161,7 +167,7 @@ fn a_curve_is_baked_once_whatever_its_length_or_rate() {
         &short.timeline.instruments[0].attack(),
         &long.timeline.instruments[0].attack(),
     );
-    assert_eq!(short.curve.len(), 1025);
+    assert_eq!(short.curve.len(), CURVE_POINTS + 1);
     assert_eq!(short.curve, long.curve);
 
     // the length is stretched to at playback

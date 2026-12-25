@@ -79,7 +79,7 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 6000.0, bound: "10 to 5000" }"#,
         ),
         (
-            "return { monitor = { tuner = { low = 2000 } } }",
+            "return { monitor = { tuner = { low = 2000, high = 2000 } } }",
             "monitor.tuner",
             r#"ConfigOrder { low: "low", low_value: 2000.0, high: "high", high_value: 2000.0 }"#,
         ),
@@ -289,12 +289,12 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (
-            "return { tui = { meter = { latency = { floor = 100 } } } }",
+            "return { tui = { meter = { latency = { floor = 100, ceil = 100 } } } }",
             "tui.meter.latency",
             r#"ConfigOrder { low: "floor", low_value: 100.0, high: "ceil", high_value: 100.0 }"#,
         ),
         (
-            "return { tui = { meter = { latency = { render = { warn = 10 } } } } }",
+            "return { tui = { meter = { latency = { render = { warn = 10, danger = 10 } } } } }",
             "tui.meter.latency.render",
             r#"ConfigOrder { low: "warn", low_value: 10.0, high: "danger", high_value: 10.0 }"#,
         ),
@@ -304,7 +304,7 @@ fn a_bad_value_is_named() {
             r#"UnknownField { field: "wran", .. }"#,
         ),
         (
-            "return { tui = { fps = { ok = { floor = 0.9 } } } }",
+            "return { tui = { fps = { ok = { floor = 0.9 }, good = { floor = 0.9 } } } }",
             "tui.fps",
             r#"ConfigOrder { low: "ok", low_value: 0.9, high: "good", high_value: 0.9 }"#,
         ),

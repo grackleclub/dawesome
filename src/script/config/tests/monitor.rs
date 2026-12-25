@@ -112,7 +112,11 @@ fn tuner_tolerances_are_read_in_cents() {
 
 #[test]
 fn tuner_tolerances_out_of_order_are_an_error() {
-    for tuner in ["exact = 5, near = 5", "near = 20, off = 15", "exact = 6"] {
+    for tuner in [
+        "exact = 5, near = 5",
+        "near = 20, off = 15",
+        "exact = 6, near = 5",
+    ] {
         let source = current(&format!("monitor = {{ tuner = {{ {tuner} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(
@@ -125,7 +129,11 @@ fn tuner_tolerances_out_of_order_are_an_error() {
 
 #[test]
 fn a_tuners_scale_out_of_order_is_an_error() {
-    for tuner in ["fine = 10", "tick = 50", "fine = 0, tick = 60, span = 60"] {
+    for tuner in [
+        "fine = 10, tick = 10, span = 50",
+        "fine = 5, tick = 50, span = 50",
+        "fine = 0, tick = 60, span = 60",
+    ] {
         let source = current(&format!("monitor = {{ tuner = {{ {tuner} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(

@@ -203,7 +203,7 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     assert!(tui.get::<mlua::Value>("theme").unwrap().is_nil());
     assert!(tui.get::<mlua::Value>("color").unwrap().is_nil());
 
-    // uncommented, the theme line picks the default theme
+    // uncommented, the theme line picks the built-in theme
     let all = run(
         &lua,
         &super::super::lacking::uncommented(&lua, &template),
@@ -212,8 +212,14 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     .unwrap();
     let tui: mlua::Table = all.get("tui").unwrap();
     let theme: mlua::Table = tui.get("theme").unwrap();
-    let meta = theme.metatable().expect("a theme");
-    assert_eq!(meta.get::<String>("constant").unwrap(), "daw.theme.default");
+    let constant = |theme: &mlua::Table| {
+        let meta = theme.metatable().expect("a theme");
+        meta.get::<String>("constant").unwrap()
+    };
+    let options = super::super::built_in(&lua).unwrap();
+    let built_in_tui: mlua::Table = options.get("tui").unwrap();
+    let built_in: mlua::Table = built_in_tui.get("theme").unwrap();
+    assert_eq!(constant(&theme), constant(&built_in));
     for group in ["mode", "shortcut", "graph", "popup"] {
         assert!(tui.get::<mlua::Value>(group).unwrap().is_nil(), "{group}");
     }
@@ -232,14 +238,17 @@ fn a_rewrite_keeps_the_theme_and_its_overrides() {
     let home = scratch("rewrite-theme");
     crate::script::home::ready(&home).unwrap();
     let template = template().unwrap();
-    let source = template
-        .replace(
-            "-- theme = daw.theme.default,",
-            "theme = daw.theme.dracula, color = { popup = { key = 'red' } },",
-        )
-        // an older release's file, which lacks an option
+    let theme = "theme = daw.theme.dracula, color = { popup = { key = 'red' } },";
+    let source: String = template
         .replace(env!("CARGO_PKG_VERSION"), "0.0.1")
-        .replace("-- rows = 4,", "--");
+        .lines()
+        // an older release's file, which lacks an option
+        .filter(|line| !line.trim_start().starts_with("-- rows ="))
+        .map(|line| match line.trim_start().starts_with("-- theme =") {
+            true => format!("{theme}\n"),
+            false => format!("{line}\n"),
+        })
+        .collect();
     assert_ne!(source, template);
     let written = match rewrite(&source, "test", Some(&home)).unwrap() {
         Rewritten::Updated { text, .. } => text,
@@ -269,7 +278,7 @@ fn a_setting_overrides_a_tuner_role() {
 
 #[test]
 fn the_default_theme_colors_the_strip() {
-    let colors = crate::script::config_defaults().tui.colors;
+    let colors = picked("default");
     assert_eq!(colors.key_white, Color::White);
     assert_eq!(colors.key_black, Color::Black);
     assert_eq!(colors.key_background, Color::Gray);

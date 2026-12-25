@@ -311,26 +311,35 @@ fn a_row_number_sits_beside_its_voices_top_border() {
 #[test]
 fn row_numbers_take_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
-    let look = look();
-    let buffer = render(&t, 0, Mode::Navigate, Rect::new(0, 0, 120, 12));
+    let area = Rect::new(0, 0, 120, 12);
+    let drawn = |mode: Mode| drawn_in(&wired(), &t, 0, mode, area, &[], &launched(&t), None).0;
+    let buffer = drawn(Mode::Navigate);
     assert_eq!(buffer[(1, 0)].symbol(), "1");
-    assert_eq!(buffer[(1, 0)].fg, look.color.shortcut);
-    let buffer = render(&t, 0, Mode::Instrument, Rect::new(0, 0, 120, 12));
-    assert_ne!(buffer[(1, 0)].fg, look.color.shortcut);
+    assert_eq!(buffer[(1, 0)].fg, KEY);
+    let buffer = drawn(Mode::Instrument);
+    assert_eq!(buffer[(1, 0)].fg, DIM);
 }
 
 #[test]
 fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     let t = topology(DEFAULT_SCENE, false);
-    let look = look();
     let area = Rect::new(0, 0, 240, 20);
     let focus = node(&t, "morph");
-    let (buffer, areas) = drawn_with(&t, focus, Mode::Navigate, area, &[]);
+    let (buffer, areas) = drawn_in(
+        &wired(),
+        &t,
+        focus,
+        Mode::Navigate,
+        area,
+        &[],
+        &launched(&t),
+        None,
+    );
     let morph = areas[focus];
     let (x, y) = (morph.x + 1, morph.y + 1);
-    assert_eq!(buffer[(x, y)].fg, look.color.shortcut);
+    assert_eq!(buffer[(x, y)].fg, KEY);
     assert!(buffer[(x, y)].modifier.contains(Modifier::BOLD));
-    assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
+    assert_ne!(buffer[(x + 1, y)].fg, KEY);
     assert!(!buffer[(x + 1, y)].modifier.contains(Modifier::BOLD));
     let buffer = render(&t, focus, Mode::Instrument, area);
     assert_eq!(buffer[(x, y)].symbol(), "p");
@@ -505,10 +514,12 @@ fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
 
 const LIVE: Color = Color::Indexed(41);
 const DIM: Color = Color::Indexed(42);
+const KEY: Color = Color::Indexed(43);
 
-/// A look whose edge roles are test colors.
+/// A look whose edge and shortcut roles are test colors.
 fn wired() -> Look {
     let mut config = crate::script::config_defaults().tui;
+    config.colors.shortcut = KEY;
     config.colors.graph_live = LIVE;
     config.colors.graph_inactive = DIM;
     Look::new(&config)

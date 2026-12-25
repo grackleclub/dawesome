@@ -41,10 +41,18 @@ fn every_key_survives_the_terminal_and_back() {
     }
 }
 
+/// A 16 ms poll allows 62.5 fps: good from 56.25, ok from 37.5.
+fn paced() -> crate::spec::TuiConfig {
+    let mut config = crate::script::config_defaults().tui;
+    config.poll = Duration::from_millis(16);
+    config.fps.good = 0.9;
+    config.fps.ok = 0.6;
+    config
+}
+
 #[test]
 fn the_frame_rate_is_good_then_ok_then_bad_against_the_ideal() {
-    // a 16 ms poll allows 62.5 fps: good from 56.25, ok from 37.5
-    let config = crate::script::config_defaults().tui;
+    let config = paced();
     let look = Look::new(&config);
     let color = |fps| fps_style(fps, &config, &look).fg;
     let c = &look.color;
@@ -62,7 +70,7 @@ fn the_frame_rate_is_good_then_ok_then_bad_against_the_ideal() {
 
 #[test]
 fn a_slower_poll_lowers_the_ideal() {
-    let mut config = crate::script::config_defaults().tui;
+    let mut config = paced();
     config.poll = Duration::from_millis(40);
     let look = Look::new(&config);
     assert_eq!(fps_style(23, &config, &look).fg, None);
@@ -526,6 +534,9 @@ const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua")
 
 const MORPH_AND_LEAD: &str = include_str!("../../../tests/lua/cases/morph_and_lead.lua");
 
+const A_LOWPASS_NAMING_BOTH_ITS_SETTINGS: &str =
+    include_str!("../../../tests/lua/cases/a_lowpass_naming_both_its_settings.lua");
+
 fn event(severity: Severity, message: &str, alert: bool) -> Event {
     let mut event = stamped(severity, message);
     if alert {
@@ -701,8 +712,22 @@ fn screen_sized(
     adjust: impl FnOnce(&mut crate::session::Model),
     fed: impl FnOnce(&mut [Option<Tap>]),
 ) -> (Buffer, Hits, crate::session::Model) {
-    let config = crate::script::config_defaults().tui;
-    screen_in(&config, source, diagnostics, audio_in, size, adjust, fed)
+    screen_in(&fixture(), source, diagnostics, audio_in, size, adjust, fed)
+}
+
+/// The settings a drawn screen's rows and columns ride on, set here so
+/// no shipped default moves them.
+fn fixture() -> crate::spec::TuiConfig {
+    let mut config = crate::script::config_defaults().tui;
+    config.log_rows = 4;
+    config.midi_notes = 4;
+    config.notes_degrees = false;
+    config.spectrum_height = 50.0;
+    // oscilloscope, peak and tuner
+    config.monitor_show.voice = [true, false, true, false, true];
+    config.monitor_show.input = NO_HISTORY;
+    config.monitor_show.out = [true; Monitor::COUNT];
+    config
 }
 
 /// [`screen_sized`] drawn with `config`.
@@ -1031,7 +1056,7 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         let i = spans.iter().position(|s| s.content == mark).unwrap();
         spans[i + 1].clone()
     };
-    assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
+    assert_eq!(span("⚠").style, Style::new().fg(look.color.log_warn));
     assert_eq!(after("⚠"), Span::raw(" 2"));
     assert_eq!(span("×").style, Style::new());
     assert_eq!(after("×"), Span::raw(" 0"));
@@ -1087,6 +1112,18 @@ fn tuner_tap(config: &crate::spec::TuiConfig) -> Tap {
     output_taps(1, config).remove(0)
 }
 
+/// A tuner that hears the tests' tones, detecting on every refresh.
+fn tuner_config() -> crate::spec::TuiConfig {
+    let mut config = crate::script::config_defaults().tui;
+    config.monitor_tuner_interval = Duration::ZERO;
+    config.monitor_tuner_range = (25.0, 2000.0);
+    config.monitor_tuner_window = Duration::from_millis(85);
+    config.monitor_tuner_clarity = 0.5;
+    config.monitor_tuner_harmonic = 0.9;
+    config.monitor_tuner_floor_db = -50.0;
+    config
+}
+
 fn tone(hz: f32) -> Vec<f32> {
     (0..4800)
         .map(|i| (std::f32::consts::TAU * hz * i as f32 / 48000.0).sin())
@@ -1140,7 +1177,7 @@ fn a_tap_reads_non_finite_samples_as_silence() {
 
 #[test]
 fn a_tap_reads_pitch_only_while_the_tuner_shows() {
-    let config = crate::script::config_defaults().tui;
+    let config = tuner_config();
     let mut tap = tuner_tap(&config);
     tune(&mut tap, false, &tone(440.0), 20);
     assert_eq!(tap.reading(), None);
@@ -1155,7 +1192,7 @@ fn a_tap_reads_pitch_only_while_the_tuner_shows() {
 
 #[test]
 fn a_tap_detects_once_per_interval() {
-    let mut config = crate::script::config_defaults().tui;
+    let mut config = tuner_config();
     config.monitor_tuner_interval = Duration::from_millis(100);
     let mut tap = tuner_tap(&config);
     let a4 = tone(440.0);
@@ -1174,8 +1211,8 @@ fn a_tap_detects_once_per_interval() {
 }
 
 #[test]
-fn by_default_a_tap_detects_on_every_refresh() {
-    let config = crate::script::config_defaults().tui;
+fn with_no_interval_a_tap_detects_on_every_refresh() {
+    let config = tuner_config();
     let mut tap = tuner_tap(&config);
     tune(&mut tap, true, &tone(440.0), 0);
     let a4 = tap.reading();
@@ -1187,7 +1224,7 @@ fn by_default_a_tap_detects_on_every_refresh() {
 
 #[test]
 fn a_reading_holds_across_one_failed_detection() {
-    let config = crate::script::config_defaults().tui;
+    let config = tuner_config();
     let interval = 20;
     let mut tap = tuner_tap(&config);
     tune(&mut tap, true, &tone(440.0), 20);
@@ -1365,8 +1402,12 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
                 .concat()
             }
             i if i == sum => vec![Row::line("1 in")],
-            // the default scene's lowpass at 1000 Hz, resonance 0
-            i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
+            // the default scene's lowpass at 1000 Hz names no resonance
+            i if i == filter => {
+                let report = model.topology.nodes[filter].filter.as_ref().unwrap();
+                let resonance = format!("{:.2}", report.resonance.unwrap());
+                vec![pair("cutoff", "1.0 kHz"), pair("res", &resonance)]
+            }
             _ => Vec::new(),
         };
         assert_eq!(body, &want, "{i}");
@@ -1662,7 +1703,6 @@ fn the_keyboard_box_draws_its_layout_under_gate_and_octave() {
     let layout = super::help::layout(model.keyboard.keymap()).len() as u16;
     let body: String = (3..3 + layout).map(line).collect();
     for &(_, note) in &held.notes[..held.len] {
-        // the default settings show names
         assert!(body.contains(names.letter(note).unwrap()), "{body}");
     }
     assert_eq!(area.height, 2 + 2 + layout);
@@ -1875,7 +1915,7 @@ fn a_filter_lists_its_settings_a_row_each_and_leaves_out_what_it_lacks() {
 
 #[test]
 fn the_filter_node_is_titled_by_its_kind_over_its_rows() {
-    let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let (buffer, hits, _) = screen_hits(A_LOWPASS_NAMING_BOTH_ITS_SETTINGS, false, |_| {});
     let (x, y) = cell_of(&buffer, "┌ lowpass ");
     let node = hits
         .nodes
@@ -2372,7 +2412,7 @@ fn a_node_without_a_tap_offers_the_zoom_downstream() {
 
 #[test]
 fn taps_first_tune_on_staggered_frames() {
-    let mut config = crate::script::config_defaults().tui;
+    let mut config = tuner_config();
     let interval = Duration::from_millis(100);
     config.monitor_tuner_interval = interval;
     let mut taps = output_taps(3, &config);

@@ -19,6 +19,9 @@ pads:connect(a)
 return daw.scene({ input = { pads } })
 ";
 
+const FIVE_NOTES_ONE_KEYBOARD: &str =
+    include_str!("../../tests/lua/cases/five_notes_one_keyboard.lua");
+
 fn scene(source: &str) -> Scene {
     load_source(source, "test", 48000).unwrap()
 }
@@ -245,10 +248,10 @@ return daw.scene({ input = { pads } })
 
 #[test]
 fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
-    let mut scene = scene(DEFAULT_SCENE);
+    let mut scene = scene(FIVE_NOTES_ONE_KEYBOARD);
     // as `Session::open` hands them to the player before wiring the graph
     let taken = std::mem::take(&mut scene.timeline.instruments);
-    assert_eq!(taken[0].voice_count(), 32);
+    assert_eq!(taken[0].voice_count(), 5);
     let streams = Streams {
         output: 0,
         input: None,
@@ -260,7 +263,7 @@ fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
         .iter()
         .position(|n| n.role == Role::Keyboard)
         .unwrap();
-    assert_eq!(t.nodes[keyboard].voices, 32);
+    assert_eq!(t.nodes[keyboard].voices, 5);
 }
 
 fn last_line(t: &Topology, grid: &Grid) -> usize {

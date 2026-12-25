@@ -95,7 +95,7 @@ fn osc_fills_position_mod_depth_on_a_copy() {
         .position_mod
         .as_ref()
         .unwrap();
-    assert_eq!(lfo.depth, 0.25);
+    assert_eq!(lfo.depth, settings().defaults.position_mod_depth as f32);
 }
 
 #[test]

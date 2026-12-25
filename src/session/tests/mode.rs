@@ -61,6 +61,9 @@ pub(crate) fn started(
     let mut scene = crate::script::load_source(source, "test", 48000).unwrap();
     // a zero gate is due at the next tick
     scene.keymap.gate = Duration::ZERO;
+    // long enough that presses sent back to back fall inside both
+    scene.keymap.autorepeat = Duration::from_secs(1);
+    scene.keymap.doubletap = Duration::from_secs(1);
     let pools = scene.reports.len();
     let streams = Streams {
         output: 0,

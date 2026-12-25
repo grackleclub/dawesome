@@ -167,10 +167,10 @@ fn the_meter_colors_reach_bars_and_their_track() {
 
 #[test]
 fn the_fps_colors_reach_the_frame_rate() {
-    let (config, look) = look(|colors| {
-        colors.fps_ok = Color::Cyan;
-        colors.fps_bad = Color::LightRed;
-    });
+    let mut config = paced();
+    config.colors.fps_ok = Color::Cyan;
+    config.colors.fps_bad = Color::LightRed;
+    let look = Look::new(&config);
     for (fps, color) in [(40, Color::Cyan), (1, Color::LightRed)] {
         assert_eq!(fps_style(fps, &config, &look).fg, Some(color), "{fps}");
     }
@@ -359,7 +359,7 @@ fn help_draws_keys_text_and_border() {
 
 #[test]
 fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
-    let mut config = crate::script::config_defaults().tui;
+    let mut config = fixture();
     config.colors.background = Some(Color::Rgb(0x28, 0x2a, 0x36));
     config.colors.meter_inactive = Color::Blue;
     let (buffer, _, _) = screen_in(
@@ -381,7 +381,16 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
         .iter()
         .any(|cell| (cell.symbol(), cell.fg, cell.bg)
             == ("─", Color::Blue, Color::Rgb(0x28, 0x2a, 0x36))));
-    let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
+    config.colors.background = None;
+    let (plain, _, _) = screen_in(
+        &config,
+        DEFAULT_SCENE,
+        false,
+        false,
+        (120, 60),
+        |_| {},
+        |_| {},
+    );
     // the MIDI box's strip has a background of its own
     let strip = config.colors.key_background;
     assert!(plain
@@ -392,12 +401,7 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
 
 /// The look settings.lua gives when it picks `theme`.
 fn themed(theme: &str) -> Look {
-    let template = crate::script::config_template().unwrap();
-    let source = template.replace(
-        "-- theme = daw.theme.default,",
-        &format!("theme = daw.theme.{theme},"),
-    );
-    assert_ne!(source, template);
+    let source = format!("return {{ tui = {{ theme = daw.theme.{theme} }} }}");
     Look::new(&crate::script::config_resolved(&source, "test").unwrap().tui)
 }
 

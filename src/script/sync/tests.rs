@@ -8,7 +8,7 @@ fn made(test: &str) -> TempDir {
     dir
 }
 
-const OLD: &str = "return { version = '0.0.1', buffer = { size = 128 } }";
+const OLD: &str = "return { version = '0.0.1', buffer = { size = 128, max = 1024 } }";
 
 /// `made`, with an out-of-date settings.lua.
 fn outdated(test: &str) -> TempDir {

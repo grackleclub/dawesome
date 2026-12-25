@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn an_editor_is_split_on_whitespace() {
-    assert!(resolve(None, None).unwrap().editor.is_empty());
+    assert!(user("return { editor = '' }").unwrap().editor.is_empty());
     let config = user("return { editor = ' code  --wait ' }").unwrap();
     assert_eq!(config.editor, ["code", "--wait"]);
 }
@@ -39,10 +39,15 @@ fn a_file_changes_only_what_it_sets() {
 
 #[test]
 fn a_nested_budget_changes_only_what_it_sets() {
-    let config =
-        user("return { tui = { meter = { latency = { render = { warn = 6 } } } } }").unwrap();
     let defaults = resolve(None, None).unwrap();
-    assert_eq!(config.tui.render_budget.warn, 6.0);
+    let built_in = defaults.tui.render_budget;
+    // neither the built-in warn nor past the built-in danger
+    let warn = (built_in.warn + built_in.danger) / 2.0;
+    let source = format!(
+        "return {{ tui = {{ meter = {{ latency = {{ render = {{ warn = {warn} }} }} }} }} }}"
+    );
+    let config = user(&source).unwrap();
+    assert_eq!(config.tui.render_budget.warn, warn);
     assert_eq!(
         config.tui.render_budget.danger,
         defaults.tui.render_budget.danger
