@@ -10,5 +10,5 @@ keys:connect(lead)
 return daw.scene({
 	input = { keys },
 	play = { daw.sequence({ chain = { { lead:note(60), daw.rest, daw.rest } } }) },
-	filter = daw.filter.bell({ cutoff = 800 }),
+	effects = { daw.filter.bell({ cutoff = 800 }) },
 })

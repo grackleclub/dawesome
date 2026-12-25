@@ -13,6 +13,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`bake.rs`](./bake.rs) | instrument to wavetable and envelope |
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
+| [`effect.rs`](./effect.rs) | one entry of the scene's `effects`: a filter table, or a `daw.dsp` value read as the text of its file and built once so a bad one fails at load |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
 | [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
@@ -23,6 +24,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`log.rs`](./log.rs) | `daw.log` and `print`: log events and diagnostics |
 | [`monitors.rs`](./monitors.rs) | `daw.monitor` values, revealed with `tui.monitor.show` |
 | [`devices.rs`](./devices.rs) | a device file per newly connected MIDI device |
+| [`live.rs`](./live.rs) | a Lua effect the audio callback calls once per sample, in a Lua state of its own: JIT off, no allocation, a time budget; `links` builds a scene's effects for the player |
 
 ```mermaid
 flowchart TD

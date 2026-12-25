@@ -70,6 +70,7 @@ fn script(w: &Where, kind: &ErrorKind) {
         } => script::file_kind(w, folder, expected, got),
         ErrorKind::NotAList { key } => script::not_a_list(w, key),
         ErrorKind::Cycle => script::cycle(w),
+        ErrorKind::Effect { file, problem } => script::effect(w, file, problem.name()),
         ErrorKind::Convert { what, source } => script::convert(w, what, source),
         ErrorKind::UnknownKey { key } => script::unknown_key(w, key),
         ErrorKind::Keyboards { count } => script::keyboards(w, *count),

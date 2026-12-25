@@ -1,7 +1,7 @@
 //! A scene's signal graph and where each node sits on a grid. Pure data:
 //! no terminal, no session.
 
-use crate::spec::{Device, FilterReport, Scene};
+use crate::spec::{Device, EffectReport, FilterReport, Scene};
 
 #[cfg(test)]
 mod tests;
@@ -36,6 +36,7 @@ pub(crate) enum Role {
     /// the audio input heard through the mix, which starts muted
     Through,
     Sum,
+    /// an effect on the sum, a Lua one included
     Filter,
     Output,
 }
@@ -204,12 +205,18 @@ impl Topology {
             });
         }
         let mut last = sum;
-        if let Some(report) = &scene.filter_report {
-            // titled in words: `low shelf`
-            let kind = report.kind.replace('_', " ");
-            let mut filter = node(Column::Mix, Role::Filter, &kind, None);
-            filter.filter = Some(report.clone());
-            nodes.push(filter);
+        for report in &scene.effect_reports {
+            let effect = match report {
+                EffectReport::Filter(report) => {
+                    // titled in words: `low shelf`
+                    let kind = report.kind.replace('_', " ");
+                    let mut filter = node(Column::Mix, Role::Filter, &kind, None);
+                    filter.filter = Some(report.clone());
+                    filter
+                }
+                EffectReport::Script(report) => node(Column::Mix, Role::Filter, &report.name, None),
+            };
+            nodes.push(effect);
             edges.push(Edge {
                 from: last,
                 to: nodes.len() - 1,

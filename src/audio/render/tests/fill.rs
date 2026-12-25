@@ -192,7 +192,8 @@ fn the_filter_recovers_after_a_non_finite_sample() {
         glide: std::time::Duration::from_millis(5),
     };
     let instruments = vec![broken, flat_instrument()];
-    let mut player = Player::new(live(instruments, rx), freqs(), 4.0).with_filter(Some(lowpass));
+    let mut player = Player::new(live(instruments, rx), freqs(), 4.0)
+        .with_effects(vec![Link::Filter(lowpass)], BUDGET);
 
     tx.push(on(1)).unwrap();
     let mut out = [0.0f32; 4];

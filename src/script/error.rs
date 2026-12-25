@@ -236,6 +236,14 @@ pub enum ErrorKind {
         error: Option<String>,
     },
 
+    /// A `daw.dsp` file that cannot run on the audio thread. One whose
+    /// Lua fails is a `Runtime` instead.
+    #[error("effect {file} {problem}")]
+    Effect {
+        file: String,
+        problem: EffectProblem,
+    },
+
     /// A name a folder has no file for; `stock` is the stock file
     /// it would be, when there is one.
     #[error("no {kind} '{name}' in {kind}/")]
@@ -611,6 +619,29 @@ impl Error {
             source: source.into(),
         }
         .into()
+    }
+}
+
+/// Why a `daw.dsp` file is not an effect, its Lua aside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum EffectProblem {
+    /// `daw.dsp` was not called from a file on disk
+    #[error("is not a file; an effect is the one thing its file returns")]
+    Unreadable,
+    #[error("was still setting up after a second")]
+    Slow,
+    #[error("cannot run: the JIT would not turn off")]
+    JitOn,
+}
+
+impl EffectProblem {
+    /// For the log, which carries no enums.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unreadable => "unreadable",
+            Self::Slow => "slow",
+            Self::JitOn => "jit_on",
+        }
     }
 }
 

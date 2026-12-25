@@ -590,7 +590,7 @@ pub(super) const SCENE: Schema = Schema {
         optional(field::PLAY, Ty::Table, Bound::Any),
         optional(field::INPUT, Ty::Table, Bound::Any),
         field(field::TUNING, Ty::Table, Bound::Any),
-        optional(field::FILTER, Ty::Table, Bound::Any),
+        optional(field::EFFECTS, Ty::Table, Bound::Any),
         optional(field::KEY, Ty::Table, Bound::Any),
         // checked once the instruments are baked
         optional(field::SHOW, Ty::Table, Bound::Any),

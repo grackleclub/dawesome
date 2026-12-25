@@ -36,6 +36,9 @@ pub(super) fn kind(table: &mlua::Table) -> mlua::Result<Option<String>> {
 /// The kinds an `input` may be: every input played by hand.
 const INPUTS: [&str; 2] = ["keyboard", "midi"];
 
+/// The kinds an `effects` entry may be.
+const EFFECTS: [&str; 2] = ["filter", "dsp"];
+
 /// Where a constructor said it made `table`, if one stamped it.
 pub(super) fn made_at(table: &mlua::Table) -> mlua::Result<Option<String>> {
     Ok(stamp(table)?.map(|found| found.at))
@@ -97,7 +100,7 @@ fn expected(parent: &str, key: &str) -> Option<Expect> {
         ("scene", "play") => Expect::ListOf("sequence"),
         ("scene", "input") => Expect::ListOf("input"),
         ("midi", "device") => Expect::One("device"),
-        ("scene", "filter") => Expect::One("filter"),
+        ("scene", "effects") => Expect::ListOf("effect"),
         ("scene", "tuning") => Expect::One("tuning"),
         ("tuning", "temperament") => Expect::One("temperament"),
         ("note", "instrument") => Expect::One("instrument"),
@@ -130,6 +133,7 @@ fn check(table: &mlua::Table, kind: &'static str, path: &Trail) -> Result<(), Er
     match stamp(table)? {
         Some(found) if found.kind == kind => Ok(()),
         Some(found) if kind == "input" && INPUTS.contains(&found.kind.as_str()) => Ok(()),
+        Some(found) if kind == "effect" && EFFECTS.contains(&found.kind.as_str()) => Ok(()),
         Some(found) => {
             let mut path = path.clone();
             if let Some(last) = path.last_mut() {

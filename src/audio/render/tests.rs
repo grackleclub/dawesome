@@ -1,6 +1,8 @@
 use super::*;
-use crate::spec::{Kind, Lfo, Segment, Wavetable};
+use crate::audio::effect::BUDGET;
+use crate::spec::{CutoffMod, Filter, Kind, Lfo, Segment, Unit, Wavetable};
 
+mod effect;
 mod envelope;
 mod fill;
 mod filters;

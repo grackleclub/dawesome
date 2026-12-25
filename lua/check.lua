@@ -23,7 +23,7 @@ elseif folder == "tuning" then
 elseif folder == "scale" then
 	return daw.scene({ key = preset:on(60) })
 elseif folder == "effect" then
-	return daw.scene({ filter = preset })
+	return daw.scene({ effects = { preset } })
 elseif folder == "keyboard" then
 	return daw.scene({ input = { daw.input.keyboard({ layout = preset }) } })
 elseif folder == "layout" then

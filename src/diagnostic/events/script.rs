@@ -167,6 +167,21 @@ pub(super) fn not_a_list(w: &Where, key: &str) {
     );
 }
 
+pub(super) fn effect(w: &Where, effect: &str, problem: &str) {
+    error!(
+        target: TARGET,
+        kind = "effect",
+        effect,
+        problem,
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn cycle(w: &Where) {
     error!(
         target: TARGET,

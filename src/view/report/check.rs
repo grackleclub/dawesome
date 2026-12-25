@@ -12,7 +12,8 @@ pub struct Check {
     pub seconds: f64,
     pub sequences: Vec<SequenceReport>,
     pub instruments: Vec<InstrumentReport>,
-    pub filter: Option<FilterReport>,
+    /// on the summed output, in order
+    pub effects: Vec<EffectReport>,
     /// about the scene as a whole: tuning, then build, then what it logged
     pub diagnostics: Vec<DiagnosticReport>,
     pub structure: Vec<NodeReport>,
@@ -71,6 +72,20 @@ pub struct EnvelopeReport {
     pub decay_samples: usize,
     pub sustain_level: f32,
     pub release_samples: usize,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "effect", rename_all = "snake_case")]
+pub enum EffectReport {
+    Filter(FilterReport),
+    Dsp(DspReport),
+}
+
+/// A Lua effect, by its file.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct DspReport {
+    pub file: String,
+    pub diagnostics: Vec<DiagnosticReport>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -169,13 +184,25 @@ impl Check {
                     diagnostics: diagnostics(&report.diagnostics),
                 })
                 .collect(),
-            filter: scene.filter_report.as_ref().map(|report| FilterReport {
-                kind: report.kind.to_string(),
-                cutoff: report.cutoff,
-                resonance: report.resonance,
-                gain: report.gain,
-                diagnostics: diagnostics(&report.diagnostics),
-            }),
+            effects: scene
+                .effect_reports
+                .iter()
+                .map(|report| match report {
+                    crate::spec::EffectReport::Filter(report) => {
+                        EffectReport::Filter(FilterReport {
+                            kind: report.kind.to_string(),
+                            cutoff: report.cutoff,
+                            resonance: report.resonance,
+                            gain: report.gain,
+                            diagnostics: diagnostics(&report.diagnostics),
+                        })
+                    }
+                    crate::spec::EffectReport::Script(report) => EffectReport::Dsp(DspReport {
+                        file: report.name.clone(),
+                        diagnostics: diagnostics(&report.diagnostics),
+                    }),
+                })
+                .collect(),
             diagnostics: scene
                 .tuning_diagnostics
                 .iter()
@@ -289,22 +316,32 @@ impl Pretty for Check {
             out.push('\n');
         }
 
-        if let Some(report) = &self.filter {
-            let mut rows = vec![
-                ("kind", report.kind.to_string()),
-                ("cutoff", format!("{} Hz", report.cutoff)),
-            ];
-            if let Some(resonance) = report.resonance {
-                rows.push(("resonance", format!("{resonance:.2}")));
-            }
-            if let Some(gain) = report.gain {
-                rows.push(("gain", format!("{gain:+.1} dB")));
-            }
-            out += &table::pairs("filter  (summed output)", &rows, true, color);
-            for diagnostic in quiet(&report.diagnostics, self.least) {
+        for effect in &self.effects {
+            let (label, found) = match effect {
+                EffectReport::Filter(report) => {
+                    let mut rows = vec![
+                        ("kind", report.kind.to_string()),
+                        ("cutoff", format!("{} Hz", report.cutoff)),
+                    ];
+                    if let Some(resonance) = report.resonance {
+                        rows.push(("resonance", format!("{resonance:.2}")));
+                    }
+                    if let Some(gain) = report.gain {
+                        rows.push(("gain", format!("{gain:+.1} dB")));
+                    }
+                    out += &table::pairs("filter  (summed output)", &rows, true, color);
+                    ("filter", &report.diagnostics)
+                }
+                EffectReport::Dsp(report) => {
+                    let rows = [("file", report.file.clone())];
+                    out += &table::pairs("dsp  (summed output)", &rows, true, color);
+                    ("dsp", &report.diagnostics)
+                }
+            };
+            for diagnostic in quiet(found, self.least) {
                 let _ = writeln!(
                     out,
-                    "  {}  filter: {diagnostic}",
+                    "  {}  {label}: {diagnostic}",
                     diagnostic.severity.label()
                 );
             }

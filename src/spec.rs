@@ -8,6 +8,7 @@
 
 mod config;
 mod diagnostic;
+mod effect;
 mod filter;
 mod instrument;
 mod keymap;
@@ -20,6 +21,7 @@ pub use config::{
     TuiConfig, WatchdogConfig,
 };
 pub use diagnostic::{Category, Diagnostic, DiagnosticKind, Severity};
+pub use effect::{Effect, EffectReport, Script, ScriptReport};
 pub use filter::{
     CutoffMod, Filter, FilterReport, Kind, Unit, MAX_CUTOFF, MAX_CUTOFF_F64, MIN_CUTOFF,
     MIN_DAMPING,

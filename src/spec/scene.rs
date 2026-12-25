@@ -1,4 +1,4 @@
-use super::{Diagnostic, Filter, FilterReport, Freqs, Keymap, MidiInput, Severity, Timeline};
+use super::{Diagnostic, Effect, EffectReport, Freqs, Keymap, MidiInput, Severity, Timeline};
 
 /// A loaded file: a playable timeline plus one report per instrument in it.
 pub struct Scene {
@@ -20,10 +20,10 @@ pub struct Scene {
     /// one per instrument, by its label, in the order the notes reach them;
     /// the keyboard plays the first
     pub reports: Vec<(String, Report)>,
-    /// runs on the summed output of every voice
-    pub filter: Option<Filter>,
-    /// what `check` shows about `filter`
-    pub filter_report: Option<FilterReport>,
+    /// run on the summed output of every voice, in order
+    pub effects: Vec<Effect>,
+    /// what `check` shows about each of `effects`
+    pub effect_reports: Vec<EffectReport>,
     /// warnings about `freqs`, such as notes tuned above Nyquist
     pub tuning_diagnostics: Vec<Diagnostic>,
     /// what the scene passed to `print` and `daw.log`, in call order
@@ -98,8 +98,26 @@ pub(crate) struct Node {
 }
 
 impl Scene {
+    /// The first filter among the effects.
+    #[cfg(test)]
+    pub(crate) fn filter(&self) -> Option<&super::Filter> {
+        self.effects.iter().find_map(|effect| match effect {
+            Effect::Filter(filter) => Some(filter),
+            Effect::Script(_) => None,
+        })
+    }
+
+    /// What `check` shows about the first filter among the effects.
+    #[cfg(test)]
+    pub(crate) fn filter_report(&self) -> Option<&super::FilterReport> {
+        self.effect_reports.iter().find_map(|report| match report {
+            EffectReport::Filter(filter) => Some(filter),
+            EffectReport::Script(_) => None,
+        })
+    }
+
     /// Every diagnostic, each with what it is about when that is an
-    /// instrument, by its label, or the filter.
+    /// instrument or an effect, by its label.
     pub fn every(&self) -> impl Iterator<Item = (Option<&str>, &Diagnostic)> {
         let reports = self.reports.iter().flat_map(|(name, report)| {
             report
@@ -107,10 +125,12 @@ impl Scene {
                 .iter()
                 .map(move |d| (Some(name.as_str()), d))
         });
-        let filter = self
-            .filter_report
-            .iter()
-            .flat_map(|report| report.diagnostics.iter().map(|d| (Some("filter"), d)));
+        let filter = self.effect_reports.iter().flat_map(|report| {
+            report
+                .diagnostics()
+                .iter()
+                .map(move |d| (Some(report.label()), d))
+        });
         let scene_wide = self
             .tuning_diagnostics
             .iter()
@@ -128,9 +148,9 @@ impl Scene {
             .iter()
             .flat_map(|(_, report)| &report.diagnostics);
         let filter = self
-            .filter_report
+            .effect_reports
             .iter()
-            .flat_map(|report| &report.diagnostics);
+            .flat_map(EffectReport::diagnostics);
         self.tuning_diagnostics
             .iter()
             .chain(reports)

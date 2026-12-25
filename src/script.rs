@@ -6,6 +6,7 @@ mod bake;
 mod chunks;
 mod config;
 pub mod devices;
+mod effect;
 mod error;
 mod fault;
 mod feed;
@@ -13,6 +14,7 @@ mod filter;
 mod folders;
 pub mod home;
 mod keymap;
+mod live;
 pub mod log;
 mod midi;
 mod monitors;
@@ -40,6 +42,7 @@ pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, Sp
 pub use fault::LuaFault;
 use feed::Played;
 use keymap::keymap;
+pub use live::{effect, links, BuildError};
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -59,6 +62,7 @@ const LUA_INPUT_LAYOUT: &str = include_str!("../lua/input/layout.lua");
 const LUA_MONITOR: &str = include_str!("../lua/monitor.lua");
 const LUA_OUTPUT: &str = include_str!("../lua/output.lua");
 const LUA_OUTPUT_AUDIO: &str = include_str!("../lua/output/audio.lua");
+const LUA_DSP: &str = include_str!("../lua/dsp.lua");
 const LUA_FILTER: &str = include_str!("../lua/filter.lua");
 const LUA_OSC: &str = include_str!("../lua/osc.lua");
 const LUA_SCENE: &str = include_str!("../lua/scene.lua");
@@ -74,7 +78,7 @@ const LUA_CHORD: &str = include_str!("../lua/chord.lua");
 const LUA_NAMES: &str = include_str!("../lua/names.lua");
 
 /// Every embedded module, by the name `require` finds it under.
-const MODULES: [(&str, &str); 26] = [
+const MODULES: [(&str, &str); 27] = [
     (module::CONSTRUCT, LUA_CONSTRUCT),
     (module::VET, LUA_VET),
     (module::SLOPE, LUA_SLOPE),
@@ -92,6 +96,7 @@ const MODULES: [(&str, &str); 26] = [
     (module::MONITOR, LUA_MONITOR),
     (module::OUTPUT, LUA_OUTPUT),
     (module::OUTPUT_AUDIO, LUA_OUTPUT_AUDIO),
+    (module::DSP, LUA_DSP),
     (module::FILTER, LUA_FILTER),
     (module::OSC, LUA_OSC),
     (module::SCENE, LUA_SCENE),
@@ -407,6 +412,7 @@ mod module {
     pub(super) const MONITOR: &str = "daw.monitor";
     pub(super) const OUTPUT: &str = "daw.output";
     pub(super) const OUTPUT_AUDIO: &str = "daw.output.audio";
+    pub(super) const DSP: &str = "daw.dsp";
     pub(super) const FILTER: &str = "daw.filter";
     pub(super) const OSC: &str = "daw.osc";
     pub(super) const SCENE: &str = "daw.scene";
@@ -460,6 +466,7 @@ mod field {
 
     pub(super) const BPM: &str = "bpm";
     pub(super) const PLAY: &str = "play";
+    pub(super) const EFFECTS: &str = "effects";
     pub(super) const DIVISION: &str = "division";
     pub(super) const STEPS: &str = "steps";
     pub(super) const DIVISIONS: &str = "divisions";
@@ -1014,7 +1021,7 @@ fn baked(
         }
     };
 
-    let filter: Option<filter::FilterSpec> = table.get(field::FILTER)?;
+    let effects: Vec<mlua::Table> = table.get::<Option<_>>(field::EFFECTS)?.unwrap_or_default();
 
     // checked positive by schema::SCENE
     let bpm: f64 = table.get(field::BPM)?;
@@ -1054,10 +1061,18 @@ fn baked(
     let reports = played.reports();
     diagnostics.extend(played.diagnostics(config.instruments_warn));
 
-    let (filter, filter_report) = filter
-        .map(|spec| spec.bake(sample_rate, &config.bake))
-        .transpose()?
-        .unzip();
+    let mut scene_effects = Vec::new();
+    let mut effect_reports = Vec::new();
+    for (i, table) in effects.into_iter().enumerate() {
+        let (effect, report) =
+            effect::read(lua, table, sample_rate, &config.bake).map_err(|error| {
+                error
+                    .within(PathSegment::Index(i + 1))
+                    .within(PathSegment::Field(field::EFFECTS.to_string()))
+            })?;
+        scene_effects.push(effect);
+        effect_reports.push(report);
+    }
     let voices = played
         .instruments
         .iter()
@@ -1077,8 +1092,8 @@ fn baked(
         bpm: bpm as f32,
         sequences: played.sequences,
         reports,
-        filter,
-        filter_report,
+        effects: scene_effects,
+        effect_reports,
         tuning_diagnostics,
         logged: log::logged(lua),
         diagnostics,
@@ -1086,13 +1101,14 @@ fn baked(
         structure,
         show,
     };
-    if let Some(report) = &mut scene.filter_report {
+    for (i, report) in scene.effect_reports.iter_mut().enumerate() {
+        let path = format!("{}[{}]", field::EFFECTS, i + 1);
         let at = scene
             .structure
             .iter()
-            .find(|node| node.path == field::FILTER)
+            .find(|node| node.path == path)
             .map(|node| node.at.clone());
-        feed::locate(&mut report.diagnostics, at);
+        feed::locate(report.diagnostics_mut(), at);
     }
     Ok(scene)
 }

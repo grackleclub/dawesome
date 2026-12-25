@@ -32,7 +32,7 @@ local scene = setmetatable({}, {
 ---@field play? daw.Sequence[] started together on their first step
 ---@field input? daw.Input[] inputs, e.g. the keyboard
 ---@field tuning? daw.Tuning tuning/equal_a440.lua when none is given
----@field filter? daw.Filter runs on the summed output
+---@field effects? (daw.Filter|daw.Dsp)[] run on the summed output, in order
 ---@field key? daw.Key plays chords no sequence's key did, roots notes with no key, and names the notes views show; without one, each tone's first spelling and a root of C4
 ---@field show? table<daw.Instrument, daw.Monitor[]> monitors at start, over tui.monitor.show.voice
 

@@ -6,6 +6,7 @@ use std::path::Path;
 
 mod chord;
 mod defaults;
+mod effects;
 mod envelope;
 mod errors;
 mod filters;
