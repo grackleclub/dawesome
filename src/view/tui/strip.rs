@@ -3,6 +3,7 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 
+use crate::spec::Names;
 use crate::view::look::Look;
 use crate::view::node::Row;
 
@@ -93,6 +94,22 @@ pub(super) fn rows(down: u128, octave: i8, look: &Look) -> [Row; 3] {
         Row::styled(Line::from(spans).style(Style::new().bg(c.key_background)))
     };
     [row(false), row(false), row(true)]
+}
+
+/// The row under the strip naming its first two Cs, each under its key.
+pub(super) fn labels(octave: i8, names: &Names) -> Row {
+    let name = |note: i32| {
+        u8::try_from(note)
+            .ok()
+            .and_then(|note| names.name(note))
+            .map_or_else(|| note.to_string(), str::to_string)
+    };
+    let low = start(octave);
+    Row::line(format!(
+        "{:<OCTAVE$}{}",
+        name(low),
+        name(low + OCTAVE as i32)
+    ))
 }
 
 #[cfg(test)]

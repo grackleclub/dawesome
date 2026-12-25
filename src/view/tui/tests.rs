@@ -1361,8 +1361,8 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
                 let look = Look::new(&crate::script::config_defaults().tui);
                 [
                     super::draw::midi_rows(&[], 1),
-                    vec![pair("oct", "4")],
                     super::strip::rows(0, 4, &look).to_vec(),
+                    vec![super::strip::labels(4, &model.names)],
                     silent.clone(),
                 ]
                 .concat()
@@ -1528,8 +1528,9 @@ fn a_midi_box_shows_what_its_input_holds_under_its_devices() {
     assert_eq!(
         boxes.bodies[midi],
         [
-            vec![Row::line("KeyStep"), pair("oct", "4")],
+            vec![Row::line("KeyStep")],
             strip,
+            vec![super::strip::labels(4, names)],
             vec![pair("note", names.name(64).unwrap())]
         ]
         .concat()
@@ -1561,10 +1562,27 @@ fn a_midi_boxs_strip_follows_the_octave_keys() {
     let strip = super::strip::rows(0, 5, &look).to_vec();
     assert_eq!(
         boxes.bodies[midi][..5],
-        [vec![Row::line("KeyStep"), pair("oct", "5")], strip].concat()
+        [
+            vec![Row::line("KeyStep")],
+            strip,
+            vec![super::strip::labels(5, &model.names)],
+        ]
+        .concat()
     );
     boxes.press(&pressed, 0, &model.names, &look, false);
     assert_eq!(boxes.bodies[midi], unmoved);
+}
+
+#[test]
+fn a_strips_labels_name_its_first_two_cs_under_their_keys() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    for (octave, low) in [(4, 60), (-1, 0), (7, 96)] {
+        let label = super::strip::labels(octave, names).key;
+        let (left, right) = label.split_at(label.char_indices().nth(12).unwrap().0);
+        assert_eq!(left.trim_end(), names.name(low).unwrap(), "{octave}");
+        assert_eq!(right, names.name(low + 12).unwrap(), "{octave}");
+    }
 }
 
 fn midi_voiced(voices: usize) -> String {
@@ -1585,13 +1603,13 @@ fn a_midi_box_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let midi = role_of(&model, crate::graph::Role::Midi);
         assert_eq!(model.topology.nodes[midi].voices, voices);
         let bodies = bodies(&model, &model.glance(), cap);
-        // the device, the octave, the strip's three rows, then the notes
+        // the device, the strip's three rows, its labels, then the notes
         assert_eq!(bodies[midi].len(), rows + 5, "{voices} {cap}");
     }
 }
 
 #[test]
-fn a_midi_box_draws_its_octave_and_strip_over_its_notes() {
+fn a_midi_box_draws_its_strip_and_labels_over_its_notes() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let midi = role_of(&model, crate::graph::Role::Midi);
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -1600,8 +1618,8 @@ fn a_midi_box_draws_its_octave_and_strip_over_its_notes() {
     silent.resize(rows, Row::default());
     let want = [
         super::draw::midi_rows(&[], 1),
-        vec![pair("oct", "4")],
         super::strip::rows(0, 4, &look).to_vec(),
+        vec![super::strip::labels(4, &model.names)],
         silent,
     ]
     .concat();
@@ -2920,7 +2938,7 @@ return daw.scene({ input = { pads } })
         .map(|cell| cell.symbol())
         .filter(|&symbol| symbol != "█")
         .collect();
-    assert_eq!(text, "-oct4note—", "{area:?}");
+    assert_eq!(text, "-C4C5note—", "{area:?}");
     assert!(drawn[0].modifier.contains(Modifier::DIM));
     assert!(drawn[1..]
         .iter()
