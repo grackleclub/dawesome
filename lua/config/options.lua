@@ -103,70 +103,94 @@ return {
 		"tui",
 		{
 			{ "poll", 16, "number", "ms between redraws and key reads" },
-			{ "meter_hold", 560, "number", "ms a peak holds before it falls" },
-			{ "meter_fall", 280, "number", "ms to fall across the whole meter" },
-			{ "meter_floor", -60, "number", "dB, the quietest level the meter shows" },
 			{
-				"meter_latency",
+				"meter",
 				{
-					{ "window", 5000, "number", "ms of readings each row keeps" },
+					{ "floor", -60, "number", "dB, the quietest level the meter shows" },
+					{ "fall", 280, "number", "ms to fall across the whole meter" },
 					{
-						"records",
-						1024,
-						"integer",
-						"timing records queued for the view, allocated once at start",
-					},
-					{ "floor", 0.01, "number", "ms, left end of the scale" },
-					{ "ceil", 100, "number", "ms, right end of the scale" },
-					{
-						"input",
+						"latency",
 						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
+							{ "window", 5000, "number", "ms of readings each row keeps" },
+							{
+								"records",
+								1024,
+								"integer",
+								"timing records queued for the view, allocated once at start",
+							},
+							{ "floor", 0.01, "number", "ms, left end of the scale" },
+							{ "ceil", 100, "number", "ms, right end of the scale" },
+							{
+								"input",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, key read until pushed",
+							},
+							{
+								"midi",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, MIDI message arrived until pushed",
+							},
+							{
+								"render",
+								{
+									{ "warn", 5, "number", "where a reading turns yellow" },
+									{ "danger", 10, "number", "where it turns red" },
+								},
+								comment = "ms, pushed until the callback applied it",
+							},
+							{
+								"output",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, the driver's playback - callback",
+							},
+							{
+								"total",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, input or midi + render + output per note",
+							},
 						},
-						comment = "ms, key read until pushed",
-					},
-					{
-						"midi",
-						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
-						},
-						comment = "ms, MIDI message arrived until pushed",
-					},
-					{
-						"render",
-						{
-							{ "warn", 5, "number", "where a reading turns yellow" },
-							{ "danger", 10, "number", "where it turns red" },
-						},
-						comment = "ms, pushed until the callback applied it",
-					},
-					{
-						"output",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, the driver's playback - callback",
-					},
-					{
-						"total",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, input or midi + render + output per note",
 					},
 				},
 			},
 			{
-				"meter_fps",
+				"fps",
 				{
-					{ "warn", 30, "number", "where a reading turns yellow" },
-					{ "danger", 24, "number", "where it turns red" },
+					{
+						"good",
+						{
+							{
+								"floor",
+								0.9,
+								"number",
+								"the least fraction of the ideal rate that is good, drawn plain",
+							},
+						},
+					},
+					{
+						"ok",
+						{
+							{
+								"floor",
+								0.6,
+								"number",
+								"the least fraction of the ideal rate that is ok; below it is bad",
+							},
+						},
+					},
 				},
-				comment = "frames per second; the view warns below these",
+				comment = "the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*",
 			},
 			{
 				"faults",
@@ -209,8 +233,9 @@ return {
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
+					{ "wrap", false, "boolean", "true: a long event wraps onto more rows; false: it ends in …" },
 				},
-				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
+				comment = "the diagnostics pane's log: dawesome's events and the scene's diagnostics",
 			},
 			{
 				"show",
@@ -218,9 +243,9 @@ return {
 					{
 						"voice",
 						{
-							daw.monitor.gain,
+							daw.monitor.peak,
 							daw.monitor.oscilloscope,
-							daw.monitor.spectrograph,
+							daw.monitor.spectrum,
 							daw.monitor.tuner,
 						},
 						"daw.Monitor[]",
@@ -229,9 +254,9 @@ return {
 					{
 						"through",
 						{
-							daw.monitor.gain,
+							daw.monitor.peak,
 							daw.monitor.oscilloscope,
-							daw.monitor.spectrograph,
+							daw.monitor.spectrum,
 							daw.monitor.tuner,
 						},
 						"daw.Monitor[]",
@@ -240,9 +265,10 @@ return {
 					{
 						"out",
 						{
-							daw.monitor.gain,
+							daw.monitor.peak,
 							daw.monitor.oscilloscope,
-							daw.monitor.spectrograph,
+							daw.monitor.spectrum,
+							daw.monitor.peak_history,
 							daw.monitor.tuner,
 						},
 						"daw.Monitor[]",
@@ -283,9 +309,9 @@ return {
 		"monitor",
 		{
 			{
-				"gain",
+				"peak",
 				{
-					{ "warn", -6, "number", "dBFS above which the gain bar turns yellow" },
+					{ "warn", -6, "number", "dBFS above which the peak bar turns yellow" },
 				},
 			},
 			{
@@ -394,6 +420,12 @@ return {
 				daw.log.level.debug,
 				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
 				"the least severe event log.jsonl records; RUST_LOG and --log-level override it",
+			},
+			{
+				"clip",
+				daw.log.level.warn,
+				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
+				"the level clipped output logs at, once per frame it clips",
 			},
 			{ "age", 24, "integer", "hours of rotated log kept" },
 			{ "size", 1024, "integer", "KiB of log kept; log.jsonl rotates once it alone reaches this" },

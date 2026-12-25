@@ -10,7 +10,7 @@ use super::{Error, ErrorKind, PathSegment};
 
 use super::field;
 use crate::spec::{
-    BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, InputAudioConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, Fps, InputAudioConfig,
     InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
 };
 
@@ -393,16 +393,25 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     monitor::check(table)?;
     if let Some(tui) = table.get::<Option<mlua::Table>>(field::TUI)? {
         super::schema::CONFIG_TUI.check(&tui, None)?;
-        if let Some(latency) = tui.get::<Option<mlua::Table>>(field::METER_LATENCY)? {
-            super::schema::CONFIG_LATENCY.check(&latency, Some(LATENCY))?;
-            for stage in STAGES {
-                if let Some(budget) = latency.get::<Option<mlua::Table>>(stage)? {
-                    super::schema::CONFIG_BUDGET.check(&budget, Some(&stage_name(stage)))?;
+        if let Some(meter) = tui.get::<Option<mlua::Table>>(field::METER)? {
+            super::schema::CONFIG_METER.check(&meter, Some(METER))?;
+            if let Some(latency) = meter.get::<Option<mlua::Table>>(field::LATENCY)? {
+                super::schema::CONFIG_LATENCY.check(&latency, Some(LATENCY))?;
+                for stage in STAGES {
+                    if let Some(budget) = latency.get::<Option<mlua::Table>>(stage)? {
+                        super::schema::CONFIG_BUDGET.check(&budget, Some(&stage_name(stage)))?;
+                    }
                 }
             }
         }
-        if let Some(fps) = tui.get::<Option<mlua::Table>>(field::METER_FPS)? {
-            super::schema::CONFIG_BUDGET.check(&fps, Some(FPS))?;
+        if let Some(fps) = tui.get::<Option<mlua::Table>>(field::FPS)? {
+            super::schema::CONFIG_FPS.check(&fps, Some(FPS))?;
+            for level in [field::GOOD, field::OK] {
+                if let Some(table) = fps.get::<Option<mlua::Table>>(level)? {
+                    let name = format!("{FPS} {level}");
+                    super::schema::CONFIG_FPS_LEVEL.check(&table, Some(&name))?;
+                }
+            }
         }
         if let Some(source) = tui.get::<Option<mlua::Table>>(field::SOURCE)? {
             super::schema::CONFIG_SOURCE.check(&source, None)?;
@@ -550,8 +559,9 @@ pub(super) fn ordered(
 }
 
 /// The tables under `tui` and their names, for checks and errors.
-const LATENCY: &str = "settings.lua tui meter_latency";
-const FPS: &str = "settings.lua tui meter_fps";
+const METER: &str = "settings.lua tui meter";
+const LATENCY: &str = "settings.lua tui meter latency";
+const FPS: &str = "settings.lua tui fps";
 const STAGES: [&str; 5] = [
     field::INPUT,
     field::MIDI,
@@ -571,6 +581,26 @@ fn budget(latency: &mlua::Table, stage: &str) -> Result<Budget, Error> {
     Ok(Budget {
         warn: warn as f32,
         danger: danger as f32,
+    })
+}
+
+/// Each frame rate level's floor, `ok` below `good`.
+fn fps_floors(fps: &mlua::Table) -> Result<Fps, Error> {
+    let floor =
+        |level: &str| -> mlua::Result<f64> { fps.get::<mlua::Table>(level)?.get(field::FLOOR) };
+    let (ok, good) = (floor(field::OK)?, floor(field::GOOD)?);
+    if ok >= good {
+        let order = ErrorKind::ConfigOrder {
+            low: field::OK,
+            low_value: ok,
+            high: field::GOOD,
+            high_value: good,
+        };
+        return Err(Error::named(order, FPS, None));
+    }
+    Ok(Fps {
+        good: good as f32,
+        ok: ok as f32,
     })
 }
 
@@ -612,10 +642,10 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let ms = |key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(tui.get::<f64>(key)? / 1000.0))
     };
-    let latency: mlua::Table = tui.get(field::METER_LATENCY)?;
+    let meter: mlua::Table = tui.get(field::METER)?;
+    let latency: mlua::Table = meter.get(field::LATENCY)?;
     let (floor, ceil) = ordered(&latency, LATENCY, field::FLOOR, field::CEIL)?;
-    // a frame rate is better higher, so its danger comes below its warn
-    let fps: mlua::Table = tui.get(field::METER_FPS)?;
+    let fps: mlua::Table = tui.get(field::FPS)?;
     let log: mlua::Table = table.get(field::LOG)?;
     let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
     let watchdog: mlua::Table = table.get(field::WATCHDOG)?;
@@ -644,7 +674,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let within = |table: &mlua::Table, key: &str| -> mlua::Result<Duration> {
         Ok(Duration::from_secs_f64(table.get::<f64>(key)? / 1000.0))
     };
-    let (fps_danger, fps_warn) = ordered(&fps, FPS, field::DANGER, field::WARN)?;
+    let fps = fps_floors(&fps)?;
     Ok(Config {
         buffer: BufferConfig {
             // 0 asks for nothing, the same as leaving it out
@@ -680,9 +710,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
         },
         tui: TuiConfig {
             poll: ms(field::POLL)?,
-            meter_hold: ms(field::METER_HOLD)?,
-            meter_fall: ms(field::METER_FALL)?,
-            meter_floor_db: tui.get(field::METER_FLOOR)?,
+            meter_fall: Duration::from_secs_f64(meter.get::<f64>(field::FALL)? / 1000.0),
+            meter_floor_db: meter.get(field::FLOOR)?,
             latency_window: Duration::from_secs_f64(latency.get::<f64>(field::WINDOW)? / 1000.0),
             latency_records: latency.get(field::RECORDS)?,
             latency_floor_ms: floor as f32,
@@ -692,10 +721,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             render_budget: budget(&latency, field::RENDER)?,
             output_budget: budget(&latency, field::OUTPUT)?,
             total_budget: budget(&latency, field::TOTAL)?,
-            fps: Budget {
-                warn: fps_warn as f32,
-                danger: fps_danger as f32,
-            },
+            fps,
+            clip_level: level(lua, &log.get(field::CLIP)?)?,
             faults: tui.get(field::FAULTS)?,
             source_tee: within(&source, field::TEE)?,
             scope_history: within(&scope, field::HISTORY)?,
@@ -710,6 +737,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             notes_degrees: tui.get::<mlua::Table>(field::NOTES)?.get(field::DEGREES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
+            log_wrap: pane.get(field::WRAP)?,
             monitor_show: monitor::shown(lua, &tui)?,
             monitor_tuner_interval: monitor::tuner_interval(&monitors)?,
             monitor_tuner_range: monitor::tuner_range(&monitors)?,
@@ -722,7 +750,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             monitor_tuner_clarity: monitor::tuner(&monitors, field::CLARITY)?,
             monitor_tuner_harmonic: monitor::tuner(&monitors, field::HARMONIC)?,
             monitor_tuner_floor_db: monitor::tuner(&monitors, field::FLOOR)?,
-            monitor_gain_warn_db: monitor::gain_warn(&monitors)?,
+            monitor_peak_warn_db: monitor::peak_warn(&monitors)?,
             footer_fade: within(&footer, field::FADE)?,
             footer_flash: within(&footer, field::FLASH)?,
             footer_blink: within(&footer, field::BLINK)?,

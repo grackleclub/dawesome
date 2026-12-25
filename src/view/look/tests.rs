@@ -28,7 +28,7 @@ fn words_keep_their_own_ink_and_the_rest_take_the_terminals() {
 fn with_hex() -> crate::spec::TuiConfig {
     let mut config = crate::script::config_defaults().tui;
     config.colors.scope_active = Color::Rgb(0x1e, 0x90, 0xff);
-    config.colors.gain_active = Color::Rgb(0xff, 0, 0);
+    config.colors.peak_active = Color::Rgb(0xff, 0, 0);
     config
 }
 
@@ -51,7 +51,7 @@ fn without_truecolor_hex_is_its_nearest_index() {
     let config = with_hex();
     let look = Look::new(&config).approximated();
     assert_eq!(look.color.scope_active, Color::Indexed(33));
-    assert_eq!(look.color.gain_active, Color::Indexed(196));
+    assert_eq!(look.color.peak_active, Color::Indexed(196));
     // names and indices are the terminal's own already
     assert_eq!(look.color.spectrum_active, config.colors.spectrum_active);
     assert_eq!(nearest(0x80, 0x80, 0x80), 244);

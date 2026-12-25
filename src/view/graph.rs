@@ -22,10 +22,11 @@ use crate::view::node::{self, Cut, Node, Placed, Row, Words};
 #[cfg(test)]
 mod tests;
 
-const ORDER: [Monitor; 4] = [
-    Monitor::Gain,
+const ORDER: [Monitor; Monitor::COUNT] = [
+    Monitor::Peak,
     Monitor::Oscilloscope,
-    Monitor::Spectrograph,
+    Monitor::Spectrum,
+    Monitor::PeakHistory,
     Monitor::Tuner,
 ];
 
@@ -53,11 +54,11 @@ pub(crate) struct Graph<'a> {
     pub(crate) focus: Option<usize>,
     pub(crate) mode: Mode,
     /// per node, by `Monitor as usize`
-    pub(crate) shown: &'a [[bool; 4]],
+    pub(crate) shown: &'a [[bool; Monitor::COUNT]],
     pub(crate) monitors: &'a [Tinies<'a>],
     pub(crate) look: &'a Look,
     /// by `Monitor as usize`
-    pub(crate) keys: &'a [Option<Key>; 4],
+    pub(crate) keys: &'a [Option<Key>; Monitor::COUNT],
     pub(crate) bodies: &'a [Vec<Row>],
     pub(crate) overflows: &'a [String],
     /// `None` while focus is off the graph
@@ -236,7 +237,7 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
 }
 
 /// The monitors `node` draws, in drawing order: none without a tap.
-pub(crate) fn monitors(node: &crate::graph::Node, shown: [bool; 4]) -> Vec<Monitor> {
+pub(crate) fn monitors(node: &crate::graph::Node, shown: [bool; Monitor::COUNT]) -> Vec<Monitor> {
     match node.stream {
         Some(_) => ORDER.into_iter().filter(|&m| shown[m as usize]).collect(),
         None => Vec::new(),

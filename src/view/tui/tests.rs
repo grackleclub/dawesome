@@ -1,8 +1,8 @@
 use ratatui::buffer::Buffer;
 
 use super::draw::{
-    buffer, filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar,
-    scene_menu, status, words, Boxes,
+    filter_rows, fps_style, held_rows, keyboard_rows, overflow, pane, scene_bar, scene_menu, words,
+    Boxes,
 };
 use super::footer::{Footer, Latest};
 use super::keys::{code, key};
@@ -13,7 +13,9 @@ use crate::audio::Fault;
 use crate::view::log::{padded, COLUMN};
 
 mod colors;
+mod floor;
 mod help;
+mod log_fit;
 
 #[test]
 fn every_key_survives_the_terminal_and_back() {
@@ -40,28 +42,30 @@ fn every_key_survives_the_terminal_and_back() {
 }
 
 #[test]
-fn the_buffer_reads_as_the_default_as_asked_or_both_with_a_warning() {
-    for (asked, got, want) in [
-        (None, 256, ("buffer 256 (default)", false)),
-        (None, 0, ("buffer — (default)", false)),
-        (Some(256), 256, ("buffer 256", false)),
-        (Some(256), 0, ("buffer 256", false)),
-        (Some(128), 512, ("buffer 512 (asked 128)", true)),
+fn the_frame_rate_is_good_then_ok_then_bad_against_the_ideal() {
+    // a 16 ms poll allows 62.5 fps: good from 56.25, ok from 37.5
+    let config = crate::script::config_defaults().tui;
+    let look = Look::new(&config);
+    let color = |fps| fps_style(fps, &config, &look).fg;
+    let c = &look.color;
+    for (fps, want) in [
+        (62, None),
+        (57, None),
+        (56, Some(c.fps_ok)),
+        (38, Some(c.fps_ok)),
+        (37, Some(c.fps_bad)),
+        (0, Some(c.fps_bad)),
     ] {
-        assert_eq!(buffer(asked, got), (want.0.to_string(), want.1));
+        assert_eq!(color(fps), want, "{fps}");
     }
 }
 
 #[test]
-fn a_slow_view_warns_then_turns_red() {
-    let config = crate::script::config_defaults().tui;
+fn a_slower_poll_lowers_the_ideal() {
+    let mut config = crate::script::config_defaults().tui;
+    config.poll = Duration::from_millis(40);
     let look = Look::new(&config);
-    let style = |fps| fps_style(fps, &config, &look);
-    assert_eq!(style(60), Style::new());
-    assert_eq!(style(30), Style::new());
-    assert_eq!(style(29), Style::new().fg(Color::Yellow));
-    assert_eq!(style(24), Style::new().fg(Color::Yellow));
-    assert_eq!(style(23), Style::new().fg(Color::Red));
+    assert_eq!(fps_style(23, &config, &look).fg, None);
 }
 
 /// Hands out each scripted result in turn, then fails.
@@ -138,21 +142,19 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
 }
 
 #[test]
-fn the_log_title_takes_the_normal_color_while_the_log_has_focus() {
-    let look = Look::new(&crate::script::config_defaults().tui);
+fn the_verbosity_draws_the_same_whether_the_log_has_focus() {
     let focused = |on_log| {
         let buffer = screen(DEFAULT_SCENE, true, |model| {
             if on_log {
                 model.ui.focus = Focus::Log;
             }
         });
-        let (column, row) = cell_of(&buffer, " log ");
-        buffer[(column + 1, row)].style()
+        // past the key's own letter
+        let (column, row) = cell_of(&buffer, " verbosity ");
+        buffer[(column + 2, row)].style()
     };
-    let style = focused(true);
-    assert_eq!(style.fg, Some(look.color.navigate));
-    assert!(style.add_modifier.contains(Modifier::REVERSED));
-    assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(focused(true), focused(false));
+    assert!(!focused(true).add_modifier.contains(Modifier::REVERSED));
 }
 
 #[test]
@@ -242,16 +244,6 @@ fn a_key_no_binding_names_is_dropped() {
     assert_eq!(stroke(KeyEvent::from(KeyCode::F(1))), None);
 }
 
-#[test]
-fn a_level_meter_names_a_stream_that_is_not_open() {
-    let meter = Meter::new(Duration::ZERO, Duration::from_millis(1));
-    assert_eq!(level_label("input.audio", None, -60.0), "input.audio none");
-    assert_eq!(
-        level_label("input.audio", Some(&meter), -60.0),
-        "input.audio    -∞ dB  hold    -∞ dB"
-    );
-}
-
 fn keymap() -> Keymap {
     crate::session::tests::model().keyboard.keymap().clone()
 }
@@ -288,24 +280,6 @@ fn cell_of(buffer: &Buffer, needle: &str) -> (u16, u16) {
     panic!("{needle:?} not drawn in\n{text}");
 }
 
-#[test]
-fn the_status_line_says_which_midi_ports_play() {
-    let config = crate::script::config_defaults().tui;
-    let snap = Snapshot::default();
-    let line = status(
-        &snap,
-        None,
-        60,
-        "midi: KeyStep not found",
-        &config,
-        &Look::new(&config),
-    )
-    .to_string();
-    assert!(line.ends_with(" fps  midi: KeyStep not found"), "{line}");
-    let line = status(&snap, None, 60, "", &config, &Look::new(&config)).to_string();
-    assert!(line.ends_with(" fps"), "{line}");
-}
-
 /// `log` as the bottom of a stats block `width` wide, with `rows` rows.
 fn section(log: &Log, width: u16, rows: u16) -> String {
     text_of(&section_buffer(log, width, rows))
@@ -321,8 +295,8 @@ fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
             block,
             inner,
             log,
-            &Look::new(&crate::script::config_defaults().tui),
             false,
+            &Look::new(&crate::script::config_defaults().tui),
             Some(Key::Char('v')),
             Style::new().fg(Color::Blue),
             Style::new(),
@@ -348,7 +322,7 @@ fn the_log_section_is_titled_by_a_divider_with_zero_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────┐",
-            "├ log · ⚠ 0  × 0 ─ verbosity · info ─────────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 0  ⚠ 0  × 0 ────────┤",
             "│                                                │",
             "│                                                │",
             "└────────────────────────────────────────────────┘",
@@ -365,17 +339,18 @@ fn counted(level: Severity) -> Log {
 }
 
 #[test]
-fn the_log_border_shows_the_counts_at_its_level_then_verbosity() {
+fn the_log_border_shows_verbosity_then_every_count() {
+    // every level counts, whichever shows
     for (level, border, key) in [
         (
             Severity::Warn,
-            "├ log · ⚠ 1  × 1 ──── verbosity · warn ────────────────────┤",
-            22,
+            "├ verbosity · WARN  ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
+            2,
         ),
         (
             Severity::Error,
-            "├ log · × 1 ──────── verbosity · error ────────────────────┤",
-            21,
+            "├ verbosity · ERROR ─ › 0  ✓ 0  ⚠ 1  × 1 ──────────────────┤",
+            2,
         ),
     ] {
         let buffer = section_buffer(&counted(level), 60, 2);
@@ -395,27 +370,15 @@ fn the_log_borders_level_takes_its_rows_color() {
         (Severity::Info, colors.log_info),
         (Severity::Debug, colors.log_debug),
     ] {
-        let name = level.name();
-        let wide = 13 + name.len() as u16 + 1;
-        let at = (60 - wide) / 2 + 13;
-        let buffer = section_buffer(&counted(level), 60, 2);
+        let name = level.name().to_uppercase();
+        // after `├ verbosity · `
+        let at = 14;
+        let buffer = section_buffer(&counted(level), 90, 2);
         assert_eq!(cells(&buffer, 1, at, at + name.len() as u16), name);
         for x in at..at + name.len() as u16 {
             assert_eq!(buffer[(x, 1)].fg, color, "{name}");
         }
         assert_ne!(buffer[(at - 1, 1)].fg, color, "{name}");
-    }
-}
-
-#[test]
-fn the_log_borders_verbosity_is_centered() {
-    for width in [60_u16, 61, 90] {
-        let buffer = section_buffer(&counted(Severity::Warn), width, 2);
-        let border = cells(&buffer, 1, 0, width);
-        let at = border.chars().position(|c| c == 'v').unwrap();
-        // ` verbosity · warn `: eighteen cells
-        let after = usize::from(width) - (at - 1 + 18);
-        assert!((at - 1).abs_diff(after) <= 1, "{border}");
     }
 }
 
@@ -434,7 +397,7 @@ fn the_log_section_tails_its_newest_rows_under_the_counts() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 1  × 1 ───────── verbosity · info ─────────────────────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 1  ⚠ 1  × 1 ────────────────────────────┤",
             "│ 03:58:48.805  INFO output.audio     device           device=pads   │",
             "│ 03:58:48.805 ERROR output.audio     cannot           device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -447,7 +410,7 @@ fn a_row_is_colored_as_dawesome_log_colors_it() {
     let mut log = Log::new(1, 100, Severity::Info);
     log.push(stamped(Severity::Warn, "bright"));
     let look = Look::new(&crate::script::config_defaults().tui);
-    let row = &log_tail(&log, 1, &look)[0];
+    let row = &log_tail(&log, Rect::new(0, 0, 200, 1), false, &look)[0];
     let ink = |span: usize| (row.spans[span].content.as_ref(), row.spans[span].style.fg);
     let gray = Some(look.color.log_inactive);
     let yellow = Some(look.color.log_warn);
@@ -470,7 +433,7 @@ fn only_the_top_row_dims_and_keeps_its_colors() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let yellow = look.color.log_warn;
     // the level, which has a color of its own
-    let levels: Vec<Style> = log_tail(&log, 3, &look)
+    let levels: Vec<Style> = log_tail(&log, Rect::new(0, 0, 200, 3), false, &look)
         .iter()
         .map(|line| line.style.patch(line.spans[2].style))
         .collect();
@@ -494,7 +457,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
         text.lines().collect::<Vec<_>>(),
         [
             "┌────────────────────────────────────────────────────────────────────┐",
-            "├ log · ⚠ 4  × 0  ↓ 2 newer ─ verbosity · info ──────────────────────┤",
+            "├ verbosity · INFO  ─ › 0  ✓ 1  ⚠ 4  × 0  ↓ 2 newer ─────────────────┤",
             "│ 03:58:48.805  WARN output.audio     two              device=pads   │",
             "│ 03:58:48.805  WARN output.audio     three            device=pads   │",
             "└────────────────────────────────────────────────────────────────────┘",
@@ -503,7 +466,7 @@ fn a_held_view_shows_how_many_newer_events_wait() {
     log.follow();
     assert_eq!(
         log_title(&log, &Look::new(&crate::script::config_defaults().tui)).to_string(),
-        " log · ⚠ 4  × 0 "
+        " › 0  ✓ 1  ⚠ 4  × 0 "
     );
 }
 
@@ -539,15 +502,20 @@ fn the_target_column_has_a_fixed_width() {
     home.target = "home".to_string();
     log.push(home);
     log.push(stamped(Severity::Warn, "stalled"));
-    let rows: Vec<String> = log_tail(&log, 2, &Look::new(&crate::script::config_defaults().tui))
-        .iter()
-        .map(|line| {
-            line.spans
-                .iter()
-                .map(|span| span.content.as_ref())
-                .collect()
-        })
-        .collect();
+    let rows: Vec<String> = log_tail(
+        &log,
+        Rect::new(0, 0, 200, 2),
+        false,
+        &Look::new(&crate::script::config_defaults().tui),
+    )
+    .iter()
+    .map(|line| {
+        line.spans
+            .iter()
+            .map(|span| span.content.as_ref())
+            .collect()
+    })
+    .collect();
     // time, level, then the source and message columns, each after a space
     let fields = "03:58:48.805  INFO".len() + 2 * (COLUMN + 1) + 1;
     assert_eq!(rows[0].find("device="), Some(fields));
@@ -587,6 +555,7 @@ fn footer_buffer(
             instrument: (mode == Mode::Instrument).then_some("morph"),
             message,
             counts,
+            fps: (60, Style::new()),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -610,8 +579,8 @@ fn the_footer_lies_along_the_border_tab_message_then_counts() {
     let message = Some(("underrun", Severity::Error, false));
     let buffer = footer_buffer(Mode::Navigate, message, counts, 60);
     let want = format!(
-        "─ NAVIGATE ─ underrun {} ⚠ 2  × 1  diagnostics ─",
-        dashes(60 - 46)
+        "─ NAVIGATE ─ underrun {} 60 fps  ⚠ 2  × 1  diagnostics ─",
+        dashes(60 - 54)
     );
     assert_eq!(cells(&buffer, 0, 0, 60), want);
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -646,6 +615,7 @@ fn the_instrument_tab_names_the_voice_without_an_octave() {
             instrument: Some("morph"),
             message: None,
             counts: Counts::default(),
+            fps: (60, Style::new()),
             notice: None,
             config: None,
             diagnostics: Some(Key::Char('d')),
@@ -666,25 +636,28 @@ fn a_narrow_footer_cuts_the_message_then_the_instrument_then_diagnostics() {
     let message = Some(("a message that is long", Severity::Warn, false));
     let counts = Counts::default();
     // room for the tab, the counts, the key and a cut message
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 66);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 74);
     assert_eq!(
-        cells(&buffer, 0, 0, 66),
-        "─ INSTRUMENT · morph ─ a message that is…  ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 74),
+        "─ INSTRUMENT · morph ─ a message that is…  60 fps  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 50);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 58);
     assert_eq!(
-        cells(&buffer, 0, 0, 50),
-        "─ INSTRUMENT · morph ─ a…  ⚠ 0  × 0  diagnostics ─"
+        cells(&buffer, 0, 0, 58),
+        "─ INSTRUMENT · morph ─ a…  60 fps  ⚠ 0  × 0  diagnostics ─"
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 45);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 53);
     assert_eq!(
-        cells(&buffer, 0, 0, 45),
-        format!("─ INSTRUMENT ─{} ⚠ 0  × 0  diagnostics ─", dashes(7))
+        cells(&buffer, 0, 0, 53),
+        format!(
+            "─ INSTRUMENT ─{} 60 fps  ⚠ 0  × 0  diagnostics ─",
+            dashes(7)
+        )
     );
-    let buffer = footer_buffer(Mode::Instrument, message, counts, 30);
+    let buffer = footer_buffer(Mode::Instrument, message, counts, 38);
     assert_eq!(
-        cells(&buffer, 0, 0, 30),
-        format!("─ INSTRUMENT ─{} ⚠ 0  × 0 ─", dashes(5))
+        cells(&buffer, 0, 0, 38),
+        format!("─ INSTRUMENT ─{} 60 fps  ⚠ 0  × 0 ─", dashes(5))
     );
 }
 
@@ -773,8 +746,6 @@ fn screen_in(
     let look = Look::new(&config);
     let log = Log::new(config.log_rows.into(), config.log_history, Severity::Info);
     let snap = Snapshot::default();
-    let peak = Meter::new(config.meter_hold, config.meter_fall);
-    let activity = Activity::default();
     let hits = Hits::new(model.topology.nodes.len());
     let scenes = ["default", "lick"].map(String::from);
     let mut boxes = Boxes::new(&model.topology);
@@ -805,16 +776,12 @@ fn screen_in(
         keymap: model.keyboard.keymap(),
         glance: &glance,
         snap: &snap,
-        peak: &peak,
-        heard: None,
-        activity: &activity,
-        floor_db: config.meter_floor_db,
+        rate: 48_000.0,
         latency: &[],
         fps: 60,
         requested: None,
         config: &config,
         notice: None,
-        midi: "",
         log: &log,
         look: &look,
         hits: &hits,
@@ -863,7 +830,7 @@ fn zooming_replaces_the_graph_with_the_focused_node() {
     });
     assert_eq!(cell_of(&buffer, "┌ default ▾ ─"), (0, 0));
     assert_eq!(cell_of(&buffer, " 1 morph "), (2, 2));
-    assert_eq!(cell_of(&buffer, " gain "), (3, 3));
+    assert_eq!(cell_of(&buffer, " peak "), (3, 3));
     assert_eq!(buffer[(2, 3)].symbol(), "┌");
     assert!(hits.nodes.iter().all(|area| area.rect() == Rect::default()));
     assert_eq!(hits.target(10, 5), Target::Graph);
@@ -874,7 +841,9 @@ fn a_zoomed_node_draws_its_own_taps_wave() {
     let zoom = |model: &mut crate::session::Model| {
         navigate(model);
         model.ui.zoomed = true;
-        model.shown.set(model.ui.node, [true, false, false, false]);
+        model
+            .shown
+            .set(model.ui.node, [true, false, false, false, false]);
     };
     let (quiet, _, model) = screen_tapped(DEFAULT_SCENE, false, zoom, |_| {});
     let focus = model.ui.node;
@@ -928,17 +897,18 @@ fn the_latest_alert_flashes_in_the_footer_beside_its_count() {
     assert_eq!(message, Some(("underrun", Severity::Error, true)));
     let text = drawn_footer(Mode::Navigate, message, counts, 70);
     assert!(text.starts_with("─ NAVIGATE ─ underrun ─"), "{text}");
-    assert!(text.ends_with(" ⚠ 0  × 1  diagnostics ─"), "{text}");
+    assert!(text.ends_with(" 60 fps  ⚠ 0  × 1  diagnostics ─"), "{text}");
 }
 
 fn with_config(message: Option<(&str, Severity, bool)>) -> String {
     let look = Look::new(&crate::script::config_defaults().tui);
-    drawn(70, 1, |frame| {
+    drawn(72, 1, |frame| {
         let footer = Footer {
             mode: Mode::Navigate,
             instrument: None,
             message,
             counts: Counts::default(),
+            fps: (60, Style::new()),
             notice: None,
             config: Some("settings.lua is outdated"),
             diagnostics: Some(Key::Char('d')),
@@ -966,12 +936,13 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
     config.colors.log_error = Color::LightRed;
     let look = Look::new(&config);
     let footer = |severity| {
-        drawn_buffer(40, 1, |frame| {
+        drawn_buffer(48, 1, |frame| {
             let footer = Footer {
                 mode: Mode::Navigate,
                 instrument: None,
                 message: Some(("x", severity, false)),
                 counts: Counts { warn: 1, error: 1 },
+                fps: (60, Style::new()),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -984,8 +955,8 @@ fn a_message_takes_the_warn_or_error_color_from_the_look() {
     assert_eq!(footer(Severity::Warn)[(13, 0)].fg, Color::Magenta);
     assert_eq!(footer(Severity::Error)[(13, 0)].fg, Color::LightRed);
     let buffer = footer(Severity::Warn);
-    assert_eq!(buffer[(17, 0)].fg, Color::Magenta);
-    assert_eq!(buffer[(22, 0)].fg, Color::LightRed);
+    assert_eq!(buffer[(25, 0)].fg, Color::Magenta);
+    assert_eq!(buffer[(30, 0)].fg, Color::LightRed);
 }
 
 #[test]
@@ -1001,6 +972,7 @@ fn the_mode_tab_takes_its_modes_color() {
                 instrument: Some("morph"),
                 message: None,
                 counts: Counts::default(),
+                fps: (60, Style::new()),
                 notice: None,
                 config: None,
                 diagnostics: Some(Key::Char('d')),
@@ -1037,17 +1009,15 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
         Fault::InputKeyboard(std::io::ErrorKind::UnexpectedEof),
     ]);
     let look = Look::new(&crate::script::config_defaults().tui);
-    let footer = Footer {
-        mode: Mode::Navigate,
-        instrument: None,
-        message: None,
-        counts,
-        notice: None,
-        config: None,
-        diagnostics: Some(Key::Char('d')),
-        look: &look,
-    };
-    let spans = super::footer::counts(footer.look, footer.counts, true);
+    let marks = &look.marks;
+    let spans: Vec<Span> = super::footer::count(&marks.warning, counts.warn, look.color.log_warn)
+        .into_iter()
+        .chain(super::footer::count(
+            &marks.error,
+            counts.error,
+            look.color.log_error,
+        ))
+        .collect();
     let span = |mark: &str| {
         spans
             .iter()
@@ -1055,10 +1025,14 @@ fn tee_drops_and_input_errors_warn_without_an_alert() {
             .unwrap()
             .clone()
     };
-    assert_eq!(span("⚠").content, "⚠ 2");
+    let after = |mark: &str| {
+        let i = spans.iter().position(|s| s.content == mark).unwrap();
+        spans[i + 1].clone()
+    };
     assert_eq!(span("⚠").style, Style::new().fg(Color::Yellow));
-    assert_eq!(span("×").content, "× 0");
+    assert_eq!(after("⚠"), Span::raw(" 2"));
     assert_eq!(span("×").style, Style::new());
+    assert_eq!(after("×"), Span::raw(" 0"));
 }
 
 #[test]
@@ -1074,14 +1048,14 @@ fn a_tap_updates_only_the_monitors_shown() {
     let mut scope = Scope::new(1.0);
     scope.tune(Some(1000.0));
     let window = tone(1000.0);
-    let gain_only = [false, false, true, false];
+    let peak_only = [false, false, true, false, false];
     let dt = Duration::from_millis(20);
-    tap.update(gain_only, &window, 48000.0, &scope, &equal(), dt)
+    tap.update(peak_only, &window, 48000.0, &scope, &equal(), dt)
         .unwrap();
     assert!(tap.wave.is_empty());
     assert!(tap.transform.amplitudes().iter().all(|&a| a == 0.0));
     assert!(tap.meter.level() > 0.0);
-    let every = [true; 4];
+    let every = [true; Monitor::COUNT];
     tap.update(every, &window, 48000.0, &scope, &equal(), dt)
         .unwrap();
     assert_eq!(tap.wave.len(), 48);
@@ -1127,7 +1101,7 @@ fn equal() -> [f32; 128] {
 
 fn tune(tap: &mut Tap, shown: bool, window: &[f32], dt_ms: u64) {
     tap.update(
-        [false, false, false, shown],
+        [false, false, false, false, shown],
         window,
         48000.0,
         &Scope::new(1.0),
@@ -1149,7 +1123,7 @@ fn a_tap_reads_non_finite_samples_as_silence() {
     let mut scope = Scope::new(1.0);
     scope.tune(Some(440.0));
     tap.update(
-        [true, true, false, false],
+        [true, true, false, false, false],
         &window,
         48000.0,
         &scope,
@@ -1294,9 +1268,9 @@ fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
-            model.shown.set(model.ui.node, [true; 4]);
+            model.shown.set(model.ui.node, [true; Monitor::COUNT]);
         });
-        for title in [" oscilloscope ", " spectrograph ", " tuner ", " gain "] {
+        for title in [" oscilloscope ", " spectrum ", " tuner ", " peak "] {
             let (x, y) = cell_of(&buffer, title);
             assert_eq!(buffer[(x + 1, y)].fg, key, "{mode:?} {title}");
             assert_eq!(buffer[(x + 3, y)].fg, Color::Reset, "{mode:?} {title}");
@@ -1941,7 +1915,7 @@ fn the_footer_is_the_lowest_panes_bottom_border() {
         let bottom = cells(&buffer, 59, 0, 120);
         assert!(bottom.starts_with("└─ NAVIGATE ─"), "{at}: {bottom}");
         assert!(
-            bottom.ends_with(" ⚠ 0  × 0  diagnostics ─┘"),
+            bottom.ends_with(" 60 fps  ⚠ 0  × 0  diagnostics ─┘"),
             "{at}: {bottom}"
         );
         match diagnostics {
@@ -2031,8 +2005,8 @@ fn every_border_is_green_while_playing() {
                     let log = hits.log.rect().y;
                     let (x, y) = cell_of(&buffer, " diagnostics ─");
                     assert_ne!(buffer[(x + 2, y)].fg, look.color.instrument, "{at}");
-                    assert_eq!(buffer[(2, log)].symbol(), "l", "{at}");
-                    assert_eq!(buffer[(2, log)].fg, Color::Reset, "{at}");
+                    assert_eq!(buffer[(3, log)].symbol(), "e", "{at}");
+                    assert_eq!(buffer[(3, log)].fg, Color::Reset, "{at}");
                     let (x, y) = cell_of(&buffer, "verbosity");
                     assert_ne!(buffer[(x + 1, y)].fg, look.color.instrument, "{at}");
                 }
@@ -2217,9 +2191,9 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         label: Style::new(),
         body: &[],
         monitors: &[],
-        keys: &[None; 4],
+        keys: &[None; Monitor::COUNT],
         badge: Style::new(),
-        tinies: &[crate::view::monitor::tuner_tiny(None, None); 4],
+        tinies: &[crate::view::monitor::tuner_tiny(None, None); Monitor::COUNT],
         spectrum: 0,
         large: false,
         cut: Default::default(),
@@ -2390,7 +2364,7 @@ fn taps_first_tune_on_staggered_frames() {
     let frame = |taps: &mut Vec<Tap>, dt: Duration| {
         for tap in taps.iter_mut() {
             tap.update(
-                [false, false, false, true],
+                [false, false, false, false, true],
                 &a4,
                 48000.0,
                 &Scope::new(1.0),
@@ -2481,7 +2455,7 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(
-        tinies[Monitor::Spectrograph as usize],
+        tinies[Monitor::Spectrum as usize],
         Tiny::Spectrum {
             amplitudes: tap.transform.amplitudes(),
             floor_db: config.spectrum_floor_db,
@@ -2490,18 +2464,18 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert_eq!(
-        tinies[Monitor::Gain as usize],
-        Tiny::Gain {
+        tinies[Monitor::Peak as usize],
+        Tiny::Peak {
             level: tap.meter.level(),
             clipped: tap.clipped,
-            quiet: look.color.gain_floor,
-            ink: look.color.gain_active,
-            warn: look.color.gain_warn,
+            quiet: look.color.peak_floor,
+            ink: look.color.peak_active,
+            warn: look.color.peak_warn,
             warn_at: crate::view::meter::scale(
-                10f32.powf(config.monitor_gain_warn_db / 20.0),
+                10f32.powf(config.monitor_peak_warn_db / 20.0),
                 config.meter_floor_db
             ),
-            clip: look.color.gain_clip,
+            clip: look.color.peak_clip,
         }
     );
     assert!(matches!(
@@ -2514,13 +2488,13 @@ fn each_monitor_draws_from_its_own_slot() {
         Tiny::Scope { trace, .. } if trace == look.color.scope_muted
     ));
     assert!(matches!(
-        muted[Monitor::Spectrograph as usize],
+        muted[Monitor::Spectrum as usize],
         Tiny::Spectrum { bars, floor, .. }
             if bars == look.color.spectrum_muted && floor == look.color.spectrum_muted
     ));
     assert!(matches!(
-        muted[Monitor::Gain as usize],
-        Tiny::Gain { ink, .. } if ink == look.color.gain_muted
+        muted[Monitor::Peak as usize],
+        Tiny::Peak { ink, .. } if ink == look.color.peak_muted
     ));
     let idle = super::draw::tinies(None, &NO_NAMES, &config, &look, false);
     assert_eq!(
@@ -2532,8 +2506,8 @@ fn each_monitor_draws_from_its_own_slot() {
         }
     );
     assert!(matches!(
-        idle[Monitor::Gain as usize],
-        Tiny::Gain {
+        idle[Monitor::Peak as usize],
+        Tiny::Peak {
             level: 0.0,
             clipped: false,
             ..
@@ -2547,13 +2521,14 @@ fn footer_placed(
     notice: Option<&str>,
 ) -> super::footer::Placed {
     let look = Look::new(&crate::script::config_defaults().tui);
-    let area = Rect::new(0, 0, 60, 1);
+    let area = Rect::new(0, 0, 67, 1);
     let mut buffer = Buffer::empty(area);
     Footer {
         mode,
         instrument: (mode == Mode::Instrument).then_some("morph"),
         message,
         counts: Counts { warn: 2, error: 1 },
+        fps: (60, Style::new()),
         notice,
         config: None,
         diagnostics: Some(Key::Char('d')),
@@ -2564,7 +2539,7 @@ fn footer_placed(
 
 #[test]
 fn the_footer_says_where_its_tab_message_counts_and_key_went() {
-    // `─ NAVIGATE ─ underrun ─…─ ⚠ 2  × 1  diagnostics ─`
+    // `─ NAVIGATE ─ underrun ─…─ 60 fps  ⚠ 2  × 1  diagnostics ─`
     let placed = footer_placed(
         Mode::Navigate,
         Some(("underrun", Severity::Error, false)),
@@ -2576,9 +2551,9 @@ fn the_footer_says_where_its_tab_message_counts_and_key_went() {
         super::footer::Placed {
             tab: row(1, 10),
             message: Some((row(13, 8), Severity::Error)),
-            warn: row(37, 3),
-            error: row(42, 3),
-            diagnostics: row(46, 13),
+            warn: row(44, 3),
+            error: row(49, 3),
+            diagnostics: row(53, 13),
         }
     );
     // a notice in its place is not a message to open the log at
@@ -2663,8 +2638,8 @@ fn a_zoomed_nodes_monitor_titles_toggle_their_monitors() {
     });
     for (name, monitor) in [
         ("oscilloscope", Monitor::Oscilloscope),
-        ("spectrograph", Monitor::Spectrograph),
-        ("gain", Monitor::Gain),
+        ("spectrum", Monitor::Spectrum),
+        ("peak", Monitor::Peak),
         ("tuner", Monitor::Tuner),
     ] {
         let (_, y) = cell_of(&buffer, name);
@@ -2739,10 +2714,10 @@ fn only_the_focused_nodes_monitor_letters_are_keys_and_take_clicks() {
         hits.target(x + 4, y),
         Target::Word(Action::Toggle(crate::graph::Monitor::Oscilloscope))
     );
-    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "gain");
+    let (x, y) = word_in(&buffer, hits.nodes[voice].rect(), "peak");
     assert_eq!(
         hits.target(x, y),
-        Target::Word(Action::Toggle(crate::graph::Monitor::Gain))
+        Target::Word(Action::Toggle(crate::graph::Monitor::Peak))
     );
     let (x, y) = word_in(&buffer, hits.nodes[out].rect(), "oscilloscope");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
@@ -2854,7 +2829,7 @@ fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
 }
 
 #[test]
-fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
+fn a_muted_voices_spectrum_draws_in_its_muted_color() {
     let look = Look::new(&crate::script::config_defaults().tui);
     let bars = |muted: bool| {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
@@ -2862,7 +2837,7 @@ fn a_muted_voices_spectrograph_draws_in_its_muted_color() {
             model.shown.set_muted(model.ui.node, muted);
         });
         let voice = hits.nodes[model.ui.node].rect();
-        let (x, y) = word_in(&buffer, voice, "spectrograph");
+        let (x, y) = word_in(&buffer, voice, "spectrum");
         // the graph's first row, under its name
         buffer[(x + 1, y + 1)].fg
     };
@@ -2956,4 +2931,31 @@ return daw.scene({ input = { pads } })
     assert!(drawn[1..]
         .iter()
         .all(|cell| !cell.modifier.contains(Modifier::DIM)));
+}
+
+#[test]
+fn every_counts_mark_keeps_its_levels_color_at_zero() {
+    let log = Log::new(2, 100, Severity::Info);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let title = log_title(&log, &look);
+    let color = |mark: &str| {
+        let span = title.spans.iter().find(|span| span.content == mark);
+        span.and_then(|span| span.style.fg)
+    };
+    assert_eq!(color("›"), Some(look.color.log_debug));
+    assert_eq!(color("✓"), Some(look.color.log_info));
+    assert_eq!(color("⚠"), Some(look.color.log_warn));
+    assert_eq!(color("×"), Some(look.color.log_error));
+}
+
+#[test]
+fn the_counts_hold_still_as_verbosity_cycles() {
+    let at = |level| {
+        let buffer = section_buffer(&counted(level), 60, 2);
+        cells(&buffer, 1, 0, 60).chars().position(|c| c == '›')
+    };
+    let first = at(Severity::Debug);
+    for level in [Severity::Info, Severity::Warn, Severity::Error] {
+        assert_eq!(at(level), first, "{level:?}");
+    }
 }

@@ -198,8 +198,6 @@ pub struct LogConfig {
 pub struct TuiConfig {
     /// Time between redraws, and the longest a key read waits.
     pub poll: Duration,
-    /// How long a peak marker holds before it falls.
-    pub meter_hold: Duration,
     /// How long a fall across the whole meter takes.
     pub meter_fall: Duration,
     /// The quietest level the meter shows, in dB below full scale.
@@ -218,9 +216,10 @@ pub struct TuiConfig {
     pub render_budget: Budget,
     pub output_budget: Budget,
     pub total_budget: Budget,
-    /// Frames per second below which the view's rate turns yellow, then
-    /// red; `danger` is below `warn`, since a higher rate is better.
-    pub fps: Budget,
+    /// Where the view's frame rate turns from good to ok to bad.
+    pub fps: Fps,
+    /// The level clipped output logs at, from `log.clip`.
+    pub clip_level: super::Severity,
     /// Faults each producing thread can push before the view drains them;
     /// each ring is allocated once, when the stream opens.
     pub faults: usize,
@@ -247,6 +246,9 @@ pub struct TuiConfig {
     pub log_queue: usize,
     /// Events the log pane keeps to scroll back through.
     pub log_history: usize,
+    /// Whether a long event wraps onto more log rows rather than ending
+    /// in `…`.
+    pub log_wrap: bool,
     /// The monitors each kind of node shows at start.
     pub monitor_show: Show,
     /// Time between a tuner's detections; it holds its reading between.
@@ -266,8 +268,8 @@ pub struct TuiConfig {
     pub monitor_tuner_harmonic: f32,
     /// dBFS below which a tuner reads silence.
     pub monitor_tuner_floor_db: f32,
-    /// dBFS above which a gain bar draws in `monitor.gain.warn`.
-    pub monitor_gain_warn_db: f32,
+    /// dBFS above which a peak bar draws in `monitor.peak.warn`.
+    pub monitor_peak_warn_db: f32,
     /// How long a warning or error stays in the footer.
     pub footer_fade: Duration,
     /// How long an alert flashes before it settles.
@@ -286,7 +288,7 @@ pub struct TuiConfig {
 }
 
 /// The TUI's colors, each named for its role's path in a theme, as
-/// `gain_clip` for `monitor.gain.clip`.
+/// `peak_clip` for `monitor.peak.clip`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Colors {
@@ -298,12 +300,12 @@ pub struct Colors {
     pub instrument: ratatui::style::Color,
     /// a shortcut key where it shows, in `NAVIGATE`
     pub shortcut: ratatui::style::Color,
-    pub gain_active: ratatui::style::Color,
-    pub gain_warn: ratatui::style::Color,
-    pub gain_clip: ratatui::style::Color,
-    pub gain_muted: ratatui::style::Color,
+    pub peak_active: ratatui::style::Color,
+    pub peak_warn: ratatui::style::Color,
+    pub peak_clip: ratatui::style::Color,
+    pub peak_muted: ratatui::style::Color,
     /// a live tap below the meter floor
-    pub gain_floor: ratatui::style::Color,
+    pub peak_floor: ratatui::style::Color,
     pub scope_active: ratatui::style::Color,
     pub scope_muted: ratatui::style::Color,
     /// the scope's zero line
@@ -326,6 +328,10 @@ pub struct Colors {
     pub graph_inactive: ratatui::style::Color,
     /// an unmuted edge and its arrow
     pub graph_live: ratatui::style::Color,
+    /// the frame rate below `Fps::good`, at or above `Fps::ok`
+    pub fps_ok: ratatui::style::Color,
+    /// the frame rate below `Fps::ok`
+    pub fps_bad: ratatui::style::Color,
     pub meter_ok: ratatui::style::Color,
     pub meter_warn: ratatui::style::Color,
     pub meter_danger: ratatui::style::Color,
@@ -364,14 +370,17 @@ pub struct Colors {
     pub key_below: ratatui::style::Color,
 }
 
+/// The views a tap has, so a node's shown flags have one each.
+pub const MONITORS: usize = 5;
+
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Show {
-    pub voice: [bool; 4],
+    pub voice: [bool; MONITORS],
     /// the audio input heard through the mix
-    pub through: [bool; 4],
-    pub out: [bool; 4],
+    pub through: [bool; MONITORS],
+    pub out: [bool; MONITORS],
 }
 
 /// Cents either side of a note within which a tuner's reading is exact,
@@ -415,8 +424,16 @@ impl StreamName {
     }
 }
 
-/// Where a reading turns yellow, then red: ms for a latency stage, where
-/// `warn` is below `danger`, or frames per second for the view.
+/// The least frame rate each level holds, as a fraction of the ideal
+/// rate `poll` allows; `ok` is below `good`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct Fps {
+    pub good: f32,
+    pub ok: f32,
+}
+
+/// Where a latency stage's reading, in ms, turns yellow, then red.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct Budget {

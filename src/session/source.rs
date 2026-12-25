@@ -76,11 +76,12 @@ impl Sources {
             .collect();
     }
 
-    /// Whether the stream called `name` is listed and open.
-    pub(crate) fn is_open(&self, name: &str) -> bool {
+    /// The rate of the stream called `name`, open or not.
+    pub(crate) fn rate_of(&self, name: &str) -> Option<f32> {
         self.streams
             .iter()
-            .any(|stream| stream.name == name && stream.tee.is_some())
+            .find(|stream| stream.name == name)
+            .map(|stream| stream.sample_rate)
     }
 
     /// Open or not.

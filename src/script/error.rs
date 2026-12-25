@@ -113,7 +113,7 @@ pub enum ErrorKind {
     #[error("show is keyed by {got}; each key must be an instrument the scene plays")]
     ShowKey { got: String },
 
-    #[error("show holds {got}; each value must be a list of daw.monitor values, as {{ daw.monitor.gain }}")]
+    #[error("show holds {got}; each value must be a list of daw.monitor values, as {{ daw.monitor.peak }}")]
     ShowMonitor { got: String },
 
     #[error("device name is empty; it must be the name the device reports")]
@@ -335,7 +335,7 @@ pub enum ErrorKind {
     #[error("settings.lua: tui.spectrum.size is {size}; must be a power of two")]
     SpectrumSize { size: usize },
 
-    #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.gain, daw.monitor.oscilloscope }}")]
+    #[error("settings.lua: {field} holds {got}; must be a list of daw.monitor values, as {{ daw.monitor.peak, daw.monitor.oscilloscope }}")]
     MonitorShow { field: String, got: String },
 
     #[error("settings.lua: {field} is {got}; must be a color name such as \"yellow\", an index 0 to 255, or \"#rrggbb\"")]

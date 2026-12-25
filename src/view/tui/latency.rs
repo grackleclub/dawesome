@@ -38,12 +38,49 @@ pub(super) fn latency_columns(width: u16) -> (&'static [Column], bool) {
     }
 }
 
+/// The output's least latency: one buffer at the device's rate.
+pub(super) struct Floor {
+    /// frames the last callback was handed; 0 before the first
+    pub(super) frames: u32,
+    /// frames asked of the device; `None` left it to the platform
+    pub(super) requested: Option<u32>,
+    /// Hz; 0 when unknown
+    pub(super) rate: f32,
+}
+
+impl Floor {
+    pub(super) fn ms(&self) -> Option<f32> {
+        (self.frames > 0 && self.rate > 0.0).then(|| self.frames as f32 / self.rate * 1e3)
+    }
+
+    /// `128 (buffer.size, default) / 48000 (sample rate, system) = 2.67ms`,
+    /// and whether the device gave a buffer other than the one asked for.
+    /// No setting asks for a rate, so the system's is always the one.
+    pub(super) fn label(&self) -> (String, bool) {
+        let Some(ms) = self.ms() else {
+            return ("—".to_string(), false);
+        };
+        let (frames, rate) = (self.frames, self.rate);
+        let (size, differs) = match self.requested {
+            None => ("buffer.size, default".to_string(), false),
+            Some(asked) if asked == frames => ("buffer.size".to_string(), false),
+            Some(asked) => (format!("buffer.size, asked {asked}"), true),
+        };
+        let label = format!("{frames} ({size}) / {rate:.0} (sample rate, system) = {ms:.2}ms");
+        (label, differs)
+    }
+}
+
 /// The header, then one row per stage: label, numbers in ms, and a bar on
-/// one log scale shared by every row, so bars compare across rows.
+/// one log scale shared by every row, so bars compare across rows. Under
+/// them, the floor on the same scale, then cpu on its own.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn latency_rows(
     frame: &mut Frame,
     area: Rect,
     stages: &[Stage],
+    floor: &Floor,
+    load: f32,
     scale: Scale,
     look: &Look,
 ) {
@@ -60,17 +97,23 @@ pub(super) fn latency_rows(
         return;
     };
     let cells = split(header);
-    frame.render_widget(Line::from("latency").style(dim), cells[0]);
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    frame.render_widget(Line::from("latency").style(bold), cells[0]);
     for ((name, _), &cell) in columns.iter().zip(&cells[1..]) {
-        frame.render_widget(right((*name).to_string()).style(dim), cell);
+        frame.render_widget(right((*name).to_string()).style(bold), cell);
     }
     if has_bar {
-        axis(frame.buffer_mut(), cells[cells.len() - 1], dim, scale);
+        axis(
+            frame.buffer_mut(),
+            cells[cells.len() - 1],
+            Style::new(),
+            scale,
+        );
     }
 
-    for (stage, row) in stages.iter().zip(rows) {
+    for (stage, row) in stages.iter().zip(rows.by_ref()) {
         let cells = split(row);
-        frame.render_widget(Line::from(stage.name).style(dim), cells[0]);
+        frame.render_widget(Line::from(stage.name), cells[0]);
         for ((_, pick), &cell) in columns.iter().zip(&cells[1..]) {
             let text = match &stage.spread {
                 Some(spread) => format!("{:.2}", ms(pick(spread))),
@@ -80,6 +123,157 @@ pub(super) fn latency_rows(
         }
         if has_bar {
             range(frame, cells[cells.len() - 1], stage, scale, look);
+        }
+    }
+
+    let summary = |frame: &mut Frame, row: Rect, [name, what]: [&'static str; 2], short: String| {
+        let cells = split(row);
+        let numbers = cells[1].union(cells[columns.len()]);
+        frame.render_widget(Line::from(name), cells[0]);
+        // the description ends where the numbers do, or the figure stands
+        // there when no bar fits beside them
+        match has_bar {
+            true => {
+                // past the name and a space; left out where it would not fit
+                // whole, as when only p99's column is shown
+                let span = cells[0].union(numbers);
+                let skip = name.len() as u16 + 1;
+                let what = format!("({what})");
+                if what.len() as u16 + skip <= span.width {
+                    let area = Rect {
+                        x: span.x + skip,
+                        width: span.width - skip,
+                        ..span
+                    };
+                    let line = Line::from(Span::styled(what, dim)).right_aligned();
+                    frame.render_widget(line, area);
+                }
+            }
+            false => frame.render_widget(right(short), numbers),
+        }
+        cells[cells.len() - 1]
+    };
+    let Some(row) = rows.next() else {
+        return;
+    };
+    let ms = floor.ms();
+    let short = ms.map_or("—".to_string(), |ms| format!("{ms:.2}"));
+    let track = summary(frame, row, ["floor", "system best possible"], short);
+    if has_bar {
+        // a buffer alone past the total's budget leaves no room for the rest
+        let total = stages.last().map(|stage| stage.budget);
+        let (warn, danger) = total.map_or((1.0, 1.0), |budget| {
+            (scale.at(budget.warn), scale.at(budget.danger))
+        });
+        let (label, differs) = floor.label();
+        let ink = match differs {
+            true => Style::new().fg(look.color.meter_warn),
+            false => Style::new(),
+        };
+        let at = ms.map_or(0.0, |ms| scale.at(ms));
+        bar(frame.buffer_mut(), track, at, warn, danger, look);
+        let fill = look.health(at, warn, danger);
+        left_label(frame.buffer_mut(), track, at, &label, ink, fill, look);
+    }
+
+    let Some(row) = rows.next() else {
+        return;
+    };
+    if has_bar {
+        let track = split(row)[columns.len() + 1];
+        cpu_axis(frame.buffer_mut(), track, Style::new());
+    }
+    let Some(row) = rows.next() else {
+        return;
+    };
+    let percent = format!("{:.1}%", load * 100.0);
+    let track = summary(frame, row, ["cpu", "budget used"], percent.clone());
+    if has_bar {
+        // full scale is the deadline itself, so a healthy stream reads
+        // nearly empty; that space is the headroom polyphony gets to spend
+        bar(frame.buffer_mut(), track, load, 0.5, 0.9, look);
+        let inner = CPU_TICKS.iter().map(|&(at, _)| at);
+        rule(
+            frame.buffer_mut(),
+            track,
+            load,
+            inner.filter(|&at| at > 0.0 && at < 1.0),
+        );
+        let fill = look.health(load, 0.5, 0.9);
+        left_label(
+            frame.buffer_mut(),
+            track,
+            load,
+            &percent,
+            Style::new(),
+            fill,
+            look,
+        );
+    }
+}
+
+/// `label` from a bar's left edge, a cell in: on the fill it takes the
+/// fill's color as its background, as a gauge's centered label does.
+fn left_label(
+    buffer: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    ratio: f32,
+    label: &str,
+    ink: Style,
+    fill: Color,
+    look: &Look,
+) {
+    let filled = ratio.clamp(0.0, 1.0) * f32::from(area.width);
+    let track = look.color.meter_inactive;
+    let cells = (area.left() + 1..area.right()).zip(label.chars());
+    for (x, ch) in cells {
+        let style = match f32::from(x - area.left()) < filled {
+            true => Style::new().fg(track).bg(fill),
+            false => ink,
+        };
+        if let Some(cell) = buffer.cell_mut((x, area.top())) {
+            cell.set_char(ch).set_style(style);
+        }
+    }
+}
+
+/// cpu's axis in quarters: its labels, and a rule at each between its ends.
+const CPU_TICKS: [(f32, &str); 5] = [
+    (0.0, "0%"),
+    (0.25, "25%"),
+    (0.5, "50%"),
+    (0.75, "75%"),
+    (1.0, "100%"),
+];
+
+/// A `┼` at each of `ticks`, as fractions of `area`, where `filled` has not
+/// covered it.
+fn rule(
+    buffer: &mut ratatui::buffer::Buffer,
+    area: Rect,
+    filled: f32,
+    ticks: impl Iterator<Item = f32>,
+) {
+    let filled = filled * f32::from(area.width);
+    for at in ticks {
+        let x = cell_at(at, area.width);
+        if f32::from(x) < filled {
+            continue;
+        }
+        if let Some(cell) = buffer.cell_mut((area.left() + x, area.top())) {
+            cell.set_symbol("┼").set_fg(Color::Reset);
+        }
+    }
+}
+
+fn cpu_axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Style) {
+    let mut free = area.left();
+    for (at, label) in CPU_TICKS {
+        let width = label.chars().count() as u16;
+        let x = (area.left() + cell_at(at, area.width)).min(area.right().saturating_sub(width));
+        if x >= free && x + width <= area.right() {
+            buffer.set_string(x, area.top(), label, style);
+            free = x + width + 1;
         }
     }
 }
@@ -115,11 +309,8 @@ pub(super) fn cell_at(scaled: f32, width: u16) -> u16 {
 pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Style, scale: Scale) {
     let mut free = area.left();
     let decades = scale.decades();
-    for (n, &decade) in decades.iter().enumerate() {
-        let mut label = meter::decade_label(decade);
-        if n + 1 == decades.len() {
-            label.push_str("ms");
-        }
+    for &decade in &decades {
+        let label = format!("{}ms", meter::decade_label(decade));
         let width = label.chars().count() as u16;
         let x = (area.left() + cell_at(scale.at(decade), area.width))
             .min(area.right().saturating_sub(width));
@@ -136,24 +327,20 @@ pub(super) fn axis(buffer: &mut ratatui::buffer::Buffer, area: Rect, style: Styl
 pub(super) fn range(frame: &mut Frame, area: Rect, stage: &Stage, scale: Scale, look: &Look) {
     let (warn, danger) = (scale.at(stage.budget.warn), scale.at(stage.budget.danger));
     let p50 = stage.spread.map_or(0.0, |s| scale.at(ms(s.p50)));
-    frame.render_widget(bar(String::new(), p50, warn, danger, look), area);
+    bar(frame.buffer_mut(), area, p50, warn, danger, look);
 
-    let buffer = frame.buffer_mut();
-    let y = area.top();
-    let filled = p50 * f32::from(area.width);
     let inner = scale
         .decades()
         .into_iter()
         .filter(|&decade| decade > scale.floor_ms && decade < scale.ceil_ms);
-    for decade in inner {
-        let at = cell_at(scale.at(decade), area.width);
-        if f32::from(at) < filled {
-            continue;
-        }
-        if let Some(cell) = buffer.cell_mut((area.left() + at, y)) {
-            cell.set_symbol("·");
-        }
-    }
+    rule(
+        frame.buffer_mut(),
+        area,
+        p50,
+        inner.map(|decade| scale.at(decade)),
+    );
+    let buffer = frame.buffer_mut();
+    let y = area.top();
 
     let Some(spread) = stage.spread else {
         return;

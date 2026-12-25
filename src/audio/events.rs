@@ -9,7 +9,7 @@ use tracing::{debug, error, info, warn};
 
 use super::fault::{ms, us_ms, Fault};
 use super::sample_type::SampleType;
-use crate::spec::{BufferOrigin, StreamName};
+use crate::spec::{BufferOrigin, Severity, StreamName};
 
 /// `$level!` at `$stream`'s target; a callsite's target is fixed, so each
 /// stream has its own.
@@ -120,6 +120,17 @@ pub(crate) fn reopen_failed(stream: StreamName, device: &str, error: &str, retry
         retry_ms = ms(retry),
         "reopen failed"
     );
+}
+
+/// Output samples clipped since the view's last frame, at the level
+/// `log.clip` sets.
+pub(crate) fn clipped(severity: Severity, samples: u64, total: u64) {
+    match severity {
+        Severity::Debug => debug!(target: "output.audio", samples, total, "clipped"),
+        Severity::Info => info!(target: "output.audio", samples, total, "clipped"),
+        Severity::Warn => warn!(target: "output.audio", samples, total, "clipped"),
+        Severity::Error => error!(target: "output.audio", samples, total, "clipped"),
+    }
 }
 
 /// What a finished `play` counted on `device`; what was heard wrong is

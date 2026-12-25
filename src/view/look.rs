@@ -21,17 +21,17 @@ impl Look {
     }
 
     /// Each color, to read or replace them all.
-    fn colors(&mut self) -> [&mut Color; 44] {
+    fn colors(&mut self) -> [&mut Color; 46] {
         let c = &mut self.color;
         [
             &mut c.navigate,
             &mut c.instrument,
             &mut c.shortcut,
-            &mut c.gain_active,
-            &mut c.gain_warn,
-            &mut c.gain_clip,
-            &mut c.gain_muted,
-            &mut c.gain_floor,
+            &mut c.peak_active,
+            &mut c.peak_warn,
+            &mut c.peak_clip,
+            &mut c.peak_muted,
+            &mut c.peak_floor,
             &mut c.scope_active,
             &mut c.scope_muted,
             &mut c.scope_grid,
@@ -46,6 +46,8 @@ impl Look {
             &mut c.tuner_grid,
             &mut c.graph_inactive,
             &mut c.graph_live,
+            &mut c.fps_ok,
+            &mut c.fps_bad,
             &mut c.meter_ok,
             &mut c.meter_warn,
             &mut c.meter_danger,

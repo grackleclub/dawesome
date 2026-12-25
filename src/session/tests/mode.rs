@@ -122,7 +122,7 @@ fn launch_shows_the_monitors_settings_name_by_role() {
             Role::Instrument(_) => tui.monitor_show.voice,
             Role::Through => tui.monitor_show.through,
             Role::Output => tui.monitor_show.out,
-            _ => [false; 4],
+            _ => [false; Monitor::COUNT],
         };
         assert_eq!(model.shown.get(i), expected, "{}", node.label);
     }
@@ -636,9 +636,9 @@ fn v_cycles_the_shown_level_in_normal() {
     assert_eq!(
         seen,
         [
-            Severity::Debug,
-            Severity::Error,
             Severity::Warn,
+            Severity::Error,
+            Severity::Debug,
             Severity::Info
         ]
     );

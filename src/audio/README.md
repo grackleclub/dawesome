@@ -50,5 +50,5 @@ sequenceDiagram
 | one-shot | | a clip that plays once through, without looping |
 | overdub | | recording onto a clip as it loops, layered over what it holds |
 | feedback | | a graph connection from a node back to itself |
-| clipped | count | samples beyond full scale, each written clamped to it; `Snapshot`, the TUI, and `play`'s stats line |
+| clipped | count | samples beyond full scale, each written clamped to it; `Snapshot`, a `clipped` log event per TUI frame at `log.clip`, and `play`'s stats line |
 | stall | count | output.audio's or input.audio's callback went uncalled with no error, so the stream reopened; `Snapshot`, the TUI, and `play`'s stats line |

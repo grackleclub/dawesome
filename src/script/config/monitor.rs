@@ -1,6 +1,7 @@
 //! The monitor settings: what each reads under `monitor`, and which each
 //! node starts with under `tui.show`.
 
+use crate::graph::Monitor;
 use std::time::Duration;
 
 use super::{field, Error, ErrorKind};
@@ -14,7 +15,7 @@ pub(super) fn check(table: &mlua::Table) -> Result<(), Error> {
     };
     schema::CONFIG_MONITOR.check(&monitor, None)?;
     let groups = [
-        (field::GAIN, &schema::CONFIG_GAIN),
+        (field::PEAK, &schema::CONFIG_PEAK),
         (field::SCOPE, &schema::CONFIG_SCOPE),
         (field::SPECTRUM, &schema::CONFIG_SPECTRUM),
         (field::TUNER, &schema::CONFIG_TUNER),
@@ -86,14 +87,14 @@ pub(super) fn tuner(monitor: &mlua::Table, key: &str) -> Result<f32, Error> {
     Ok(tuner.get::<f64>(key)? as f32)
 }
 
-pub(super) fn gain_warn(monitor: &mlua::Table) -> Result<f32, Error> {
-    let gain: mlua::Table = monitor.get(field::GAIN)?;
-    Ok(gain.get::<f64>(field::WARN)? as f32)
+pub(super) fn peak_warn(monitor: &mlua::Table) -> Result<f32, Error> {
+    let peak: mlua::Table = monitor.get(field::PEAK)?;
+    Ok(peak.get::<f64>(field::WARN)? as f32)
 }
 
 const TUNER: &str = "settings.lua monitor tuner";
 
-fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; 4], Error> {
+fn listed(lua: &mlua::Lua, show: &mlua::Table, key: &str) -> Result<[bool; Monitor::COUNT], Error> {
     let value: mlua::Value = show.get(key)?;
     crate::script::monitors::shown(lua, &value)?.map_err(|got| {
         ErrorKind::MonitorShow {

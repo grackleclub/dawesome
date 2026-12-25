@@ -47,21 +47,24 @@ impl Role {
     }
 }
 
-/// The four views of a tap.
+/// The five views of a tap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Monitor {
     Oscilloscope,
-    Spectrograph,
-    Gain,
+    Spectrum,
+    Peak,
+    PeakHistory,
     Tuner,
 }
 
 impl Monitor {
     /// In the order the shown flags index them.
-    pub(crate) const ALL: [Monitor; 4] = [
+    pub(crate) const COUNT: usize = crate::spec::MONITORS;
+    pub(crate) const ALL: [Monitor; Monitor::COUNT] = [
         Monitor::Oscilloscope,
-        Monitor::Spectrograph,
-        Monitor::Gain,
+        Monitor::Spectrum,
+        Monitor::Peak,
+        Monitor::PeakHistory,
         Monitor::Tuner,
     ];
 }
@@ -83,7 +86,7 @@ pub(crate) struct Node {
     pub(crate) device: Option<String>,
     pub(crate) filter: Option<FilterReport>,
     /// by `Monitor as usize`; `None` takes the settings' default
-    pub(crate) show: Option<[bool; 4]>,
+    pub(crate) show: Option<[bool; Monitor::COUNT]>,
     /// index into `Sources`; `Some` means tapped
     pub(crate) stream: Option<usize>,
     /// most notes an input's instruments sound at once; 0 elsewhere

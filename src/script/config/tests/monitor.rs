@@ -1,11 +1,14 @@
 use super::*;
+use crate::graph::Monitor;
 
 #[test]
 fn monitor_and_footer_defaults() {
     let tui = resolve(None, None).unwrap().tui;
-    assert_eq!(tui.monitor_show.voice, [true; 4]);
-    assert_eq!(tui.monitor_show.through, [true; 4]);
-    assert_eq!(tui.monitor_show.out, [true; 4]);
+    // all but the peak history, which only the output shows
+    let most = [true, true, true, false, true];
+    assert_eq!(tui.monitor_show.voice, most);
+    assert_eq!(tui.monitor_show.through, most);
+    assert_eq!(tui.monitor_show.out, [true; Monitor::COUNT]);
     assert_eq!(tui.footer_fade, Duration::from_millis(4000));
     assert_eq!(tui.footer_flash, Duration::from_millis(600));
     assert_eq!(tui.footer_blink, Duration::from_millis(150));
@@ -14,12 +17,12 @@ fn monitor_and_footer_defaults() {
 
 #[test]
 fn a_user_sets_a_show_by_monitor_values() {
-    let source = current("tui = { show = { out = { daw.monitor.spectrograph }, voice = {} } }");
+    let source = current("tui = { show = { out = { daw.monitor.spectrum }, voice = {} } }");
     let tui = user(&source).unwrap().tui;
-    // oscilloscope, spectrograph, gain, tuner
-    assert_eq!(tui.monitor_show.out, [false, true, false, false]);
-    assert_eq!(tui.monitor_show.voice, [false; 4]);
-    assert_eq!(tui.monitor_show.through, [true; 4]);
+    // oscilloscope, spectrum, peak, peak_history, tuner
+    assert_eq!(tui.monitor_show.out, [false, true, false, false, false]);
+    assert_eq!(tui.monitor_show.voice, [false; Monitor::COUNT]);
+    assert_eq!(tui.monitor_show.through, [true, true, true, false, true]);
 }
 
 #[test]
@@ -62,7 +65,7 @@ fn a_show_of_anything_but_monitor_values_is_an_error() {
     );
     for (show, value) in [
         (r#"{ "o", "g" }"#, r#""o""#),
-        ("{ daw.monitor.gain, daw.output.audio }", "daw.output.audio"),
+        ("{ daw.monitor.peak, daw.output.audio }", "daw.output.audio"),
     ] {
         let source = current(&format!("tui = {{ show = {{ voice = {show} }} }}"));
         let error = user(&source).unwrap_err();
@@ -83,15 +86,15 @@ fn a_user_sets_the_blink() {
 }
 
 #[test]
-fn a_gain_warn_is_read_in_dbfs() {
-    let source = current("monitor = { gain = { warn = -12 } }");
-    assert_eq!(user(&source).unwrap().tui.monitor_gain_warn_db, -12.0);
+fn a_peak_warn_is_read_in_dbfs() {
+    let source = current("monitor = { peak = { warn = -12 } }");
+    assert_eq!(user(&source).unwrap().tui.monitor_peak_warn_db, -12.0);
 }
 
 #[test]
-fn a_gain_warn_out_of_bounds_is_an_error_at_its_path() {
+fn a_peak_warn_out_of_bounds_is_an_error_at_its_path() {
     for warn in ["-61", "1", "'loud'"] {
-        let source = current(&format!("monitor = {{ gain = {{ warn = {warn} }} }}"));
+        let source = current(&format!("monitor = {{ peak = {{ warn = {warn} }} }}"));
         let error = user(&source).unwrap_err();
         assert!(
             matches!(

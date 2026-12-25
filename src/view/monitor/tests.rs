@@ -30,13 +30,13 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             trace: Color::Green,
             grid: Color::DarkGray,
         },
-        Monitor::Spectrograph => Tiny::Spectrum {
+        Monitor::Spectrum => Tiny::Spectrum {
             amplitudes: samples,
             floor_db: -60.0,
             bars: Color::Cyan,
             floor: Color::Cyan,
         },
-        Monitor::Gain => Tiny::Gain {
+        Monitor::Peak => Tiny::Peak {
             level,
             clipped: false,
             quiet: Color::Blue,
@@ -44,6 +44,12 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             warn: Color::Yellow,
             warn_at: 1.0,
             clip: Color::Red,
+        },
+        Monitor::PeakHistory => Tiny::PeakHistory {
+            frames: [&[], &[]],
+            ink: Color::Green,
+            clip: Color::Red,
+            quiet: Color::Blue,
         },
         Monitor::Tuner => crate::view::monitor::tuner_tiny(None, None),
     }
@@ -53,10 +59,10 @@ fn drawn_tiny(monitor: Monitor, width: u16, height: u16) -> String {
     drawn(tiny(monitor), width, height)
 }
 
-fn drawn_gain(level: f32, clipped: bool) -> String {
+fn drawn_peak(level: f32, clipped: bool) -> String {
     let area = Rect::new(0, 0, 4, 2);
     let mut buffer = Buffer::empty(area);
-    Gain {
+    Peak {
         level,
         clipped,
         quiet: Color::Blue,
@@ -83,25 +89,25 @@ fn a_scope_draws_the_wave() {
 #[test]
 fn a_spectrum_draws_bars() {
     let amplitudes = vec![1.0; 65];
-    let shown = drawn(with(Monitor::Spectrograph, &amplitudes, 0.0), 16, 2);
+    let shown = drawn(with(Monitor::Spectrum, &amplitudes, 0.0), 16, 2);
     assert!(shown.contains('█'), "{shown:?}");
 }
 
 #[test]
-fn gain_is_a_two_cell_bar_up_the_middle() {
-    assert_eq!(drawn_gain(1.0, false), " ██ \n ██ ");
-    assert_eq!(drawn_gain(0.5, false), "    \n ██ ");
-    assert_eq!(drawn_gain(0.25, false), "    \n ▄▄ ");
+fn peak_is_a_two_cell_bar_up_the_middle() {
+    assert_eq!(drawn_peak(1.0, false), " ██ \n ██ ");
+    assert_eq!(drawn_peak(0.5, false), "    \n ██ ");
+    assert_eq!(drawn_peak(0.25, false), "    \n ▄▄ ");
 }
 
 #[test]
-fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_color() {
+fn peak_below_its_floor_is_a_thin_bar_in_the_quiet_color() {
     for level in [0.0, 0.01, f32::NAN] {
-        assert_eq!(drawn_gain(level, false), "    \n ▁▁ ", "{level}");
+        assert_eq!(drawn_peak(level, false), "    \n ▁▁ ", "{level}");
     }
     let area = Rect::new(0, 0, 4, 2);
     let mut buffer = Buffer::empty(area);
-    Gain {
+    Peak {
         level: 0.0,
         clipped: false,
         quiet: Color::Blue,
@@ -116,10 +122,10 @@ fn gain_below_its_floor_is_a_thin_bar_in_the_quiet_color() {
 }
 
 #[test]
-fn gain_clipped_is_red() {
+fn peak_clipped_is_red() {
     let area = Rect::new(0, 0, 2, 1);
     let mut buffer = Buffer::empty(area);
-    Gain {
+    Peak {
         level: 1.0,
         clipped: true,
         quiet: Color::Blue,
@@ -151,5 +157,35 @@ fn non_finite_samples_never_panic() {
         }
     }
     // read as silence: the floor bar
-    assert_eq!(drawn_gain(f32::NAN, false), "    \n ▁▁ ");
+    assert_eq!(drawn_peak(f32::NAN, false), "    \n ▁▁ ");
+}
+
+#[test]
+fn peak_history_draws_the_newest_frame_at_the_right_in_the_clip_color_where_it_clipped() {
+    let area = Rect::new(0, 0, 4, 1);
+    let mut buffer = Buffer::empty(area);
+    let frames: &[(u64, bool)] = &[(100, false), (50, true)];
+    Tiny::PeakHistory {
+        frames: [frames, &[]],
+        ink: Color::Green,
+        clip: Color::Red,
+        quiet: Color::Blue,
+    }
+    .render(area, &mut buffer);
+    assert_eq!(buffer[(3, 0)].symbol(), "█");
+    assert_eq!(buffer[(3, 0)].fg, Color::Green);
+    assert_eq!(buffer[(2, 0)].symbol(), "▄");
+    assert_eq!(buffer[(2, 0)].fg, Color::Red);
+    // no frames yet: clear, with the quiet mark along the bottom
+    assert_eq!(buffer[(0, 0)].symbol(), "▁");
+    assert_eq!(buffer[(0, 0)].fg, Color::Blue);
+    assert_eq!(buffer[(0, 0)].bg, Color::Reset);
+}
+
+#[test]
+fn peak_history_with_no_rows_leaves_the_row_above_alone() {
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
+    // a node cut short: no rows under its title
+    tiny(Monitor::PeakHistory).render(Rect::new(0, 1, 4, 0), &mut buffer);
+    assert!(buffer.content.iter().all(|cell| cell.symbol() == " "));
 }

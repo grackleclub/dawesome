@@ -38,12 +38,23 @@ pub struct InputAudioReport {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct TuiReport {
     pub poll: f64,
-    pub meter_hold: f64,
-    pub meter_fall: f64,
-    pub meter_floor: f32,
-    pub meter_latency: LatencyReport,
-    pub meter_fps: Limits,
+    pub meter: MeterReport,
+    pub fps: FpsReport,
     pub faults: usize,
+}
+
+/// Each frame rate level's floor, a fraction of the ideal rate.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FpsReport {
+    pub good: f32,
+    pub ok: f32,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct MeterReport {
+    pub floor: f32,
+    pub fall: f64,
+    pub latency: LatencyReport,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -70,6 +81,8 @@ pub struct Limits {
 pub struct LogReport {
     /// the least severe event recorded
     pub level: Severity,
+    /// the level clipped output logs at
+    pub clip: Severity,
     /// hours of rotated files kept
     pub age_hours: u64,
     /// KiB of log kept
@@ -104,25 +117,30 @@ impl ConfigReport {
             },
             tui: TuiReport {
                 poll: ms(tui.poll),
-                meter_hold: ms(tui.meter_hold),
-                meter_fall: ms(tui.meter_fall),
-                meter_floor: tui.meter_floor_db,
-                meter_latency: LatencyReport {
-                    window: ms(tui.latency_window),
-                    records: tui.latency_records,
-                    floor: tui.latency_floor_ms,
-                    ceil: tui.latency_ceil_ms,
-                    input: limits(tui.input_budget),
-                    midi: limits(tui.midi_budget),
-                    render: limits(tui.render_budget),
-                    output: limits(tui.output_budget),
-                    total: limits(tui.total_budget),
+                meter: MeterReport {
+                    floor: tui.meter_floor_db,
+                    fall: ms(tui.meter_fall),
+                    latency: LatencyReport {
+                        window: ms(tui.latency_window),
+                        records: tui.latency_records,
+                        floor: tui.latency_floor_ms,
+                        ceil: tui.latency_ceil_ms,
+                        input: limits(tui.input_budget),
+                        midi: limits(tui.midi_budget),
+                        render: limits(tui.render_budget),
+                        output: limits(tui.output_budget),
+                        total: limits(tui.total_budget),
+                    },
                 },
-                meter_fps: limits(tui.fps),
+                fps: FpsReport {
+                    good: tui.fps.good,
+                    ok: tui.fps.ok,
+                },
                 faults: tui.faults,
             },
             log: LogReport {
                 level: config.log.level,
+                clip: config.tui.clip_level,
                 age_hours: config.log.age_hours,
                 size_kb: config.log.size_kb,
                 strict: config.log.strict,
@@ -145,7 +163,7 @@ impl Pretty for ConfigReport {
         let ms = |ms: f64| format!("{ms} ms");
         let budget = |b: &Limits| format!("warn {} ms, red {} ms", b.warn, b.danger);
         let tui = &self.tui;
-        let latency = &tui.meter_latency;
+        let latency = &tui.meter.latency;
         table::pairs(
             "settings",
             &[
@@ -168,9 +186,8 @@ impl Pretty for ConfigReport {
                     },
                 ),
                 ("tui poll", ms(tui.poll)),
-                ("meter hold", ms(tui.meter_hold)),
-                ("meter fall", ms(tui.meter_fall)),
-                ("meter floor", format!("{} dB", tui.meter_floor)),
+                ("meter fall", ms(tui.meter.fall)),
+                ("meter floor", format!("{} dB", tui.meter.floor)),
                 ("latency window", ms(latency.window)),
                 ("latency records", latency.records.to_string()),
                 (
@@ -185,12 +202,13 @@ impl Pretty for ConfigReport {
                 (
                     "fps",
                     format!(
-                        "warn below {}, red below {}",
-                        tui.meter_fps.warn, tui.meter_fps.danger
+                        "good from {}, ok from {} of ideal",
+                        tui.fps.good, tui.fps.ok
                     ),
                 ),
                 ("faults", tui.faults.to_string()),
                 ("log level", self.log.level.label().to_string()),
+                ("log clip", self.log.clip.label().to_string()),
                 (
                     "log pruned",
                     format!(

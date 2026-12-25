@@ -24,10 +24,11 @@ keys:connect(a)
 return daw.scene({ input = { keys } })
 ";
 
-const KEYS: [Option<Key>; 4] = [
+const KEYS: [Option<Key>; Monitor::COUNT] = [
     Some(Key::Char('o')),
     Some(Key::Char('s')),
-    Some(Key::Char('g')),
+    Some(Key::Char('p')),
+    Some(Key::Char('P')),
     Some(Key::Char('t')),
 ];
 
@@ -42,12 +43,12 @@ fn topology(source: &str, audio_in: bool) -> Topology {
 }
 
 /// Every monitor on each tapped node.
-fn shown(t: &Topology) -> Vec<[bool; 4]> {
+fn shown(t: &Topology) -> Vec<[bool; Monitor::COUNT]> {
     t.nodes
         .iter()
         .map(|n| match n.role {
-            Role::Instrument(_) | Role::Through | Role::Output => [true; 4],
-            _ => [false; 4],
+            Role::Instrument(_) | Role::Through | Role::Output => [true; Monitor::COUNT],
+            _ => [false; Monitor::COUNT],
         })
         .collect()
 }
@@ -76,7 +77,7 @@ const TINIES: Tinies<'static> = [
         bars: Color::Cyan,
         floor: Color::Cyan,
     },
-    Tiny::Gain {
+    Tiny::Peak {
         level: 0.5,
         clipped: false,
         quiet: Color::Blue,
@@ -84,6 +85,12 @@ const TINIES: Tinies<'static> = [
         warn: Color::Yellow,
         warn_at: 1.0,
         clip: Color::Red,
+    },
+    Tiny::PeakHistory {
+        frames: [&[], &[]],
+        ink: Color::Green,
+        clip: Color::Red,
+        quiet: Color::Blue,
     },
     crate::view::monitor::tuner_tiny(None, None),
 ];
@@ -187,7 +194,7 @@ fn row(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
 
 #[test]
 fn every_node_is_a_box_as_tall_as_what_it_shows() {
-    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 30);
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 40);
     for (node, area) in t.nodes.iter().zip(&areas) {
         let (x, y, right, bottom) = (area.x, area.y, area.right() - 1, area.bottom() - 1);
         let first = node.label.chars().next().unwrap().to_string();
@@ -197,12 +204,13 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // every monitor: a name over two rows each for the scope, spectrograph
-    // and tuner, and borders; no monitors, a line
+    // the output's monitors: a name over two rows each for the scope,
+    // spectrum, peak history and tuner, and borders; its line's nodes
+    // match it; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
-    assert_eq!(tall("morph"), 11);
-    assert_eq!(tall("through"), 11);
-    assert_eq!(tall("test device"), 11);
+    assert_eq!(tall("morph"), 14);
+    assert_eq!(tall("through"), 14);
+    assert_eq!(tall("test device"), 14);
     assert_eq!(tall("qwerty"), 3);
 }
 
@@ -235,15 +243,16 @@ fn the_default_graph_fits_120_columns_unclipped() {
 }
 
 #[test]
-fn a_voice_names_its_monitors_gain_first() {
-    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 20);
+fn a_voice_names_its_monitors_peak_first() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, false, 240, 24);
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
-    assert_eq!(row(&buffer, y, x, x + 19), "│gain│ oscilloscope");
-    // half a gain over eight rows: the lower four filled
-    assert_eq!(row(&buffer, y + 8, x + 1, x + 5), " ██ ");
-    assert_eq!(row(&buffer, y + 5, x + 1, x + 5), " ██ ");
-    assert_eq!(buffer[(x + 2, y + 4)].symbol(), " ");
+    assert_eq!(row(&buffer, y, x, x + 19), "│peak│ oscilloscope");
+    // half a peak over eleven rows: the lower five and a half filled
+    assert_eq!(row(&buffer, y + 11, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 7, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ▄▄ ");
+    assert_eq!(buffer[(x + 2, y + 5)].symbol(), " ");
     assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 
@@ -308,7 +317,7 @@ fn a_name_takes_its_key_in_the_shortcut_color_only_in_normal() {
     assert_ne!(buffer[(x + 1, y)].fg, look.color.shortcut);
     assert!(!buffer[(x + 1, y)].modifier.contains(Modifier::BOLD));
     let buffer = render(&t, focus, Mode::Instrument, area);
-    assert_eq!(buffer[(x, y)].symbol(), "g");
+    assert_eq!(buffer[(x, y)].symbol(), "p");
     assert_eq!(buffer[(x, y)].fg, Color::Reset);
 }
 
@@ -345,7 +354,7 @@ fn an_empty_column_takes_no_room() {
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_graph(DEFAULT_SCENE, false, 120, 14);
+    let text = drawn_graph(DEFAULT_SCENE, false, 120, 18);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
     assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
@@ -353,7 +362,7 @@ fn a_source_joining_from_below_bends_up() {
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 14);
+    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 18);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
 }

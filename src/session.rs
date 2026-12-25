@@ -12,6 +12,7 @@ mod mute;
 mod shown;
 mod source;
 
+use crate::graph::Monitor;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -239,7 +240,7 @@ pub(crate) struct Model {
     /// read by a view on another thread
     pub(crate) shown: Shown,
     /// what each node shows before any toggle, so only toggles carry
-    unset: Vec<[bool; 4]>,
+    unset: Vec<[bool; Monitor::COUNT]>,
     /// for the rings and the audio callback
     pub(crate) mutes: Mutes,
     pub(crate) on_muted: OnMuted,
@@ -318,7 +319,7 @@ impl Model {
                 help: HelpView::default(),
             },
             shown,
-            unset: vec![[false; 4]; topology.nodes.len()],
+            unset: vec![[false; Monitor::COUNT]; topology.nodes.len()],
             mutes,
             on_muted: OnMuted::Warn,
             grid: Grid::new(&topology),
@@ -346,7 +347,7 @@ impl Model {
                 Role::Instrument(_) => show.voice,
                 Role::Through => show.through,
                 Role::Output => show.out,
-                _ => [false; 4],
+                _ => [false; Monitor::COUNT],
             });
             self.unset[i] = unset;
             self.shown.set(i, kept.unwrap_or(unset));
@@ -629,10 +630,11 @@ impl Model {
             Action::Mute => self.mute(self.ui.node),
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
-                    Severity::Error => Severity::Warn,
-                    Severity::Warn => Severity::Info,
-                    Severity::Info => Severity::Debug,
-                    Severity::Debug => Severity::Error,
+                    // in the order the divider lists the counts
+                    Severity::Debug => Severity::Info,
+                    Severity::Info => Severity::Warn,
+                    Severity::Warn => Severity::Error,
+                    Severity::Error => Severity::Debug,
                 };
             }
         }
@@ -1098,7 +1100,7 @@ pub struct Persisted {
     pub(crate) verbosity: Severity,
     pub(crate) diagnostics: bool,
     /// only the nodes a toggle changed, indexed by `Monitor as usize`
-    pub(crate) shown: Vec<(NodeKey, [bool; 4])>,
+    pub(crate) shown: Vec<(NodeKey, [bool; Monitor::COUNT])>,
 }
 
 impl Persisted {
@@ -1144,8 +1146,6 @@ pub struct Session {
     faults: Faults,
     /// The frames a view can read, off the audio thread.
     sources: Sources,
-    /// One per device the scene's MIDI inputs name: open, or why not.
-    pub(crate) midi: Vec<input::midi::Status>,
     /// Each MIDI input's opened devices, in the scene's order.
     pub(crate) listening: Vec<Vec<String>>,
     /// The notes each MIDI input holds, in the scene's order.
@@ -1328,7 +1328,6 @@ impl Session {
             stats,
             faults,
             sources: Sources::new(streams),
-            midi,
             listening,
             pressed,
             diagnostics,

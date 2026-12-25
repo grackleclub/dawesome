@@ -351,6 +351,7 @@ pub(super) const CONFIG_LOG: Schema = Schema {
     what: "settings.lua log",
     fields: &[
         optional(field::LEVEL, Ty::Constant, Bound::Any),
+        optional(field::CLIP, Ty::Constant, Bound::Any),
         // a year
         optional(field::AGE, Ty::Integer, Bound::Between(0.0, 8_760.0)),
         // KiB; 1 GiB
@@ -364,13 +365,8 @@ pub(super) const CONFIG_TUI: Schema = Schema {
     fields: &[
         // ms; 0 would spin, and a second between key reads is unusable
         optional(field::POLL, Ty::Number, Bound::Between(1.0, 1000.0)),
-        optional(field::METER_HOLD, Ty::Number, Bound::AtLeast(0.0)),
-        // the fall rate divides by it
-        optional(field::METER_FALL, Ty::Number, Bound::Above(0.0)),
-        // the meter's scale divides by it, and 0 dB is full scale
-        optional(field::METER_FLOOR, Ty::Number, Bound::Below(0.0)),
-        optional(field::METER_LATENCY, Ty::Table, Bound::Any),
-        optional(field::METER_FPS, Ty::Table, Bound::Any),
+        optional(field::METER, Ty::Table, Bound::Any),
+        optional(field::FPS, Ty::Table, Bound::Any),
         // one ring per producing thread, allocated when the stream opens;
         // a full ring loses the record, never the count
         optional(field::FAULTS, Ty::Integer, Bound::Between(1.0, 65536.0)),
@@ -393,15 +389,15 @@ pub(super) const CONFIG_TUI: Schema = Schema {
 pub(super) const CONFIG_MONITOR: Schema = Schema {
     what: "settings.lua monitor",
     fields: &[
-        optional(field::GAIN, Ty::Table, Bound::Any),
+        optional(field::PEAK, Ty::Table, Bound::Any),
         optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::TUNER, Ty::Table, Bound::Any),
     ],
 };
 
-pub(super) const CONFIG_GAIN: Schema = Schema {
-    what: "settings.lua monitor gain",
+pub(super) const CONFIG_PEAK: Schema = Schema {
+    what: "settings.lua monitor peak",
     // dBFS; below -60 is under any meter floor worth drawing
     fields: &[optional(
         field::WARN,
@@ -495,6 +491,7 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
         optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
         // kept to scroll back through, allocated as it fills
         optional(field::HISTORY, Ty::Integer, Bound::Between(1.0, 65536.0)),
+        optional(field::WRAP, Ty::Boolean, Bound::Any),
     ],
 };
 
@@ -528,6 +525,17 @@ pub(super) const CONFIG_SPECTRUM: Schema = Schema {
     ],
 };
 
+pub(super) const CONFIG_METER: Schema = Schema {
+    what: "settings.lua tui meter",
+    fields: &[
+        // the meter's scale divides by it, and 0 dB is full scale
+        optional(field::FLOOR, Ty::Number, Bound::Below(0.0)),
+        // the fall rate divides by it
+        optional(field::FALL, Ty::Number, Bound::Above(0.0)),
+        optional(field::LATENCY, Ty::Table, Bound::Any),
+    ],
+};
+
 pub(super) const CONFIG_TUI_SPECTRUM: Schema = Schema {
     what: "settings.lua tui spectrum",
     // both panes keep at least a row
@@ -539,7 +547,7 @@ pub(super) const CONFIG_TUI_SPECTRUM: Schema = Schema {
 };
 
 pub(super) const CONFIG_LATENCY: Schema = Schema {
-    what: "settings.lua tui meter_latency",
+    what: "settings.lua tui meter latency",
     fields: &[
         optional(field::WINDOW, Ty::Number, Bound::Above(0.0)),
         // one ring, allocated when the session opens; the view drains it
@@ -557,8 +565,23 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
     ],
 };
 
-/// A stage's budget in ms, or the view's frame rate thresholds. Their
-/// order is checked once both are known, since it differs between them.
+/// The view's frame rate levels.
+pub(super) const CONFIG_FPS: Schema = Schema {
+    what: "settings.lua tui fps",
+    fields: &[
+        optional(field::GOOD, Ty::Table, Bound::Any),
+        optional(field::OK, Ty::Table, Bound::Any),
+    ],
+};
+
+/// A frame rate level; its order against the others is checked once all
+/// are known.
+pub(super) const CONFIG_FPS_LEVEL: Schema = Schema {
+    what: "settings.lua tui fps level",
+    fields: &[optional(field::FLOOR, Ty::Number, Bound::Between(0.0, 1.0))],
+};
+
+/// A stage's budget in ms; its order is checked once both are known.
 pub(super) const CONFIG_BUDGET: Schema = Schema {
     what: "settings.lua budget",
     fields: &[

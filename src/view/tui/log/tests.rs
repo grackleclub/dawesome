@@ -73,11 +73,19 @@ fn errors_and_warnings_scroll_off_like_the_rest() {
 #[test]
 fn counts_keep_what_scrolled_off() {
     let mut log = Log::new(1, 1, Severity::Info);
-    assert_eq!(log.counts(), (0, 0));
+    assert_eq!(log.count(Severity::Warn), 0);
     every_level(&mut log);
     every_level(&mut log);
     assert_eq!(texts(&log), ["info"]);
-    assert_eq!(log.counts(), (2, 2));
+    // below the least kept, debug is never counted
+    let counts = [
+        Severity::Debug,
+        Severity::Info,
+        Severity::Warn,
+        Severity::Error,
+    ]
+    .map(|severity| log.count(severity));
+    assert_eq!(counts, [0, 2, 2, 2]);
 }
 
 #[test]

@@ -52,8 +52,8 @@ fn a_missing_stream_reads_nothing_and_says_so() {
     ];
     let mut sources = Sources::new(streams);
     assert!(read(&mut sources, 1).is_empty());
-    assert!(sources.is_open("output.audio"));
-    assert!(!sources.is_open("input.audio"));
+    assert_eq!(sources.rate_of("input.audio"), Some(48_000.0));
+    assert_eq!(sources.rate_of("midi"), None);
 }
 
 #[test]
