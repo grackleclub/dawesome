@@ -62,8 +62,10 @@ fn the_default_scene_is_one_row_into_the_filter() {
         ]
     );
     let grid = Grid::new(&t);
-    assert_eq!(grid.row_voice(1), Some(2));
-    assert_eq!(grid.row_voice(2), None);
+    // a line's number is its voice's, else its source's
+    assert_eq!(grid.row(1), Some(2));
+    assert_eq!(grid.row(2), Some(1));
+    assert_eq!(grid.row(3), None);
 }
 
 #[test]
@@ -75,7 +77,7 @@ fn audio_in_is_a_source_wired_to_the_sum() {
     let from: Vec<_> = t.edges.iter().filter(|e| e.from == input).collect();
     assert_eq!(from.len(), 1);
     assert_eq!(from[0].to, sum);
-    assert_eq!(Grid::new(&t).row_voice(2), None);
+    assert_eq!(Grid::new(&t).row(3), Some(input));
 }
 
 #[test]
@@ -102,15 +104,15 @@ fn steps_follow_an_edge_that_passes_over_a_column() {
     let (input, sum) = (role(Role::AudioIn), role(Role::Sum));
     assert_eq!(grid.step(input, Dir::Right), Some(sum));
     // the nearer column wins on the way back
-    assert_eq!(grid.step(sum, Dir::Left), grid.row_voice(1));
+    assert_eq!(grid.step(sum, Dir::Left), grid.row(1));
 }
 
 #[test]
 fn a_keyboard_feeding_two_voices_forks_to_two_rows() {
     let t = topology(TWO_VOICES_ONE_KEYBOARD, false);
     let grid = Grid::new(&t);
-    assert!(grid.row_voice(2).is_some());
-    assert_eq!(grid.row_voice(3), None);
+    assert!(grid.row(2).is_some());
+    assert_eq!(grid.row(3), None);
     let keys = t
         .nodes
         .iter()
@@ -123,8 +125,8 @@ fn a_keyboard_feeding_two_voices_forks_to_two_rows() {
 #[test]
 fn ten_voices_number_only_nine_rows() {
     let grid = Grid::new(&topology(&scene_with_voices(10), false));
-    assert!(grid.row_voice(9).is_some());
-    assert_eq!(grid.row_voice(10), None);
+    assert!(grid.row(9).is_some());
+    assert_eq!(grid.row(10), None);
 }
 
 #[test]
@@ -140,8 +142,8 @@ fn no_filter_joins_sum_to_out() {
 fn steps_follow_edges_and_rows() {
     let t = topology(TWO_VOICES_ONE_KEYBOARD, true);
     let grid = Grid::new(&t);
-    let first = grid.row_voice(1).unwrap();
-    assert_eq!(grid.step(first, Dir::Down), grid.row_voice(2));
+    let first = grid.row(1).unwrap();
+    assert_eq!(grid.step(first, Dir::Down), grid.row(2));
     assert_eq!(
         t.nodes[grid.step(first, Dir::Left).unwrap()].role,
         Role::Keyboard
@@ -150,7 +152,25 @@ fn steps_follow_edges_and_rows() {
         t.nodes[grid.step(first, Dir::Right).unwrap()].role,
         Role::Sum
     );
-    assert_eq!(grid.step(grid.row_voice(2).unwrap(), Dir::Down), None);
+    // past the voices' last line, down goes on to another column's
+    let input = t.nodes.iter().position(|n| n.role == Role::AudioIn);
+    assert_eq!(grid.step(grid.row(2).unwrap(), Dir::Down), input);
+    assert_eq!(grid.step(input.unwrap(), Dir::Down), None);
+}
+
+#[test]
+fn down_from_a_column_of_one_goes_to_the_next_line() {
+    let t = topology(DEFAULT_SCENE, true);
+    let grid = Grid::new(&t);
+    let role = |role| t.nodes.iter().position(|n| n.role == role).unwrap();
+    let (midi, input) = (role(Role::Midi), role(Role::AudioIn));
+    for from in [Role::Output, Role::Filter, Role::Sum, Role::Instrument(0)] {
+        assert_eq!(grid.step(role(from), Dir::Down), Some(midi), "{from:?}");
+    }
+    assert_eq!(grid.step(midi, Dir::Down), Some(input));
+    // up keeps to the column, so the way back is the way an edge runs
+    assert_eq!(grid.step(midi, Dir::Up), Some(role(Role::Keyboard)));
+    assert_eq!(grid.step(role(Role::Output), Dir::Up), None);
 }
 
 #[test]
@@ -193,7 +213,7 @@ fn sources_sharing_a_voice_row_stack_on_lines() {
     assert_eq!(last_line(&t, &grid), 1);
     assert_eq!(grid.step(keys, Dir::Down), Some(midi));
     assert_eq!(grid.step(midi, Dir::Up), Some(keys));
-    let morph = grid.row_voice(1).unwrap();
+    let morph = grid.row(1).unwrap();
     assert_eq!(grid.line(morph), grid.line(keys));
 }
 
@@ -201,8 +221,8 @@ fn sources_sharing_a_voice_row_stack_on_lines() {
 fn a_voice_row_starts_after_the_previous_rows_last_line() {
     let t = topology(TWO_VOICES_ONE_KEYBOARD, false);
     let grid = Grid::new(&t);
-    assert_eq!(grid.line(grid.row_voice(1).unwrap()), 0);
-    assert_eq!(grid.line(grid.row_voice(2).unwrap()), 1);
+    assert_eq!(grid.line(grid.row(1).unwrap()), 0);
+    assert_eq!(grid.line(grid.row(2).unwrap()), 1);
     assert_eq!(last_line(&t, &grid), 1);
 }
 

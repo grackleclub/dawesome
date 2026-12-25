@@ -12,6 +12,9 @@ keys:connect(b)
 return daw.scene({ input = { keys } })
 ";
 
+const ONE_VOICE_ONE_KEYBOARD: &str =
+    include_str!("../../../tests/lua/cases/one_voice_one_keyboard.lua");
+
 const TWO_VOICES_KEYBOARD_ON_FIRST: &str = r"
 local a, b = daw.instrument({}), daw.instrument({})
 local keys = daw.input.keyboard({})
@@ -463,7 +466,7 @@ fn node_of(model: &Model, role: Role) -> usize {
 fn a_click_on_a_voice_focuses_it_and_one_on_the_keyboard_plays() {
     let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
     press_key(&mut model, Key::Esc);
-    let second = model.grid.row_voice(2).unwrap();
+    let second = model.grid.row(2).unwrap();
     assert!(click(&mut model, Target::Node(second)).is_empty());
     assert_eq!((model.ui.node, model.ui.mode), (second, Mode::Navigate));
     let keyboard = node_of(&model, Role::Keyboard);
@@ -478,7 +481,7 @@ fn a_click_under_an_overlay_leaves_the_graph_alone() {
         press_key(&mut model, Key::Esc);
         model.ui.overlay = overlay;
         let before = model.ui;
-        let second = model.grid.row_voice(2).unwrap();
+        let second = model.grid.row(2).unwrap();
         assert!(click(&mut model, Target::Node(second)).is_empty());
         // a click off the menu shuts it; the others stay
         let overlay_after = match overlay {
@@ -522,18 +525,18 @@ fn on_the_log() -> Model {
 #[test]
 fn j_at_the_graphs_bottom_stays_in_the_graph() {
     let mut model = launched(DEFAULT_SCENE);
-    let voice = on(&mut model, Role::Instrument(0));
+    // the MIDI input is the last line
+    let last = on(&mut model, Role::Midi);
     press(&mut model, 'j');
     press_key(&mut model, Key::Down);
     assert_ne!(model.ui.focus, Focus::Log);
-    assert_eq!((model.ui.node, model.ui.mode), (voice, Mode::Navigate));
+    assert_eq!((model.ui.node, model.ui.mode), (last, Mode::Navigate));
     assert_eq!(model.ui.scroll, Scroll::default());
 }
 
 #[test]
 fn the_down_arrow_at_the_graphs_bottom_stays_in_instrument() {
-    // the keyboard is the only input, so nothing lies below it
-    let mut model = launched(TWO_VOICES_ONE_KEYBOARD);
+    let mut model = launched(ONE_VOICE_ONE_KEYBOARD);
     let keyboard = model.ui.node;
     press_key(&mut model, Key::Down);
     assert_ne!(model.ui.focus, Focus::Log);

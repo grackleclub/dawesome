@@ -427,8 +427,8 @@ impl Graph<'_> {
             Mode::Instrument => Style::new().fg(self.look.color.graph_inactive),
         };
         for (number, text) in (1..=9).zip(NUMBERS) {
-            if let Some(voice) = self.grid.row_voice(number) {
-                let y = layout.rows[parts[voice].line];
+            if let Some(node) = self.grid.row(number) {
+                let y = layout.rows[parts[node].line];
                 put(buf, area, 0, y, text, shortcut);
             }
         }
@@ -529,8 +529,8 @@ impl Graph<'_> {
     pub(crate) fn numbers(&self, laid: &Laid) -> [Rect; 9] {
         let mut at = [Rect::default(); 9];
         for (number, slot) in (1..=9).zip(&mut at) {
-            if let Some(voice) = self.grid.row_voice(number) {
-                let y = laid.layout.rows[laid.parts[voice].line];
+            if let Some(node) = self.grid.row(number) {
+                let y = laid.layout.rows[laid.parts[node].line];
                 if let Some((x, y)) = cell(laid.area, 0, y) {
                     *slot = Rect::new(x, y, 2, 1).intersection(laid.area);
                 }

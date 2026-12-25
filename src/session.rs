@@ -589,7 +589,7 @@ impl Model {
             Action::Move(dir) => self.step(dir, events),
             Action::Next(forward) => self.next(forward, events),
             Action::Row(number) => {
-                if let Some(node) = self.grid.row_voice(number) {
+                if let Some(node) = self.grid.row(number) {
                     self.focus_on(node);
                 }
             }

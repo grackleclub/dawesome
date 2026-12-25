@@ -670,3 +670,12 @@ fn a_box_cut_by_the_edge_stays_open_there_and_marks_the_cut() {
     assert_ne!(buffer[(keys.x, bottom)].symbol(), "└");
     assert_ne!(buffer[(keys.x + 2, bottom)].symbol(), "─");
 }
+
+#[test]
+fn every_line_is_numbered_at_its_node() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 40);
+    for (number, label) in [(" 1", "morph"), (" 2", "midi"), (" 3", "input.audio")] {
+        let y = areas[node(&t, label)].y;
+        assert_eq!(row(&buffer, y, 0, 2), number, "{label}");
+    }
+}

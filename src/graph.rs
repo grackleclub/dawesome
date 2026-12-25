@@ -331,15 +331,36 @@ impl Grid {
         self.lines[node]
     }
 
-    /// The voice behind a row's number key: 1 to 9.
-    pub(crate) fn row_voice(&self, number: usize) -> Option<usize> {
+    /// The node behind a line's number key, 1 to 9: the voice on that
+    /// line, else the source.
+    pub(crate) fn row(&self, number: usize) -> Option<usize> {
         if !(1..=9).contains(&number) {
             return None;
         }
-        self.voices.get(number - 1).copied()
+        let on = |column: Column| {
+            (0..self.places.len())
+                .find(|&i| self.places[i].0 == column && self.lines[i] == number - 1)
+        };
+        on(Column::Voice).or_else(|| on(Column::In))
     }
 
-    /// Left and right follow an edge; up and down walk the column's lines.
+    /// A line past `from` in another column: the nearest line, then the
+    /// nearest column.
+    fn beyond(&self, from: usize, down: bool) -> Option<usize> {
+        let at = |i: usize| Column::ALL.iter().position(|&c| c == self.places[i].0);
+        let (line, here) = (self.lines[from], at(from)?);
+        (0..self.places.len())
+            .filter(|&i| match down {
+                true => self.lines[i] > line,
+                false => self.lines[i] < line,
+            })
+            .filter_map(|i| Some((self.lines[i].abs_diff(line), at(i)?.abs_diff(here), i)))
+            .min()
+            .map(|(_, _, i)| i)
+    }
+
+    /// Left and right follow an edge. Up and down walk the column's lines,
+    /// and past its end go to the nearest line of another column.
     pub(crate) fn step(&self, from: usize, dir: Dir) -> Option<usize> {
         let (column, row) = self.places[from];
         match dir {
@@ -349,10 +370,11 @@ impl Grid {
                     .collect();
                 same.sort_by_key(|&i| self.lines[i]);
                 let at = same.iter().position(|&i| i == from)?;
-                match dir {
+                let next = match dir {
                     Dir::Up => at.checked_sub(1).map(|i| same[i]),
                     _ => same.get(at + 1).copied(),
-                }
+                };
+                next.or_else(|| self.beyond(from, dir == Dir::Down))
             }
             Dir::Left | Dir::Right => {
                 let right = dir == Dir::Right;
