@@ -2,8 +2,8 @@
 //! clips what does not fit.
 
 use ratatui::buffer::Buffer;
-use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Style;
+use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Widget};
 
@@ -12,21 +12,24 @@ use crate::spec::Key;
 use crate::view::look::own_ink;
 use crate::view::monitor::Tinies;
 
+mod border;
+mod large;
 mod row;
+mod small;
 #[cfg(test)]
 mod tests;
+mod title;
 
 pub(crate) use row::Row;
+
+use border::{border, tray, Border, Sizes};
+use large::{large, Boxed};
+use small::{small, Small};
+use title::{title, Title};
 
 /// Cells a small node's stack takes across.
 const STACK: usize = 21;
 const PEAK_SMALL: usize = 5;
-/// Borders included.
-const PEAK: u16 = 8;
-/// Borders included: the notes over the meter.
-const TUNER: u16 = 4;
-/// Borders included.
-const HISTORY: u16 = 4;
 
 /// Cells a tapped node is at least, borders included: both border words
 /// as keys around every monitor's key, `└ i posPt z ┘`. Holding it whatever
@@ -113,156 +116,31 @@ pub(crate) struct Cut {
     pub(crate) bottom: bool,
 }
 
-/// A bottom border's words, each in full and as its key. Both full when
-/// they fit, else both short, else neither. Between them sits the tray:
-/// the key of each hidden monitor, left off when it cannot fit.
+/// A bottom border's words, each in full and as its key, by [`border::Form`].
+/// Both full when they fit, else both short, else neither. Between them
+/// sits the tray: the key of each hidden monitor, left off when it cannot
+/// fit.
 pub(crate) struct Words<'a> {
     pub(crate) left: Option<[Line<'a>; 2]>,
     pub(crate) right: Option<[Line<'a>; 2]>,
 }
 
-impl Node<'_> {
-    fn has(&self, monitor: Monitor) -> bool {
-        self.monitors.contains(&monitor)
-    }
-
-    fn named(&self, monitor: Monitor) -> Line<'static> {
-        let (name, _) = word(monitor);
-        let at = match self.keys[monitor as usize] {
-            Some(Key::Char(ch)) => name.find(ch),
-            _ => None,
-        };
-        match at {
-            Some(i) => Line::from(vec![
-                Span::raw(&name[..i]),
-                Span::styled(&name[i..=i], self.badge),
-                Span::raw(&name[i + 1..]),
-            ]),
-            None => Line::from(name),
+impl Words<'_> {
+    fn sizes(&self) -> Sizes {
+        let sizes =
+            |word: &Option<[Line; 2]>| word.as_ref().map(|word| word.each_ref().map(Line::width));
+        Sizes {
+            left: sizes(&self.left),
+            right: sizes(&self.right),
         }
     }
+}
 
-    /// Where each title went, by `Monitor as usize`.
-    fn draw_small(&self, inner: Rect, buf: &mut Buffer) -> [Rect; Monitor::COUNT] {
-        let mut titles = [Rect::default(); Monitor::COUNT];
-        let mut stack = inner;
-        if self.has(Monitor::Peak) {
-            let [peak, rule, rest] = Layout::horizontal([
-                Constraint::Length(4),
-                Constraint::Length(1),
-                Constraint::Min(0),
-            ])
-            .areas(inner);
-            let [name, bar] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(peak);
-            let named = self.named(Monitor::Peak);
-            titles[Monitor::Peak as usize] = title_at(name, &named);
-            named.render(name, buf);
-            self.tinies[Monitor::Peak as usize].render(bar, buf);
-            for y in rule.top()..rule.bottom() {
-                buf.set_stringn(rule.x, y, "│", 1, Style::new());
-            }
-            stack = rest;
-        }
-        let stack = Rect {
-            x: stack.x.saturating_add(1).min(stack.right()),
-            width: stack.width.saturating_sub(2),
-            ..stack
-        };
-        for (y, row) in (stack.y..stack.bottom()).zip(self.body) {
-            row.draw(stack.x, y, stack.width, buf);
-        }
-        let mut y = stack.y;
-        for &monitor in self.monitors.iter().filter(|&&m| m != Monitor::Peak) {
-            let rows = word(monitor).1;
-            let part = Rect {
-                y,
-                height: rows,
-                ..stack
-            }
-            .intersection(stack);
-            y = y.saturating_add(rows);
-            if part.is_empty() {
-                break;
-            }
-            let named = self.named(monitor);
-            let [_, graph] =
-                Layout::vertical([Constraint::Length(1), Constraint::Min(0)]).areas(part);
-            titles[monitor as usize] = title_at(part, &named);
-            named.render(part, buf);
-            self.tinies[monitor as usize].render(graph, buf);
-        }
-        titles
-    }
-
-    /// Where each title went, by `Monitor as usize`.
-    fn draw_large(&self, inner: Rect, buf: &mut Buffer) -> [Rect; Monitor::COUNT] {
-        let mut titles = [Rect::default(); Monitor::COUNT];
-        let mut boxed = |monitor: Monitor, area: Rect, buf: &mut Buffer| {
-            let mut title = self.named(monitor);
-            title.spans.insert(0, Span::raw(" "));
-            title.spans.push(Span::raw(" "));
-            let wide = u16::try_from(title.width()).unwrap_or(u16::MAX);
-            let room = area.width.saturating_sub(2);
-            if area.height > 0 && room > 0 {
-                titles[monitor as usize] = Rect::new(area.x + 1, area.y, wide.min(room), 1);
-            }
-            let block = Block::bordered().title(title);
-            let inside = block.inner(area);
-            block.render(area, buf);
-            self.tinies[monitor as usize].render(inside, buf);
-        };
-        let peak = if self.has(Monitor::Peak) { PEAK } else { 0 };
-        let [left, rest] =
-            Layout::horizontal([Constraint::Length(peak), Constraint::Min(0)]).areas(inner);
-        if self.has(Monitor::Peak) {
-            boxed(Monitor::Peak, left, buf);
-        }
-        let (scope, spectrum, history, tuner) = (
-            self.has(Monitor::Oscilloscope),
-            self.has(Monitor::Spectrum),
-            self.has(Monitor::PeakHistory),
-            self.has(Monitor::Tuner),
-        );
-        // the tuner takes a short box only under another monitor
-        let tuner_rows = match (tuner, scope || spectrum || history) {
-            (false, _) => 0,
-            (true, true) => TUNER,
-            (true, false) => rest.height,
-        };
-        // the history takes a short box under a graph, else what is left
-        let history_rows = match (history, scope || spectrum) {
-            (false, _) => 0,
-            (true, true) => HISTORY,
-            (true, false) => rest.height.saturating_sub(tuner_rows),
-        };
-        let share = match (scope, spectrum) {
-            (true, true) => self.spectrum.min(100),
-            (false, _) => 100,
-            (true, false) => 0,
-        };
-        let [graphs, middle, bottom] = Layout::vertical([
-            Constraint::Min(0),
-            Constraint::Length(history_rows),
-            Constraint::Length(tuner_rows),
-        ])
-        .areas(rest);
-        let [upper, lower] =
-            Layout::vertical([Constraint::Percentage(100 - share), Constraint::Min(0)])
-                .areas(graphs);
-        if scope {
-            boxed(Monitor::Oscilloscope, upper, buf);
-        }
-        if spectrum {
-            boxed(Monitor::Spectrum, lower, buf);
-        }
-        if history {
-            boxed(Monitor::PeakHistory, middle, buf);
-        }
-        if tuner {
-            boxed(Monitor::Tuner, bottom, buf);
-        }
-        titles
+/// Where `monitor`'s key sits in its name, in bytes.
+fn keyed(monitor: Monitor, keys: &[Option<Key>; Monitor::COUNT]) -> Option<usize> {
+    match keys[monitor as usize] {
+        Some(Key::Char(ch)) => word(monitor).0.find(ch),
+        _ => None,
     }
 }
 
@@ -275,6 +153,72 @@ pub(crate) struct Placed {
     pub(crate) mute: Rect,
 }
 
+/// What a node shows inside its border.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Body {
+    Small(Small),
+    Large(Vec<Boxed>),
+}
+
+/// A node laid out in an area: every choice `draw` paints.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Laid<'a> {
+    /// the sides not cut off
+    borders: Borders,
+    /// the cell marking a cut on the right
+    mark: Option<(u16, u16)>,
+    title: Title<'a>,
+    body: Body,
+    border: Border,
+}
+
+impl Laid<'_> {
+    /// Each tray key's cell goes in `titles`, where its monitor's title
+    /// would be.
+    fn placed(&self) -> Placed {
+        let mut titles = [Rect::default(); Monitor::COUNT];
+        match &self.body {
+            Body::Small(small) => {
+                for slot in small.peak.iter().chain(&small.stack) {
+                    titles[slot.monitor as usize] = slot.title;
+                }
+            }
+            Body::Large(boxes) => {
+                for boxed in boxes {
+                    titles[boxed.monitor as usize] = boxed.title;
+                }
+            }
+        }
+        for slot in &self.border.keys {
+            titles[slot.monitor as usize] = slot.at;
+        }
+        Placed {
+            left: self.border.left,
+            right: self.border.right,
+            titles,
+            mute: Rect::default(),
+        }
+    }
+}
+
+impl Cut {
+    fn borders(self) -> Borders {
+        let mut borders = Borders::ALL;
+        if self.right {
+            borders -= Borders::RIGHT;
+        }
+        if self.bottom {
+            borders -= Borders::BOTTOM;
+        }
+        borders
+    }
+
+    /// The cell of `area` that marks a cut on the right.
+    fn mark(self, area: Rect) -> Option<(u16, u16)> {
+        (self.right && area.width > 1).then(|| (area.right() - 1, area.y))
+    }
+}
+
 impl Widget for Node<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         self.draw(area, buf);
@@ -282,178 +226,138 @@ impl Widget for Node<'_> {
 }
 
 impl Node<'_> {
-    /// Draw the node, and say where what names a key went.
-    pub(crate) fn draw(&self, area: Rect, buf: &mut Buffer) -> Placed {
-        let mut placed = Placed::default();
-        let area = area.intersection(buf.area);
-        if area.is_empty() {
-            return placed;
-        }
-        let mut borders = Borders::ALL;
-        if self.cut.right {
-            borders -= Borders::RIGHT;
-        }
-        if self.cut.bottom {
-            borders -= Borders::BOTTOM;
-        }
-        let block = Block::new().borders(borders).border_style(self.focus);
-        let inner = block.inner(area);
-        block.render(area, buf);
-        self.draw_title(area, buf);
-        if self.cut.right && area.width > 1 {
-            buf.set_stringn(area.right() - 1, area.y, "›", 1, self.focus);
-        }
-        placed.titles = match self.large {
-            true => self.draw_large(inner, buf),
-            false => self.draw_small(inner, buf),
+    /// Everything `draw` paints in `area`, decided with nothing drawn.
+    fn laid(&self, area: Rect) -> Laid<'_> {
+        let borders = self.cut.borders();
+        let inner = Block::new().borders(borders).inner(area);
+        let body = match self.large {
+            true => Body::Large(large(inner, self.monitors, self.spectrum)),
+            false => Body::Small(small(inner, self.monitors)),
         };
         // the bottom border holds these, so a box cut there has none
-        if !self.cut.bottom {
-            let overflow = self.draw_overflow(area, buf);
-            (placed.left, placed.right) = self.draw_words(area, overflow, &mut placed.titles, buf);
+        let border = match self.cut.bottom {
+            true => Border::default(),
+            false => border(
+                area,
+                self.words.map(Words::sizes),
+                &tray(self.hidden, self.keys),
+                self.overflow.chars().count(),
+            ),
+        };
+        Laid {
+            borders,
+            mark: self.cut.mark(area),
+            title: title(area, self.title, self.cap),
+            body,
+            border,
         }
-        placed
     }
 
-    fn draw_title(&self, area: Rect, buf: &mut Buffer) {
-        let title = self.title;
-        let (head, mark) = match title.char_indices().nth(self.cap) {
-            Some(_) => {
-                let keep = self.cap.saturating_sub(1);
-                let at = title
-                    .char_indices()
-                    .nth(keep)
-                    .map_or(title.len(), |(i, _)| i);
-                (&title[..at], "…")
-            }
-            None => (title, ""),
-        };
-        let mut x = area.x + 1;
-        let mut room = usize::from(area.width.saturating_sub(2));
-        for piece in [" ", head, mark, " "] {
+    /// Draw the node, and say where what names a key went.
+    pub(crate) fn draw(&self, area: Rect, buf: &mut Buffer) -> Placed {
+        let area = area.intersection(buf.area);
+        if area.is_empty() {
+            return Placed::default();
+        }
+        let laid = self.laid(area);
+        let block = Block::new().borders(laid.borders).border_style(self.focus);
+        block.render(area, buf);
+        self.paint_title(&laid.title, buf);
+        if let Some((x, y)) = laid.mark {
+            buf.set_stringn(x, y, "›", 1, self.focus);
+        }
+        match &laid.body {
+            Body::Small(small) => self.paint_small(small, buf),
+            Body::Large(boxes) => self.paint_large(boxes, buf),
+        }
+        self.paint_border(&laid.border, buf);
+        laid.placed()
+    }
+
+    fn named(&self, monitor: Monitor) -> Line<'static> {
+        let (name, _) = word(monitor);
+        match keyed(monitor, self.keys) {
+            Some(i) => Line::from(vec![
+                Span::raw(&name[..i]),
+                Span::styled(&name[i..=i], self.badge),
+                Span::raw(&name[i + 1..]),
+            ]),
+            None => Line::from(name),
+        }
+    }
+
+    fn paint_title(&self, title: &Title, buf: &mut Buffer) {
+        let Rect { mut x, y, .. } = title.at;
+        let mut room = usize::from(title.at.width);
+        for piece in [" ", title.head, title.mark, " "] {
             if room == 0 {
                 break;
             }
-            let (end, _) = buf.set_stringn(x, area.y, piece, room, self.label);
+            let (end, _) = buf.set_stringn(x, y, piece, room, self.label);
             room -= usize::from(end - x);
             x = end;
         }
     }
 
-    /// Returns the cells it takes; 0 when left off.
-    fn draw_overflow(&self, area: Rect, buf: &mut Buffer) -> usize {
-        let wide = match self.overflow.chars().count() {
-            0 => return 0,
-            n => n + 2,
-        };
-        if area.height < 2 || wide + 4 > usize::from(area.width) {
-            return 0;
+    fn paint_small(&self, small: &Small, buf: &mut Buffer) {
+        let rule = small.rule;
+        for y in rule.top()..rule.bottom() {
+            buf.set_stringn(rule.x, y, "│", 1, Style::new());
         }
-        let word = Line::from(Span::styled(
-            format!(" {} ", self.overflow),
-            Style::new().add_modifier(ratatui::style::Modifier::DIM),
-        ));
-        let x = area.right() - 2 - u16::try_from(wide).unwrap_or(u16::MAX);
-        put(buf, x, area.bottom() - 1, &word);
-        wide + 1
+        let rows = small.rows;
+        for (y, row) in (rows.y..rows.bottom()).zip(self.body) {
+            row.draw(rows.x, y, rows.width, buf);
+        }
+        for slot in small.peak.iter().chain(&small.stack) {
+            self.named(slot.monitor).render(slot.title, buf);
+            self.tinies[slot.monitor as usize].render(slot.graph, buf);
+        }
     }
 
-    /// The key of each hidden monitor that has one, in drawing order.
-    fn tray(&self) -> Vec<(Monitor, char)> {
-        (self.hidden.iter())
-            .filter_map(|&monitor| match self.keys[monitor as usize] {
-                Some(Key::Char(key)) => Some((monitor, key)),
-                _ => None,
-            })
-            .collect()
+    fn paint_large(&self, boxes: &[Boxed], buf: &mut Buffer) {
+        for boxed in boxes {
+            let mut title = self.named(boxed.monitor);
+            title.spans.insert(0, Span::raw(" "));
+            title.spans.push(Span::raw(" "));
+            let block = Block::bordered().title(title);
+            let inside = block.inner(boxed.area);
+            block.render(boxed.area, buf);
+            self.tinies[boxed.monitor as usize].render(inside, buf);
+        }
     }
 
-    /// Where the left word and the right one went; empty when left off.
-    /// Each tray key's cell goes in `titles`, where its monitor's title
-    /// would be.
-    fn draw_words(
-        &self,
-        area: Rect,
-        overflow: usize,
-        titles: &mut [Rect; Monitor::COUNT],
-        buf: &mut Buffer,
-    ) -> (Rect, Rect) {
-        let none = (Rect::default(), Rect::default());
-        let Some(words) = self.words.filter(|_| area.height > 1) else {
-            return none;
+    fn paint_border(&self, border: &Border, buf: &mut Buffer) {
+        if !border.note.is_empty() {
+            let note = Line::from(Span::styled(
+                format!(" {} ", self.overflow),
+                Style::new().add_modifier(Modifier::DIM),
+            ));
+            put(buf, border.note, &note);
+        }
+        let (Some(words), Some(form)) = (self.words, border.form) else {
+            return;
         };
-        let room = usize::from(area.width).saturating_sub(overflow);
-        let width = |words: &Option<[Line; 2]>, form: usize| {
-            words.as_ref().map_or(0, |word| word[form].width())
-        };
-        let tray = self.tray();
-        // a word brings its own spaces; a bare end of the tray takes one
-        let pads = usize::from(words.left.is_none()) + usize::from(words.right.is_none());
-        let trayed = |form: usize, margin: usize| {
-            let wide = width(&words.left, form) + tray.len() + pads + width(&words.right, form);
-            !tray.is_empty() && wide + 2 * margin <= room
-        };
-        let bare = |form: usize| match (&words.left, &words.right) {
-            (Some(left), Some(right)) => left[form].width() + right[form].width() + 5 <= room,
-            (Some(one), None) | (None, Some(one)) => one[form].width() + 4 <= room,
-            (None, None) => false,
-        };
-        // with the tray, tight against the corners before without it
-        let fit = [(0, 2), (1, 2), (1, 1)]
-            .into_iter()
-            .find(|&(form, margin)| trayed(form, margin))
-            .map(|(form, margin)| (form, margin, true))
-            .or_else(|| (0..2).find(|&form| bare(form)).map(|form| (form, 2, false)));
-        let Some((form, margin, trayed)) = fit else {
-            return none;
-        };
-        let y = area.bottom() - 1;
-        let edge = u16::try_from(margin).unwrap_or(u16::MAX);
-        let (mut left_at, mut right_at) = none;
         if let Some(right) = &words.right {
-            let right = &right[form];
-            let at = right.width() + overflow;
-            let x = area.right() - edge - u16::try_from(at).unwrap_or(u16::MAX);
-            right_at = put(buf, x, y, right);
+            put(buf, border.right, &right[form as usize]);
         }
-        let mut x = area.x + edge;
         if let Some(left) = &words.left {
-            left_at = put(buf, x, y, &left[form]);
-            x = left_at.right();
+            put(buf, border.left, &left[form as usize]);
         }
-        if trayed {
-            let lead = if words.left.is_none() { " " } else { "" };
-            // the right word's own space ends it only where they touch
-            let end = usize::from(x) + lead.len() + tray.len();
-            let touches = words.right.is_some() && end == usize::from(right_at.x);
-            let tail = if touches { "" } else { " " };
-            let mut spans = vec![Span::raw(lead)];
-            for (i, &(monitor, key)) in tray.iter().enumerate() {
-                spans.push(Span::styled(key.to_string(), self.badge));
-                let at = x + u16::try_from(lead.len() + i).unwrap_or(u16::MAX);
-                titles[monitor as usize] = Rect::new(at, y, 1, 1);
-            }
-            spans.push(Span::raw(tail));
-            put(buf, x, y, &Line::from(spans));
+        if border.tray.is_empty() {
+            return;
         }
-        (left_at, right_at)
-    }
-}
-
-/// The cells `named` takes on `area`'s top row.
-fn title_at(area: Rect, named: &Line) -> Rect {
-    let wide = u16::try_from(named.width()).unwrap_or(u16::MAX);
-    match area.is_empty() {
-        true => Rect::default(),
-        false => Rect::new(area.x, area.y, wide.min(area.width), 1),
+        let cells = border.tray.x..border.tray.right();
+        let spans = cells.map(|x| match border.keys.iter().find(|slot| slot.at.x == x) {
+            Some(slot) => Span::styled(slot.key.to_string(), self.badge),
+            None => Span::raw(" "),
+        });
+        put(buf, border.tray, &Line::from_iter(spans));
     }
 }
 
 /// The border under `word` may be colored; only its dashes take that.
-fn put(buf: &mut Buffer, x: u16, y: u16, word: &Line) -> Rect {
+fn put(buf: &mut Buffer, at: Rect, word: &Line) {
     let mut word = word.clone();
     own_ink(&mut word.spans);
-    let wide = u16::try_from(word.width()).unwrap_or(u16::MAX);
-    let (end, _) = buf.set_line(x, y, &word, wide);
-    Rect::new(x, y, end.saturating_sub(x), 1)
+    buf.set_line(at.x, at.y, &word, at.width);
 }
