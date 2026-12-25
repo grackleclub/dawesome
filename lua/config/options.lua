@@ -4,7 +4,7 @@
 -- its path: `tui.source` is daw.ConfigTuiSource.
 
 return {
-	{ "version", "0.45.2", "string", "the release that wrote this file" },
+	{ "version", "0.46.0", "string", "the release that wrote this file" },
 	{
 		"buffer",
 		{
@@ -205,22 +205,8 @@ return {
 				},
 			},
 			{
-				"scope",
-				{
-					{ "history", 250, "number", "ms of the source kept to find a trigger in" },
-					{ "cycles", 2, "number", "cycles of the sounding pitch the window spans" },
-				},
-			},
-			{
 				"spectrum",
 				{
-					{
-						"size",
-						4096,
-						"integer",
-						"samples per transform, a power of two: finer bins, slower to follow",
-					},
-					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
 					{ "height", 50, "number", "percent of a zoomed node the spectrum takes" },
 				},
 			},
@@ -252,60 +238,41 @@ return {
 				comment = "the diagnostics pane's log: dawesome's events and the scene's diagnostics",
 			},
 			{
-				"monitor",
+				"show",
 				{
 					{
-						"tuner_interval",
-						0,
-						"number",
-						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
-					},
-					{
-						"tuner_low",
-						25,
-						"number",
-						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
-					},
-					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
-					{ "peak_warn", -6, "number", "dBFS above which the peak bar turns yellow" },
-					{
-						"show",
+						"voice",
 						{
-							{
-								"voice",
-								{
-									daw.monitor.peak,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrum,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors each instrument shows at start, unless its scene's show names it",
-							},
-							{
-								"through",
-								{
-									daw.monitor.peak,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrum,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors the input heard through the mix shows at start",
-							},
-							{
-								"out",
-								{
-									daw.monitor.peak,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrum,
-									daw.monitor.peak_history,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors the output shows at start",
-							},
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.tuner,
 						},
+						"daw.Monitor[]",
+						"monitors each instrument shows at start, unless its scene's show names it",
+					},
+					{
+						"through",
+						{
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.tuner,
+						},
+						"daw.Monitor[]",
+						"monitors the input heard through the mix shows at start",
+					},
+					{
+						"out",
+						{
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.peak_history,
+							daw.monitor.tuner,
+						},
+						"daw.Monitor[]",
+						"monitors the output shows at start",
 					},
 				},
 			},
@@ -337,6 +304,113 @@ return {
 				example = '{ monitor = { spectrum = { muted = "magenta" } } }',
 			},
 		},
+	},
+	{
+		"monitor",
+		{
+			{
+				"peak",
+				{
+					{ "warn", -6, "number", "dBFS above which the peak bar turns yellow" },
+				},
+			},
+			{
+				"scope",
+				{
+					{ "history", 250, "number", "ms of the source kept to find a trigger in" },
+					{ "cycles", 2, "number", "cycles of the sounding pitch the window spans" },
+				},
+			},
+			{
+				"spectrum",
+				{
+					{
+						"size",
+						4096,
+						"integer",
+						"samples per transform, a power of two: finer bins, slower to follow",
+					},
+					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
+				},
+			},
+			{
+				"tuner",
+				{
+					{ "exact", 1, "number", "cents either side of a note that read exact; below near" },
+					{
+						"near",
+						5,
+						"number",
+						"cents either side that read near; below off",
+					},
+					{ "off", 15, "number", "cents either side that read off; past it, noise; at most 50" },
+					{
+						"fine",
+						5,
+						"integer",
+						"cents either side of the center with a short tick each, a cell apart or more; below tick",
+					},
+					{
+						"tick",
+						10,
+						"integer",
+						"cents between long ticks, spaced as wide as the meter allows; below span",
+					},
+					{ "span", 50, "integer", "cents at either end of the meter; 10 to 100" },
+					{
+						"zoom",
+						2,
+						"integer",
+						"most cells a cent takes when the meter has room; 1 to 4",
+					},
+					{
+						"pill_inset",
+						1,
+						"integer",
+						"cells the in-tune band behind the note's name stops short of either end; 0 to 20",
+					},
+					{
+						"window",
+						85,
+						"number",
+						"ms of sound each detection reads: longer is steadier, slower to follow and costs the TUI more; grows to fit two periods of low; 10 to 500",
+					},
+					{
+						"clarity",
+						0.5,
+						"number",
+						"correlation a period needs to read as a pitch: higher ignores noise, drops weak notes; 0 to 1",
+					},
+					{
+						"harmonic",
+						0.9,
+						"number",
+						"a shorter period scoring this share of the best wins: raise if it reads a harmonic, lower if an octave low; 0 to 1",
+					},
+					{
+						"floor",
+						-50,
+						"number",
+						"dBFS below which a tuner reads silence: above the meters' floors, since a note too quiet to tune can still be heard; -120 to 0",
+					},
+					{
+						"low",
+						25,
+						"number",
+						"Hz, the lowest pitch a tuner detects; 10 to 5000, below high; a period past 4096 samples reads nothing",
+					},
+					{ "high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
+					{
+						"detect_interval",
+						0,
+						"number",
+						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
+					},
+				},
+				comment = "notes and cents against the scene's tuning",
+			},
+		},
+		comment = "what each monitor reads of a tap, for any view",
 	},
 	{
 		"log",

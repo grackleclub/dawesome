@@ -25,7 +25,7 @@ return {
 	monitor = {
 		peak = {
 			active = palette.accent, -- the bar
-			warn = palette.warn, -- the bar above tui.monitor.peak_warn
+			warn = palette.warn, -- the bar above monitor.peak.warn
 			clip = palette.error, -- the bar, clipped, and the clip history
 			muted = palette.neutral_light, -- a muted node's bar, whatever its level
 			floor = palette.primary, -- the mark of a live tap below the meter floor
@@ -40,6 +40,13 @@ return {
 			active = palette.accent, -- the bars
 			muted = palette.neutral_light, -- the bars of a muted node
 			floor = palette.primary, -- the mark of a column below the spectrum floor
+		},
+		tuner = {
+			exact = palette.accent, -- the needle and note within monitor.tuner.exact
+			near = palette.primary, -- within monitor.tuner.near
+			off = palette.warn, -- within monitor.tuner.off
+			none = palette.neutral_light, -- past monitor.tuner.off, and the dash of no pitch
+			grid = palette.neutral_dark, -- the meter's ticks and center
 		},
 	},
 	graph = {

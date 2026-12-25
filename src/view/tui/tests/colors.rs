@@ -37,7 +37,7 @@ fn gain_ink(level: f32, clipped: bool, muted: bool) -> Color {
     });
     config.meter_floor_db = -60.0;
     config.monitor_peak_warn_db = -30.0;
-    let tinies = super::super::draw::tinies(None, &config, &look, muted);
+    let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
     let Tiny::Peak {
         quiet,
         ink,
@@ -90,7 +90,7 @@ fn scope_draws_its_trace_and_grid() {
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
     tap.meter.update(0.5, Duration::ZERO);
-    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, false);
+    let tinies = super::super::draw::tinies(Some(&tap), &super::NO_NAMES, &config, &look, false);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     assert!(drawn.contains(&Color::Magenta));
     assert!(drawn.contains(&Color::Cyan));
@@ -107,7 +107,7 @@ fn trace(level: f32, muted: bool) -> Color {
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
     tap.meter.update(level, Duration::ZERO);
-    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, muted);
+    let tinies = super::super::draw::tinies(Some(&tap), &super::NO_NAMES, &config, &look, muted);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     let traced: Vec<Color> = [1, 2, 3]
         .map(Color::Indexed)
@@ -134,7 +134,7 @@ fn a_silent_spectrum_marks_its_floor_and_muted_wins() {
         colors.spectrum_muted = Color::Indexed(3);
     });
     for (muted, color) in [(false, Color::Indexed(2)), (true, Color::Indexed(3))] {
-        let tinies = super::super::draw::tinies(None, &config, &look, muted);
+        let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
         let drawn = rendered(tinies[Monitor::Spectrum as usize], 8, 2);
         assert!((0..8).all(|x| drawn[(x, 1)].fg == color), "{muted}");
         assert!((0..8).all(|x| drawn[(x, 0)].symbol() == " "), "{muted}");
@@ -440,5 +440,18 @@ fn a_picked_themes_popups_draw_in_its_popup_roles() {
         assert!(cells
             .iter()
             .any(|cell| (cell.fg, cell.bg) == (look.color.popup_text, surface)));
+    }
+}
+
+#[test]
+fn a_muted_tuner_keeps_its_band_colors() {
+    let (config, look) = look(|_| {});
+    for muted in [false, true] {
+        let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
+        let Tiny::Tuner { ink, .. } = tinies[Monitor::Tuner as usize] else {
+            panic!("a tuner");
+        };
+        assert_eq!(ink.exact, look.color.tuner_exact, "{muted}");
+        assert_eq!(ink.none, look.color.tuner_none, "{muted}");
     }
 }

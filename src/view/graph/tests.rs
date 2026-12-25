@@ -92,7 +92,7 @@ const TINIES: Tinies<'static> = [
         clip: Color::Red,
         quiet: Color::Blue,
     },
-    Tiny::Tuner(None),
+    crate::view::monitor::tuner_tiny(None, None),
 ];
 
 fn drawn_with(
@@ -194,7 +194,7 @@ fn row(buffer: &Buffer, y: u16, from: u16, to: u16) -> String {
 
 #[test]
 fn every_node_is_a_box_as_tall_as_what_it_shows() {
-    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 30);
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 40);
     for (node, area) in t.nodes.iter().zip(&areas) {
         let (x, y, right, bottom) = (area.x, area.y, area.right() - 1, area.bottom() - 1);
         let first = node.label.chars().next().unwrap().to_string();
@@ -204,13 +204,13 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
         assert_eq!(buffer[(x, bottom)].symbol(), "└", "{}", node.label);
         assert_eq!(buffer[(right, bottom)].symbol(), "┘", "{}", node.label);
     }
-    // the output's monitors: two rows each for the scope, spectrum and
-    // peak history, the tuner's line, and borders; its line's nodes match
-    // it; no monitors, a line
+    // the output's monitors: a name over two rows each for the scope,
+    // spectrum, peak history and tuner, and borders; its line's nodes
+    // match it; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
-    assert_eq!(tall("morph"), 12);
-    assert_eq!(tall("through"), 12);
-    assert_eq!(tall("test device"), 12);
+    assert_eq!(tall("morph"), 14);
+    assert_eq!(tall("through"), 14);
+    assert_eq!(tall("test device"), 14);
     assert_eq!(tall("qwerty"), 3);
 }
 
@@ -248,11 +248,11 @@ fn a_voice_names_its_monitors_peak_first() {
     let morph = areas[node(&t, "morph")];
     let (x, y) = (morph.x, morph.y + 1);
     assert_eq!(row(&buffer, y, x, x + 19), "│peak│ oscilloscope");
-    // half a peak over nine rows: the lower four and a half filled
-    assert_eq!(row(&buffer, y + 9, x + 1, x + 5), " ██ ");
-    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ██ ");
-    assert_eq!(row(&buffer, y + 5, x + 1, x + 5), " ▄▄ ");
-    assert_eq!(buffer[(x + 2, y + 4)].symbol(), " ");
+    // half a peak over eleven rows: the lower five and a half filled
+    assert_eq!(row(&buffer, y + 11, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 7, x + 1, x + 5), " ██ ");
+    assert_eq!(row(&buffer, y + 6, x + 1, x + 5), " ▄▄ ");
+    assert_eq!(buffer[(x + 2, y + 5)].symbol(), " ");
     assert_eq!(buffer[(x + 2, y + 1)].symbol(), " ");
 }
 
@@ -354,7 +354,7 @@ fn an_empty_column_takes_no_room() {
 
 #[test]
 fn a_source_joining_from_below_bends_up() {
-    let text = drawn_graph(DEFAULT_SCENE, false, 120, 16);
+    let text = drawn_graph(DEFAULT_SCENE, false, 120, 18);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
     assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
@@ -362,7 +362,7 @@ fn a_source_joining_from_below_bends_up() {
 
 #[test]
 fn a_fork_branches_down_to_the_second_voice() {
-    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 16);
+    let text = drawn_graph(TWO_VOICES_ONE_KEYBOARD, false, 160, 18);
     assert!(text.contains("──┬─▶"), "{text}");
     assert!(text.contains("└─▶"), "{text}");
 }

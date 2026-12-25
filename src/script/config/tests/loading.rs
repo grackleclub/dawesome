@@ -16,7 +16,7 @@ fn the_template_loads_as_the_defaults() {
 
 #[test]
 fn the_tuner_interval_is_set_in_ms() {
-    let config = user("return { tui = { monitor = { tuner_interval = 250 } } }").unwrap();
+    let config = user("return { monitor = { tuner = { detect_interval = 250 } } }").unwrap();
     assert_eq!(
         config.tui.monitor_tuner_interval,
         Duration::from_millis(250)

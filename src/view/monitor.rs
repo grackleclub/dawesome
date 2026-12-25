@@ -11,7 +11,7 @@ use ratatui::widgets::{RenderDirection, Sparkline, SparklineBar, Widget};
 
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
-use crate::view::widgets::tuner::{Reading, Tuner};
+use crate::view::widgets::tuner::{Ink, Reading, Scale, Tolerances, Tuner};
 
 /// Non-finite reads as silence.
 pub(crate) fn finite(sample: f32) -> f32 {
@@ -58,7 +58,46 @@ pub(crate) enum Tiny<'a> {
         /// the bottom row's mark where a frame was silent, or not yet read
         quiet: Color,
     },
-    Tuner(Option<Reading>),
+    Tuner {
+        reading: Option<Reading>,
+        /// the reading's note as the scene spells it
+        name: Option<&'a str>,
+        tolerances: Tolerances,
+        scale: Scale,
+        pill_inset: u16,
+        ink: Ink,
+    },
+}
+
+/// A tuner in plain colors.
+#[cfg(test)]
+pub(crate) const fn tuner_tiny(
+    reading: Option<Reading>,
+    name: Option<&'static str>,
+) -> Tiny<'static> {
+    Tiny::Tuner {
+        reading,
+        name,
+        scale: Scale {
+            span: 50,
+            tick: 10,
+            fine: 5,
+            zoom: 2,
+        },
+        pill_inset: 1,
+        tolerances: Tolerances {
+            exact: 1.0,
+            near: 5.0,
+            off: 15.0,
+        },
+        ink: Ink {
+            exact: Color::Green,
+            near: Color::Blue,
+            off: Color::Yellow,
+            none: Color::Gray,
+            grid: Color::DarkGray,
+        },
+    }
 }
 
 /// By `Monitor as usize`.
@@ -136,7 +175,22 @@ impl Widget for Tiny<'_> {
                     }
                 }
             }
-            Tiny::Tuner(reading) => Tuner { reading }.render(area, buf),
+            Tiny::Tuner {
+                reading,
+                name,
+                tolerances,
+                scale,
+                pill_inset,
+                ink,
+            } => Tuner {
+                reading,
+                name,
+                tolerances,
+                scale,
+                pill_inset,
+                ink,
+            }
+            .render(area, buf),
         }
     }
 }

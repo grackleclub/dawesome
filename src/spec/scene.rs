@@ -51,7 +51,7 @@ pub struct Names {
 
 impl Names {
     /// One of each per note from 0.
-    pub fn new(names: Vec<String>, letters: Vec<String>, degrees: Vec<String>) -> Self {
+    pub const fn new(names: Vec<String>, letters: Vec<String>, degrees: Vec<String>) -> Self {
         Self {
             names,
             letters,

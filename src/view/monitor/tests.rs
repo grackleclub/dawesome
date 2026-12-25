@@ -51,7 +51,7 @@ fn with(monitor: Monitor, samples: &[f32], level: f32) -> Tiny<'_> {
             clip: Color::Red,
             quiet: Color::Blue,
         },
-        Monitor::Tuner => Tiny::Tuner(None),
+        Monitor::Tuner => crate::view::monitor::tuner_tiny(None, None),
     }
 }
 

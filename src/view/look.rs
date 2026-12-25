@@ -21,7 +21,7 @@ impl Look {
     }
 
     /// Each color, to read or replace them all.
-    fn colors(&mut self) -> [&mut Color; 41] {
+    fn colors(&mut self) -> [&mut Color; 46] {
         let c = &mut self.color;
         [
             &mut c.navigate,
@@ -39,6 +39,11 @@ impl Look {
             &mut c.spectrum_active,
             &mut c.spectrum_muted,
             &mut c.spectrum_floor,
+            &mut c.tuner_exact,
+            &mut c.tuner_near,
+            &mut c.tuner_off,
+            &mut c.tuner_none,
+            &mut c.tuner_grid,
             &mut c.graph_inactive,
             &mut c.graph_live,
             &mut c.fps_ok,

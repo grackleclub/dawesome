@@ -19,14 +19,15 @@ pub(super) struct Tap {
     start: Duration,
     missed: bool,
     interval: Duration,
-    range: pitch::Range,
+    /// the gain meter's, in dB
+    floor_db: f32,
+    detect: pitch::Detect,
     scores: Vec<f32>,
 }
 
 pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> {
     let interval = config.monitor_tuner_interval;
-    let (low, high) = config.monitor_tuner_range;
-    let range = pitch::Range { low, high };
+    let detect = detect(config);
     let count = topology.nodes.iter().filter(|n| n.stream.is_some()).count();
     let mut tapped = 0u32;
     let plan = Plan::new(config.spectrum_size);
@@ -49,7 +50,8 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
                     start,
                     missed: false,
                     interval,
-                    range,
+                    floor_db: config.meter_floor_db,
+                    detect,
                     scores: Vec::new(),
                 }
             })
@@ -57,9 +59,22 @@ pub(super) fn taps(topology: &Topology, config: &TuiConfig) -> Vec<Option<Tap>> 
         .collect()
 }
 
+/// The tuner's settings as its detection reads them.
+pub(super) fn detect(config: &TuiConfig) -> pitch::Detect {
+    let (low, high) = config.monitor_tuner_range;
+    pitch::Detect {
+        low,
+        high,
+        window: config.monitor_tuner_window.as_secs_f32(),
+        clarity: config.monitor_tuner_clarity,
+        harmonic: config.monitor_tuner_harmonic,
+        floor: 10f32.powf(config.monitor_tuner_floor_db / 10.0),
+    }
+}
+
 impl Tap {
     /// A miss keeps the last reading; a second in a row clears it.
-    fn tune(&mut self, window: &[f32], rate: f32, dt: Duration) {
+    fn tune(&mut self, window: &[f32], rate: f32, tuning: &[f32], dt: Duration) {
         if !self.interval.is_zero() {
             self.since += dt;
             if self.since < self.interval {
@@ -67,10 +82,10 @@ impl Tap {
             }
             self.since = Duration::ZERO;
         }
-        match pitch::detect(window, rate, self.range, &mut self.scores) {
+        match pitch::detect(window, rate, self.detect, &mut self.scores) {
             Some(hz) => {
                 self.missed = false;
-                self.reading = Some(pitch::name(hz));
+                self.reading = pitch::nearest(hz, tuning);
             }
             None if self.missed => self.reading = None,
             None => self.missed = true,
@@ -89,8 +104,9 @@ impl Tap {
         window: &[f32],
         rate: f32,
         scope: &Scope,
+        // Hz by MIDI note, the scene's tuning from its root
+        tuning: &[f32],
         dt: Duration,
-        floor_db: f32,
     ) -> anyhow::Result<()> {
         if shown[Monitor::Oscilloscope as usize] {
             self.wave.clear();
@@ -104,7 +120,7 @@ impl Tap {
                 .context("transforming a tap's spectrum")?;
         }
         if shown[Monitor::Tuner as usize] {
-            self.tune(window, rate, dt);
+            self.tune(window, rate, tuning, dt);
         } else {
             self.reading = None;
             self.since = self.start;
@@ -113,10 +129,10 @@ impl Tap {
         // near enough
         let fresh = (rate * dt.as_secs_f32()).ceil() as usize;
         let peak = peak(&window[window.len().saturating_sub(fresh)..]);
-        self.meter.update(meter::scale(peak, floor_db), dt);
+        self.meter.update(meter::scale(peak, self.floor_db), dt);
         self.clipped = peak >= 1.0;
         self.history
-            .push(meter::scale(peak, floor_db), self.clipped);
+            .push(meter::scale(peak, self.floor_db), self.clipped);
         Ok(())
     }
 }
