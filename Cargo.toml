@@ -1,6 +1,6 @@
 [package]
 name = "dawesome"
-version = "0.47.0"
+version = "0.47.1"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
 rust-version = "1.88"

@@ -2137,8 +2137,9 @@ fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
 #[test]
 fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
     for (mode, left, key) in [
-        (Mode::Navigate, "└─ instrument ─", shortcut()),
-        (Mode::Instrument, "└─ esc ─", Color::Reset),
+        // morph hides the peak history, whose key follows the word
+        (Mode::Navigate, "└─ instrument P ─", shortcut()),
+        (Mode::Instrument, "└─ esc P ─", Color::Reset),
     ] {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
@@ -2193,6 +2194,7 @@ fn bordered(words: &crate::view::node::Words, width: u16) -> Buffer {
         label: Style::new(),
         body: &[],
         monitors: &[],
+        hidden: &[],
         keys: &[None; Monitor::COUNT],
         badge: Style::new(),
         tinies: &[crate::view::monitor::tuner_tiny(None, None); Monitor::COUNT],
@@ -2968,4 +2970,36 @@ fn the_counts_hold_still_as_verbosity_cycles() {
     for level in [Severity::Info, Severity::Warn, Severity::Error] {
         assert_eq!(at(level), first, "{level:?}");
     }
+}
+
+#[test]
+fn a_node_hiding_every_monitor_keeps_its_tray_and_a_click_brings_one_back() {
+    let hide = |model: &mut crate::session::Model| {
+        navigate(model);
+        for node in 0..model.topology.nodes.len() {
+            model.shown.set(node, [false; crate::graph::Monitor::COUNT]);
+        }
+    };
+    let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, false, (160, 60), hide, |_| {});
+    let voice = model.ui.node;
+    let (row, _, y) = bottom_of(&buffer, &hits, voice);
+    assert_eq!(row, "└ i posPt z ┘");
+    let x = hits.nodes[voice].rect().x;
+    for (at, monitor) in [
+        (4, crate::graph::Monitor::Peak),
+        (7, crate::graph::Monitor::PeakHistory),
+        (8, crate::graph::Monitor::Tuner),
+    ] {
+        assert_eq!(buffer[(x + at, y)].fg, shortcut(), "{monitor:?}");
+        assert_eq!(
+            hits.target(x + at, y),
+            Target::Word(Action::Toggle(monitor)),
+            "{monitor:?}"
+        );
+    }
+    // without focus the output shows no tray, and is wide enough for one
+    let out = role_of(&model, crate::graph::Role::Output);
+    let (row, _, _) = bottom_of(&buffer, &hits, out);
+    assert!(row.chars().all(|c| "└─┘".contains(c)), "{row}");
+    assert!(row.chars().count() >= crate::view::node::TRAY, "{row}");
 }
