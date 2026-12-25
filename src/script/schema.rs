@@ -414,7 +414,7 @@ pub(super) const CONFIG_MONITOR_SHOW: Schema = Schema {
     fields: &[
         // daw.monitor lists, checked once read
         optional(field::VOICE, Ty::Table, Bound::Any),
-        optional(field::THROUGH, Ty::Table, Bound::Any),
+        optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::OUT, Ty::Table, Bound::Any),
     ],
 };

@@ -33,11 +33,9 @@ fn node(model: &Model, role: Role) -> usize {
 }
 
 #[test]
-fn the_mic_starts_muted_and_nothing_else_does() {
+fn nothing_starts_muted() {
     let model = on(Role::Sum);
-    for (node, muted) in model.topology.nodes.iter().zip(muted(&model)) {
-        assert_eq!(muted, node.role == Role::Through, "{:?}", node.role);
-    }
+    assert!(muted(&model).iter().all(|&muted| !muted));
 }
 
 #[test]
@@ -57,7 +55,7 @@ fn mute_does_nothing_on_a_node_without_a_tap_in_and_out() {
     for role in [
         Role::Keyboard,
         Role::Midi,
-        Role::Mic,
+        Role::AudioIn,
         Role::Sum,
         Role::Filter,
     ] {
@@ -121,32 +119,6 @@ fn muting_out_sets_the_flag_the_callback_reads() {
     assert!(flag.load(std::sync::atomic::Ordering::Relaxed));
     press(&mut model, 'm');
     assert!(!flag.load(std::sync::atomic::Ordering::Relaxed));
-}
-
-#[test]
-fn the_mic_stays_muted_and_warns_it_cannot_be_routed() {
-    use crate::log::capture::captured;
-
-    let mut model = on(Role::Through);
-    let at = model.ui.node;
-    for _ in 0..2 {
-        let events = captured(|| {
-            assert!(press(&mut model, 'm').is_empty());
-        });
-        assert!(model.shown.muted(at));
-        let warned: Vec<_> = events
-            .iter()
-            .filter(|event| event.target == "input.audio")
-            .map(|event| (event.severity, event.field("muted"), event.field("routed")))
-            .collect();
-        assert_eq!(
-            warned,
-            [
-                (Severity::Warn, Some("true"), None),
-                (Severity::Warn, None, Some("false")),
-            ]
-        );
-    }
 }
 
 #[test]

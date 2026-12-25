@@ -67,17 +67,15 @@ fn the_default_scene_is_one_row_into_the_filter() {
 }
 
 #[test]
-fn audio_in_adds_a_through_row() {
+fn audio_in_takes_a_row_and_connects_to_nothing() {
     let t = topology(DEFAULT_SCENE, true);
-    let through = t
+    let input = t
         .nodes
         .iter()
-        .position(|n| n.role == Role::Through)
+        .position(|n| n.role == Role::AudioIn)
         .unwrap();
-    assert!(t.edges.iter().any(|e| e.from == through));
-    assert_eq!(Grid::new(&t).row_voice(2), Some(through));
-    let mic = t.nodes.iter().position(|n| n.role == Role::Mic).unwrap();
-    assert!(t.edges.iter().any(|e| e.from == mic && e.to == through));
+    assert!(t.edges.iter().all(|e| e.from != input && e.to != input));
+    assert_eq!(Grid::new(&t).row_voice(2), Some(input));
 }
 
 #[test]
@@ -135,7 +133,7 @@ fn a_midi_only_scene_has_no_keyboard() {
 }
 
 #[test]
-fn taps_sit_on_voices_and_the_output_only() {
+fn taps_sit_on_voices_audio_in_and_the_output() {
     let t = topology(DEFAULT_SCENE, true);
     let tapped: Vec<_> = t
         .nodes
@@ -143,9 +141,9 @@ fn taps_sit_on_voices_and_the_output_only() {
         .filter(|n| n.stream.is_some())
         .map(|n| n.role)
         .collect();
-    assert_eq!(tapped, [Role::Instrument(0), Role::Through, Role::Output]);
-    let through = t.nodes.iter().find(|n| n.role == Role::Through).unwrap();
-    assert_eq!(through.stream, Some(1));
+    assert_eq!(tapped, [Role::Instrument(0), Role::AudioIn, Role::Output]);
+    let input = t.nodes.iter().find(|n| n.role == Role::AudioIn).unwrap();
+    assert_eq!(input.stream, Some(1));
 }
 
 #[test]

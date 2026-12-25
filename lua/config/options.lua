@@ -4,7 +4,7 @@
 -- its path: `tui.source` is daw.ConfigTuiSource.
 
 return {
-	{ "version", "0.45.1", "string", "the release that wrote this file" },
+	{ "version", "0.46.0", "string", "the release that wrote this file" },
 	{
 		"buffer",
 		{
@@ -258,7 +258,7 @@ return {
 								"monitors each instrument shows at start, unless its scene's show names it",
 							},
 							{
-								"through",
+								"input",
 								{
 									daw.monitor.gain,
 									daw.monitor.oscilloscope,
@@ -266,7 +266,7 @@ return {
 									daw.monitor.tuner,
 								},
 								"daw.Monitor[]",
-								"monitors the input heard through the mix shows at start",
+								"monitors input.audio shows at start",
 							},
 							{
 								"out",

@@ -127,7 +127,7 @@ local keyboard = setmetatable({}, {
 ---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level
 ---@field zoom? string[] show the focused node alone; unzooms in any mode
----@field mute? string[] mute the focused voice, audio input or output
+---@field mute? string[] mute the focused voice or output
 ---@field next? string[] focus the next node with a tap, wrapping
 ---@field previous? string[] focus the previous node with a tap, wrapping
 ---@field rows? string[] `rows[n]` focuses row n

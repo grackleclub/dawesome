@@ -30,11 +30,10 @@ impl Column {
 pub(crate) enum Role {
     Keyboard,
     Midi,
-    Mic,
     /// the scene's instrument at this index
     Instrument(usize),
-    /// the audio input heard through the mix, which starts muted
-    Through,
+    /// `input.audio`: tapped, and mixed into nothing
+    AudioIn,
     Sum,
     Filter,
     Output,
@@ -43,7 +42,7 @@ pub(crate) enum Role {
 impl Role {
     /// Whether mute acts on it: a tapped node with a signal in and out.
     pub(crate) fn mutable(self) -> bool {
-        matches!(self, Role::Instrument(_) | Role::Through | Role::Output)
+        matches!(self, Role::Instrument(_) | Role::Output)
     }
 }
 
@@ -107,7 +106,7 @@ pub(crate) struct Topology {
 /// Each tapped node's index into `Sources`.
 pub(crate) struct Streams {
     pub(crate) output: usize,
-    /// tapped at `Through`
+    /// tapped at `AudioIn`
     pub(crate) input: Option<usize>,
     /// one per instrument, in order
     pub(crate) pools: Vec<usize>,
@@ -159,10 +158,6 @@ impl Topology {
                 .unwrap_or(0);
             nodes.push(midi);
         }
-        let mic = audio_in.then(|| {
-            nodes.push(node(Column::In, Role::Mic, "mic", None));
-            nodes.len() - 1
-        });
 
         let first_voice = nodes.len();
         for (i, (label, _)) in scene.reports.iter().enumerate() {
@@ -175,10 +170,12 @@ impl Topology {
                 .map(|&(_, shown)| shown);
             nodes.push(voice);
         }
-        let through = mic.map(|_| {
-            nodes.push(node(Column::Voice, Role::Through, "through", streams.input));
-            nodes.len() - 1
-        });
+        let mixed = nodes.len();
+        // a signal, so it sits with the voices; it has no events to send
+        if audio_in {
+            let stream = streams.input;
+            nodes.push(node(Column::Voice, Role::AudioIn, "input.audio", stream));
+        }
 
         for (from, instruments) in sources {
             for i in instruments {
@@ -188,16 +185,10 @@ impl Topology {
                 });
             }
         }
-        if let (Some(mic), Some(through)) = (mic, through) {
-            edges.push(Edge {
-                from: mic,
-                to: through,
-            });
-        }
 
         let sum = nodes.len();
         nodes.push(node(Column::Sum, Role::Sum, "Σ", None));
-        for voice in first_voice..sum {
+        for voice in first_voice..mixed {
             edges.push(Edge {
                 from: voice,
                 to: sum,

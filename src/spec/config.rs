@@ -348,8 +348,8 @@ pub struct Colors {
 #[non_exhaustive]
 pub struct Show {
     pub voice: [bool; 4],
-    /// the audio input heard through the mix
-    pub through: [bool; 4],
+    /// `input.audio`
+    pub input: [bool; 4],
     pub out: [bool; 4],
 }
 

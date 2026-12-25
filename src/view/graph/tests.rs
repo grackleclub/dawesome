@@ -17,6 +17,14 @@ keys:connect(b)
 return daw.scene({ input = { keys } })
 ";
 
+const MORPH_AND_LEAD: &str = r"
+local morph, lead = daw.instrument.morph, daw.instrument({ name = 'lead' })
+local keys = daw.input.keyboard({ layout = daw.keyboard.qwerty })
+keys:connect(morph)
+keys:connect(lead)
+return daw.scene({ input = { keys } })
+";
+
 const NO_FILTER: &str = r"
 local a = daw.instrument({})
 local keys = daw.input.keyboard({})
@@ -46,7 +54,7 @@ fn shown(t: &Topology) -> Vec<[bool; 4]> {
     t.nodes
         .iter()
         .map(|n| match n.role {
-            Role::Instrument(_) | Role::Through | Role::Output => [true; 4],
+            Role::AudioIn | Role::Instrument(_) | Role::Output => [true; 4],
             _ => [false; 4],
         })
         .collect()
@@ -98,9 +106,9 @@ fn drawn_with(
     drawn_muted(t, focus, mode, area, bodies, &launched(t), None)
 }
 
-/// Only the audio input starts muted.
+/// Nothing starts muted.
 fn launched(t: &Topology) -> Vec<bool> {
-    t.nodes.iter().map(|n| n.role == Role::Through).collect()
+    vec![false; t.nodes.len()]
 }
 
 /// [`drawn_with`] with `muted` and `words`.
@@ -201,7 +209,7 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
     // tuner's line, and borders; no monitors, a line
     let tall = |label| areas[node(&t, label)].height;
     assert_eq!(tall("morph"), 9);
-    assert_eq!(tall("through"), 9);
+    assert_eq!(tall("input.audio"), 9);
     assert_eq!(tall("test device"), 9);
     assert_eq!(tall("qwerty"), 3);
 }
@@ -359,27 +367,24 @@ fn a_fork_branches_down_to_the_second_voice() {
 }
 
 #[test]
-fn audio_in_draws_a_muted_through() {
-    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 20);
-    let through = areas[node(&t, "through")];
-    let y = through.y + 1;
-    let exit = &buffer[(through.right() - 1, y)];
-    assert_eq!(exit.symbol(), "m");
-    assert_eq!(exit.fg, look().color.log_error);
-    // dashed from past its border to the bend
-    let first = &buffer[(through.right() + 1, y)];
-    assert_eq!(first.symbol(), "╌");
-    assert_eq!(first.fg, look().color.graph_inactive);
+fn audio_in_draws_no_edge_and_no_mute_key() {
+    let (t, areas, buffer) = boxes(DEFAULT_SCENE, true, 240, 40);
+    let input = areas[node(&t, "input.audio")];
+    for y in input.top()..input.bottom() {
+        let border = &buffer[(input.right() - 1, y)];
+        assert_ne!(border.symbol(), "m", "{y}");
+        assert_eq!(buffer[(input.right() + 1, y)].symbol(), " ", "{y}");
+    }
 }
 
-/// The default scene with audio in, focused on `focus`.
+/// Morph and lead with audio in, focused on `focus`.
 fn exits(muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
     exits_in(&look(), muted, focus)
 }
 
 /// [`exits`] in `look`.
 fn exits_in(look: &Look, muted: &[(&str, bool)], focus: &str) -> (Topology, Vec<Rect>, Buffer) {
-    let t = topology(DEFAULT_SCENE, true);
+    let t = topology(MORPH_AND_LEAD, true);
     let mut flags = vec![false; t.nodes.len()];
     for &(label, on) in muted {
         flags[node(&t, label)] = on;
@@ -445,9 +450,8 @@ fn a_node_without_focus_on_the_tree_shows_no_key_unless_muted() {
 
 #[test]
 fn a_muted_voice_draws_its_edge_dim_and_dashed_to_the_sum() {
-    // the through shares the voice's bend, which stays solid unless both
-    // are muted
-    let (t, areas, buffer) = exits(&[("morph", true), ("through", true)], "Σ");
+    // lead shares morph's bend, which stays solid unless both are muted
+    let (t, areas, buffer) = exits(&[("morph", true), ("lead", true)], "Σ");
     let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);
     let y = voice.y + 1;
     let dim = look().color.graph_inactive;
@@ -491,8 +495,8 @@ fn an_unmuted_voice_draws_its_edge_solid_and_its_arrow_live() {
 fn the_sums_arrow_is_live_while_any_edge_into_it_is() {
     for (muted, color) in [
         (&[("morph", true)][..], LIVE),
-        (&[("through", true)][..], LIVE),
-        (&[("morph", true), ("through", true)][..], DIM),
+        (&[("lead", true)][..], LIVE),
+        (&[("morph", true), ("lead", true)][..], DIM),
     ] {
         let (t, areas, buffer) = exits_in(&wired(), muted, "Σ");
         let (voice, sum) = (areas[node(&t, "morph")], areas[node(&t, "Σ")]);

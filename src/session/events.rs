@@ -14,8 +14,3 @@ pub(crate) fn playing_muted(voice: &str) {
         "muted instrument will not sound; fix: unmute, tui.unmute_auto=true, or tui.unmute_warn=false"
     );
 }
-
-pub(crate) fn mic_stays_muted() {
-    warn!(target: "input.audio", muted = true, "mute already enabled, remaining muted");
-    warn!(target: "input.audio", routed = false, "mic input routing not yet implemented");
-}

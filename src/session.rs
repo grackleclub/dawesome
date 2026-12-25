@@ -294,10 +294,6 @@ impl Model {
         mutes: Mutes,
     ) -> Self {
         let shown = Shown::new(topology.nodes.len());
-        for (at, node) in topology.nodes.iter().enumerate() {
-            // the audio input is not mixed in
-            shown.set_muted(at, node.role == Role::Through);
-        }
         Self {
             keyboard,
             freqs,
@@ -344,7 +340,7 @@ impl Model {
             // a scene's own `show` beats the settings'
             let unset = node.show.unwrap_or(match node.role {
                 Role::Instrument(_) => show.voice,
-                Role::Through => show.through,
+                Role::AudioIn => show.input,
                 Role::Output => show.out,
                 _ => [false; 4],
             });
@@ -576,8 +572,6 @@ impl Model {
         match self.topology.nodes[node].role {
             Role::Instrument(instrument) => self.mutes.set_voice(instrument, toggled()),
             Role::Output => self.mutes.set_out(toggled()),
-            // nothing routes the mic into the mix, so it stays muted
-            Role::Through => events::mic_stays_muted(),
             _ => {}
         }
     }
