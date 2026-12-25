@@ -180,6 +180,7 @@ fn the_tuners_settings_out_of_bounds_are_an_error() {
         "zoom = 0",
         "zoom = 5",
         "window = 5",
+        "window = 501",
         "clarity = 1.1",
         "harmonic = -0.1",
         "floor = 1",

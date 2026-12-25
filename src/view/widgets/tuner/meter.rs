@@ -107,8 +107,8 @@ impl Meter {
 
     /// Half cells from the center the bar reaches, signed: as many either
     /// side for the same cents.
-    pub(crate) fn reach(&self, cents: f32, width: u16) -> i32 {
-        let halves = Fit::new(self.scale, width).at(self.scale, cents) * 2.0;
+    pub(crate) fn reach(&self, cents: f32, fit: Fit) -> i32 {
+        let halves = fit.at(self.scale, cents) * 2.0;
         // half away from zero by hand, so either side mirrors: f32::round
         // is not in core
         let far = (halves + 0.5) as i32;
@@ -152,7 +152,7 @@ impl Widget for Meter {
         }
         let center = Self::center(area.width);
         let fit = Fit::new(self.scale, area.width);
-        let reach = self.cents.map_or(0, |c| self.reach(c, area.width));
+        let reach = self.cents.map_or(0, |c| self.reach(c, fit));
         let ink = self.cents.map(|c| self.ink.of(c, self.tolerances));
         let exact = self.cents.is_some_and(|c| c.abs() <= self.tolerances.exact);
         let grid = Style::new().fg(self.ink.grid);

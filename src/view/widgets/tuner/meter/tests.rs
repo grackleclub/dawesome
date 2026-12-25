@@ -142,7 +142,8 @@ fn either_side_mirrors() {
         scale: SCALE,
         ink: INK,
     };
+    let fit = Fit::new(SCALE, 41);
     for cents in [0.5, 2.5, 7.0, 33.0] {
-        assert_eq!(m.reach(cents, 41), -m.reach(-cents, 41), "{cents}");
+        assert_eq!(m.reach(cents, fit), -m.reach(-cents, fit), "{cents}");
     }
 }

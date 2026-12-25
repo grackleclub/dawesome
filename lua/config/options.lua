@@ -310,7 +310,7 @@ return {
 			{
 				"tuner",
 				{
-					{ "exact", 1, "number", "cents either side of a note that read exact; above 0, below near" },
+					{ "exact", 1, "number", "cents either side of a note that read exact; below near" },
 					{
 						"near",
 						5,
@@ -347,7 +347,7 @@ return {
 						"window",
 						85,
 						"number",
-						"ms of sound each detection reads: longer is steadier, slower to follow; grows to fit two periods of low; 10 to 1000",
+						"ms of sound each detection reads: longer is steadier, slower to follow and costs the TUI more; grows to fit two periods of low; 10 to 500",
 					},
 					{
 						"clarity",

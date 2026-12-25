@@ -143,3 +143,25 @@ fn the_note_is_always_bold_and_its_cents_are_not() {
         assert!(!drawn[(20, 0)].modifier.contains(Modifier::BOLD), "{cents}");
     }
 }
+
+#[test]
+fn in_tune_a_name_wider_than_the_area_stays_inside_it() {
+    let area = Rect::new(0, 0, 6, 2);
+    let mut drawn = Buffer::empty(area);
+    // the tuner takes the first 2 cells of 6
+    Tuner {
+        reading: at(0.2),
+        name: Some("C♯4"),
+        tolerances: TOLERANCES,
+        scale: Scale {
+            span: 50,
+            tick: 10,
+            fine: 5,
+            zoom: 2,
+        },
+        pill_inset: 0,
+        ink: INK,
+    }
+    .render(Rect::new(0, 0, 2, 2), &mut drawn);
+    assert!((2..6).all(|x| drawn[(x, 0)].modifier.is_empty()));
+}

@@ -97,7 +97,8 @@ impl Tuner<'_> {
             let wide = u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
             let x = area.x + area.width.saturating_sub(wide) / 2;
             buf.set_stringn(x, area.y, text, usize::from(area.width), style);
-            (x, x.saturating_add(wide))
+            // a name wider than the area is cut at its end
+            (x, x.saturating_add(wide).min(area.right()))
         };
         let Some(reading) = self.reading else {
             centered(buf, "—", Style::new().fg(self.ink.none));
