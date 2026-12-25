@@ -11,8 +11,6 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::Widget;
 
-use crate::spec::{Scale, Tolerances};
-
 mod meter;
 
 pub(crate) use meter::Meter;
@@ -25,6 +23,26 @@ pub(crate) struct Reading {
     /// from the note; about -50 to 50 in twelve tones
     pub(crate) cents: f32,
     pub(crate) hz: f32,
+}
+
+/// Cents either side of a note that read exact, near, or off; past `off`
+/// is noise. Each below the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Tolerances {
+    pub(crate) exact: f32,
+    pub(crate) near: f32,
+    pub(crate) off: f32,
+}
+
+/// The meter's scale, in cents either side of the center: a short tick per
+/// cent to `fine`, long ticks every `tick`, ends at `span`, each below the
+/// next; at most `zoom` cells a cent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Scale {
+    pub(crate) span: u16,
+    pub(crate) tick: u16,
+    pub(crate) fine: u16,
+    pub(crate) zoom: u16,
 }
 
 /// A color per band of cents, and the meter's marks.

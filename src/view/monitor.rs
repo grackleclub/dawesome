@@ -8,10 +8,9 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::widgets::Widget;
 
-use crate::spec::{Scale, Tolerances};
 use crate::view::widgets::scope::Oscilloscope;
 use crate::view::widgets::spectrum::Spectrum;
-use crate::view::widgets::tuner::{Ink, Reading, Tuner};
+use crate::view::widgets::tuner::{Ink, Reading, Scale, Tolerances, Tuner};
 
 /// Non-finite reads as silence.
 pub(crate) fn finite(sample: f32) -> f32 {

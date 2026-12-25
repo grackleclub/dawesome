@@ -8,8 +8,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
-use super::Ink;
-use crate::spec::{Scale, Tolerances};
+use super::{Ink, Scale, Tolerances};
 
 /// A bar from the center toward the reading on one row. Off pitch, the
 /// center is a dot cut from a cell of the band's color, so a reading too
