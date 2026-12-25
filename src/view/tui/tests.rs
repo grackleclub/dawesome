@@ -3215,3 +3215,24 @@ fn a_node_hiding_every_monitor_keeps_its_tray_and_a_click_brings_one_back() {
     assert!(row.chars().all(|c| "└─┘".contains(c)), "{row}");
     assert!(row.chars().count() >= crate::view::node::TRAY, "{row}");
 }
+
+#[test]
+fn under_a_popup_the_midi_strip_gives_up_its_own_background() {
+    for overlay in [Overlay::Asking, Overlay::Help] {
+        let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
+            model.ui.overlay = overlay;
+        });
+        let midi = hits.nodes[role_of(&model, crate::graph::Role::Midi)].rect();
+        let keys = (midi.top()..midi.bottom())
+            .flat_map(|y| (midi.left()..midi.right()).map(move |x| (x, y)))
+            .filter(|&at| buffer[at].symbol() == "█");
+        let mut seen = 0;
+        for at in keys {
+            let cell = &buffer[at];
+            assert_eq!(cell.bg, Color::Reset, "{overlay:?} {at:?}");
+            assert!(cell.modifier.contains(Modifier::DIM), "{overlay:?} {at:?}");
+            seen += 1;
+        }
+        assert!(seen > 0, "{overlay:?}");
+    }
+}
