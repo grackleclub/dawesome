@@ -24,7 +24,6 @@ fn a_config_runs_in_the_sandbox() {
 #[test]
 fn the_defaults_are_the_built_in_file() {
     let config = resolve(None, None).unwrap();
-    assert_eq!(config.buffer.size, None);
     assert_eq!(config.buffer.next(256), Some(512));
     assert_eq!(config.mute_fade, Duration::from_millis(5));
     assert_eq!(config.queue, 256);

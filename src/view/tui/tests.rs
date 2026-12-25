@@ -1270,7 +1270,7 @@ fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
-            model.shown.set(model.ui.node, [true; Monitor::COUNT]);
+            showing(model, [true; Monitor::COUNT]);
         });
         for title in [" oscilloscope ", " spectrum ", " tuner ", " peak "] {
             let (x, y) = cell_of(&buffer, title);
@@ -1279,6 +1279,17 @@ fn a_zoomed_node_titles_its_monitors_by_key_colored_in_navigate() {
         }
     }
 }
+
+/// Every node shows `shown`, by `Monitor as usize`, so a test draws the
+/// monitors it names whatever the settings' defaults are.
+fn showing(model: &mut crate::session::Model, shown: [bool; Monitor::COUNT]) {
+    for node in 0..model.topology.nodes.len() {
+        model.shown.set(node, shown);
+    }
+}
+
+/// Oscilloscope, spectrum, peak and tuner: all but the peak history.
+const NO_HISTORY: [bool; Monitor::COUNT] = [true, true, true, false, true];
 
 fn role_of(model: &crate::session::Model, role: crate::graph::Role) -> usize {
     let nodes = &model.topology.nodes;
@@ -2137,13 +2148,14 @@ fn no_node_says_zoom_while_the_log_or_the_title_has_focus() {
 #[test]
 fn the_zoomed_window_says_unzoom_on_its_bottom_border() {
     for (mode, left, key) in [
-        // morph hides the peak history, whose key follows the word
+        // the peak history is hidden, and its key follows the word
         (Mode::Navigate, "└─ instrument P ─", shortcut()),
         (Mode::Instrument, "└─ esc P ─", Color::Reset),
     ] {
         let buffer = screen(DEFAULT_SCENE, false, |model| {
             model.ui.mode = mode;
             model.ui.zoomed = true;
+            showing(model, NO_HISTORY);
         });
         // the main pane's bottom border is the screen's last row
         let row = cells(&buffer, 58, 1, 119);
@@ -2639,6 +2651,7 @@ fn a_zoomed_nodes_monitor_titles_toggle_their_monitors() {
     let (buffer, hits, _) = screen_hits(DEFAULT_SCENE, false, |model| {
         navigate(model);
         model.ui.zoomed = true;
+        showing(model, NO_HISTORY);
     });
     for (name, monitor) in [
         ("oscilloscope", Monitor::Oscilloscope),
@@ -2846,6 +2859,7 @@ fn a_muted_voices_spectrum_draws_in_its_muted_color() {
     let bars = |muted: bool| {
         let (buffer, hits, model) = screen_hits(DEFAULT_SCENE, false, |model| {
             navigate(model);
+            showing(model, NO_HISTORY);
             model.shown.set_muted(model.ui.node, muted);
         });
         let voice = hits.nodes[model.ui.node].rect();

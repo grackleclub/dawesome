@@ -45,7 +45,7 @@ dawesome edit settings
 > 
 > Try smaller buffers to find the lowest value that runs error-free and with acceptable responsiveness (<10ms).
 > ```sh
-> dawesome --buffer 128
+> dawesome --buffer 64
 > ```
 >
 > Then, store your preferred `buffer.size` in `settings.lua`:

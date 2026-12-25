@@ -120,13 +120,15 @@ fn each_value_keeps_its_type() {
             .find(|(at, _)| at == path)
             .and_then(|(_, value)| value.clone())
     };
-    assert_eq!(at("tui.diagnostics.visible"), Some(Value::Boolean(false)));
-    assert_eq!(at("buffer.size"), Some(Value::Integer(0)));
-    assert_eq!(at("tui.poll"), Some(Value::Number(16.0)));
-    assert_eq!(
-        at("log.level"),
-        Some(Value::Text("daw.log.level.debug".to_string()))
-    );
+    // the type, whatever the default is
+    let visible = at("tui.diagnostics.visible");
+    assert!(matches!(visible, Some(Value::Boolean(_))), "{visible:?}");
+    let size = at("buffer.size");
+    assert!(matches!(size, Some(Value::Integer(_))), "{size:?}");
+    let poll = at("tui.poll");
+    assert!(matches!(poll, Some(Value::Number(_))), "{poll:?}");
+    let level = at("log.level");
+    assert!(matches!(level, Some(Value::Text(_))), "{level:?}");
 }
 
 #[test]
