@@ -59,7 +59,7 @@ pub(crate) enum Monitor {
 
 impl Monitor {
     /// In the order the shown flags index them.
-    pub(crate) const COUNT: usize = 5;
+    pub(crate) const COUNT: usize = crate::spec::MONITORS;
     pub(crate) const ALL: [Monitor; Monitor::COUNT] = [
         Monitor::Oscilloscope,
         Monitor::Spectrum,

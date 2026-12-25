@@ -1,4 +1,3 @@
-use crate::graph::Monitor;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -350,14 +349,17 @@ pub struct Colors {
     pub key_below: ratatui::style::Color,
 }
 
+/// The views a tap has, so a node's shown flags have one each.
+pub const MONITORS: usize = 5;
+
 /// Which monitors a kind of node shows at start, by `Monitor as usize`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Show {
-    pub voice: [bool; Monitor::COUNT],
+    pub voice: [bool; MONITORS],
     /// the audio input heard through the mix
-    pub through: [bool; Monitor::COUNT],
-    pub out: [bool; Monitor::COUNT],
+    pub through: [bool; MONITORS],
+    pub out: [bool; MONITORS],
 }
 
 /// A stream of frames a view can read, by the name `settings.lua` gives it.
