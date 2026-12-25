@@ -42,6 +42,12 @@ description = "dawesome's log interleaved with the OS audio log"
 env = { DAWESOME_HOME = "{{ vars.home }}" }
 run = "cargo run --quiet -- log"
 
+[tasks."settings:promote"]
+depends = ["system"]
+description = "make each value the home's settings.lua sets the default in lua/config/options.lua"
+env = { DAWESOME_HOME = "{{ vars.home }}" }
+run = ["cargo run --quiet --example promote", "stylua lua/config/options.lua"]
+
 
 ### TEST ###
 

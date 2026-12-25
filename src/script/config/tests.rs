@@ -9,6 +9,7 @@ mod loading;
 mod lsp;
 mod monitor;
 mod paths;
+mod promote;
 mod rewrite;
 mod settings;
 mod streams;

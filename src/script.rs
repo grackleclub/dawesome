@@ -34,8 +34,8 @@ pub(crate) use config::resolved as config_resolved;
 pub use config::{
     buffer as config_buffer, built_in_config, config, custom_folder, folders,
     lacking as config_lacking, lacking_now as config_lacking_now, library_line, log_path, luarc,
-    outdated as config_outdated, report_path, settings_path, template as config_template, Lacking,
-    Luarc, SETTINGS,
+    outdated as config_outdated, promoted as config_promoted, report_path, settings_path,
+    template as config_template, Lacking, Luarc, SETTINGS,
 };
 pub use error::{path_text, restore, At, Error, ErrorKind, Frame, PathSegment, SpecProblem, SYNC};
 pub use fault::LuaFault;

@@ -1,14 +1,14 @@
-//! `settings.lua` written from the ordered list of options in
-//! `lua/config/options.lua`: each setting the user set live, every other
-//! one commented out with its default and comment. The LuaLS definition
-//! file comes from the same list.
+//! `settings.lua` written from the options in `lua/config/options.lua`, by
+//! name: each setting the user set live, every other one commented out
+//! with its default and comment. The LuaLS definition file comes from the
+//! same options.
 
 use std::collections::BTreeMap;
 
 use super::{field, Error, ErrorKind};
 use crate::spec::Setting;
 
-/// Every option, in the order the file presents them.
+/// Every option at its default.
 const OPTIONS: &str = include_str!("../../../lua/config/options.lua");
 pub(super) const OPTIONS_NAME: &str = "config/options.lua (built in)";
 
@@ -29,10 +29,16 @@ const HEADER: [&str; 2] = [
 /// else, and any number that is not finite.
 const LITERAL: &str = include_str!("../../../lua/config/literal.lua");
 
-/// The options list, run in `lua`.
+/// The built-in file run in `lua`, as a list of options by name.
 pub(super) fn options(lua: &mlua::Lua) -> Result<mlua::Table, Error> {
-    super::super::sandbox::chunk(lua, OPTIONS, OPTIONS_NAME)
+    options_of(lua, OPTIONS)
+}
+
+/// `source`, shaped as the built-in file is, as a list of options by name.
+pub(super) fn options_of(lua: &mlua::Lua, source: &str) -> Result<mlua::Table, Error> {
+    super::super::sandbox::chunk(lua, source, OPTIONS_NAME)
         .and_then(mlua::chunk::Chunk::eval)
+        .and_then(|plain: mlua::Table| super::source::rows(lua, &plain))
         .map_err(|source| ErrorKind::Run {
             name: OPTIONS_NAME.to_string(),
             source: super::super::error::trimmed(source),
@@ -226,7 +232,11 @@ pub(super) fn literal(lua: &mlua::Lua) -> mlua::Result<mlua::Function> {
 }
 
 /// `value`, the default of the option `key`, as Lua source.
-fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<String, Error> {
+pub(super) fn written(
+    literal: &mlua::Function,
+    value: mlua::Value,
+    key: &str,
+) -> Result<String, Error> {
     let text: Option<mlua::LuaString> = literal.call(value)?;
     let text = text.ok_or_else(|| {
         Error::from(ErrorKind::WrongType {
@@ -239,7 +249,7 @@ fn written(literal: &mlua::Function, value: mlua::Value, key: &str) -> Result<St
 }
 
 /// An example, as Lua source, for an option with no default.
-const EXAMPLE: &str = "example";
+pub(super) const EXAMPLE: &str = "example";
 
 /// `settings.lua` with each option in `set`, by path, live as its Lua
 /// source; every other one commented out at its default, or at its example

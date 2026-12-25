@@ -44,7 +44,7 @@ elif [ "$(printf '%s\n' "$was" "$version" | sort -V | head -1)" = "$was" ]; then
 fi
 $ok || fail "version $version is neither $base's $was nor one bump from v$latest above it"
 
-stamp=$(grep -oE '^\s*\{ "version", "[^"]*"' "$options" | grep -oE '"[^"]*"$' | tr -d '"')
+stamp=$(grep -oE '^\sversion = "[^"]*"' "$options" | grep -oE '"[^"]*"$' | tr -d '"')
 if [ "$stamp" != "$version" ]; then
     fail "$options names '${stamp:-none}', not Cargo.toml's $version; mise run release:bump sets both"
 fi
