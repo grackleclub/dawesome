@@ -46,7 +46,7 @@ fn commit(dir: &Path, version: &str, stamp: &str) {
     .expect("write Cargo.toml");
     std::fs::write(
         dir.join(OPTIONS),
-        format!("return {{\n\t{{ \"version\", \"{stamp}\", \"string\", \"\" }},\n}}\n"),
+        format!("return {{\n\tversion = \"{stamp}\",\n\tversion_type = \"string\",\n}}\n"),
     )
     .expect("write options.lua");
     git(dir, &["add", "Cargo.toml", OPTIONS]);

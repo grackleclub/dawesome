@@ -382,7 +382,7 @@ return {
 		unmute_warn_type = "boolean",
 		unmute_warn_comment = "warn when entering INSTRUMENT on a muted voice",
 	},
-	version = "0.47.0",
+	version = "0.47.1",
 	version_type = "string",
 	version_comment = "the release that wrote this file",
 	watchdog = {
