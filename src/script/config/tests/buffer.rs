@@ -84,8 +84,10 @@ fn the_flag_wins_over_the_env_over_settings_over_the_default() {
     assert_eq!(size(Some(64), Some("256")), Some(64));
     assert_eq!(size(None, Some("256")), Some(256));
     assert_eq!(size(None, None), Some(128));
+    // with nothing set, the built-in size stands, whatever it is
     let stock = resolve(None, None).unwrap().buffer;
-    assert_eq!(buffer(stock, None, None).unwrap().size, None);
+    let built_in = stock.size;
+    assert_eq!(buffer(stock, None, None).unwrap().size, built_in);
 }
 
 #[test]
