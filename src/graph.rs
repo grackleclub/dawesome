@@ -242,6 +242,8 @@ fn node(column: Column, role: Role, label: &str, stream: Option<usize>) -> Node 
 pub(crate) struct Grid {
     places: Vec<(Column, usize)>,
     lines: Vec<usize>,
+    /// lines each node covers: one for a source, its row's for any other
+    spans: Vec<usize>,
     /// in row order
     voices: Vec<usize>,
     edges: Vec<(usize, usize)>,
@@ -295,10 +297,18 @@ impl Grid {
             .enumerate()
             .map(|(i, &(_, row))| start[row] + offset[i])
             .collect();
+        let spans = places
+            .iter()
+            .map(|&(column, row)| match column {
+                Column::In => 1,
+                _ => height[row],
+            })
+            .collect();
         let edges = t.edges.iter().map(|e| (e.from, e.to)).collect();
         Grid {
             places,
             lines,
+            spans,
             voices,
             edges,
         }
@@ -308,6 +318,11 @@ impl Grid {
     /// its lines.
     pub(crate) fn alone(&self, node: usize) -> bool {
         self.places[node] == (Column::In, self.voices.len().max(1))
+    }
+
+    /// How many lines `node` covers, from its own down.
+    pub(crate) fn span(&self, node: usize) -> usize {
+        self.spans[node]
     }
 
     /// Unique within its column: sources on one voice row stack in node

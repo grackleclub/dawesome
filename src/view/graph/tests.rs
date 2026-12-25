@@ -223,10 +223,24 @@ fn every_node_is_a_box_as_tall_as_what_it_shows() {
 }
 
 #[test]
-fn a_line_is_as_tall_as_its_tallest_node() {
+fn a_source_sits_a_blank_row_under_the_one_above_it() {
     let (t, areas, _) = boxes(DEFAULT_SCENE, false, 240, 30);
-    let (out, midi) = (areas[node(&t, "test device")], areas[node(&t, "midi")]);
-    assert_eq!(midi.y, out.bottom());
+    let (keys, midi) = (areas[node(&t, "qwerty")], areas[node(&t, "midi")]);
+    assert_eq!(midi.y, keys.bottom() + 1);
+}
+
+#[test]
+fn a_row_is_as_tall_as_its_tallest_node() {
+    let (t, areas, _) = boxes(MORPH_AND_LEAD, false, 240, 40);
+    let (morph, lead) = (areas[node(&t, "morph")], areas[node(&t, "lead")]);
+    assert_eq!(lead.y, morph.bottom());
+    // what feeds no voice starts under every row
+    let (t, areas, _) = boxes(DEFAULT_SCENE, true, 240, 40);
+    let (out, input) = (
+        areas[node(&t, "test device")],
+        areas[node(&t, "input.audio")],
+    );
+    assert_eq!(input.y, out.bottom());
 }
 
 #[test]
@@ -365,7 +379,8 @@ fn a_source_joining_from_below_bends_up() {
     let text = drawn_graph(DEFAULT_SCENE, false, 120, 18);
     let lines: Vec<&str> = text.lines().collect();
     let midi = lines.iter().position(|l| l.contains("┌ midi ")).unwrap();
-    assert!(lines[midi + 1].trim_end().ends_with("──┘"), "{text}");
+    // the voice it joins runs on beside it
+    assert!(lines[midi + 1].contains("│ ────┘ "), "{text}");
 }
 
 #[test]
