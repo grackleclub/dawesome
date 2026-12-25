@@ -64,7 +64,7 @@ fn the_floor_and_cpu_rows_describe_their_bars() {
 }
 
 #[test]
-fn the_latency_header_is_bold() {
+fn the_latency_headings_are_bold_and_the_scale_is_not() {
     let scale = Scale {
         floor_ms: 0.01,
         ceil_ms: 100.0,
@@ -77,16 +77,15 @@ fn the_latency_header_is_bold() {
             latency_rows(frame, area, &[], &floor(128, None), 0.0, scale, &look);
         })
         .unwrap();
-    let inked: Vec<_> = drawn
-        .buffer
-        .content
-        .iter()
-        .filter(|cell| cell.symbol() != " ")
-        .collect();
-    assert!(!inked.is_empty());
-    assert!(inked
-        .iter()
-        .all(|cell| cell.modifier.contains(Modifier::BOLD)));
+    let bold = |x: u16| drawn.buffer[(x, 0)].modifier.contains(Modifier::BOLD);
+    let row: String = (0..100).map(|x| drawn.buffer[(x, 0)].symbol()).collect();
+    for word in ["latency", "p50", "p99", "max", "0.01ms", "100ms"] {
+        let at = row.find(word).expect(word) as u16;
+        let want = !word.ends_with("ms");
+        for x in at..at + word.len() as u16 {
+            assert_eq!(bold(x), want, "{word} {row}");
+        }
+    }
 }
 
 #[test]

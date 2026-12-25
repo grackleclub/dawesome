@@ -103,7 +103,12 @@ pub(super) fn latency_rows(
         frame.render_widget(right((*name).to_string()).style(bold), cell);
     }
     if has_bar {
-        axis(frame.buffer_mut(), cells[cells.len() - 1], bold, scale);
+        axis(
+            frame.buffer_mut(),
+            cells[cells.len() - 1],
+            Style::new(),
+            scale,
+        );
     }
 
     for (stage, row) in stages.iter().zip(rows.by_ref()) {
