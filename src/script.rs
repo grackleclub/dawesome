@@ -534,7 +534,7 @@ mod field {
     pub(super) const AGE: &str = "age";
     pub(super) const STRICT: &str = "strict";
     pub(super) const POLL: &str = "poll";
-    pub(super) const METER_FALL: &str = "meter_fall";
+    pub(super) const FALL: &str = "fall";
     pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
     pub(super) const TUNER_LOW: &str = "tuner_low";
     pub(super) const TUNER_HIGH: &str = "tuner_high";

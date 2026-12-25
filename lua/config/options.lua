@@ -103,11 +103,11 @@ return {
 		"tui",
 		{
 			{ "poll", 16, "number", "ms between redraws and key reads" },
-			{ "meter_fall", 280, "number", "ms to fall across the whole meter" },
 			{
 				"meter",
 				{
 					{ "floor", -60, "number", "dB, the quietest level the meter shows" },
+					{ "fall", 280, "number", "ms to fall across the whole meter" },
 					{
 						"latency",
 						{

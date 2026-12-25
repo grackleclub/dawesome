@@ -186,3 +186,12 @@ fn the_floor_and_cpu_names_keep_the_default_ink() {
         }
     }
 }
+
+#[test]
+fn a_description_too_wide_for_the_columns_is_left_out() {
+    // only p99's column beside a bar
+    let rows = table(45);
+    assert!(rows[1].starts_with("floor "), "{rows:?}");
+    assert!(!rows[1].contains("best possible"), "{rows:?}");
+    assert!(rows[3].starts_with("cpu "), "{rows:?}");
+}

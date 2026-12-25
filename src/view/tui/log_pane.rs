@@ -45,22 +45,11 @@ pub(super) fn log_section(
     // in the color its rows take below
     let shown = log.level();
     let ink = look.ink(crate::view::log::Ink::level(shown.label()));
-    level.spans.push(Span::styled(
-        shown.name().to_uppercase(),
-        Style::new().fg(ink),
-    ));
-    // padded to the widest level, so the counts hold still as it cycles
-    let widest = [
-        Severity::Debug,
-        Severity::Info,
-        Severity::Warn,
-        Severity::Error,
-    ]
-    .map(|severity| severity.name().len())
-    .into_iter()
-    .max()
-    .unwrap_or(0);
-    let pad = widest - shown.name().len();
+    level
+        .spans
+        .push(Span::styled(shown.label(), Style::new().fg(ink)));
+    // padded to `DEBUG` and `ERROR`, so the counts hold still as it cycles
+    let pad = 5 - shown.label().len();
     level.spans.push(Span::raw(" ".repeat(pad + 1)));
     // the counts after the level, a line's cell between them
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);

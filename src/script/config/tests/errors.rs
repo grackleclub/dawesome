@@ -49,8 +49,8 @@ fn a_bad_value_is_named() {
             r#"OutOfRange { value: 0.0, bound: "1 to 1000" }"#,
         ),
         (
-            "return { tui = { meter_fall = 0 } }",
-            "tui.meter_fall",
+            "return { tui = { meter = { fall = 0 } } }",
+            "tui.meter.fall",
             r#"OutOfRange { value: 0.0, bound: "above 0" }"#,
         ),
         (

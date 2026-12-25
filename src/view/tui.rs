@@ -711,6 +711,7 @@ fn drive(
     let mut scrolled = glance.ui.scroll;
 
     loop {
+        let start = Instant::now();
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture
         let snap = stats.snapshot();
@@ -797,7 +798,9 @@ fn drive(
         timing.drawn(Instant::now());
 
         // woken early by a glance, or by the input thread ending
-        std::thread::park_timeout(config.poll);
+        // poll from the frame's start, not its end, so a frame's own work
+        // does not slow the rate below 1000 / poll
+        std::thread::park_timeout(config.poll.saturating_sub(start.elapsed()));
         // only the latest copy matters
         while let Ok(next) = rx.pop() {
             glance = next;

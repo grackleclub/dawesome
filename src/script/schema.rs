@@ -364,8 +364,6 @@ pub(super) const CONFIG_TUI: Schema = Schema {
     fields: &[
         // ms; 0 would spin, and a second between key reads is unusable
         optional(field::POLL, Ty::Number, Bound::Between(1.0, 1000.0)),
-        // the fall rate divides by it
-        optional(field::METER_FALL, Ty::Number, Bound::Above(0.0)),
         optional(field::METER, Ty::Table, Bound::Any),
         optional(field::FPS, Ty::Table, Bound::Any),
         // one ring per producing thread, allocated when the stream opens;
@@ -496,6 +494,8 @@ pub(super) const CONFIG_METER: Schema = Schema {
     fields: &[
         // the meter's scale divides by it, and 0 dB is full scale
         optional(field::FLOOR, Ty::Number, Bound::Below(0.0)),
+        // the fall rate divides by it
+        optional(field::FALL, Ty::Number, Bound::Above(0.0)),
         optional(field::LATENCY, Ty::Table, Bound::Any),
     ],
 };
@@ -519,8 +519,7 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
     ],
 };
 
-/// A stage's budget in ms, or the view's frame rate thresholds. Their
-/// order is checked once both are known, since it differs between them.
+/// The view's frame rate levels.
 pub(super) const CONFIG_FPS: Schema = Schema {
     what: "settings.lua tui fps",
     fields: &[
@@ -536,6 +535,7 @@ pub(super) const CONFIG_FPS_LEVEL: Schema = Schema {
     fields: &[optional(field::FLOOR, Ty::Number, Bound::Between(0.0, 1.0))],
 };
 
+/// A stage's budget in ms; its order is checked once both are known.
 pub(super) const CONFIG_BUDGET: Schema = Schema {
     what: "settings.lua budget",
     fields: &[

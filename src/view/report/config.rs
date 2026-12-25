@@ -38,7 +38,6 @@ pub struct InputAudioReport {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct TuiReport {
     pub poll: f64,
-    pub meter_fall: f64,
     pub meter: MeterReport,
     pub fps: FpsReport,
     pub faults: usize,
@@ -54,6 +53,7 @@ pub struct FpsReport {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct MeterReport {
     pub floor: f32,
+    pub fall: f64,
     pub latency: LatencyReport,
 }
 
@@ -117,9 +117,9 @@ impl ConfigReport {
             },
             tui: TuiReport {
                 poll: ms(tui.poll),
-                meter_fall: ms(tui.meter_fall),
                 meter: MeterReport {
                     floor: tui.meter_floor_db,
+                    fall: ms(tui.meter_fall),
                     latency: LatencyReport {
                         window: ms(tui.latency_window),
                         records: tui.latency_records,
@@ -186,7 +186,7 @@ impl Pretty for ConfigReport {
                     },
                 ),
                 ("tui poll", ms(tui.poll)),
-                ("meter fall", ms(tui.meter_fall)),
+                ("meter fall", ms(tui.meter.fall)),
                 ("meter floor", format!("{} dB", tui.meter.floor)),
                 ("latency window", ms(latency.window)),
                 ("latency records", latency.records.to_string()),

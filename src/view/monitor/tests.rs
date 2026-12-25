@@ -181,3 +181,11 @@ fn peak_history_draws_the_newest_frame_at_the_right_in_the_clip_color_where_it_c
     assert_eq!(buffer[(0, 0)].fg, Color::Blue);
     assert_eq!(buffer[(0, 0)].bg, Color::Reset);
 }
+
+#[test]
+fn peak_history_with_no_rows_leaves_the_row_above_alone() {
+    let mut buffer = Buffer::empty(Rect::new(0, 0, 4, 2));
+    // a node cut short: no rows under its title
+    tiny(Monitor::PeakHistory).render(Rect::new(0, 1, 4, 0), &mut buffer);
+    assert!(buffer.content.iter().all(|cell| cell.symbol() == " "));
+}

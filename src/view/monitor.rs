@@ -123,8 +123,11 @@ impl Widget for Tiny<'_> {
                     // this also drops the oldest when the area is narrow
                     .direction(RenderDirection::RightToLeft)
                     .render(area, buf);
-                // a zero bar is a space: a thin mark keeps a silent tap live
-                let bottom = area.bottom() - 1;
+                // a zero bar is a space: a thin mark keeps a silent tap live;
+                // none without a row, as bottom - 1 would be the row above
+                let Some(bottom) = area.bottom().checked_sub(1).filter(|_| !area.is_empty()) else {
+                    return;
+                };
                 for x in area.left()..area.right() {
                     if let Some(cell) = buf.cell_mut((x, bottom)) {
                         if cell.symbol() == " " {
