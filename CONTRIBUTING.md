@@ -26,6 +26,8 @@ mise play       # default sequence sound
 
 Dev runs use `target/home`, whose stock files `mise run edit`, `play`, and `tui` link to `lua/stock/`, so editing one edits the repo; `DAWESOME_HOME=~/elsewhere mise run tui` points elsewhere and links nothing.
 
+`settings.lua` is the one file there that is not a link: dawesome writes it from `lua/config/options.lua`. To change a default, either edit that file, or set the value in `target/home/settings.lua`, try it, and run `mise run settings:promote`, which makes each value that file sets the default in `lua/config/options.lua`.
+
 ### test
 Local:
 ```sh

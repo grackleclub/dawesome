@@ -184,6 +184,21 @@ fn older(lua: &mlua::Lua, since: Option<&semver::Version>) -> Result<bool, Error
     Ok(since.is_none_or(|since| *since < built_in))
 }
 
+/// `lua/config/options.lua` with each value the home folder's settings.lua
+/// sets as that option's default, or why it cannot be written. With no
+/// settings.lua the defaults stand.
+pub fn promoted() -> Result<Result<String, Refusal>, Error> {
+    let home = custom_folder()?;
+    let user = match settings_path()? {
+        Some(path) => read(&path)?.map(|source| (source, path.display().to_string())),
+        None => None,
+    };
+    match user {
+        Some((source, name)) => rewrite::promote(&source, &name, home.as_deref()),
+        None => Ok(Ok(source::source(&lua(None)?, &Default::default())?)),
+    }
+}
+
 /// The home folder: `$DAWESOME_HOME`, else `$XDG_DATA_HOME/dawesome`,
 /// else `~/.local/share/dawesome`, or `%APPDATA%\dawesome` on
 /// Windows. `None` when the environment names none.
@@ -782,6 +797,7 @@ mod lacking;
 mod luarc;
 mod monitor;
 mod rewrite;
+mod source;
 #[cfg(test)]
 mod tests;
 mod write;

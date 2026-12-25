@@ -32,7 +32,7 @@ Lua defines not only configuration, but provides functions to the Rust audio eng
 | [`sequence.lua`](./sequence.lua) | `daw.sequence`: steps, or a chain of patterns, resolved to note starts |
 | [`loading.lua`](./loading.lua) | the file now loading, so its instrument is labelled by file name |
 | [`check.lua`](./check.lua) | the scene `dawesome check` bakes one preset in |
-| [`config/options.lua`](./config/options.lua) | `settings.lua` options, ordered; `dawesome edit settings` builds its LuaLS defs and file from them |
+| [`config/options.lua`](./config/options.lua) | every `settings.lua` option at its default, shaped as `settings.lua` is, with `key_type` and `key_comment` beside each `key`; `dawesome edit settings` builds its LuaLS defs and file from them |
 | [`config/literal.lua`](./config/literal.lua) | a setting's value as Lua source, for `dawesome edit settings` |
 | [`stock/`](./stock) | starters and guides written to `DAWESOME_HOME` when dawesome creates it |
 

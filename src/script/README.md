@@ -14,7 +14,7 @@ The only place `mlua` appears. Loads a scene, checks it, and bakes it into [`spe
 | [`feed.rs`](./feed.rs) | the scene's `play` to one timeline |
 | [`keymap.rs`](./keymap.rs) | keyboard layout to keymap |
 | [`filter.rs`](./filter.rs) | filter table to `Filter` and its report |
-| [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values |
+| [`config.rs`](./config.rs) | `settings.lua`, read once at startup; [`rewrite.rs`](./config/rewrite.rs): an outdated one written again from its values; [`source.rs`](./config/source.rs): `lua/config/options.lua` read by name, and written again with a home's settings as its defaults |
 | [`home.rs`](./home.rs) | stock files and `.meta.lua` |
 | [`folders.rs`](./folders.rs) | `daw.wave` and the like: `DAWESOME_HOME`'s files as values |
 | [`scenes.rs`](./scenes.rs) | a name or path to its file, for every command |

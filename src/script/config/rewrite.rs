@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use super::{lacking, lua, older, resolve, run, since, unversioned, write, Error, ErrorKind};
+use super::{
+    lacking, lua, older, resolve, run, since, source, unversioned, write, Error, ErrorKind,
+};
 
 /// What became of a user's settings.
 #[derive(Debug)]
@@ -82,6 +84,29 @@ pub(crate) fn rewrite(source: &str, name: &str, home: Option<&Path>) -> Result<R
         },
         Err(refusal) => Rewritten::Refused(refusal),
     })
+}
+
+/// `lua/config/options.lua` with each value `source`, a settings.lua named
+/// `name`, sets as that option's default. Its `version` is left as built.
+pub(crate) fn promote(
+    source: &str,
+    name: &str,
+    home: Option<&Path>,
+) -> Result<Result<String, Refusal>, Error> {
+    let lua = lua(home)?;
+    let user = match run(&lua, source, name) {
+        Ok(user) => user,
+        Err(error) => return Ok(Err(invalid(error))),
+    };
+    if let Err(error) = resolve(Some((source, name)), home) {
+        return Ok(Err(invalid(error)));
+    }
+    let literal = write::literal(&lua)?;
+    let mut set = BTreeMap::new();
+    if let Err(refusal) = values(&literal, &write::options(&lua)?, &user, "", &mut set)? {
+        return Ok(Err(refusal));
+    }
+    Ok(Ok(source::source(&lua, &set)?))
 }
 
 /// [`Refusal::Invalid`], for `error`: for an outdated file, its own
