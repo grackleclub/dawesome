@@ -96,7 +96,7 @@ pub(super) fn rows(down: u128, octave: i8, look: &Look) -> [Row; 3] {
     [row(false), row(false), row(true)]
 }
 
-/// The row under the strip naming its first two Cs, each under its key.
+/// The row over the strip naming its first two Cs, each over its key.
 pub(super) fn labels(octave: i8, names: &Names) -> Row {
     let name = |note: i32| {
         u8::try_from(note)

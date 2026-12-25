@@ -1361,8 +1361,8 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
                 let look = Look::new(&crate::script::config_defaults().tui);
                 [
                     super::draw::midi_rows(&[], 1),
-                    super::strip::rows(0, 4, &look).to_vec(),
                     vec![super::strip::labels(4, &model.names)],
+                    super::strip::rows(0, 4, &look).to_vec(),
                     silent.clone(),
                 ]
                 .concat()
@@ -1529,8 +1529,8 @@ fn a_midi_box_shows_what_its_input_holds_under_its_devices() {
         boxes.bodies[midi],
         [
             vec![Row::line("KeyStep")],
-            strip,
             vec![super::strip::labels(4, names)],
+            strip,
             vec![pair("note", names.name(64).unwrap())]
         ]
         .concat()
@@ -1564,8 +1564,8 @@ fn a_midi_boxs_strip_follows_the_octave_keys() {
         boxes.bodies[midi][..5],
         [
             vec![Row::line("KeyStep")],
-            strip,
             vec![super::strip::labels(5, &model.names)],
+            strip,
         ]
         .concat()
     );
@@ -1574,7 +1574,7 @@ fn a_midi_boxs_strip_follows_the_octave_keys() {
 }
 
 #[test]
-fn a_strips_labels_name_its_first_two_cs_under_their_keys() {
+fn a_strips_labels_name_its_first_two_cs_over_their_keys() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let names = &model.names;
     for (octave, low) in [(4, 60), (-1, 0), (7, 96)] {
@@ -1603,13 +1603,13 @@ fn a_midi_box_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let midi = role_of(&model, crate::graph::Role::Midi);
         assert_eq!(model.topology.nodes[midi].voices, voices);
         let bodies = bodies(&model, &model.glance(), cap);
-        // the device, the strip's three rows, its labels, then the notes
+        // the device, the strip's labels, its three rows, then the notes
         assert_eq!(bodies[midi].len(), rows + 5, "{voices} {cap}");
     }
 }
 
 #[test]
-fn a_midi_box_draws_its_strip_and_labels_over_its_notes() {
+fn a_midi_box_draws_its_labels_and_strip_over_its_notes() {
     let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
     let midi = role_of(&model, crate::graph::Role::Midi);
     let look = Look::new(&crate::script::config_defaults().tui);
@@ -1618,8 +1618,8 @@ fn a_midi_box_draws_its_strip_and_labels_over_its_notes() {
     silent.resize(rows, Row::default());
     let want = [
         super::draw::midi_rows(&[], 1),
-        super::strip::rows(0, 4, &look).to_vec(),
         vec![super::strip::labels(4, &model.names)],
+        super::strip::rows(0, 4, &look).to_vec(),
         silent,
     ]
     .concat();

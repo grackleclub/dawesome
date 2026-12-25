@@ -588,7 +588,7 @@ impl Boxes {
     }
 
     /// Rebuild each MIDI input's rows when what it holds or `shift` has
-    /// changed: its devices, its strip over its first two Cs named, then
+    /// changed: its devices, its first two Cs named over its strip, then
     /// the notes it holds, named or, with `degrees`, as scale degrees. `shift` is how
     /// far the keyboard's octave keys have moved from where they began;
     /// the strip moves with them.
@@ -609,8 +609,8 @@ impl Boxes {
             midi.held = Some((held, down, shift));
             let octave = super::strip::shifted(midi.octave, shift);
             let mut body = midi.devices.clone();
-            body.extend(super::strip::rows(down, octave, look));
             body.push(super::strip::labels(octave, names));
+            body.extend(super::strip::rows(down, octave, look));
             body.extend(held_rows(&held, names, midi.rows, degrees));
             self.bodies[midi.node] = body;
             self.overflows[midi.node] = overflow(&held, midi.rows);
