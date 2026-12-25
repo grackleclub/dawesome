@@ -77,6 +77,7 @@ fn drawn_at(monitors: &[Monitor], body: &[Row], large: bool, w: u16, h: u16) -> 
         label: Style::new(),
         body,
         monitors,
+        hidden: &[],
         keys: &KEYS,
         badge: BADGE,
         tinies: &TINIES,
@@ -105,6 +106,7 @@ fn worded(w: u16, word: &Line<'static>) -> Buffer {
         label: Style::new(),
         body: &[],
         monitors: &[],
+        hidden: &[],
         keys: &KEYS,
         badge: BADGE,
         tinies: &TINIES,
@@ -340,6 +342,7 @@ fn any_size_draws_without_panic() {
                 label: Style::new(),
                 body: &body,
                 monitors: &ALL,
+                hidden: &[],
                 keys: &KEYS,
                 badge: BADGE,
                 tinies: &TINIES,
@@ -371,6 +374,7 @@ fn left_only(w: u16) -> String {
         label: Style::new(),
         body: &[],
         monitors: &[],
+        hidden: &[],
         keys: &KEYS,
         badge: BADGE,
         tinies: &TINIES,
@@ -403,6 +407,7 @@ fn overflowing(w: u16, overflow: &str) -> Buffer {
         label: Style::new(),
         body: &[],
         monitors: &[],
+        hidden: &[],
         keys: &KEYS,
         badge: BADGE,
         tinies: &TINIES,
@@ -441,6 +446,7 @@ fn titled(cap: usize, w: u16) -> Buffer {
         label: Style::new().fg(Color::Green),
         body: &[],
         monitors: &[],
+        hidden: &[],
         keys: &KEYS,
         badge: BADGE,
         tinies: &TINIES,
@@ -498,4 +504,94 @@ fn large_boxes_the_peak_history_short_under_the_graphs() {
     assert_eq!(row(&buffer, 1, 1, 17), "┌ oscilloscope ─");
     assert_eq!(row(&buffer, 12, 1, 19), "┌ Peak (history) ─");
     assert_eq!(buffer[(1, 15)].symbol(), "└");
+}
+
+const EVERY: [Monitor; Monitor::COUNT] = [
+    Monitor::Peak,
+    Monitor::Oscilloscope,
+    Monitor::Spectrum,
+    Monitor::PeakHistory,
+    Monitor::Tuner,
+];
+
+/// A small `w` wide box hiding `hidden`, a word either side unless
+/// `left` is off, and what it placed.
+fn trayed(
+    w: u16,
+    hidden: &[Monitor],
+    keys: &[Option<Key>; Monitor::COUNT],
+    left: bool,
+) -> (String, Placed) {
+    let words = Words {
+        left: left.then(|| [Line::from(" instrument "), Line::from(" i ")]),
+        right: Some([Line::from(" zoom "), Line::from(" z ")]),
+    };
+    let area = Rect::new(0, 0, w, 3);
+    let mut buffer = Buffer::empty(area);
+    let placed = Node {
+        title: "o",
+        cap: usize::MAX,
+        focus: Style::new(),
+        label: Style::new(),
+        body: &[],
+        monitors: &[],
+        hidden,
+        keys,
+        badge: BADGE,
+        tinies: &TINIES,
+        spectrum: 50,
+        large: false,
+        cut: Default::default(),
+        words: Some(&words),
+        overflow: "",
+    }
+    .draw(area, &mut buffer);
+    (row(&buffer, 2, 0, w), placed)
+}
+
+#[test]
+fn the_tray_packs_every_hidden_monitors_key_between_the_words() {
+    assert_eq!(trayed(TRAY as u16, &EVERY, &KEYS, true).0, "└ i posPt z ┘");
+    assert_eq!(trayed(20, &EVERY, &KEYS, true).0, "└─ i posPt ──── z ─┘");
+    let wide = trayed(40, &[Monitor::PeakHistory], &KEYS, true).0;
+    assert!(wide.starts_with("└─ instrument P ─"), "{wide}");
+    assert!(wide.ends_with("─ zoom ─┘"), "{wide}");
+}
+
+#[test]
+fn the_tray_takes_a_space_where_a_word_is_missing() {
+    assert_eq!(trayed(TRAY as u16, &EVERY, &KEYS, false).0, "└─ posPt z ─┘");
+}
+
+#[test]
+fn each_tray_key_is_placed_where_its_monitors_title_would_be() {
+    let (_, placed) = trayed(TRAY as u16, &EVERY, &KEYS, true);
+    for (x, monitor) in (4..).zip(EVERY) {
+        assert_eq!(
+            placed.titles[monitor as usize],
+            Rect::new(x, 2, 1, 1),
+            "{monitor:?}"
+        );
+    }
+}
+
+#[test]
+fn a_tray_that_cannot_fit_is_left_off_and_the_words_stay() {
+    let (row, placed) = trayed(12, &EVERY, &KEYS, true);
+    assert_eq!(row, "└─ i ── z ─┘");
+    assert_eq!(placed.titles, [Rect::default(); Monitor::COUNT]);
+}
+
+#[test]
+fn a_hidden_monitor_without_a_key_has_no_place_in_the_tray() {
+    let mut keys = KEYS;
+    keys[Monitor::PeakHistory as usize] = None;
+    keys[Monitor::Spectrum as usize] = Some(Key::Esc);
+    let (row, placed) = trayed(TRAY as u16, &EVERY, &keys, true);
+    assert_eq!(row, "└─ i pot z ─┘");
+    assert_eq!(
+        placed.titles[Monitor::PeakHistory as usize],
+        Rect::default()
+    );
+    assert_eq!(placed.titles[Monitor::Spectrum as usize], Rect::default());
 }

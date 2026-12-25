@@ -76,6 +76,9 @@ struct Part<'a> {
     chars: usize,
     body: &'a [Row],
     monitors: Vec<Monitor>,
+    /// what a tap could show and does not; empty without a tap
+    hidden: Vec<Monitor>,
+    tapped: bool,
     /// nothing shares its lines, so it may run on under the next column
     alone: bool,
     /// lines it covers, from `line` down
@@ -85,7 +88,11 @@ struct Part<'a> {
 impl Part<'_> {
     /// Borders included.
     fn wide(&self, cap: usize) -> usize {
-        node::width(cells(self.chars, cap), self.body, &self.monitors)
+        let wide = node::width(cells(self.chars, cap), self.body, &self.monitors);
+        match self.tapped {
+            true => wide.max(node::TRAY),
+            false => wide,
+        }
     }
 
     /// Borders included.
@@ -165,6 +172,8 @@ impl<'a> Graph<'a> {
                     chars: node.label.chars().count(),
                     body: self.bodies.get(i).map_or(&[], Vec::as_slice),
                     monitors,
+                    hidden: hidden(node, shown),
+                    tapped: node.stream.is_some(),
                     alone: self.grid.alone(i),
                     span: self.grid.span(i),
                 }
@@ -262,6 +271,15 @@ fn place(parts: &[Part], bent: [bool; 5], tight: bool, cap: usize) -> Layout {
         rows,
         width: x,
         height: y,
+    }
+}
+
+/// The monitors `node` could draw and does not, in drawing order: none
+/// without a tap.
+pub(crate) fn hidden(node: &crate::graph::Node, shown: [bool; Monitor::COUNT]) -> Vec<Monitor> {
+    match node.stream {
+        Some(_) => ORDER.into_iter().filter(|&m| !shown[m as usize]).collect(),
+        None => Vec::new(),
     }
 }
 
@@ -436,6 +454,7 @@ impl Graph<'_> {
                 label,
                 body: part.body,
                 monitors: &part.monitors,
+                hidden: &part.hidden,
                 keys: self.keys,
                 // a monitor key acts only on the focused node
                 badge: match focused {
