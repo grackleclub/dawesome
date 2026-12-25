@@ -818,7 +818,6 @@ fn diagnostics_pane(frame: &mut Frame, area: Rect, view: &View) {
         log,
         config.log_wrap,
         look,
-        glance.ui.focus == Focus::Log,
         keymap.navigate.verbosity.first().copied(),
         style,
         border,

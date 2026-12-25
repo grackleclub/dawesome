@@ -13,7 +13,6 @@ pub(super) fn log_section(
     log: &Log,
     wrap: bool,
     look: &Look,
-    focused: bool,
     key: Option<Key>,
     badge: Style,
     border: Style,
@@ -63,14 +62,6 @@ pub(super) fn log_section(
     .unwrap_or(0);
     let pad = widest - shown.name().len();
     level.spans.push(Span::raw(" ".repeat(pad + 1)));
-    if focused {
-        for span in &mut level.spans {
-            if span.style.fg.is_none() {
-                span.style = span.style.fg(look.color.navigate);
-            }
-            span.style = span.style.reversed();
-        }
-    }
     // the counts after the level, a line's cell between them
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
     let x = after

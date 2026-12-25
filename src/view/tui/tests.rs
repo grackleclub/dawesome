@@ -142,8 +142,7 @@ fn a_click_on_the_log_focuses_it_and_one_on_the_graph_returns() {
 }
 
 #[test]
-fn the_verbosity_takes_the_normal_color_while_the_log_has_focus() {
-    let look = Look::new(&crate::script::config_defaults().tui);
+fn the_verbosity_draws_the_same_whether_the_log_has_focus() {
     let focused = |on_log| {
         let buffer = screen(DEFAULT_SCENE, true, |model| {
             if on_log {
@@ -154,10 +153,8 @@ fn the_verbosity_takes_the_normal_color_while_the_log_has_focus() {
         let (column, row) = cell_of(&buffer, " verbosity ");
         buffer[(column + 2, row)].style()
     };
-    let style = focused(true);
-    assert_eq!(style.fg, Some(look.color.navigate));
-    assert!(style.add_modifier.contains(Modifier::REVERSED));
-    assert!(!focused(false).add_modifier.contains(Modifier::REVERSED));
+    assert_eq!(focused(true), focused(false));
+    assert!(!focused(true).add_modifier.contains(Modifier::REVERSED));
 }
 
 #[test]
@@ -300,7 +297,6 @@ fn section_buffer(log: &Log, width: u16, rows: u16) -> Buffer {
             log,
             false,
             &Look::new(&crate::script::config_defaults().tui),
-            false,
             Some(Key::Char('v')),
             Style::new().fg(Color::Blue),
             Style::new(),
