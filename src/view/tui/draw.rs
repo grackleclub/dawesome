@@ -211,6 +211,7 @@ pub(super) fn draw(frame: &mut Frame, view: &View) {
             label: Style::new(),
             body: &bodies[at],
             monitors: &crate::view::graph::monitors(node, shows),
+            hidden: &crate::view::graph::hidden(node, shows),
             keys: &keys,
             badge: match on_graph {
                 true => look.key(glance.ui.mode),

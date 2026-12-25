@@ -28,6 +28,11 @@ const TUNER: u16 = 4;
 /// Borders included.
 const HISTORY: u16 = 4;
 
+/// Cells a tapped node is at least, borders included: both border words
+/// as keys around every monitor's key, `└ i posPt z ┘`. Holding it whatever
+/// shows keeps a node from growing when it takes focus.
+pub(crate) const TRAY: usize = 13;
+
 /// A monitor's name, and the rows it takes in a small node's stack.
 pub(crate) fn word(monitor: Monitor) -> (&'static str, u16) {
     match monitor {
@@ -81,6 +86,8 @@ pub(crate) struct Node<'a> {
     pub(crate) body: &'a [Row],
     /// in drawing order
     pub(crate) monitors: &'a [Monitor],
+    /// the monitors a tap could show and does not, in drawing order
+    pub(crate) hidden: &'a [Monitor],
     /// by `Monitor as usize`
     pub(crate) keys: &'a [Option<Key>; Monitor::COUNT],
     pub(crate) badge: Style,
@@ -107,7 +114,8 @@ pub(crate) struct Cut {
 }
 
 /// A bottom border's words, each in full and as its key. Both full when
-/// they fit, else both short, else neither.
+/// they fit, else both short, else neither. Between them sits the tray:
+/// the key of each hidden monitor, left off when it cannot fit.
 pub(crate) struct Words<'a> {
     pub(crate) left: Option<[Line<'a>; 2]>,
     pub(crate) right: Option<[Line<'a>; 2]>,
@@ -302,7 +310,7 @@ impl Node<'_> {
         // the bottom border holds these, so a box cut there has none
         if !self.cut.bottom {
             let overflow = self.draw_overflow(area, buf);
-            (placed.left, placed.right) = self.draw_words(area, overflow, buf);
+            (placed.left, placed.right) = self.draw_words(area, overflow, &mut placed.titles, buf);
         }
         placed
     }
@@ -350,34 +358,83 @@ impl Node<'_> {
         wide + 1
     }
 
+    /// The key of each hidden monitor that has one, in drawing order.
+    fn tray(&self) -> Vec<(Monitor, char)> {
+        (self.hidden.iter())
+            .filter_map(|&monitor| match self.keys[monitor as usize] {
+                Some(Key::Char(key)) => Some((monitor, key)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Where the left word and the right one went; empty when left off.
-    fn draw_words(&self, area: Rect, overflow: usize, buf: &mut Buffer) -> (Rect, Rect) {
+    /// Each tray key's cell goes in `titles`, where its monitor's title
+    /// would be.
+    fn draw_words(
+        &self,
+        area: Rect,
+        overflow: usize,
+        titles: &mut [Rect; Monitor::COUNT],
+        buf: &mut Buffer,
+    ) -> (Rect, Rect) {
         let none = (Rect::default(), Rect::default());
         let Some(words) = self.words.filter(|_| area.height > 1) else {
             return none;
         };
         let room = usize::from(area.width).saturating_sub(overflow);
-        let fits = |form: usize| {
-            let width = |words: &Option<[Line; 2]>| words.as_ref().map(|w| w[form].width());
-            match (width(&words.left), width(&words.right)) {
-                (Some(left), Some(right)) => left + right + 5 <= room,
-                (Some(one), None) | (None, Some(one)) => one + 4 <= room,
-                (None, None) => false,
-            }
+        let width = |words: &Option<[Line; 2]>, form: usize| {
+            words.as_ref().map_or(0, |word| word[form].width())
         };
-        let Some(form) = (0..2).find(|&form| fits(form)) else {
+        let tray = self.tray();
+        // a word brings its own spaces; a bare end of the tray takes one
+        let pads = usize::from(words.left.is_none()) + usize::from(words.right.is_none());
+        let trayed = |form: usize, margin: usize| {
+            let wide = width(&words.left, form) + tray.len() + pads + width(&words.right, form);
+            !tray.is_empty() && wide + 2 * margin <= room
+        };
+        let bare = |form: usize| match (&words.left, &words.right) {
+            (Some(left), Some(right)) => left[form].width() + right[form].width() + 5 <= room,
+            (Some(one), None) | (None, Some(one)) => one[form].width() + 4 <= room,
+            (None, None) => false,
+        };
+        // with the tray, tight against the corners before without it
+        let fit = [(0, 2), (1, 2), (1, 1)]
+            .into_iter()
+            .find(|&(form, margin)| trayed(form, margin))
+            .map(|(form, margin)| (form, margin, true))
+            .or_else(|| (0..2).find(|&form| bare(form)).map(|form| (form, 2, false)));
+        let Some((form, margin, trayed)) = fit else {
             return none;
         };
         let y = area.bottom() - 1;
+        let edge = u16::try_from(margin).unwrap_or(u16::MAX);
         let (mut left_at, mut right_at) = none;
         if let Some(right) = &words.right {
             let right = &right[form];
             let at = right.width() + overflow;
-            let x = area.right() - 2 - u16::try_from(at).unwrap_or(u16::MAX);
+            let x = area.right() - edge - u16::try_from(at).unwrap_or(u16::MAX);
             right_at = put(buf, x, y, right);
         }
+        let mut x = area.x + edge;
         if let Some(left) = &words.left {
-            left_at = put(buf, area.x + 2, y, &left[form]);
+            left_at = put(buf, x, y, &left[form]);
+            x = left_at.right();
+        }
+        if trayed {
+            let lead = if words.left.is_none() { " " } else { "" };
+            // the right word's own space ends it only where they touch
+            let end = usize::from(x) + lead.len() + tray.len();
+            let touches = words.right.is_some() && end == usize::from(right_at.x);
+            let tail = if touches { "" } else { " " };
+            let mut spans = vec![Span::raw(lead)];
+            for (i, &(monitor, key)) in tray.iter().enumerate() {
+                spans.push(Span::styled(key.to_string(), self.badge));
+                let at = x + u16::try_from(lead.len() + i).unwrap_or(u16::MAX);
+                titles[monitor as usize] = Rect::new(at, y, 1, 1);
+            }
+            spans.push(Span::raw(tail));
+            put(buf, x, y, &Line::from(spans));
         }
         (left_at, right_at)
     }
