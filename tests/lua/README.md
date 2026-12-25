@@ -10,6 +10,6 @@ Lua tests fixtures evaluated by Rust tests, linted with `lint:lua` and `lint:sty
 | `reject/` | fails to load with the error on its first line, `-- expect: 3 ErrorKind::OutOfRange { value: 2.0, .. }`: the line, or `-`, then the kind in Debug form; `..` skips fields |
 | `warn/` | loads with exactly the diagnostics its first lines list, one `-- expect: 10 LowPeak { wave: None, .. }` each |
 | `midi/` | scenes of the MIDI end to end tests in `src/input/midi/end_to_end.rs`; `{port}` stands for the test's virtual port |
-| `cases/` | the Lua of Rust tests that assert computed values, loaded by name with `case("<name>")` or by path from `tests/*.rs`; each file is named for its test |
+| `cases/` | the Lua of Rust tests that assert computed values, loaded by name with `case("<name>")` or by path from `tests/*.rs`; each file is named for its test, or for the scene several tests share |
 
 A new `reject/` or `warn/` case is a new file; not Rust changes.

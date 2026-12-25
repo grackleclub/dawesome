@@ -378,8 +378,8 @@ pub const MONITORS: usize = 5;
 #[non_exhaustive]
 pub struct Show {
     pub voice: [bool; MONITORS],
-    /// the audio input heard through the mix
-    pub through: [bool; MONITORS],
+    /// `input.audio`
+    pub input: [bool; MONITORS],
     pub out: [bool; MONITORS],
 }
 

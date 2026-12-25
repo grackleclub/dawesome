@@ -43,7 +43,7 @@ The TUI's graph shows each tapped node through monitors: `daw.monitor.peak`, `da
 ```lua
 tui = { show = {
 	voice = { daw.monitor.peak, daw.monitor.oscilloscope },
-	through = { daw.monitor.peak, daw.monitor.oscilloscope, daw.monitor.tuner },
+	input = { daw.monitor.peak, daw.monitor.oscilloscope, daw.monitor.tuner },
 	out = { daw.monitor.peak, daw.monitor.oscilloscope, daw.monitor.spectrum },
 } }
 ```

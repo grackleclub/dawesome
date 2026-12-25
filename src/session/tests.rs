@@ -319,9 +319,9 @@ fn a_session_lists_a_stream_per_instrument() {
 }
 
 #[test]
-fn an_open_input_taps_the_through_node_at_stream_zero() {
+fn an_open_input_taps_its_own_node_at_stream_zero() {
     let (_, topology) = wired(true);
-    assert_eq!(stream_of(&topology, "through"), Some(0));
+    assert_eq!(stream_of(&topology, "input.audio"), Some(0));
     assert_eq!(stream_of(&topology, "lead"), Some(2));
 }
 

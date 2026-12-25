@@ -33,10 +33,10 @@ fn node(model: &Model, role: Role) -> usize {
 }
 
 #[test]
-fn the_mic_starts_muted_and_nothing_else_does() {
+fn input_audio_starts_muted_and_nothing_else_does() {
     let model = on(Role::Sum);
     for (node, muted) in model.topology.nodes.iter().zip(muted(&model)) {
-        assert_eq!(muted, node.role == Role::Through, "{:?}", node.role);
+        assert_eq!(muted, node.role == Role::AudioIn, "{:?}", node.role);
     }
 }
 
@@ -54,13 +54,7 @@ fn mute_toggles_a_voice_and_out() {
 
 #[test]
 fn mute_does_nothing_on_a_node_without_a_tap_in_and_out() {
-    for role in [
-        Role::Keyboard,
-        Role::Midi,
-        Role::Mic,
-        Role::Sum,
-        Role::Filter,
-    ] {
+    for role in [Role::Keyboard, Role::Midi, Role::Sum, Role::Filter] {
         let mut model = on(role);
         let before = muted(&model);
         let cmds = press(&mut model, 'm');
@@ -124,10 +118,10 @@ fn muting_out_sets_the_flag_the_callback_reads() {
 }
 
 #[test]
-fn the_mic_stays_muted_and_warns_it_cannot_be_routed() {
+fn input_audio_stays_muted_and_warns_it_cannot_be_routed() {
     use crate::log::capture::captured;
 
-    let mut model = on(Role::Through);
+    let mut model = on(Role::AudioIn);
     let at = model.ui.node;
     for _ in 0..2 {
         let events = captured(|| {

@@ -524,6 +524,8 @@ fn the_target_column_has_a_fixed_width() {
 
 const DEFAULT_SCENE: &str = include_str!("../../../lua/stock/scene/default.lua");
 
+const MORPH_AND_LEAD: &str = include_str!("../../../tests/lua/cases/morph_and_lead.lua");
+
 fn event(severity: Severity, message: &str, alert: bool) -> Event {
     let mut event = stamped(severity, message);
     if alert {
@@ -2753,16 +2755,19 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
 
 #[test]
 fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_edges() {
-    // the MIDI box's strip takes the rows a 24-row screen would give the mic
+    let mute_lead = |model: &mut crate::session::Model| {
+        let lead = role_of(model, crate::graph::Role::Instrument(1));
+        model.shown.set_muted(lead, true);
+    };
     for size in [(120, 40), (80, 30)] {
-        let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
+        let (buffer, hits, model) =
+            screen_sized(MORPH_AND_LEAD, false, false, size, mute_lead, |_| {});
         let wire = |role| {
             let at = hits.nodes[role_of(&model, role)].rect();
             cells(&buffer, at.y + 1, at.right(), at.right() + 4)
         };
         assert_eq!(wire(crate::graph::Role::Instrument(0)), " ─┬▶", "{size:?}");
-        // the mic is heard through the mix muted
-        assert_eq!(wire(crate::graph::Role::Through), " ╌┘ ", "{size:?}");
+        assert_eq!(wire(crate::graph::Role::Instrument(1)), " ╌┘ ", "{size:?}");
     }
 }
 
@@ -2816,18 +2821,23 @@ fn the_zoomed_window_shows_the_mute_key_on_its_right_border() {
 
 #[test]
 fn a_click_on_the_focused_nodes_mute_mark_mutes_it() {
+    let muted_lead = |model: &mut crate::session::Model| {
+        navigate(model);
+        let lead = role_of(model, crate::graph::Role::Instrument(1));
+        model.shown.set_muted(lead, true);
+    };
     let (buffer, hits, model) =
-        screen_sized(DEFAULT_SCENE, false, true, (160, 40), navigate, |_| {});
+        screen_sized(MORPH_AND_LEAD, false, false, (160, 40), muted_lead, |_| {});
     let voice = hits.nodes[model.ui.node].rect();
     let (x, y) = (voice.right() - 1, voice.y + 1);
     assert_eq!(buffer[(x, y)].symbol(), "m");
     assert_eq!(hits.target(x, y), Target::Word(Action::Mute));
-    // the mic's mark shows unfocused, but its key would act elsewhere
-    let through = role_of(&model, crate::graph::Role::Through);
-    let at = hits.nodes[through].rect();
+    // a muted node's mark shows unfocused, but its key would act elsewhere
+    let lead = role_of(&model, crate::graph::Role::Instrument(1));
+    let at = hits.nodes[lead].rect();
     let (x, y) = (at.right() - 1, at.y + 1);
     assert_eq!(buffer[(x, y)].symbol(), "m");
-    assert_eq!(hits.target(x, y), Target::Node(through));
+    assert_eq!(hits.target(x, y), Target::Node(lead));
 }
 
 #[test]

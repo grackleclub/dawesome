@@ -252,7 +252,7 @@ return {
 						"monitors each instrument shows at start, unless its scene's show names it",
 					},
 					{
-						"through",
+						"input",
 						{
 							daw.monitor.peak,
 							daw.monitor.oscilloscope,
@@ -260,7 +260,7 @@ return {
 							daw.monitor.tuner,
 						},
 						"daw.Monitor[]",
-						"monitors the input heard through the mix shows at start",
+						"monitors input.audio shows at start",
 					},
 					{
 						"out",

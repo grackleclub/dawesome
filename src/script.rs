@@ -573,7 +573,6 @@ mod field {
     pub(super) const MONITOR: &str = "monitor";
     pub(super) const SHOW: &str = "show";
     pub(super) const VOICE: &str = "voice";
-    pub(super) const THROUGH: &str = "through";
     pub(super) const OUT: &str = "out";
     pub(super) const FOOTER: &str = "footer";
     pub(super) const FADE: &str = "fade";

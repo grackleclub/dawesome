@@ -40,7 +40,7 @@ pub(super) fn shown(lua: &mlua::Lua, tui: &mlua::Table) -> Result<Show, Error> {
     let show: mlua::Table = tui.get(field::SHOW)?;
     Ok(Show {
         voice: listed(lua, &show, field::VOICE)?,
-        through: listed(lua, &show, field::THROUGH)?,
+        input: listed(lua, &show, field::INPUT)?,
         out: listed(lua, &show, field::OUT)?,
     })
 }
