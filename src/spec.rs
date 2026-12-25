@@ -15,9 +15,9 @@ mod midi;
 mod scene;
 
 pub use config::{
-    BakeConfig, Budget, BufferConfig, BufferOrigin, Colors, Config, DefaultsConfig,
-    InputAudioConfig, InputConfig, KeyboardDefaults, LogConfig, Setting, Show, StreamName,
-    TuiConfig, WatchdogConfig,
+    BakeConfig, Budget, BufferConfig, BufferOrigin, Colors, Config, DefaultsConfig, Fps,
+    InputAudioConfig, InputConfig, KeyboardDefaults, LogConfig, Scale, Setting, Show, StreamName,
+    Tolerances, TuiConfig, WatchdogConfig, MONITORS,
 };
 pub use diagnostic::{Category, Diagnostic, DiagnosticKind, Severity};
 pub use filter::{

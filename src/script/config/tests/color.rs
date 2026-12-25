@@ -65,7 +65,7 @@ fn home_with_mine(test: &str) -> TempDir {
     crate::script::home::ready(&home).unwrap();
     std::fs::write(
         home.join("theme/mine.lua"),
-        "return { mode = { instrument = 'magenta' }, monitor = { gain = { active = 'magenta' } } }",
+        "return { mode = { instrument = 'magenta' }, monitor = { peak = { active = 'magenta' } } }",
     )
     .unwrap();
     home
@@ -81,7 +81,7 @@ fn a_theme_missing_a_role_takes_the_default_themes() {
         .colors;
     let mut expected = picked("default");
     expected.instrument = Color::Magenta;
-    expected.gain_active = Color::Magenta;
+    expected.peak_active = Color::Magenta;
     assert_eq!(colors, expected);
 }
 
@@ -98,10 +98,10 @@ fn a_setting_wins_over_the_theme_for_its_role_only() {
 #[test]
 fn a_color_is_a_name_an_index_or_hex() {
     let colors = colors_of(
-        r##"tui = { color = { mode = { navigate = "light_cyan" }, monitor = { gain = { active = 208 }, scope = { active = "#1e90ff" } }, background = "black" } }"##,
+        r##"tui = { color = { mode = { navigate = "light_cyan" }, monitor = { peak = { active = 208 }, scope = { active = "#1e90ff" } }, background = "black" } }"##,
     );
     assert_eq!(colors.navigate, Color::LightCyan);
-    assert_eq!(colors.gain_active, Color::Indexed(208));
+    assert_eq!(colors.peak_active, Color::Indexed(208));
     assert_eq!(colors.scope_active, Color::Rgb(0x1e, 0x90, 0xff));
     assert_eq!(colors.background, Some(Color::Black));
 }
@@ -214,18 +214,16 @@ fn the_template_picks_the_theme_in_a_comment_and_sets_no_color() {
     let theme: mlua::Table = tui.get("theme").unwrap();
     let meta = theme.metatable().expect("a theme");
     assert_eq!(meta.get::<String>("constant").unwrap(), "daw.theme.default");
-    for group in ["mode", "shortcut", "graph", "meter", "popup"] {
+    for group in ["mode", "shortcut", "graph", "popup"] {
         assert!(tui.get::<mlua::Value>(group).unwrap().is_nil(), "{group}");
+    }
+    let meter: mlua::Table = tui.get("meter").unwrap();
+    for role in ["ok", "warn", "danger", "inactive", "max"] {
+        assert!(meter.get::<mlua::Value>(role).unwrap().is_nil(), "{role}");
     }
     let log: mlua::Table = tui.get("log").unwrap();
     assert!(log.get::<mlua::Value>("color").unwrap().is_nil());
-    let monitor: mlua::Table = tui.get("monitor").unwrap();
-    for group in ["gain", "scope", "spectrum"] {
-        assert!(
-            monitor.get::<mlua::Value>(group).unwrap().is_nil(),
-            "{group}"
-        );
-    }
+    assert!(tui.get::<mlua::Value>("monitor").unwrap().is_nil());
     assert!(!template.contains("palette"));
 }
 
@@ -259,6 +257,14 @@ fn a_rewrite_keeps_the_theme_and_its_overrides() {
 #[test]
 fn a_file_without_a_background_is_not_out_of_date() {
     assert_eq!(lacking(&template().unwrap(), "test", None).unwrap(), None);
+}
+
+#[test]
+fn a_setting_overrides_a_tuner_role() {
+    let colors =
+        colors_of("tui = { color = { monitor = { tuner = { exact = 'red', grid = 240 } } } }");
+    assert_eq!(colors.tuner_exact, Color::Red);
+    assert_eq!(colors.tuner_grid, Color::Indexed(240));
 }
 
 #[test]

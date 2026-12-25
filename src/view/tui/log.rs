@@ -17,8 +17,8 @@ pub(super) struct Log {
     level: Severity,
     /// events below the view; 0 follows the newest
     newer: usize,
-    errors: u64,
-    warnings: u64,
+    /// by `Severity as usize`
+    counted: [u64; 4],
     /// lost to a full queue, as the queue last counted
     dropped: u64,
 }
@@ -32,8 +32,7 @@ impl Log {
             least,
             level: least,
             newer: 0,
-            errors: 0,
-            warnings: 0,
+            counted: [0; 4],
             dropped: 0,
         }
     }
@@ -42,11 +41,7 @@ impl Log {
         if event.severity < self.least {
             return;
         }
-        match event.severity {
-            Severity::Error => self.errors += 1,
-            Severity::Warn => self.warnings += 1,
-            _ => {}
-        }
+        self.counted[event.severity as usize] += 1;
         if self.events.len() == self.history {
             self.events.pop_front();
         }
@@ -114,9 +109,9 @@ impl Log {
         self.level
     }
 
-    /// Errors and warnings this session, shown or not.
-    pub(super) fn counts(&self) -> (u64, u64) {
-        (self.errors, self.warnings)
+    /// Events at `severity` this session, shown or not.
+    pub(super) fn count(&self, severity: Severity) -> u64 {
+        self.counted[severity as usize]
     }
 
     /// Events lost to a full queue before they could show.

@@ -58,8 +58,9 @@ impl Latest {
 
 /// The footer along the lowest pane's bottom border: a tab with the mode
 /// in its color, and in `INSTRUMENT` the voices played; the newest
-/// notice, warning or error; then near the right corner the warn and error
-/// counts and the diagnostics key, always, so the pane can be found. Too
+/// notice, warning or error; then near the right corner the frame rate,
+/// the warn and error counts, and the diagnostics key, always, so the pane
+/// can be found. Too
 /// narrow, the message is cut first, then the tab's voices, then the
 /// diagnostics key.
 pub(super) struct Footer<'a> {
@@ -68,6 +69,8 @@ pub(super) struct Footer<'a> {
     pub(super) instrument: Option<&'a str>,
     pub(super) message: Option<(&'a str, Severity, bool)>,
     pub(super) counts: Counts,
+    /// the view's frame rate and its number's style, before the counts
+    pub(super) fps: (usize, Style),
     /// shown over `message`
     pub(super) notice: Option<&'a str>,
     /// shown only while there is no `message`
@@ -76,24 +79,16 @@ pub(super) struct Footer<'a> {
     pub(super) look: &'a Look,
 }
 
-/// `⚠ 1  × 0 `, each colored once it moves.
-fn count(mark: &str, count: u64, color: Color) -> Span<'static> {
+/// A count's mark, colored once it moves, then its number, plain.
+pub(super) fn count(mark: &str, count: u64, color: Color) -> [Span<'static>; 2] {
     let style = match count {
         0 => Style::new(),
         _ => Style::new().fg(color),
     };
-    Span::styled(format!("{mark} {count}"), style)
-}
-
-pub(super) fn counts(look: &Look, counts: Counts, warnings: bool) -> Vec<Span<'static>> {
-    let mut spans = Vec::new();
-    if warnings {
-        spans.push(count(&look.marks.warning, counts.warn, look.color.log_warn));
-        spans.push(Span::raw("  "));
-    }
-    spans.push(count(&look.marks.error, counts.error, look.color.log_error));
-    spans.push(Span::raw(" "));
-    spans
+    [
+        Span::styled(mark.to_string(), style),
+        Span::raw(format!(" {count}")),
+    ]
 }
 
 const TAIL: usize = 1;
@@ -157,16 +152,21 @@ impl Footer<'_> {
         let width = usize::from(area.width);
         // with where its warn and error counts and diagnostics key went
         let right = |key: bool| {
-            let mut spans = vec![Span::raw(" ")];
+            let (fps, style) = self.fps;
+            let mut spans = vec![
+                Span::raw(" "),
+                Span::styled(fps.to_string(), style),
+                Span::raw(" fps  "),
+            ];
             let warn = spans.len();
-            spans.push(count(
+            spans.extend(count(
                 &self.look.marks.warning,
                 self.counts.warn,
                 self.look.color.log_warn,
             ));
             spans.push(Span::raw("  "));
             let error = spans.len();
-            spans.push(count(
+            spans.extend(count(
                 &self.look.marks.error,
                 self.counts.error,
                 self.look.color.log_error,
@@ -225,8 +225,8 @@ impl Footer<'_> {
         let placed = Placed {
             tab: at(1..2),
             message: message.map(|(i, severity)| (at(i..i + 1), severity)),
-            warn: at(counted + warn..counted + warn + 1),
-            error: at(counted + error..counted + error + 1),
+            warn: at(counted + warn..counted + warn + 2),
+            error: at(counted + error..counted + error + 2),
             diagnostics: diagnostics.map_or(Rect::default(), |keyed| {
                 at(counted + keyed.start..counted + keyed.end)
             }),

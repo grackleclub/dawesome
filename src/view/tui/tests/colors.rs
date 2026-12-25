@@ -24,32 +24,32 @@ fn fgs(buffer: &Buffer) -> Vec<Color> {
     buffer.content.iter().map(|cell| cell.fg).collect()
 }
 
-/// The gain bar's ink with each gain role its own test color, warning
+/// The peak bar's ink with each peak role its own test color, warning
 /// above -30 dBFS on a -60 dBFS floor, halfway up: drawn at `level` (0.0 to 1.0 of the meter), clipped or
 /// not, muted or not.
 fn gain_ink(level: f32, clipped: bool, muted: bool) -> Color {
     let (mut config, look) = look(|colors| {
-        colors.gain_active = Color::Indexed(1);
-        colors.gain_warn = Color::Indexed(2);
-        colors.gain_clip = Color::Indexed(3);
-        colors.gain_floor = Color::Indexed(4);
-        colors.gain_muted = Color::Indexed(5);
+        colors.peak_active = Color::Indexed(1);
+        colors.peak_warn = Color::Indexed(2);
+        colors.peak_clip = Color::Indexed(3);
+        colors.peak_floor = Color::Indexed(4);
+        colors.peak_muted = Color::Indexed(5);
     });
     config.meter_floor_db = -60.0;
-    config.monitor_gain_warn_db = -30.0;
-    let tinies = super::super::draw::tinies(None, &config, &look, muted);
-    let Tiny::Gain {
+    config.monitor_peak_warn_db = -30.0;
+    let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
+    let Tiny::Peak {
         quiet,
         ink,
         warn,
         warn_at,
         clip,
         ..
-    } = tinies[Monitor::Gain as usize]
+    } = tinies[Monitor::Peak as usize]
     else {
-        panic!("a gain");
+        panic!("a peak");
     };
-    let tiny = Tiny::Gain {
+    let tiny = Tiny::Peak {
         level,
         clipped,
         quiet,
@@ -90,7 +90,7 @@ fn scope_draws_its_trace_and_grid() {
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
     tap.meter.update(0.5, Duration::ZERO);
-    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, false);
+    let tinies = super::super::draw::tinies(Some(&tap), &super::NO_NAMES, &config, &look, false);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     assert!(drawn.contains(&Color::Magenta));
     assert!(drawn.contains(&Color::Cyan));
@@ -107,7 +107,7 @@ fn trace(level: f32, muted: bool) -> Color {
     let mut tap = output_taps(1, &config).remove(0);
     tap.wave = (0..64).map(|i| (i as f32 / 4.0).sin()).collect();
     tap.meter.update(level, Duration::ZERO);
-    let tinies = super::super::draw::tinies(Some(&tap), &config, &look, muted);
+    let tinies = super::super::draw::tinies(Some(&tap), &super::NO_NAMES, &config, &look, muted);
     let drawn = fgs(&rendered(tinies[Monitor::Oscilloscope as usize], 16, 5));
     let traced: Vec<Color> = [1, 2, 3]
         .map(Color::Indexed)
@@ -134,16 +134,16 @@ fn a_silent_spectrum_marks_its_floor_and_muted_wins() {
         colors.spectrum_muted = Color::Indexed(3);
     });
     for (muted, color) in [(false, Color::Indexed(2)), (true, Color::Indexed(3))] {
-        let tinies = super::super::draw::tinies(None, &config, &look, muted);
-        let drawn = rendered(tinies[Monitor::Spectrograph as usize], 8, 2);
+        let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
+        let drawn = rendered(tinies[Monitor::Spectrum as usize], 8, 2);
         assert!((0..8).all(|x| drawn[(x, 1)].fg == color), "{muted}");
         assert!((0..8).all(|x| drawn[(x, 0)].symbol() == " "), "{muted}");
     }
 }
 
 #[test]
-fn the_meter_colors_reach_fps_bars_and_their_track() {
-    let (config, look) = look(|colors| {
+fn the_meter_colors_reach_bars_and_their_track() {
+    let (_, look) = look(|colors| {
         colors.meter_ok = Color::Magenta;
         colors.meter_warn = Color::Cyan;
         colors.meter_danger = Color::LightRed;
@@ -154,14 +154,26 @@ fn the_meter_colors_reach_fps_bars_and_their_track() {
         (0.6, Color::Cyan),
         (0.95, Color::LightRed),
     ] {
-        let bar = super::super::meters::bar(String::new(), value, 0.5, 0.9, &look);
-        let drawn = rendered(bar, 20, 1);
+        let area = Rect::new(0, 0, 20, 1);
+        let mut drawn = Buffer::empty(area);
+        super::super::meters::bar(&mut drawn, area, value, 0.5, 0.9, &look);
         assert_eq!(drawn[(0, 0)].fg, color, "{value}");
-        assert_eq!(drawn[(19, 0)].bg, Color::Blue, "{value}");
+        // the track is a line in its color, over no background of its own
+        assert_eq!(drawn[(19, 0)].symbol(), "─", "{value}");
+        assert_eq!(drawn[(19, 0)].fg, Color::Blue, "{value}");
+        assert_eq!(drawn[(19, 0)].bg, Color::Reset, "{value}");
     }
-    assert_eq!(fps_style(1, &config, &look).fg, Some(Color::LightRed));
-    let warned = config.fps.danger as usize + 1;
-    assert_eq!(fps_style(warned, &config, &look).fg, Some(Color::Cyan));
+}
+
+#[test]
+fn the_fps_colors_reach_the_frame_rate() {
+    let (config, look) = look(|colors| {
+        colors.fps_ok = Color::Cyan;
+        colors.fps_bad = Color::LightRed;
+    });
+    for (fps, color) in [(40, Color::Cyan), (1, Color::LightRed)] {
+        assert_eq!(fps_style(fps, &config, &look).fg, Some(color), "{fps}");
+    }
 }
 
 #[test]
@@ -209,7 +221,7 @@ fn each_level_colors_its_rows_in_the_log_pane() {
     ] {
         let mut log = Log::new(1, 10, Severity::Debug);
         log.push(stamped(severity, "row"));
-        let row = &log_tail(&log, 1, &look)[0];
+        let row = &log_tail(&log, Rect::new(0, 0, 200, 1), false, &look)[0];
         assert_eq!(
             row.spans[0].style.fg,
             Some(Color::Indexed(6)),
@@ -363,8 +375,12 @@ fn a_theme_background_fills_the_frame_under_every_role_without_its_own() {
     for cell in [(60, 3), (0, 1)] {
         assert_eq!(buffer[cell].bg, Color::Rgb(0x28, 0x2a, 0x36), "{cell:?}");
     }
-    // a meter's track keeps its own
-    assert!(buffer.content.iter().any(|cell| cell.bg == Color::Blue));
+    // a meter's track is a line over it
+    assert!(buffer
+        .content
+        .iter()
+        .any(|cell| (cell.symbol(), cell.fg, cell.bg)
+            == ("─", Color::Blue, Color::Rgb(0x28, 0x2a, 0x36))));
     let (plain, _, _) = screen_sized(DEFAULT_SCENE, false, false, (120, 60), |_| {}, |_| {});
     // the MIDI box's strip has a background of its own
     let strip = config.colors.key_background;
@@ -424,5 +440,18 @@ fn a_picked_themes_popups_draw_in_its_popup_roles() {
         assert!(cells
             .iter()
             .any(|cell| (cell.fg, cell.bg) == (look.color.popup_text, surface)));
+    }
+}
+
+#[test]
+fn a_muted_tuner_keeps_its_band_colors() {
+    let (config, look) = look(|_| {});
+    for muted in [false, true] {
+        let tinies = super::super::draw::tinies(None, &super::NO_NAMES, &config, &look, muted);
+        let Tiny::Tuner { ink, .. } = tinies[Monitor::Tuner as usize] else {
+            panic!("a tuner");
+        };
+        assert_eq!(ink.exact, look.color.tuner_exact, "{muted}");
+        assert_eq!(ink.none, look.color.tuner_none, "{muted}");
     }
 }

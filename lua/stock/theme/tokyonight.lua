@@ -23,9 +23,9 @@ return {
 	},
 	shortcut = palette.primary, -- a shortcut key where it shows, in NAVIGATE
 	monitor = {
-		gain = {
+		peak = {
 			active = palette.accent, -- the bar
-			warn = palette.warn, -- the bar above tui.monitor.gain_warn
+			warn = palette.warn, -- the bar above monitor.peak.warn
 			clip = palette.error, -- the bar, clipped, and the clip history
 			muted = palette.neutral_light, -- a muted node's bar, whatever its level
 			floor = palette.primary, -- the mark of a live tap below the meter floor
@@ -41,13 +41,24 @@ return {
 			muted = palette.neutral_light, -- the bars of a muted node
 			floor = palette.primary, -- the mark of a column below the spectrum floor
 		},
+		tuner = {
+			exact = palette.accent, -- the needle and note within monitor.tuner.exact
+			near = palette.primary, -- within monitor.tuner.near
+			off = palette.warn, -- within monitor.tuner.off
+			none = palette.neutral_light, -- past monitor.tuner.off, and the dash of no pitch
+			grid = palette.neutral_dark, -- the meter's ticks and center
+		},
 	},
 	graph = {
 		inactive = palette.neutral_dark, -- a node with no tap; a row number in INSTRUMENT
 		live = palette.text, -- an unmuted edge and its arrow
 	},
+	fps = {
+		ok = palette.warn, -- the footer's frame rate below tui.fps.good.floor; plain above it
+		bad = palette.error, -- below tui.fps.ok.floor
+	},
 	meter = {
-		ok = palette.accent, -- fps, latency, or a level in health
+		ok = palette.accent, -- latency or a level in health
 		warn = palette.warn, -- past its warn
 		danger = palette.error, -- past its danger
 		inactive = palette.neutral_dark, -- a meter's empty track and dim labels

@@ -186,6 +186,7 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::WATCHDOG, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
+        optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
         optional(field::SCENE, Ty::Table, Bound::Any),
         optional(field::INSTRUMENT, Ty::Table, Bound::Any),
@@ -350,6 +351,7 @@ pub(super) const CONFIG_LOG: Schema = Schema {
     what: "settings.lua log",
     fields: &[
         optional(field::LEVEL, Ty::Constant, Bound::Any),
+        optional(field::CLIP, Ty::Constant, Bound::Any),
         // a year
         optional(field::AGE, Ty::Integer, Bound::Between(0.0, 8_760.0)),
         // KiB; 1 GiB
@@ -363,23 +365,17 @@ pub(super) const CONFIG_TUI: Schema = Schema {
     fields: &[
         // ms; 0 would spin, and a second between key reads is unusable
         optional(field::POLL, Ty::Number, Bound::Between(1.0, 1000.0)),
-        optional(field::METER_HOLD, Ty::Number, Bound::AtLeast(0.0)),
-        // the fall rate divides by it
-        optional(field::METER_FALL, Ty::Number, Bound::Above(0.0)),
-        // the meter's scale divides by it, and 0 dB is full scale
-        optional(field::METER_FLOOR, Ty::Number, Bound::Below(0.0)),
-        optional(field::METER_LATENCY, Ty::Table, Bound::Any),
-        optional(field::METER_FPS, Ty::Table, Bound::Any),
+        optional(field::METER, Ty::Table, Bound::Any),
+        optional(field::FPS, Ty::Table, Bound::Any),
         // one ring per producing thread, allocated when the stream opens;
         // a full ring loses the record, never the count
         optional(field::FAULTS, Ty::Integer, Bound::Between(1.0, 65536.0)),
         optional(field::SOURCE, Ty::Table, Bound::Any),
-        optional(field::SCOPE, Ty::Table, Bound::Any),
         optional(field::SPECTRUM, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
         optional(field::NOTES, Ty::Table, Bound::Any),
         optional(field::MIDI, Ty::Table, Bound::Any),
-        optional(field::MONITOR, Ty::Table, Bound::Any),
+        optional(field::SHOW, Ty::Table, Bound::Any),
         optional(field::FOOTER, Ty::Table, Bound::Any),
         optional(field::DIAGNOSTICS, Ty::Table, Bound::Any),
         optional(field::UNMUTE_AUTO, Ty::Boolean, Bound::Any),
@@ -391,26 +387,64 @@ pub(super) const CONFIG_TUI: Schema = Schema {
 };
 
 pub(super) const CONFIG_MONITOR: Schema = Schema {
-    what: "settings.lua tui monitor",
+    what: "settings.lua monitor",
     fields: &[
-        // ms; past two seconds a reading is stale long before the next
-        optional(
-            field::TUNER_INTERVAL,
-            Ty::Number,
-            Bound::Between(0.0, 2000.0),
-        ),
-        // Hz. Below 10 the window grows past what a frame can correlate;
-        // above 5000 a period spans too few samples at 44.1 kHz
-        optional(field::TUNER_LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
-        optional(field::TUNER_HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
-        // dBFS; below -60 is under any meter floor worth drawing
-        optional(field::GAIN_WARN, Ty::Number, Bound::Between(-60.0, 0.0)),
-        optional(field::SHOW, Ty::Table, Bound::Any),
+        optional(field::PEAK, Ty::Table, Bound::Any),
+        optional(field::SCOPE, Ty::Table, Bound::Any),
+        optional(field::SPECTRUM, Ty::Table, Bound::Any),
+        optional(field::TUNER, Ty::Table, Bound::Any),
     ],
 };
 
-pub(super) const CONFIG_MONITOR_SHOW: Schema = Schema {
-    what: "settings.lua tui monitor show",
+pub(super) const CONFIG_PEAK: Schema = Schema {
+    what: "settings.lua monitor peak",
+    // dBFS; below -60 is under any meter floor worth drawing
+    fields: &[optional(
+        field::WARN,
+        Ty::Number,
+        Bound::Between(-60.0, 0.0),
+    )],
+};
+
+pub(super) const CONFIG_TUNER: Schema = Schema {
+    what: "settings.lua monitor tuner",
+    fields: &[
+        // cents; past 50 a reading is nearer the next note.
+        // Their order is checked once all three are known
+        optional(field::EXACT, Ty::Number, Bound::Between(0.0, 50.0)),
+        optional(field::NEAR, Ty::Number, Bound::Between(0.0, 50.0)),
+        optional(field::OFF, Ty::Number, Bound::Between(0.0, 50.0)),
+        // cents; past 100 the meter's ends would pass the next notes.
+        // Their order is checked once all three are known
+        optional(field::FINE, Ty::Integer, Bound::Between(0.0, 50.0)),
+        optional(field::TICK, Ty::Integer, Bound::Between(1.0, 50.0)),
+        optional(field::SPAN, Ty::Integer, Bound::Between(10.0, 100.0)),
+        // cells a cent; past 4 even a full-screen meter cannot spread so far
+        optional(field::ZOOM, Ty::Integer, Bound::Between(1.0, 4.0)),
+        // cells; past 20 the color fills any meter worth drawing
+        optional(field::PILL_INSET, Ty::Integer, Bound::Between(0.0, 20.0)),
+        // ms; each detection's cost on the TUI thread grows with it,
+        // and past half a second a reading lags any note worth tuning
+        optional(field::WINDOW, Ty::Number, Bound::Between(10.0, 500.0)),
+        optional(field::CLARITY, Ty::Number, Bound::Between(0.0, 1.0)),
+        optional(field::HARMONIC, Ty::Number, Bound::Between(0.0, 1.0)),
+        // dBFS
+        optional(field::FLOOR, Ty::Number, Bound::Between(-120.0, 0.0)),
+        // Hz. Below 10 the window grows past what a frame can correlate;
+        // above 5000 a period spans too few samples at 44.1 kHz
+        optional(field::LOW, Ty::Number, Bound::Between(10.0, 5000.0)),
+        optional(field::HIGH, Ty::Number, Bound::Between(10.0, 5000.0)),
+        // ms; past two seconds a reading is stale long before the next
+        optional(
+            field::DETECT_INTERVAL,
+            Ty::Number,
+            Bound::Between(0.0, 2000.0),
+        ),
+    ],
+};
+
+pub(super) const CONFIG_SHOW: Schema = Schema {
+    what: "settings.lua tui show",
     fields: &[
         // daw.monitor lists, checked once read
         optional(field::VOICE, Ty::Table, Bound::Any),
@@ -457,6 +491,7 @@ pub(super) const CONFIG_TUI_LOG: Schema = Schema {
         optional(field::QUEUE, Ty::Integer, Bound::Between(1.0, 65536.0)),
         // kept to scroll back through, allocated as it fills
         optional(field::HISTORY, Ty::Integer, Bound::Between(1.0, 65536.0)),
+        optional(field::WRAP, Ty::Boolean, Bound::Any),
     ],
 };
 
@@ -470,7 +505,7 @@ pub(super) const CONFIG_SOURCE: Schema = Schema {
 };
 
 pub(super) const CONFIG_SCOPE: Schema = Schema {
-    what: "settings.lua tui scope",
+    what: "settings.lua monitor scope",
     fields: &[
         // ms; allocated once, and searched for a trigger every redraw
         optional(field::HISTORY, Ty::Number, Bound::Between(1.0, 10_000.0)),
@@ -480,20 +515,39 @@ pub(super) const CONFIG_SCOPE: Schema = Schema {
 };
 
 pub(super) const CONFIG_SPECTRUM: Schema = Schema {
-    what: "settings.lua tui spectrum",
+    what: "settings.lua monitor spectrum",
     fields: &[
         // transformed every redraw on the UI thread; that it is a power of
         // two is checked once read
         optional(field::SIZE, Ty::Integer, Bound::Between(256.0, 32_768.0)),
         // the spectrum's scale divides by it, and 0 dB is full scale
         optional(field::FLOOR, Ty::Number, Bound::Below(0.0)),
-        // both panes keep at least a row
-        optional(field::HEIGHT, Ty::Number, Bound::Between(1.0, 99.0)),
     ],
 };
 
+pub(super) const CONFIG_METER: Schema = Schema {
+    what: "settings.lua tui meter",
+    fields: &[
+        // the meter's scale divides by it, and 0 dB is full scale
+        optional(field::FLOOR, Ty::Number, Bound::Below(0.0)),
+        // the fall rate divides by it
+        optional(field::FALL, Ty::Number, Bound::Above(0.0)),
+        optional(field::LATENCY, Ty::Table, Bound::Any),
+    ],
+};
+
+pub(super) const CONFIG_TUI_SPECTRUM: Schema = Schema {
+    what: "settings.lua tui spectrum",
+    // both panes keep at least a row
+    fields: &[optional(
+        field::HEIGHT,
+        Ty::Number,
+        Bound::Between(1.0, 99.0),
+    )],
+};
+
 pub(super) const CONFIG_LATENCY: Schema = Schema {
-    what: "settings.lua tui meter_latency",
+    what: "settings.lua tui meter latency",
     fields: &[
         optional(field::WINDOW, Ty::Number, Bound::Above(0.0)),
         // one ring, allocated when the session opens; the view drains it
@@ -511,8 +565,23 @@ pub(super) const CONFIG_LATENCY: Schema = Schema {
     ],
 };
 
-/// A stage's budget in ms, or the view's frame rate thresholds. Their
-/// order is checked once both are known, since it differs between them.
+/// The view's frame rate levels.
+pub(super) const CONFIG_FPS: Schema = Schema {
+    what: "settings.lua tui fps",
+    fields: &[
+        optional(field::GOOD, Ty::Table, Bound::Any),
+        optional(field::OK, Ty::Table, Bound::Any),
+    ],
+};
+
+/// A frame rate level; its order against the others is checked once all
+/// are known.
+pub(super) const CONFIG_FPS_LEVEL: Schema = Schema {
+    what: "settings.lua tui fps level",
+    fields: &[optional(field::FLOOR, Ty::Number, Bound::Between(0.0, 1.0))],
+};
+
+/// A stage's budget in ms; its order is checked once both are known.
 pub(super) const CONFIG_BUDGET: Schema = Schema {
     what: "settings.lua budget",
     fields: &[

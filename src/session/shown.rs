@@ -1,9 +1,11 @@
 //! Each node's monitors and mute, for a view on another thread.
 
+use crate::graph::Monitor;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 
-const MUTED: u8 = 1 << 4;
+// past every monitor's bit
+const MUTED: u8 = 1 << 7;
 
 /// One bit per monitor and one for mute, one cell per node, so a toggle
 /// stores without a lock or an allocation.
@@ -15,7 +17,7 @@ impl Shown {
         Self((0..nodes).map(|_| AtomicU8::new(0)).collect())
     }
 
-    pub(crate) fn set(&self, node: usize, shown: [bool; 4]) {
+    pub(crate) fn set(&self, node: usize, shown: [bool; Monitor::COUNT]) {
         let bits = shown
             .iter()
             .enumerate()
@@ -47,7 +49,7 @@ impl Shown {
     }
 
     /// By `Monitor as usize`; none for a node it does not have.
-    pub(crate) fn get(&self, node: usize) -> [bool; 4] {
+    pub(crate) fn get(&self, node: usize) -> [bool; Monitor::COUNT] {
         let bits = self
             .0
             .get(node)
@@ -55,7 +57,7 @@ impl Shown {
         core::array::from_fn(|at| bits & 1 << at != 0)
     }
 
-    pub(crate) fn read(&self, out: &mut Vec<[bool; 4]>) {
+    pub(crate) fn read(&self, out: &mut Vec<[bool; Monitor::COUNT]>) {
         out.clear();
         out.extend((0..self.0.len()).map(|node| self.get(node)));
     }

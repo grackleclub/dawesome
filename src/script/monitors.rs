@@ -1,15 +1,20 @@
 //! `daw.monitor`, read back by identity from a setting's or scene's list.
 
+use crate::graph::Monitor;
 use mlua::{Lua, Table, Value};
 
 /// In the order the shown flags index them.
-pub(super) const NAMES: [&str; 4] = ["oscilloscope", "spectrograph", "gain", "tuner"];
+pub(super) const NAMES: [&str; Monitor::COUNT] =
+    ["oscilloscope", "spectrum", "peak", "peak_history", "tuner"];
 
 const CONSTANT: &str = "constant";
 
 /// The flags a list of `daw.monitor` values sets. `Err` names the value
 /// that is not one, or `value` itself when it is no list.
-pub(super) fn shown(lua: &Lua, value: &Value) -> mlua::Result<Result<[bool; 4], String>> {
+pub(super) fn shown(
+    lua: &Lua,
+    value: &Value,
+) -> mlua::Result<Result<[bool; Monitor::COUNT], String>> {
     let Value::Table(list) = value else {
         return Ok(Err(named(value)?));
     };
@@ -28,7 +33,7 @@ pub(super) fn shown(lua: &Lua, value: &Value) -> mlua::Result<Result<[bool; 4], 
         }
     }
     let monitors = monitors(lua)?;
-    let mut shown = [false; 4];
+    let mut shown = [false; Monitor::COUNT];
     for item in list.sequence_values::<Value>() {
         let item = item?;
         let mut at = None;

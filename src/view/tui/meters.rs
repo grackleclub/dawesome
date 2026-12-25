@@ -1,38 +1,38 @@
 use super::*;
 
-/// One labelled bar, in `warn` at `warn` and `error` at `danger`.
+use ratatui::buffer::Buffer;
+use ratatui::widgets::Widget;
+
+/// One bar on a ruled track, in `warn` at `warn` and `error` at `danger`.
 ///
 /// `ratio` panics outside 0.0..=1.0 and load is not bounded above, so the
 /// bar is clamped while the caller's label keeps the true figure: an
 /// excursion reads past full instead of disappearing.
 pub(super) fn bar(
-    label: String,
+    buffer: &mut Buffer,
+    area: Rect,
     value: f32,
     warn: f32,
     danger: f32,
     look: &Look,
-) -> Gauge<'static> {
+) {
     let color = look.health(value, warn, danger);
     Gauge::default()
-        .label(label)
-        // fg fills, bg is the empty track; one style covers both
-        .gauge_style(Style::new().fg(color).bg(look.color.meter_inactive))
+        // no background, so the track shows the frame's own
+        .gauge_style(Style::new().fg(color))
         // eighth-blocks, so a few percent is still a visible sliver
         // rather than rounding away to an empty bar
         .use_unicode(true)
         .ratio(value.clamp(0.0, 1.0) as f64)
-}
-
-/// A level meter's label: its level and hold, or that its stream is not
-/// open.
-pub(super) fn level_label(name: &str, meter: Option<&Meter>, floor_db: f32) -> String {
-    match meter {
-        Some(meter) => format!(
-            "{name} {} dB  hold {} dB",
-            meter::db_label(meter.level(), floor_db),
-            meter::db_label(meter.hold(), floor_db),
-        ),
-        None => format!("{name} none"),
+        .label("")
+        .render(area, buffer);
+    for x in area.left()..area.right() {
+        let Some(cell) = buffer.cell_mut((x, area.top())) else {
+            continue;
+        };
+        if cell.symbol() == " " {
+            cell.set_symbol("─").set_fg(look.color.meter_inactive);
+        }
     }
 }
 

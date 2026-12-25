@@ -7,7 +7,7 @@ use crate::input::keyboard::Action;
 
 /// The view's state, each node's monitors, what it asked to play, and
 /// whether it quit.
-fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; 4]>, Vec<Cmd>, bool) {
+fn after(model: &mut Model, msg: Msg) -> (Ui, Vec<[bool; Monitor::COUNT]>, Vec<Cmd>, bool) {
     let mut cmds = Vec::new();
     let flow = model.update(msg, &mut Vec::new(), &mut cmds);
     let shown = (0..model.topology.nodes.len())
@@ -55,7 +55,7 @@ fn a_click_on_a_word_does_what_its_key_does() {
         (Action::Diagnostics, |n| &n.diagnostics),
         (Action::Verbosity, |n| &n.verbosity),
         (Action::Toggle(Monitor::Oscilloscope), |n| &n.oscilloscope),
-        (Action::Toggle(Monitor::Gain), |n| &n.gain),
+        (Action::Toggle(Monitor::Peak), |n| &n.peak),
         (Action::Toggle(Monitor::Tuner), |n| &n.tuner),
     ];
     for (action, keys) in cases {
@@ -160,7 +160,7 @@ fn under_help_or_the_prompt_only_its_answers_act() {
     let targets = [
         Target::Word(Action::Zoom),
         Target::Word(Action::Diagnostics),
-        Target::Word(Action::Toggle(Monitor::Gain)),
+        Target::Word(Action::Toggle(Monitor::Peak)),
         Target::Count(Severity::Error),
         Target::Mode,
         Target::Bar,

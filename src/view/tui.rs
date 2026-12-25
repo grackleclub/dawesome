@@ -12,9 +12,7 @@ use ratatui::layout::{Constraint, Flex, Layout, Rect, Spacing};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::symbols::merge::MergeStrategy;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{
-    Block, Clear, Gauge, Padding, Paragraph, RenderDirection, Sparkline, SparklineBar,
-};
+use ratatui::widgets::{Block, Clear, Gauge, Padding, Paragraph};
 use ratatui::{Frame, Terminal};
 
 use crate::audio::{Faults, Snapshot, Stats};
@@ -33,7 +31,7 @@ use self::log::Log;
 use super::fft::{Plan, Transform};
 use super::graph::Graph;
 use super::look::{own_ink, Look};
-use super::meter::{self, Activity, Meter};
+use super::meter::{self, Meter, PeakHistory};
 use super::monitor::{finite, Tinies, Tiny};
 use super::node::{Node, Row, Words};
 use super::widgets::scope::Scope;
@@ -48,21 +46,19 @@ mod meters;
 mod strip;
 mod taps;
 mod title;
+mod tuner;
 
 use self::draw::{draw, pane, Boxes, View};
 use self::footer::{Footer, Latest};
 use self::keys::stroke;
-use self::latency::{latency_rows, stages, Scale, Stage};
+use self::latency::{latency_rows, stages, Floor, Scale, Stage};
 use self::log_pane::{log_section, scroll_log};
-use self::meters::{bar, level_label, peak};
+use self::meters::{bar, peak};
 use self::taps::{taps, Tap};
 use self::title::keyed;
 
-const SPARK_ROWS: u16 = 2;
-const METER_ROWS: u16 = 4 + SPARK_ROWS;
-/// the header and five stages
-const LATENCY_ROWS: u16 = 6;
-const STATS_ROWS: u16 = METER_ROWS + LATENCY_ROWS;
+/// the header, five stages, the floor, and cpu's axis and bar
+const LATENCY_ROWS: u16 = 9;
 const STAGE_WIDTH: u16 = 7;
 const NUMBER_WIDTH: u16 = 7;
 /// Below this the bar keeps only the p99 column; below the next, only
@@ -147,12 +143,6 @@ impl Screen {
             names: model.names.clone(),
             glance: model.glance(),
             notice: self.notice,
-            midi: session
-                .midi
-                .iter()
-                .map(ToString::to_string)
-                .collect::<Vec<_>>()
-                .join("  "),
             look: match self.truecolor {
                 true => Look::new(config),
                 false => Look::new(config).approximated(),
@@ -330,8 +320,9 @@ enum Slot {
     LogError,
     /// by `Monitor as usize`
     Oscilloscope,
-    Spectrograph,
-    Gain,
+    Spectrum,
+    Peak,
+    PeakHistory,
     Tuner,
     Yes,
     No,
@@ -344,14 +335,15 @@ enum Slot {
     DiagnosticsTitle,
 }
 
-const SLOTS: usize = 22;
+const SLOTS: usize = 23;
 
 impl Slot {
     fn title(monitor: Monitor) -> Self {
         match monitor {
             Monitor::Oscilloscope => Self::Oscilloscope,
-            Monitor::Spectrograph => Self::Spectrograph,
-            Monitor::Gain => Self::Gain,
+            Monitor::Spectrum => Self::Spectrum,
+            Monitor::Peak => Self::Peak,
+            Monitor::PeakHistory => Self::PeakHistory,
             Monitor::Tuner => Self::Tuner,
         }
     }
@@ -368,8 +360,9 @@ impl Slot {
                 Target::Count(Severity::Error)
             }
             Self::Oscilloscope => Target::Word(Action::Toggle(Monitor::Oscilloscope)),
-            Self::Spectrograph => Target::Word(Action::Toggle(Monitor::Spectrograph)),
-            Self::Gain => Target::Word(Action::Toggle(Monitor::Gain)),
+            Self::Spectrum => Target::Word(Action::Toggle(Monitor::Spectrum)),
+            Self::Peak => Target::Word(Action::Toggle(Monitor::Peak)),
+            Self::PeakHistory => Target::Word(Action::Toggle(Monitor::PeakHistory)),
             Self::Tuner => Target::Word(Action::Toggle(Monitor::Tuner)),
             Self::Yes => Target::Answer(true),
             Self::No => Target::Answer(false),
@@ -394,8 +387,9 @@ const ALL_SLOTS: [Slot; SLOTS] = [
     Slot::LogWarn,
     Slot::LogError,
     Slot::Oscilloscope,
-    Slot::Spectrograph,
-    Slot::Gain,
+    Slot::Spectrum,
+    Slot::Peak,
+    Slot::PeakHistory,
     Slot::Tuner,
     Slot::Yes,
     Slot::No,
@@ -647,8 +641,6 @@ struct Still {
     /// before the first key
     glance: Glance,
     notice: Option<&'static str>,
-    /// which MIDI ports play, or why a device does not; empty without MIDI
-    midi: String,
     look: Look,
     hits: Hits,
     boxes: Boxes,
@@ -692,12 +684,11 @@ fn drive(
         log,
         queue,
     } = lent;
-    // ballistics are the view's, not the device's: the callback has no
-    // business knowing the frame rate a bar falls at
-    let mut peak = Meter::new(config.meter_hold, config.meter_fall);
-    let mut heard = Meter::new(config.meter_hold, config.meter_fall);
-    let hearing = sources.is_open(StreamName::InputAudio.name());
-    let mut activity = Activity::default();
+    let output_rate = sources
+        .rate_of(StreamName::OutputAudio.name())
+        .unwrap_or(0.0);
+    // the clip count the last frame saw, to log only what is new
+    let mut clips = 0;
     let rate = (0..sources.len())
         .map(|i| sources.rate(i))
         .fold(0.0, f32::max);
@@ -705,7 +696,7 @@ fn drive(
     let mut scope = Scope::new(config.scope_cycles);
     // one window for every tap: the scope's trigger, a transform, and the
     // tuner's lowest pitch all fit
-    let tuner = super::pitch::window(rate, config.monitor_tuner_range.0);
+    let tuner = super::pitch::window(rate, &taps::detect(config));
     sources.keep(
         (history.ceil() as usize)
             .max(config.spectrum_size)
@@ -721,6 +712,7 @@ fn drive(
     let mut scrolled = glance.ui.scroll;
 
     loop {
+        let start = Instant::now();
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture
         let snap = stats.snapshot();
@@ -728,12 +720,12 @@ fn drive(
         let now = Instant::now();
         let dt = now - last;
         last = now;
-        peak.update(meter::scale(snap.peak, config.meter_floor_db), dt);
-        heard.update(
-            meter::scale(snap.input_audio_peak, config.meter_floor_db),
-            dt,
-        );
-        activity.update(meter::scale(snap.peak, config.meter_floor_db), snap.clipped);
+        // saturating, so a counter that somehow went backwards reads clean
+        let clipped = snap.clipped.saturating_sub(clips);
+        clips = snap.clipped;
+        if clipped > 0 {
+            crate::audio::events::clipped(config.clip_level, clipped, snap.clipped);
+        }
 
         // spread sorts each window, so it is taken before the draw it
         // would otherwise be counted in
@@ -760,7 +752,8 @@ fn drive(
             };
             let rate = sources.rate(tap.stream);
             let window = sources.window(tap.stream);
-            tap.update(shown, window, rate, &scope, dt, config.meter_floor_db)?;
+            let tuning = still.freqs.row(i32::from(still.freqs.root()));
+            tap.update(shown, window, rate, &scope, tuning, dt)?;
         }
         boxes.key(
             &still.topology,
@@ -772,6 +765,7 @@ fn drive(
         );
         boxes.press(
             &still.pressed,
+            glance.octave.0 - still.keymap.octave,
             &still.names,
             &still.look,
             config.notes_degrees,
@@ -780,10 +774,7 @@ fn drive(
             keymap: &still.keymap,
             glance: &glance,
             snap: &snap,
-            peak: &peak,
-            heard: hearing.then_some(&heard),
-            activity: &activity,
-            floor_db: config.meter_floor_db,
+            rate: output_rate,
             latency: &latency,
             fps,
             requested: match snap.asked_frames {
@@ -792,7 +783,6 @@ fn drive(
             },
             config,
             notice: still.notice,
-            midi: &still.midi,
             log,
             look: &still.look,
             hits: &still.hits,
@@ -801,6 +791,7 @@ fn drive(
             shown: &shown,
             muted: &muted,
             taps: &taps,
+            names: &still.names,
             boxes: &boxes,
             message: latest.at(now),
             counts,
@@ -811,7 +802,9 @@ fn drive(
         timing.drawn(Instant::now());
 
         // woken early by a glance, or by the input thread ending
-        std::thread::park_timeout(config.poll);
+        // poll from the frame's start, not its end, so a frame's own work
+        // does not slow the rate below 1000 / poll
+        std::thread::park_timeout(config.poll.saturating_sub(start.elapsed()));
         // only the latest copy matters
         while let Ok(next) = rx.pop() {
             glance = next;

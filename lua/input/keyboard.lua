@@ -32,8 +32,9 @@ local navigate_defaults = {
 	instrument = { "i" },
 	select = { "enter" },
 	oscilloscope = { "o" },
-	spectrograph = { "s" },
-	gain = { "g" },
+	spectrum = { "s" },
+	peak = { "p" },
+	peak_history = { "P" },
 	tuner = { "t" },
 	diagnostics = { "d" },
 	verbosity = { "v" },
@@ -121,8 +122,9 @@ local keyboard = setmetatable({}, {
 ---@field instrument? string[] enter INSTRUMENT on a focused voice
 ---@field select? string[] act on what has focus
 ---@field oscilloscope? string[]
----@field spectrograph? string[]
----@field gain? string[]
+---@field spectrum? string[]
+---@field peak? string[]
+---@field peak_history? string[]
 ---@field tuner? string[]
 ---@field diagnostics? string[] show or hide the diagnostics pane
 ---@field verbosity? string[] cycle the log's shown level

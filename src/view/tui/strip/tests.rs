@@ -123,3 +123,12 @@ fn a_lit_column_takes_its_color_in_every_row() {
         assert_eq!(cells[21].1.fg, Some(c.key_above));
     }
 }
+
+#[test]
+fn the_octave_keys_move_a_strip_within_midi() {
+    assert_eq!(shifted(4, 0), 4);
+    assert_eq!(shifted(4, 2), 6);
+    assert_eq!(shifted(4, -3), 1);
+    assert_eq!(shifted(4, 5), 7);
+    assert_eq!(shifted(0, -4), -1);
+}

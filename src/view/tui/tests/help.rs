@@ -168,15 +168,21 @@ fn every_key_in_help_is_bold_in_the_key_color() {
 fn help_lists_one_monitor_per_line_by_its_own_key() {
     for name in ["qwerty", "azerty"] {
         let mut keymap = layout(name);
-        keymap.navigate.gain = vec![Key::Char('x')];
+        keymap.navigate.peak = vec![Key::Char('x')];
         let view = section(&lines(&keymap, &the_look()), "VIEW");
         let n = &keymap.navigate;
         let keys: Vec<String> = view
             .iter()
             .map(|line| line.split_whitespace().next().unwrap().to_string())
             .collect();
-        let bound =
-            [&n.oscilloscope, &n.spectrograph, &n.gain, &n.tuner].map(|keys| keys[0].name());
+        let bound = [
+            &n.oscilloscope,
+            &n.spectrum,
+            &n.peak,
+            &n.peak_history,
+            &n.tuner,
+        ]
+        .map(|keys| keys[0].name());
         assert_eq!(keys, bound, "{name}");
     }
 }

@@ -30,12 +30,21 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.queue, 256);
     assert_eq!(config.instruments_warn, 1024);
     assert_eq!(config.tui.poll, Duration::from_millis(16));
-    assert_eq!(config.tui.meter_hold, Duration::from_millis(560));
     assert_eq!(config.tui.meter_fall, Duration::from_millis(280));
     assert_eq!(config.tui.meter_floor_db, -60.0);
     assert_eq!(config.tui.monitor_tuner_interval, Duration::ZERO);
     // a five-string bass's low B, 30.87 Hz, is in range
     assert_eq!(config.tui.monitor_tuner_range, (25.0, 2000.0));
+    let scale = config.tui.monitor_tuner_scale;
+    assert_eq!(
+        (scale.fine, scale.tick, scale.span, scale.zoom),
+        (5, 10, 50, 2)
+    );
+    assert_eq!(config.tui.monitor_tuner_pill_inset, 1);
+    assert_eq!(config.tui.monitor_tuner_window, Duration::from_millis(85));
+    assert_eq!(config.tui.monitor_tuner_clarity, 0.5);
+    assert_eq!(config.tui.monitor_tuner_harmonic, 0.9);
+    assert_eq!(config.tui.monitor_tuner_floor_db, -50.0);
     assert_eq!(config.tui.latency_window, Duration::from_secs(5));
     assert_eq!(config.tui.latency_records, 1024);
     assert_eq!(config.tui.faults, 64);
@@ -50,7 +59,9 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.midi_notes, 4);
     assert_eq!(config.tui.log_queue, 256);
     assert_eq!(config.tui.log_history, 1000);
+    assert!(!config.tui.log_wrap);
     assert_eq!(config.log.level, crate::spec::Severity::Debug);
+    assert_eq!(config.tui.clip_level, crate::spec::Severity::Warn);
     assert_eq!(config.log.age_hours, 24);
     assert_eq!(config.log.size_kb, 1024);
     assert!(!config.log.strict);
@@ -62,7 +73,7 @@ fn the_defaults_are_the_built_in_file() {
     assert_eq!(config.tui.render_budget, budget(5.0, 10.0));
     assert_eq!(config.tui.output_budget, budget(10.0, 20.0));
     assert_eq!(config.tui.total_budget, budget(10.0, 20.0));
-    assert_eq!(config.tui.fps, budget(30.0, 24.0));
+    assert_eq!((config.tui.fps.good, config.tui.fps.ok), (0.9, 0.6));
     let defaults = config.defaults;
     assert_eq!(defaults.bpm, 120.0);
     assert_eq!(defaults.voice_count, 32);

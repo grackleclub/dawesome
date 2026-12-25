@@ -16,7 +16,7 @@ fn the_template_loads_as_the_defaults() {
 
 #[test]
 fn the_tuner_interval_is_set_in_ms() {
-    let config = user("return { tui = { monitor = { tuner_interval = 250 } } }").unwrap();
+    let config = user("return { monitor = { tuner = { detect_interval = 250 } } }").unwrap();
     assert_eq!(
         config.tui.monitor_tuner_interval,
         Duration::from_millis(250)
@@ -25,20 +25,22 @@ fn the_tuner_interval_is_set_in_ms() {
 
 #[test]
 fn a_file_changes_only_what_it_sets() {
-    let config = user("return { input = { queue = 512 }, tui = { meter_floor = -90 } }").unwrap();
+    let config =
+        user("return { input = { queue = 512 }, tui = { meter = { floor = -90 } } }").unwrap();
     let defaults = resolve(None, None).unwrap();
 
     assert_eq!(config.queue, 512);
     assert_eq!(config.tui.meter_floor_db, -90.0);
     // the rest of `tui` is merged, not replaced
     assert_eq!(config.tui.poll, defaults.tui.poll);
-    assert_eq!(config.tui.meter_hold, defaults.tui.meter_hold);
+    assert_eq!(config.tui.meter_fall, defaults.tui.meter_fall);
     assert_eq!(config.buffer, defaults.buffer);
 }
 
 #[test]
 fn a_nested_budget_changes_only_what_it_sets() {
-    let config = user("return { tui = { meter_latency = { render = { warn = 6 } } } }").unwrap();
+    let config =
+        user("return { tui = { meter = { latency = { render = { warn = 6 } } } } }").unwrap();
     let defaults = resolve(None, None).unwrap();
     assert_eq!(config.tui.render_budget.warn, 6.0);
     assert_eq!(

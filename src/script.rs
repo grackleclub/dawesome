@@ -24,6 +24,7 @@ mod structure;
 pub mod sync;
 mod tuning;
 
+use crate::graph::Monitor;
 pub use crate::spec::BufferOrigin;
 use crate::spec::{Diagnostic, DiagnosticKind, Freqs, Scene};
 #[cfg(test)]
@@ -533,15 +534,28 @@ mod field {
     pub(super) const AGE: &str = "age";
     pub(super) const STRICT: &str = "strict";
     pub(super) const POLL: &str = "poll";
-    pub(super) const METER_HOLD: &str = "meter_hold";
-    pub(super) const METER_FALL: &str = "meter_fall";
-    pub(super) const TUNER_INTERVAL: &str = "tuner_interval";
-    pub(super) const TUNER_LOW: &str = "tuner_low";
-    pub(super) const TUNER_HIGH: &str = "tuner_high";
-    pub(super) const GAIN_WARN: &str = "gain_warn";
-    pub(super) const METER_FLOOR: &str = "meter_floor";
-    pub(super) const METER_LATENCY: &str = "meter_latency";
-    pub(super) const METER_FPS: &str = "meter_fps";
+    pub(super) const FALL: &str = "fall";
+    pub(super) const TUNER: &str = "tuner";
+    pub(super) const EXACT: &str = "exact";
+    pub(super) const NEAR: &str = "near";
+    pub(super) const OFF: &str = "off";
+    pub(super) const FINE: &str = "fine";
+    pub(super) const ZOOM: &str = "zoom";
+    pub(super) const SPAN: &str = "span";
+    pub(super) const PILL_INSET: &str = "pill_inset";
+    pub(super) const TICK: &str = "tick";
+    pub(super) const CLARITY: &str = "clarity";
+    pub(super) const HARMONIC: &str = "harmonic";
+    pub(super) const LOW: &str = "low";
+    pub(super) const HIGH: &str = "high";
+    pub(super) const DETECT_INTERVAL: &str = "detect_interval";
+    pub(super) const PEAK: &str = "peak";
+    pub(super) const METER: &str = "meter";
+    pub(super) const LATENCY: &str = "latency";
+    pub(super) const FPS: &str = "fps";
+    pub(super) const CLIP: &str = "clip";
+    pub(super) const GOOD: &str = "good";
+    pub(super) const OK: &str = "ok";
     pub(super) const FAULTS: &str = "faults";
     pub(super) const SOURCE: &str = "source";
     pub(super) const CHANNEL: &str = "channel";
@@ -553,6 +567,7 @@ mod field {
     pub(super) const SIZE: &str = "size";
     pub(super) const HEIGHT: &str = "height";
     pub(super) const ROWS: &str = "rows";
+    pub(super) const WRAP: &str = "wrap";
     pub(super) const NOTES: &str = "notes";
     pub(super) const DEGREES: &str = "degrees";
     pub(super) const MONITOR: &str = "monitor";
@@ -907,7 +922,7 @@ fn show(
     lua: &mlua::Lua,
     scene: &mlua::Table,
     played: &Played,
-) -> Result<Vec<(usize, [bool; 4])>, Error> {
+) -> Result<Vec<(usize, [bool; Monitor::COUNT])>, Error> {
     let Some(show) = scene.get::<Option<mlua::Table>>(field::SHOW)? else {
         return Ok(Vec::new());
     };

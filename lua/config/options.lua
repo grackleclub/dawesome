@@ -103,70 +103,94 @@ return {
 		"tui",
 		{
 			{ "poll", 16, "number", "ms between redraws and key reads" },
-			{ "meter_hold", 560, "number", "ms a peak holds before it falls" },
-			{ "meter_fall", 280, "number", "ms to fall across the whole meter" },
-			{ "meter_floor", -60, "number", "dB, the quietest level the meter shows" },
 			{
-				"meter_latency",
+				"meter",
 				{
-					{ "window", 5000, "number", "ms of readings each row keeps" },
+					{ "floor", -60, "number", "dB, the quietest level the meter shows" },
+					{ "fall", 280, "number", "ms to fall across the whole meter" },
 					{
-						"records",
-						1024,
-						"integer",
-						"timing records queued for the view, allocated once at start",
-					},
-					{ "floor", 0.01, "number", "ms, left end of the scale" },
-					{ "ceil", 100, "number", "ms, right end of the scale" },
-					{
-						"input",
+						"latency",
 						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
+							{ "window", 5000, "number", "ms of readings each row keeps" },
+							{
+								"records",
+								1024,
+								"integer",
+								"timing records queued for the view, allocated once at start",
+							},
+							{ "floor", 0.01, "number", "ms, left end of the scale" },
+							{ "ceil", 100, "number", "ms, right end of the scale" },
+							{
+								"input",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, key read until pushed",
+							},
+							{
+								"midi",
+								{
+									{ "warn", 1, "number", "where a reading turns yellow" },
+									{ "danger", 5, "number", "where it turns red" },
+								},
+								comment = "ms, MIDI message arrived until pushed",
+							},
+							{
+								"render",
+								{
+									{ "warn", 5, "number", "where a reading turns yellow" },
+									{ "danger", 10, "number", "where it turns red" },
+								},
+								comment = "ms, pushed until the callback applied it",
+							},
+							{
+								"output",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, the driver's playback - callback",
+							},
+							{
+								"total",
+								{
+									{ "warn", 10, "number", "where a reading turns yellow" },
+									{ "danger", 20, "number", "where it turns red" },
+								},
+								comment = "ms, input or midi + render + output per note",
+							},
 						},
-						comment = "ms, key read until pushed",
-					},
-					{
-						"midi",
-						{
-							{ "warn", 1, "number", "where a reading turns yellow" },
-							{ "danger", 5, "number", "where it turns red" },
-						},
-						comment = "ms, MIDI message arrived until pushed",
-					},
-					{
-						"render",
-						{
-							{ "warn", 5, "number", "where a reading turns yellow" },
-							{ "danger", 10, "number", "where it turns red" },
-						},
-						comment = "ms, pushed until the callback applied it",
-					},
-					{
-						"output",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, the driver's playback - callback",
-					},
-					{
-						"total",
-						{
-							{ "warn", 10, "number", "where a reading turns yellow" },
-							{ "danger", 20, "number", "where it turns red" },
-						},
-						comment = "ms, input or midi + render + output per note",
 					},
 				},
 			},
 			{
-				"meter_fps",
+				"fps",
 				{
-					{ "warn", 30, "number", "where a reading turns yellow" },
-					{ "danger", 24, "number", "where it turns red" },
+					{
+						"good",
+						{
+							{
+								"floor",
+								0.9,
+								"number",
+								"the least fraction of the ideal rate that is good, drawn plain",
+							},
+						},
+					},
+					{
+						"ok",
+						{
+							{
+								"floor",
+								0.6,
+								"number",
+								"the least fraction of the ideal rate that is ok; below it is bad",
+							},
+						},
+					},
 				},
-				comment = "frames per second; the view warns below these",
+				comment = "the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*",
 			},
 			{
 				"faults",
@@ -181,22 +205,8 @@ return {
 				},
 			},
 			{
-				"scope",
-				{
-					{ "history", 250, "number", "ms of the source kept to find a trigger in" },
-					{ "cycles", 2, "number", "cycles of the sounding pitch the window spans" },
-				},
-			},
-			{
 				"spectrum",
 				{
-					{
-						"size",
-						4096,
-						"integer",
-						"samples per transform, a power of two: finer bins, slower to follow",
-					},
-					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
 					{ "height", 50, "number", "percent of a zoomed node the spectrum takes" },
 				},
 			},
@@ -223,63 +233,46 @@ return {
 					{ "rows", 4, "integer", "events the log pane shows at once" },
 					{ "queue", 256, "integer", "events queued for the view, allocated once at start" },
 					{ "history", 1000, "integer", "events the log pane keeps to scroll back through" },
+					{ "wrap", false, "boolean", "true: a long event wraps onto more rows; false: it ends in …" },
 				},
-				comment = "the debug pane's log: dawesome's events and the scene's diagnostics",
+				comment = "the diagnostics pane's log: dawesome's events and the scene's diagnostics",
 			},
 			{
-				"monitor",
+				"show",
 				{
 					{
-						"tuner_interval",
-						0,
-						"number",
-						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
-					},
-					{
-						"tuner_low",
-						25,
-						"number",
-						"Hz, the lowest pitch a tuner detects; 10 to 5000, below tuner_high; a period past 4096 samples reads nothing",
-					},
-					{ "tuner_high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
-					{ "gain_warn", -6, "number", "dBFS above which the gain bar turns yellow" },
-					{
-						"show",
+						"voice",
 						{
-							{
-								"voice",
-								{
-									daw.monitor.gain,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors each instrument shows at start, unless its scene's show names it",
-							},
-							{
-								"input",
-								{
-									daw.monitor.gain,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors input.audio shows at start",
-							},
-							{
-								"out",
-								{
-									daw.monitor.gain,
-									daw.monitor.oscilloscope,
-									daw.monitor.spectrograph,
-									daw.monitor.tuner,
-								},
-								"daw.Monitor[]",
-								"monitors the output shows at start",
-							},
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.tuner,
 						},
+						"daw.Monitor[]",
+						"monitors each instrument shows at start, unless its scene's show names it",
+					},
+					{
+						"input",
+						{
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.tuner,
+						},
+						"daw.Monitor[]",
+						"monitors input.audio shows at start",
+					},
+					{
+						"out",
+						{
+							daw.monitor.peak,
+							daw.monitor.oscilloscope,
+							daw.monitor.spectrum,
+							daw.monitor.peak_history,
+							daw.monitor.tuner,
+						},
+						"daw.Monitor[]",
+						"monitors the output shows at start",
 					},
 				},
 			},
@@ -313,6 +306,113 @@ return {
 		},
 	},
 	{
+		"monitor",
+		{
+			{
+				"peak",
+				{
+					{ "warn", -6, "number", "dBFS above which the peak bar turns yellow" },
+				},
+			},
+			{
+				"scope",
+				{
+					{ "history", 250, "number", "ms of the source kept to find a trigger in" },
+					{ "cycles", 2, "number", "cycles of the sounding pitch the window spans" },
+				},
+			},
+			{
+				"spectrum",
+				{
+					{
+						"size",
+						4096,
+						"integer",
+						"samples per transform, a power of two: finer bins, slower to follow",
+					},
+					{ "floor", -60, "number", "dB, the quietest level the spectrum shows" },
+				},
+			},
+			{
+				"tuner",
+				{
+					{ "exact", 1, "number", "cents either side of a note that read exact; below near" },
+					{
+						"near",
+						5,
+						"number",
+						"cents either side that read near; below off",
+					},
+					{ "off", 15, "number", "cents either side that read off; past it, noise; at most 50" },
+					{
+						"fine",
+						5,
+						"integer",
+						"cents either side of the center with a short tick each, a cell apart or more; below tick",
+					},
+					{
+						"tick",
+						10,
+						"integer",
+						"cents between long ticks, spaced as wide as the meter allows; below span",
+					},
+					{ "span", 50, "integer", "cents at either end of the meter; 10 to 100" },
+					{
+						"zoom",
+						2,
+						"integer",
+						"most cells a cent takes when the meter has room; 1 to 4",
+					},
+					{
+						"pill_inset",
+						1,
+						"integer",
+						"cells the in-tune band behind the note's name stops short of either end; 0 to 20",
+					},
+					{
+						"window",
+						85,
+						"number",
+						"ms of sound each detection reads: longer is steadier, slower to follow and costs the TUI more; grows to fit two periods of low; 10 to 500",
+					},
+					{
+						"clarity",
+						0.5,
+						"number",
+						"correlation a period needs to read as a pitch: higher ignores noise, drops weak notes; 0 to 1",
+					},
+					{
+						"harmonic",
+						0.9,
+						"number",
+						"a shorter period scoring this share of the best wins: raise if it reads a harmonic, lower if an octave low; 0 to 1",
+					},
+					{
+						"floor",
+						-50,
+						"number",
+						"dBFS below which a tuner reads silence: above the meters' floors, since a note too quiet to tune can still be heard; -120 to 0",
+					},
+					{
+						"low",
+						25,
+						"number",
+						"Hz, the lowest pitch a tuner detects; 10 to 5000, below high; a period past 4096 samples reads nothing",
+					},
+					{ "high", 2000, "number", "Hz, the highest pitch a tuner detects; 10 to 5000" },
+					{
+						"detect_interval",
+						0,
+						"number",
+						"least ms between a tuner's pitch detections; 0 detects every refresh; 0 to 2000",
+					},
+				},
+				comment = "notes and cents against the scene's tuning",
+			},
+		},
+		comment = "what each monitor reads of a tap, for any view",
+	},
+	{
 		"log",
 		{
 			{
@@ -320,6 +420,12 @@ return {
 				daw.log.level.debug,
 				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
 				"the least severe event log.jsonl records; RUST_LOG and --log-level override it",
+			},
+			{
+				"clip",
+				daw.log.level.warn,
+				"daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error",
+				"the level clipped output logs at, once per frame it clips",
 			},
 			{ "age", 24, "integer", "hours of rotated log kept" },
 			{ "size", 1024, "integer", "KiB of log kept; log.jsonl rotates once it alone reaches this" },

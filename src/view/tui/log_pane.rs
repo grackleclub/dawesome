@@ -1,15 +1,18 @@
 use super::*;
 
-/// The log section: a divider titled with the counts and the level,
-/// centered, then the tail. Returns where the level and the counts went.
+const INFO: &str = "✓";
+const DEBUG: &str = "›";
+
+/// The log section: a divider titled with the level, then the counts,
+/// then the tail. Returns where the level and the counts went.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn log_section(
     frame: &mut Frame,
     block: Rect,
     area: Rect,
     log: &Log,
+    wrap: bool,
     look: &Look,
-    focused: bool,
     key: Option<Key>,
     badge: Style,
     border: Style,
@@ -32,10 +35,6 @@ pub(super) fn log_section(
         divider,
     );
     let mut title = log_title(log, look);
-    let warned = log.level() <= Severity::Warn;
-    if let Some(name) = title.spans.first_mut().filter(|_| focused) {
-        name.style = Style::new().reversed().fg(look.color.navigate);
-    }
     let after = Rect {
         x: divider.x.saturating_add(1).min(divider.right()),
         width: divider.width.saturating_sub(2),
@@ -48,55 +47,69 @@ pub(super) fn log_section(
     let ink = look.ink(crate::view::log::Ink::level(shown.label()));
     level
         .spans
-        .push(Span::styled(shown.name(), Style::new().fg(ink)));
-    level.spans.push(Span::raw(" "));
-    // centered, unless that runs into the title
+        .push(Span::styled(shown.label(), Style::new().fg(ink)));
+    // padded to `DEBUG` and `ERROR`, so the counts hold still as it cycles
+    let pad = 5 - shown.label().len();
+    level.spans.push(Span::raw(" ".repeat(pad + 1)));
+    // the counts after the level, a line's cell between them
     let wide = |line: &Line| u16::try_from(line.width()).unwrap_or(u16::MAX);
-    let centered = divider.x + divider.width.saturating_sub(wide(&level)) / 2;
-    let x = centered
-        .max(after.x.saturating_add(wide(&title)).saturating_add(1))
+    let x = after
+        .x
+        .saturating_add(wide(&level))
+        .saturating_add(1)
         .min(after.right());
-    let at = Rect {
+    let counts = Rect {
         x,
         width: after.right() - x,
         ..divider
     };
     // the words keep their own ink over a colored line
     own_ink(level.spans.iter_mut().chain(title.spans.iter_mut()));
-    let error = if warned { 4 } else { 2 };
+    // each count is its mark and its number, after the leading pad
     let placed = LogPlaced {
-        verbosity: spans_at(at, &level.spans, 0..level.spans.len()),
-        warn: match warned {
-            true => spans_at(after, &title.spans, 2..3),
-            false => Rect::default(),
-        },
-        error: spans_at(after, &title.spans, error..error + 1),
+        verbosity: spans_at(after, &level.spans, 0..level.spans.len()),
+        warn: spans_at(counts, &title.spans, 7..9),
+        error: spans_at(counts, &title.spans, 10..12),
     };
-    frame.render_widget(level, at);
-    frame.render_widget(title, after);
+    frame.render_widget(level, after);
+    frame.render_widget(title, counts);
     let tail = tail.inner(ratatui::layout::Margin::new(1, 0));
-    frame.render_widget(Paragraph::new(log_tail(log, tail.height, look)), tail);
+    frame.render_widget(Paragraph::new(log_tail(log, tail, wrap, look)), tail);
     placed
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) struct LogPlaced {
     pub(super) verbosity: Rect,
-    /// empty while warnings are not shown
     pub(super) warn: Rect,
     pub(super) error: Rect,
 }
 
-/// ` log · ⚠ 1  × 0 `, then events waiting below a held view, and any
-/// lost to a full queue.
+/// ` › 3  ✓ 9  ⚠ 1  × 0 `, each mark always in its level's color,
+/// then events waiting below a held view, and any lost to a full queue.
 pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
-    let (error, warn) = log.counts();
-    let counts = crate::log::queue::Counts { warn, error };
-    let shown = super::footer::counts(look, counts, log.level() <= Severity::Warn);
-    let mut title = vec![Span::raw(" log"), Span::raw(" · ")];
-    title.extend(shown);
-    // the counts' trailing pad goes last
-    title.pop();
+    let marks = [
+        (Severity::Debug, DEBUG, look.color.log_debug),
+        (Severity::Info, INFO, look.color.log_info),
+        (
+            Severity::Warn,
+            look.marks.warning.as_str(),
+            look.color.log_warn,
+        ),
+        (
+            Severity::Error,
+            look.marks.error.as_str(),
+            look.color.log_error,
+        ),
+    ];
+    let mut title = vec![Span::raw(" ")];
+    for (n, (severity, mark, color)) in marks.into_iter().enumerate() {
+        if n > 0 {
+            title.push(Span::raw("  "));
+        }
+        title.push(Span::styled(mark.to_string(), Style::new().fg(color)));
+        title.push(Span::raw(format!(" {}", log.count(severity))));
+    }
     if let newer @ 1.. = log.newer() {
         title.push(Span::raw(format!("  ↓ {newer} newer")));
     }
@@ -110,16 +123,14 @@ pub(super) fn log_title(log: &Log, look: &Look) -> Line<'static> {
     Line::from(title)
 }
 
-/// `rows` rows with the newest event at the bottom and the top row dimmed,
-/// its colors kept.
-pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> {
-    let rows = usize::from(rows);
+/// `area`'s rows with the newest event at the bottom and the top row dimmed,
+/// its colors kept. An event wider than `area` wraps onto more rows, or ends
+/// in `…` when not `wrap`.
+pub(super) fn log_tail(log: &Log, area: Rect, wrap: bool, look: &Look) -> Vec<Line<'static>> {
+    let (rows, width) = (usize::from(area.height), usize::from(area.width));
     let shown = log.shown();
-    let (blank, scrolled) = (
-        rows.saturating_sub(shown.len()),
-        shown.len().saturating_sub(rows),
-    );
-    let events = shown.into_iter().skip(scrolled).map(|event| {
+    let scrolled = shown.len().saturating_sub(rows);
+    let events = shown.into_iter().skip(scrolled).flat_map(|event| {
         let pretty = crate::view::log::Pretty {
             time: Some(crate::view::log::clock(&event.timestamp)),
             level: event.severity.label(),
@@ -138,9 +149,12 @@ pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> 
             let style = ink.map_or(Style::new(), |ink| Style::new().fg(look.ink(ink)));
             Span::styled(text, style)
         });
-        Line::from(spans.collect::<Vec<_>>())
+        fit(Line::from(spans.collect::<Vec<_>>()), width, wrap)
     });
-    let body = std::iter::repeat_n(Line::default(), blank).chain(events);
+    let events: Vec<_> = events.collect();
+    let blank = rows.saturating_sub(events.len());
+    let newest = events.into_iter().rev().take(rows).rev();
+    let body = std::iter::repeat_n(Line::default(), blank).chain(newest);
     // the newest row never fades
     let fading = usize::from(rows > 1);
     body.enumerate()
@@ -149,6 +163,63 @@ pub(super) fn log_tail(log: &Log, rows: u16, look: &Look) -> Vec<Line<'static>> 
             false => line,
         })
         .collect()
+}
+
+/// `line` as rows at most `width` wide: broken across them when `wrap`,
+/// else one row ending in `…`.
+fn fit(line: Line<'static>, width: usize, wrap: bool) -> Vec<Line<'static>> {
+    // narrower than an ellipsis and a column: the pane clips it
+    if line.width() <= width || width < 2 {
+        return vec![line];
+    }
+    let line = trimmed(line);
+    match (line.width() <= width, wrap) {
+        (true, _) => vec![line],
+        (false, true) => broken(&line, width),
+        (false, false) => {
+            let mut head = broken(&line, width - 1).swap_remove(0);
+            head.spans.push(Span::raw("…"));
+            vec![head]
+        }
+    }
+}
+
+/// `line` without its trailing blanks, so column padding never overflows.
+fn trimmed(mut line: Line<'static>) -> Line<'static> {
+    while let Some(last) = line.spans.last_mut() {
+        let kept = last.content.trim_end().len();
+        if kept > 0 {
+            last.content.to_mut().truncate(kept);
+            break;
+        }
+        line.spans.pop();
+    }
+    line
+}
+
+/// `line` broken into rows at most `width` wide, each span keeping its style.
+fn broken(line: &Line<'static>, width: usize) -> Vec<Line<'static>> {
+    let (mut rows, mut row, mut used) = (Vec::new(), Vec::new(), 0);
+    for span in &line.spans {
+        let mut piece = String::new();
+        for grapheme in span.styled_graphemes(Style::new()) {
+            let wide = Span::raw(grapheme.symbol).width();
+            if used + wide > width && used > 0 {
+                if !piece.is_empty() {
+                    row.push(Span::styled(std::mem::take(&mut piece), span.style));
+                }
+                rows.push(Line::from(std::mem::take(&mut row)));
+                used = 0;
+            }
+            piece.push_str(grapheme.symbol);
+            used += wide;
+        }
+        if !piece.is_empty() {
+            row.push(Span::styled(piece, span.style));
+        }
+    }
+    rows.push(Line::from(row));
+    rows
 }
 
 /// Move `log` as asked between the glances `seen` and `now`: any jump to
