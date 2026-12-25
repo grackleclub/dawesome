@@ -630,10 +630,11 @@ impl Model {
             Action::Mute => self.mute(self.ui.node),
             Action::Verbosity => {
                 self.ui.verbosity = match self.ui.verbosity {
-                    Severity::Error => Severity::Warn,
-                    Severity::Warn => Severity::Info,
-                    Severity::Info => Severity::Debug,
-                    Severity::Debug => Severity::Error,
+                    // in the order the divider lists the counts
+                    Severity::Debug => Severity::Info,
+                    Severity::Info => Severity::Warn,
+                    Severity::Warn => Severity::Error,
+                    Severity::Error => Severity::Debug,
                 };
             }
         }

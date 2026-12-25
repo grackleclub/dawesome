@@ -636,9 +636,9 @@ fn v_cycles_the_shown_level_in_normal() {
     assert_eq!(
         seen,
         [
-            Severity::Debug,
-            Severity::Error,
             Severity::Warn,
+            Severity::Error,
+            Severity::Debug,
             Severity::Info
         ]
     );
