@@ -85,6 +85,7 @@ fn the_default_scene_loads_clean() {
             device: Device::Auto,
             channel: None,
             instruments: vec![0],
+            octave: 4,
         }]
     );
 }

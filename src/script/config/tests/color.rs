@@ -262,3 +262,14 @@ fn a_setting_overrides_a_tuner_role() {
     assert_eq!(colors.tuner_exact, Color::Red);
     assert_eq!(colors.tuner_grid, Color::Indexed(240));
 }
+
+#[test]
+fn the_default_theme_colors_the_strip() {
+    let colors = crate::script::config_defaults().tui.colors;
+    assert_eq!(colors.key_white, Color::White);
+    assert_eq!(colors.key_black, Color::Black);
+    assert_eq!(colors.key_background, Color::Gray);
+    assert_eq!(colors.key_pressed, Color::Green);
+    assert_eq!(colors.key_above, Color::LightMagenta);
+    assert_eq!(colors.key_below, Color::Magenta);
+}

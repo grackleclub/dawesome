@@ -129,3 +129,16 @@ fn the_mute_fade_is_read_in_ms() {
     .unwrap();
     assert_eq!(config.mute_fade, Duration::from_micros(500));
 }
+
+#[test]
+fn the_degrees_setting_is_tui_notes_degrees() {
+    assert!(!crate::script::config_defaults().tui.notes_degrees);
+    let config = user(&current("tui = { notes = { degrees = true } }")).unwrap();
+    assert!(config.tui.notes_degrees);
+    let error = user(&current("tui = { keyboard = { degrees = true } }")).unwrap_err();
+    assert!(
+        matches!(error.kind(), ErrorKind::UnknownField { field, .. } if field == "keyboard"),
+        "{:?}",
+        error.kind()
+    );
+}

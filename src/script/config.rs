@@ -413,8 +413,8 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
         if let Some(log) = tui.get::<Option<mlua::Table>>(field::LOG)? {
             super::schema::CONFIG_TUI_LOG.check(&log, None)?;
         }
-        if let Some(keyboard) = tui.get::<Option<mlua::Table>>(field::KEYBOARD)? {
-            super::schema::CONFIG_TUI_KEYBOARD.check(&keyboard, None)?;
+        if let Some(notes) = tui.get::<Option<mlua::Table>>(field::NOTES)? {
+            super::schema::CONFIG_TUI_NOTES.check(&notes, None)?;
         }
         if let Some(midi) = tui.get::<Option<mlua::Table>>(field::MIDI)? {
             super::schema::CONFIG_TUI_MIDI.check(&midi, None)?;
@@ -707,9 +707,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
                 .get(field::HEIGHT)?,
             log_rows: pane.get(field::ROWS)?,
             midi_notes: tui.get::<mlua::Table>(field::MIDI)?.get(field::NOTES)?,
-            keyboard_degrees: tui
-                .get::<mlua::Table>(field::KEYBOARD)?
-                .get(field::DEGREES)?,
+            notes_degrees: tui.get::<mlua::Table>(field::NOTES)?.get(field::DEGREES)?,
             log_queue: pane.get(field::QUEUE)?,
             log_history: pane.get(field::HISTORY)?,
             monitor_show: monitor::shown(lua, &tui)?,

@@ -784,7 +784,7 @@ fn screen_in(
         &model.names,
         model.keyboard.keymap(),
         &Look::new(&config),
-        config.keyboard_degrees,
+        config.notes_degrees,
     );
     let inputs = model.topology.nodes.iter();
     let inputs = inputs.filter(|node| node.role == crate::graph::Role::Midi);
@@ -793,7 +793,12 @@ fn screen_in(
         &vec![Vec::new(); inputs.count()],
         config.midi_notes,
     );
-    boxes.press(&crate::input::midi::Pressed::new(0), &model.names);
+    boxes.press(
+        &crate::input::midi::Pressed::new(0),
+        &model.names,
+        &Look::new(&crate::script::config_defaults().tui),
+        false,
+    );
     let view = View {
         names: &model.names,
         keymap: model.keyboard.keymap(),
@@ -1092,6 +1097,7 @@ fn output_taps(count: usize, config: &crate::spec::TuiConfig) -> Vec<Tap> {
         show: None,
         stream: Some(stream),
         voices: 0,
+        octave: 0,
     };
     let topology = crate::graph::Topology {
         nodes: (0..count).map(node).collect(),
@@ -1360,7 +1366,16 @@ fn each_box_lists_its_rows_and_no_voice_captions_its_note() {
                 continue;
             }
             // nothing open until the session lists what it opened
-            i if i == midi => [super::draw::midi_rows(&[], 1), silent.clone()].concat(),
+            i if i == midi => {
+                let look = Look::new(&crate::script::config_defaults().tui);
+                [
+                    super::draw::midi_rows(&[], 1),
+                    vec![pair("oct", "4")],
+                    super::strip::rows(0, 4, &look).to_vec(),
+                    silent.clone(),
+                ]
+                .concat()
+            }
             i if i == sum => vec![Row::line("1 in")],
             // the default scene's lowpass at 1000 Hz, resonance 0
             i if i == filter => vec![pair("cutoff", "1.0 kHz"), pair("res", "0.00")],
@@ -1440,7 +1455,7 @@ fn a_midi_box_lists_held_notes_newest_first() {
     let name = |note: u8| names.name(note).unwrap();
     let held = midi_holding(&[77, 76, 73, 69], 4);
     assert_eq!(
-        held_rows(&held, names, 4),
+        held_rows(&held, names, 4, false),
         [
             pair("note", name(77)),
             pair("", name(76)),
@@ -1451,7 +1466,7 @@ fn a_midi_box_lists_held_notes_newest_first() {
     // one listed never dims
     let held = midi_holding(&[69], 1);
     assert_eq!(
-        held_rows(&held, names, 4),
+        held_rows(&held, names, 4, false),
         [
             pair("note", name(69)),
             Row::default(),
@@ -1475,7 +1490,11 @@ fn every_row_shows_a_note_and_the_rest_are_counted_for_the_border() {
     ];
     for (held, count) in [(4, ""), (5, "+1 more"), (7, "+3 more")] {
         let held_notes = midi_holding(&seven[..held], held);
-        assert_eq!(held_rows(&held_notes, names, 4), newest_four, "{held}");
+        assert_eq!(
+            held_rows(&held_notes, names, 4, false),
+            newest_four,
+            "{held}"
+        );
         assert_eq!(overflow(&held_notes, 4), count, "{held}");
     }
 }
@@ -1487,7 +1506,7 @@ fn a_mono_midi_box_lists_its_newest_note_and_never_dims() {
     assert_eq!(overflow(&midi_holding(&[77], 1), 1), "");
     let held = midi_holding(&[77, 76], 2);
     assert_eq!(
-        held_rows(&held, names, 1),
+        held_rows(&held, names, 1, false),
         [pair("note", names.name(77).unwrap())]
     );
     assert_eq!(overflow(&held, 1), "+1 more");
@@ -1512,15 +1531,27 @@ fn a_midi_box_shows_what_its_input_holds_under_its_devices() {
             },
         );
     }
-    boxes.press(&pressed, names);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    boxes.press(&pressed, names, &look, false);
+    let strip = super::strip::rows(1 << 60 | 1 << 64, 4, &look).to_vec();
     assert_eq!(
         boxes.bodies[midi],
-        [Row::line("KeyStep"), pair("note", names.name(64).unwrap())]
+        [
+            vec![Row::line("KeyStep"), pair("oct", "4")],
+            strip,
+            vec![pair("note", names.name(64).unwrap())]
+        ]
+        .concat()
     );
     assert_eq!(boxes.overflows[midi], "+1 more");
     // nothing new held rebuilds nothing
     boxes.bodies[midi] = vec![Row::line("marked")];
-    boxes.press(&pressed, names);
+    boxes.press(
+        &pressed,
+        names,
+        &Look::new(&crate::script::config_defaults().tui),
+        false,
+    );
     assert_eq!(boxes.bodies[midi], [Row::line("marked")]);
 }
 
@@ -1542,9 +1573,42 @@ fn a_midi_box_lists_as_many_note_rows_as_voices_up_to_the_setting() {
         let midi = role_of(&model, crate::graph::Role::Midi);
         assert_eq!(model.topology.nodes[midi].voices, voices);
         let bodies = bodies(&model, &model.glance(), cap);
-        // the device, then the notes
-        assert_eq!(bodies[midi].len(), rows + 1, "{voices} {cap}");
+        // the device, the octave, the strip's three rows, then the notes
+        assert_eq!(bodies[midi].len(), rows + 5, "{voices} {cap}");
     }
+}
+
+#[test]
+fn a_midi_box_draws_its_octave_and_strip_over_its_notes() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let midi = role_of(&model, crate::graph::Role::Midi);
+    let look = Look::new(&crate::script::config_defaults().tui);
+    let rows = model.topology.nodes[midi].voices.min(4);
+    let mut silent = vec![pair("note", "—")];
+    silent.resize(rows, Row::default());
+    let want = [
+        super::draw::midi_rows(&[], 1),
+        vec![pair("oct", "4")],
+        super::strip::rows(0, 4, &look).to_vec(),
+        silent,
+    ]
+    .concat();
+    assert_eq!(bodies(&model, &model.glance(), 4)[midi], want);
+}
+
+#[test]
+fn a_midi_box_lists_degrees_when_set() {
+    let (_, _, model) = screen_hits(DEFAULT_SCENE, false, |_| {});
+    let names = &model.names;
+    let held = midi_holding(&[62], 1);
+    assert_eq!(
+        held_rows(&held, names, 1, true),
+        [pair("note", names.degree(62).unwrap())]
+    );
+    assert_eq!(
+        held_rows(&held, names, 1, false),
+        [pair("note", names.name(62).unwrap())]
+    );
 }
 
 #[test]
@@ -2316,7 +2380,12 @@ fn bodies(model: &crate::session::Model, glance: &Glance, notes: usize) -> Vec<V
     let inputs = model.topology.nodes.iter();
     let inputs = inputs.filter(|node| node.role == crate::graph::Role::Midi);
     boxes.listen(&model.topology, &vec![Vec::new(); inputs.count()], notes);
-    boxes.press(&crate::input::midi::Pressed::new(0), &model.names);
+    boxes.press(
+        &crate::input::midi::Pressed::new(0),
+        &model.names,
+        &Look::new(&crate::script::config_defaults().tui),
+        false,
+    );
     boxes.bodies
 }
 
@@ -2666,7 +2735,8 @@ fn a_click_on_a_row_number_does_what_its_key_does() {
 
 #[test]
 fn a_tight_graph_keeps_a_stub_at_each_bus_and_its_muted_edges() {
-    for size in [(120, 40), (80, 24)] {
+    // the MIDI box's strip takes the rows a 24-row screen would give the mic
+    for size in [(120, 40), (80, 30)] {
         let (buffer, hits, model) = screen_sized(DEFAULT_SCENE, false, true, size, |_| {}, |_| {});
         let wire = |role| {
             let at = hits.nodes[role_of(&model, role)].rect();
@@ -2834,8 +2904,13 @@ return daw.scene({ input = { pads } })
         .map(|at| &buffer[at])
         .filter(|cell| cell.symbol() != " ")
         .collect();
-    let text: String = drawn.iter().map(|cell| cell.symbol()).collect();
-    assert_eq!(text, "-note—", "{area:?}");
+    // the strip's keys aside
+    let text: String = drawn
+        .iter()
+        .map(|cell| cell.symbol())
+        .filter(|&symbol| symbol != "█")
+        .collect();
+    assert_eq!(text, "-oct4note—", "{area:?}");
     assert!(drawn[0].modifier.contains(Modifier::DIM));
     assert!(drawn[1..]
         .iter()

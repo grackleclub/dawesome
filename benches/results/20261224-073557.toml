@@ -1,0 +1,170 @@
+[run]
+time = 2026-12-24T07:35:57Z
+commit = "0e2e0be"
+version = "0.45.1"
+dirty = false
+args = ""
+rustc = "1.98.1"
+ci = true
+
+[machine]
+cpu = "AMD EPYC 7763 64-Core Processor"
+cores = 4
+os = "Linux"
+arch = "x86_64"
+
+[time.dry.1]
+mean_ns = 12534
+low_ns = 12506
+high_ns = 12574
+frames = 512
+per_frame_ns = 24.5
+
+[time.dry.8]
+mean_ns = 60528
+low_ns = 60456
+high_ns = 60618
+frames = 512
+per_frame_ns = 118.2
+
+[time.dry.32]
+mean_ns = 225951
+low_ns = 224512
+high_ns = 227917
+frames = 512
+per_frame_ns = 441.3
+
+[time.filtered.1]
+mean_ns = 15295
+low_ns = 15257
+high_ns = 15345
+frames = 512
+per_frame_ns = 29.9
+
+[time.filtered.8]
+mean_ns = 63812
+low_ns = 63584
+high_ns = 64218
+frames = 512
+per_frame_ns = 124.6
+
+[time.filtered.32]
+mean_ns = 226521
+low_ns = 226099
+high_ns = 227179
+frames = 512
+per_frame_ns = 442.4
+
+[time.live.1]
+mean_ns = 12774
+low_ns = 12754
+high_ns = 12801
+frames = 512
+per_frame_ns = 25.0
+
+[time.live.8]
+mean_ns = 60802
+low_ns = 60712
+high_ns = 60920
+frames = 512
+per_frame_ns = 118.8
+
+[time.live.32]
+mean_ns = 225488
+low_ns = 225210
+high_ns = 225849
+frames = 512
+per_frame_ns = 440.4
+
+[time.tapped.1]
+mean_ns = 13521
+low_ns = 13506
+high_ns = 13538
+frames = 512
+per_frame_ns = 26.4
+
+[time.tapped.8]
+mean_ns = 61772
+low_ns = 61729
+high_ns = 61818
+frames = 512
+per_frame_ns = 120.6
+
+[time.tapped.32]
+mean_ns = 226784
+low_ns = 226283
+high_ns = 227428
+frames = 512
+per_frame_ns = 442.9
+
+[instructions.dry.1]
+count = 143558
+estimated_cycles = 202713
+frames = 512
+per_frame = 280.4
+
+[instructions.dry.8]
+count = 752949
+estimated_cycles = 1034572
+frames = 512
+per_frame = 1470.6
+
+[instructions.dry.32]
+count = 2842363
+estimated_cycles = 3886510
+frames = 512
+per_frame = 5551.5
+
+[instructions.filtered.1]
+count = 172268
+estimated_cycles = 240171
+frames = 512
+per_frame = 336.5
+
+[instructions.filtered.8]
+count = 781726
+estimated_cycles = 1072106
+frames = 512
+per_frame = 1526.8
+
+[instructions.filtered.32]
+count = 2871039
+estimated_cycles = 3923851
+frames = 512
+per_frame = 5607.5
+
+[instructions.live.1]
+count = 144923
+estimated_cycles = 205085
+frames = 512
+per_frame = 283.1
+
+[instructions.live.8]
+count = 754744
+estimated_cycles = 1037414
+frames = 512
+per_frame = 1474.1
+
+[instructions.live.32]
+count = 2845469
+estimated_cycles = 3890809
+frames = 512
+per_frame = 5557.6
+
+[instructions.tapped.1]
+count = 158548
+estimated_cycles = 225429
+frames = 512
+per_frame = 309.7
+
+[instructions.tapped.8]
+count = 768558
+estimated_cycles = 1058011
+frames = 512
+per_frame = 1501.1
+
+[instructions.tapped.32]
+count = 2859275
+estimated_cycles = 3911517
+frames = 512
+per_frame = 5584.5

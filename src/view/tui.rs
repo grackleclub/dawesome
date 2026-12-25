@@ -45,6 +45,7 @@ mod keys;
 mod latency;
 mod log_pane;
 mod meters;
+mod strip;
 mod taps;
 mod title;
 
@@ -768,9 +769,14 @@ fn drive(
             &still.names,
             &still.keymap,
             &still.look,
-            config.keyboard_degrees,
+            config.notes_degrees,
         );
-        boxes.press(&still.pressed, &still.names);
+        boxes.press(
+            &still.pressed,
+            &still.names,
+            &still.look,
+            config.notes_degrees,
+        );
         let view = View {
             keymap: &still.keymap,
             glance: &glance,

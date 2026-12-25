@@ -76,5 +76,13 @@ return {
 		text = palette.text, -- what the keys do, headings, and the words
 		under = palette.neutral_dark, -- what they cover, grayed out
 	},
+	keyboard = {
+		white = "white", -- a white key of a MIDI box's strip
+		black = "black", -- a black key
+		background = "gray", -- behind the keys
+		pressed = palette.accent, -- a held key inside the strip
+		above = "light_magenta", -- a held note above the strip, folded in
+		below = "magenta", -- a held note below the strip, folded in
+	},
 	background = palette.surface.primary, -- the whole frame's fill; unset keeps the terminal's
 }

@@ -555,8 +555,10 @@ struct Midi {
     devices: Vec<Row>,
     /// note rows, at least one
     rows: usize,
-    /// what the box shows; `None` until first drawn
-    held: Option<Held>,
+    /// where its strip starts
+    octave: i8,
+    /// what the box shows, listed and lit; `None` until first drawn
+    held: Option<(Held, u128)>,
 }
 
 impl Boxes {
@@ -584,10 +586,11 @@ impl Boxes {
             .iter()
             .enumerate()
             .filter(|(_, node)| node.role == Role::Midi)
-            .map(|(node, _)| Midi {
-                node,
+            .map(|(at, node)| Midi {
+                node: at,
                 devices: midi_rows(&[], 1),
                 rows: 1,
+                octave: node.octave,
                 held: None,
             })
             .collect();
@@ -610,16 +613,21 @@ impl Boxes {
         }
     }
 
-    /// Rebuild each MIDI input's rows when what it holds has changed.
-    pub(super) fn press(&mut self, pressed: &Pressed, names: &Names) {
+    /// Rebuild each MIDI input's rows when what it holds has changed: its
+    /// devices, its octave, its strip, then the notes it holds, named or,
+    /// with `degrees`, as scale degrees.
+    pub(super) fn press(&mut self, pressed: &Pressed, names: &Names, look: &Look, degrees: bool) {
         for (input, midi) in self.midi.iter_mut().enumerate() {
             let held = pressed.held(input);
-            if midi.held == Some(held) {
+            let down = pressed.down(input);
+            if midi.held == Some((held, down)) {
                 continue;
             }
-            midi.held = Some(held);
+            midi.held = Some((held, down));
             let mut body = midi.devices.clone();
-            body.extend(held_rows(&held, names, midi.rows));
+            body.push(Row::pair("oct", midi.octave.to_string()));
+            body.extend(super::strip::rows(down, midi.octave, look));
+            body.extend(held_rows(&held, names, midi.rows, degrees));
             self.bodies[midi.node] = body;
             self.overflows[midi.node] = overflow(&held, midi.rows);
         }
@@ -671,13 +679,19 @@ pub(super) fn midi_rows(devices: &[String], rows: usize) -> Vec<Row> {
 /// Held notes, newest first. Silent rows pad it so the box keeps its
 /// height. The bottom row dims while every row holds a note and there is
 /// more than one.
-pub(super) fn held_rows(held: &Held, names: &Names, rows: usize) -> Vec<Row> {
+pub(super) fn held_rows(held: &Held, names: &Names, rows: usize, degrees: bool) -> Vec<Row> {
     let rows = rows.max(1);
     let shown = rows.min(held.len);
     let mut out = Vec::with_capacity(rows);
     for (i, &(_, note)) in held.notes[..shown].iter().enumerate() {
         let label = if i == 0 { "note" } else { "" };
-        out.push(Row::pair(label, name(names, note)));
+        let named = match degrees {
+            true => names
+                .degree(note)
+                .map_or_else(|| note.to_string(), str::to_string),
+            false => name(names, note),
+        };
+        out.push(Row::pair(label, named));
     }
     if shown == 0 {
         out.push(Row::pair("note", "—"));
