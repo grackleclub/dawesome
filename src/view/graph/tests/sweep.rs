@@ -25,7 +25,7 @@ fn every_small_size_draws_inside_its_area() {
             let clean = buffer.clone();
             graph.draw(&graph.laid(area), &mut buffer);
             for position in around.positions().filter(|&p| !area.contains(p)) {
-                // the node's rule drawn at no width; goes once that is fixed
+                // the node's rule, drawn at no width
                 let beside =
                     position.x == area.right() && (area.top()..area.bottom()).contains(&position.y);
                 let mut rule = clean[position].clone();
