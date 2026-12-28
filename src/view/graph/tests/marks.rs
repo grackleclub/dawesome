@@ -43,3 +43,16 @@ fn a_mark_no_edge_leaves_by_sits_halfway_down_the_border() {
     // not where an edge would leave
     assert_ne!(at.height / 2, 1);
 }
+
+#[test]
+fn the_mute_key_is_styled_only_while_muted_or_focused() {
+    let look = Case::new(ONE_VOICE, false).look;
+    let badge = look.key(Mode::Navigate);
+    assert_eq!(mute_style(false, None, &look), None);
+    assert_eq!(mute_style(false, Some(badge), &look), Some(badge));
+    assert_ne!(badge.fg, Some(look.color.log_error));
+    for focused in [None, Some(badge)] {
+        let fg = mute_style(true, focused, &look).and_then(|style| style.fg);
+        assert_eq!(fg, Some(look.color.log_error), "{focused:?}");
+    }
+}
