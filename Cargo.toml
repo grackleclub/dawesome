@@ -95,3 +95,7 @@ harness = false
 [[bench]]
 name = "instructions"
 harness = false
+
+[profile.release]
+lto = true
+codegen-units = 1
