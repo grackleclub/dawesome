@@ -159,8 +159,10 @@ impl Node<'_> {
             titles[Monitor::Peak as usize] = title_at(name, &named);
             named.render(name, buf);
             self.tinies[Monitor::Peak as usize].render(bar, buf);
-            for y in rule.top()..rule.bottom() {
-                buf.set_stringn(rule.x, y, "│", 1, Style::new());
+            if rule.width > 0 {
+                for y in rule.top()..rule.bottom() {
+                    buf.set_stringn(rule.x, y, "│", 1, Style::new());
+                }
             }
             stack = rest;
         }
