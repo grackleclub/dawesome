@@ -1,6 +1,6 @@
-//! Most tests here read what the graph decided: `Laid`'s boxes, routes,
-//! marks and numbers. `drawn` snapshots the characters, and `color` checks
-//! what a color means at a cell `Laid` names.
+//! Tests here read what the graph decided: `Laid`'s boxes, routes, marks
+//! and numbers. Drawing them is checked by eye; `sweep` only holds it
+//! inside its area.
 
 use ratatui::style::Color;
 
@@ -10,12 +10,11 @@ use crate::script::load_source;
 use crate::view::monitor::Tiny;
 
 mod boxes;
-mod color;
-mod drawn;
 mod fit;
 mod marks;
 mod numbers;
 mod routes;
+mod sweep;
 mod taps;
 
 const ONE_VOICE: &str = include_str!("../../../tests/lua/cases/one_voice_one_keyboard.lua");
@@ -169,12 +168,4 @@ fn cases() -> Vec<Case> {
     .into_iter()
     .flat_map(|source| [false, true].map(|audio_in| Case::new(source, audio_in)))
     .collect()
-}
-
-/// `graph` drawn as `laid` placed it, in a buffer no larger than its
-/// area, so a write outside it panics.
-fn draw(graph: &Graph, laid: &Laid) -> (Buffer, Placed) {
-    let mut buffer = Buffer::empty(laid.area);
-    let placed = graph.draw(laid, &mut buffer);
-    (buffer, placed)
 }

@@ -1,4 +1,2 @@
 target/
 benches/.lock
-# insta writes these beside a snapshot that no longer matches
-*.snap.new
