@@ -81,6 +81,7 @@ print_stderr = "warn"
 [dev-dependencies]
 allocation-counter = "0.8.1"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+insta = { version = "1.49.0", default-features = false }
 tempfile = "3.27.0"
 
 # Valgrind runs on Linux, so benches/instructions.rs counts there only; must

@@ -1,0 +1,12 @@
+---
+source: src/view/node/tests/drawn.rs
+expression: "text(&node, asked(TITLE, &[], &shown))"
+---
+┌ morph ─────────────────────┐
+│peak│ oscilloscope          │
+│ ██ │ ⡇⣼⢸⡄⡇⣼⢸⡄⡇⣼⢸⢠⡇⣧⢸⢠⡇⣧⢸⢠⡇ │
+│ ██ │ ⢸⠃⡇⢻⢸⠃⡇⢻⢸⠃⡇⡟⢸⠘⡇⡟⢸⠘⡇⡟⢸ │
+│ ██ │ spectrum              │
+│ ██ │ █████████████████████ │
+│ ██ │ █████████████████████ │
+└─ instrument Pt ───── zoom ─┘

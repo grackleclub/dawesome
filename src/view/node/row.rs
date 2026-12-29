@@ -2,7 +2,8 @@ use ratatui::buffer::Buffer;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Line;
 
-const GAP: usize = 2;
+/// Cells between a key and its value, with room for both.
+pub(super) const GAP: usize = 2;
 
 /// `key` at the left, `value` right-aligned. Too narrow for both, the
 /// value is cut from its left, never the key. A `styled` row draws only
@@ -51,6 +52,22 @@ impl Row {
         }
     }
 
+    /// Where the value goes in `width` cells: never over the key or the
+    /// space after it.
+    pub(super) fn value(&self, width: usize) -> Value {
+        let key = self.key.chars().count().min(width);
+        let room = match key {
+            0 => width,
+            key => width.saturating_sub(key + 1),
+        };
+        let count = self.value.chars().count();
+        Value {
+            at: width - count.min(room),
+            skip: count.saturating_sub(room),
+            room,
+        }
+    }
+
     pub(crate) fn draw(&self, x: u16, y: u16, width: u16, buf: &mut Buffer) {
         if let Some(line) = &self.styled {
             buf.set_line(x, y, line, width);
@@ -61,20 +78,21 @@ impl Row {
             false => Style::new(),
         };
         let width = usize::from(width);
-        let key = self.key.chars().count().min(width);
         buf.set_stringn(x, y, &self.key, width, style);
-        let room = match key {
-            0 => width,
-            key => width.saturating_sub(key + 1),
-        };
-        let count = self.value.chars().count();
-        let shown: String = self
-            .value
-            .chars()
-            .skip(count.saturating_sub(room))
-            .collect();
-        let at = width - shown.chars().count();
-        let at = x.saturating_add(u16::try_from(at).unwrap_or(u16::MAX));
-        buf.set_stringn(at, y, &shown, room, style);
+        let value = self.value(width);
+        let shown: String = self.value.chars().skip(value.skip).collect();
+        let at = x.saturating_add(u16::try_from(value.at).unwrap_or(u16::MAX));
+        buf.set_stringn(at, y, &shown, value.room, style);
     }
+}
+
+/// A row's value, placed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Value {
+    /// its first cell, from the row's left
+    pub(super) at: usize,
+    /// chars cut from its left
+    pub(super) skip: usize,
+    /// the cells it may take
+    pub(super) room: usize,
 }

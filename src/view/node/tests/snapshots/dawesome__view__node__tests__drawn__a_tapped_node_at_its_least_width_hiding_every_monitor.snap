@@ -1,0 +1,7 @@
+---
+source: src/view/node/tests/drawn.rs
+expression: "text(&node, Rect::new(3, 2, TRAY as u16, 3))"
+---
+┌ o ────────┐
+│           │
+└ i posPt z ┘

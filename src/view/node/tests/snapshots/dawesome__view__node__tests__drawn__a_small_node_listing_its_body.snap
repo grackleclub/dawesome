@@ -1,0 +1,9 @@
+---
+source: src/view/node/tests/drawn.rs
+expression: "text(&node, area)"
+---
+┌ qwerty ──────┐
+│ oct       +0 │
+│ 1 in         │
+│ last      c4 │
+└──── +2 more ─┘
