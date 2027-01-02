@@ -7,6 +7,7 @@ mod errors;
 mod lacking;
 mod linux;
 mod loading;
+mod log;
 mod lsp;
 mod monitor;
 mod paths;

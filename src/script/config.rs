@@ -797,6 +797,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             age_hours: log.get(field::AGE)?,
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
+            stream: within(&log, field::STREAM_MS)?,
         },
         defaults: constructor_defaults(table)?,
         bake: bake(table)?,

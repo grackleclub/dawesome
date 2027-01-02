@@ -126,6 +126,9 @@ return {
 		strict = false,
 		strict_type = "boolean",
 		strict_comment = "true: prune past either age or size (embedded); false: only past both (desktop)",
+		stream_ms = 1000,
+		stream_ms_type = "number",
+		stream_ms_comment = "ms each stream event covers: each audio stream logs its load, counts and realtime state once per window, 100 to 60000",
 	},
 	monitor = {
 		peak = {

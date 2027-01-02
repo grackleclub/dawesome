@@ -387,6 +387,12 @@ pub(super) const CONFIG_LOG: Schema = Schema {
         // KiB; 1 GiB
         optional(field::SIZE, Ty::Integer, Bound::Between(0.0, 1_048_576.0)),
         optional(field::STRICT, Ty::Boolean, Bound::Any),
+        // ms
+        optional(
+            field::STREAM_MS,
+            Ty::Number,
+            Bound::Between(100.0, 60_000.0),
+        ),
     ],
 };
 

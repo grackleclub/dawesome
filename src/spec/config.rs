@@ -215,6 +215,8 @@ pub struct LogConfig {
     /// true: prune on any limit being met;
     /// false: prune only on all limits being met.
     pub strict: bool,
+    /// the window each audio stream's periodic event covers
+    pub stream: Duration,
 }
 
 /// How the terminal view runs and draws.
