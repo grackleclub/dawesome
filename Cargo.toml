@@ -93,6 +93,9 @@ rustix = { version = "1.1.4", features = ["thread", "process"] }
 thread-priority = "3.1.1"
 zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
 
+[target."cfg(windows)".dependencies]
+cpal = { version = "0.18.2", features = ["realtime"] }
+
 [[bench]]
 name = "render"
 harness = false
