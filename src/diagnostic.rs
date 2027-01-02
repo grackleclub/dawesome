@@ -250,7 +250,11 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
     }
     for (stream, realtime, demotions) in [
         (StreamName::OutputAudio, snap.realtime, snap.demotions),
-        (StreamName::InputAudio, snap.input_realtime, snap.input_demotions),
+        (
+            StreamName::InputAudio,
+            snap.input_realtime,
+            snap.input_demotions,
+        ),
     ] {
         if realtime == crate::audio::Realtime::Refused {
             found.push(Diagnostic::from(Cli::NotRealtime { stream }).with_help("dawesome doctor"));

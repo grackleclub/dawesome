@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use crate::audio::device::{buffer_size, frames, readable, stream_error, Slot};
 use crate::audio::events;
+use crate::audio::realtime::{Ask, Promoter};
 use crate::audio::render::push;
 use crate::audio::{Error, Fault, Faults, Reporter, Stats};
 use crate::output;
@@ -97,6 +98,7 @@ pub(crate) fn prepare(
         channel,
         stats,
         stream: None,
+        promoter: None,
         // one ring each, as for the output
         parts: Slot::new(Parts {
             tee,
@@ -137,9 +139,17 @@ pub struct Input {
     stream: Option<cpal::Stream>,
     /// shared with the callbacks, as the output's are
     parts: Slot<Parts>,
+    /// promotes each new stream's callback thread
+    promoter: Option<Promoter>,
 }
 
 impl Input {
+    /// This input, with each stream's callback thread promoted by
+    /// `promoter`.
+    pub(crate) fn promoted(self, promoter: Option<Promoter>) -> Self {
+        Self { promoter, ..self }
+    }
+
     /// Build and start the stream, with the parts taken back from the last.
     pub(crate) fn start(&mut self) -> Result<(), Error> {
         let parts = self.parts.take().ok_or(Error::Held)?;
@@ -147,10 +157,11 @@ impl Input {
         self.parts = Slot::new(parts);
         let parts = self.parts.clone();
         let stats = Arc::clone(&self.stats);
+        let ask = self.promoter.as_ref().map(Promoter::ask);
         let built = match self.format {
-            SampleFormat::I16 => build::<i16>(self, parts, stats),
-            SampleFormat::I32 => build::<i32>(self, parts, stats),
-            _ => build::<f32>(self, parts, stats),
+            SampleFormat::I16 => build::<i16>(self, parts, stats, ask),
+            SampleFormat::I32 => build::<i32>(self, parts, stats, ask),
+            _ => build::<f32>(self, parts, stats, ask),
         };
         self.stream = Some(built.map_err(|source| Error::Input { source })?);
         Ok(())
@@ -254,6 +265,7 @@ fn build<T>(
     input: &Input,
     parts: Slot<Parts>,
     stats: Arc<Stats>,
+    ask: Option<Ask>,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     T: SizedSample + 'static,
@@ -264,10 +276,15 @@ where
     let sample_rate = input.sample_rate;
     let error_stats = Arc::clone(&stats);
     let error_parts = parts.clone();
+    // each stream runs its callback on a thread of its own
+    let mut ask = ask;
     let stream = input.device.build_input_stream(
         input.config,
         move |data: &[T], _: &cpal::InputCallbackInfo| {
             let start = Instant::now();
+            if let Some(ask) = ask.take() {
+                ask.current_thread();
+            }
             // locked only while the watchdog takes them back
             let Ok(mut held) = parts.0.try_lock() else {
                 return;

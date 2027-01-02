@@ -184,7 +184,8 @@ pub struct LinuxConfig {
     pub realtime: RealtimeConfig,
 }
 
-/// Realtime scheduling for the audio callback thread: `linux.realtime`.
+/// Realtime scheduling for the output.audio and input.audio callback
+/// threads: `linux.realtime`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct RealtimeConfig {

@@ -83,8 +83,9 @@ pub struct Doctor {
     pub missing: Vec<MissingStock>,
 }
 
-/// Whether the audio callback thread would run at realtime priority, as
-/// `linux.realtime.priority` asks, found without opening a stream.
+/// Whether the audio callback threads, output.audio's and input.audio's,
+/// would run at realtime priority, as `linux.realtime.priority` asks, found
+/// without opening a stream.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Realtime {
     pub status: RealtimeStatus,
@@ -135,9 +136,9 @@ impl Realtime {
     pub fn warnings(&self) -> Vec<&'static str> {
         match self.status {
             RealtimeStatus::Unavailable => vec![
-                "the audio callback will run at normal priority, where other programs \
-                 can delay it into a gap; start rtkit-daemon, or give this user an \
-                 rtprio limit (the audio group, or limits.conf)",
+                "the audio callbacks, output and input, will run at normal priority, \
+                 where other programs can delay them into a gap; start rtkit-daemon, or \
+                 give this user an rtprio limit (the audio group, or limits.conf)",
             ],
             _ => Vec::new(),
         }

@@ -125,7 +125,14 @@ pub fn stream(
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
-    let promoter = promoter(realtime, Arc::clone(&stats));
+    let input = input.map(|input| {
+        input.promoted(promoter(
+            realtime,
+            Arc::clone(&stats),
+            StreamName::InputAudio,
+        ))
+    });
+    let promoter = promoter(realtime, Arc::clone(&stats), StreamName::OutputAudio);
     let open = move || {
         let mut output = Output {
             settings,
@@ -150,9 +157,9 @@ pub fn stream(
     crate::audio::watchdog::spawn(open, watched, watchdog, buffer, sample_rate)
 }
 
-/// The helper for `config`, or none when priority 0 turns it off or the
-/// helper cannot start.
-fn promoter(config: RealtimeConfig, stats: Arc<Stats>) -> Option<Promoter> {
+/// `stream`'s helper for `config`, or none when priority 0 turns it off or
+/// the helper cannot start.
+fn promoter(config: RealtimeConfig, stats: Arc<Stats>, stream: StreamName) -> Option<Promoter> {
     if config.priority == 0 {
         return None;
     }
@@ -162,8 +169,8 @@ fn promoter(config: RealtimeConfig, stats: Arc<Stats>) -> Option<Promoter> {
         recover: config.recover,
         demotions_max: config.demotions_max,
     };
-    Promoter::spawn(request, stats, StreamName::OutputAudio)
-        .map_err(|error| realtime::helper_failed(StreamName::OutputAudio, &error))
+    Promoter::spawn(request, stats, stream)
+        .map_err(|error| realtime::helper_failed(stream, &error))
         .ok()
 }
 
