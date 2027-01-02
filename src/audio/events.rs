@@ -169,6 +169,7 @@ pub fn played_input(device: &str, snap: &super::Snapshot) {
         tee_dropped = snap.input_audio_tee_dropped,
         peak = snap.input_audio_peak,
         load = snap.input_load,
+        demotions = snap.input_demotions,
         "played"
     );
 }

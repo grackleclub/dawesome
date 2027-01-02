@@ -1,7 +1,7 @@
 use super::*;
 use crate::script::tests::TempDir;
 use crate::script::ErrorKind;
-use crate::spec::{DiagnosticKind, Severity};
+use crate::spec::{DiagnosticKind, Severity, StreamName};
 
 /// The error loading `scene`, written into a scratch folder with `files`
 /// beside it.
@@ -261,7 +261,12 @@ fn a_played_run_reports_a_refused_realtime_request() {
     };
     let found = played(&refused);
     assert_eq!(found.len(), 1);
-    assert!(matches!(found[0].source, Source::Cli(Cli::NotRealtime)));
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::NotRealtime {
+            stream: StreamName::OutputAudio
+        })
+    ));
     let promoted = crate::audio::Snapshot {
         realtime: crate::audio::Realtime::Promoted,
         ..Default::default()
@@ -280,7 +285,35 @@ fn a_played_run_reports_a_demoted_callback() {
     assert_eq!(found.len(), 1);
     assert!(matches!(
         found[0].source,
-        Source::Cli(Cli::RealtimeDemoted { count: 2 })
+        Source::Cli(Cli::RealtimeDemoted {
+            stream: StreamName::OutputAudio,
+            count: 2
+        })
+    ));
+}
+
+#[test]
+fn a_played_run_names_the_stream_realtime_failed_on() {
+    let snap = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Promoted,
+        input_realtime: crate::audio::Realtime::Refused,
+        input_demotions: 1,
+        ..Default::default()
+    };
+    let found = played(&snap);
+    assert_eq!(found.len(), 2);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::NotRealtime {
+            stream: StreamName::InputAudio
+        })
+    ));
+    assert!(matches!(
+        found[1].source,
+        Source::Cli(Cli::RealtimeDemoted {
+            stream: StreamName::InputAudio,
+            count: 1
+        })
     ));
 }
 

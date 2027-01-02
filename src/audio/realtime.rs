@@ -23,7 +23,8 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
-use super::device::{Realtime, Stats};
+use super::device::{Promotion, Realtime, Stats};
+use crate::spec::StreamName;
 use recover::Recovery;
 
 /// A callback at or over this fraction of its deadline is not clean, so a
@@ -136,9 +137,16 @@ struct Shared {
     /// the thread last promoted, for the watcher to demote
     promoted: Mutex<Option<Target>>,
     stats: Arc<Stats>,
+    stream: StreamName,
     demote: Box<Demote>,
     /// woken after a demotion; set once the helper runs
     helper: OnceLock<Thread>,
+}
+
+impl Shared {
+    fn promotion(&self) -> &Promotion {
+        self.stats.promotion(self.stream)
+    }
 }
 
 /// Owns the helper thread; dropping it stops the helper.
@@ -158,15 +166,20 @@ pub(crate) struct Ask {
 
 impl Promoter {
     /// A helper that promotes each thread that asks, per `request`, and
-    /// records what became of it in `stats`. One that runs past its soft
-    /// CPU limit is demoted to normal priority.
-    pub(crate) fn spawn(request: Request, stats: Arc<Stats>) -> io::Result<Self> {
-        Self::with(request, stats, os::promote, os::demote)
+    /// records what became of it in `stats` under `stream`. One that runs
+    /// past its soft CPU limit is demoted to normal priority.
+    pub(crate) fn spawn(
+        request: Request,
+        stats: Arc<Stats>,
+        stream: StreamName,
+    ) -> io::Result<Self> {
+        Self::with(request, stats, stream, os::promote, os::demote)
     }
 
     fn with(
         request: Request,
         stats: Arc<Stats>,
+        stream: StreamName,
         promote: impl Fn(Target, &Request) -> Outcome + Send + 'static,
         demote: impl Fn(Target) -> Result<(), String> + Send + Sync + 'static,
     ) -> io::Result<Self> {
@@ -176,6 +189,7 @@ impl Promoter {
             stop: AtomicBool::new(false),
             promoted: Mutex::new(None),
             stats,
+            stream,
             demote: Box::new(demote),
             helper: OnceLock::new(),
         });
@@ -237,14 +251,15 @@ impl Ask {
     }
 }
 
-/// The helper could not start, so the callback stays at normal priority.
-pub(crate) fn helper_failed(error: &io::Error) {
-    events::helper_failed(error);
+/// The helper could not start, so `stream`'s callback stays at normal
+/// priority.
+pub(crate) fn helper_failed(stream: StreamName, error: &io::Error) {
+    events::helper_failed(stream, error);
 }
 
 fn serve(shared: &Shared, request: &Request, promote: &Promote) {
-    let stats = &*shared.stats;
-    let mut recovery = Recovery::default();
+    let stats = shared.promotion();
+    let mut recovery = Recovery::new(shared.stream);
     let mut latest = None;
     loop {
         if recovery.pending() {
@@ -285,12 +300,12 @@ fn promote_one(shared: &Shared, request: &Request, promote: &Promote, target: Ta
                 .promoted
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner) = Some(target);
-            shared.stats.record_realtime(Realtime::Promoted);
+            shared.promotion().record(Realtime::Promoted);
         }
-        Outcome::Refused { .. } => shared.stats.record_realtime(Realtime::Refused),
+        Outcome::Refused { .. } => shared.promotion().record(Realtime::Refused),
         Outcome::Unsupported => {}
     }
-    events::outcome(target.tid, request, &outcome);
+    events::outcome(shared.stream, target.tid, request, &outcome);
 }
 
 /// Drops the promoted thread, past its soft CPU limit, to normal priority
@@ -306,14 +321,14 @@ fn runaway(shared: &Shared) {
     };
     match (shared.demote)(target) {
         Ok(()) => {
-            let demotions = shared.stats.record_demotion();
-            shared.stats.record_realtime(Realtime::Demoted);
-            events::demoted(target.tid, demotions);
+            let demotions = shared.promotion().record_demotion();
+            shared.promotion().record(Realtime::Demoted);
+            events::demoted(shared.stream, target.tid, demotions);
             if let Some(helper) = shared.helper.get() {
                 helper.unpark();
             }
         }
-        Err(error) => events::not_demoted(target.tid, &error),
+        Err(error) => events::not_demoted(shared.stream, target.tid, &error),
     }
 }
 

@@ -3,12 +3,13 @@
 
 use std::time::{Duration, Instant};
 
-use super::super::device::Stats;
+use super::super::device::Promotion;
 use super::{events, Request};
+use crate::spec::StreamName;
 
-/// The helper's view of the run's demotions.
-#[derive(Default)]
+/// The helper's view of its stream's demotions this run.
 pub(super) struct Recovery {
+    stream: StreamName,
     /// demotions acted on
     seen: u64,
     /// when the current clean stretch began; None when none is running
@@ -17,6 +18,15 @@ pub(super) struct Recovery {
 }
 
 impl Recovery {
+    pub(super) fn new(stream: StreamName) -> Self {
+        Self {
+            stream,
+            seen: 0,
+            since: None,
+            capped: false,
+        }
+    }
+
     /// Whether a clean stretch is running, so the helper must wake to end
     /// it.
     pub(super) fn pending(&self) -> bool {
@@ -25,8 +35,8 @@ impl Recovery {
 
     /// Takes in demotions since the last look, each restarting the
     /// stretch.
-    pub(super) fn observe(&mut self, stats: &Stats, request: &Request) {
-        let demotions = stats.demotions();
+    pub(super) fn observe(&mut self, promotion: &Promotion, request: &Request) {
+        let demotions = promotion.demotions();
         if demotions <= self.seen {
             return;
         }
@@ -36,32 +46,32 @@ impl Recovery {
             self.since = None;
             if !self.capped {
                 self.capped = true;
-                events::capped(demotions, request.demotions_max);
+                events::capped(self.stream, demotions, request.demotions_max);
             }
             return;
         }
-        self.restart(stats);
+        self.restart(promotion);
     }
 
     /// Whether a thread that just asked may be promoted now; after a
     /// demotion it waits a clean stretch instead.
-    pub(super) fn asked(&mut self, stats: &Stats) -> bool {
+    pub(super) fn asked(&mut self, promotion: &Promotion) -> bool {
         if self.seen == 0 {
             return true;
         }
         if !self.capped {
-            self.restart(stats);
+            self.restart(promotion);
         }
         false
     }
 
     /// Whether the clean stretch has run its full length; a heavy callback
     /// restarts it.
-    pub(super) fn due(&mut self, stats: &Stats, request: &Request) -> bool {
+    pub(super) fn due(&mut self, promotion: &Promotion, request: &Request) -> bool {
         let Some(since) = self.since else {
             return false;
         };
-        if stats.take_heavy() {
+        if promotion.take_heavy() {
             self.since = Some(Instant::now());
             return false;
         }
@@ -72,9 +82,9 @@ impl Recovery {
         true
     }
 
-    fn restart(&mut self, stats: &Stats) {
+    fn restart(&mut self, promotion: &Promotion) {
         // load while still realtime says nothing of normal priority
-        stats.take_heavy();
+        promotion.take_heavy();
         self.since = Some(Instant::now());
     }
 }

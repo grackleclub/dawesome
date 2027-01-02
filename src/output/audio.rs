@@ -162,8 +162,8 @@ fn promoter(config: RealtimeConfig, stats: Arc<Stats>) -> Option<Promoter> {
         recover: config.recover,
         demotions_max: config.demotions_max,
     };
-    Promoter::spawn(request, stats)
-        .map_err(|error| realtime::helper_failed(&error))
+    Promoter::spawn(request, stats, StreamName::OutputAudio)
+        .map_err(|error| realtime::helper_failed(StreamName::OutputAudio, &error))
         .ok()
 }
 

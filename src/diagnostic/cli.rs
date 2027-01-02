@@ -1,4 +1,4 @@
-use crate::spec::Severity;
+use crate::spec::{Severity, StreamName};
 
 /// What a command tells the person running it that they can act on.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -63,17 +63,18 @@ pub enum Cli {
     /// errors the audio driver reported
     #[error("the audio driver reported {count} errors")]
     DeviceErrors { count: u64 },
-    /// the audio callback ran at normal priority, so other programs could
+    /// a stream's callback ran at normal priority, so other programs could
     /// delay it into a gap
-    #[error("the audio callback ran at normal priority: realtime was refused")]
-    NotRealtime,
-    /// the audio callback ran past its realtime CPU limit, so it was
+    #[error("the {} callback ran at normal priority: realtime was refused", .stream.name())]
+    NotRealtime { stream: StreamName },
+    /// a stream's callback ran past its realtime CPU limit, so it was
     /// demoted rather than have the kernel end the process
     #[error(
-        "the audio callback ran past its realtime CPU limit {count} times and was dropped to \
-         normal priority"
+        "the {} callback ran past its realtime CPU limit {count} times and was dropped to \
+         normal priority",
+        .stream.name()
     )]
-    RealtimeDemoted { count: u64 },
+    RealtimeDemoted { stream: StreamName, count: u64 },
     /// a MIDI device the scene names, with no port to match
     #[error("MIDI device {device} not found, so it plays nothing")]
     MidiNotFound { device: String },

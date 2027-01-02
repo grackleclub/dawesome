@@ -113,11 +113,11 @@ fn an_input_callback_records_its_load() {
     let mut tx = faults.ring();
     // 32 frames at 48 kHz is a 666 µs deadline
     timed(&stats, &mut tx, 32, 222, 48_000);
-    assert!(!stats.input_heavy.load(Ordering::Relaxed));
+    assert!(!stats.promotion(StreamName::InputAudio).take_heavy());
     let load = stats.snapshot().input_load;
     assert!((load - 222.0 / 666.666).abs() < 1e-3, "{load}");
     timed(&stats, &mut tx, 32, 400, 48_000);
-    assert!(stats.input_heavy.load(Ordering::Relaxed));
+    assert!(stats.promotion(StreamName::InputAudio).take_heavy());
     assert!(stats.snapshot().input_load > 0.5);
     // a gauge: a snapshot resets it
     assert_eq!(stats.snapshot().input_load, 0.0);

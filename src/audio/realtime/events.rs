@@ -1,24 +1,36 @@
-//! What became of each request for realtime priority.
+//! What became of each request for realtime priority, under the target of
+//! the stream that asked.
 
 use std::io;
 
-use tracing::{error, info, warn};
-
 use super::{Outcome, Request, Via};
+use crate::spec::StreamName;
 
-pub(super) fn helper_failed(error: &io::Error) {
-    warn!(
-        target: "output.audio",
+// a tracing target must be a literal, so each stream's is spelled out
+macro_rules! on {
+    ($stream:expr, $level:ident, $($event:tt)+) => {
+        match $stream {
+            StreamName::InputAudio => tracing::$level!(target: "input.audio", $($event)+),
+            _ => tracing::$level!(target: "output.audio", $($event)+),
+        }
+    };
+}
+
+pub(super) fn helper_failed(stream: StreamName, error: &io::Error) {
+    on!(
+        stream,
+        warn,
         error = %error,
         alert = true,
         "not realtime: helper thread did not start"
     );
 }
 
-pub(super) fn outcome(tid: i64, request: &Request, outcome: &Outcome) {
+pub(super) fn outcome(stream: StreamName, tid: i64, request: &Request, outcome: &Outcome) {
     match outcome {
-        Outcome::Promoted { via, priority } => info!(
-            target: "output.audio",
+        Outcome::Promoted { via, priority } => on!(
+            stream,
+            info,
             tid,
             via = match via {
                 Via::Direct => "sched_fifo",
@@ -29,8 +41,9 @@ pub(super) fn outcome(tid: i64, request: &Request, outcome: &Outcome) {
             cpu_limit_ms = super::super::fault::ms(request.cpu_limit),
             "realtime"
         ),
-        Outcome::Refused { direct, rtkit } => warn!(
-            target: "output.audio",
+        Outcome::Refused { direct, rtkit } => on!(
+            stream,
+            warn,
             tid,
             direct = direct.as_str(),
             rtkit = rtkit.as_str(),
@@ -41,9 +54,10 @@ pub(super) fn outcome(tid: i64, request: &Request, outcome: &Outcome) {
     }
 }
 
-pub(super) fn demoted(tid: i64, demotions: u64) {
-    error!(
-        target: "output.audio",
+pub(super) fn demoted(stream: StreamName, tid: i64, demotions: u64) {
+    on!(
+        stream,
+        error,
         tid,
         demotions,
         alert = true,
@@ -51,9 +65,10 @@ pub(super) fn demoted(tid: i64, demotions: u64) {
     );
 }
 
-pub(super) fn not_demoted(tid: i64, error: &str) {
-    error!(
-        target: "output.audio",
+pub(super) fn not_demoted(stream: StreamName, tid: i64, error: &str) {
+    on!(
+        stream,
+        error,
         tid,
         error,
         alert = true,
@@ -61,9 +76,10 @@ pub(super) fn not_demoted(tid: i64, error: &str) {
     );
 }
 
-pub(super) fn capped(demotions: u64, demotions_max: u32) {
-    warn!(
-        target: "output.audio",
+pub(super) fn capped(stream: StreamName, demotions: u64, demotions_max: u32) {
+    on!(
+        stream,
+        warn,
         demotions,
         demotions_max,
         alert = true,

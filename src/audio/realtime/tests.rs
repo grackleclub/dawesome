@@ -1,4 +1,5 @@
 use super::*;
+use crate::spec::StreamName;
 use std::sync::{mpsc, MutexGuard};
 use std::time::Duration;
 
@@ -54,6 +55,7 @@ fn promoter() -> (Promoter, mpsc::Receiver<Target>) {
     let promoter = Promoter::with(
         request(),
         Arc::default(),
+        StreamName::OutputAudio,
         move |target, _| {
             tx.send(target).unwrap();
             Outcome::Unsupported
@@ -72,6 +74,7 @@ fn a_refused_request_is_recorded() {
     let promoter = Promoter::with(
         request(),
         Arc::clone(&stats),
+        StreamName::OutputAudio,
         move |_, _| {
             let refused = Outcome::Refused {
                 direct: String::new(),
@@ -141,6 +144,7 @@ fn a_cpu_limit_signal_demotes_the_promoted_thread() {
     let promoter = Promoter::with(
         request(),
         Arc::clone(&stats),
+        StreamName::OutputAudio,
         move |_, request| {
             promoted_tx.send(()).unwrap();
             Outcome::Promoted {
@@ -178,4 +182,47 @@ fn the_cpu_limit_never_rises_above_the_existing_hard_limit() {
         os::cpu_limits(asked, None),
         (Duration::from_millis(100), asked)
     );
+}
+
+fn promoted_on(stats: &Arc<Stats>, stream: StreamName) -> (Promoter, mpsc::Receiver<Target>) {
+    let (tx, rx) = mpsc::channel();
+    let promoter = Promoter::with(
+        request(),
+        Arc::clone(stats),
+        stream,
+        move |target, request| {
+            tx.send(target).unwrap();
+            Outcome::Promoted {
+                via: Via::Rtkit,
+                priority: request.priority,
+            }
+        },
+        kept,
+    )
+    .unwrap();
+    ask_from_a_new_thread(&promoter.ask()).unwrap();
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    while stats.promotion(stream).realtime() != Realtime::Promoted {
+        std::thread::yield_now();
+    }
+    (promoter, rx)
+}
+
+// SIGXCPU does not say which thread overran
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cpu_limit_signal_demotes_both_streams() {
+    let _signals = signals();
+    let stats = Arc::new(Stats::default());
+    let (output, _) = promoted_on(&stats, StreamName::OutputAudio);
+    let (input, _) = promoted_on(&stats, StreamName::InputAudio);
+    signal_hook::low_level::raise(signal_hook::consts::SIGXCPU).unwrap();
+    for stream in [StreamName::OutputAudio, StreamName::InputAudio] {
+        while stats.promotion(stream).demotions() == 0 {
+            std::thread::yield_now();
+        }
+    }
+    drop((output, input));
+    let snap = stats.snapshot();
+    assert_eq!((snap.demotions, snap.input_demotions), (1, 1));
 }

@@ -4,13 +4,15 @@
 //! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
-use super::realtime::HEAVY_LOAD;
 use super::sample_type::SampleType;
 use crate::spec::StreamName;
+
+mod promotion;
+pub(crate) use promotion::Promotion;
 
 /// `buffer` as frames asked for; 0 is the platform's.
 pub(crate) fn frames(buffer: cpal::BufferSize) -> u32 {
@@ -86,18 +88,10 @@ pub struct Stats {
     pub(crate) input_callback_us: AtomicU32,
     pub(crate) input_streak: AtomicU32,
     pub(crate) load_bits: AtomicU32,
-    /// the latest realtime request's [`Realtime`]; written by its helper
-    pub(crate) realtime: AtomicU8,
-    /// callbacks demoted past their realtime CPU limit this run; never
-    /// reset by a snapshot
-    demotions: AtomicU64,
-    /// a callback reached [`HEAVY_LOAD`] since the realtime helper last
-    /// looked
-    heavy: AtomicBool,
     /// input.audio's worst fraction of its deadline; a gauge as `load_bits`
     input_load_bits: AtomicU32,
-    /// as `heavy`, for input.audio
-    pub(crate) input_heavy: AtomicBool,
+    output_promotion: Promotion,
+    input_promotion: Promotion,
 }
 
 /// What became of the latest request for realtime priority.
@@ -113,16 +107,11 @@ pub enum Realtime {
 }
 
 impl Stats {
-    pub(crate) fn record_realtime(&self, realtime: Realtime) {
-        self.realtime.store(realtime as u8, Ordering::Relaxed);
-    }
-
-    fn realtime(&self) -> Realtime {
-        match self.realtime.load(Ordering::Relaxed) {
-            x if x == Realtime::Promoted as u8 => Realtime::Promoted,
-            x if x == Realtime::Refused as u8 => Realtime::Refused,
-            x if x == Realtime::Demoted as u8 => Realtime::Demoted,
-            _ => Realtime::Unasked,
+    /// `stream`'s realtime record.
+    pub(crate) fn promotion(&self, stream: StreamName) -> &Promotion {
+        match stream {
+            StreamName::InputAudio => &self.input_promotion,
+            _ => &self.output_promotion,
         }
     }
 
@@ -140,31 +129,13 @@ impl Stats {
 
     pub(crate) fn record_load(&self, load: f32) {
         self.load_bits.fetch_max(load.to_bits(), Ordering::Relaxed);
-        if load >= HEAVY_LOAD {
-            self.heavy.store(true, Ordering::Relaxed);
-        }
+        self.output_promotion.load(load);
     }
 
     pub(crate) fn record_input_load(&self, load: f32) {
         self.input_load_bits
             .fetch_max(load.to_bits(), Ordering::Relaxed);
-        if load >= HEAVY_LOAD {
-            self.input_heavy.store(true, Ordering::Relaxed);
-        }
-    }
-
-    /// Whether a callback reached [`HEAVY_LOAD`] since the last take.
-    pub(crate) fn take_heavy(&self) -> bool {
-        self.heavy.swap(false, Ordering::Relaxed)
-    }
-
-    /// Counts one demotion, returning the run's total.
-    pub(crate) fn record_demotion(&self) -> u64 {
-        self.demotions.fetch_add(1, Ordering::Relaxed) + 1
-    }
-
-    pub(crate) fn demotions(&self) -> u64 {
-        self.demotions.load(Ordering::Relaxed)
+        self.input_promotion.load(load);
     }
 
     // a gauge like the others: a lifetime max would pin at the loudest
@@ -218,8 +189,10 @@ impl Stats {
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
             input_load: f32::from_bits(self.input_load_bits.swap(0, Ordering::Relaxed)),
             margin_us_min: self.margin_us_min.take(),
-            realtime: self.realtime(),
-            demotions: self.demotions(),
+            realtime: self.output_promotion.realtime(),
+            demotions: self.output_promotion.demotions(),
+            input_realtime: self.input_promotion.realtime(),
+            input_demotions: self.input_promotion.demotions(),
         }
     }
 }
@@ -288,6 +261,8 @@ pub struct Snapshot {
     pub realtime: Realtime,
     /// callbacks demoted past their realtime CPU limit this run
     pub demotions: u64,
+    pub input_realtime: Realtime,
+    pub input_demotions: u64,
 }
 
 impl Snapshot {

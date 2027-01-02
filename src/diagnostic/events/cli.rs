@@ -4,6 +4,7 @@
 use tracing::{error, info, warn};
 
 use super::{Where, TARGET};
+use crate::spec::StreamName;
 
 pub(super) fn command(w: &Where, error: &str) {
     error!(
@@ -261,10 +262,11 @@ pub(super) fn device_errors(w: &Where, count: u64) {
     );
 }
 
-pub(super) fn not_realtime(w: &Where) {
+pub(super) fn not_realtime(w: &Where, stream: StreamName) {
     warn!(
         target: TARGET,
         kind = "not_realtime",
+        stream = stream.name(),
         file = w.file,
         line = w.line,
         col = w.col,
@@ -274,10 +276,11 @@ pub(super) fn not_realtime(w: &Where) {
     );
 }
 
-pub(super) fn realtime_demoted(w: &Where, count: u64) {
+pub(super) fn realtime_demoted(w: &Where, stream: StreamName, count: u64) {
     warn!(
         target: TARGET,
         kind = "realtime_demoted",
+        stream = stream.name(),
         count,
         file = w.file,
         line = w.line,

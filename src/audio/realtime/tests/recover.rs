@@ -5,6 +5,7 @@ use super::*;
 const WAIT: Duration = Duration::from_secs(5);
 
 struct Run {
+    stream: StreamName,
     promoter: Promoter,
     stats: Arc<Stats>,
     promoted: mpsc::Receiver<Target>,
@@ -12,6 +13,10 @@ struct Run {
 }
 
 fn run(recover: Duration, demotions_max: u32) -> Run {
+    run_on(StreamName::OutputAudio, recover, demotions_max)
+}
+
+fn run_on(stream: StreamName, recover: Duration, demotions_max: u32) -> Run {
     let signals = signals();
     let stats = Arc::new(Stats::default());
     let (tx, promoted) = mpsc::channel();
@@ -23,6 +28,7 @@ fn run(recover: Duration, demotions_max: u32) -> Run {
     let promoter = Promoter::with(
         request,
         Arc::clone(&stats),
+        stream,
         move |target, request| {
             tx.send(target).unwrap();
             Outcome::Promoted {
@@ -34,6 +40,7 @@ fn run(recover: Duration, demotions_max: u32) -> Run {
     )
     .unwrap();
     Run {
+        stream,
         promoter,
         stats,
         promoted,
@@ -45,7 +52,7 @@ impl Run {
     /// The next promotion, once the helper has marked it promoted.
     fn next(&self) -> Target {
         let target = self.promoted.recv_timeout(WAIT).unwrap();
-        while self.stats.snapshot().realtime != Realtime::Promoted {
+        while self.stats.promotion(self.stream).realtime() != Realtime::Promoted {
             std::thread::yield_now();
         }
         target
@@ -162,4 +169,19 @@ fn the_demotion_count_survives_a_snapshot() {
     run.runaway();
     assert_eq!(run.stats.snapshot().demotions, 1);
     assert_eq!(run.stats.snapshot().demotions, 1);
+}
+
+#[test]
+fn input_audio_recovers_by_its_own_load() {
+    let recover = Duration::from_millis(200);
+    let run = run_on(StreamName::InputAudio, recover, 3);
+    ask_from_a_new_thread(&run.promoter.ask()).unwrap();
+    run.next();
+    run.runaway();
+    std::thread::sleep(recover / 4);
+    let heavy = Instant::now();
+    run.stats.record_input_load(HEAVY_LOAD);
+    run.next();
+    assert!(heavy.elapsed() >= recover);
+    assert_eq!(run.stats.snapshot().input_demotions, 1);
 }

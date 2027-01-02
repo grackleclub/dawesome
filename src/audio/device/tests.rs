@@ -159,3 +159,21 @@ fn merged_snapshots_keep_the_runs_worst_gauges_and_latest_counts() {
     run.merge(&Snapshot::default());
     assert_eq!(run.margin_us_min, Some(200));
 }
+
+#[test]
+fn each_stream_keeps_its_own_realtime_record() {
+    let stats = Stats::default();
+    stats.record_load(0.9);
+    stats
+        .promotion(StreamName::InputAudio)
+        .record(Realtime::Promoted);
+    stats.promotion(StreamName::InputAudio).record_demotion();
+    assert!(stats.promotion(StreamName::OutputAudio).take_heavy());
+    assert!(!stats.promotion(StreamName::InputAudio).take_heavy());
+    let snap = stats.snapshot();
+    assert_eq!((snap.realtime, snap.demotions), (Realtime::Unasked, 0));
+    assert_eq!(
+        (snap.input_realtime, snap.input_demotions),
+        (Realtime::Promoted, 1)
+    );
+}
