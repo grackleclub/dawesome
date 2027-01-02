@@ -4,7 +4,7 @@
 //! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
@@ -36,6 +36,9 @@ pub struct Stats {
     /// callbacks that ran past their deadline, which is the count that
     /// corresponds to something audible
     pub(crate) overruns: AtomicU64,
+    /// output.audio's smallest `playback - callback - used` since the last
+    /// snapshot: how close a buffer came to being late
+    pub(crate) margin_us_min: MinGauge,
     /// errors the driver reported; each kind goes to a fault ring as well
     pub(crate) errors: AtomicU64,
     /// times the callback went uncalled with no error, each of which
@@ -150,7 +153,30 @@ impl Stats {
             output_us: self.output_us.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
+            margin_us_min: self.margin_us_min.take(),
         }
+    }
+}
+
+/// A minimum that resets on read. Starts empty, since 0 would read as a
+/// recorded value and hold down every later one.
+pub(crate) struct MinGauge(AtomicI32);
+
+impl Default for MinGauge {
+    fn default() -> Self {
+        Self(AtomicI32::new(i32::MAX))
+    }
+}
+
+impl MinGauge {
+    pub(crate) fn record(&self, value: i32) {
+        self.0.fetch_min(value, Ordering::Relaxed);
+    }
+
+    /// The smallest value since the last take, or `None` if none was
+    /// recorded.
+    fn take(&self) -> Option<i32> {
+        Some(self.0.swap(i32::MAX, Ordering::Relaxed)).filter(|&min| min != i32::MAX)
     }
 }
 
@@ -187,6 +213,9 @@ pub struct Snapshot {
     pub callback_us_max: u32,
     /// worst fraction of the deadline used, 1.0 being the deadline itself
     pub load: f32,
+    /// output.audio's smallest margin before playback, `None` when no
+    /// callback had audio queued ahead of it
+    pub margin_us_min: Option<i32>,
 }
 
 /// Why the output device could not be opened or streamed to. The driver's

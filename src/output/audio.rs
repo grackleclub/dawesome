@@ -330,9 +330,17 @@ where
     tally
 }
 
-/// Count one callback's `tally` into `stats`, given the `used_us` it took,
-/// and push a fault for each thing that went wrong.
-fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sample_rate: u32) {
+/// Count one callback's `tally` into `stats`, given the `used_us` it took
+/// and the `queued_us` of audio ahead of it when called, and push a fault
+/// for each thing that went wrong.
+fn account(
+    stats: &Stats,
+    faults: &mut Reporter,
+    tally: &Tally,
+    used_us: u32,
+    queued_us: u32,
+    sample_rate: u32,
+) {
     // accumulated in `fill`, then written once per callback rather than
     // once per sample
     stats
@@ -380,6 +388,18 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
                 budget_us: budget_us as u32,
             });
         }
+    }
+
+    // a deadline overrun measures only the callback; the margin also
+    // shrinks when the callback starts late. through a sound server the
+    // queue is the plugin's, so a dropout downstream can come with a
+    // positive margin: the driver's underrun, not this, reports the gap.
+    // nothing queued is cpal filling before the device starts.
+    if queued_us > 0 {
+        let margin_us = i64::from(queued_us) - i64::from(used_us);
+        stats
+            .margin_us_min
+            .record(margin_us.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
     }
 }
 
@@ -441,7 +461,8 @@ where
                 }
 
                 let used_us = start.elapsed().as_micros() as u32;
-                account(&stats, faults, &tally, used_us, sample_rate);
+                let queued_us = output.as_micros() as u32;
+                account(&stats, faults, &tally, used_us, queued_us, sample_rate);
             },
             // counted and kept as a kind, not printed: the tui owns the
             // screen, and this may run on the audio thread

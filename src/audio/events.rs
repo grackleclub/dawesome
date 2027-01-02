@@ -153,6 +153,8 @@ pub fn played(device: &str, snap: &super::Snapshot) {
         buffer = snap.buffer_frames,
         output_ms = f64::from(snap.output_us) / 1000.0,
         load = snap.load,
+        // absent when no callback had audio queued ahead of it
+        margin_min_ms = snap.margin_us_min.map(|us| f64::from(us) / 1000.0),
         "played"
     );
 }

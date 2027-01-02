@@ -73,7 +73,7 @@ fn an_overrun_and_a_full_output_tee_are_faults() {
     let mut faults = Faults::new(64);
     let mut tx = faults.ring();
     // 48 frames at 48 kHz is a 1000 µs deadline
-    account(&stats, &mut tx, &overrun(), 1500, 48_000);
+    account(&stats, &mut tx, &overrun(), 1500, 5000, 48_000);
     faults.drain();
     assert_eq!(
         faults.last(),
@@ -84,6 +84,46 @@ fn an_overrun_and_a_full_output_tee_are_faults() {
         })
     );
     assert_eq!(stats.snapshot().overruns, 1);
+}
+
+// 240 frames at 48 kHz is a 5000 µs deadline, so no overrun either
+#[test]
+fn a_callback_that_uses_more_than_was_queued_has_a_negative_margin() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let tally = Tally {
+        frames: 240,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &tally, 2500, 2000, 48_000);
+    assert_eq!(stats.snapshot().margin_us_min, Some(-500));
+}
+
+// before the device starts, cpal's first callbacks fill with nothing queued
+#[test]
+fn a_callback_with_nothing_queued_records_no_margin() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    account(&stats, &mut tx, &Tally::default(), 500, 0, 48_000);
+    assert_eq!(stats.snapshot().margin_us_min, None);
+}
+
+#[test]
+fn the_smallest_margin_resets_with_each_snapshot() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(64);
+    let mut tx = faults.ring();
+    let tally = Tally {
+        frames: 48,
+        ..Tally::default()
+    };
+    account(&stats, &mut tx, &tally, 200, 1000, 48_000);
+    account(&stats, &mut tx, &tally, 700, 1000, 48_000);
+    account(&stats, &mut tx, &tally, 400, 1000, 48_000);
+    assert_eq!(stats.snapshot().margin_us_min, Some(300));
+    assert_eq!(stats.snapshot().margin_us_min, None);
 }
 
 // a full ring loses the record, and the count still moves
@@ -97,7 +137,7 @@ fn faults_never_allocate_whether_the_ring_has_room_or_is_full() {
     let room = tx.slots();
     let info = allocation_counter::measure(|| {
         for _ in 0..room {
-            account(&stats, &mut tx, &tally, 1500, 48_000);
+            account(&stats, &mut tx, &tally, 1500, 5000, 48_000);
             stream_error(&stats, &mut tx, &error, StreamName::OutputAudio);
         }
     });
@@ -136,7 +176,7 @@ fn a_clean_callback_ends_an_underrun_streak() {
     stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
     stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
     assert_eq!(stats.streak.load(Ordering::Relaxed), 2);
-    account(&stats, &mut tx, &Tally::default(), 10, 48_000);
+    account(&stats, &mut tx, &Tally::default(), 10, 5000, 48_000);
     stream_error(&stats, &mut tx, &xrun, StreamName::OutputAudio);
     faults.drain();
     assert!(matches!(
@@ -171,7 +211,7 @@ fn instrument_and_output_tee_drops_are_counted_apart() {
         instrument_tee_dropped: 3,
         ..Tally::default()
     };
-    account(&stats, &mut tx, &instrument, 10, 48_000);
+    account(&stats, &mut tx, &instrument, 10, 5000, 48_000);
     faults.drain();
     assert_eq!(
         faults.last(),
@@ -188,7 +228,7 @@ fn instrument_and_output_tee_drops_are_counted_apart() {
         output_tee_dropped: 2,
         ..Tally::default()
     };
-    account(&stats, &mut tx, &output, 10, 48_000);
+    account(&stats, &mut tx, &output, 10, 5000, 48_000);
     faults.drain();
     assert_eq!(
         faults.last(),
