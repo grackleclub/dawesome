@@ -423,6 +423,13 @@ fn check_shows_debug_only_when_verbose() {
 fn check_records_every_level_unless_told_otherwise() {
     let temp = scratch("record");
     let home = temp.path();
+    // dawesome writes the stock files only into a folder it creates
+    checked(home, &["edit", "--sync"]);
+    let settings = format!(
+        "return {{ version = \"{}\", log = {{ level = daw.log.level.debug }} }}",
+        dawesome::release::VERSION
+    );
+    std::fs::write(home.join(".local/share/dawesome/settings.lua"), settings).unwrap();
     let (_, log) = checked(home, &["check", VERBOSE]);
     assert_eq!(scene_levels(&log), ["INFO", "DEBUG"], "{log}");
     let (_, log) = checked(home, &["--log-level", "info", "check", VERBOSE]);

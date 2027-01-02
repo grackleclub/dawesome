@@ -23,7 +23,7 @@ fn no_filter_means_none() {
 
 #[test]
 fn lowpass_reads_into_filter() {
-    let scene = with_filter("filter.lowpass({ cutoff = 800 })").unwrap();
+    let scene = with_filter("filter.lowpass({ cutoff = 800, resonance = 0 })").unwrap();
     assert_eq!(
         scene.filter,
         Some(crate::spec::Filter {
@@ -32,7 +32,7 @@ fn lowpass_reads_into_filter() {
             damping: std::f32::consts::SQRT_2,
             root: 1.0,
             cutoff_mod: None,
-            glide: std::time::Duration::from_millis(5),
+            glide: settings().bake.cutoff_glide,
         })
     );
 }

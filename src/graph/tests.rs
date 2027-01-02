@@ -19,6 +19,12 @@ pads:connect(a)
 return daw.scene({ input = { pads } })
 ";
 
+const KEYBOARD_AND_MIDI_INTO_A_SHELF: &str =
+    include_str!("../../tests/lua/cases/keyboard_and_midi_into_a_shelf.lua");
+
+const FIVE_NOTES_ONE_KEYBOARD: &str =
+    include_str!("../../tests/lua/cases/five_notes_one_keyboard.lua");
+
 fn scene(source: &str) -> Scene {
     load_source(source, "test", 48000).unwrap()
 }
@@ -43,28 +49,34 @@ fn scene_with_voices(count: usize) -> String {
 }
 
 #[test]
-fn the_default_scene_is_one_row_into_the_filter() {
-    let t = topology(DEFAULT_SCENE, false);
-    let labels: Vec<_> = t
-        .nodes
-        .iter()
-        .map(|n| (n.column, n.label.as_str()))
-        .collect();
+fn two_sources_on_one_voice_are_one_row_into_the_filter() {
+    let loaded = scene(KEYBOARD_AND_MIDI_INTO_A_SHELF);
+    let t = topology(KEYBOARD_AND_MIDI_INTO_A_SHELF, false);
+    let placed: Vec<_> = t.nodes.iter().map(|n| (n.column, n.role)).collect();
     assert_eq!(
-        labels,
+        placed,
         [
-            (Column::In, "qwerty"),
-            (Column::In, "midi"),
-            (Column::Voice, "morph"),
-            (Column::Sum, "Σ"),
-            (Column::Mix, "lowpass"),
-            (Column::Out, "test device"),
+            (Column::In, Role::Keyboard),
+            (Column::In, Role::Midi),
+            (Column::Voice, Role::Instrument(0)),
+            (Column::Sum, Role::Sum),
+            (Column::Mix, Role::Filter),
+            (Column::Out, Role::Output),
         ]
     );
+    let at = |role| t.nodes.iter().position(|n| n.role == role).unwrap();
+    let label = |role| t.nodes[at(role)].label.as_str();
+    assert_eq!(Some(label(Role::Keyboard)), loaded.keymap.name.as_deref());
+    assert_eq!(label(Role::Instrument(0)), "bass");
+    assert_eq!(label(Role::Output), "test device");
+    let kind = loaded.filter_report.as_ref().unwrap().kind;
+    assert!(kind.contains('_'), "{kind}");
+    assert_eq!(label(Role::Filter), kind.replace('_', " "));
+
     let grid = Grid::new(&t);
     // a line's number is its voice's, else its source's
-    assert_eq!(grid.row(1), Some(2));
-    assert_eq!(grid.row(2), Some(1));
+    assert_eq!(grid.row(1), Some(at(Role::Instrument(0))));
+    assert_eq!(grid.row(2), Some(at(Role::Midi)));
     assert_eq!(grid.row(3), None);
 }
 
@@ -245,10 +257,10 @@ return daw.scene({ input = { pads } })
 
 #[test]
 fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
-    let mut scene = scene(DEFAULT_SCENE);
+    let mut scene = scene(FIVE_NOTES_ONE_KEYBOARD);
     // as `Session::open` hands them to the player before wiring the graph
     let taken = std::mem::take(&mut scene.timeline.instruments);
-    assert_eq!(taken[0].voice_count(), 32);
+    assert_eq!(taken[0].voice_count(), 5);
     let streams = Streams {
         output: 0,
         input: None,
@@ -260,7 +272,7 @@ fn the_keyboard_counts_its_voices_after_the_player_takes_the_instruments() {
         .iter()
         .position(|n| n.role == Role::Keyboard)
         .unwrap();
-    assert_eq!(t.nodes[keyboard].voices, 32);
+    assert_eq!(t.nodes[keyboard].voices, 5);
 }
 
 fn last_line(t: &Topology, grid: &Grid) -> usize {

@@ -4,6 +4,37 @@ fn definitions() -> String {
     write::meta(&lua(None).unwrap()).unwrap()
 }
 
+/// The row of `options` named `key`.
+fn row(options: &mlua::Table, key: &str) -> mlua::Table {
+    options
+        .sequence_values::<mlua::Table>()
+        .map(Result::unwrap)
+        .find(|row| row.get::<String>(1).unwrap() == key)
+        .unwrap_or_else(|| panic!("{key}"))
+}
+
+/// The built-in file's row for the option or group at `path`.
+fn option(lua: &mlua::Lua, path: &[&str]) -> mlua::Table {
+    let (last, groups) = path.split_last().unwrap();
+    let mut options = write::options(lua).unwrap();
+    for group in groups {
+        options = write::inner(&row(&options, group)).unwrap().expect(group);
+    }
+    row(&options, last)
+}
+
+/// A group's comment, as the options file has it.
+fn group_comment(lua: &mlua::Lua, path: &[&str]) -> String {
+    option(lua, path).get("comment").unwrap()
+}
+
+/// An option's type then its comment, as the options file has them.
+fn type_and_comment(lua: &mlua::Lua, path: &[&str]) -> String {
+    let option = option(lua, path);
+    let (ty, comment): (String, String) = (option.get(3).unwrap(), option.get(4).unwrap());
+    format!("{ty} {comment}")
+}
+
 #[test]
 fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     let meta = definitions();
@@ -13,12 +44,28 @@ fn the_definitions_name_each_class_for_its_path_after_its_fields() {
     assert!(at("---@class daw.ConfigTui\n") < at("---@class daw.Config\n"));
     assert!(at("---@class daw.ConfigTuiSource\n") < at("---@class daw.ConfigTui\n"));
     at("---@class daw.ConfigInputAudio\n");
-    at("---@field render? daw.ConfigTuiMeterLatencyRender ms, pushed until the callback applied it\n");
-    at("---@field queue? integer events each input's ring holds for the audio thread: the keyboard's, and one per MIDI port\n");
-    at("---@field level? daw.log.level.debug|daw.log.level.info|daw.log.level.warn|daw.log.level.error the least severe event log.jsonl records; RUST_LOG and --log-level override it\n");
-    at("---@field fps? daw.ConfigTuiFps the footer's frame rate, against the ideal 1000 / poll; colors are theme roles fps.*\n");
+    let lua = lua(None).unwrap();
+    at(&format!(
+        "---@field render? daw.ConfigTuiMeterLatencyRender {}\n",
+        group_comment(&lua, &["tui", "meter", "latency", "render"])
+    ));
+    at(&format!(
+        "---@field queue? {}\n",
+        type_and_comment(&lua, &["input", "queue"])
+    ));
+    at(&format!(
+        "---@field level? {}\n",
+        type_and_comment(&lua, &["log", "level"])
+    ));
+    at(&format!(
+        "---@field fps? daw.ConfigTuiFps {}\n",
+        group_comment(&lua, &["tui", "fps"])
+    ));
     at("---@field tui? daw.ConfigTui\n");
-    at("---@field voice? daw.Monitor[] monitors each instrument shows at start, unless its scene's show names it\n");
+    at(&format!(
+        "---@field voice? {}\n",
+        type_and_comment(&lua, &["tui", "show", "voice"])
+    ));
     let template = template().unwrap();
     assert!(template.contains("\n---@type daw.Config\nreturn {\n"));
 }

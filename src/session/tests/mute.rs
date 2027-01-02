@@ -235,10 +235,19 @@ fn the_settings_choose_what_entering_a_muted_voice_does() {
     assert_eq!(OnMuted::new(true, false), OnMuted::Unmute);
     assert_eq!(OnMuted::new(false, true), OnMuted::Warn);
     assert_eq!(OnMuted::new(false, false), OnMuted::Nothing);
-    let tui = tui();
-    assert!(!tui.unmute_auto);
-    assert!(tui.unmute_warn);
-    assert_eq!(on(Role::Sum).on_muted, OnMuted::Warn);
+    for (auto, warn) in [(true, true), (true, false), (false, true), (false, false)] {
+        let mut tui = tui();
+        tui.unmute_auto = auto;
+        tui.unmute_warn = warn;
+        let model = started(
+            DEFAULT_SCENE,
+            true,
+            Gating::Held,
+            &tui,
+            Persisted::first(&tui, Severity::Info),
+        );
+        assert_eq!(model.on_muted, OnMuted::new(auto, warn), "{auto} {warn}");
+    }
 }
 
 #[test]

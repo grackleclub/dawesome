@@ -68,7 +68,9 @@ fn the_template_names_no_folder() {
     let written = template().unwrap();
     assert!(!written.contains("custom_dir"), "{written}");
     assert!(
-        written.contains("\t-- editor = \"\", -- editor after"),
+        written
+            .lines()
+            .any(|line| line.starts_with("\t-- editor = ")),
         "{written}"
     );
 }

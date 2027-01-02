@@ -52,14 +52,17 @@ fn a_number_written_whole_is_still_a_number() {
 
 #[test]
 fn a_constant_is_its_lua_source() {
-    let config = resolve(None, None).unwrap();
+    let config = user(&current(
+        "log = { level = daw.log.level.error }, tui = { theme = daw.theme.dracula }",
+    ))
+    .unwrap();
     assert_eq!(
         setting(&config, "log.level"),
-        &Setting::Text("daw.log.level.debug".to_string())
+        &Setting::Text("daw.log.level.error".to_string())
     );
     assert_eq!(
         setting(&config, "tui.theme"),
-        &Setting::Text("daw.theme.default".to_string())
+        &Setting::Text("daw.theme.dracula".to_string())
     );
     assert!(config.settings.iter().all(|(path, _)| path != "tui.color"));
     let set = user("return { tui = { color = { popup = { key = 'red' } } } }").unwrap();

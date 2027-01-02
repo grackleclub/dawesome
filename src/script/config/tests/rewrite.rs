@@ -15,7 +15,8 @@ fn table(lua: &mlua::Lua, source: &str) -> mlua::Table {
 
 #[test]
 fn the_users_values_are_kept_and_set() {
-    let source = "return { version = '0.0.1', buffer = { size = 2 * 64 }, editor = 'nvim' }";
+    let source =
+        "return { version = '0.0.1', buffer = { size = 2 * 64, max = 1024 }, editor = 'nvim' }";
     let (text, _) = updated(source);
     let lua = lua(None).unwrap();
     let new = table(&lua, &text);
@@ -30,7 +31,7 @@ fn the_users_values_are_kept_and_set() {
 
 #[test]
 fn every_other_option_is_named_and_left_at_its_default() {
-    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    let source = "return { version = '0.0.1', buffer = { size = 128, max = 1024 } }";
     let (text, added) = updated(source);
     assert_eq!(lacking(&text, "test", None).unwrap(), None);
     assert!(added.contains(&"tui.poll".to_string()), "{added:?}");
@@ -39,7 +40,10 @@ fn every_other_option_is_named_and_left_at_its_default() {
     let tui: mlua::Table = new.get("tui").unwrap();
     assert_eq!(tui.get::<mlua::Value>("poll").unwrap(), mlua::Value::Nil);
     let buffer: mlua::Table = new.get("buffer").unwrap();
-    assert_eq!(buffer.get::<mlua::Value>("max").unwrap(), mlua::Value::Nil);
+    assert_eq!(
+        buffer.get::<mlua::Value>("fallback_factor").unwrap(),
+        mlua::Value::Nil
+    );
 }
 
 #[test]
@@ -53,7 +57,7 @@ fn the_version_is_this_one() {
 
 #[test]
 fn a_rewrite_that_loads_differently_is_refused() {
-    let source = "return { version = '0.0.1', buffer = { size = 128 } }";
+    let source = "return { version = '0.0.1', buffer = { size = 128, max = 1024 } }";
     let (text, _) = updated(source);
     let changed = text.replace("size = 128", "size = 256");
     assert!(matches!(
@@ -68,7 +72,7 @@ fn a_rewrite_that_loads_differently_is_refused() {
 
 #[test]
 fn remarks_that_look_like_options_cause_no_duplicate_or_refusal() {
-    let source = "return {\n\tversion = '0.0.1',\n\t-- editor = nvim\n\t-- x = x + 1\n\tbuffer = { size = 128 },\n}\n";
+    let source = "return {\n\tversion = '0.0.1',\n\t-- editor = nvim\n\t-- x = x + 1\n\tbuffer = { size = 128, max = 1024 },\n}\n";
     let (text, _) = updated(source);
     let editor = text
         .lines()

@@ -237,11 +237,16 @@ fn a_keyboard_control_replaces_the_layouts() {
 }
 
 #[test]
-fn the_keyboard_starts_an_octave_down_by_default() {
+fn the_keyboard_starts_at_the_settings_octave_by_default() {
     let keymap = with_keyboard("daw.input.keyboard({})").unwrap().keymap;
+    let built_in = settings().defaults.keyboard;
     assert_eq!(
         (keymap.octave, keymap.octave_low, keymap.octave_high),
-        (-1, 2, 3)
+        (
+            built_in.octave,
+            built_in.octave_low as i32,
+            built_in.octave_high as i32,
+        )
     );
 }
 

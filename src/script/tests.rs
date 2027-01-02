@@ -82,6 +82,27 @@ fn settings() -> crate::spec::Config {
     config_defaults()
 }
 
+/// Points per waveform cycle and per curve under [`fixed`].
+const TABLE_SIZE: usize = 2048;
+const CURVE_POINTS: usize = 1024;
+
+/// The built-in settings, with what a scene leaves out and the bake
+/// sizes set here: for tests that count steps, samples or points.
+fn fixed() -> crate::spec::Config {
+    let mut config = settings();
+    config.defaults.sequence_division = 1.0;
+    config.defaults.sequence_loop = 1;
+    config.defaults.note_duration = 0.5;
+    config.bake.table_size = TABLE_SIZE;
+    config.bake.curve_points = CURVE_POINTS;
+    config
+}
+
+/// As [`load_source`], under [`fixed`].
+fn load_fixed(source: &str, name: &str, sample_rate: u32) -> Result<Scene, Error> {
+    load_in(source, name, sample_rate, None, None, &fixed())
+}
+
 /// A scene in `tests/lua/loader/{case}/`, the folder its modules sit in.
 fn fixture(case: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -223,7 +244,7 @@ fn one_instrument(attack_ms: u32, rate: u32) -> Scene {
         }})
         "#
     );
-    load_source(&source, "test", rate).unwrap()
+    load_fixed(&source, "test", rate).unwrap()
 }
 
 // `body` may play the instruments `a` and `b`.

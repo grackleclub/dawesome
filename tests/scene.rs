@@ -5,12 +5,13 @@ use std::path::Path;
 
 #[test]
 fn the_stock_lick_scene_bakes_clean() {
+    let config = script::built_in_config().unwrap();
     let scene = script::load(
         Path::new("lua/stock/scene/lick.lua"),
         48000,
         // no home folder: the stock files it requires come from the binary
         None,
-        &dawesome::script::built_in_config().unwrap(),
+        &config,
     )
     .unwrap();
 
@@ -20,7 +21,7 @@ fn the_stock_lick_scene_bakes_clean() {
     assert!(scene.sequences[0].step_ms > 0.0);
     let wave = &scene.timeline.instruments[0].wave();
     assert_eq!(wave.frame_count(), 1);
-    assert_eq!(wave.frame(0).len(), 2048);
+    assert_eq!(wave.frame(0).len(), config.bake.table_size);
     assert!(scene.reports.iter().all(|(_, r)| r.diagnostics.is_empty()));
 }
 

@@ -13,7 +13,7 @@ fn seq(steps: &str) -> Scene {
         }})
         "#
     );
-    load_source(&source, "test", 48000).unwrap()
+    load_fixed(&source, "test", 48000).unwrap()
 }
 
 #[test]
@@ -225,9 +225,12 @@ fn with_voices(voice_count: &str) -> Result<Scene, Error> {
 }
 
 #[test]
-fn voice_count_defaults_to_32() {
+fn voice_count_defaults_to_the_setting() {
     let scene = with_voices("").unwrap();
-    assert_eq!(scene.timeline.instruments[0].voice_count(), 32);
+    assert_eq!(
+        scene.timeline.instruments[0].voice_count(),
+        settings().defaults.voice_count as usize
+    );
 }
 
 #[test]
@@ -260,7 +263,7 @@ fn constructors_leave_the_callers_table_alone() {
 fn list_builds_from_a_function_body() {
     // the point of seq.list: a loop inline where its result is used
     let source = case("list_builds_from_a_function_body");
-    let scene = load_source(&source, "test", 48000).unwrap();
+    let scene = load_fixed(&source, "test", 48000).unwrap();
 
     // 3 iterations × 3 steps = 9 per pattern, chained twice
     assert_eq!(scene.sequences[0].steps, 18);
@@ -272,6 +275,7 @@ fn a_chain_concatenates_patterns() {
     let scene = arranged(
         r#"
         chain = { { a:note(60), a:note(61) }, { a:note(70) }, { a:note(60), a:note(61) } },
+        loop = 1,
         "#,
     );
     assert_eq!(scene.sequences[0].steps, 5); // 2 + 1 + 2
@@ -290,7 +294,7 @@ fn loop_repeats_the_whole_chain() {
 
 #[test]
 fn play_starts_every_sequence_together() {
-    let scene = load_source(&case("play_starts_every_sequence_together"), "test", 48000).unwrap();
+    let scene = load_fixed(&case("play_starts_every_sequence_together"), "test", 48000).unwrap();
     assert_eq!(scene.timeline.instruments.len(), 2);
     assert_eq!(scene.sequences.len(), 2);
     assert_eq!(scene.sequences[1].step_ms, 500.0, "bpm is the scene's");
@@ -317,7 +321,7 @@ fn played(scene: &str) -> Vec<(u8, Option<u8>)> {
          local g = daw.scale.ionian:on(67)\n\
          {scene}"
     );
-    let scene = load_source(&source, "test", 48000).unwrap();
+    let scene = load_fixed(&source, "test", 48000).unwrap();
     scene
         .timeline
         .events
@@ -447,8 +451,8 @@ fn a_transposed_instrument_bakes_its_transposition() {
 fn a_sequence_in_a_chain_keeps_its_own_division() {
     // 48000 Hz at 60 bpm: a sixteenth is 12000 samples, a quintuplet 9600
     let source = "local lead = daw.instrument({})\n\
-                  local five = daw.sequence({ division = 5, steps = { lead:note(60), lead:note(62), lead:note(64), lead:note(65), lead:note(67, { duration = 1 }) } })\n\
-                  return daw.scene({ bpm = 60, play = { daw.sequence({ division = 4, \
+                  local five = daw.sequence({ division = 5, loop = 1, steps = { lead:note(60), lead:note(62), lead:note(64), lead:note(65), lead:note(67, { duration = 1 }) } })\n\
+                  return daw.scene({ bpm = 60, play = { daw.sequence({ division = 4, loop = 1, \
                   chain = { { lead:note(48), lead:note(50) }, five, { lead:note(52) } } }) } })";
     let scene = load_source(source, "test", 48000).unwrap();
     let ons: Vec<(u64, u8)> = scene

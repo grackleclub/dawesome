@@ -43,10 +43,15 @@ fn the_options_file_written_with_nothing_set_reads_back_the_same() {
 
 #[test]
 fn a_value_the_settings_set_becomes_that_options_default() {
-    let after = settings(&promoted("tui = { log = { rows = 9 } }"));
     let mut want = built_in_settings();
-    assert_eq!(want["tui.log.rows"], Setting::Integer(4));
-    want.insert("tui.log.rows".to_string(), Setting::Integer(9));
+    let Setting::Integer(rows) = want["tui.log.rows"] else {
+        panic!("{:?}", want["tui.log.rows"]);
+    };
+    // another value, at least the one row the pane must have
+    let other = if rows > 1 { rows - 1 } else { rows + 1 };
+    let source = format!("tui = {{ log = {{ rows = {other} }} }}");
+    let after = settings(&promoted(&source));
+    want.insert("tui.log.rows".to_string(), Setting::Integer(other));
     assert_eq!(after, want);
 }
 
