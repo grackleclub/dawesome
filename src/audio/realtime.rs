@@ -13,10 +13,12 @@ mod os;
 #[cfg(not(target_os = "linux"))]
 #[path = "realtime/other.rs"]
 mod os;
+#[cfg(target_os = "linux")]
+mod watch;
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
@@ -119,18 +121,23 @@ pub(crate) fn readiness(priority: u32) -> Readiness {
 }
 
 type Promote = dyn Fn(Target, &Request) -> Outcome + Send;
+type Demote = dyn Fn(Target) -> Result<(), String> + Send;
 
 struct Shared {
     /// the thread waiting to be promoted, 0 for none; written last
     tid: AtomicI64,
     pthread: AtomicU64,
     stop: AtomicBool,
+    /// the thread last promoted, for the watcher to demote
+    promoted: Mutex<Option<Target>>,
 }
 
 /// Owns the helper thread; dropping it stops the helper.
 pub(crate) struct Promoter {
     shared: Arc<Shared>,
     helper: Option<JoinHandle<()>>,
+    #[cfg(target_os = "linux")]
+    _watcher: watch::Watcher,
 }
 
 /// The audio thread's end: names its thread and wakes the helper.
@@ -142,21 +149,30 @@ pub(crate) struct Ask {
 
 impl Promoter {
     /// A helper that promotes each thread that asks, per `request`, and
-    /// records what became of it in `stats`.
+    /// records what became of it in `stats`. One that runs past its soft
+    /// CPU limit is demoted to normal priority.
     pub(crate) fn spawn(request: Request, stats: Arc<Stats>) -> io::Result<Self> {
-        Self::with(request, stats, os::promote)
+        Self::with(request, stats, os::promote, os::demote)
     }
 
     fn with(
         request: Request,
         stats: Arc<Stats>,
         promote: impl Fn(Target, &Request) -> Outcome + Send + 'static,
+        demote: impl Fn(Target) -> Result<(), String> + Send + 'static,
     ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             tid: AtomicI64::new(0),
             pthread: AtomicU64::new(0),
             stop: AtomicBool::new(false),
+            promoted: Mutex::new(None),
         });
+        // before the helper, so no thread is promoted unwatched
+        #[cfg(target_os = "linux")]
+        let watcher =
+            watch::Watcher::spawn(Arc::clone(&shared), Arc::clone(&stats), Box::new(demote))?;
+        #[cfg(not(target_os = "linux"))]
+        drop(demote);
         let theirs = Arc::clone(&shared);
         let promote: Box<Promote> = Box::new(promote);
         let helper = thread::Builder::new()
@@ -165,6 +181,8 @@ impl Promoter {
         Ok(Self {
             shared,
             helper: Some(helper),
+            #[cfg(target_os = "linux")]
+            _watcher: watcher,
         })
     }
 
@@ -223,7 +241,14 @@ fn serve(shared: &Shared, request: &Request, stats: &Stats, promote: &Promote) {
             };
             let outcome = promote(target, request);
             match outcome {
-                Outcome::Promoted { .. } => stats.record_realtime(Realtime::Promoted),
+                Outcome::Promoted { .. } => {
+                    // before recording, so the watcher can demote it at once
+                    *shared
+                        .promoted
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner) = Some(target);
+                    stats.record_realtime(Realtime::Promoted);
+                }
                 Outcome::Refused { .. } => stats.record_realtime(Realtime::Refused),
                 Outcome::Unsupported => {}
             }

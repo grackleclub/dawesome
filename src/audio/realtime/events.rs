@@ -2,7 +2,7 @@
 
 use std::io;
 
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::{Outcome, Request, Via};
 
@@ -39,4 +39,23 @@ pub(super) fn outcome(tid: i64, request: &Request, outcome: &Outcome) {
         ),
         Outcome::Unsupported => {}
     }
+}
+
+pub(super) fn demoted(tid: i64) {
+    error!(
+        target: "output.audio",
+        tid,
+        alert = true,
+        "realtime cpu limit passed: demoted to normal priority"
+    );
+}
+
+pub(super) fn not_demoted(tid: i64, error: &str) {
+    error!(
+        target: "output.audio",
+        tid,
+        error,
+        alert = true,
+        "realtime cpu limit passed: not demoted"
+    );
 }

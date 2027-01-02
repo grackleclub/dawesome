@@ -270,6 +270,17 @@ fn a_played_run_reports_a_refused_realtime_request() {
 }
 
 #[test]
+fn a_played_run_reports_a_demoted_callback() {
+    let demoted = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Demoted,
+        ..Default::default()
+    };
+    let found = played(&demoted);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(found[0].source, Source::Cli(Cli::RealtimeDemoted)));
+}
+
+#[test]
 fn a_midi_device_left_unplayed_is_a_diagnostic() {
     use crate::input::midi::Status;
     let found = crate::input::events::midi_status(&Status::NotFound("pads".to_string()));

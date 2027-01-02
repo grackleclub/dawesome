@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
 use thread_priority::{
-    set_thread_priority_and_policy, thread_native_id, RealtimeThreadSchedulePolicy, ThreadPriority,
-    ThreadPriorityValue, ThreadSchedulePolicy,
+    set_thread_priority_and_policy, thread_native_id, NormalThreadSchedulePolicy,
+    RealtimeThreadSchedulePolicy, ThreadPriority, ThreadPriorityValue, ThreadSchedulePolicy,
 };
 use zbus::blocking::Connection;
 use zbus::zvariant::OwnedValue;
@@ -103,6 +103,19 @@ fn rtkit(target: Target, request: &Request) -> Result<u32, Error> {
     Ok(asked.priority)
 }
 
+/// Back to normal priority, so the thread stops counting against its
+/// realtime CPU limit.
+pub(super) fn demote(target: Target) -> Result<(), String> {
+    // this also renices the calling thread to Min's nice 19, which any
+    // thread may set for itself; the watcher only waits on a signal
+    set_thread_priority_and_policy(
+        target.pthread as thread_priority::ThreadId,
+        ThreadPriority::Min,
+        ThreadSchedulePolicy::Normal(NormalThreadSchedulePolicy::Other),
+    )
+    .map_err(|error| error.to_string())
+}
+
 fn rtkit_limits(bus: &Connection) -> Result<Limits, Error> {
     Ok(Limits {
         priority: property::<i32>(bus, "MaxRealtimePriority")?.max(0) as u32,
@@ -151,9 +164,12 @@ fn property<T: TryFrom<OwnedValue>>(bus: &Connection, name: &'static str) -> Res
 }
 
 /// Past the soft limit of CPU without sleeping, a realtime thread's
-/// process gets SIGXCPU; past the hard limit, SIGKILL.
+/// process gets SIGXCPU, which the watcher answers by demoting it; past the
+/// hard limit, SIGKILL. rtkit checks the hard limit against its maximum.
 fn cpu_limit(asked: Duration) -> io::Result<()> {
-    let existing = getrlimit(Resource::Rttime).maximum.map(Duration::from_micros);
+    let existing = getrlimit(Resource::Rttime)
+        .maximum
+        .map(Duration::from_micros);
     let (soft, hard) = cpu_limits(asked, existing);
     setrlimit(
         Resource::Rttime,
@@ -166,7 +182,8 @@ fn cpu_limit(asked: Duration) -> io::Result<()> {
 }
 
 /// The soft and hard limits for `asked`, never above the `hard` limit
-/// already set (None is unlimited): only root may raise it.
+/// already set (None is unlimited): only root may raise it. At soft ==
+/// hard, SIGKILL follows SIGXCPU with no time to demote.
 pub(super) fn cpu_limits(asked: Duration, hard: Option<Duration>) -> (Duration, Duration) {
     let hard = hard.map_or(asked, |hard| hard.min(asked));
     (hard / 2, hard)

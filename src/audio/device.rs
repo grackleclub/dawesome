@@ -97,6 +97,8 @@ pub enum Realtime {
     Unasked,
     Promoted,
     Refused,
+    /// promoted, then dropped to normal priority past its CPU limit
+    Demoted,
 }
 
 impl Stats {
@@ -108,6 +110,7 @@ impl Stats {
         match self.realtime.load(Ordering::Relaxed) {
             x if x == Realtime::Promoted as u8 => Realtime::Promoted,
             x if x == Realtime::Refused as u8 => Realtime::Refused,
+            x if x == Realtime::Demoted as u8 => Realtime::Demoted,
             _ => Realtime::Unasked,
         }
     }

@@ -27,12 +27,21 @@ fn a_request_under_the_limits_is_unchanged() {
     assert_eq!(request().within(&limits), request());
 }
 
+fn kept(_: Target) -> Result<(), String> {
+    Ok(())
+}
+
 fn promoter() -> (Promoter, mpsc::Receiver<Target>) {
     let (tx, rx) = mpsc::channel();
-    let promoter = Promoter::with(request(), Arc::default(), move |target, _| {
-        tx.send(target).unwrap();
-        Outcome::Unsupported
-    })
+    let promoter = Promoter::with(
+        request(),
+        Arc::default(),
+        move |target, _| {
+            tx.send(target).unwrap();
+            Outcome::Unsupported
+        },
+        kept,
+    )
     .unwrap();
     (promoter, rx)
 }
@@ -42,15 +51,20 @@ fn promoter() -> (Promoter, mpsc::Receiver<Target>) {
 fn a_refused_request_is_recorded() {
     let stats = Arc::new(Stats::default());
     let (tx, rx) = mpsc::channel();
-    let promoter = Promoter::with(request(), Arc::clone(&stats), move |_, _| {
-        let refused = Outcome::Refused {
-            direct: String::new(),
-            rtkit: String::new(),
-        };
-        // the helper records after this returns, so the test waits below
-        tx.send(()).unwrap();
-        refused
-    })
+    let promoter = Promoter::with(
+        request(),
+        Arc::clone(&stats),
+        move |_, _| {
+            let refused = Outcome::Refused {
+                direct: String::new(),
+                rtkit: String::new(),
+            };
+            // the helper records after this returns, so the test waits below
+            tx.send(()).unwrap();
+            refused
+        },
+        kept,
+    )
     .unwrap();
     ask_from_a_new_thread(&promoter.ask());
     rx.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -96,6 +110,41 @@ fn asking_never_allocates() {
     let ask = promoter.ask();
     let info = allocation_counter::measure(|| ask.current_thread());
     assert_eq!(info.count_total, 0);
+}
+
+// a callback past its soft CPU limit gets SIGXCPU; the hard limit kills
+#[cfg(target_os = "linux")]
+#[test]
+fn a_cpu_limit_signal_demotes_the_promoted_thread() {
+    let stats = Arc::new(Stats::default());
+    let (promoted_tx, promoted) = mpsc::channel();
+    let (demoted_tx, demoted) = mpsc::channel();
+    let promoter = Promoter::with(
+        request(),
+        Arc::clone(&stats),
+        move |_, request| {
+            promoted_tx.send(()).unwrap();
+            Outcome::Promoted {
+                via: Via::Rtkit,
+                priority: request.priority,
+            }
+        },
+        move |target| {
+            demoted_tx.send(target).unwrap();
+            Ok(())
+        },
+    )
+    .unwrap();
+    let asked = ask_from_a_new_thread(&promoter.ask()).unwrap();
+    promoted.recv_timeout(Duration::from_secs(5)).unwrap();
+    // the helper marks the thread promoted once promote returns
+    while stats.snapshot().realtime != Realtime::Promoted {
+        std::thread::yield_now();
+    }
+    signal_hook::low_level::raise(signal_hook::consts::SIGXCPU).unwrap();
+    assert_eq!(demoted.recv_timeout(Duration::from_secs(5)), Ok(asked));
+    drop(promoter);
+    assert_eq!(stats.snapshot().realtime, Realtime::Demoted);
 }
 
 #[cfg(target_os = "linux")]

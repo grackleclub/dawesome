@@ -14,3 +14,7 @@ pub(super) fn current() -> Option<Target> {
 pub(super) fn promote(_target: Target, _request: &Request) -> Outcome {
     Outcome::Unsupported
 }
+
+pub(super) fn demote(_target: Target) -> Result<(), String> {
+    Ok(())
+}

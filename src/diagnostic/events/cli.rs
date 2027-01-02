@@ -274,6 +274,19 @@ pub(super) fn not_realtime(w: &Where) {
     );
 }
 
+pub(super) fn realtime_demoted(w: &Where) {
+    warn!(
+        target: TARGET,
+        kind = "realtime_demoted",
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn midi_not_found(w: &Where, device: &str) {
     warn!(
         target: TARGET,
