@@ -90,6 +90,10 @@ pub struct Stats {
     pub(crate) load_bits: AtomicU32,
     /// input.audio's worst fraction of its deadline; a gauge as `load_bits`
     input_load_bits: AtomicU32,
+    /// errors input.audio's driver reported; `errors` is output.audio's
+    pub(crate) input_audio_errors: AtomicU64,
+    /// the most recent input.audio callback's deadline
+    pub(crate) input_budget_us: AtomicU32,
     output_promotion: Promotion,
     input_promotion: Promotion,
 }
@@ -107,6 +111,14 @@ pub enum Realtime {
 }
 
 impl Stats {
+    /// The count of errors `stream`'s driver reported.
+    pub(crate) fn errors(&self, stream: StreamName) -> &AtomicU64 {
+        match stream {
+            StreamName::InputAudio => &self.input_audio_errors,
+            _ => &self.errors,
+        }
+    }
+
     /// `stream`'s realtime record.
     pub(crate) fn promotion(&self, stream: StreamName) -> &Promotion {
         match stream {
@@ -188,6 +200,9 @@ impl Stats {
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
             input_load: f32::from_bits(self.input_load_bits.swap(0, Ordering::Relaxed)),
+            input_audio_errors: self.input_audio_errors.load(Ordering::Relaxed),
+            input_budget_us: self.input_budget_us.load(Ordering::Relaxed),
+            input_buffer_frames: self.input_buffer_frames.load(Ordering::Relaxed),
             margin_us_min: self.margin_us_min.take(),
             realtime: self.output_promotion.realtime(),
             demotions: self.output_promotion.demotions(),
@@ -255,6 +270,11 @@ pub struct Snapshot {
     /// input.audio's worst fraction of its deadline, 0.0 with no
     /// input.audio
     pub input_load: f32,
+    /// errors input.audio's driver reported
+    pub input_audio_errors: u64,
+    pub input_budget_us: u32,
+    /// frames the most recent input.audio callback was handed
+    pub input_buffer_frames: u32,
     /// output.audio's smallest margin before playback, `None` when no
     /// callback had audio queued ahead of it
     pub margin_us_min: Option<i32>,
@@ -406,7 +426,7 @@ pub(crate) fn stream_error(
     error: &cpal::Error,
     stream: StreamName,
 ) {
-    stats.errors.fetch_add(1, Ordering::Relaxed);
+    stats.errors(stream).fetch_add(1, Ordering::Relaxed);
     let kind = stream_kind(error.kind());
     let (buffer, callback_us, streak) = match stream {
         StreamName::InputAudio => (

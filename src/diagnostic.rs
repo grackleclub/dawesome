@@ -243,10 +243,9 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
     if snap.stalls > 0 {
         found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("dawesome log"));
     }
-    if snap.errors > 0 {
-        found.push(
-            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("dawesome log"),
-        );
+    let errors = snap.errors + snap.input_audio_errors;
+    if errors > 0 {
+        found.push(Diagnostic::from(Cli::DeviceErrors { count: errors }).with_help("dawesome log"));
     }
     for (stream, realtime, demotions) in [
         (StreamName::OutputAudio, snap.realtime, snap.demotions),

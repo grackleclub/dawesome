@@ -165,7 +165,7 @@ pub fn played_input(device: &str, snap: &super::Snapshot) {
         target: "input.audio",
         device,
         overruns = snap.input_overruns,
-        input_errors = snap.input_errors,
+        errors = snap.input_audio_errors,
         tee_dropped = snap.input_audio_tee_dropped,
         peak = snap.input_audio_peak,
         load = snap.input_load,

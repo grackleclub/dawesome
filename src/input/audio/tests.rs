@@ -118,7 +118,9 @@ fn an_input_callback_records_its_load() {
     assert!((load - 222.0 / 666.666).abs() < 1e-3, "{load}");
     timed(&stats, &mut tx, 32, 400, 48_000);
     assert!(stats.promotion(StreamName::InputAudio).take_heavy());
-    assert!(stats.snapshot().input_load > 0.5);
+    let snap = stats.snapshot();
+    assert!(snap.input_load > 0.5);
+    assert_eq!(snap.input_budget_us, 666);
     // a gauge: a snapshot resets it
     assert_eq!(stats.snapshot().input_load, 0.0);
 }

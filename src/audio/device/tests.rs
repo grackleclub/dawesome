@@ -60,7 +60,8 @@ fn an_underrun_carries_its_streams_counters() {
             last_callback_us: 40,
         })
     );
-    assert_eq!(stats.snapshot().errors, 4);
+    let snap = stats.snapshot();
+    assert_eq!((snap.errors, snap.input_audio_errors), (3, 1));
 }
 
 #[test]
@@ -75,7 +76,8 @@ fn an_input_audio_error_is_counted_as_its_own() {
         faults.last(),
         Some(Fault::InputAudio(StreamKind::DeviceGone))
     );
-    assert_eq!(stats.snapshot().errors, 1);
+    let snap = stats.snapshot();
+    assert_eq!((snap.errors, snap.input_audio_errors), (0, 1));
 }
 
 const RANGE: cpal::SupportedBufferSize = cpal::SupportedBufferSize::Range { min: 64, max: 4096 };

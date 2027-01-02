@@ -293,6 +293,21 @@ fn a_played_run_reports_a_demoted_callback() {
 }
 
 #[test]
+fn a_played_run_counts_both_streams_driver_errors() {
+    let snap = crate::audio::Snapshot {
+        errors: 2,
+        input_audio_errors: 1,
+        ..Default::default()
+    };
+    let found = played(&snap);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::DeviceErrors { count: 3 })
+    ));
+}
+
+#[test]
 fn a_played_run_names_the_stream_realtime_failed_on() {
     let snap = crate::audio::Snapshot {
         realtime: crate::audio::Realtime::Promoted,

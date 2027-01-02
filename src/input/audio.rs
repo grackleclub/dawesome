@@ -178,7 +178,9 @@ impl Input {
                 StreamName::InputAudio,
             ),
             None => {
-                self.stats.errors.fetch_add(1, Ordering::Relaxed);
+                self.stats
+                    .errors(StreamName::InputAudio)
+                    .fetch_add(1, Ordering::Relaxed);
             }
         }
     }
@@ -318,7 +320,9 @@ where
                 }
                 // the count is kept even when the record cannot be
                 None => {
-                    error_stats.errors.fetch_add(1, Ordering::Relaxed);
+                    error_stats
+                        .errors(StreamName::InputAudio)
+                        .fetch_add(1, Ordering::Relaxed);
                 }
             }
         },
@@ -335,6 +339,9 @@ fn timed(stats: &Stats, faults: &mut Reporter, frames: u32, used_us: u32, sample
     if budget_us <= 0.0 {
         return;
     }
+    stats
+        .input_budget_us
+        .store(budget_us as u32, Ordering::Relaxed);
     stats.record_input_load(used_us as f32 / budget_us);
     if used_us as f32 > budget_us {
         stats.input_overruns.fetch_add(1, Ordering::Relaxed);
