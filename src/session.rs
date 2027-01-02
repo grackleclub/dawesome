@@ -1162,6 +1162,8 @@ pub struct Session {
     pub(crate) device: String,
     /// Whether input.audio opened beside the output.
     pub(crate) audio_in: bool,
+    /// The window each stream event covers.
+    pub(crate) stream_window: std::time::Duration,
     /// Kept only so the stream plays until the session drops.
     _stream: audio::Running,
 }
@@ -1340,6 +1342,7 @@ impl Session {
             sample_rate: output.sample_rate,
             device: output.name.clone(),
             audio_in,
+            stream_window: config.log.stream,
             _midi: connections,
             _stream: stream,
         })

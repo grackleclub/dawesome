@@ -16,12 +16,14 @@ pub(crate) mod render;
 pub(crate) mod sample_type;
 pub(crate) mod timing;
 pub(crate) mod watchdog;
+mod window;
 
 pub use device::{Error, Realtime, Snapshot, Stats, Stream};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
 pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};
 pub use watchdog::{Reopen, Running};
+pub use window::Window;
 
 /// The callback's render step, for `benches/` only: a bench links the
 /// crate from outside, so it sees only what is public.

@@ -27,7 +27,7 @@ fn counts_survive_a_full_queue() {
             tracing::warn!(target: "output.audio", "tee dropped");
         }
         tracing::error!(target: "output.audio", "underrun");
-        tracing::info!(target: "output.audio", "played");
+        tracing::info!(target: "output.audio", "stream");
     });
     assert_eq!(queue.counts(), Counts { warn: 5, error: 1 });
     assert!(queue.dropped() >= 5);

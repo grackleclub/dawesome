@@ -132,7 +132,7 @@ fn a_sample_format_maps_to_its_sample_type() {
     assert_eq!(SampleType::from(SampleFormat::I24), SampleType::Other);
 }
 
-// the TUI takes a snapshot each frame, so a run's played event merges them
+// play reads its snapshots each window, so its run's diagnostics merge them
 #[test]
 fn merged_snapshots_keep_the_runs_worst_gauges_and_latest_counts() {
     let mut run = Snapshot {

@@ -133,44 +133,50 @@ pub(crate) fn clipped(severity: Severity, samples: u64, total: u64) {
     }
 }
 
-/// What a finished `play` counted on `device`; what was heard wrong is
-/// drawn as diagnostics too.
-pub fn played(device: &str, snap: &super::Snapshot) {
+/// What output.audio on `device` did in one `window`: counts within it,
+/// the worst of each gauge, realtime as it is now, and the run's
+/// demotions.
+pub fn stream(device: &str, window: Duration, snap: &super::Snapshot) {
     info!(
         target: "output.audio",
+        window_ms = ms(window),
         device,
+        buffer = snap.buffer_frames,
+        budget_ms = us_ms(snap.budget_us),
         frames = snap.frames,
-        clipped = snap.clipped,
-        non_finite = snap.non_finite,
+        load = snap.load,
+        callback_max_ms = us_ms(snap.callback_us_max),
+        // absent when no callback had audio queued ahead of it
+        margin_min_ms = snap.margin_us_min.map(|us| f64::from(us) / 1000.0),
+        output_ms = us_ms(snap.output_us),
         overruns = snap.overruns,
         errors = snap.errors,
         stalls = snap.stalls,
-        dropped = snap.dropped,
+        clipped = snap.clipped,
+        non_finite = snap.non_finite,
         peak = snap.peak,
-        budget_ms = f64::from(snap.budget_us) / 1000.0,
-        callback_max_ms = f64::from(snap.callback_us_max) / 1000.0,
-        buffer = snap.buffer_frames,
-        output_ms = f64::from(snap.output_us) / 1000.0,
-        load = snap.load,
-        // absent when no callback had audio queued ahead of it
-        margin_min_ms = snap.margin_us_min.map(|us| f64::from(us) / 1000.0),
+        realtime = snap.realtime.name(),
         demotions = snap.demotions,
-        "played"
+        "stream"
     );
 }
 
-/// What a finished run counted on input.audio's `device`.
-pub fn played_input(device: &str, snap: &super::Snapshot) {
+/// What input.audio on `device` did in one `window`, as [`stream`].
+pub fn input_stream(device: &str, window: Duration, snap: &super::Snapshot) {
     info!(
         target: "input.audio",
+        window_ms = ms(window),
         device,
+        buffer = snap.input_buffer_frames,
+        budget_ms = us_ms(snap.input_budget_us),
+        load = snap.input_load,
         overruns = snap.input_overruns,
         errors = snap.input_audio_errors,
-        tee_dropped = snap.input_audio_tee_dropped,
         peak = snap.input_audio_peak,
-        load = snap.input_load,
+        tee_dropped = snap.input_audio_tee_dropped,
+        realtime = snap.input_realtime.name(),
         demotions = snap.input_demotions,
-        "played"
+        "stream"
     );
 }
 

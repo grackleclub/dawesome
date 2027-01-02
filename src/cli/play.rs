@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dawesome::{audio, output, script};
 
@@ -17,7 +17,7 @@ fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Resu
     let output = output::audio::open(config.buffer.size, config.buffer.origin)?;
     let sample_rate = output.sample_rate;
 
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     let scene = script::load(path, sample_rate, config.custom.as_deref(), config)?;
     script::log::loaded(path, started.elapsed());
     dawesome::diagnostic::report(&dawesome::diagnostic::scene(&scene));
@@ -54,12 +54,44 @@ fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Resu
 
     // the device event already gave the rate and channels
     dawesome::log::notice::playing(notes, length);
-    std::thread::sleep(length + Duration::from_millis(300));
-
-    faults.drain();
-
-    let snap = stats.snapshot();
-    audio::events::played(&output.name, &snap);
-    dawesome::diagnostic::report(&dawesome::diagnostic::played(&snap));
+    let run = watch(
+        &stats,
+        &mut faults,
+        &output.name,
+        length + Duration::from_millis(300),
+        config.log.stream,
+    );
+    dawesome::diagnostic::report(&dawesome::diagnostic::played(&run));
     Ok(())
+}
+
+/// Logs a stream event for `device` each `every` and a last one at the end
+/// of `length`, draining `faults` with each, and returns the whole run.
+fn watch(
+    stats: &audio::Stats,
+    faults: &mut audio::Faults,
+    device: &str,
+    length: Duration,
+    every: Duration,
+) -> audio::Snapshot {
+    let end = Instant::now() + length;
+    let mut window = audio::Window::new(Instant::now());
+    let mut run = audio::Snapshot::default();
+    loop {
+        let wake = window.ends(every).min(end);
+        std::thread::sleep(wake.saturating_duration_since(Instant::now()));
+        let snap = stats.snapshot();
+        window.saw(&snap);
+        run.merge(&snap);
+        faults.drain();
+        let now = Instant::now();
+        let last = now >= end;
+        if last || window.due(now, every) {
+            let (span, readings) = window.close(now);
+            audio::events::stream(device, span, &readings);
+        }
+        if last {
+            return run;
+        }
+    }
 }

@@ -110,6 +110,18 @@ pub enum Realtime {
     Demoted,
 }
 
+impl Realtime {
+    /// As a log field reads it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unasked => "unasked",
+            Self::Promoted => "promoted",
+            Self::Refused => "refused",
+            Self::Demoted => "demoted",
+        }
+    }
+}
+
 impl Stats {
     /// The count of errors `stream`'s driver reported.
     pub(crate) fn errors(&self, stream: StreamName) -> &AtomicU64 {
