@@ -11,6 +11,7 @@ pub mod events;
 pub(crate) mod fault;
 mod fx;
 pub(crate) mod mute;
+pub(crate) mod realtime;
 pub(crate) mod render;
 pub(crate) mod sample_type;
 pub(crate) mod timing;

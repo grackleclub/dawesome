@@ -1,0 +1,125 @@
+//! `SCHED_FIFO` when this user's `rtprio` limit allows it, else rtkit over
+//! the D-Bus system bus.
+
+use std::io;
+use std::time::Duration;
+
+use rustix::process::{setrlimit, Resource, Rlimit};
+use thread_priority::{
+    set_thread_priority_and_policy, thread_native_id, RealtimeThreadSchedulePolicy, ThreadPriority,
+    ThreadPriorityValue, ThreadSchedulePolicy,
+};
+use zbus::blocking::Connection;
+use zbus::zvariant::OwnedValue;
+
+use super::{Limits, Outcome, Request, Target, Via};
+
+const RTKIT: &str = "org.freedesktop.RealtimeKit1";
+const RTKIT_PATH: &str = "/org/freedesktop/RealtimeKit1";
+const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error("system bus: {0}")]
+    Bus(#[from] zbus::Error),
+    #[error("rtkit property {0} has an unexpected type")]
+    Property(&'static str),
+    #[error("setting the realtime CPU limit: {0}")]
+    CpuLimit(io::Error),
+    #[error("priority {0} is out of range")]
+    Priority(u32),
+    #[error("{0}")]
+    Scheduler(thread_priority::Error),
+}
+
+// pthread_t is 32 bits on 32-bit ARM
+#[allow(clippy::useless_conversion)]
+pub(super) fn current() -> Option<Target> {
+    Some(Target {
+        tid: i64::from(rustix::thread::gettid().as_raw_nonzero().get()),
+        pthread: u64::from(thread_native_id()),
+    })
+}
+
+pub(super) fn promote(target: Target, request: &Request) -> Outcome {
+    let direct = match fifo(target, request) {
+        Ok(()) => {
+            return Outcome::Promoted {
+                via: Via::Direct,
+                priority: request.priority,
+            }
+        }
+        Err(error) => error.to_string(),
+    };
+    match rtkit(target, request) {
+        Ok(priority) => Outcome::Promoted {
+            via: Via::Rtkit,
+            priority,
+        },
+        Err(error) => Outcome::Refused {
+            direct,
+            rtkit: error.to_string(),
+        },
+    }
+}
+
+fn fifo(target: Target, request: &Request) -> Result<(), Error> {
+    cpu_limit(request.cpu_limit).map_err(Error::CpuLimit)?;
+    let priority = u8::try_from(request.priority)
+        .ok()
+        .and_then(|priority| ThreadPriorityValue::try_from(priority).ok())
+        .ok_or(Error::Priority(request.priority))?;
+    set_thread_priority_and_policy(
+        target.pthread as thread_priority::ThreadId,
+        ThreadPriority::Crossplatform(priority),
+        ThreadSchedulePolicy::Realtime(RealtimeThreadSchedulePolicy::Fifo),
+    )
+    .map_err(Error::Scheduler)
+}
+
+/// rtkit grants a thread only once the process caps its realtime CPU at
+/// or under rtkit's own maximum.
+fn rtkit(target: Target, request: &Request) -> Result<u32, Error> {
+    let bus = Connection::system()?;
+    let limits = Limits {
+        priority: property::<i32>(&bus, "MaxRealtimePriority")?.max(0) as u32,
+        cpu_limit: Duration::from_micros(property::<i64>(&bus, "RTTimeUSecMax")?.max(0) as u64),
+    };
+    let asked = request.within(&limits);
+    cpu_limit(asked.cpu_limit).map_err(Error::CpuLimit)?;
+    let pid = u64::from(std::process::id());
+    bus.call_method(
+        Some(RTKIT),
+        RTKIT_PATH,
+        Some(RTKIT),
+        "MakeThreadRealtimeWithPID",
+        &(pid, target.tid as u64, asked.priority),
+    )?;
+    Ok(asked.priority)
+}
+
+fn property<T: TryFrom<OwnedValue>>(bus: &Connection, name: &'static str) -> Result<T, Error> {
+    let reply = bus.call_method(
+        Some(RTKIT),
+        RTKIT_PATH,
+        Some(PROPERTIES),
+        "Get",
+        &(RTKIT, name),
+    )?;
+    let value: OwnedValue = reply.body().deserialize()?;
+    T::try_from(value).map_err(|_| Error::Property(name))
+}
+
+/// Past `limit` of CPU without sleeping, a realtime thread's process gets
+/// SIGXCPU, whose default ends it.
+fn cpu_limit(limit: Duration) -> io::Result<()> {
+    let us = u64::try_from(limit.as_micros()).unwrap_or(u64::MAX);
+    setrlimit(
+        Resource::Rttime,
+        Rlimit {
+            current: Some(us),
+            maximum: Some(us),
+        },
+    )
+    .map_err(io::Error::from)
+}

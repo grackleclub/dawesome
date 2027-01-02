@@ -1,0 +1,208 @@
+//! Realtime priority for the audio callback's thread, so other processes
+//! cannot delay it past its deadline. The callback only names its thread;
+//! a helper thread makes the slow request, which can take longer than a
+//! buffer.
+
+// only Linux asks; elsewhere every outcome is Unsupported
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
+mod events;
+#[cfg(target_os = "linux")]
+#[path = "realtime/linux.rs"]
+mod os;
+#[cfg(not(target_os = "linux"))]
+#[path = "realtime/other.rs"]
+mod os;
+
+use std::io;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::thread::{self, JoinHandle, Thread};
+use std::time::Duration;
+
+/// What the audio thread asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Request {
+    pub priority: u32,
+    /// CPU a realtime thread may use without sleeping before the kernel
+    /// stops the process, so a stuck callback cannot freeze the machine
+    pub cpu_limit: Duration,
+}
+
+/// The most the system grants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Limits {
+    pub priority: u32,
+    pub cpu_limit: Duration,
+}
+
+impl Limits {
+    #[cfg(test)]
+    fn into_request(self) -> Request {
+        Request {
+            priority: self.priority,
+            cpu_limit: self.cpu_limit,
+        }
+    }
+}
+
+impl Request {
+    /// One under PipeWire's own threads, so the server always runs first;
+    /// the callback sleeps every buffer, far inside the CPU limit.
+    pub(crate) const DEFAULT: Request = Request {
+        priority: 19,
+        cpu_limit: Duration::from_millis(200),
+    };
+
+    /// This request, lowered to what `limits` allow.
+    pub(crate) fn within(&self, limits: &Limits) -> Request {
+        Request {
+            priority: self.priority.min(limits.priority),
+            cpu_limit: self.cpu_limit.min(limits.cpu_limit),
+        }
+    }
+}
+
+/// One thread, as the two ways of promoting it name it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Target {
+    /// the kernel's thread id, which rtkit takes
+    pub tid: i64,
+    /// the pthread handle, which `SCHED_FIFO` is set through
+    pub pthread: u64,
+}
+
+/// How the thread was promoted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Via {
+    /// `SCHED_FIFO`, allowed by this user's `rtprio` limit
+    Direct,
+    /// rtkit, the system service that grants it to users without one
+    Rtkit,
+}
+
+/// What became of one request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Outcome {
+    Promoted {
+        via: Via,
+        priority: u32,
+    },
+    /// both ways failed; each reason as the OS or rtkit gave it
+    Refused {
+        direct: String,
+        rtkit: String,
+    },
+    /// this platform has no way to ask
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    Unsupported,
+}
+
+type Promote = dyn Fn(Target, &Request) -> Outcome + Send;
+
+struct Shared {
+    /// the thread waiting to be promoted, 0 for none; written last
+    tid: AtomicI64,
+    pthread: AtomicU64,
+    stop: AtomicBool,
+}
+
+/// Owns the helper thread; dropping it stops the helper.
+pub(crate) struct Promoter {
+    shared: Arc<Shared>,
+    helper: Option<JoinHandle<()>>,
+}
+
+/// The audio thread's end: names its thread and wakes the helper.
+#[derive(Clone)]
+pub(crate) struct Ask {
+    shared: Arc<Shared>,
+    helper: Thread,
+}
+
+impl Promoter {
+    /// A helper that promotes each thread that asks, per `request`.
+    pub(crate) fn spawn(request: Request) -> io::Result<Self> {
+        Self::with(request, os::promote)
+    }
+
+    fn with(
+        request: Request,
+        promote: impl Fn(Target, &Request) -> Outcome + Send + 'static,
+    ) -> io::Result<Self> {
+        let shared = Arc::new(Shared {
+            tid: AtomicI64::new(0),
+            pthread: AtomicU64::new(0),
+            stop: AtomicBool::new(false),
+        });
+        let theirs = Arc::clone(&shared);
+        let promote: Box<Promote> = Box::new(promote);
+        let helper = thread::Builder::new()
+            .name("realtime".into())
+            .spawn(move || serve(&theirs, &request, &promote))?;
+        Ok(Self {
+            shared,
+            helper: Some(helper),
+        })
+    }
+
+    pub(crate) fn ask(&self) -> Ask {
+        let helper = self
+            .helper
+            .as_ref()
+            .map(|handle| handle.thread().clone())
+            .expect("the helper runs until drop");
+        Ask {
+            shared: Arc::clone(&self.shared),
+            helper,
+        }
+    }
+}
+
+impl Drop for Promoter {
+    fn drop(&mut self) {
+        self.shared.stop.store(true, Ordering::Release);
+        if let Some(helper) = self.helper.take() {
+            helper.thread().unpark();
+            let _ = helper.join();
+        }
+    }
+}
+
+impl Ask {
+    /// Ask for the calling thread. Never blocks or allocates, so the
+    /// audio callback may call it.
+    pub(crate) fn current_thread(&self) {
+        if let Some(target) = os::current() {
+            self.shared.pthread.store(target.pthread, Ordering::Relaxed);
+            self.shared.tid.store(target.tid, Ordering::Release);
+            self.helper.unpark();
+        }
+    }
+}
+
+/// The helper could not start, so the callback stays at normal priority.
+pub(crate) fn helper_failed(error: &io::Error) {
+    events::helper_failed(error);
+}
+
+fn serve(shared: &Shared, request: &Request, promote: &Promote) {
+    loop {
+        thread::park();
+        if shared.stop.load(Ordering::Acquire) {
+            return;
+        }
+        // park may return without an unpark
+        let tid = shared.tid.swap(0, Ordering::Acquire);
+        if tid > 0 {
+            let target = Target {
+                tid,
+                pthread: shared.pthread.load(Ordering::Relaxed),
+            };
+            events::outcome(tid, request, &promote(target, request));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

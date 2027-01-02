@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use crate::audio::device::{buffer_size, default_device, frames, readable, stream_error, Slot};
 use crate::audio::events;
+use crate::audio::realtime::{self, Ask, Promoter};
 use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
@@ -122,6 +123,13 @@ pub fn stream(
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
+    let promoter = match Promoter::spawn(realtime::Request::DEFAULT) {
+        Ok(promoter) => Some(promoter),
+        Err(error) => {
+            realtime::helper_failed(&error);
+            None
+        }
+    };
     let open = move || {
         let mut output = Output {
             settings,
@@ -129,6 +137,7 @@ pub fn stream(
             stats,
             parts: Slot::new(parts),
             input,
+            promoter,
         };
         output.start()?;
         if let Some(input) = &mut output.input {
@@ -155,6 +164,8 @@ pub struct Output {
     /// from a stream that has stopped calling them
     parts: Slot<Parts>,
     input: Option<Input>,
+    /// promotes each new stream's callback thread
+    promoter: Option<Promoter>,
 }
 
 impl Output {
@@ -170,10 +181,11 @@ impl Output {
         let parts = self.parts.clone();
         let stats = Arc::clone(&self.stats);
         let settings = &self.settings;
+        let ask = self.promoter.as_ref().map(Promoter::ask);
         self.stream = Some(match settings.format {
-            SampleFormat::I16 => build::<i16>(settings, parts, stats, convert),
-            SampleFormat::I32 => build::<i32>(settings, parts, stats, convert),
-            _ => build::<f32>(settings, parts, stats, direct),
+            SampleFormat::I16 => build::<i16>(settings, parts, stats, ask, convert),
+            SampleFormat::I32 => build::<i32>(settings, parts, stats, ask, convert),
+            _ => build::<f32>(settings, parts, stats, ask, direct),
         }?);
         Ok(())
     }
@@ -407,6 +419,7 @@ fn build<T>(
     settings: &Settings,
     parts: Slot<Parts>,
     stats: Arc<Stats>,
+    ask: Option<Ask>,
     render: fn(&mut [T], usize, &mut Player, &mut Applied) -> Tally,
 ) -> Result<cpal::Stream, Error>
 where
@@ -416,11 +429,16 @@ where
     let sample_rate = settings.sample_rate;
     let error_stats = Arc::clone(&stats);
     let error_parts = parts.clone();
+    // each stream runs its callback on a thread of its own
+    let mut ask = ask;
     let stream = settings
         .device
         .build_output_stream(
             settings.config,
             move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
+                if let Some(ask) = ask.take() {
+                    ask.current_thread();
+                }
                 // locked only while the watchdog takes them back
                 let Ok(mut held) = parts.0.try_lock() else {
                     out.fill(T::EQUILIBRIUM);
