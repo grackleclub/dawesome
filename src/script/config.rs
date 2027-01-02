@@ -11,7 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 use super::field;
 use crate::spec::{
     BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, Fps, InputAudioConfig,
-    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
+    InputConfig, KeyboardDefaults, LinuxConfig, LogConfig, RealtimeConfig, TuiConfig,
+    WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -401,6 +402,12 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(watchdog) = table.get::<Option<mlua::Table>>(field::WATCHDOG)? {
         super::schema::CONFIG_WATCHDOG.check(&watchdog, None)?;
     }
+    if let Some(linux) = table.get::<Option<mlua::Table>>(field::LINUX)? {
+        super::schema::CONFIG_LINUX.check(&linux, None)?;
+        if let Some(realtime) = linux.get::<Option<mlua::Table>>(field::REALTIME)? {
+            super::schema::CONFIG_LINUX_REALTIME.check(&realtime, None)?;
+        }
+    }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
@@ -664,6 +671,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let log: mlua::Table = table.get(field::LOG)?;
     let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
     let watchdog: mlua::Table = table.get(field::WATCHDOG)?;
+    let realtime: mlua::Table = table
+        .get::<mlua::Table>(field::LINUX)?
+        .get(field::REALTIME)?;
     let buffer: mlua::Table = table.get(field::BUFFER)?;
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
@@ -722,6 +732,12 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             threshold_buffers: watchdog.get(field::THRESHOLD_BUFFERS)?,
             strict: watchdog.get(field::STRICT)?,
             retry: within(&watchdog, field::RETRY_MS)?,
+        },
+        linux: LinuxConfig {
+            realtime: RealtimeConfig {
+                priority: realtime.get(field::PRIORITY)?,
+                cpu_limit: within(&realtime, field::CPU_LIMIT_MS)?,
+            },
         },
         tui: TuiConfig {
             poll: ms(field::POLL)?,

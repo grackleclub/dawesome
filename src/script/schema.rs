@@ -185,6 +185,7 @@ pub(super) const CONFIG: Schema = Schema {
         optional(field::INDEX_POLL, Ty::Number, Bound::Between(50.0, 60000.0)),
         optional(field::INPUT, Ty::Table, Bound::Any),
         optional(field::WATCHDOG, Ty::Table, Bound::Any),
+        optional(field::LINUX, Ty::Table, Bound::Any),
         optional(field::TUI, Ty::Table, Bound::Any),
         optional(field::MONITOR, Ty::Table, Bound::Any),
         optional(field::LOG, Ty::Table, Bound::Any),
@@ -344,6 +345,25 @@ pub(super) const CONFIG_WATCHDOG: Schema = Schema {
         optional(field::STRICT, Ty::Boolean, Bound::Any),
         // ms; shorter would hammer a device that is failing
         optional(field::RETRY_MS, Ty::Number, Bound::Between(10.0, 600_000.0)),
+    ],
+};
+
+pub(super) const CONFIG_LINUX: Schema = Schema {
+    what: "settings.lua linux",
+    fields: &[optional(field::REALTIME, Ty::Table, Bound::Any)],
+};
+
+pub(super) const CONFIG_LINUX_REALTIME: Schema = Schema {
+    what: "settings.lua linux.realtime",
+    fields: &[
+        // SCHED_FIFO's range; 0 leaves the thread at normal priority
+        optional(field::PRIORITY, Ty::Integer, Bound::Between(0.0, 99.0)),
+        // ms; a callback sleeps every buffer, so any limit here outlasts it
+        optional(
+            field::CPU_LIMIT_MS,
+            Ty::Number,
+            Bound::Between(10.0, 10_000.0),
+        ),
     ],
 };
 

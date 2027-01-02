@@ -5,6 +5,7 @@ mod buffer;
 mod color;
 mod errors;
 mod lacking;
+mod linux;
 mod loading;
 mod lsp;
 mod monitor;

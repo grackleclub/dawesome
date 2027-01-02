@@ -1258,6 +1258,7 @@ impl Session {
             input,
             config.watchdog,
             config.buffer.clone(),
+            config.linux.realtime,
         )?;
         let audio_in = input_tee.is_some() && stream.input;
         let heard = match input_tee.filter(|_| stream.input) {

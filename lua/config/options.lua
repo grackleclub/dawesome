@@ -92,6 +92,18 @@ return {
 		rate_default_type = "number",
 		rate_default_comment = "Hz",
 	},
+	linux = {
+		realtime = {
+			cpu_limit_ms = 200,
+			cpu_limit_ms_type = "number",
+			cpu_limit_ms_comment = "ms of CPU a realtime callback may use without sleeping before the kernel stops dawesome, 10 to 10000",
+			priority = 19,
+			priority_type = "integer",
+			priority_comment = "the audio callback thread's realtime priority, 1 to 99; PipeWire's own threads run at 20 (0: stay at normal priority)",
+		},
+		realtime_comment = "realtime scheduling for the audio callback thread",
+	},
+	linux_comment = "settings that only take effect on Linux",
 	log = {
 		age = 24,
 		age_type = "integer",

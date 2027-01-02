@@ -14,7 +14,7 @@ use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
 use crate::input::audio::Input;
-use crate::spec::{BufferConfig, BufferOrigin, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, BufferOrigin, RealtimeConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -97,9 +97,10 @@ pub fn open(buffer_frames: Option<u32>, source: BufferOrigin) -> Result<Device, 
 /// Build and start a stream that drives `player`, reporting into `stats`
 /// and `faults`, and into `recorder` when one is given, beside `input`
 /// when there is one, on a thread that reopens either per `watchdog` when
-/// it stalls, stepping both through `buffer`'s sizes. Returns once the
-/// output has opened; an input that cannot start is counted and pushed as
-/// a fault, and the output plays on without it.
+/// it stalls, stepping both through `buffer`'s sizes, with the callback
+/// thread promoted per `realtime`. Returns once the output has opened; an
+/// input that cannot start is counted and pushed as a fault, and the
+/// output plays on without it.
 #[allow(clippy::too_many_arguments)]
 pub fn stream(
     output: &Device,
@@ -110,6 +111,7 @@ pub fn stream(
     input: Option<Input>,
     watchdog: WatchdogConfig,
     buffer: BufferConfig,
+    realtime: RealtimeConfig,
 ) -> Result<Running, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
@@ -123,13 +125,7 @@ pub fn stream(
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
-    let promoter = match Promoter::spawn(realtime::Request::DEFAULT) {
-        Ok(promoter) => Some(promoter),
-        Err(error) => {
-            realtime::helper_failed(&error);
-            None
-        }
-    };
+    let promoter = promoter(realtime);
     let open = move || {
         let mut output = Output {
             settings,
@@ -152,6 +148,21 @@ pub fn stream(
         Ok(output)
     };
     crate::audio::watchdog::spawn(open, watched, watchdog, buffer, sample_rate)
+}
+
+/// The helper for `config`, or none when priority 0 turns it off or the
+/// helper cannot start.
+fn promoter(config: RealtimeConfig) -> Option<Promoter> {
+    if config.priority == 0 {
+        return None;
+    }
+    let request = realtime::Request {
+        priority: config.priority,
+        cpu_limit: config.cpu_limit,
+    };
+    Promoter::spawn(request)
+        .map_err(|error| realtime::helper_failed(&error))
+        .ok()
 }
 
 /// A playing output.audio stream, and input.audio when there is one,

@@ -47,13 +47,6 @@ impl Limits {
 }
 
 impl Request {
-    /// One under PipeWire's own threads, so the server always runs first;
-    /// the callback sleeps every buffer, far inside the CPU limit.
-    pub(crate) const DEFAULT: Request = Request {
-        priority: 19,
-        cpu_limit: Duration::from_millis(200),
-    };
-
     /// This request, lowered to what `limits` allow.
     pub(crate) fn within(&self, limits: &Limits) -> Request {
         Request {

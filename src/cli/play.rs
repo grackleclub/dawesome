@@ -49,6 +49,7 @@ fn play(path: &std::path::Path, config: &dawesome::spec::Config) -> anyhow::Resu
         None,
         config.watchdog,
         config.buffer.clone(),
+        config.linux.realtime,
     )?;
 
     // the device event already gave the rate and channels

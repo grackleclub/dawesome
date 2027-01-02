@@ -604,6 +604,10 @@ mod field {
     pub(super) const THRESHOLD_MS: &str = "threshold_ms";
     pub(super) const THRESHOLD_BUFFERS: &str = "threshold_buffers";
     pub(super) const RETRY_MS: &str = "retry_ms";
+    pub(super) const LINUX: &str = "linux";
+    pub(super) const REALTIME: &str = "realtime";
+    pub(super) const PRIORITY: &str = "priority";
+    pub(super) const CPU_LIMIT_MS: &str = "cpu_limit_ms";
     pub(super) const BPM_DEFAULT: &str = "bpm_default";
     pub(super) const VOICE_COUNT_DEFAULT: &str = "voice_count_default";
     pub(super) const DURATION_DEFAULT: &str = "duration_default";
