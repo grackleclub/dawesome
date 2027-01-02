@@ -229,7 +229,7 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::Stalls { count } => cli::stalls(w, *count),
         Cli::DeviceErrors { count } => cli::device_errors(w, *count),
         Cli::NotRealtime => cli::not_realtime(w),
-        Cli::RealtimeDemoted => cli::realtime_demoted(w),
+        Cli::RealtimeDemoted { count } => cli::realtime_demoted(w, *count),
         Cli::MidiNotFound { device } => cli::midi_not_found(w, device),
         Cli::MidiFailed { error } => cli::midi_failed(w, error),
         Cli::DeviceNotWritten { error } => cli::device_not_written(w, error),

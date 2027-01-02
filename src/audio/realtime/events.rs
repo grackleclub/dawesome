@@ -41,10 +41,11 @@ pub(super) fn outcome(tid: i64, request: &Request, outcome: &Outcome) {
     }
 }
 
-pub(super) fn demoted(tid: i64) {
+pub(super) fn demoted(tid: i64, demotions: u64) {
     error!(
         target: "output.audio",
         tid,
+        demotions,
         alert = true,
         "realtime cpu limit passed: demoted to normal priority"
     );
@@ -57,5 +58,15 @@ pub(super) fn not_demoted(tid: i64, error: &str) {
         error,
         alert = true,
         "realtime cpu limit passed: not demoted"
+    );
+}
+
+pub(super) fn capped(demotions: u64, demotions_max: u32) {
+    warn!(
+        target: "output.audio",
+        demotions,
+        demotions_max,
+        alert = true,
+        "realtime demotions reached their cap: normal priority for the rest of the run"
     );
 }

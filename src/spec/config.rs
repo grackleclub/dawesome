@@ -193,6 +193,11 @@ pub struct RealtimeConfig {
     /// CPU a realtime thread may use without sleeping before the kernel
     /// stops the process.
     pub cpu_limit: Duration,
+    /// clean time at normal priority before a demoted callback is promoted
+    /// again; doubles after each demotion
+    pub recover: Duration,
+    /// demotions in one run before the callback stays at normal priority
+    pub demotions_max: u32,
 }
 
 /// Configure `log.jsonl` records and retention.

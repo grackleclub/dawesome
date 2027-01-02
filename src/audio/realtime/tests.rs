@@ -1,12 +1,25 @@
 use super::*;
-use std::sync::mpsc;
+use std::sync::{mpsc, MutexGuard};
 use std::time::Duration;
+
+#[cfg(target_os = "linux")]
+mod recover;
 
 fn request() -> Request {
     Request {
         priority: 19,
         cpu_limit: Duration::from_millis(200),
+        recover: Duration::from_millis(50),
+        demotions_max: 3,
     }
+}
+
+static SIGNALS: Mutex<()> = Mutex::new(());
+
+// SIGXCPU reaches every watcher in the process, so a test that raises it
+// and a test that counts demotions cannot overlap
+fn signals() -> MutexGuard<'static, ()> {
+    SIGNALS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[test]
@@ -15,7 +28,12 @@ fn a_request_is_held_to_the_limits() {
         priority: 10,
         cpu_limit: Duration::from_millis(50),
     };
-    assert_eq!(request().within(&limits), limits.into_request());
+    let held = Request {
+        priority: limits.priority,
+        cpu_limit: limits.cpu_limit,
+        ..request()
+    };
+    assert_eq!(request().within(&limits), held);
 }
 
 #[test]
@@ -116,6 +134,7 @@ fn asking_never_allocates() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_cpu_limit_signal_demotes_the_promoted_thread() {
+    let _signals = signals();
     let stats = Arc::new(Stats::default());
     let (promoted_tx, promoted) = mpsc::channel();
     let (demoted_tx, demoted) = mpsc::channel();
@@ -144,7 +163,7 @@ fn a_cpu_limit_signal_demotes_the_promoted_thread() {
     signal_hook::low_level::raise(signal_hook::consts::SIGXCPU).unwrap();
     assert_eq!(demoted.recv_timeout(Duration::from_secs(5)), Ok(asked));
     drop(promoter);
-    assert_eq!(stats.snapshot().realtime, Realtime::Demoted);
+    assert_eq!(stats.snapshot().demotions, 1);
 }
 
 #[cfg(target_os = "linux")]

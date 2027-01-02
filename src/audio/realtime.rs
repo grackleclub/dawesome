@@ -13,16 +13,25 @@ mod os;
 #[cfg(not(target_os = "linux"))]
 #[path = "realtime/other.rs"]
 mod os;
+mod recover;
 #[cfg(target_os = "linux")]
 mod watch;
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
 use super::device::{Realtime, Stats};
+use recover::Recovery;
+
+/// A callback at or over this fraction of its deadline is not clean, so a
+/// demoted one waits longer to be promoted again.
+pub(crate) const HEAVY_LOAD: f32 = 0.5;
+
+/// How often the helper looks at the load while a clean stretch runs.
+const TICK: Duration = Duration::from_millis(10);
 
 /// What the audio thread asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +40,11 @@ pub(crate) struct Request {
     /// CPU a realtime thread may use without sleeping before the kernel
     /// stops the process, so a stuck callback cannot freeze the machine
     pub cpu_limit: Duration,
+    /// clean time at normal priority before a demoted thread is promoted
+    /// again; doubles after each demotion
+    pub recover: Duration,
+    /// demotions in one run before no thread is promoted again
+    pub demotions_max: u32,
 }
 
 /// The most the system grants.
@@ -40,22 +54,13 @@ pub(crate) struct Limits {
     pub cpu_limit: Duration,
 }
 
-impl Limits {
-    #[cfg(test)]
-    fn into_request(self) -> Request {
-        Request {
-            priority: self.priority,
-            cpu_limit: self.cpu_limit,
-        }
-    }
-}
-
 impl Request {
     /// This request, lowered to what `limits` allow.
     pub(crate) fn within(&self, limits: &Limits) -> Request {
         Request {
             priority: self.priority.min(limits.priority),
             cpu_limit: self.cpu_limit.min(limits.cpu_limit),
+            ..*self
         }
     }
 }
@@ -121,7 +126,7 @@ pub(crate) fn readiness(priority: u32) -> Readiness {
 }
 
 type Promote = dyn Fn(Target, &Request) -> Outcome + Send;
-type Demote = dyn Fn(Target) -> Result<(), String> + Send;
+type Demote = dyn Fn(Target) -> Result<(), String> + Send + Sync;
 
 struct Shared {
     /// the thread waiting to be promoted, 0 for none; written last
@@ -130,6 +135,10 @@ struct Shared {
     stop: AtomicBool,
     /// the thread last promoted, for the watcher to demote
     promoted: Mutex<Option<Target>>,
+    stats: Arc<Stats>,
+    demote: Box<Demote>,
+    /// woken after a demotion; set once the helper runs
+    helper: OnceLock<Thread>,
 }
 
 /// Owns the helper thread; dropping it stops the helper.
@@ -159,25 +168,26 @@ impl Promoter {
         request: Request,
         stats: Arc<Stats>,
         promote: impl Fn(Target, &Request) -> Outcome + Send + 'static,
-        demote: impl Fn(Target) -> Result<(), String> + Send + 'static,
+        demote: impl Fn(Target) -> Result<(), String> + Send + Sync + 'static,
     ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
             tid: AtomicI64::new(0),
             pthread: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             promoted: Mutex::new(None),
+            stats,
+            demote: Box::new(demote),
+            helper: OnceLock::new(),
         });
         // before the helper, so no thread is promoted unwatched
         #[cfg(target_os = "linux")]
-        let watcher =
-            watch::Watcher::spawn(Arc::clone(&shared), Arc::clone(&stats), Box::new(demote))?;
-        #[cfg(not(target_os = "linux"))]
-        drop(demote);
+        let watcher = watch::Watcher::spawn(Arc::clone(&shared))?;
         let theirs = Arc::clone(&shared);
         let promote: Box<Promote> = Box::new(promote);
         let helper = thread::Builder::new()
             .name("realtime".into())
-            .spawn(move || serve(&theirs, &request, &stats, &promote))?;
+            .spawn(move || serve(&theirs, &request, &promote))?;
+        let _ = shared.helper.set(helper.thread().clone());
         Ok(Self {
             shared,
             helper: Some(helper),
@@ -196,6 +206,12 @@ impl Promoter {
             shared: Arc::clone(&self.shared),
             helper,
         }
+    }
+
+    /// Demote as a SIGXCPU would.
+    #[cfg(test)]
+    fn runaway(&self) {
+        runaway(&self.shared);
     }
 }
 
@@ -226,12 +242,20 @@ pub(crate) fn helper_failed(error: &io::Error) {
     events::helper_failed(error);
 }
 
-fn serve(shared: &Shared, request: &Request, stats: &Stats, promote: &Promote) {
+fn serve(shared: &Shared, request: &Request, promote: &Promote) {
+    let stats = &*shared.stats;
+    let mut recovery = Recovery::default();
+    let mut latest = None;
     loop {
-        thread::park();
+        if recovery.pending() {
+            thread::park_timeout(TICK);
+        } else {
+            thread::park();
+        }
         if shared.stop.load(Ordering::Acquire) {
             return;
         }
+        recovery.observe(stats, request);
         // park may return without an unpark
         let tid = shared.tid.swap(0, Ordering::Acquire);
         if tid > 0 {
@@ -239,21 +263,57 @@ fn serve(shared: &Shared, request: &Request, stats: &Stats, promote: &Promote) {
                 tid,
                 pthread: shared.pthread.load(Ordering::Relaxed),
             };
-            let outcome = promote(target, request);
-            match outcome {
-                Outcome::Promoted { .. } => {
-                    // before recording, so the watcher can demote it at once
-                    *shared
-                        .promoted
-                        .lock()
-                        .unwrap_or_else(PoisonError::into_inner) = Some(target);
-                    stats.record_realtime(Realtime::Promoted);
-                }
-                Outcome::Refused { .. } => stats.record_realtime(Realtime::Refused),
-                Outcome::Unsupported => {}
+            latest = Some(target);
+            if recovery.asked(stats) {
+                promote_one(shared, request, promote, target);
             }
-            events::outcome(tid, request, &outcome);
         }
+        if recovery.due(stats, request) {
+            if let Some(target) = latest {
+                promote_one(shared, request, promote, target);
+            }
+        }
+    }
+}
+
+fn promote_one(shared: &Shared, request: &Request, promote: &Promote, target: Target) {
+    let outcome = promote(target, request);
+    match outcome {
+        Outcome::Promoted { .. } => {
+            // before recording, so the watcher can demote it at once
+            *shared
+                .promoted
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some(target);
+            shared.stats.record_realtime(Realtime::Promoted);
+        }
+        Outcome::Refused { .. } => shared.stats.record_realtime(Realtime::Refused),
+        Outcome::Unsupported => {}
+    }
+    events::outcome(target.tid, request, &outcome);
+}
+
+/// Drops the promoted thread, past its soft CPU limit, to normal priority
+/// and wakes the helper to time its recovery.
+fn runaway(shared: &Shared) {
+    let promoted = shared
+        .promoted
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .take();
+    let Some(target) = promoted else {
+        return;
+    };
+    match (shared.demote)(target) {
+        Ok(()) => {
+            let demotions = shared.stats.record_demotion();
+            shared.stats.record_realtime(Realtime::Demoted);
+            events::demoted(target.tid, demotions);
+            if let Some(helper) = shared.helper.get() {
+                helper.unpark();
+            }
+        }
+        Err(error) => events::not_demoted(target.tid, &error),
     }
 }
 

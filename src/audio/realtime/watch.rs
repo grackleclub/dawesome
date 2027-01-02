@@ -3,14 +3,13 @@
 //! hard limit kills the process.
 
 use std::io;
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use signal_hook::consts::SIGXCPU;
 use signal_hook::iterator::{Handle, Signals};
 
-use super::{events, Demote, Shared};
-use crate::audio::device::{Realtime, Stats};
+use super::{runaway, Shared};
 
 /// Owns the watcher thread; dropping it stops the watcher.
 pub(super) struct Watcher {
@@ -19,18 +18,14 @@ pub(super) struct Watcher {
 }
 
 impl Watcher {
-    pub(super) fn spawn(
-        shared: Arc<Shared>,
-        stats: Arc<Stats>,
-        demote: Box<Demote>,
-    ) -> io::Result<Self> {
+    pub(super) fn spawn(shared: Arc<Shared>) -> io::Result<Self> {
         let mut signals = Signals::new([SIGXCPU])?;
         let handle = signals.handle();
         let thread = thread::Builder::new()
             .name("realtime-watch".into())
             .spawn(move || {
                 for _ in signals.forever() {
-                    demote_promoted(&shared, &stats, &demote);
+                    runaway(&shared);
                 }
             })?;
         Ok(Self {
@@ -46,23 +41,5 @@ impl Drop for Watcher {
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
-    }
-}
-
-fn demote_promoted(shared: &Shared, stats: &Stats, demote: &Demote) {
-    let promoted = shared
-        .promoted
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .take();
-    let Some(target) = promoted else {
-        return;
-    };
-    match demote(target) {
-        Ok(()) => {
-            stats.record_realtime(Realtime::Demoted);
-            events::demoted(target.tid);
-        }
-        Err(error) => events::not_demoted(target.tid, &error),
     }
 }

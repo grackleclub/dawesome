@@ -70,9 +70,10 @@ pub enum Cli {
     /// the audio callback ran past its realtime CPU limit, so it was
     /// demoted rather than have the kernel end the process
     #[error(
-        "the audio callback ran past its realtime CPU limit and was dropped to normal priority"
+        "the audio callback ran past its realtime CPU limit {count} times and was dropped to \
+         normal priority"
     )]
-    RealtimeDemoted,
+    RealtimeDemoted { count: u64 },
     /// a MIDI device the scene names, with no port to match
     #[error("MIDI device {device} not found, so it plays nothing")]
     MidiNotFound { device: String },

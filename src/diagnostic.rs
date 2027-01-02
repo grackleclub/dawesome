@@ -251,8 +251,13 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
     if snap.realtime == crate::audio::Realtime::Refused {
         found.push(Diagnostic::from(Cli::NotRealtime).with_help("dawesome doctor"));
     }
-    if snap.realtime == crate::audio::Realtime::Demoted {
-        found.push(Diagnostic::from(Cli::RealtimeDemoted).with_help("dawesome log"));
+    if snap.demotions > 0 {
+        found.push(
+            Diagnostic::from(Cli::RealtimeDemoted {
+                count: snap.demotions,
+            })
+            .with_help("dawesome log"),
+        );
     }
     found
 }

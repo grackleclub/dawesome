@@ -9,6 +9,14 @@ fn the_realtime_settings_are_read() {
 }
 
 #[test]
+fn the_realtime_recovery_settings_are_read() {
+    let config =
+        user("return { linux = { realtime = { recover_ms = 250, demotions_max = 0 } } }").unwrap();
+    assert_eq!(config.linux.realtime.recover, Duration::from_millis(250));
+    assert_eq!(config.linux.realtime.demotions_max, 0);
+}
+
+#[test]
 fn priority_zero_is_allowed() {
     let config = user("return { linux = { realtime = { priority = 0 } } }").unwrap();
     assert_eq!(config.linux.realtime.priority, 0);
@@ -28,6 +36,18 @@ fn the_realtime_settings_out_of_bounds_are_errors_at_their_path() {
         (
             "return { linux = { realtime = { cpu_limit_ms = 20000 } } }",
             "linux.realtime.cpu_limit_ms",
+        ),
+        (
+            "return { linux = { realtime = { recover_ms = 50 } } }",
+            "linux.realtime.recover_ms",
+        ),
+        (
+            "return { linux = { realtime = { recover_ms = 70000 } } }",
+            "linux.realtime.recover_ms",
+        ),
+        (
+            "return { linux = { realtime = { demotions_max = 101 } } }",
+            "linux.realtime.demotions_max",
         ),
     ] {
         let error = inner(user(source).expect_err(source));

@@ -364,6 +364,16 @@ pub(super) const CONFIG_LINUX_REALTIME: Schema = Schema {
             Ty::Number,
             Bound::Between(10.0, 10_000.0),
         ),
+        optional(
+            field::RECOVER_MS,
+            Ty::Number,
+            Bound::Between(100.0, 60_000.0),
+        ),
+        optional(
+            field::DEMOTIONS_MAX,
+            Ty::Integer,
+            Bound::Between(0.0, 100.0),
+        ),
     ],
 };
 

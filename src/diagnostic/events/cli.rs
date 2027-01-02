@@ -274,10 +274,11 @@ pub(super) fn not_realtime(w: &Where) {
     );
 }
 
-pub(super) fn realtime_demoted(w: &Where) {
+pub(super) fn realtime_demoted(w: &Where, count: u64) {
     warn!(
         target: TARGET,
         kind = "realtime_demoted",
+        count,
         file = w.file,
         line = w.line,
         col = w.col,

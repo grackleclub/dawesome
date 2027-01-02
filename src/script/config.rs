@@ -737,6 +737,8 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             realtime: RealtimeConfig {
                 priority: realtime.get(field::PRIORITY)?,
                 cpu_limit: within(&realtime, field::CPU_LIMIT_MS)?,
+                recover: within(&realtime, field::RECOVER_MS)?,
+                demotions_max: realtime.get(field::DEMOTIONS_MAX)?,
             },
         },
         tui: TuiConfig {

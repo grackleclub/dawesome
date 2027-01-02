@@ -155,6 +155,7 @@ pub fn played(device: &str, snap: &super::Snapshot) {
         load = snap.load,
         // absent when no callback had audio queued ahead of it
         margin_min_ms = snap.margin_us_min.map(|us| f64::from(us) / 1000.0),
+        demotions = snap.demotions,
         "played"
     );
 }

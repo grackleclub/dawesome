@@ -4,10 +4,11 @@
 //! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
-use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
+use super::realtime::HEAVY_LOAD;
 use super::sample_type::SampleType;
 use crate::spec::StreamName;
 
@@ -87,6 +88,12 @@ pub struct Stats {
     pub(crate) load_bits: AtomicU32,
     /// the latest realtime request's [`Realtime`]; written by its helper
     pub(crate) realtime: AtomicU8,
+    /// callbacks demoted past their realtime CPU limit this run; never
+    /// reset by a snapshot
+    demotions: AtomicU64,
+    /// a callback reached [`HEAVY_LOAD`] since the realtime helper last
+    /// looked
+    heavy: AtomicBool,
 }
 
 /// What became of the latest request for realtime priority.
@@ -129,6 +136,23 @@ impl Stats {
 
     pub(crate) fn record_load(&self, load: f32) {
         self.load_bits.fetch_max(load.to_bits(), Ordering::Relaxed);
+        if load >= HEAVY_LOAD {
+            self.heavy.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Whether a callback reached [`HEAVY_LOAD`] since the last take.
+    pub(crate) fn take_heavy(&self) -> bool {
+        self.heavy.swap(false, Ordering::Relaxed)
+    }
+
+    /// Counts one demotion, returning the run's total.
+    pub(crate) fn record_demotion(&self) -> u64 {
+        self.demotions.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    pub(crate) fn demotions(&self) -> u64 {
+        self.demotions.load(Ordering::Relaxed)
     }
 
     // a gauge like the others: a lifetime max would pin at the loudest
@@ -182,6 +206,7 @@ impl Stats {
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
             margin_us_min: self.margin_us_min.take(),
             realtime: self.realtime(),
+            demotions: self.demotions(),
         }
     }
 }
@@ -245,6 +270,8 @@ pub struct Snapshot {
     /// callback had audio queued ahead of it
     pub margin_us_min: Option<i32>,
     pub realtime: Realtime,
+    /// callbacks demoted past their realtime CPU limit this run
+    pub demotions: u64,
 }
 
 /// Why the output device could not be opened or streamed to. The driver's

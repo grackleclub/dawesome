@@ -159,6 +159,8 @@ fn promoter(config: RealtimeConfig, stats: Arc<Stats>) -> Option<Promoter> {
     let request = realtime::Request {
         priority: config.priority,
         cpu_limit: config.cpu_limit,
+        recover: config.recover,
+        demotions_max: config.demotions_max,
     };
     Promoter::spawn(request, stats)
         .map_err(|error| realtime::helper_failed(&error))

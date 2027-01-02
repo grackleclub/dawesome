@@ -608,6 +608,8 @@ mod field {
     pub(super) const REALTIME: &str = "realtime";
     pub(super) const PRIORITY: &str = "priority";
     pub(super) const CPU_LIMIT_MS: &str = "cpu_limit_ms";
+    pub(super) const RECOVER_MS: &str = "recover_ms";
+    pub(super) const DEMOTIONS_MAX: &str = "demotions_max";
     pub(super) const BPM_DEFAULT: &str = "bpm_default";
     pub(super) const VOICE_COUNT_DEFAULT: &str = "voice_count_default";
     pub(super) const DURATION_DEFAULT: &str = "duration_default";

@@ -272,12 +272,16 @@ fn a_played_run_reports_a_refused_realtime_request() {
 #[test]
 fn a_played_run_reports_a_demoted_callback() {
     let demoted = crate::audio::Snapshot {
-        realtime: crate::audio::Realtime::Demoted,
+        demotions: 2,
+        realtime: crate::audio::Realtime::Promoted,
         ..Default::default()
     };
     let found = played(&demoted);
     assert_eq!(found.len(), 1);
-    assert!(matches!(found[0].source, Source::Cli(Cli::RealtimeDemoted)));
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::RealtimeDemoted { count: 2 })
+    ));
 }
 
 #[test]
