@@ -26,6 +26,8 @@ enum Error {
     Property(&'static str),
     #[error("setting the realtime CPU limit: {0}")]
     CpuLimit(io::Error),
+    #[error("this user's rtprio limit is {limit}, under {priority}")]
+    Rtprio { limit: u64, priority: u32 },
     #[error("priority {0} is out of range")]
     Priority(u32),
     #[error("{0}")]
@@ -64,11 +66,17 @@ pub(super) fn promote(target: Target, request: &Request) -> Outcome {
 }
 
 fn fifo(target: Target, request: &Request) -> Result<(), Error> {
-    cpu_limit(request.cpu_limit).map_err(Error::CpuLimit)?;
     let priority = u8::try_from(request.priority)
         .ok()
         .and_then(|priority| ThreadPriorityValue::try_from(priority).ok())
         .ok_or(Error::Priority(request.priority))?;
+    if let Some(limit) = rtprio_short_of(request.priority) {
+        return Err(Error::Rtprio {
+            limit,
+            priority: request.priority,
+        });
+    }
+    cpu_limit(request.cpu_limit).map_err(Error::CpuLimit)?;
     set_thread_priority_and_policy(
         target.pthread as thread_priority::ThreadId,
         ThreadPriority::Crossplatform(priority),
@@ -83,6 +91,7 @@ fn rtkit(target: Target, request: &Request) -> Result<u32, Error> {
     let bus = Connection::system()?;
     let asked = request.within(&rtkit_limits(&bus)?);
     cpu_limit(asked.cpu_limit).map_err(Error::CpuLimit)?;
+    // a refusal here leaves the new limit set: rtkit checks it first
     let pid = u64::from(std::process::id());
     bus.call_method(
         Some(RTKIT),
@@ -103,15 +112,10 @@ fn rtkit_limits(bus: &Connection) -> Result<Limits, Error> {
 
 /// The `rtprio` limit first, as promotion tries it, then rtkit.
 pub(super) fn readiness(priority: u32) -> Readiness {
-    let rtprio = getrlimit(Resource::Rtprio).current;
-    // None is unlimited
-    if rtprio.is_none_or(|limit| limit >= u64::from(priority)) {
+    let Some(limit) = rtprio_short_of(priority) else {
         return Readiness::Direct;
-    }
-    let direct = format!(
-        "this user's rtprio limit is {}, under {priority}",
-        rtprio.unwrap_or_default()
-    );
+    };
+    let direct = Error::Rtprio { limit, priority }.to_string();
     match Connection::system()
         .map_err(Error::from)
         .and_then(|bus| rtkit_limits(&bus))
@@ -124,6 +128,14 @@ pub(super) fn readiness(priority: u32) -> Readiness {
             rtkit: error.to_string(),
         },
     }
+}
+
+/// This user's `rtprio` limit, when it is under `priority`.
+fn rtprio_short_of(priority: u32) -> Option<u64> {
+    // None is unlimited
+    getrlimit(Resource::Rtprio)
+        .current
+        .filter(|&limit| limit < u64::from(priority))
 }
 
 fn property<T: TryFrom<OwnedValue>>(bus: &Connection, name: &'static str) -> Result<T, Error> {
