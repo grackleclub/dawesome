@@ -1158,6 +1158,10 @@ pub struct Session {
     sample_rate: u32,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
+    /// The output device's name, which input.audio shares.
+    pub(crate) device: String,
+    /// Whether input.audio opened beside the output.
+    pub(crate) audio_in: bool,
     /// Kept only so the stream plays until the session drops.
     _stream: audio::Running,
 }
@@ -1334,6 +1338,8 @@ impl Session {
             diagnostics,
             scenes: Scenes::default(),
             sample_rate: output.sample_rate,
+            device: output.name.clone(),
+            audio_in,
             _midi: connections,
             _stream: stream,
         })

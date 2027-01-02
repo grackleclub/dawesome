@@ -129,3 +129,33 @@ fn a_sample_format_maps_to_its_sample_type() {
     assert_eq!(SampleType::from(SampleFormat::F64), SampleType::Other);
     assert_eq!(SampleType::from(SampleFormat::I24), SampleType::Other);
 }
+
+// the TUI takes a snapshot each frame, so a run's played event merges them
+#[test]
+fn merged_snapshots_keep_the_runs_worst_gauges_and_latest_counts() {
+    let mut run = Snapshot {
+        overruns: 1,
+        load: 0.7,
+        input_load: 0.2,
+        peak: 0.9,
+        callback_us_max: 300,
+        margin_us_min: Some(500),
+        ..Default::default()
+    };
+    run.merge(&Snapshot {
+        overruns: 3,
+        load: 0.1,
+        input_load: 0.6,
+        peak: 0.5,
+        callback_us_max: 100,
+        margin_us_min: Some(200),
+        ..Default::default()
+    });
+    assert_eq!(
+        (run.overruns, run.load, run.input_load, run.peak),
+        (3, 0.7, 0.6, 0.9)
+    );
+    assert_eq!((run.callback_us_max, run.margin_us_min), (300, Some(200)));
+    run.merge(&Snapshot::default());
+    assert_eq!(run.margin_us_min, Some(200));
+}

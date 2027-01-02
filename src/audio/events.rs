@@ -143,7 +143,6 @@ pub fn played(device: &str, snap: &super::Snapshot) {
         clipped = snap.clipped,
         non_finite = snap.non_finite,
         overruns = snap.overruns,
-        input_overruns = snap.input_overruns,
         errors = snap.errors,
         stalls = snap.stalls,
         dropped = snap.dropped,
@@ -156,6 +155,20 @@ pub fn played(device: &str, snap: &super::Snapshot) {
         // absent when no callback had audio queued ahead of it
         margin_min_ms = snap.margin_us_min.map(|us| f64::from(us) / 1000.0),
         demotions = snap.demotions,
+        "played"
+    );
+}
+
+/// What a finished run counted on input.audio's `device`.
+pub fn played_input(device: &str, snap: &super::Snapshot) {
+    info!(
+        target: "input.audio",
+        device,
+        overruns = snap.input_overruns,
+        input_errors = snap.input_errors,
+        tee_dropped = snap.input_audio_tee_dropped,
+        peak = snap.input_audio_peak,
+        load = snap.input_load,
         "played"
     );
 }

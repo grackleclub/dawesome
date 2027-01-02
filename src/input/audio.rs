@@ -285,7 +285,7 @@ where
             stats.input_streak.store(0, Ordering::Relaxed);
             let used_us = start.elapsed().as_micros() as u32;
             stats.input_callback_us.store(used_us, Ordering::Relaxed);
-            overran(&stats, faults, frames, used_us, sample_rate);
+            timed(&stats, faults, frames, used_us, sample_rate);
         },
         // as the output's: counted and kept as a kind, never printed
         move |error| {
@@ -311,10 +311,15 @@ where
     Ok(stream)
 }
 
-/// Count a callback over its `frames`' deadline as an overrun, and push it.
-fn overran(stats: &Stats, faults: &mut Reporter, frames: u32, used_us: u32, sample_rate: u32) {
+/// Record a callback's load against its `frames`' deadline, and count and
+/// push it as an overrun when it ran past.
+fn timed(stats: &Stats, faults: &mut Reporter, frames: u32, used_us: u32, sample_rate: u32) {
     let budget_us = frames as f32 / sample_rate.max(1) as f32 * 1e6;
-    if budget_us > 0.0 && used_us as f32 > budget_us {
+    if budget_us <= 0.0 {
+        return;
+    }
+    stats.record_input_load(used_us as f32 / budget_us);
+    if used_us as f32 > budget_us {
         stats.input_overruns.fetch_add(1, Ordering::Relaxed);
         faults.push(Fault::Overrun {
             stream: StreamName::InputAudio,

@@ -94,6 +94,10 @@ pub struct Stats {
     /// a callback reached [`HEAVY_LOAD`] since the realtime helper last
     /// looked
     heavy: AtomicBool,
+    /// input.audio's worst fraction of its deadline; a gauge as `load_bits`
+    input_load_bits: AtomicU32,
+    /// as `heavy`, for input.audio
+    pub(crate) input_heavy: AtomicBool,
 }
 
 /// What became of the latest request for realtime priority.
@@ -138,6 +142,14 @@ impl Stats {
         self.load_bits.fetch_max(load.to_bits(), Ordering::Relaxed);
         if load >= HEAVY_LOAD {
             self.heavy.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn record_input_load(&self, load: f32) {
+        self.input_load_bits
+            .fetch_max(load.to_bits(), Ordering::Relaxed);
+        if load >= HEAVY_LOAD {
+            self.input_heavy.store(true, Ordering::Relaxed);
         }
     }
 
@@ -204,6 +216,7 @@ impl Stats {
             output_us: self.output_us.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
+            input_load: f32::from_bits(self.input_load_bits.swap(0, Ordering::Relaxed)),
             margin_us_min: self.margin_us_min.take(),
             realtime: self.realtime(),
             demotions: self.demotions(),
@@ -235,7 +248,7 @@ impl MinGauge {
 
 /// One reading of [`Stats`]. Plain data, so a view can render it and a log
 /// can carry it as fields without either touching an atomic.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Snapshot {
     pub frames: u64,
@@ -266,12 +279,36 @@ pub struct Snapshot {
     pub callback_us_max: u32,
     /// worst fraction of the deadline used, 1.0 being the deadline itself
     pub load: f32,
+    /// input.audio's worst fraction of its deadline, 0.0 with no
+    /// input.audio
+    pub input_load: f32,
     /// output.audio's smallest margin before playback, `None` when no
     /// callback had audio queued ahead of it
     pub margin_us_min: Option<i32>,
     pub realtime: Realtime,
     /// callbacks demoted past their realtime CPU limit this run
     pub demotions: u64,
+}
+
+impl Snapshot {
+    /// Fold in the next snapshot of the same run: its counts and latest
+    /// readings replace these, and each reset gauge keeps the run's worst.
+    pub fn merge(&mut self, next: &Snapshot) {
+        let next = next.clone();
+        let worst = Snapshot {
+            peak: self.peak.max(next.peak),
+            input_audio_peak: self.input_audio_peak.max(next.input_audio_peak),
+            callback_us_max: self.callback_us_max.max(next.callback_us_max),
+            load: self.load.max(next.load),
+            input_load: self.input_load.max(next.input_load),
+            margin_us_min: match (self.margin_us_min, next.margin_us_min) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
+            ..next
+        };
+        *self = worst;
+    }
 }
 
 /// Why the output device could not be opened or streamed to. The driver's

@@ -159,6 +159,8 @@ impl Screen {
             shown: model.shown.clone(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
+            device: session.device.clone(),
+            audio_in: session.audio_in,
         };
         let timestamp = crate::log::queue::timestamp();
         for (severity, text) in &session.diagnostics {
@@ -653,6 +655,10 @@ struct Still {
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
+    /// the output device's name, which input.audio shares
+    device: String,
+    /// whether input.audio opened beside the output
+    audio_in: bool,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -710,12 +716,15 @@ fn drive(
     let mut glance = still.glance;
     let mut boxes = still.boxes.clone();
     let mut scrolled = glance.ui.scroll;
+    // each frame's snapshot resets the gauges, so the run's are kept here
+    let mut run = Snapshot::default();
 
     loop {
         let start = Instant::now();
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture
         let snap = stats.snapshot();
+        run.merge(&snap);
 
         let now = Instant::now();
         let dt = now - last;
@@ -813,6 +822,10 @@ fn drive(
         // drained once more for a fault the input thread pushed on its way out
         if rx.is_abandoned() {
             faults.drain();
+            crate::audio::events::played(&still.device, &run);
+            if still.audio_in {
+                crate::audio::events::played_input(&still.device, &run);
+            }
             return Ok(());
         }
     }
