@@ -713,13 +713,20 @@ pub(super) fn overflow(held: &Held, rows: usize) -> String {
     }
 }
 
-/// Cells each key of the keyboard's layout takes across.
+/// Cells each key of the keyboard's layout takes across, at least.
 const PITCH: usize = 3;
+
+/// Cells the widest label a held key could show takes.
+fn label_room(names: &Names, degrees: bool) -> usize {
+    let wide = |note| key_label(names, note, degrees).chars().count();
+    (0..=127).map(wide).max().unwrap_or(0).max(1)
+}
 
 /// The keyboard's rows: the gating, the octave, then its layout as help
 /// draws it, each key in the shortcut color until held, when its note
 /// shows in the instrument color: as a scale degree with `degrees`, else
-/// its name without the octave.
+/// its name without the octave. Every key keeps room for the widest label,
+/// so no row's width follows what is held.
 pub(super) fn keyboard_rows(
     glance: &Glance,
     names: &Names,
@@ -744,6 +751,8 @@ pub(super) fn keyboard_rows(
             .find(|&&(at, _)| at == ch || at.to_ascii_lowercase() == ch)
             .map(|&(_, note)| note)
     };
+    let room = label_room(names, degrees);
+    let pitch = PITCH.max(room + 1);
     for row in super::help::layout(keymap) {
         let last = row.iter().rposition(Option::is_some);
         let Some(last) = last else {
@@ -760,8 +769,9 @@ pub(super) fn keyboard_rows(
             };
             let wide = text.chars().count();
             spans.push(Span::styled(text, style));
-            if i < last {
-                spans.push(Span::raw(" ".repeat(PITCH.saturating_sub(wide).max(1))));
+            let cells = if i < last { pitch } else { room };
+            if cells > wide {
+                spans.push(Span::raw(" ".repeat(cells - wide)));
             }
         }
         out.push(Row::styled(Line::from(spans)));

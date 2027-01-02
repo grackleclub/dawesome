@@ -15,6 +15,7 @@ use crate::view::log::{padded, COLUMN};
 mod colors;
 mod floor;
 mod help;
+mod keyboard;
 mod log_fit;
 
 #[test]
