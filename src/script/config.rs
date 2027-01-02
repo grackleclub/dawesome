@@ -11,7 +11,8 @@ use super::{Error, ErrorKind, PathSegment};
 use super::field;
 use crate::spec::{
     BakeConfig, Budget, BufferConfig, BufferOrigin, Config, DefaultsConfig, Fps, InputAudioConfig,
-    InputConfig, KeyboardDefaults, LogConfig, TuiConfig, WatchdogConfig,
+    InputConfig, KeyboardDefaults, LinuxConfig, LogConfig, RealtimeConfig, TuiConfig,
+    WatchdogConfig,
 };
 
 /// dawesome's folder under each base directory.
@@ -401,6 +402,12 @@ fn check(table: &mlua::Table) -> Result<(), Error> {
     if let Some(watchdog) = table.get::<Option<mlua::Table>>(field::WATCHDOG)? {
         super::schema::CONFIG_WATCHDOG.check(&watchdog, None)?;
     }
+    if let Some(linux) = table.get::<Option<mlua::Table>>(field::LINUX)? {
+        super::schema::CONFIG_LINUX.check(&linux, None)?;
+        if let Some(realtime) = linux.get::<Option<mlua::Table>>(field::REALTIME)? {
+            super::schema::CONFIG_LINUX_REALTIME.check(&realtime, None)?;
+        }
+    }
     if let Some(log) = table.get::<Option<mlua::Table>>(field::LOG)? {
         super::schema::CONFIG_LOG.check(&log, None)?;
     }
@@ -664,6 +671,9 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
     let log: mlua::Table = table.get(field::LOG)?;
     let input_audio: mlua::Table = table.get::<mlua::Table>(field::INPUT)?.get(field::AUDIO)?;
     let watchdog: mlua::Table = table.get(field::WATCHDOG)?;
+    let realtime: mlua::Table = table
+        .get::<mlua::Table>(field::LINUX)?
+        .get(field::REALTIME)?;
     let buffer: mlua::Table = table.get(field::BUFFER)?;
     let frames: u32 = buffer.get(field::SIZE)?;
     let max: u32 = buffer.get(field::MAX)?;
@@ -723,6 +733,14 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             strict: watchdog.get(field::STRICT)?,
             retry: within(&watchdog, field::RETRY_MS)?,
         },
+        linux: LinuxConfig {
+            realtime: RealtimeConfig {
+                priority: realtime.get(field::PRIORITY)?,
+                cpu_limit: within(&realtime, field::CPU_LIMIT_MS)?,
+                recover: within(&realtime, field::RECOVER_MS)?,
+                demotions_max: realtime.get(field::DEMOTIONS_MAX)?,
+            },
+        },
         tui: TuiConfig {
             poll: ms(field::POLL)?,
             meter_fall: Duration::from_secs_f64(meter.get::<f64>(field::FALL)? / 1000.0),
@@ -779,6 +797,7 @@ fn settings(lua: &mlua::Lua, table: &mlua::Table) -> Result<Config, Error> {
             age_hours: log.get(field::AGE)?,
             size_kb: log.get(field::SIZE)?,
             strict: log.get(field::STRICT)?,
+            stream: within(&log, field::STREAM_MS)?,
         },
         defaults: constructor_defaults(table)?,
         bake: bake(table)?,

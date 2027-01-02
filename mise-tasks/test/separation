@@ -9,7 +9,7 @@ fail() {
 failed=0
 
 # allowed paths are extended regexes, anchored at the start
-for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output/audio)(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)' 'midir:src/input/midi(\.rs|/)' 'miette:src/view/'; do
+for rule in 'mlua:src/script(\.rs|/)' 'cpal:src/(audio/device|input/audio|output/audio)(\.rs|/)' 'crossterm:src/(view/|terminal\.rs)' 'midir:src/input/midi(\.rs|/)' 'miette:src/view/' 'zbus:src/audio/realtime/' 'thread_priority:src/audio/realtime/'; do
     name=${rule%%:*}
     allowed=${rule#*:}
     # grep exits 1 when nothing matches, which passes; 2 is an error

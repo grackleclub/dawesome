@@ -4,6 +4,8 @@
 
 use std::fmt;
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Instant;
 
 use crate::spec::StreamName;
@@ -121,22 +123,34 @@ pub struct Stamped {
 }
 
 /// One producer's end of a fault ring.
-pub struct Reporter(rtrb::Producer<Stamped>);
+pub struct Reporter {
+    ring: rtrb::Producer<Stamped>,
+    lost: Arc<AtomicU64>,
+}
 
 impl Reporter {
-    /// Push `fault`, stamped now. A full ring loses the record, never the
-    /// count, which `Stats` keeps apart.
+    /// Push `fault`, stamped now. A full ring loses the record but counts
+    /// it, and `Stats` keeps each kind's total apart.
     pub fn push(&mut self, fault: Fault) {
-        let _ = self.0.push(Stamped {
+        let stamped = Stamped {
             at: Instant::now(),
             fault,
-        });
+        };
+        if self.ring.push(stamped).is_err() {
+            self.lost.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// Faults that fit before the ring is full.
     pub fn slots(&self) -> usize {
-        self.0.slots()
+        self.ring.slots()
     }
+}
+
+/// The reading end of one producer's ring.
+struct Ring {
+    faults: rtrb::Consumer<Stamped>,
+    lost: Arc<AtomicU64>,
 }
 
 /// The reading end of every fault ring, for the thread that logs them.
@@ -144,10 +158,11 @@ pub struct Faults {
     capacity: usize,
     /// the audio device, which each audio fault names
     pub(crate) device: String,
-    rings: Vec<rtrb::Consumer<Stamped>>,
+    rings: Vec<Ring>,
     /// faults from every ring, sorted before they are logged
     drained: Vec<Stamped>,
     last: Option<Stamped>,
+    lost: u64,
 }
 
 impl Faults {
@@ -159,24 +174,35 @@ impl Faults {
             rings: Vec::new(),
             drained: Vec::new(),
             last: None,
+            lost: 0,
         }
     }
 
     /// A new ring for one producer, read by [`Faults::drain`].
     pub fn ring(&mut self) -> Reporter {
-        let (tx, rx) = rtrb::RingBuffer::new(self.capacity);
-        self.rings.push(rx);
-        Reporter(tx)
+        let (ring, faults) = rtrb::RingBuffer::new(self.capacity);
+        let lost = Arc::new(AtomicU64::new(0));
+        self.rings.push(Ring {
+            faults,
+            lost: Arc::clone(&lost),
+        });
+        Reporter { ring, lost }
     }
 
     /// Log every fault waiting in every ring, oldest first. Faults with
     /// equal stamps keep the order they were drained in, ring by ring, and
     /// the last of them drained is the last shown.
     pub fn drain(&mut self) {
+        let mut lost = 0;
         for ring in &mut self.rings {
-            while let Ok(stamped) = ring.pop() {
+            while let Ok(stamped) = ring.faults.pop() {
                 self.drained.push(stamped);
             }
+            lost += ring.lost.swap(0, Ordering::Relaxed);
+        }
+        if lost > 0 {
+            super::events::faults_lost(lost);
+            self.lost += lost;
         }
         // stable, so equal stamps stay in drain order
         self.drained.sort_by_key(|stamped| stamped.at);
@@ -193,6 +219,11 @@ impl Faults {
     /// The most recent fault drained.
     pub fn last(&self) -> Option<Fault> {
         self.last.map(|stamped| stamped.fault)
+    }
+
+    /// Faults lost to full rings, over every drain so far.
+    pub fn lost(&self) -> u64 {
+        self.lost
     }
 }
 

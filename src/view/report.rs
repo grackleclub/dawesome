@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::audio::realtime::Readiness;
 use crate::input::keyboard::Gating;
 use crate::spec::{Config, Device, Diagnostic, Scene, Severity};
 
@@ -25,7 +26,9 @@ pub use self::config::{
     ConfigReport, InputAudioReport, InputReport, LatencyReport, Limits, LogReport, TuiReport,
     OUTDATED,
 };
-pub use self::doctor::{Doctor, Environment, GatingName, Midi, MidiPort, MissingStock};
+pub use self::doctor::{
+    Doctor, Environment, GatingName, Midi, MidiPort, MissingStock, Realtime, RealtimeStatus,
+};
 pub use self::edit::{Custom, EditPath, FileAction, FileChange, Luarc, SyncPlan};
 
 /// `dawesome version`: the release, which also versions every other

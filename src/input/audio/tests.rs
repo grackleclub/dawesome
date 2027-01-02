@@ -90,9 +90,9 @@ fn an_input_callback_over_its_budget_is_an_overrun() {
     let mut faults = Faults::new(8);
     let mut tx = faults.ring();
     // 32 frames at 48 kHz is a 666 µs deadline
-    overran(&stats, &mut tx, 32, 500, 48_000);
+    timed(&stats, &mut tx, 32, 500, 48_000);
     assert_eq!(stats.snapshot().input_overruns, 0);
-    overran(&stats, &mut tx, 32, 900, 48_000);
+    timed(&stats, &mut tx, 32, 900, 48_000);
     faults.drain();
     assert_eq!(
         faults.last(),
@@ -104,6 +104,25 @@ fn an_input_callback_over_its_budget_is_an_overrun() {
     );
     assert_eq!(stats.snapshot().input_overruns, 1);
     assert_eq!(stats.snapshot().overruns, 0);
+}
+
+#[test]
+fn an_input_callback_records_its_load() {
+    let stats = Stats::default();
+    let mut faults = Faults::new(8);
+    let mut tx = faults.ring();
+    // 32 frames at 48 kHz is a 666 µs deadline
+    timed(&stats, &mut tx, 32, 222, 48_000);
+    assert!(!stats.promotion(StreamName::InputAudio).take_heavy());
+    let load = stats.snapshot().input_load;
+    assert!((load - 222.0 / 666.666).abs() < 1e-3, "{load}");
+    timed(&stats, &mut tx, 32, 400, 48_000);
+    assert!(stats.promotion(StreamName::InputAudio).take_heavy());
+    let snap = stats.snapshot();
+    assert!(snap.input_load > 0.5);
+    assert_eq!(snap.input_budget_us, 666);
+    // a gauge: a snapshot resets it
+    assert_eq!(stats.snapshot().input_load, 0.0);
 }
 
 #[test]

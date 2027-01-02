@@ -2,7 +2,7 @@
 //! wrong: scene errors and warnings, command errors, and CLI notices.
 
 use crate::script;
-use crate::spec::{self, Severity};
+use crate::spec::{self, Severity, StreamName};
 
 mod cli;
 mod column;
@@ -243,10 +243,30 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
     if snap.stalls > 0 {
         found.push(Diagnostic::from(Cli::Stalls { count: snap.stalls }).with_help("dawesome log"));
     }
-    if snap.errors > 0 {
-        found.push(
-            Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("dawesome log"),
-        );
+    let errors = snap.errors + snap.input_audio_errors;
+    if errors > 0 {
+        found.push(Diagnostic::from(Cli::DeviceErrors { count: errors }).with_help("dawesome log"));
+    }
+    for (stream, realtime, demotions) in [
+        (StreamName::OutputAudio, snap.realtime, snap.demotions),
+        (
+            StreamName::InputAudio,
+            snap.input_realtime,
+            snap.input_demotions,
+        ),
+    ] {
+        if realtime == crate::audio::Realtime::Refused {
+            found.push(Diagnostic::from(Cli::NotRealtime { stream }).with_help("dawesome doctor"));
+        }
+        if demotions > 0 {
+            found.push(
+                Diagnostic::from(Cli::RealtimeDemoted {
+                    stream,
+                    count: demotions,
+                })
+                .with_help("dawesome log"),
+            );
+        }
     }
     found
 }

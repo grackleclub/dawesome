@@ -1158,6 +1158,12 @@ pub struct Session {
     sample_rate: u32,
     /// Kept only so each port stays open until the session drops.
     _midi: Vec<input::midi::Connection>,
+    /// The output device's name, which input.audio shares.
+    pub(crate) device: String,
+    /// Whether input.audio opened beside the output.
+    pub(crate) audio_in: bool,
+    /// The window each stream event covers.
+    pub(crate) stream_window: std::time::Duration,
     /// Kept only so the stream plays until the session drops.
     _stream: audio::Running,
 }
@@ -1258,6 +1264,7 @@ impl Session {
             input,
             config.watchdog,
             config.buffer.clone(),
+            config.linux.realtime,
         )?;
         let audio_in = input_tee.is_some() && stream.input;
         let heard = match input_tee.filter(|_| stream.input) {
@@ -1333,6 +1340,9 @@ impl Session {
             diagnostics,
             scenes: Scenes::default(),
             sample_rate: output.sample_rate,
+            device: output.name.clone(),
+            audio_in,
+            stream_window: config.log.stream,
             _midi: connections,
             _stream: stream,
         })

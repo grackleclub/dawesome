@@ -21,6 +21,9 @@ allow = [
     "BSL-1.0",
     "CDLA-Permissive-2.0",
     "ISC",
+    # compatible through its Secondary License clause; a file marked
+    # "Incompatible With Secondary Licenses" would not be
+    "MPL-2.0",
     "Unicode-3.0",
     "Unlicense",
     "Zlib",

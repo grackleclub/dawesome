@@ -4,12 +4,15 @@
 //! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
 use super::sample_type::SampleType;
 use crate::spec::StreamName;
+
+mod promotion;
+pub(crate) use promotion::Promotion;
 
 /// `buffer` as frames asked for; 0 is the platform's.
 pub(crate) fn frames(buffer: cpal::BufferSize) -> u32 {
@@ -36,6 +39,9 @@ pub struct Stats {
     /// callbacks that ran past their deadline, which is the count that
     /// corresponds to something audible
     pub(crate) overruns: AtomicU64,
+    /// output.audio's smallest `playback - callback - used` since the last
+    /// snapshot: how close a buffer came to being late
+    pub(crate) margin_us_min: MinGauge,
     /// errors the driver reported; each kind goes to a fault ring as well
     pub(crate) errors: AtomicU64,
     /// times the callback went uncalled with no error, each of which
@@ -82,9 +88,57 @@ pub struct Stats {
     pub(crate) input_callback_us: AtomicU32,
     pub(crate) input_streak: AtomicU32,
     pub(crate) load_bits: AtomicU32,
+    /// input.audio's worst fraction of its deadline; a gauge as `load_bits`
+    input_load_bits: AtomicU32,
+    /// errors input.audio's driver reported; `errors` is output.audio's
+    pub(crate) input_audio_errors: AtomicU64,
+    /// the most recent input.audio callback's deadline
+    pub(crate) input_budget_us: AtomicU32,
+    output_promotion: Promotion,
+    input_promotion: Promotion,
+}
+
+/// What became of the latest request for realtime priority.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Realtime {
+    /// none was made: turned off, not yet answered, or not this platform's
+    #[default]
+    Unasked,
+    Promoted,
+    Refused,
+    /// promoted, then dropped to normal priority past its CPU limit
+    Demoted,
+}
+
+impl Realtime {
+    /// As a log field reads it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Unasked => "unasked",
+            Self::Promoted => "promoted",
+            Self::Refused => "refused",
+            Self::Demoted => "demoted",
+        }
+    }
 }
 
 impl Stats {
+    /// The count of errors `stream`'s driver reported.
+    pub(crate) fn errors(&self, stream: StreamName) -> &AtomicU64 {
+        match stream {
+            StreamName::InputAudio => &self.input_audio_errors,
+            _ => &self.errors,
+        }
+    }
+
+    /// `stream`'s realtime record.
+    pub(crate) fn promotion(&self, stream: StreamName) -> &Promotion {
+        match stream {
+            StreamName::InputAudio => &self.input_promotion,
+            _ => &self.output_promotion,
+        }
+    }
+
     // for non-negative floats the IEEE-754 bit pattern orders the same as
     // the value, so fetch_max on the bits is a correct max on the float
     pub(crate) fn record_peak(&self, peak: f32) {
@@ -99,6 +153,13 @@ impl Stats {
 
     pub(crate) fn record_load(&self, load: f32) {
         self.load_bits.fetch_max(load.to_bits(), Ordering::Relaxed);
+        self.output_promotion.load(load);
+    }
+
+    pub(crate) fn record_input_load(&self, load: f32) {
+        self.input_load_bits
+            .fetch_max(load.to_bits(), Ordering::Relaxed);
+        self.input_promotion.load(load);
     }
 
     // a gauge like the others: a lifetime max would pin at the loudest
@@ -150,13 +211,44 @@ impl Stats {
             output_us: self.output_us.load(Ordering::Relaxed),
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
+            input_load: f32::from_bits(self.input_load_bits.swap(0, Ordering::Relaxed)),
+            input_audio_errors: self.input_audio_errors.load(Ordering::Relaxed),
+            input_budget_us: self.input_budget_us.load(Ordering::Relaxed),
+            input_buffer_frames: self.input_buffer_frames.load(Ordering::Relaxed),
+            margin_us_min: self.margin_us_min.take(),
+            realtime: self.output_promotion.realtime(),
+            demotions: self.output_promotion.demotions(),
+            input_realtime: self.input_promotion.realtime(),
+            input_demotions: self.input_promotion.demotions(),
         }
+    }
+}
+
+/// A minimum that resets on read. Starts empty, since 0 would read as a
+/// recorded value and hold down every later one.
+pub(crate) struct MinGauge(AtomicI32);
+
+impl Default for MinGauge {
+    fn default() -> Self {
+        Self(AtomicI32::new(i32::MAX))
+    }
+}
+
+impl MinGauge {
+    pub(crate) fn record(&self, value: i32) {
+        self.0.fetch_min(value, Ordering::Relaxed);
+    }
+
+    /// The smallest value since the last take, or `None` if none was
+    /// recorded.
+    fn take(&self) -> Option<i32> {
+        Some(self.0.swap(i32::MAX, Ordering::Relaxed)).filter(|&min| min != i32::MAX)
     }
 }
 
 /// One reading of [`Stats`]. Plain data, so a view can render it and a log
 /// can carry it as fields without either touching an atomic.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Snapshot {
     pub frames: u64,
@@ -187,6 +279,43 @@ pub struct Snapshot {
     pub callback_us_max: u32,
     /// worst fraction of the deadline used, 1.0 being the deadline itself
     pub load: f32,
+    /// input.audio's worst fraction of its deadline, 0.0 with no
+    /// input.audio
+    pub input_load: f32,
+    /// errors input.audio's driver reported
+    pub input_audio_errors: u64,
+    pub input_budget_us: u32,
+    /// frames the most recent input.audio callback was handed
+    pub input_buffer_frames: u32,
+    /// output.audio's smallest margin before playback, `None` when no
+    /// callback had audio queued ahead of it
+    pub margin_us_min: Option<i32>,
+    pub realtime: Realtime,
+    /// callbacks demoted past their realtime CPU limit this run
+    pub demotions: u64,
+    pub input_realtime: Realtime,
+    pub input_demotions: u64,
+}
+
+impl Snapshot {
+    /// Fold in the next snapshot of the same run: its counts and latest
+    /// readings replace these, and each reset gauge keeps the run's worst.
+    pub fn merge(&mut self, next: &Snapshot) {
+        let next = next.clone();
+        let worst = Snapshot {
+            peak: self.peak.max(next.peak),
+            input_audio_peak: self.input_audio_peak.max(next.input_audio_peak),
+            callback_us_max: self.callback_us_max.max(next.callback_us_max),
+            load: self.load.max(next.load),
+            input_load: self.input_load.max(next.input_load),
+            margin_us_min: match (self.margin_us_min, next.margin_us_min) {
+                (Some(a), Some(b)) => Some(a.min(b)),
+                (a, b) => a.or(b),
+            },
+            ..next
+        };
+        *self = worst;
+    }
 }
 
 /// Why the output device could not be opened or streamed to. The driver's
@@ -309,7 +438,7 @@ pub(crate) fn stream_error(
     error: &cpal::Error,
     stream: StreamName,
 ) {
-    stats.errors.fetch_add(1, Ordering::Relaxed);
+    stats.errors(stream).fetch_add(1, Ordering::Relaxed);
     let kind = stream_kind(error.kind());
     let (buffer, callback_us, streak) = match stream {
         StreamName::InputAudio => (

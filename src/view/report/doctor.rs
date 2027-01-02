@@ -77,9 +77,95 @@ impl Pretty for Environment {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Doctor {
     pub environment: Environment,
+    pub realtime: Realtime,
     pub midi: Midi,
     pub config: ConfigReport,
     pub missing: Vec<MissingStock>,
+}
+
+/// Whether the audio callback threads, output.audio's and input.audio's,
+/// would run at realtime priority, as `linux.realtime.priority` asks, found
+/// without opening a stream.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Realtime {
+    pub status: RealtimeStatus,
+    /// the priority it would get, where it would get one
+    pub priority: Option<u32>,
+    /// why `SCHED_FIFO` would be refused, where neither way works
+    pub direct: Option<String>,
+    /// why rtkit would be refused, where neither way works
+    pub rtkit: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RealtimeStatus {
+    /// priority 0 turns it off
+    Off,
+    SchedFifo,
+    Rtkit,
+    /// macOS promotes the callback itself, and Windows through cpal
+    NotNeeded,
+    Unavailable,
+}
+
+impl Realtime {
+    pub fn now(priority: u32) -> Self {
+        Self::from_readiness(crate::audio::realtime::readiness(priority))
+    }
+
+    pub(crate) fn from_readiness(readiness: Readiness) -> Self {
+        let (status, priority, direct, rtkit) = match readiness {
+            Readiness::Off => (RealtimeStatus::Off, None, None, None),
+            Readiness::Direct => (RealtimeStatus::SchedFifo, None, None, None),
+            Readiness::Rtkit { priority } => (RealtimeStatus::Rtkit, Some(priority), None, None),
+            Readiness::NotNeeded => (RealtimeStatus::NotNeeded, None, None, None),
+            Readiness::Unavailable { direct, rtkit } => {
+                (RealtimeStatus::Unavailable, None, Some(direct), Some(rtkit))
+            }
+        };
+        Self {
+            status,
+            priority,
+            direct,
+            rtkit,
+        }
+    }
+
+    /// What needs fixing, one line each.
+    pub fn warnings(&self) -> Vec<&'static str> {
+        match self.status {
+            RealtimeStatus::Unavailable => vec![
+                "the audio callbacks, output and input, will run at normal priority, \
+                 where other programs can delay them into a gap; start rtkit-daemon, or \
+                 give this user an rtprio limit (the audio group, or limits.conf)",
+            ],
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl Pretty for Realtime {
+    fn pretty(&self, color: bool) -> String {
+        let status = match self.status {
+            RealtimeStatus::Off => "off (linux.realtime.priority is 0)".to_string(),
+            RealtimeStatus::SchedFifo => "SCHED_FIFO, within this user's rtprio limit".to_string(),
+            RealtimeStatus::Rtkit => match self.priority {
+                Some(priority) => format!("rtkit, at priority {priority}"),
+                None => "rtkit".to_string(),
+            },
+            RealtimeStatus::NotNeeded => "not needed on this platform".to_string(),
+            RealtimeStatus::Unavailable => "unavailable".to_string(),
+        };
+        let mut rows = vec![("status", status)];
+        if let Some(direct) = &self.direct {
+            rows.push(("SCHED_FIFO", direct.clone()));
+        }
+        if let Some(rtkit) = &self.rtkit {
+            rows.push(("rtkit", rtkit.clone()));
+        }
+        table::pairs("realtime", &rows, false, color)
+    }
 }
 
 /// A stock file the home folder lacks: deleted, or new since it was made.
@@ -102,6 +188,8 @@ impl MissingStock {
 impl Pretty for Doctor {
     fn pretty(&self, color: bool) -> String {
         let mut out = self.environment.pretty(color);
+        out.push('\n');
+        out += &self.realtime.pretty(color);
         out.push('\n');
         out += &self.midi.pretty(color);
         out.push('\n');

@@ -92,6 +92,24 @@ return {
 		rate_default_type = "number",
 		rate_default_comment = "Hz",
 	},
+	linux = {
+		realtime = {
+			cpu_limit_ms = 200,
+			cpu_limit_ms_type = "number",
+			cpu_limit_ms_comment = "ms of CPU a realtime callback may use without sleeping before the kernel stops dawesome, 10 to 10000",
+			demotions_max = 3,
+			demotions_max_type = "integer",
+			demotions_max_comment = "demotions in one run before the callback stays at normal priority (0: never promote again after one)",
+			priority = 19,
+			priority_type = "integer",
+			priority_comment = "the audio callback threads' realtime priority, 1 to 99; PipeWire's own threads run at 20 (0: stay at normal priority)",
+			recover_ms = 5000,
+			recover_ms_type = "number",
+			recover_ms_comment = "ms of clean callbacks at normal priority before a demoted callback is promoted again; doubles after each demotion, 100 to 60000",
+		},
+		realtime_comment = "realtime scheduling for the output.audio and input.audio callback threads",
+	},
+	linux_comment = "settings that only take effect on Linux",
 	log = {
 		age = 24,
 		age_type = "integer",
@@ -108,6 +126,9 @@ return {
 		strict = false,
 		strict_type = "boolean",
 		strict_comment = "true: prune past either age or size (embedded); false: only past both (desktop)",
+		stream_ms = 1000,
+		stream_ms_type = "number",
+		stream_ms_comment = "ms each stream event covers: each audio stream logs its load, counts and realtime state once per window, 100 to 60000",
 	},
 	monitor = {
 		peak = {
@@ -382,7 +403,7 @@ return {
 		unmute_warn_type = "boolean",
 		unmute_warn_comment = "warn when entering INSTRUMENT on a muted voice",
 	},
-	version = "0.47.3",
+	version = "0.48.0",
 	version_type = "string",
 	version_comment = "the release that wrote this file",
 	watchdog = {

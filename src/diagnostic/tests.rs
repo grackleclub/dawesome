@@ -1,7 +1,7 @@
 use super::*;
 use crate::script::tests::TempDir;
 use crate::script::ErrorKind;
-use crate::spec::{DiagnosticKind, Severity};
+use crate::spec::{DiagnosticKind, Severity, StreamName};
 
 /// The error loading `scene`, written into a scratch folder with `files`
 /// beside it.
@@ -251,6 +251,85 @@ fn a_played_run_reports_what_was_heard_wrong() {
         Source::Cli(Cli::Stalls { count: 1 })
     ));
     assert!(played(&crate::audio::Snapshot::default()).is_empty());
+}
+
+#[test]
+fn a_played_run_reports_a_refused_realtime_request() {
+    let refused = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Refused,
+        ..Default::default()
+    };
+    let found = played(&refused);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::NotRealtime {
+            stream: StreamName::OutputAudio
+        })
+    ));
+    let promoted = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Promoted,
+        ..Default::default()
+    };
+    assert!(played(&promoted).is_empty());
+}
+
+#[test]
+fn a_played_run_reports_a_demoted_callback() {
+    let demoted = crate::audio::Snapshot {
+        demotions: 2,
+        realtime: crate::audio::Realtime::Promoted,
+        ..Default::default()
+    };
+    let found = played(&demoted);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::RealtimeDemoted {
+            stream: StreamName::OutputAudio,
+            count: 2
+        })
+    ));
+}
+
+#[test]
+fn a_played_run_counts_both_streams_driver_errors() {
+    let snap = crate::audio::Snapshot {
+        errors: 2,
+        input_audio_errors: 1,
+        ..Default::default()
+    };
+    let found = played(&snap);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::DeviceErrors { count: 3 })
+    ));
+}
+
+#[test]
+fn a_played_run_names_the_stream_realtime_failed_on() {
+    let snap = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Promoted,
+        input_realtime: crate::audio::Realtime::Refused,
+        input_demotions: 1,
+        ..Default::default()
+    };
+    let found = played(&snap);
+    assert_eq!(found.len(), 2);
+    assert!(matches!(
+        found[0].source,
+        Source::Cli(Cli::NotRealtime {
+            stream: StreamName::InputAudio
+        })
+    ));
+    assert!(matches!(
+        found[1].source,
+        Source::Cli(Cli::RealtimeDemoted {
+            stream: StreamName::InputAudio,
+            count: 1
+        })
+    ));
 }
 
 #[test]

@@ -9,11 +9,12 @@ use std::time::Instant;
 
 use crate::audio::device::{buffer_size, default_device, frames, readable, stream_error, Slot};
 use crate::audio::events;
+use crate::audio::realtime::{self, Ask, Promoter};
 use crate::audio::render::{fill, Tally};
 use crate::audio::{Error, Fault, Faults, Player, Recorder, Reopen, Reporter, Running, Stats};
 use crate::input;
 use crate::input::audio::Input;
-use crate::spec::{BufferConfig, BufferOrigin, StreamName, WatchdogConfig};
+use crate::spec::{BufferConfig, BufferOrigin, RealtimeConfig, StreamName, WatchdogConfig};
 
 /// A negotiated output device, ready to build a stream on.
 pub struct Device {
@@ -96,9 +97,10 @@ pub fn open(buffer_frames: Option<u32>, source: BufferOrigin) -> Result<Device, 
 /// Build and start a stream that drives `player`, reporting into `stats`
 /// and `faults`, and into `recorder` when one is given, beside `input`
 /// when there is one, on a thread that reopens either per `watchdog` when
-/// it stalls, stepping both through `buffer`'s sizes. Returns once the
-/// output has opened; an input that cannot start is counted and pushed as
-/// a fault, and the output plays on without it.
+/// it stalls, stepping both through `buffer`'s sizes, with the callback
+/// thread promoted per `realtime`. Returns once the output has opened; an
+/// input that cannot start is counted and pushed as a fault, and the
+/// output plays on without it.
 #[allow(clippy::too_many_arguments)]
 pub fn stream(
     output: &Device,
@@ -109,6 +111,7 @@ pub fn stream(
     input: Option<Input>,
     watchdog: WatchdogConfig,
     buffer: BufferConfig,
+    realtime: RealtimeConfig,
 ) -> Result<Running, Error> {
     // cpal may call the error handler on a thread other than the
     // callback's, so each gets its own ring
@@ -122,6 +125,14 @@ pub fn stream(
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
+    let input = input.map(|input| {
+        input.promoted(promoter(
+            realtime,
+            Arc::clone(&stats),
+            StreamName::InputAudio,
+        ))
+    });
+    let promoter = promoter(realtime, Arc::clone(&stats), StreamName::OutputAudio);
     let open = move || {
         let mut output = Output {
             settings,
@@ -129,6 +140,7 @@ pub fn stream(
             stats,
             parts: Slot::new(parts),
             input,
+            promoter,
         };
         output.start()?;
         if let Some(input) = &mut output.input {
@@ -145,6 +157,23 @@ pub fn stream(
     crate::audio::watchdog::spawn(open, watched, watchdog, buffer, sample_rate)
 }
 
+/// `stream`'s helper for `config`, or none when priority 0 turns it off or
+/// the helper cannot start.
+fn promoter(config: RealtimeConfig, stats: Arc<Stats>, stream: StreamName) -> Option<Promoter> {
+    if config.priority == 0 {
+        return None;
+    }
+    let request = realtime::Request {
+        priority: config.priority,
+        cpu_limit: config.cpu_limit,
+        recover: config.recover,
+        demotions_max: config.demotions_max,
+    };
+    Promoter::spawn(request, stats, stream)
+        .map_err(|error| realtime::helper_failed(stream, &error))
+        .ok()
+}
+
 /// A playing output.audio stream, and input.audio when there is one,
 /// which can each be dropped and opened again with the same parts.
 pub struct Output {
@@ -155,6 +184,8 @@ pub struct Output {
     /// from a stream that has stopped calling them
     parts: Slot<Parts>,
     input: Option<Input>,
+    /// promotes each new stream's callback thread
+    promoter: Option<Promoter>,
 }
 
 impl Output {
@@ -170,10 +201,11 @@ impl Output {
         let parts = self.parts.clone();
         let stats = Arc::clone(&self.stats);
         let settings = &self.settings;
+        let ask = self.promoter.as_ref().map(Promoter::ask);
         self.stream = Some(match settings.format {
-            SampleFormat::I16 => build::<i16>(settings, parts, stats, convert),
-            SampleFormat::I32 => build::<i32>(settings, parts, stats, convert),
-            _ => build::<f32>(settings, parts, stats, direct),
+            SampleFormat::I16 => build::<i16>(settings, parts, stats, ask, convert),
+            SampleFormat::I32 => build::<i32>(settings, parts, stats, ask, convert),
+            _ => build::<f32>(settings, parts, stats, ask, direct),
         }?);
         Ok(())
     }
@@ -330,9 +362,17 @@ where
     tally
 }
 
-/// Count one callback's `tally` into `stats`, given the `used_us` it took,
-/// and push a fault for each thing that went wrong.
-fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sample_rate: u32) {
+/// Count one callback's `tally` into `stats`, given the `used_us` it took
+/// and the `queued_us` of audio ahead of it when called, and push a fault
+/// for each thing that went wrong.
+fn account(
+    stats: &Stats,
+    faults: &mut Reporter,
+    tally: &Tally,
+    used_us: u32,
+    queued_us: u32,
+    sample_rate: u32,
+) {
     // accumulated in `fill`, then written once per callback rather than
     // once per sample
     stats
@@ -381,12 +421,25 @@ fn account(stats: &Stats, faults: &mut Reporter, tally: &Tally, used_us: u32, sa
             });
         }
     }
+
+    // a deadline overrun measures only the callback; the margin also
+    // shrinks when the callback starts late. through a sound server the
+    // queue is the plugin's, so a dropout downstream can come with a
+    // positive margin: the driver's underrun, not this, reports the gap.
+    // nothing queued is cpal filling before the device starts.
+    if queued_us > 0 {
+        let margin_us = i64::from(queued_us) - i64::from(used_us);
+        stats
+            .margin_us_min
+            .record(margin_us.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
+    }
 }
 
 fn build<T>(
     settings: &Settings,
     parts: Slot<Parts>,
     stats: Arc<Stats>,
+    ask: Option<Ask>,
     render: fn(&mut [T], usize, &mut Player, &mut Applied) -> Tally,
 ) -> Result<cpal::Stream, Error>
 where
@@ -396,11 +449,16 @@ where
     let sample_rate = settings.sample_rate;
     let error_stats = Arc::clone(&stats);
     let error_parts = parts.clone();
+    // each stream runs its callback on a thread of its own
+    let mut ask = ask;
     let stream = settings
         .device
         .build_output_stream(
             settings.config,
             move |out: &mut [T], info: &cpal::OutputCallbackInfo| {
+                if let Some(ask) = ask.take() {
+                    ask.current_thread();
+                }
                 // locked only while the watchdog takes them back
                 let Ok(mut held) = parts.0.try_lock() else {
                     out.fill(T::EQUILIBRIUM);
@@ -441,7 +499,8 @@ where
                 }
 
                 let used_us = start.elapsed().as_micros() as u32;
-                account(&stats, faults, &tally, used_us, sample_rate);
+                let queued_us = output.as_micros() as u32;
+                account(&stats, faults, &tally, used_us, queued_us, sample_rate);
             },
             // counted and kept as a kind, not printed: the tui owns the
             // screen, and this may run on the audio thread

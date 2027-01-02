@@ -60,7 +60,8 @@ fn an_underrun_carries_its_streams_counters() {
             last_callback_us: 40,
         })
     );
-    assert_eq!(stats.snapshot().errors, 4);
+    let snap = stats.snapshot();
+    assert_eq!((snap.errors, snap.input_audio_errors), (3, 1));
 }
 
 #[test]
@@ -75,7 +76,8 @@ fn an_input_audio_error_is_counted_as_its_own() {
         faults.last(),
         Some(Fault::InputAudio(StreamKind::DeviceGone))
     );
-    assert_eq!(stats.snapshot().errors, 1);
+    let snap = stats.snapshot();
+    assert_eq!((snap.errors, snap.input_audio_errors), (0, 1));
 }
 
 const RANGE: cpal::SupportedBufferSize = cpal::SupportedBufferSize::Range { min: 64, max: 4096 };
@@ -128,4 +130,52 @@ fn a_sample_format_maps_to_its_sample_type() {
     assert_eq!(SampleType::from(SampleFormat::U16), SampleType::U16);
     assert_eq!(SampleType::from(SampleFormat::F64), SampleType::Other);
     assert_eq!(SampleType::from(SampleFormat::I24), SampleType::Other);
+}
+
+// play reads its snapshots each window, so its run's diagnostics merge them
+#[test]
+fn merged_snapshots_keep_the_runs_worst_gauges_and_latest_counts() {
+    let mut run = Snapshot {
+        overruns: 1,
+        load: 0.7,
+        input_load: 0.2,
+        peak: 0.9,
+        callback_us_max: 300,
+        margin_us_min: Some(500),
+        ..Default::default()
+    };
+    run.merge(&Snapshot {
+        overruns: 3,
+        load: 0.1,
+        input_load: 0.6,
+        peak: 0.5,
+        callback_us_max: 100,
+        margin_us_min: Some(200),
+        ..Default::default()
+    });
+    assert_eq!(
+        (run.overruns, run.load, run.input_load, run.peak),
+        (3, 0.7, 0.6, 0.9)
+    );
+    assert_eq!((run.callback_us_max, run.margin_us_min), (300, Some(200)));
+    run.merge(&Snapshot::default());
+    assert_eq!(run.margin_us_min, Some(200));
+}
+
+#[test]
+fn each_stream_keeps_its_own_realtime_record() {
+    let stats = Stats::default();
+    stats.record_load(0.9);
+    stats
+        .promotion(StreamName::InputAudio)
+        .record(Realtime::Promoted);
+    stats.promotion(StreamName::InputAudio).record_demotion();
+    assert!(stats.promotion(StreamName::OutputAudio).take_heavy());
+    assert!(!stats.promotion(StreamName::InputAudio).take_heavy());
+    let snap = stats.snapshot();
+    assert_eq!((snap.realtime, snap.demotions), (Realtime::Unasked, 0));
+    assert_eq!(
+        (snap.input_realtime, snap.input_demotions),
+        (Realtime::Promoted, 1)
+    );
 }

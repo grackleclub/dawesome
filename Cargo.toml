@@ -1,6 +1,6 @@
 [package]
 name = "dawesome"
-version = "0.47.3"
+version = "0.48.0"
 edition = "2021"
 # the dependencies' floor; ratatui, mlua, and comfy-table need 1.88
 rust-version = "1.88"
@@ -87,6 +87,14 @@ tempfile = "3.27.0"
 # match the gungraun-runner version in mise.toml
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gungraun = "=0.20.0"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1.1.4", features = ["thread", "process"] }
+thread-priority = "3.1.1"
+zbus = { version = "=5.19.0", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target."cfg(windows)".dependencies]
+cpal = { version = "0.18.2", features = ["realtime"] }
 
 [[bench]]
 name = "render"

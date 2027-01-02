@@ -159,6 +159,9 @@ impl Screen {
             shown: model.shown.clone(),
             scene: session.scenes.label.clone(),
             scenes: session.scenes.names.clone(),
+            device: session.device.clone(),
+            audio_in: session.audio_in,
+            stream_window: session.stream_window,
         };
         let timestamp = crate::log::queue::timestamp();
         for (severity, text) in &session.diagnostics {
@@ -653,6 +656,12 @@ struct Still {
     scene: String,
     /// what the scene menu lists
     scenes: Vec<String>,
+    /// the output device's name, which input.audio shares
+    device: String,
+    /// whether input.audio opened beside the output
+    audio_in: bool,
+    /// the window each stream event covers
+    stream_window: Duration,
 }
 
 /// The parts of a session the view reads while the input thread has the
@@ -710,14 +719,20 @@ fn drive(
     let mut glance = still.glance;
     let mut boxes = still.boxes.clone();
     let mut scrolled = glance.ui.scroll;
+    // each frame's snapshot resets the gauges, so the window's are kept here
+    let mut window = crate::audio::Window::new(Instant::now());
 
     loop {
         let start = Instant::now();
         // one snapshot() per frame gauges reset,
         // so widgets must share one capture
         let snap = stats.snapshot();
+        window.saw(&snap);
 
         let now = Instant::now();
+        if window.due(now, still.stream_window) {
+            streamed(still, &mut window, now);
+        }
         let dt = now - last;
         last = now;
         // saturating, so a counter that somehow went backwards reads clean
@@ -813,8 +828,18 @@ fn drive(
         // drained once more for a fault the input thread pushed on its way out
         if rx.is_abandoned() {
             faults.drain();
+            streamed(still, &mut window, Instant::now());
             return Ok(());
         }
+    }
+}
+
+/// Logs each open stream's event for the window ending `now`.
+fn streamed(still: &Still, window: &mut crate::audio::Window, now: Instant) {
+    let (span, readings) = window.close(now);
+    crate::audio::events::stream(&still.device, span, &readings);
+    if still.audio_in {
+        crate::audio::events::input_stream(&still.device, span, &readings);
     }
 }
 

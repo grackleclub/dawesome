@@ -228,6 +228,8 @@ fn cli(w: &Where, notice: &Cli) {
         Cli::Overruns { count, buffer } => cli::overruns(w, *count, *buffer),
         Cli::Stalls { count } => cli::stalls(w, *count),
         Cli::DeviceErrors { count } => cli::device_errors(w, *count),
+        Cli::NotRealtime { stream } => cli::not_realtime(w, *stream),
+        Cli::RealtimeDemoted { stream, count } => cli::realtime_demoted(w, *stream, *count),
         Cli::MidiNotFound { device } => cli::midi_not_found(w, device),
         Cli::MidiFailed { error } => cli::midi_failed(w, error),
         Cli::DeviceNotWritten { error } => cli::device_not_written(w, error),

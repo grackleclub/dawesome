@@ -28,6 +28,7 @@ pub struct Config {
     pub instruments_warn: usize,
     pub input: InputConfig,
     pub watchdog: WatchdogConfig,
+    pub linux: LinuxConfig,
     pub tui: TuiConfig,
     pub log: LogConfig,
     pub defaults: DefaultsConfig,
@@ -176,6 +177,30 @@ pub struct WatchdogConfig {
     pub retry: Duration,
 }
 
+/// Settings that only take effect on Linux: `linux` in `settings.lua`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct LinuxConfig {
+    pub realtime: RealtimeConfig,
+}
+
+/// Realtime scheduling for the output.audio and input.audio callback
+/// threads: `linux.realtime`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct RealtimeConfig {
+    /// 1 to 99; 0 leaves the thread at normal priority.
+    pub priority: u32,
+    /// CPU a realtime thread may use without sleeping before the kernel
+    /// stops the process.
+    pub cpu_limit: Duration,
+    /// clean time at normal priority before a demoted callback is promoted
+    /// again; doubles after each demotion
+    pub recover: Duration,
+    /// demotions in one run before the callback stays at normal priority
+    pub demotions_max: u32,
+}
+
 /// Configure `log.jsonl` records and retention.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -190,6 +215,8 @@ pub struct LogConfig {
     /// true: prune on any limit being met;
     /// false: prune only on all limits being met.
     pub strict: bool,
+    /// the window each audio stream's periodic event covers
+    pub stream: Duration,
 }
 
 /// How the terminal view runs and draws.
