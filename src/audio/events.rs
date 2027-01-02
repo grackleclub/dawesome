@@ -157,6 +157,12 @@ pub fn played(device: &str, snap: &super::Snapshot) {
     );
 }
 
+/// Faults a full ring could not hold, since the last drain: their own
+/// events are gone, so this is the only record of them.
+pub(crate) fn faults_lost(faults: u64) {
+    error!(target: "log", faults, alert = true, "faults lost");
+}
+
 /// Every fault logs, unthrottled. An error is something heard, or our own
 /// callback over its budget: an underrun, an overrun, a lost event, or
 /// lost input that may feed the output. Alerts correlate with bad sound.
