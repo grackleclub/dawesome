@@ -97,3 +97,17 @@ fn asking_never_allocates() {
     let info = allocation_counter::measure(|| ask.current_thread());
     assert_eq!(info.count_total, 0);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_cpu_limit_never_rises_above_the_existing_hard_limit() {
+    let asked = Duration::from_millis(200);
+    assert_eq!(
+        os::cpu_limits(asked, Some(Duration::from_millis(50))),
+        (Duration::from_millis(25), Duration::from_millis(50))
+    );
+    assert_eq!(
+        os::cpu_limits(asked, None),
+        (Duration::from_millis(100), asked)
+    );
+}

@@ -138,16 +138,28 @@ fn property<T: TryFrom<OwnedValue>>(bus: &Connection, name: &'static str) -> Res
     T::try_from(value).map_err(|_| Error::Property(name))
 }
 
-/// Past `limit` of CPU without sleeping, a realtime thread's process gets
-/// SIGXCPU, whose default ends it.
-fn cpu_limit(limit: Duration) -> io::Result<()> {
-    let us = u64::try_from(limit.as_micros()).unwrap_or(u64::MAX);
+/// Past the soft limit of CPU without sleeping, a realtime thread's
+/// process gets SIGXCPU; past the hard limit, SIGKILL.
+fn cpu_limit(asked: Duration) -> io::Result<()> {
+    let existing = getrlimit(Resource::Rttime).maximum.map(Duration::from_micros);
+    let (soft, hard) = cpu_limits(asked, existing);
     setrlimit(
         Resource::Rttime,
         Rlimit {
-            current: Some(us),
-            maximum: Some(us),
+            current: Some(micros(soft)),
+            maximum: Some(micros(hard)),
         },
     )
     .map_err(io::Error::from)
+}
+
+/// The soft and hard limits for `asked`, never above the `hard` limit
+/// already set (None is unlimited): only root may raise it.
+pub(super) fn cpu_limits(asked: Duration, hard: Option<Duration>) -> (Duration, Duration) {
+    let hard = hard.map_or(asked, |hard| hard.min(asked));
+    (hard / 2, hard)
+}
+
+fn micros(limit: Duration) -> u64 {
+    u64::try_from(limit.as_micros()).unwrap_or(u64::MAX)
 }
