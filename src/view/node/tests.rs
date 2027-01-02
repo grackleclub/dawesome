@@ -595,3 +595,45 @@ fn a_hidden_monitor_without_a_key_has_no_place_in_the_tray() {
     );
     assert_eq!(placed.titles[Monitor::Spectrum as usize], Rect::default());
 }
+
+#[test]
+fn a_node_writes_nothing_outside_its_area_at_any_size() {
+    let body = [Row::pair("oct", "+0")];
+    let words = Words {
+        left: Some([Line::from(" esc "), Line::from(" e ")]),
+        right: Some([Line::from(" zoom "), Line::from(" z ")]),
+    };
+    let blank = Buffer::empty(Rect::new(0, 0, 20, 14));
+    for (right, bottom) in [(false, false), (true, false), (false, true), (true, true)] {
+        for width in 0..=12 {
+            for height in 0..=8 {
+                let area = Rect::new(3, 2, width, height);
+                let mut buffer = blank.clone();
+                Node {
+                    title: "morph",
+                    cap: usize::MAX,
+                    focus: Style::new(),
+                    label: Style::new(),
+                    body: &body,
+                    monitors: &ALL,
+                    hidden: &[],
+                    keys: &KEYS,
+                    badge: BADGE,
+                    tinies: &TINIES,
+                    spectrum: 50,
+                    large: false,
+                    cut: Cut { right, bottom },
+                    words: Some(&words),
+                    overflow: "+3 more",
+                }
+                .render(area, &mut buffer);
+                for at in blank.area.positions().filter(|&at| !area.contains(at)) {
+                    assert_eq!(
+                        buffer[at], blank[at],
+                        "{at:?} {width}x{height} cut right {right} bottom {bottom}"
+                    );
+                }
+            }
+        }
+    }
+}
