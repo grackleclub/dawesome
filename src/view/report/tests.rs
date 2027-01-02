@@ -240,6 +240,7 @@ fn doctor_holds_each_section() {
             key_release: false,
             gating: GatingName::Fixed,
         },
+        realtime: Realtime::from_readiness(Readiness::Rtkit { priority: 19 }),
         midi: Midi::new(Ok(vec![
             "Midi Through:Midi Through Port-0 14:0".to_string(),
             "KeyStep:KeyStep MIDI 1 20:0".to_string(),
@@ -252,8 +253,11 @@ fn doctor_holds_each_section() {
     };
     assert_eq!(doctor.environment.warnings().len(), 2);
     let (pretty, json, toml) = formats(&doctor);
+    assert_eq!(json["realtime"]["status"], "rtkit");
+    assert_eq!(json["realtime"]["priority"], 19);
     for section in [
         "environment\n",
+        "\nrealtime\n",
         "\nmidi\n",
         "\nsettings\n",
         "\nmissing stock files\n",
@@ -285,4 +289,34 @@ fn doctor_midi_says_why_it_lists_no_ports() {
     assert_eq!(json["error"], "no ALSA");
     let (pretty, ..) = formats(&Midi::new(Ok(Vec::new())));
     assert!(pretty.contains("none"), "{pretty}");
+}
+
+#[test]
+fn realtime_that_would_be_refused_is_a_warning_with_both_reasons() {
+    let realtime = Realtime::from_readiness(Readiness::Unavailable {
+        direct: "rtprio is 0".into(),
+        rtkit: "no system bus".into(),
+    });
+    assert_eq!(realtime.status, RealtimeStatus::Unavailable);
+    assert_eq!(realtime.warnings().len(), 1);
+    let (_, json, toml) = formats(&realtime);
+    assert_eq!(json["direct"], "rtprio is 0");
+    assert_eq!(toml["rtkit"].as_str(), Some("no system bus"));
+}
+
+#[test]
+fn realtime_that_would_be_granted_or_is_not_needed_warns_of_nothing() {
+    for readiness in [
+        Readiness::Off,
+        Readiness::Direct,
+        Readiness::Rtkit { priority: 19 },
+        Readiness::NotNeeded,
+    ] {
+        assert!(
+            Realtime::from_readiness(readiness.clone())
+                .warnings()
+                .is_empty(),
+            "{readiness:?}"
+        );
+    }
 }

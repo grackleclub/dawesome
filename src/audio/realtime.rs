@@ -93,6 +93,31 @@ pub(crate) enum Outcome {
     Unsupported,
 }
 
+/// Whether a request for `priority` would be granted, found without
+/// opening a stream.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Readiness {
+    /// priority 0 turns promotion off
+    Off,
+    /// this user's `rtprio` limit allows `SCHED_FIFO` directly
+    Direct,
+    /// rtkit answers, and grants up to `priority`
+    Rtkit { priority: u32 },
+    /// neither way would work; each reason as found
+    Unavailable { direct: String, rtkit: String },
+    /// the OS promotes the callback itself, or cpal does
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
+    NotNeeded,
+}
+
+/// Whether a request for `priority` would be granted on this machine.
+pub(crate) fn readiness(priority: u32) -> Readiness {
+    if priority == 0 {
+        return Readiness::Off;
+    }
+    os::readiness(priority)
+}
+
 type Promote = dyn Fn(Target, &Request) -> Outcome + Send;
 
 struct Shared {

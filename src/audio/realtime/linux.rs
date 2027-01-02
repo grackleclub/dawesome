@@ -4,7 +4,7 @@
 use std::io;
 use std::time::Duration;
 
-use rustix::process::{setrlimit, Resource, Rlimit};
+use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
 use thread_priority::{
     set_thread_priority_and_policy, thread_native_id, RealtimeThreadSchedulePolicy, ThreadPriority,
     ThreadPriorityValue, ThreadSchedulePolicy,
@@ -12,7 +12,7 @@ use thread_priority::{
 use zbus::blocking::Connection;
 use zbus::zvariant::OwnedValue;
 
-use super::{Limits, Outcome, Request, Target, Via};
+use super::{Limits, Outcome, Readiness, Request, Target, Via};
 
 const RTKIT: &str = "org.freedesktop.RealtimeKit1";
 const RTKIT_PATH: &str = "/org/freedesktop/RealtimeKit1";
@@ -81,11 +81,7 @@ fn fifo(target: Target, request: &Request) -> Result<(), Error> {
 /// or under rtkit's own maximum.
 fn rtkit(target: Target, request: &Request) -> Result<u32, Error> {
     let bus = Connection::system()?;
-    let limits = Limits {
-        priority: property::<i32>(&bus, "MaxRealtimePriority")?.max(0) as u32,
-        cpu_limit: Duration::from_micros(property::<i64>(&bus, "RTTimeUSecMax")?.max(0) as u64),
-    };
-    let asked = request.within(&limits);
+    let asked = request.within(&rtkit_limits(&bus)?);
     cpu_limit(asked.cpu_limit).map_err(Error::CpuLimit)?;
     let pid = u64::from(std::process::id());
     bus.call_method(
@@ -96,6 +92,38 @@ fn rtkit(target: Target, request: &Request) -> Result<u32, Error> {
         &(pid, target.tid as u64, asked.priority),
     )?;
     Ok(asked.priority)
+}
+
+fn rtkit_limits(bus: &Connection) -> Result<Limits, Error> {
+    Ok(Limits {
+        priority: property::<i32>(bus, "MaxRealtimePriority")?.max(0) as u32,
+        cpu_limit: Duration::from_micros(property::<i64>(bus, "RTTimeUSecMax")?.max(0) as u64),
+    })
+}
+
+/// The `rtprio` limit first, as promotion tries it, then rtkit.
+pub(super) fn readiness(priority: u32) -> Readiness {
+    let rtprio = getrlimit(Resource::Rtprio).current;
+    // None is unlimited
+    if rtprio.is_none_or(|limit| limit >= u64::from(priority)) {
+        return Readiness::Direct;
+    }
+    let direct = format!(
+        "this user's rtprio limit is {}, under {priority}",
+        rtprio.unwrap_or_default()
+    );
+    match Connection::system()
+        .map_err(Error::from)
+        .and_then(|bus| rtkit_limits(&bus))
+    {
+        Ok(limits) => Readiness::Rtkit {
+            priority: priority.min(limits.priority),
+        },
+        Err(error) => Readiness::Unavailable {
+            direct,
+            rtkit: error.to_string(),
+        },
+    }
 }
 
 fn property<T: TryFrom<OwnedValue>>(bus: &Connection, name: &'static str) -> Result<T, Error> {
