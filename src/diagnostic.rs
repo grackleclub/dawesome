@@ -248,6 +248,9 @@ pub fn played(snap: &crate::audio::Snapshot) -> Vec<Diagnostic> {
             Diagnostic::from(Cli::DeviceErrors { count: snap.errors }).with_help("dawesome log"),
         );
     }
+    if snap.realtime == crate::audio::Realtime::Refused {
+        found.push(Diagnostic::from(Cli::NotRealtime).with_help("dawesome doctor"));
+    }
     found
 }
 

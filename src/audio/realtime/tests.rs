@@ -29,12 +29,34 @@ fn a_request_under_the_limits_is_unchanged() {
 
 fn promoter() -> (Promoter, mpsc::Receiver<Target>) {
     let (tx, rx) = mpsc::channel();
-    let promoter = Promoter::with(request(), move |target, _| {
+    let promoter = Promoter::with(request(), Arc::default(), move |target, _| {
         tx.send(target).unwrap();
         Outcome::Unsupported
     })
     .unwrap();
     (promoter, rx)
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_refused_request_is_recorded() {
+    let stats = Arc::new(Stats::default());
+    let (tx, rx) = mpsc::channel();
+    let promoter = Promoter::with(request(), Arc::clone(&stats), move |_, _| {
+        let refused = Outcome::Refused {
+            direct: String::new(),
+            rtkit: String::new(),
+        };
+        // the helper records after this returns, so the test waits below
+        tx.send(()).unwrap();
+        refused
+    })
+    .unwrap();
+    ask_from_a_new_thread(&promoter.ask());
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    // dropping joins the helper, which has recorded by then
+    drop(promoter);
+    assert_eq!(stats.snapshot().realtime, Realtime::Refused);
 }
 
 fn ask_from_a_new_thread(ask: &Ask) -> Option<Target> {

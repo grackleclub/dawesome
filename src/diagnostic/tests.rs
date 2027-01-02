@@ -254,6 +254,22 @@ fn a_played_run_reports_what_was_heard_wrong() {
 }
 
 #[test]
+fn a_played_run_reports_a_refused_realtime_request() {
+    let refused = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Refused,
+        ..Default::default()
+    };
+    let found = played(&refused);
+    assert_eq!(found.len(), 1);
+    assert!(matches!(found[0].source, Source::Cli(Cli::NotRealtime)));
+    let promoted = crate::audio::Snapshot {
+        realtime: crate::audio::Realtime::Promoted,
+        ..Default::default()
+    };
+    assert!(played(&promoted).is_empty());
+}
+
+#[test]
 fn a_midi_device_left_unplayed_is_a_diagnostic() {
     use crate::input::midi::Status;
     let found = crate::input::events::midi_status(&Status::NotFound("pads".to_string()));

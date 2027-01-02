@@ -4,7 +4,7 @@
 //! [`crate::output::audio`] and [`crate::input::audio`].
 
 use cpal::SampleFormat;
-use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, TryLockError};
 
 use super::fault::{Fault, Reporter, StreamKind};
@@ -85,9 +85,33 @@ pub struct Stats {
     pub(crate) input_callback_us: AtomicU32,
     pub(crate) input_streak: AtomicU32,
     pub(crate) load_bits: AtomicU32,
+    /// the latest realtime request's [`Realtime`]; written by its helper
+    pub(crate) realtime: AtomicU8,
+}
+
+/// What became of the latest request for realtime priority.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Realtime {
+    /// none was made: turned off, not yet answered, or not this platform's
+    #[default]
+    Unasked,
+    Promoted,
+    Refused,
 }
 
 impl Stats {
+    pub(crate) fn record_realtime(&self, realtime: Realtime) {
+        self.realtime.store(realtime as u8, Ordering::Relaxed);
+    }
+
+    fn realtime(&self) -> Realtime {
+        match self.realtime.load(Ordering::Relaxed) {
+            x if x == Realtime::Promoted as u8 => Realtime::Promoted,
+            x if x == Realtime::Refused as u8 => Realtime::Refused,
+            _ => Realtime::Unasked,
+        }
+    }
+
     // for non-negative floats the IEEE-754 bit pattern orders the same as
     // the value, so fetch_max on the bits is a correct max on the float
     pub(crate) fn record_peak(&self, peak: f32) {
@@ -154,6 +178,7 @@ impl Stats {
             callback_us_max: self.callback_us_max.swap(0, Ordering::Relaxed),
             load: f32::from_bits(self.load_bits.swap(0, Ordering::Relaxed)),
             margin_us_min: self.margin_us_min.take(),
+            realtime: self.realtime(),
         }
     }
 }
@@ -216,6 +241,7 @@ pub struct Snapshot {
     /// output.audio's smallest margin before playback, `None` when no
     /// callback had audio queued ahead of it
     pub margin_us_min: Option<i32>,
+    pub realtime: Realtime,
 }
 
 /// Why the output device could not be opened or streamed to. The driver's

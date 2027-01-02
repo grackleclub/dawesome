@@ -63,6 +63,10 @@ pub enum Cli {
     /// errors the audio driver reported
     #[error("the audio driver reported {count} errors")]
     DeviceErrors { count: u64 },
+    /// the audio callback ran at normal priority, so other programs could
+    /// delay it into a gap
+    #[error("the audio callback ran at normal priority: realtime was refused")]
+    NotRealtime,
     /// a MIDI device the scene names, with no port to match
     #[error("MIDI device {device} not found, so it plays nothing")]
     MidiNotFound { device: String },

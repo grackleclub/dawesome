@@ -20,6 +20,8 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle, Thread};
 use std::time::Duration;
 
+use super::device::{Realtime, Stats};
+
 /// What the audio thread asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Request {
@@ -114,13 +116,15 @@ pub(crate) struct Ask {
 }
 
 impl Promoter {
-    /// A helper that promotes each thread that asks, per `request`.
-    pub(crate) fn spawn(request: Request) -> io::Result<Self> {
-        Self::with(request, os::promote)
+    /// A helper that promotes each thread that asks, per `request`, and
+    /// records what became of it in `stats`.
+    pub(crate) fn spawn(request: Request, stats: Arc<Stats>) -> io::Result<Self> {
+        Self::with(request, stats, os::promote)
     }
 
     fn with(
         request: Request,
+        stats: Arc<Stats>,
         promote: impl Fn(Target, &Request) -> Outcome + Send + 'static,
     ) -> io::Result<Self> {
         let shared = Arc::new(Shared {
@@ -132,7 +136,7 @@ impl Promoter {
         let promote: Box<Promote> = Box::new(promote);
         let helper = thread::Builder::new()
             .name("realtime".into())
-            .spawn(move || serve(&theirs, &request, &promote))?;
+            .spawn(move || serve(&theirs, &request, &stats, &promote))?;
         Ok(Self {
             shared,
             helper: Some(helper),
@@ -179,7 +183,7 @@ pub(crate) fn helper_failed(error: &io::Error) {
     events::helper_failed(error);
 }
 
-fn serve(shared: &Shared, request: &Request, promote: &Promote) {
+fn serve(shared: &Shared, request: &Request, stats: &Stats, promote: &Promote) {
     loop {
         thread::park();
         if shared.stop.load(Ordering::Acquire) {
@@ -192,7 +196,13 @@ fn serve(shared: &Shared, request: &Request, promote: &Promote) {
                 tid,
                 pthread: shared.pthread.load(Ordering::Relaxed),
             };
-            events::outcome(tid, request, &promote(target, request));
+            let outcome = promote(target, request);
+            match outcome {
+                Outcome::Promoted { .. } => stats.record_realtime(Realtime::Promoted),
+                Outcome::Refused { .. } => stats.record_realtime(Realtime::Refused),
+                Outcome::Unsupported => {}
+            }
+            events::outcome(tid, request, &outcome);
         }
     }
 }

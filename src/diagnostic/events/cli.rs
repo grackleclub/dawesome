@@ -261,6 +261,19 @@ pub(super) fn device_errors(w: &Where, count: u64) {
     );
 }
 
+pub(super) fn not_realtime(w: &Where) {
+    warn!(
+        target: TARGET,
+        kind = "not_realtime",
+        file = w.file,
+        line = w.line,
+        col = w.col,
+        help = w.help.as_deref(),
+        "{}",
+        w.message
+    );
+}
+
 pub(super) fn midi_not_found(w: &Where, device: &str) {
     warn!(
         target: TARGET,

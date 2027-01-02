@@ -17,7 +17,7 @@ pub(crate) mod sample_type;
 pub(crate) mod timing;
 pub(crate) mod watchdog;
 
-pub use device::{Error, Snapshot, Stats, Stream};
+pub use device::{Error, Realtime, Snapshot, Stats, Stream};
 pub use fault::{Fault, Faults, Reporter, Stamped, StreamKind};
 pub use render::{tee, Feed, Player, Tee};
 pub use timing::{timing, Origin, Record, Recorder, Stamp};

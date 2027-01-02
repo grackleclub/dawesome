@@ -125,7 +125,7 @@ pub fn stream(
     let settings = Settings::from(output);
     let sample_rate = settings.sample_rate;
     let watched = Arc::clone(&stats);
-    let promoter = promoter(realtime);
+    let promoter = promoter(realtime, Arc::clone(&stats));
     let open = move || {
         let mut output = Output {
             settings,
@@ -152,7 +152,7 @@ pub fn stream(
 
 /// The helper for `config`, or none when priority 0 turns it off or the
 /// helper cannot start.
-fn promoter(config: RealtimeConfig) -> Option<Promoter> {
+fn promoter(config: RealtimeConfig, stats: Arc<Stats>) -> Option<Promoter> {
     if config.priority == 0 {
         return None;
     }
@@ -160,7 +160,7 @@ fn promoter(config: RealtimeConfig) -> Option<Promoter> {
         priority: config.priority,
         cpu_limit: config.cpu_limit,
     };
-    Promoter::spawn(request)
+    Promoter::spawn(request, stats)
         .map_err(|error| realtime::helper_failed(&error))
         .ok()
 }
